@@ -29,11 +29,12 @@ pictures of the controller you used last: Xbox pictures for an Xbox
 controller, Nintendo pictures for a Switch Pro Controller or a pair of
 Joy-Cons, GameCube pictures for a GameCube controller, Sideways Joy-Con
 pictures for a single Joy-Con, Stadia pictures for a Stadia controller,
-Amazon Luna pictures for a Luna controller, PlayStation 4 / 5 pictures
+Amazon Luna pictures for a Luna controller, NVIDIA SHIELD pictures for a
+SHIELD controller, PlayStation 4 / 5 pictures
 for a PlayStation 4 or 5 controller, and the PlayStation ones otherwise.
-With Xbox, Xbox One / Series, Nintendo, Ouya, First Xbox or Amazon Luna
-pictures the stick presses show as LS and RS on the touch screen's L3 and
-R3 buttons and in photo mode, and Select shows as Back (Xbox, Amazon
+With Xbox, Xbox One / Series, Nintendo, Ouya, First Xbox, Amazon Luna or
+NVIDIA SHIELD pictures the stick presses show as LS and RS on the touch screen's L3 and
+R3 buttons and in photo mode, and Select shows as Back (Xbox, First Xbox, NVIDIA SHIELD, Amazon
 Fire), View (Xbox One / Series), Minus (Nintendo, the Wii sets), L
 (Nintendo 64), D (Dreamcast), Options (Stadia), the action button (Amazon
 Luna) or the touchpad (PlayStation 4 / 5).

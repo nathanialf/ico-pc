@@ -102,8 +102,8 @@ and plain shapes, no logos, nothing from the disc), credited in
 `port/assets/buttons/CREDIT.txt`. Xbox, Xbox 360, Xbox One, Xbox Series
 X|S, Nintendo, Nintendo 64, Nintendo Switch, Wii, Wii U, GameCube,
 Joy-Con, Wii Remote, Nunchuk, Ouya, Dreamcast, PSP, PlayStation Vita,
-PlayStation 4, PlayStation 5, Stadia, Amazon Luna and Amazon Fire TV are
-trademarks of their owners.
+PlayStation 4, PlayStation 5, Stadia, Amazon Luna, Amazon Fire TV and
+NVIDIA SHIELD are trademarks of their owners.
 
 `.gitignore` and `tools/check_no_rom.sh` (run by the pre-commit hook) make it
 harder to commit such material by accident. They do not replace care. If you

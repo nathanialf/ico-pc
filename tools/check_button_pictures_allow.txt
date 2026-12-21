@@ -34,7 +34,6 @@ target	wii_classic_pro/r3	that controller has no stick buttons
 target	gamecube/select	shown as a word, no picture contributed for this set
 target	joycon/select	the set serves both Joy-Cons and only the left has a Minus button
 target	ouya/select	the Ouya controller has no Back or Select button
-target	first_xbox/select	shown as a word, no picture contributed for this set
 target	psp_vita/select	shown as a word, no picture contributed for this set
 # the sets of other controllers: a button the controller lacks, or one no picture has
 # been contributed for, shows the disc's picture (pad_glyphs.h)

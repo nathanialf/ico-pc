@@ -81,7 +81,7 @@ int main(void)
         "Nintendo",          "GameCube",
         "Sideways Joy-Con",  "Sideways Joy-Con",
         "PlayStation 4 / 5", "Stadia",
-        "Amazon Luna"};
+        "Amazon Luna",       "NVIDIA SHIELD"};
     /* an open pad's mapping: a single Joy-Con without shoulder buttons
        (Android's SDL puts SL and SR on paddles) is the kind of its own,
        every other type as by its type alone, shoulders or not */
@@ -95,9 +95,11 @@ int main(void)
               "type %d without shoulders: kind %d", t, ico_pad_kind_of_sdl(t, 0, 0, 0));
     }
 
-    /* the id table: the Stadia controller (18d1:9400) and the Amazon Luna
+    /* the id table: the Stadia controller (18d1:9400), the Amazon Luna
        controller (1949:0419 over USB, 0171:0419 over Bluetooth, 1949:041a
-       SDL's Xbox 360 type) whatever SDL's type says (with shoulders or
+       SDL's Xbox 360 type) and the NVIDIA SHIELD controller (0955:7210,
+       0955:7214, the streaming controller 0955:b400; another NVIDIA
+       product is no row) whatever SDL's type says (with shoulders or
        not); the ids of a pad the table has no row for leave the type's
        kind (an Xbox 360 pad of Amazon's vendor, a PS4 pad, Google's vendor
        with another product, the products swapped) */
@@ -108,6 +110,10 @@ int main(void)
         {0x1949, 0x0419, ICO_PAD_KIND_LUNA},
         {0x0171, 0x0419, ICO_PAD_KIND_LUNA},
         {0x1949, 0x041a, ICO_PAD_KIND_LUNA},
+        {0x0955, 0x7210, ICO_PAD_KIND_SHIELD},
+        {0x0955, 0x7214, ICO_PAD_KIND_SHIELD},
+        {0x0955, 0xb400, ICO_PAD_KIND_SHIELD},
+        {0x0955, 0x7212, -1},
         {0x1949, 0x0402, -1},
         {0x054c, 0x09cc, -1},
         {0x18d1, 0x9401, -1},
@@ -129,7 +135,8 @@ int main(void)
     }
     CHECK(strcmp(ico_pad_kind_name(ICO_PAD_KIND_PS45), "PlayStation 4 / 5") == 0 &&
               strcmp(ico_pad_kind_name(ICO_PAD_KIND_STADIA), "Stadia") == 0 &&
-              strcmp(ico_pad_kind_name(ICO_PAD_KIND_LUNA), "Luna") == 0,
+              strcmp(ico_pad_kind_name(ICO_PAD_KIND_LUNA), "Luna") == 0 &&
+              strcmp(ico_pad_kind_name(ICO_PAD_KIND_SHIELD), "NVIDIA SHIELD") == 0,
           "the new kinds named: %s, %s, %s", ico_pad_kind_name(ICO_PAD_KIND_PS45),
           ico_pad_kind_name(ICO_PAD_KIND_STADIA), ico_pad_kind_name(ICO_PAD_KIND_LUNA));
     CHECK(ico_pad_kind_name(ICO_PAD_KIND_JOYCON_NO_SHOULDERS)[8] == 'w',
@@ -193,6 +200,9 @@ int main(void)
     ico_input_note_pad_kind(ico_pad_kind_of_sdl(ICO_SDLPAD_XBOX360, 1, 0x1949, 0x0419), "xbox360");
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_LUNA && ico_pad_kind_changes() == 9,
           "a Luna pad (SDL's Xbox 360 type): Luna");
+    ico_input_note_pad_kind(ico_pad_kind_of_sdl(ICO_SDLPAD_XBOX360, 1, 0x0955, 0x7214), "xbox360");
+    CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_SHIELD && ico_pad_kind_changes() == 10,
+          "an NVIDIA SHIELD controller (SDL's Xbox 360 type): NVIDIA SHIELD");
     ico_input_note_pad_kind(ICO_PAD_KIND_COUNT, NULL);
     CHECK(ico_input_last_pad_kind() == ICO_PAD_KIND_PLAYSTATION, "a kind out of range");
     /* 250 changes: the counter counts each (the log writes 8, then every 100th) */

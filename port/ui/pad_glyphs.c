@@ -134,6 +134,7 @@ PG_SVG(dreamcast, select)
 PG_FACES(first_xbox)
 PG_SHOULDERS(first_xbox)
 PG_STICKS(first_xbox)
+PG_SVG(first_xbox, select)
 PG_SVG(psp_vita, l1)
 PG_SVG(psp_vita, r1)
 PG_FACES(wii_remote)
@@ -159,6 +160,10 @@ PG_SVG(luna, select)
 PG_FACES(fire)
 PG_SVG(fire, select)
 PG_SVG(ps4, select)
+PG_FACES(shield)
+PG_SHOULDERS(shield)
+PG_STICKS(shield)
+PG_SVG(shield, select)
 
 typedef struct PgSource {
     const unsigned char *data;
@@ -201,8 +206,9 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
        no stick buttons */
     [ICO_PAD_GLYPHS_DREAMCAST - 1] = {PG_AT_FACES(dreamcast), PG_AT_SHOULDERS(dreamcast),
                                       PG_AT_SELECT(dreamcast)},
+    /* White and Black on L1 and R1, its own Back on Select */
     [ICO_PAD_GLYPHS_FIRST_XBOX - 1] = {PG_AT_FACES(first_xbox), PG_AT_SHOULDERS(first_xbox),
-                                       PG_AT_STICKS(first_xbox)},
+                                       PG_AT_STICKS(first_xbox), PG_AT_SELECT(first_xbox)},
     /* the shoulders alone: the faces are the disc's own pictures */
     [ICO_PAD_GLYPHS_PSP_VITA - 1] = {[4] = PG_REF(psp_vita, l1), [5] = PG_REF(psp_vita, r1)},
     /* A, B, 1, 2 and the Nunchuk's C and Z; Minus on Select */
@@ -231,6 +237,9 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
     [ICO_PAD_GLYPHS_FIRE - 1] = {PG_AT_FACES(fire), PG_AT_SELECT(fire)},
     /* the touchpad on Select alone: the rest is the disc's */
     [ICO_PAD_GLYPHS_PS4 - 1] = {PG_AT_SELECT(ps4)},
+    /* the Xbox set's files, the SHIELD controller's Back on Select */
+    [ICO_PAD_GLYPHS_SHIELD - 1] = {PG_AT_FACES(shield), PG_AT_SHOULDERS(shield),
+                                   PG_AT_STICKS(shield), PG_AT_SELECT(shield)},
 };
 
 /* each set's directory under port/assets/buttons (pad_glyphs.cmake
@@ -238,7 +247,7 @@ static const PgSource s_embedded[PG_SETS][PAD_GLYPHS_PIECES] = {
 static const char *const kSetDir[PG_SETS] = {
     "xbox",       "nintendo", "wii_classic", "gamecube",        "joycon", "ouya",     "dreamcast",
     "first_xbox", "psp_vita", "wii_remote",  "wii_classic_pro", "n64",    "xbox_one", "stadia",
-    "luna",       "fire",     "ps4"};
+    "luna",       "fire",     "ps4",         "shield"};
 static const char *const kPieceName[PAD_GLYPHS_PIECES] = {
     "cross", "circle", "square", "triangle", "l1", "r1", "l2", "r2", "l3", "r3", "select"};
 static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
@@ -258,7 +267,8 @@ static const char *const kStyleName[ICO_PAD_GLYPHS_COUNT] = {"PlayStation",
                                                              "Stadia",
                                                              "Amazon Luna",
                                                              "Amazon Fire",
-                                                             "PlayStation 4 / 5"};
+                                                             "PlayStation 4 / 5",
+                                                             "NVIDIA SHIELD"};
 _Static_assert(sizeof(kSetDir) / sizeof(kSetDir[0]) == PG_SETS &&
                    sizeof(kStyleName) / sizeof(kStyleName[0]) == ICO_PAD_GLYPHS_COUNT &&
                    sizeof(s_embedded) / sizeof(s_embedded[0]) == PG_SETS,

@@ -503,8 +503,8 @@ const char *ico_opt_yorda_look_name(int type);
    pictures; port/ui/settings_pads.c resolves it once a frame).  "auto"
    (ICO_BUTTON_PICTURES_AUTO, the default: the controller pressed last,
    port/input/input.h ico_input_last_pad_kind; Auto chooses PlayStation,
-   Xbox, Nintendo, GameCube, Sideways Joy-Con, Stadia, Amazon Luna or
-   PlayStation 4 / 5 only), "playstation" (the
+   Xbox, Nintendo, GameCube, Sideways Joy-Con, Stadia, Amazon Luna,
+   PlayStation 4 / 5 or NVIDIA SHIELD only), "playstation" (the
    disc's own pictures), "xbox", "nintendo" (Switch, Wii U),
    "wii_classic", "gamecube", "joycon" (one Joy-Con held sideways),
    "ouya", "dreamcast", "first_xbox" (the first Xbox's controller),
@@ -512,9 +512,10 @@ const char *ico_opt_yorda_look_name(int type);
    "wii_classic_pro" (the Wii Classic Controller Pro), "n64" (the Nintendo
    64 controller), "xbox_one" (the Xbox One and Series controllers),
    "stadia" (the Stadia controller), "luna" (the Amazon Luna controller),
-   "fire" (the Amazon Fire game controller) or "ps4" (PlayStation 4 and 5
-   pads: the touchpad on Select).  The
-   numbers 0..17 are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
+   "fire" (the Amazon Fire game controller), "ps4" (PlayStation 4 and 5
+   pads: the touchpad on Select) or "shield" (the NVIDIA SHIELD
+   controller).  The
+   numbers 0..18 are port/ui/pad_glyphs.h's IcoPadGlyphStyle.  Another word reads as auto,
    logged once.  Not a pad-recording key: it changes what is drawn only.
    A set the build cannot draw whole reads as auto too (settings_pads.c,
    which can ask the pictures; this file cannot). */
@@ -537,14 +538,15 @@ const char *ico_opt_yorda_look_name(int type);
 #define ICO_BUTTON_PICTURES_LUNA 15
 #define ICO_BUTTON_PICTURES_FIRE 16
 #define ICO_BUTTON_PICTURES_PS4 17
-#define ICO_BUTTON_PICTURES_COUNT 18
+#define ICO_BUTTON_PICTURES_SHIELD 18
+#define ICO_BUTTON_PICTURES_COUNT 19
 int ico_opt_button_pictures(void);
-/* out of -1..17 sets auto */
+/* out of -1..18 sets auto */
 void ico_opt_set_button_pictures(int choice);
 /* the key's word: "auto", "playstation", "xbox", "nintendo", "wii_classic",
    "gamecube", "joycon", "ouya", "dreamcast", "first_xbox", "psp_vita",
    "wii_remote", "wii_classic_pro", "n64", "xbox_one", "stadia", "luna",
-   "fire", "ps4" ("auto" for anything else) */
+   "fire", "ps4", "shield" ("auto" for anything else) */
 const char *ico_opt_button_pictures_name(int choice);
 /* Writes the run's choice into [input] button_pictures without saving the
    file: 0, or -1 when it cannot be set. */

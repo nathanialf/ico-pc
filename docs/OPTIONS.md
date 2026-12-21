@@ -532,7 +532,8 @@ A change takes effect the next time you start the game.
   controller gets GameCube pictures, a single Joy-Con held sideways gets
   Sideways Joy-Con pictures, a PlayStation 4 or 5 controller gets
   PlayStation 4 / 5 pictures, a Stadia controller gets Stadia pictures, an
-  Amazon Luna controller gets Amazon Luna pictures, and any other
+  Amazon Luna controller gets Amazon Luna pictures, an NVIDIA SHIELD
+  controller gets NVIDIA SHIELD pictures, and any other
   controller, the keyboard, the mouse and the touch screen get the
   PlayStation ones. The row shows which
   Auto picked, for example **Auto (Xbox)**. You can also pick one yourself:
@@ -542,7 +543,7 @@ A change takes effect the next time you start the game.
   Black and White buttons), **PSP/Vita**, **Wii Remote + Nunchuk**,
   **Wii Classic Controller Pro**, **Nintendo 64**, **Xbox One / Series**,
   **Stadia**, **Amazon Luna**, **Amazon Fire** (the Fire TV game
-  controller) or **PlayStation 4 / 5**.
+  controller), **PlayStation 4 / 5** or **NVIDIA SHIELD**.
   The Wii Classic Controller, Ouya, Dreamcast, First Xbox, PSP/Vita, Wii
   Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One /
   Series and Amazon Fire pictures are only used when you pick them (Auto
@@ -561,7 +562,7 @@ A change takes effect the next time you start the game.
   | Sideways Joy-Con | bottom | right | left | top | SL | SR | | | stick | | |
   | Ouya | O | A | U | Y | LB | RB | LT | RT | LS | RS | |
   | Dreamcast | A | B | X | Y | C | Z | L | R | | | D |
-  | First Xbox | A | B | X | Y | White | Black | LT | RT | LS | RS | |
+  | First Xbox | A | B | X | Y | White | Black | LT | RT | LS | RS | Back |
   | PSP/Vita | | | | | L | R | | | | | |
   | Wii Remote + Nunchuk | A | B | 1 | 2 | C | | Z | | | | Minus |
   | Nintendo 64 | A | C-Down | B | C-Left | Z | R | C-Up | C-Right | | | L |
@@ -569,6 +570,7 @@ A change takes effect the next time you start the game.
   | Amazon Luna | A | B | X | Y | LB | RB | LT | RT | LS | RS | action |
   | Amazon Fire | A | B | X | Y | | | | | | | Back |
   | PlayStation 4 / 5 | | | | | | | | | | | touchpad |
+  | NVIDIA SHIELD | A | B | X | Y | LB | RB | LT | RT | LS | RS | Back |
 
   An empty place shows the PlayStation picture there (or the word, for L3,
   R3 and Select): the controller has no such button, or no picture for it
@@ -582,10 +584,11 @@ A change takes effect the next time you start the game.
   them; where they do not (on Android, for example), Auto shows the
   PlayStation pictures in those two places instead of SL and SR. The
   stick presses L3 and R3 show as LS and RS with the
-  Xbox, Xbox One / Series, Nintendo, Ouya, First Xbox and Amazon Luna sets, on the
+  Xbox, Xbox One / Series, Nintendo, Ouya, First Xbox, Amazon Luna and NVIDIA SHIELD sets, on the
   touch screen's L3 and R3 buttons and in photo mode; the PlayStation set
   and the sets of controllers without stick buttons show the words L3 and
-  R3. Select shows the Back button with the Xbox set, View with Xbox One /
+  R3. Select shows the Back button with the Xbox, First Xbox and NVIDIA
+  SHIELD sets (each its own controller's), View with Xbox One /
   Series, Minus with the Nintendo, Wii Classic Controller (and Pro) and
   Wii Remote + Nunchuk sets, L with Nintendo 64, D with Dreamcast, Options
   with Stadia, the action button with Amazon Luna, Back with Amazon Fire
@@ -1907,7 +1910,7 @@ Under `[input]`, for the camera, vibration and the button pictures:
 | `mouse_hold = 0.75` | How many seconds the mouse must stay still before the camera swings back behind Ico. |
 | `rumble = true` | `false` stops all vibration: a gamepad's rumble and, on a phone, the phone's own. |
 | `light_bar = true` | The Light bar row of the Controls page: `false` and the game never changes a controller's light. |
-| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"`, `"wii_classic"`, `"gamecube"`, `"joycon"` (Sideways Joy-Con), `"ouya"`, `"dreamcast"`, `"first_xbox"`, `"psp_vita"`, `"wii_remote"` (Wii Remote + Nunchuk), `"wii_classic_pro"` (Wii Classic Controller Pro), `"n64"` (Nintendo 64), `"xbox_one"` (Xbox One / Series), `"stadia"`, `"luna"` (Amazon Luna), `"fire"` (Amazon Fire) or `"ps4"` (PlayStation 4 / 5). Any other word counts as `"auto"`. |
+| `button_pictures = "auto"` | The Button pictures row: `"auto"`, `"playstation"`, `"xbox"`, `"nintendo"`, `"wii_classic"`, `"gamecube"`, `"joycon"` (Sideways Joy-Con), `"ouya"`, `"dreamcast"`, `"first_xbox"`, `"psp_vita"`, `"wii_remote"` (Wii Remote + Nunchuk), `"wii_classic_pro"` (Wii Classic Controller Pro), `"n64"` (Nintendo 64), `"xbox_one"` (Xbox One / Series), `"stadia"`, `"luna"` (Amazon Luna), `"fire"` (Amazon Fire), `"ps4"` (PlayStation 4 / 5) or `"shield"` (NVIDIA SHIELD). Any other word counts as `"auto"`. |
 | `trigger_stages = false` | The Trigger stages row. `true` turns it on, also while the row is hidden because no controller with analog triggers is connected. |
 
 Under `[game]`:

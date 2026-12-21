@@ -23,6 +23,22 @@ static LtProperty *P(int index)
     return lt_ext_prop(index);
 }
 
+/* a mark of the window: a dim glyph the cursor never takes (U+25B2,
+   U+25BC, the Options pages' marks: settings.c addMark), hidden until
+   ui_list_refresh shows it; a click or a tap on it is Up or Down
+   (ui_mouse.c) */
+static int addMark(int x, int y, const char *glyph, int role)
+{
+    const int m =
+        ui_settings_add_row(x, y, UI_LIST_MARK_W, 36, 0, -1, 0, glyph, 19.0f, UI_ALIGN_CENTER);
+    if (m >= 0) {
+        lt_ext_set_dim(m, 1);
+        lt_ext_set_pointer_role(m, role);
+        P(m)->defaultMask = 1;
+    }
+    return m;
+}
+
 void ui_list_build(UiList *l, const UiListDef *def, void *user, const UiListStyle *st)
 {
     int second = st->colB.w > 0;
@@ -47,6 +63,41 @@ void ui_list_build(UiList *l, const UiListDef *def, void *user, const UiListStyl
     l->status =
         ui_settings_add_row(20, st->statusY, 600, 30, 0, -1, 0, " ", 19.0f, UI_ALIGN_CENTER);
     P(l->status)->centerX = 1;
+    /* the window's marks (ui_list.h): right of the columns where a mark's
+       box fits before the grid's right edge (640), else left of them */
+    int x0 = st->label.x, x1 = st->label.x + st->label.w;
+    x0 = st->colA.w > 0 && st->colA.x < x0 ? st->colA.x : x0;
+    x1 = st->colA.w > 0 && st->colA.x + st->colA.w > x1 ? st->colA.x + st->colA.w : x1;
+    x0 = second && st->colB.x < x0 ? st->colB.x : x0;
+    x1 = second && st->colB.x + st->colB.w > x1 ? st->colB.x + st->colB.w : x1;
+    const int mx =
+        x1 + UI_LIST_MARK_GAP + UI_LIST_MARK_W <= 640 ? x1 + UI_LIST_MARK_GAP : x0 - UI_LIST_MARK_W;
+    l->markUp = addMark(mx, st->y0, "\xE2\x96\xB2", LT_POINTER_UP);
+    l->markDown =
+        addMark(mx, st->y0 + st->pitch * (UI_LIST_SLOTS - 1), "\xE2\x96\xBC", LT_POINTER_DOWN);
+}
+
+int ui_list_marks(const UiList *l, int *up, int *down)
+{
+    const int n = ui_list_count(l);
+    const int above = l->offset > 0, below = l->offset + ui_list_shown(l) < n;
+    if (up) {
+        *up = above;
+    }
+    if (down) {
+        *down = below;
+    }
+    return above || below;
+}
+
+/* shows or hides a mark beside the slot whose row is `beside` */
+static void markShow(int mark, int on, int beside)
+{
+    if (mark >= 0) {
+        P(mark)->defaultMask = !on;
+        lt_mask_property(mark, !on);
+        P(mark)->dispY = P(beside)->dispY;
+    }
 }
 
 void ui_list_reset(UiList *l)
@@ -129,6 +180,16 @@ void ui_list_refresh(UiList *l, int cursorRow)
         if (l->colB[s] >= 0) {
             lt_ext_set_pointer_role(l->colB[s], role);
         }
+    }
+    {
+        /* the marks, by the Options pages' rule (settings.c layoutPage): up
+           beside the first slot while items are above the window, down
+           beside the last slot in use while items are below it */
+        int up = 0, down = 0;
+        const int shown = ui_list_shown(l);
+        (void)ui_list_marks(l, &up, &down);
+        markShow(l->markUp, up, l->label[0]);
+        markShow(l->markDown, down, l->label[shown > 0 ? shown - 1 : 0]);
     }
     if (l->def->decorate) {
         l->def->decorate(l->user, ui_list_item_of_row(l, cursorRow));

@@ -35,10 +35,10 @@ static int padsText(const char *want)
 /* Controls > Button pictures (settings_pads.c): Auto's set from the
    controller pressed last (ico_input_note_pad_kind, the device layer's
    report: GameCube and a single Joy-Con their sets too), the change
-   counted once, the PlayStation 4 / 5, Stadia and Amazon Luna kinds their
-   sets, Wii Classic Controller (and Pro), Nintendo 64, Xbox One / Series
+   counted once, the PlayStation 4 / 5, Stadia, Amazon Luna and NVIDIA
+   SHIELD kinds their sets, Wii Classic Controller (and Pro), Nintendo 64, Xbox One / Series
    and Amazon Fire only by hand; the row on
-   the title and from the pause menu, its nineteen values around with
+   the title and from the pause menu, its twenty values around with
    the key written, the choice saved on leaving the page; a set that is not
    complete (pad_glyphs_test_source refuses a piece) skipped by the row and
    read as Auto from the file; an unknown word read as Auto */
@@ -64,12 +64,13 @@ static void testButtonPictures(void)
                                           "Amazon Luna",
                                           "Amazon Fire",
                                           "PlayStation 4 / 5",
+                                          "NVIDIA SHIELD",
                                           "Auto (PlayStation)"};
     static const char *const kKey[NV] = {"playstation", "xbox",     "nintendo",   "wii_classic",
                                          "gamecube",    "joycon",   "ouya",       "dreamcast",
                                          "first_xbox",  "psp_vita", "wii_remote", "wii_classic_pro",
                                          "n64",         "xbox_one", "stadia",     "luna",
-                                         "fire",        "ps4",      "auto"};
+                                         "fire",        "ps4",      "shield",     "auto"};
     static const int kStyle[NV] = {
         ICO_PAD_GLYPHS_PLAYSTATION, ICO_PAD_GLYPHS_XBOX,       ICO_PAD_GLYPHS_NINTENDO,
         ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_GAMECUBE,   ICO_PAD_GLYPHS_JOYCON,
@@ -77,11 +78,11 @@ static void testButtonPictures(void)
         ICO_PAD_GLYPHS_PSP_VITA,    ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
         ICO_PAD_GLYPHS_N64,         ICO_PAD_GLYPHS_XBOX_ONE,   ICO_PAD_GLYPHS_STADIA,
         ICO_PAD_GLYPHS_LUNA,        ICO_PAD_GLYPHS_FIRE,       ICO_PAD_GLYPHS_PS4,
-        ICO_PAD_GLYPHS_PLAYSTATION};
+        ICO_PAD_GLYPHS_SHIELD,      ICO_PAD_GLYPHS_PLAYSTATION};
 
     /* Auto's sets in turn (each kind other than the one before: one change
        each) */
-    enum { NA = 9 };
+    enum { NA = 10 };
 
     static const struct {
         int kind, style;
@@ -94,6 +95,7 @@ static void testButtonPictures(void)
                    {ICO_PAD_KIND_PS45, ICO_PAD_GLYPHS_PS4, "Auto (PlayStation 4 / 5)"},
                    {ICO_PAD_KIND_STADIA, ICO_PAD_GLYPHS_STADIA, "Auto (Stadia)"},
                    {ICO_PAD_KIND_LUNA, ICO_PAD_GLYPHS_LUNA, "Auto (Amazon Luna)"},
+                   {ICO_PAD_KIND_SHIELD, ICO_PAD_GLYPHS_SHIELD, "Auto (NVIDIA SHIELD)"},
                    {ICO_PAD_KIND_PLAYSTATION, ICO_PAD_GLYPHS_PLAYSTATION, "Auto (PlayStation)"}};
 
     char p[1100];
@@ -281,6 +283,17 @@ static void testButtonPictures(void)
               pad_glyphs_has(PAD_GLYPHS_SELECT) && pad_glyphs_has(PAD_GLYPHS_L1) &&
               pad_glyphs_has(PAD_GLYPHS_R3),
           "chosen: Amazon Luna with an Xbox pad last (%d)", pad_glyphs_style());
+    /* NVIDIA SHIELD: the Xbox set with its own Back; the first Xbox its
+       own Back too */
+    ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_SHIELD);
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_SHIELD && padsText("NVIDIA SHIELD") &&
+              pad_glyphs_has(PAD_GLYPHS_SELECT) && pad_glyphs_has(PAD_GLYPHS_L1) &&
+              pad_glyphs_has(PAD_GLYPHS_R3),
+          "chosen: NVIDIA SHIELD with an Xbox pad last (%d)", pad_glyphs_style());
+    ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_FIRST_XBOX);
+    CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_FIRST_XBOX && padsText("First Xbox") &&
+              pad_glyphs_has(PAD_GLYPHS_SELECT) && pad_glyphs_draws(PAD_GLYPHS_SELECT),
+          "chosen: First Xbox, its Back on Select (%d)", pad_glyphs_style());
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_FIRE);
     CHECK(ui_settings_pads_frame() == ICO_PAD_GLYPHS_FIRE && padsText("Amazon Fire") &&
               pad_glyphs_has(3) && pad_glyphs_has(PAD_GLYPHS_SELECT) &&
@@ -324,12 +337,12 @@ static void testButtonPictures(void)
                   kText[i], kKey[i], pad_glyphs_style());
         }
         press(LT_PAD_LEFT);
-        CHECK(padsText("PlayStation 4 / 5"), "title %d: Left from Auto: PlayStation 4 / 5", title);
-        for (int i = 0; i < 16; i++) {
+        CHECK(padsText("NVIDIA SHIELD"), "title %d: Left from Auto: NVIDIA SHIELD", title);
+        for (int i = 0; i < 17; i++) {
             press(LT_PAD_LEFT);
         }
         CHECK(padsText("Xbox") && pad_glyphs_style() == ICO_PAD_GLYPHS_XBOX,
-              "title %d: Left sixteen more: Xbox", title);
+              "title %d: Left seventeen more: Xbox", title);
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "title %d: Controls: back", title);
         path(p, sizeof(p), "settings_test.toml");

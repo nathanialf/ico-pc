@@ -524,9 +524,11 @@ typedef enum IcoPadKind {
        pictures, the touchpad on Select); PS3 and the rest stay PlayStation */
     ICO_PAD_KIND_PS45,
     /* by the pad's USB or Bluetooth ids (pad_kind.h ico_pad_kind_of_ids):
-       the Stadia controller and the Amazon Luna controller */
+       the Stadia controller, the Amazon Luna controller and the NVIDIA
+       SHIELD controller */
     ICO_PAD_KIND_STADIA,
     ICO_PAD_KIND_LUNA,
+    ICO_PAD_KIND_SHIELD,
     ICO_PAD_KIND_COUNT
 } IcoPadKind;
 
@@ -536,7 +538,7 @@ typedef enum IcoPadKind {
    GameCube type, Joy-Con for a single left or right Joy-Con (held
    sideways; Joy-Con without shoulders where its mapping has no left and
    right shoulder buttons), PlayStation 4 / 5 for SDL's PS4 and PS5 types,
-   Stadia and Luna by the pad's ids, whatever its type (pad_kind.h
+   Stadia, Luna and NVIDIA SHIELD by the pad's ids, whatever its type (pad_kind.h
    ico_pad_kind_of_ids); PlayStation for every other type, and when the last press
    came from the keyboard, the mouse or the touch screen; PlayStation
    before any press and in the headless build (nothing reports there). */

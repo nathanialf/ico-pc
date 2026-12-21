@@ -2705,11 +2705,12 @@ static void test_video_changes_text(void)
 /* options_test DIR [SLUG]: SLUG the selected disc (config/regions.txt: pal,
    the default, jpn or kor) */
 /* [input] button_pictures: auto by default and for a word that is none of
-   the nineteen; "playstation", "xbox", "nintendo", "wii_classic",
+   the twenty; "playstation", "xbox", "nintendo", "wii_classic",
    "gamecube", "joycon", "ouya", "dreamcast", "first_xbox", "psp_vita",
    "wii_remote", "wii_classic_pro", "n64", "xbox_one", "stadia", "luna",
-   "fire", "ps4" their numbers 0..17 (port/ui/pad_glyphs.h's styles; an
-   earlier release's word keeps its number); the setter takes -1..17
+   "fire", "ps4", "shield" their numbers 0..18 (port/ui/pad_glyphs.h's
+   styles; an earlier release's word keeps its number); the setter takes
+   -1..18
    (anything else auto); the store writes the run's
    choice, which reads back after a save and a reload, for every word */
 static void test_button_pictures(const char *dir)
@@ -2717,7 +2718,8 @@ static void test_button_pictures(const char *dir)
     static const char *const names[ICO_BUTTON_PICTURES_COUNT] = {
         "playstation", "xbox",      "nintendo",   "wii_classic", "gamecube",   "joycon",
         "ouya",        "dreamcast", "first_xbox", "psp_vita",    "wii_remote", "wii_classic_pro",
-        "n64",         "xbox_one",  "stadia",     "luna",        "fire",       "ps4"};
+        "n64",         "xbox_one",  "stadia",     "luna",        "fire",       "ps4",
+        "shield"};
     char path[512];
     char text[96];
     FILE *f;
@@ -2778,7 +2780,7 @@ static void test_button_pictures(const char *dir)
           ICO_BUTTON_PICTURES_N64 == 12 && ICO_BUTTON_PICTURES_XBOX_ONE == 13 &&
           ICO_BUTTON_PICTURES_STADIA == 14 && ICO_BUTTON_PICTURES_LUNA == 15 &&
           ICO_BUTTON_PICTURES_FIRE == 16 && ICO_BUTTON_PICTURES_PS4 == 17 &&
-          ICO_BUTTON_PICTURES_COUNT == 18);
+          ICO_BUTTON_PICTURES_SHIELD == 18 && ICO_BUTTON_PICTURES_COUNT == 19);
     ico_opt_set_button_pictures(ICO_BUTTON_PICTURES_AUTO);
     CHECK(ico_opt_button_pictures_store() == 0 && ico_config_save() == 0);
     ico_config_reset(path, "/nonexistent/options_test.ini");

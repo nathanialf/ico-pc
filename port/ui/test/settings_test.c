@@ -4002,8 +4002,8 @@ static void testList(void)
     lt_ext_reset();
     ui_settings_reset();
     ui_list_build(&l, &def, &count, &st);
-    CHECK(lt_ext_prop_count() == UI_LIST_SLOTS * 2 + 1 && l.colB[0] == -1,
-          "the list adds two rows a slot and the status line (%d)", lt_ext_prop_count());
+    CHECK(lt_ext_prop_count() == UI_LIST_SLOTS * 2 + 3 && l.colB[0] == -1,
+          "the list adds two rows a slot, the status line and two marks (%d)", lt_ext_prop_count());
     memset(&lay, 0, sizeof(lay));
 
     /* refresh counts: every slot filled from its item, empty past the end */

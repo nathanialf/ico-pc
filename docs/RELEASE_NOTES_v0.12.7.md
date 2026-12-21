@@ -3,6 +3,7 @@
 ## New
 
 - Button pictures for the Stadia, Amazon Luna and Amazon Fire game controllers, and a PlayStation 4 / 5 set that shows the touchpad on Select. Auto picks the Stadia, Luna and PlayStation 4 / 5 pictures by itself; choose Amazon Fire in Options > Controls > Button pictures. The pictures are by MesaBlack. Auto's pick has not been tried with these controllers yet.
+- Button pictures for the NVIDIA SHIELD controller: the Xbox pictures with the SHIELD's own Back button on Select. Auto picks them by itself, or choose NVIDIA SHIELD in Options > Controls > Button pictures. The First Xbox pictures now show that controller's Back button on Select, where the word Select was before. The pictures are by MesaBlack. Auto's pick has not been tried with a SHIELD controller yet.
 - On a PlayStation 4 or 5 controller, pressing the touchpad is now Select too, as well as Share or Create. If you changed Select's controller button before, your choice is kept, and you can give the touchpad any action on the Remap controls page.
 - When the computer draws the game with its processor instead of a graphics chip, and so is very slow, the game now says so when it starts, names the cause it found and what to do. On a Chromebook the message holds every step: a Chrome setting to switch on, or one line to type in the Terminal yourself, each followed by turning the Chromebook off and on again, and not the Restart button on Chrome's settings page, after which Linux apps may show no window. The game changes nothing on the computer itself. Options > Graphics > Graphics API shows "(processor)" too. Not yet tried on a Chromebook.
 - Options > Graphics > Why is the game slow? shows that message again at any time. The row is there while the processor draws the game.
@@ -14,6 +15,7 @@
 
 ## Fixed
 
+- Remap controls, the Achievements list, Extras > Music and the model viewer's lists now show a small arrow at the side when there are more rows above or below, as the Options pages do. Before, nothing showed that Remap controls went on below its eighth row.
 - The start-up screen's music plays as loud as the game: it follows Options > Audio > Volume and Music volume, and has no volume of its own. Before, it played at a quarter of that, too quiet for some.
 - Android save states made with v0.12.6 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - Changing the Graphics API on a slow device no longer closes the game while its start-up checks are still running.

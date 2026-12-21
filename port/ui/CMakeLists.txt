@@ -292,6 +292,11 @@ ico_settings_test(settings_adapter_test test/settings_adapter_test.c)
 # the page with the switch off and on, her capture (keys only), Square,
 # Reset and what is written
 ico_settings_test(settings_kb2_test test/settings_kb2_test.c)
+# settings_marks_test: the window's up and down marks (issue 255): the list
+# component's alone (ui_list.c), then every page the menu builds put in front
+# and walked down and up, the marks shown exactly while rows are out of view
+# that way; a page of a new kind without them fails
+ico_settings_test(settings_marks_test test/settings_marks_test.c)
 # settings_invert_test: Controls > Invert camera left/right and up/down
 # ([input] camera_invert_x, camera_invert_y): the rows (after Stick fix, a
 # phone too, notes, Left/Right, the save, no mouse row, an old mouse_invert_y),
@@ -375,6 +380,9 @@ if(ICO_RUN_TESTS)
                  COMMAND settings_extras_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
         add_test(NAME settings_states_${_slug}
                  COMMAND settings_states_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
+        # the marks on the disc's pages
+        add_test(NAME settings_marks_${_slug}
+                 COMMAND settings_marks_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
         # the three translations on the disc (its Language row, the key, the
         # subtitles' words)
         add_test(NAME subtitles_ru_${_slug}

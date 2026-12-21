@@ -98,6 +98,10 @@
  *     alone; the touchpad's linear gradient worked out at two texels, the
  *     Back arrow's open subpaths filled, the 142-unit-wide Options drawn at
  *     256 rows;
+ *   - the contributor's pictures of 20 December 2026 (testDecember20): the
+ *     NVIDIA SHIELD set the Xbox files with its own Back on Select, the
+ *     first Xbox's own Back on Select (its disc's radial gradient worked
+ *     out at one texel);
  *   - the reader's gradient forms: two paths, two rules, a gradient with and
  *     without its matrix (the same texels), four stops, a linear gradient
  *     (its vector through a matrix, the identity's texels the same); and
@@ -149,7 +153,7 @@ static const unsigned kShips[ICO_PAD_GLYPHS_COUNT] = {
     [ICO_PAD_GLYPHS_JOYCON] = F | B(L1) | B(R1) | B(L3),
     [ICO_PAD_GLYPHS_OUYA] = F | S | K,
     [ICO_PAD_GLYPHS_DREAMCAST] = F | S | B(SELECT),
-    [ICO_PAD_GLYPHS_FIRST_XBOX] = F | S | K,
+    [ICO_PAD_GLYPHS_FIRST_XBOX] = F | S | K | B(SELECT),
     [ICO_PAD_GLYPHS_PSP_VITA] = B(L1) | B(R1),
     [ICO_PAD_GLYPHS_WII_REMOTE] = F | B(L1) | B(L2) | B(SELECT),
     [ICO_PAD_GLYPHS_WII_CLASSIC_PRO] = F | S | B(SELECT),
@@ -159,6 +163,7 @@ static const unsigned kShips[ICO_PAD_GLYPHS_COUNT] = {
     [ICO_PAD_GLYPHS_LUNA] = F | S | K | B(SELECT),
     [ICO_PAD_GLYPHS_FIRE] = F | B(SELECT),
     [ICO_PAD_GLYPHS_PS4] = B(SELECT),
+    [ICO_PAD_GLYPHS_SHIELD] = F | S | K | B(SELECT),
 };
 #undef F
 #undef S
@@ -910,13 +915,14 @@ static void testEveryHeight(void)
         for (int g = 0; g < PAD_GLYPHS_PIECES; g++) {
             /* every height for each stick press and Select but the
                copies: the first Xbox's, the Ouya's, the Xbox One / Series
-               set's and the Amazon Luna set's stick presses (the Xbox set's
-               two files again,
+               set's, the Amazon Luna set's and the NVIDIA SHIELD set's
+               stick presses (the Xbox set's two files again,
                testSticks: the same ink) and the Wii sets' Minus (the
                Nintendo set's file, testSelects) */
             const int copyK =
                 g < SELECT && (s == ICO_PAD_GLYPHS_FIRST_XBOX || s == ICO_PAD_GLYPHS_OUYA ||
-                               s == ICO_PAD_GLYPHS_XBOX_ONE || s == ICO_PAD_GLYPHS_LUNA);
+                               s == ICO_PAD_GLYPHS_XBOX_ONE || s == ICO_PAD_GLYPHS_LUNA ||
+                               s == ICO_PAD_GLYPHS_SHIELD);
             const int copyS =
                 g == SELECT && (s == ICO_PAD_GLYPHS_WII_CLASSIC || s == ICO_PAD_GLYPHS_WII_REMOTE ||
                                 s == ICO_PAD_GLYPHS_WII_CLASSIC_PRO);
@@ -950,8 +956,8 @@ static void testEveryHeight(void)
 }
 
 /* pad_glyphs_has with each style in force; the Xbox, Nintendo, first
-   Xbox, Ouya, Xbox One / Series and Amazon Luna LS and RS are the same two
-   files */
+   Xbox, Ouya, Xbox One / Series, Amazon Luna and NVIDIA SHIELD LS and RS
+   are the same two files */
 static void testSticks(void)
 {
     for (int s = 0; s < ICO_PAD_GLYPHS_COUNT; s++) {
@@ -980,6 +986,8 @@ static void testSticks(void)
               "piece %d: the Xbox One / Series set's the Xbox file", g);
         CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_LUNA, g, b) && memcmp(a, b, sizeof(a)) == 0,
               "piece %d: the Amazon Luna set's the Xbox file", g);
+        CHECK(pad_glyphs_ink_box(ICO_PAD_GLYPHS_SHIELD, g, b) && memcmp(a, b, sizeof(a)) == 0,
+              "piece %d: the NVIDIA SHIELD set's the Xbox file", g);
         CHECK(pad_glyphs_height(ICO_PAD_GLYPHS_XBOX, g) == 1.0f, "piece %d: a capital", g);
     }
 }
@@ -1088,7 +1096,7 @@ static void testOldPieces(void)
     CHECK(ICO_PAD_GLYPHS_WII_CLASSIC_PRO == 11 && ICO_PAD_GLYPHS_N64 == 12 &&
               ICO_PAD_GLYPHS_XBOX_ONE == 13 && ICO_PAD_GLYPHS_STADIA == 14 &&
               ICO_PAD_GLYPHS_LUNA == 15 && ICO_PAD_GLYPHS_FIRE == 16 && ICO_PAD_GLYPHS_PS4 == 17 &&
-              ICO_PAD_GLYPHS_COUNT == 18,
+              ICO_PAD_GLYPHS_SHIELD == 18 && ICO_PAD_GLYPHS_COUNT == 19,
           "the styles' numbers (the Pro's in the table; appended, none renumbered)");
 }
 
@@ -1705,7 +1713,7 @@ static void testCorrections(void)
      Classic Controller (Pro) and Wii Remote sets, the Xbox Back, the Xbox
      One View), the others show the word (the sideways Joy-Con set serves
      the right Joy-Con too, which has no Minus; the Ouya has no such button;
-     no picture of the first Xbox's Back was given);
+     the first Xbox's Back came on 20 December 2026, testDecember20);
    - the Minus one file in the four Nintendo and Wii sets: the same texels;
    - the Xbox One / Series set: the Xbox set's files on the ten, its own
      View on Select (not the Back);
@@ -1717,18 +1725,19 @@ static void testCorrections(void)
      x 12 at y 15.6), and so on round: C-Up (12, 7.5) on L2, C-Left (7.5,
      12) on Triangle, C-Right (16.5, 12) on R2;
    - the fit: the Back and View (about four times as wide as tall) leave
-     the stick presses' fit as it is without them (the first Xbox's, the
-     same LS and RS files and no Select). */
+     the stick presses' fit as it is without them (the Ouya's, the same LS
+     and RS files and no Select). */
 static void testSelects(void)
 {
     const int X = ICO_PAD_GLYPHS_XBOX, N = ICO_PAD_GLYPHS_NINTENDO;
     const int X1 = ICO_PAD_GLYPHS_XBOX_ONE, N64 = ICO_PAD_GLYPHS_N64;
-    const int FX = ICO_PAD_GLYPHS_FIRST_XBOX;
+    const int FX = ICO_PAD_GLYPHS_FIRST_XBOX, OU = ICO_PAD_GLYPHS_OUYA;
     static const int kSelect[] = {
-        ICO_PAD_GLYPHS_XBOX,      ICO_PAD_GLYPHS_NINTENDO,   ICO_PAD_GLYPHS_WII_CLASSIC,
-        ICO_PAD_GLYPHS_DREAMCAST, ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
-        ICO_PAD_GLYPHS_N64,       ICO_PAD_GLYPHS_XBOX_ONE,   ICO_PAD_GLYPHS_STADIA,
-        ICO_PAD_GLYPHS_LUNA,      ICO_PAD_GLYPHS_FIRE,       ICO_PAD_GLYPHS_PS4};
+        ICO_PAD_GLYPHS_XBOX,       ICO_PAD_GLYPHS_NINTENDO,   ICO_PAD_GLYPHS_WII_CLASSIC,
+        ICO_PAD_GLYPHS_DREAMCAST,  ICO_PAD_GLYPHS_WII_REMOTE, ICO_PAD_GLYPHS_WII_CLASSIC_PRO,
+        ICO_PAD_GLYPHS_N64,        ICO_PAD_GLYPHS_XBOX_ONE,   ICO_PAD_GLYPHS_STADIA,
+        ICO_PAD_GLYPHS_LUNA,       ICO_PAD_GLYPHS_FIRE,       ICO_PAD_GLYPHS_PS4,
+        ICO_PAD_GLYPHS_FIRST_XBOX, ICO_PAD_GLYPHS_SHIELD};
     static const int kMinus[] = {ICO_PAD_GLYPHS_WII_CLASSIC, ICO_PAD_GLYPHS_WII_REMOTE,
                                  ICO_PAD_GLYPHS_WII_CLASSIC_PRO};
     static const int kRows[2] = {24, 96};
@@ -1781,8 +1790,9 @@ static void testSelects(void)
     }
     for (int k = 0; k < 6; k++) {
         const float d = 10.0f * (float)(k + 1);
-        CHECK(pad_glyphs_fit_circle(X, L3, d) == pad_glyphs_fit_circle(FX, L3, d) &&
-                  pad_glyphs_fit_box(X1, R3, d, d) == pad_glyphs_fit_box(FX, R3, d, d) &&
+        CHECK(pad_glyphs_fit_circle(X, L3, d) == pad_glyphs_fit_circle(OU, L3, d) &&
+                  pad_glyphs_fit_box(X1, R3, d, d) == pad_glyphs_fit_box(OU, R3, d, d) &&
+                  pad_glyphs_fit_box(FX, R3, d, d) == pad_glyphs_fit_box(OU, R3, d, d) &&
                   pad_glyphs_fit_box(X, SELECT, d, d) > 0.0f &&
                   pad_glyphs_fit_box(X, SELECT, d, d) < pad_glyphs_fit_box(X, L3, d, d),
               "button %g: the Xbox LS and RS fitted as without the Back, the Back alone",
@@ -1790,9 +1800,8 @@ static void testSelects(void)
     }
     pad_glyphs_set_style(X);
     CHECK(pad_glyphs_has(SELECT) && pad_glyphs_draws(SELECT), "Xbox in force: the Back drawn");
-    pad_glyphs_set_style(FX);
-    CHECK(!pad_glyphs_has(SELECT) && !pad_glyphs_draws(SELECT),
-          "First Xbox in force: no Select picture");
+    pad_glyphs_set_style(OU);
+    CHECK(!pad_glyphs_has(SELECT) && !pad_glyphs_draws(SELECT), "Ouya in force: no Select picture");
     pad_glyphs_set_style(N64);
     CHECK(pad_glyphs_active() && pad_glyphs_has(SELECT) && !pad_glyphs_has(L3) &&
               !pad_glyphs_has(R3),
@@ -1908,6 +1917,78 @@ static void testDecember18(void)
     CHECK(pad_glyphs_has(CROSS) && pad_glyphs_has(SELECT) && !pad_glyphs_has(L1) &&
               !pad_glyphs_has(R3),
           "Amazon Fire in force: the faces and Back, the shoulders and sticks the disc's");
+    pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+}
+
+/* ---- the contributor's pictures of 20 December 2026 (issue 187), each
+   place by the file it takes:
+   - NVIDIA SHIELD: the Xbox set's ten files, its Back on Select (a white
+     return arrow, .s1 #ffffff, a filled outline of straight runs and
+     quarter turns from (15.05, 19.42) round to the tip at (2.07, 8.76), and
+     the letters BACK, .s0 #f0f0f0 over a black stroke 4 wide; 102 x 24);
+   - the first Xbox: its own Back on Select (a disc of radius 11 at (12, 12)
+     with a radial gradient, #4c4c4c to 0.432 of the radius and on to
+     #6b6b6b at the rim, a dark triangle #262626 (5, 12) (17.25, 5)
+     (17.25, 19) on it, and the same letters; 92 x 24), the other ten as
+     before.  At (12, 3), 9 of 11 units from the centre and above the
+     triangle, the gradient is (9 / 11 - 0.432) / 0.568 = 0.68 of the way:
+     #616161. */
+static void testDecember20(void)
+{
+    const int X = ICO_PAD_GLYPHS_XBOX, FX = ICO_PAD_GLYPHS_FIRST_XBOX;
+    const int SH = ICO_PAD_GLYPHS_SHIELD;
+    static const int kRows[2] = {24, 96};
+
+    CHECK(strcmp(pad_glyphs_style_name(SH), "NVIDIA SHIELD") == 0 && pad_glyphs_set_complete(SH) &&
+              pad_glyphs_set_complete(FX),
+          "the NVIDIA SHIELD set's name; it and the first Xbox's complete");
+    for (int r = 0; r < 2; r++) {
+        const int rows = kRows[r];
+        for (int g = CROSS; g <= R3; g++) {
+            CHECK(sameRaster(SH, g, X, g, 0, rows), "%d rows: the SHIELD's piece %d the Xbox's",
+                  rows, g);
+        }
+        CHECK(!sameRaster(SH, SELECT, X, SELECT, 0, rows) &&
+                  !sameRaster(FX, SELECT, X, SELECT, 0, rows) &&
+                  !sameRaster(SH, SELECT, FX, SELECT, 0, rows),
+              "%d rows: the SHIELD's and the first Xbox's Back each its own file", rows);
+    }
+    float box[4] = {0};
+    CHECK(pad_glyphs_ink_box(SH, SELECT, box) && box[0] >= 0.0f && box[0] < 2.5f &&
+              box[2] > 97.0f && box[2] <= 102.0f && box[1] >= 0.0f && box[3] <= 24.0f,
+          "the SHIELD's Back: its ink %g .. %g of 102 units (the arrow's tip to the K)",
+          (double)box[0], (double)box[2]);
+    CHECK(pad_glyphs_ink_box(FX, SELECT, box) && box[0] >= 0.0f && box[0] <= 1.0f &&
+              box[2] > 87.0f && box[2] <= 92.0f,
+          "the first Xbox's Back: its ink %g .. %g of 92 units (the disc to the K)", (double)box[0],
+          (double)box[2]);
+    {
+        Img im = raster(SH, SELECT, 96);
+        CHECK(count(&im, 0xf0f0f0) > 0 && count(&im, 0xffffff) > 0 && count(&im, 0x000000) > 0,
+              "the SHIELD's Back: its letters, their stroke and the arrow drawn");
+        /* the arrow's lower run (y 9.02 .. 10.51 from x 2.9 to 27.4) and
+           the hollow of its turn */
+        CHECK(isColour(at(&im, 20.0f, 9.75f), 0xffffff, OPAQUE) && at(&im, 20.0f, 14.5f)[3] == 0,
+              "the SHIELD's Back: the arrow's run white, clear under it");
+        freeImg(&im);
+    }
+    {
+        Img im = raster(FX, SELECT, 96);
+        const uint8_t *t = at(&im, 12.0f, 3.0f);
+        CHECK(count(&im, 0xf0f0f0) > 0 && isColour(at(&im, 12.0f, 12.0f), 0x262626, OPAQUE),
+              "the first Xbox's Back: its letters drawn, the triangle on the disc's centre");
+        CHECK(abs(t[0] - 0x61) <= 3 && t[0] == t[1] && t[1] == t[2] && t[3] == OPAQUE,
+              "the first Xbox's Back: the disc's gradient at (12, 3) #%02x%02x%02x (#616161)", t[0],
+              t[1], t[2]);
+        freeImg(&im);
+    }
+    pad_glyphs_set_style(SH);
+    CHECK(pad_glyphs_active() && pad_glyphs_has(CROSS) && pad_glyphs_has(L3) &&
+              pad_glyphs_has(SELECT) && pad_glyphs_draws(SELECT),
+          "NVIDIA SHIELD in force: all eleven drawn");
+    pad_glyphs_set_style(FX);
+    CHECK(pad_glyphs_has(SELECT) && pad_glyphs_draws(SELECT) && pad_glyphs_has(R3),
+          "First Xbox in force: its Back on Select");
     pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
 }
 
@@ -2034,6 +2115,7 @@ int main(void)
     testCorrections();
     testSelects();
     testDecember18();
+    testDecember20();
     testB(24);
     testB(96);
     testA(24);

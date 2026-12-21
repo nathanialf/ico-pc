@@ -1136,9 +1136,13 @@ unsigned ui_settings_wrap_note(int strId, char *out, unsigned size);
    NULL (tests). */
 int ui_settings_page_scroll(UiSettingsPage page, int *shownByRule, int *offset, int *slots);
 /* A page's two marks, the rows above and below the window (*up, *down;
-   -1 on a page whose rows always fit).  Returns 1 when the page has them
-   (tests). */
+   -1 on a page whose rows always fit; a list page's are its list's,
+   ui_list.h).  Returns 1 when the page has them (tests). */
 int ui_settings_page_marks(UiSettingsPage page, int *up, int *down);
+/* A list page's list (Achievements, Remap controls, Extras > Music), NULL
+   for any other page (tests). */
+struct UiList;
+const struct UiList *ui_settings_page_list(UiSettingsPage page);
 /* Whether the row whose label is `label` shows by its page's rule (the
    entry, the game's state: optShown), in the window or scrolled out of it;
    0 for a row of no page (tests). */

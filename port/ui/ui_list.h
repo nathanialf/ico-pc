@@ -15,6 +15,14 @@
  *   decorate (optional) the page's own rows (a header, the status line), set
  *            after the slots are filled, with the item under the cursor
  *
+ * The window's marks: every list has an up mark and a down mark (the glyphs
+ * U+25B2 and U+25BC the Options pages' windows show, settings.c), beside
+ * its first slot and its last slot in use, right of its columns (left of
+ * them where the columns reach the grid's right edge).  ui_list_refresh
+ * shows the up mark while items are above the window and the down mark
+ * while items are below it, so no list can hold rows out of view without
+ * saying so (issue 255: Remap controls' rows past the eighth looked absent).
+ *
  * Navigation: the cursor moves on the slots through their item links; at
  * the first or last slot the list scrolls, wrapping at the ends, as the
  * Options screen's rows do.  A cursor that lands on a heading moves on in the
@@ -34,6 +42,9 @@ extern "C" {
 #endif
 
 #define UI_LIST_SLOTS 8
+/* a mark's box (grid units) and its gap from the columns */
+#define UI_LIST_MARK_W 20
+#define UI_LIST_MARK_GAP 8
 /* what UiListDef.input returns for "not handled: scroll as usual" */
 #define UI_LIST_PASS (-2)
 
@@ -78,6 +89,7 @@ typedef struct UiList {
     int colA[UI_LIST_SLOTS];
     int colB[UI_LIST_SLOTS]; /* -1 without a second column */
     int status;              /* the status line's row */
+    int markUp, markDown;    /* the window's marks' rows */
     int offset;              /* the item shown in slot 0 */
     int lastDir;             /* +1 / -1: the last vertical press */
 } UiList;
@@ -88,7 +100,8 @@ int ui_settings_add_row(int x, int y, int w, int h, int selectable, int owner, i
                         const char *text, float size, int align);
 
 /* Adds the slots' rows (label, column A and B per slot, the item links
-   between slots) and the status line, in that order. */
+   between slots), the status line and the window's two marks, in that
+   order. */
 void ui_list_build(UiList *l, const UiListDef *def, void *user, const UiListStyle *style);
 /* The list as the page was entered: the first item at the top. */
 void ui_list_reset(UiList *l);
@@ -100,7 +113,11 @@ int ui_list_shown(const UiList *l);
 int ui_list_slot_of(const UiList *l, int row);
 int ui_list_item_at(const UiList *l, int slot);
 int ui_list_item_of_row(const UiList *l, int row);
-/* Fills every slot from its item (empty past the end) and calls decorate. */
+/* Whether items are out of view above (*up) and below (*down) the window
+   now; either pointer may be NULL.  Returns 1 when either is. */
+int ui_list_marks(const UiList *l, int *up, int *down);
+/* Fills every slot from its item (empty past the end), shows each mark
+   while items are out of view its way, and calls decorate. */
 void ui_list_refresh(UiList *l, int cursorRow);
 /* One tick of input with the layout's cursor (lay->curItem): the heading
    skip, def->input, then the scrolling.  The proc's result. */

@@ -3456,6 +3456,9 @@ static void buildListPage(int id, int header, const UiListDef *def, int parent)
     if (id == UI_PAGE_MUSIC) {
         buildGalleryBar();
     }
+    /* the window's marks are the list's own (ui_list.c, issue 255) */
+    pg->markUp = pg->list.markUp;
+    pg->markDown = pg->list.markDown;
     for (int i = 0; i < UI_LIST_SLOTS; i++) {
         Row *r = &pg->rows[i];
         r->opt = UI_OPT_LIST;
@@ -5900,6 +5903,13 @@ int ui_settings_row_shown(int label)
         }
     }
     return 0;
+}
+
+const UiList *ui_settings_page_list(UiSettingsPage page)
+{
+    return s_built && page >= 0 && page < UI_PAGE_COUNT && s_pages[page].isList
+               ? &s_pages[page].list
+               : NULL;
 }
 
 int ui_settings_page_marks(UiSettingsPage page, int *up, int *down)
