@@ -6,7 +6,8 @@
  * two ends in a row, the driver that worked kept first), the next Graphics
  * API after two ends (the note's start, the version that forgets it), what
  * is never counted (a requested end, a run still starting, a window the
- * player closed), /proc's stat fields and the log's last lines, and the
+ * player closed, the game's own end at the window service's check),
+ * /proc's stat fields and the log's last lines, and the
  * step named when the window system does not answer.
  */
 #include "start_guard.h"
@@ -105,6 +106,14 @@ static void test_classify(void)
                  "as the display server's connection), sent by the kernel");
         start_guard_classify(&f, 0, &e);
         CHECK(e.at == START_AT_DISPLAY && !e.requested, "SIGPIPE counts");
+        /* the game's own end before SDL's video start because ChromeOS's
+           window service did not answer (win_bridge.h): never counted,
+           even with the display's step as the phase, and no request */
+        snprintf(f.value[LAST_RUN_END], sizeof f.value[LAST_RUN_END],
+                 "ended by the window service's check: it does not answer");
+        start_guard_classify(&f, 0, &e);
+        CHECK(e.known && e.at == START_AT_NONE && !e.requested && !e.passed,
+              "the window service's check is not counted");
     }
     /* the renderer's steps */
     facts(&f, LAST_RUN_PHASE_STARTING, LAST_RUN_END_CRASH,
@@ -413,87 +422,68 @@ static void test_sockets(void)
    the words, word for word, and the cases that name none */
 static void test_window_step(void)
 {
+    /* ChromeOS: what is known of the state, nothing that stops Linux and
+       no line to type (the owner's rule; win_bridge.h's sources) */
     static const char k_cros[] =
-        "Linux's window system on this Chromebook has stopped answering, so no window can open. "
-        "Linux has to start again. Try this: right-click the Terminal icon on the shelf, choose "
-        "\"Shut down Linux\", then open the Terminal and start the game again.";
-    /* with the window bridge's units installed: the line that restarts
-       them, after the sure way, as something that may also work */
-    static const char k_bridge[] =
-        " If you would rather keep Linux running, this line in the Terminal may also work (it "
-        "restarts Linux's window system alone and asks for no password): systemctl --user "
-        "restart sommelier@0.service sommelier-x@0.service";
+        "ChromeOS's window service for Linux apps is not answering, so no Linux app can open a "
+        "window. This is known to happen after Chrome was restarted while Linux was running (for "
+        "example by the Restart button on chrome://flags). It comes back when the Chromebook is "
+        "turned off and on again. If it stays after that, please attach the log at "
+        "github.com/nathanialf/ico-pc/issues.";
     static const char k_other[] =
         "The window system of this session does not answer, so no window can open. Try logging "
         "out and in again, or restart the computer, then start the game again.";
     char t[2400], want[2400], tiny[10];
     size_t n;
     /* the start that did not return */
-    n = start_guard_window_step(1, 1, 1, 0, t, sizeof t);
-    CHECK(strcmp(t, k_cros) == 0 && n == sizeof k_cros - 1, "cros hung: %s", t);
-    CHECK(start_guard_window_step(1, 1, 0, 0, t, sizeof t) > 0 && strcmp(t, k_cros) == 0,
+    n = start_guard_window_step(1, 1, 1, t, sizeof t);
+    CHECK(strcmp(t, k_cros) == 0 && n == sizeof k_cros - 1 && n < START_GUARD_STEP_MAX,
+          "cros hung: %s", t);
+    CHECK(start_guard_window_step(1, 1, 0, t, sizeof t) > 0 && strcmp(t, k_cros) == 0,
           "cros hung, no display named: %s", t);
-    n = start_guard_window_step(1, 1, 1, 1, t, sizeof t);
-    snprintf(want, sizeof want, "%s%s", k_cros, k_bridge);
-    CHECK(strcmp(t, want) == 0 && n == strlen(want) && n < START_GUARD_STEP_MAX,
-          "cros hung, the bridge's units there: %s", t);
-    CHECK(strstr(t, "Shut down Linux") < strstr(t, "systemctl"), "the sure way first");
-    CHECK(strstr(t, START_GUARD_BRIDGE_RESTART) != NULL, "the line as it is typed");
-    n = start_guard_window_step(0, 1, 1, 0, t, sizeof t);
+    n = start_guard_window_step(0, 1, 1, t, sizeof t);
     CHECK(strcmp(t, k_other) == 0 && n == sizeof k_other - 1, "other hung: %s", t);
-    /* off ChromeOS the bridge's line is never named */
-    (void)start_guard_window_step(0, 1, 1, 1, t, sizeof t);
-    CHECK(strcmp(t, k_other) == 0, "other hung, units by chance: %s", t);
     /* every video driver failed: ChromeOS with a display named only */
-    CHECK(start_guard_window_step(1, 0, 1, 0, t, sizeof t) > 0 && strcmp(t, k_cros) == 0,
+    CHECK(start_guard_window_step(1, 0, 1, t, sizeof t) > 0 && strcmp(t, k_cros) == 0,
           "cros failed: %s", t);
-    (void)start_guard_window_step(1, 0, 1, 1, t, sizeof t);
-    CHECK(strcmp(t, want) == 0, "cros failed, the bridge's units there: %s", t);
     snprintf(t, sizeof t, "x");
-    CHECK(start_guard_window_step(1, 0, 0, 1, t, sizeof t) == 0 && t[0] == '\0',
+    CHECK(start_guard_window_step(1, 0, 0, t, sizeof t) == 0 && t[0] == '\0',
           "cros, a remote login: %s", t);
     snprintf(t, sizeof t, "x");
-    CHECK(start_guard_window_step(0, 0, 1, 0, t, sizeof t) == 0 && t[0] == '\0', "other failed: %s",
+    CHECK(start_guard_window_step(0, 0, 1, t, sizeof t) == 0 && t[0] == '\0', "other failed: %s",
           t);
-    /* no privileged command; and nothing about restarting the Chromebook,
-       which is not known to be needed or enough (Linux starting again is) */
-    CHECK(strstr(k_cros, "sudo") == NULL && strstr(k_other, "sudo") == NULL &&
-              strstr(k_bridge, "sudo") == NULL,
-          "no sudo");
-    CHECK(strstr(k_cros, "the Chromebook") == NULL, "no Chromebook restart");
+    /* no privileged command, no step that stops Linux, no service line */
+    CHECK(strstr(k_cros, "sudo") == NULL && strstr(k_other, "sudo") == NULL, "no sudo");
+    CHECK(strstr(k_cros, "Shut down") == NULL && strstr(k_cros, "systemctl") == NULL &&
+              strstr(k_cros, "Terminal") == NULL && strstr(k_cros, "has to start again") == NULL,
+          "no step that stops Linux");
     /* cut at the size, NUL-ended; no buffer */
-    CHECK(start_guard_window_step(1, 1, 1, 1, tiny, sizeof tiny) == sizeof tiny - 1 &&
-              strcmp(tiny, "Linux's w") == 0,
+    CHECK(start_guard_window_step(1, 1, 1, tiny, sizeof tiny) == sizeof tiny - 1 &&
+              strcmp(tiny, "ChromeOS'") == 0,
           "cut: %s", tiny);
-    CHECK(start_guard_window_step(1, 1, 1, 1, NULL, 0) == 0, "no buffer");
+    CHECK(start_guard_window_step(1, 1, 1, NULL, 0) == 0, "no buffer");
 
     /* the Terminal's lines at the display's start limit */
-    n = start_guard_limit_words(1, 0, 30, "wayland", "/home/u/ico/logs", t, sizeof t);
+    n = start_guard_limit_words(1, 30, "wayland", "/home/u/ico/logs", t, sizeof t);
     CHECK(n == strlen(t), "limit length");
     snprintf(want, sizeof want,
              "ico_pc: the game's window did not open: the window system gave no answer for 30 s "
              "(the game asked Wayland first). The log is in /home/u/ico/logs.\nico_pc: %s\n",
              k_cros);
     CHECK(strcmp(t, want) == 0, "cros limit: %s", t);
-    (void)start_guard_limit_words(1, 1, 30, "wayland", "/home/u/ico/logs", t, sizeof t);
-    snprintf(want, sizeof want,
-             "ico_pc: the game's window did not open: the window system gave no answer for 30 s "
-             "(the game asked Wayland first). The log is in /home/u/ico/logs.\nico_pc: %s%s\n",
-             k_cros, k_bridge);
-    CHECK(strcmp(t, want) == 0, "cros limit with the bridge's line: %s", t);
-    (void)start_guard_limit_words(0, 0, 45, "x11", NULL, t, sizeof t);
+    (void)start_guard_limit_words(0, 45, "x11", NULL, t, sizeof t);
     snprintf(want, sizeof want,
              "ico_pc: the game's window did not open: the window system gave no answer for 45 s "
              "(the game asked X11 first).\nico_pc: %s\n",
              k_other);
     CHECK(strcmp(t, want) == 0, "other limit: %s", t);
-    (void)start_guard_limit_words(0, 0, 45, "", "", t, sizeof t);
+    (void)start_guard_limit_words(0, 45, "", "", t, sizeof t);
     snprintf(want, sizeof want,
              "ico_pc: the game's window did not open: the window system gave no answer for 45 "
              "s.\nico_pc: %s\n",
              k_other);
     CHECK(strcmp(t, want) == 0, "no driver named: %s", t);
-    CHECK(start_guard_limit_words(1, 1, 30, "wayland", NULL, tiny, sizeof tiny) == sizeof tiny - 1,
+    CHECK(start_guard_limit_words(1, 30, "wayland", NULL, tiny, sizeof tiny) == sizeof tiny - 1,
           "limit cut");
 }
 

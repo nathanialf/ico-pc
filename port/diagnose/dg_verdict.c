@@ -622,9 +622,37 @@ static void cause_stalled(const DgFacts *f, Out *o)
                  : "");
     if (f->cros) {
         bridge_words(f, o); /* in the cause's own line */
+        /* the check's own bridge instance (dg_main.c bridge_own): whether
+           ChromeOS itself answers a new one */
+        if (f->bridgeOwn == 3 || f->bridgeOwn == 4) {
+            put(o,
+                " A new bridge instance started by this check got no answer from ChromeOS "
+                "either%s.",
+                f->bridgeOwn == 4 ? " (its connection was closed)" : "");
+        } else if (f->bridgeOwn == 5) {
+            put(o, " A new bridge instance started by this check did get ChromeOS's answer%s.",
+                f->bridgeOwnVideo == 1
+                    ? ", and the window system started through it"
+                    : (f->bridgeOwnVideo == 0 ? ", but the window system did not start through it"
+                                              : ""));
+        } else if (f->bridgeOwn == 2) {
+            put(o, " A new bridge instance could not be started by this check.");
+        }
     }
     put(o, "\n");
     (void)dg_uptime_words(f->upS, up, sizeof up);
+    if (f->cros && f->bridgeOwn == 5) {
+        /* ChromeOS answers: Linux's own bridge services are what stopped */
+        put(o, "What is known: ChromeOS itself answers a new window bridge, so it is Linux's own "
+               "bridge services that have stopped. The game (v0.12.7 and later) starts a bridge "
+               "of its own in this case and should open its window; if it does not, please "
+               "attach its log with this report.");
+        if (up[0] != '\0') {
+            put(o, " Linux has been running for %s.", up);
+        }
+        put(o, " Nothing below can be judged before a window opens.\n");
+        return;
+    }
     if (f->cros) {
         put(o, "What is known: this happens after Chrome was restarted while Linux kept running "
                "(for example by the Restart button on chrome://flags): ChromeOS makes its side "

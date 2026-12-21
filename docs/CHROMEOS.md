@@ -257,10 +257,15 @@ to happen after Chrome was restarted while Linux was running, for
 example by the **Restart** button on `chrome://flags`. Every Linux app
 is affected then, not only the game.
 
-The game notices it within a few seconds, closes by itself and says so
-in the Terminal and in its log.
+Before it opens its window the game asks that service for an answer. If
+none comes, it first tries to reach ChromeOS in a way of its own. This
+works when only Linux's side of the service has stopped: the game then
+opens its window as usual, and you do not have to do anything. It
+changes nothing on the Chromebook and touches no other app's windows.
 
-<!-- CROSBRIDGE: game-side recovery paragraph goes here -->
+When ChromeOS's own side has stopped answering, nothing inside Linux can
+open a window. The game then closes by itself within about ten seconds
+and says so in the Terminal and in its log.
 
 The window service comes back when you **turn the Chromebook off and on
 again**. Then open the **Terminal** and start the game.

@@ -491,6 +491,42 @@ int main(void)
         LACKS(t, "1 of its 1");
         f.bridgeProcs = 2;
         f.bridgeProcsHeld = 0;
+        /* the check's own bridge instance (dg_main.c bridge_own, win_bridge.h's
+           results): ChromeOS silent to it too, its connection closed, not
+           started, and answering (then it is Linux's own services) */
+        f.bridgeOwn = 3;
+        f.bridgeOwnVideo = -1;
+        summary(&f, t, sizeof t);
+        HAS(t, "and 2 of its processes are there. A new bridge instance started by this check got "
+               "no answer from ChromeOS either.\nWhat is known: this happens after Chrome was "
+               "restarted");
+        f.bridgeOwn = 4;
+        summary(&f, t, sizeof t);
+        HAS(t, "got no answer from ChromeOS either (its connection was closed).\nWhat is known: "
+               "this happens after");
+        f.bridgeOwn = 2;
+        summary(&f, t, sizeof t);
+        HAS(t, " A new bridge instance could not be started by this check.\nWhat is known: this "
+               "happens after");
+        f.bridgeOwn = 1; /* sommelier not installed: nothing said */
+        summary(&f, t, sizeof t);
+        LACKS(t, "A new bridge instance");
+        f.bridgeOwn = 5;
+        f.bridgeOwnVideo = 1;
+        summary(&f, t, sizeof t);
+        HAS(t, " A new bridge instance started by this check did get ChromeOS's answer, and the "
+               "window system started through it.\nWhat is known: ChromeOS itself answers a new "
+               "window bridge, so it is Linux's own bridge services that have stopped. The game "
+               "(v0.12.7 and later) starts a bridge of its own in this case and should open its "
+               "window; if it does not, please attach its log with this report.");
+        LACKS(t, "this happens after Chrome was restarted");
+        LACKS(t, "turned off and on again; then run");
+        HAS(t, "Nothing below can be judged before a window opens.\nCause: no graphics device");
+        f.bridgeOwnVideo = 0;
+        summary(&f, t, sizeof t);
+        HAS(t, "did get ChromeOS's answer, but the window system did not start through it.\n");
+        f.bridgeOwn = 0;
+        f.bridgeOwnVideo = 0;
         /* a service that systemd keeps starting again */
         dg_unit_parse("LoadState=loaded\nActiveState=activating\nSubState=auto-restart\n"
                       "Result=signal\nNRestarts=212\n",

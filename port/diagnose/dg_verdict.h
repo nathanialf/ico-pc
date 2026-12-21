@@ -134,6 +134,11 @@ typedef struct DgFacts {
     DgUnit bridge[DG_BRIDGE_UNITS];
     int bridgeProcs;     /* sommelier processes found in /proc (-1 not looked for) */
     int bridgeProcsHeld; /* those stopped (T) or zombies (Z) */
+    /* a window bridge of the check's own (dg_main.c bridge_own; win_bridge.h's
+       WbPrivate: 0 not tried, 1 sommelier not installed, 2 it did not start,
+       3 ChromeOS gave it no answer, 4 its connection was closed, 5 it answers) */
+    int bridgeOwn;
+    int bridgeOwnVideo; /* the window system started through it: 1, 0, -1 not tried */
     DgCombo combo[DG_VIDEOS][DG_APIS];
 } DgFacts;
 

@@ -1343,7 +1343,9 @@ builds; the other systems get empty stubs):
   ([DIAGNOSE.md](DIAGNOSE.md#the-summarys-rules)). Elsewhere: `The window
   system of this session does not answer, so no window can open. Try logging out and in again,
   or restart the computer, then start the game again.` Nothing to do inside Linux is named on
-  ChromeOS (no menu of the Terminal's icon, no line to type), and the game restarts nothing. The
+  ChromeOS (no menu of the Terminal's icon, no line to type), and the game restarts nothing. On
+  ChromeOS this limit is the second line of defence: the window service is asked first, with a
+  limit of seconds ([below](#chromeoss-window-service-asked-before-the-display-opens)). The
   case is issue 243's diagnostic report (a Chromebook's Linux up for 40 hours whose X11 socket
   refused and whose Wayland compositor took a connection and never answered).
   In the harness a SIGTERM did not end such a start either (it was still running 60 s later), so
@@ -1449,6 +1451,85 @@ version <the running build's version text, its commit included>
   through the start-up retry (`startup_retry.h`), as before; this rule is for the ends it cannot
   see.
 - The first picture (`ico_diag_present_enter`) clears both counts.
+
+### ChromeOS's window service asked before the display opens
+
+On ChromeOS's Linux environment (`ico_gpu_access_cros`) and with no video driver asked for by
+name, the game asks the window service itself before SDL's video start
+(`start_guard_host.c`, `window_service_check`; the parts in `port/platform/win_bridge.h`, libc
+only). SDL's Wayland and X11 drivers wait without a limit on a socket that takes a connection
+and never answers, which is how issue 243's start ran into the 30 s limit above.
+
+What ChromeOS's source says of the path (read, not tried on a Chromebook):
+
+- A Linux window reaches the screen through sommelier inside Linux, the virtual machine's
+  Wayland device and one Wayland socket per virtual machine. That socket is made once, when the
+  virtual machine starts: concierge binds it and hands it to Chrome
+  (https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/concierge/vm_wl_interface.cc),
+  and Chrome keeps the server for it in memory
+  (https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ash/guest_os/public/guest_os_wayland_server.cc).
+- The Restart button on chrome://flags restarts Chrome inside the user's session
+  (https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/ui/webui/flags/flags_ui_handler.cc),
+  and concierge stops only with the ui job
+  (https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/init/vm_concierge.conf),
+  so Linux keeps running with a socket whose server is gone. Concierge keeps its copy of the
+  socket, so connections are still taken and never answered.
+- Nothing inside Linux can make a new socket on ChromeOS's side. Only a new start of the
+  virtual machine does.
+
+The check, in order, each step with a limit:
+
+1. The session's Wayland socket (`WAYLAND_DISPLAY`, `wayland-0` when unset) is asked for its
+   globals over a plain socket (`win_bridge_probe_wayland`: `wl_display.get_registry` and
+   `sync`, any answer of 8 bytes counts), 4 s at most (`WIN_BRIDGE_PROBE_MS`). When it answers,
+   one line is logged, `window: bridge: ChromeOS's window service answers (WAYLAND_DISPLAY
+   wayland-0, asked for its globals: N s)`, and the start goes on as before.
+2. Otherwise the X display's socket is asked for its connection setup
+   (`win_bridge_probe_x`, the 12-byte request with no authorisation, 2 s at most,
+   `WIN_BRIDGE_NEXT_MS`; any answer of 8 bytes counts, a refusal included: it shows a server that answers). A socket that only takes the
+   connection is not enough: Xwayland makes its socket before it has the bridge's answer. When
+   X answers, SDL is started with X11 alone.
+3. Otherwise, when `/usr/bin/sommelier` is there, the game starts a bridge of its own
+   (`win_bridge_start`): `sommelier --parent --socket=ico-pc-wl-<pid> --stable-scaling
+   --enable-linux-dmabuf`, the arguments of ChromeOS's own unit
+   (https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-sommelier/sommelier@.service),
+   as a child with the player's rights, on a socket of its own in `XDG_RUNTIME_DIR`. It waits
+   up to 3 s for the socket (`WIN_BRIDGE_START_MS`) and asks it as in step 1, 2 s at most. When it answers,
+   `WAYLAND_DISPLAY` names it for this run and SDL is started with Wayland alone. The child
+   gets the kernel's parent-death signal, is ended and collected at every exit
+   (`win_bridge_stop`, also by `atexit`), and its socket and lock files are removed; files left
+   by a run that was killed are removed at the next start (`win_bridge_sweep`, names whose
+   process is gone). ChromeOS's own bridge services and other apps' windows are not touched,
+   and nothing is restarted.
+4. When nothing above answered, and ChromeOS gave the game's own bridge no answer either
+   (silence, or its connection closed) or the Wayland socket took the connection and stayed
+   silent, no window can open and the run ends there: the Terminal gets what was found, the
+   log's place and `WIN_BRIDGE_KNOWN`'s words (`win_bridge_fail_words`), `last-run.txt`'s end
+   is `ended by the window service's check: it does not answer` (`WIN_BRIDGE_END_WORDS`),
+   which the start rule never counts (`start_guard_classify`), and the process exits with
+   status 1. With all three probes at their limits that is 8 s after the check began. In the
+   remaining cases (no sommelier, or it could not be started, with a socket that is missing or
+   refuses) the start goes on to SDL, whose drivers fail at once there, with the lines above.
+
+Every step is in the log's `window: bridge:` lines with its time. Nothing is asked of the
+player inside Linux, no privileges are asked for, and there is no setting for it.
+
+Shown in a replica, not on ChromeOS (a Debian guest with systemd, sommelier 0.20 built from
+ChromeOS's source and started by ChromeOS's own unit files, a headless Weston in Chrome's
+place reached over a plain socket in place of the virtual machine's Wayland device):
+
+- Chrome's place ended while a copy of its listening socket was kept, as concierge keeps one:
+  the Wayland socket takes a connection and gives no answer, the X socket likewise, an
+  SDL window on either waits without end, a new bridge instance gets no answer either, and
+  `systemctl --user restart` of the two services did not return in 30 s and changed nothing.
+  This is the reporter's Wayland fact, and it is why the game restarts nothing.
+- Chrome's place alive and Linux's bridge services stopped, or the bridge's process held: the
+  game's own bridge answers in 0.02 s and an SDL window shows its pictures through it; after
+  the end no process and no file is left, and after a kill of the game the bridge's process is
+  gone and its two files are removed by the next start.
+
+Not shown anywhere: the game's own bridge over a real virtual machine's Wayland device, and
+the probe's limits on a slow Chromebook.
 
 ### The AppImage's files at the exit
 

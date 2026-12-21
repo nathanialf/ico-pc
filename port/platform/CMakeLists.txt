@@ -84,6 +84,7 @@ target_sources(ico_platform PRIVATE
     vm_reserve.c
     vmstat_read.c
     vsync_hooks.c
+    win_bridge.c
     window_lifecycle.c
     window_scene.c)
 # diag_host.c's heartbeat and watchdog thread (pthreads on POSIX).
@@ -514,7 +515,7 @@ endif()
 # Starts that end before their first picture (start_guard.c, issue 243):
 # where a start ended, the counts file, the display order (ChromeOS's own,
 # the probes, two ends), the next Graphics API; fake facts only
-add_executable(start_guard_test test/start_guard_test.c start_guard.c)
+add_executable(start_guard_test test/start_guard_test.c start_guard.c win_bridge.c)
 target_compile_options(start_guard_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(start_guard_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(ICO_RUN_TESTS)
@@ -531,6 +532,18 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
         add_test(NAME gpu_access_linux
                  COMMAND gpu_access_linux_test "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
+endif()
+
+# ChromeOS's window service asked before SDL's video start, and the game's
+# own window bridge (win_bridge.c, issue 243): the decision over made-up
+# facts, the words, the probes against servers the test starts, and the
+# child's start, stop, collection and files with fake bridge programs (the
+# test itself under another name); no display, no sommelier; it writes
+# under the build folder
+add_executable(win_bridge_test test/win_bridge_test.c win_bridge.c)
+target_compile_options(win_bridge_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME win_bridge COMMAND win_bridge_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
 # The bug report's zip (report.c): the stored loss dump deflated into it,

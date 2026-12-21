@@ -15,7 +15,11 @@ it, and it does not start the game.
   system's own `systemctl --user` reports them, whether their programs are running, and the last
   40 lines they wrote to the system's journal. It reads the lines of those services only, nothing
   else from the journal and no other service's lines, it leaves the computer's name out of them,
-  and it starts, stops and changes nothing.
+  and it starts, stops and changes none of them.
+- On a Chromebook it also asks ChromeOS's window service for an answer, and then starts a copy
+  of that part of its own for a few seconds, as the game does, to see whether ChromeOS answers a
+  new one. The copy belongs to the program only, is ended before the program goes on, and no
+  other app's windows are touched.
 - It opens a few small windows, one after the other, with each way the game can draw (Vulkan,
   OpenGL and OpenGL ES) on each window system (X11 and Wayland). In each it draws a few plain
   pictures and times a short drawing test, a few seconds at most.

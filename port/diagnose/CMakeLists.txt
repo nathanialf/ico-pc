@@ -53,6 +53,7 @@ endif()
 add_executable(ico_pc_diagnose
                dg_main.c dg_system.c dg_probe_sys.c dg_probe_gfx.c ${_dg_core}
                "${_dg_platform}/gpu_access_linux.c" "${_dg_platform}/start_guard.c"
+               "${_dg_platform}/win_bridge.c"
                "${_dg_platform}/video_start.c")
 target_include_directories(ico_pc_diagnose PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${_dg_platform}"
                            "${CMAKE_SOURCE_DIR}/port/render" "${CMAKE_SOURCE_DIR}/port/rhi"

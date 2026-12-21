@@ -6,6 +6,8 @@
  */
 #include "start_guard.h"
 
+#include "win_bridge.h" /* its words; nothing else of it */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -65,6 +67,13 @@ void start_guard_classify(const LastRunFacts *f, int stillRunning, StartEnd *out
     }
     if (!stillRunning && f->end == LAST_RUN_END_UNKNOWN &&
         f->state[LAST_RUN_END] == LAST_RUN_SLOT_READ) {
+        /* ended by the game itself before SDL's video start because
+           ChromeOS's window service did not answer (win_bridge.h): the
+           next start asks again, and no driver or API is to blame */
+        if (strncmp(f->value[LAST_RUN_END], WIN_BRIDGE_END_WORDS,
+                    sizeof WIN_BRIDGE_END_WORDS - 1) == 0) {
+            return;
+        }
         /* an end someone asked for (end_watch.c's words): the terminal
            closed, Ctrl+C, the session's logout; no failed start */
         static const char *const asked[] = {"ended by SIGTERM ", "ended by SIGINT ",
@@ -505,8 +514,7 @@ int start_guard_dbus_socket(const char *address, char *out, size_t size, int *ab
     return 0;
 }
 
-size_t start_guard_window_step(int cros, int hung, int displaySet, int bridgeUnits, char *out,
-                               size_t size)
+size_t start_guard_window_step(int cros, int hung, int displaySet, char *out, size_t size)
 {
     int n = 0;
     if (out == NULL || size == 0) {
@@ -514,15 +522,8 @@ size_t start_guard_window_step(int cros, int hung, int displaySet, int bridgeUni
     }
     out[0] = '\0';
     if (cros && (hung || displaySet)) {
-        n = snprintf(out, size,
-                     "Linux's window system on this Chromebook has stopped answering, so no "
-                     "window can open. Linux has to start again. Try this: right-click the "
-                     "Terminal icon on the shelf, choose \"Shut down Linux\", then open the "
-                     "Terminal and start the game again.%s",
-                     bridgeUnits ? " If you would rather keep Linux running, this line in the "
-                                   "Terminal may also work (it restarts Linux's window system "
-                                   "alone and asks for no password): " START_GUARD_BRIDGE_RESTART
-                                 : "");
+        /* what is known of it, and nothing that stops Linux (win_bridge.h) */
+        n = snprintf(out, size, "%s", WIN_BRIDGE_KNOWN);
     } else if (hung) {
         n = snprintf(out, size,
                      "The window system of this session does not answer, so no window can open. "
@@ -536,18 +537,17 @@ size_t start_guard_window_step(int cros, int hung, int displaySet, int bridgeUni
     return (size_t)n < size ? (size_t)n : size - 1;
 }
 
-size_t start_guard_limit_words(int cros, int bridgeUnits, unsigned seconds, const char *driver,
-                               const char *logs, char *out, size_t size)
+size_t start_guard_limit_words(int cros, unsigned seconds, const char *driver, const char *logs,
+                               char *out, size_t size)
 {
     char step[START_GUARD_STEP_MAX];
     int n;
     if (out == NULL || size == 0) {
         return 0;
     }
-    (void)start_guard_window_step(cros, 1, 1, bridgeUnits, step, sizeof step);
+    (void)start_guard_window_step(cros, 1, 1, step, sizeof step);
     const int named = driver != NULL && driver[0] != '\0';
     const int logged = logs != NULL && logs[0] != '\0';
-    /* the log's place before the step: the step may end in a line to type */
     n = snprintf(out, size,
                  "ico_pc: the game's window did not open: the window system gave no answer for "
                  "%u s%s%s%s.%s%s%s\nico_pc: %s\n",

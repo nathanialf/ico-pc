@@ -1180,9 +1180,11 @@ show its window on. If SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set on your system
 again; the log says why.`, and the report's reason is `no display could be opened`
 ([The video driver](#the-video-driver)). On ChromeOS's Linux environment with `DISPLAY` or
 `WAYLAND_DISPLAY` set, a window system should be there, so the box names the step in place of
-`The game found no desktop ...` (`start_guard_no_display_step`, `start_guard_window_step`: Linux
-has to start again, the Terminal icon's "Shut down Linux"; also a log line `window: start: no
-video driver started: ...`).
+`The game found no desktop ...` (`start_guard_no_display_step`, `start_guard_window_step`: what
+is known of ChromeOS's window service for Linux apps when it does not answer, `win_bridge.h`'s
+`WIN_BRIDGE_KNOWN`, with nothing to do inside Linux; also a log line `window: start: no
+video driver started: ...`). Before SDL's video start the game has asked that service itself
+and tried a bridge of its own ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#chromeoss-window-service-asked-before-the-display-opens)).
 
 ## Tests
 

@@ -102,7 +102,21 @@ leaves the report as written. The parts:
   (https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/README.md), so its
   journal lines are about what the player started and opened, not about windows. A system without `systemctl` or `journalctl` gets a line saying so. Nothing
   is started, stopped or changed. The Terminal's step for it ends with `done (N s)` or `no
-  answer from the service manager (N s)`.
+  answer from the service manager (N s)`. Then, on ChromeOS only, a window bridge of the check's
+  own (`bridge_own`, the game's `port/platform/win_bridge.h`): three `bridge:` lines, the
+  session's Wayland socket asked for its globals and the X display's socket asked for its
+  connection setup, each over a plain socket with a limit (4 s and 2 s) and with the answer's kind and
+  time, then `a new bridge instance (/usr/bin/sommelier --parent on a socket of its own, started
+  and ended by this check): <result>`, the result one of `win_bridge_private_words`. When the new
+  instance answers, the `video` child runs once more with `WAYLAND_DISPLAY` naming its socket
+  (the row `A new bridge instance: the game's window system start through it`), and a fourth
+  line says `opens the window system: yes`, `no` or `not tried (it gave no answer)`. The instance
+  is a child of the check, ended and collected before the next section; no service and no other
+  app's window is touched. The summary's sentence for it follows the bridge's in the stalled
+  cause's line (`DgFacts.bridgeOwn`, `bridgeOwnVideo`): no answer from ChromeOS either, the
+  connection closed, not started, or ChromeOS's answer; with the answer the "What is known"
+  line says that Linux's own bridge services have stopped and that the game starts a bridge of
+  its own, in place of the Chrome restart's words.
 - **C.** Each window system with each graphics API: one `gfx` child each, with its results and the
   port's own log lines.
 - **D. Sound**: the `audio` children.

@@ -44,6 +44,8 @@
 #include "dg_verdict.h"
 #include "end_watch.h"
 #include "ico_version.h"
+#include "start_guard.h"
+#include "win_bridge.h"
 
 #define DG_PROGRESS_LINES 24
 #define DG_AUDIO_DRIVERS 4
@@ -628,6 +630,77 @@ static void bridge_tools(DgFacts *facts)
     }
 }
 
+/* A window bridge of this check's own (win_bridge.h, what the game does on
+   ChromeOS before SDL's video start): the session's Wayland socket and the
+   X display asked over plain sockets with a limit, then a new sommelier
+   instance on a socket of its own ("sommelier --parent", a child of this
+   check with the user's rights, ended and collected before the return; no
+   service and no other app's window is touched) asked the same way, and,
+   when it answers, SDL's video start through it in a child.  The report
+   then says whether ChromeOS itself answers a new bridge: by ChromeOS's
+   source it cannot after Chrome restarted while Linux ran, and it can when
+   only Linux's own bridge services have stopped. */
+static void bridge_own(DgFacts *facts)
+{
+    static const char step[] = "A window bridge of this check's own";
+    const char *display = getenv("DISPLAY"), *wl = getenv("WAYLAND_DISPLAY");
+    const char *rt = getenv("XDG_RUNTIME_DIR");
+    char ws[600], xs[128], why[400] = "", old[128] = "";
+    const double t0 = now_s();
+    double secs = 0.0;
+    WbSock w = WB_SOCK_NOT_SET, x = WB_SOCK_NOT_SET;
+    say("%s ...", step);
+    if (start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
+                                   sizeof ws) == 0) {
+        w = win_bridge_probe_wayland(ws, WIN_BRIDGE_PROBE_MS, &secs);
+    }
+    dg_report_line(&g.rep,
+                   "bridge: the session's Wayland socket, asked for its globals: it %s (%.2f s)",
+                   win_bridge_sock_words(w), secs);
+    secs = 0.0;
+    if (display != NULL && start_guard_x_socket(display, xs, sizeof xs) == 0 && xs[0] != '\0') {
+        x = win_bridge_probe_x(xs, WIN_BRIDGE_NEXT_MS, &secs);
+    }
+    dg_report_line(&g.rep,
+                   "bridge: the X display's socket, asked for its connection setup: it %s (%.2f s)",
+                   win_bridge_sock_words(x), secs);
+    facts->bridgeOwn = (int)win_bridge_start(NULL, rt, WIN_BRIDGE_NEXT_MS, why, sizeof why);
+    dg_report_line(&g.rep,
+                   "bridge: a new bridge instance (" WIN_BRIDGE_PROGRAM " --parent on a socket of "
+                   "its own, started and ended by this check): %s%s%s",
+                   win_bridge_private_words((WbPrivate)facts->bridgeOwn),
+                   why[0] != '\0' ? ": " : "", why);
+    facts->bridgeOwnVideo = -1;
+    if (facts->bridgeOwn == (int)WB_PRIV_ANSWERS) {
+        DgChildResult res;
+        const char *drv;
+        if (wl != NULL) {
+            snprintf(old, sizeof old, "%s", wl);
+        }
+        (void)setenv("WAYLAND_DISPLAY", win_bridge_name(), 1);
+        child_section("video", "cros",
+                      "A new bridge instance: the game's window system start "
+                      "through it",
+                      20, &res);
+        drv = dg_child_get(&res, "video_driver");
+        facts->bridgeOwnVideo =
+            res.end == DG_END_EXIT && res.status == 0 && drv != NULL && strcmp(drv, "wayland") == 0;
+        dg_child_free(&res);
+        if (wl != NULL) {
+            (void)setenv("WAYLAND_DISPLAY", old, 1);
+        } else {
+            (void)unsetenv("WAYLAND_DISPLAY");
+        }
+        win_bridge_stop();
+    }
+    dg_report_line(&g.rep, "bridge: a new bridge instance: opens the window system: %s",
+                   facts->bridgeOwnVideo == 1
+                       ? "yes"
+                       : (facts->bridgeOwnVideo == 0 ? "no" : "not tried (it gave no answer)"));
+    say("%s: %s (%.1f s)", step, win_bridge_private_words((WbPrivate)facts->bridgeOwn),
+        now_s() - t0);
+}
+
 /* the X server's or the Wayland compositor's probe as the summary's fact:
    its connection and answer (the stages "connect", "extensions" and
    "globals"; an end in "library" says nothing of the window system) */
@@ -734,6 +807,7 @@ int dg_parent_main(void)
     }
     if (sys.access.cros) {
         bridge_tools(&facts);
+        bridge_own(&facts);
     }
 
     /* B: the probes of the device and the window systems */
