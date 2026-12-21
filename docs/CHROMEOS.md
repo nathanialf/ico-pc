@@ -193,13 +193,12 @@ through a second door that your Linux user is allowed to open. The game
 then draws with the chip through that program.
 
 Before it relies on this, the game tests it. The first time you start
-the game after turning the Chromebook on, a black window named ICO
-opens and closes once or twice while the test runs. On a slow
-Chromebook this can take a minute or more. The test checks that the
-chip is really reached, that pictures arrive on the screen, and that
-drawing is faster than with the processor. The game remembers the
-answer until the Chromebook is turned off, so later starts do not test
-again.
+the game after turning the Chromebook on, a small black window named
+ICO opens and closes once, just before the game's own window. On our
+test setup the test took about a second. It checks that the chip is
+really reached, that pictures arrive on the screen, and that drawing is
+not slower than with the processor. The game remembers the answer until
+the Chromebook is turned off, so later starts do not test again.
 
 If the test passes, the game uses the chip and shows no box about being
 slow. When you close the game, the small program closes with it. Nothing

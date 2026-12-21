@@ -34,15 +34,17 @@
  * Nothing is known beforehand of the Chromebook the game runs on, so the
  * route is checked there before it is used, by this program again as a
  * child (CARD_ROUTE_CHECK_ENV; nothing of the game runs in it) through a
- * bridge of its own: SDL's Wayland video start, a window, the backend's
- * device (its requirement checks), five pictures presented, the game's
- * renderer and its rate card.  A second child measures the same on the
- * usual path (the processor).  card_route_judge accepts the route when the
+ * bridge of its own: SDL's Wayland video start, one black window, the fill
+ * test, the backend's device (its requirement checks), five pictures
+ * presented.  A second child measures the fill test on the usual path (the
+ * processor) with no window on screen.  On a later start in the same
+ * Linux a third kind makes SDL's video start alone through a bridge of
+ * that start, so the game's own never meets a bridge that leaves SDL.  card_route_judge accepts the route when the
  * check ran to its end, the renderer's name is the virtual graphics device
  * with a graphics chip behind it (gpu_reach.h), every picture was
- * presented, and the fill test (gfx_fill.h: textured, blended layers timed
- * by the clock, the way's fixed cost taken off) is not slower than the
- * processor path's.  The rate card's pixel figures are logged beside it and
+ * presented, and the fill test (gfx_fill.h: a test picture of texture
+ * uploads and textured, blended layers timed by the clock) is not slower
+ * than the processor path's.  The rate card's pixel figures are logged beside it and
  * not held against the route: they come from the device's own timer, which
  * Mesa's drivers do not agree on (gfx_fill.h has the figures).  Anything
  * else and the start goes on exactly as it would without this file.
@@ -128,7 +130,11 @@ typedef struct CardRouteCheck {
     int shown, of;      /* pictures presented and acknowledged, of those asked */
     double pictureMs;   /* a picture presented, median */
     int fillHave;       /* the fill test ran (gfx_fill.h) */
-    double fillMs;      /* its layers' time by the clock (0 is a time: too quick to tell) */
+    double fillMs;      /* the test picture's time by the clock (0 is a time) */
+    int fillOnly;       /* the usual path's measure: the fill test alone, no window shown */
+    int sharesHave;     /* the two shares below were given */
+    double layersMs;    /* its layers alone */
+    double uploadsMs;   /* its texture uploads alone */
     double texaNs;      /* the rate card's textured pixel by the device's timer (0: none) */
     double shadeNs;     /* its shaded pixel, the same */
     double rendererMs;  /* the renderer's start */

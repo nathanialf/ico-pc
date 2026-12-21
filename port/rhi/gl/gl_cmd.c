@@ -95,6 +95,7 @@ static void gl_calls_names_line(double pics);
 static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t rowPitch,
                                 const GlTexture *t, const GlFormat *fm, uint32_t mip,
                                 RhiRect region);
+static void gl_es_upload_waited(uint64_t ns, const GlFormat *fm);
 static bool gl_load_poison(const RhiRenderPassDesc *pass, GlTexture *const *colour,
                            const GlTexture *dt, bool readOnlyDepth);
 
@@ -2095,11 +2096,13 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
             }
         }
     } else if (rowPitch % fm->texelBytes == 0) {
+        const uint64_t t0 = gl_now_ns();
         glf.PixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)(rowPitch / fm->texelBytes));
         glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
                           (GLsizei)region.h, fm->format, fm->type,
                           (const void *)(uintptr_t)srcOffset);
         glf.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+        gl_es_upload_waited(gl_now_ns() - t0, fm);
     } else {
         for (uint32_t r = 0; r < region.h; r++) {
             glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y + (GLint)r,
@@ -3028,6 +3031,35 @@ static void gl_calls_names_line(double pics)
  * True when this upload was made from client memory */
 #define GL_UP_TRIAL 64u
 
+/* An upload from the upload buffer that waited: the trial does not wait for
+ * the 120th present.  Through a virtual graphics device (Mesa's virgl, on
+ * the project's replica of ChromeOS's Linux with a Direct3D 12 host) each
+ * glTexSubImage2D from a pixel unpack buffer was an exchange with the other
+ * side, 12 to 68 ms a call whatever its size (4x4 texels: 26 ms), where the
+ * same call from client memory took 0.14 ms: the logo's 23 uploads a
+ * picture took 1566 ms and the game drew 0.6 pictures a second, so the
+ * 120th present was minutes away.  GL_UP_WAITED_NS is far above a call that
+ * only hands its bytes over (0.036 ms on the Adreno 640) and under every
+ * wait seen. */
+#define GL_UP_WAITED_NS 5000000u
+static bool s_upWaited;
+
+static void gl_es_upload_waited(uint64_t ns, const GlFormat *fm)
+{
+    /* only where the buffers keep copies (no GL_EXT_buffer_storage, as on
+       that device): the devices whose trial has always begun at the 120th
+       present keep it there */
+    if (s_upWaited || ns < GL_UP_WAITED_NS || !gl_profile_es() || fm->block ||
+        !(g_gl.esFall & GL_ES_FALL_BUFFER_COPIES)) {
+        return;
+    }
+    s_upWaited = true;
+    GL_LOG("texture uploads on OpenGL ES: one from the upload buffer took %.1f ms at present "
+           "%llu (a call that waits, over %.0f ms), so the two forms are measured from here, "
+           "not from the 120th present",
+           (double)ns / 1e6, (unsigned long long)g_gl.presents, (double)GL_UP_WAITED_NS / 1e6);
+}
+
 static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t rowPitch,
                                 const GlTexture *t, const GlFormat *fm, uint32_t mip,
                                 RhiRect region)
@@ -3040,10 +3072,14 @@ static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t
     } u = {{0, 0}, {0, 0}, -1, 0};
 
     /* the tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present>: the trial's first
-       present (120 without it) */
-    const uint64_t first = gl_env()->uploadTrial;
+       present (120 without it; at once after an upload that waited,
+       gl_es_upload_waited) */
+    const uint64_t first = s_upWaited && !gl_env()->uploadTrialSet ? 0u : gl_env()->uploadTrial;
     if (!gl_profile_es() || !sb->mapped || fm->block ||
-        (g_gl.esFall & ~(unsigned)(GL_ES_FALL_BUFFER_TEX | GL_ES_FALL_RECORD_TEX)) ||
+        /* GL_ES_FALL_BUFFER_COPIES: the mapped bytes are the buffer's copy in
+           memory, the bytes the unpack buffer was just sent */
+        (g_gl.esFall &
+         ~(unsigned)(GL_ES_FALL_BUFFER_TEX | GL_ES_FALL_RECORD_TEX | GL_ES_FALL_BUFFER_COPIES)) ||
         g_gl.presents < first || rowPitch % fm->texelBytes != 0 || u.chosen == 0) {
         return false;
     }

@@ -71,9 +71,10 @@ static double median(double *v, int n)
 }
 
 /* the window as the game makes it for the API (window_host.c window_create) */
-static SDL_Window *make_window(const char *video, const char *api, const char *given)
+static SDL_Window *make_window(const char *video, const char *api, const char *given, int hidden)
 {
-    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    SDL_WindowFlags flags =
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (hidden ? SDL_WINDOW_HIDDEN : 0);
     char title[96];
     if (strcmp(api, "vulkan") == 0) {
         flags |= SDL_WINDOW_VULKAN;
@@ -120,7 +121,7 @@ static void pump(void)
 
 /* five pictures cleared and presented through the backend alone
    (rhi_vk_swapchain_test.c's frame, without the read-back) */
-static int bare_pictures(SDL_Window *win, double *medMs)
+static int bare_pictures(SDL_Window *win, double *medMs, int black)
 {
     double ms[DG_BARE_PICTURES];
     int shown = 0;
@@ -142,9 +143,11 @@ static int bare_pictures(SDL_Window *win, double *medMs)
         memset(&rp, 0, sizeof rp);
         rp.color[0].texture = bb;
         rp.color[0].load = RHI_LOAD_CLEAR;
-        rp.color[0].clear[0] = 0.10f + 0.15f * (float)i;
-        rp.color[0].clear[1] = 0.20f;
-        rp.color[0].clear[2] = 0.35f;
+        /* the diagnostic's pictures are tinted to tell them apart on screen;
+           the game's check shows black, as its start does */
+        rp.color[0].clear[0] = black ? 0.0f : 0.10f + 0.15f * (float)i;
+        rp.color[0].clear[1] = black ? 0.0f : 0.20f;
+        rp.color[0].clear[2] = black ? 0.0f : 0.35f;
         rp.color[0].clear[3] = 1.0f;
         rp.color[0].store = RHI_STORE_STORE;
         rp.colorCount = 1;
@@ -217,7 +220,7 @@ static void say_card(void)
     }
 }
 
-int ico_gfx_check(const char *video, const char *api, const char *title)
+int ico_gfx_check(const char *video, const char *api, const char *title, IcoGfxCheckMode mode)
 {
     SDL_Window *win;
     Uint64 t0;
@@ -241,6 +244,11 @@ int ico_gfx_check(const char *video, const char *api, const char *title)
     out_kv("video_ms", "%.1f", ms_since(t0));
     out_kv("video_driver", "%s", SDL_GetCurrentVideoDriver());
     out_kv("step", "video");
+    if (mode == ICO_GFX_CHECK_VIDEO) {
+        out_kv("step", "measured");
+        SDL_Quit();
+        return 0;
+    }
     {
         const SDL_DisplayID d = SDL_GetPrimaryDisplay();
         const SDL_DisplayMode *m = d != 0 ? SDL_GetCurrentDisplayMode(d) : NULL;
@@ -258,7 +266,7 @@ int ico_gfx_check(const char *video, const char *api, const char *title)
     }
     out_stage("window", 20);
     t0 = SDL_GetTicksNS();
-    win = make_window(video, api, title);
+    win = make_window(video, api, title, mode == ICO_GFX_CHECK_FILL);
     if (win == NULL) {
         out_kv("fail", "window: %s", SDL_GetError());
         SDL_Quit();
@@ -277,19 +285,30 @@ int ico_gfx_check(const char *video, const char *api, const char *title)
         out_stage("fill", 60);
         if (ico_gfx_fill(win, strcmp(api, "opengles") == 0, &fill, why, sizeof why) == 0) {
             out_kv("fill_ms", "%.2f", fill.fillMs);
+            out_kv("fill_layers_ms", "%.2f", fill.layersMs);
+            out_kv("fill_uploads_ms", "%.2f", fill.uploadsMs);
             out_kv("fill",
-                   "%.2f ms for %d textured, blended layers of %dx%d by the clock (%.2f ms with "
-                   "them, %.2f ms without, each the least of 3; %.2f ns a pixel); its "
-                   "context's renderer: %s",
-                   fill.fillMs, ICO_GFX_FILL_LAYERS, ICO_GFX_FILL_W, ICO_GFX_FILL_H, fill.withMs,
-                   fill.withoutMs,
-                   fill.fillMs * 1e6 /
+                   "%.2f ms by the clock for a test picture into %dx%d: %d texture uploads of "
+                   "%dx%d texels with a draw after each (%.2f ms alone), %d textured, blended "
+                   "layers (%.2f ms alone, %.2f ns a pixel) and one pixel read back (an empty "
+                   "round %.2f ms); each the least of 3; its context's renderer: %s",
+                   fill.fillMs, ICO_GFX_FILL_W, ICO_GFX_FILL_H, ICO_GFX_FILL_UPLOADS,
+                   ICO_GFX_FILL_UPLOAD_SIDE, ICO_GFX_FILL_UPLOAD_SIDE, fill.uploadsMs,
+                   ICO_GFX_FILL_LAYERS, fill.layersMs,
+                   fill.layersMs * 1e6 /
                        ((double)ICO_GFX_FILL_LAYERS * ICO_GFX_FILL_W * ICO_GFX_FILL_H),
-                   fill.renderer);
+                   fill.withoutMs, fill.renderer);
         } else {
             out_kv("fill_fail", "%s", why);
         }
         pump();
+        if (mode == ICO_GFX_CHECK_FILL) {
+            out_kv("device", "%s", fill.renderer);
+            out_kv("step", "measured");
+            SDL_DestroyWindow(win);
+            SDL_Quit();
+            return 0;
+        }
     }
 
     out_stage("device", 60);
@@ -324,7 +343,7 @@ int ico_gfx_check(const char *video, const char *api, const char *title)
     out_kv("step", "device");
 
     out_stage("present", 30);
-    if (bare_pictures(win, &bareMs) != 0) {
+    if (bare_pictures(win, &bareMs, mode == ICO_GFX_CHECK_SHORT) != 0) {
         out_kv("fail", "present: the pictures were not presented (the lines above say why)");
         rhi_shutdown();
         SDL_DestroyWindow(win);
@@ -336,10 +355,15 @@ int ico_gfx_check(const char *video, const char *api, const char *title)
     rhi_wait_idle();
     rhi_shutdown();
     SDL_DestroyWindow(win);
+    if (mode == ICO_GFX_CHECK_SHORT) {
+        out_kv("step", "measured");
+        SDL_Quit();
+        return 0;
+    }
 
     /* the renderer on a new window, as the game's switch makes one */
     out_stage("renderer", 180);
-    win = make_window(video, api, title);
+    win = make_window(video, api, title, 0);
     if (win == NULL) {
         out_kv("fail", "renderer: the second window: %s", SDL_GetError());
         SDL_Quit();

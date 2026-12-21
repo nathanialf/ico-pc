@@ -281,7 +281,7 @@ static void test_lines(void)
           t);
     (void)card_route_line_check(&r, "/dev/dri/card0", t, sizeof t);
     CHECK(strcmp(t, "check of OpenGL ES through the game's own window bridge on /dev/dri/card0: "
-                    "reached the rate card (its end); renderer virgl (Mesa Intel(R) UHD "
+                    "reached its end; renderer virgl (Mesa Intel(R) UHD "
                     "Graphics (JSL)); the fill test 3.20 ms by the clock; 5 of 5 pictures "
                     "presented, 16.7 ms a picture; the renderer's start 2.1 s; by the device's "
                     "own timer a textured pixel 0.41 ns, a shaded pixel 0.10 ns; 4.2 s in "
@@ -294,10 +294,31 @@ static void test_lines(void)
     /* the usual path's */
     r = check("opengles", k_soft, 310.5);
     (void)card_route_line_check(&r, NULL, t, sizeof t);
-    HAS(t, "check of OpenGL ES on the usual path (the processor's): reached the rate card (its "
-           "end); renderer llvmpipe (LLVM 19.1.7, 128 bits); the fill test 310.50 ms by the clock; "
-           "5 of 5 pictures presented");
+    HAS(t, "check of OpenGL ES on the usual path (the processor's): reached its end; renderer "
+           "llvmpipe (LLVM 19.1.7, 128 bits); the fill test 310.50 ms by the clock; 5 of 5 "
+           "pictures presented");
     LACKS(t, "bridge");
+    /* the game's own checks: the route's without a renderer of its own (no
+       start time, no timer figures), the usual path's the fill test alone,
+       each with the test picture's two shares */
+    r.fillOnly = 1;
+    r.rendererMs = 0.0;
+    r.sharesHave = 1;
+    r.layersMs = 300.25;
+    r.uploadsMs = 9.5;
+    (void)card_route_line_check(&r, NULL, t, sizeof t);
+    HAS(t, "check of OpenGL ES on the usual path (the processor's), the fill test alone with no "
+           "window on screen: reached its end; renderer llvmpipe (LLVM 19.1.7, 128 bits); the "
+           "fill test 310.50 ms by the clock (its layers alone 300.25 ms, its texture uploads "
+           "alone 9.50 ms); ");
+    LACKS(t, "pictures presented");
+    LACKS(t, "the renderer's start");
+    LACKS(t, "timer");
+    r.fillOnly = 0;
+    (void)card_route_line_check(&r, "/dev/dri/card0", t, sizeof t);
+    HAS(t, "uploads alone 9.50 ms); 5 of 5 pictures presented, ");
+    LACKS(t, "the renderer's start");
+    LACKS(t, "timer");
     /* a check that failed early: only what it reached */
     r = check("opengl", "", 0.0);
     r.step = CARD_ROUTE_STEP_VIDEO;

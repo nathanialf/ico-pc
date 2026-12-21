@@ -33,7 +33,7 @@ static double ms_since(Uint64 t0)
    its way to the graphics chip on ChromeOS's Linux */
 int dg_probe_gfx(const char *video, const char *api)
 {
-    return ico_gfx_check(video, api, NULL);
+    return ico_gfx_check(video, api, NULL, ICO_GFX_CHECK_FULL);
 }
 
 /* The game's own video start: its order (wayland first on ChromeOS's Linux,
