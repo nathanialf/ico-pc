@@ -1174,8 +1174,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   second press, a slot's own line, a Permadeath journey's: the whole text on at most two lines in
   the note row, its last line three field lines or more above the screen's last, six or more
   under the last card's date; `testStatusFits`), every page's note on at most two lines with the
-  disc's lettering in force (`testPageNotesFit`; not held for the Japanese, Korean and Chinese
-  text on the Asian disc, whose wider lettering takes three lines for 53 of them: open), on each
+  disc's lettering in force (`testPageNotesFit`), the notes a page writes at run time too
+  (`testLiveNotesFit`: the New Game screen's, the Achievements list's, the backup rows', the
+  graphics countdown, the texture export, the graphics driver and the touch editor), on each
   disc's layout (`settings_states`, `_jpn`,
   `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`).
 - `fiber_test.c`: [fibers](ARCHITECTURE.md#terms) switched round-robin with their stacks checked,

@@ -486,7 +486,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_VAL_SMOOTH] = "なめらか",
     [UI_STR_OPT_SHOW_FPS] = "フレームレート表示",
     [UI_STR_EFFECT_MOTION_BLUR_NOTE] =
-        "「オリジナル」はブラーをゲームのフレームごとに動かします。「なめらか」は表示するフレームごとに動かします。ブラーの長さは同じです。",
+        "「オリジナル」はブラーをゲームのフレームごとに動かします。「なめらか」は表示フレームごとに動かします。長さは同じです。",
     [UI_STR_OPT_EFFECT_CINEMATIC_BARS] = "上下の黒帯",
     [UI_STR_OPT_FULL_PIXEL] = "ドットバイドット",
     [UI_STR_SECTION_GRAPHICS] = "グラフィック",
@@ -788,7 +788,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
         "バージョン%sで作られたため再開できず、チェックポイントもありません。",
     [UI_STR_OPT_EFFECT_GLOW_SMOOTH] = "フレーム間の光のにじみ",
     [UI_STR_EFFECT_GLOW_SMOOTH_NOTE] =
-        "「オリジナル」はゲーム本来のフレームの光のにじみをその間も使います。「なめらか」は表示するフレームごとに作り直し、負荷が増えます。",
+        "「オリジナル」はゲーム本来のフレームの光のにじみを間も使います。「なめらか」は表示フレームごとに作り直し、負荷が増えます。",
     [UI_STR_EFFECT_GLOW_SMOOTH_LOCKED] =
         "フレームレートが「オリジナル」より高く、光のにじみがオンのときだけ働きます。",
     [UI_STR_OPT_EFFECT_MOTION_BLUR_STRENGTH] = "モーションブラーの強さ",
@@ -838,14 +838,14 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
         "イコがつかまって揺らしたときに、鎖が揺れる速さです。1が最も遅く、10が最も速く、4がゲーム本来の値です。実績はそのままです。",
     [UI_STR_OPT_VAR_CHAIN_DAMPING] = "鎖の揺れのおさまり",
     [UI_STR_OPT_VAR_CHAIN_DAMPING_NOTE] =
-        "イコが鎖を揺らしていないときに、揺れがおさまる速さです。1が最も遅く、10が最も速く、4がゲーム本来の値です。実績はそのままです。",
+        "イコが鎖を揺らしていないとき、揺れがおさまる速さです。1が最も遅く10が最も速く、4が本来の値です。実績はそのままです。",
     [UI_STR_VAL_VAR_CHAIN_ORIGINAL] = "4（オリジナル）",
     [UI_STR_LANG_RU_BOBTTZ] = "Русский (bob-ttz)",
     [UI_STR_LANG_RU_COBRA838] = "Русский (cobra838)",
     [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
     [UI_STR_OPT_FREE_MOVEMENT] = "フリー移動",
     [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-        "L2を押すとスティックでイコを自由に動かせます。左スティックで移動、右スティックで上下、L3で床に降ろします。実績が無効になります。",
+        "L2を押すとスティックでイコを自由に動かせます。左で移動、右で上下、L3で床に降ろします。実績が無効になります。",
     [UI_STR_REMAP_ASK_HINT] = "ヨルダにヒントを聞く",
     [UI_STR_DIFF] = "難易度",
     [UI_STR_DIFF_NOTE] =
@@ -900,7 +900,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
         "カメラの向きを反転します。コントローラー、タッチ、マウス、キーのどれでも同じです。メニューとフォトモードは変わりません。",
     [UI_STR_OPT_LIGHT_BAR] = "ライトバー",
     [UI_STR_LIGHT_BAR_NOTE] =
-        "コントローラーのライトがゲームに合わせて変わります（ヨルダ、攻撃を受けたとき、セーブ、ゲームオーバー）。オフ：ゲームはライトを変えません。",
+        "コントローラーのライトがゲームに合わせて変わります（ヨルダ、ダメージ、セーブ、ゲームオーバー）。オフ：ライトを変えません。",
     [UI_STR_OPT_TRIGGER_STAGES] = "トリガーの2段階",
     [UI_STR_TRIGGER_STAGES_NOTE] =
         "半押し：軽く引くとL2かR2になります。全押し：最後まで引くと別のボタンになり、操作の割り当てで割り当てるまで何もしません。",

@@ -283,6 +283,18 @@ hidden rows, links the shown ones in a loop and places them in the window.
 
 ### The window
 
+A note row (`NOTE_Y` 196, 30 y units high, the notes' size 19) holds two lines above the screen's
+last line (225): a third line's baseline is on line 228. Every page's note is worded to take at
+most two lines at 580 wide in every language on every disc, with the disc's lettering in force
+(ctest `settings_states` and its disc runs: `testPageNotesFit` for the pages' own notes,
+`testLiveNotesFit` for those a page writes at run time). One note is longer in every language, the
+Graphics driver page's after a loss on the phone's own driver, which names the drivers folder's
+path: a shown note of more than two lines stands as many lines higher as it has past two
+(`settings.c` `noteRoom`), down to the end of the page's rows, so its last line ends where a
+two-line note's does (ctest `settings_adapter` and its disc runs,
+`testDriverLossNote`); a note its page has no room for is
+logged, `settings: page P note of N lines has room for M (rows to line L): "text" (n)`.
+
 Every Options page places its shown rows in one window: one row a slot, `UI_SETTINGS_WIN_PITCH`
 (17) field lines apart from line `UI_SETTINGS_WIN_Y0` (36), at most `UI_SETTINGS_WIN_SLOTS` (9)
 slots, each row's box `UI_SETTINGS_ROW_H` (36) y units on every page (`port/ui/settings.h`;
@@ -1010,7 +1022,11 @@ everywhere, wider and taller than the plain letters) and the first start's lines
 The European sheets' lettering is Arimo's as it is (em 1, width 1, `UI_MENU_BOLD_X`/`Y`); the
 Japanese and Korean discs' is thinner than Noto Sans JP and KR at the menus' em and set
 proportionally: each glyph advances by its outline's width plus a gap in texels
-(`ui__sheet_set_kana_gap`). The port's text over those sheets takes a per-sheet geometry, the em
+(`ui__sheet_set_kana_gap`). The gap of a geometry is the number of texels at the menus' size
+(`UI_MENU_TEXT_SIZE`, the size the geometries are fitted at); a text of another size has it in
+proportion (`menu_font.c` `geoGap`), so the letters stand as far apart for their size at every
+size (ctest `menu_text`, `testGapFollowsSize`). As a fixed number of texels the Asian disc's 10
+is a third of a letter at the notes' size, and the notes there run to a third line. The port's text over those sheets takes a per-sheet geometry, the em
 over the one asked for, the width over `UI_SHEET_WIDTH`, the gap and the weight
 (`port/ui/menu_font.c` (`sheetGeo`, `JA_GEO_*`, `JA_TITLE_GEO_*`, `KO_GEO_*`)). The Japanese
 title sheet spaces its words apart more than the others, so the Japanese disc has two

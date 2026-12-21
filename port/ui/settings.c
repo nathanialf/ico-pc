@@ -11,6 +11,7 @@
  */
 #include "settings.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6148,6 +6149,47 @@ static int gfxProc(const Row *r, int flags)
     return 0;
 }
 
+/* A shown note's place.  The note row (NOTE_Y) has room for two lines above
+   the screen's last line; a note of more (the Graphics driver page's after
+   a loss on the phone's own driver, which names the drivers folder's path:
+   three lines and more in every language) stands as many lines higher as
+   it has past two, down to the end of the page's own rows, so its last
+   line ends where a two-line note's does.  A note the page has no room
+   for is named in the log. */
+#define NOTE_LINES 2
+
+static void noteRoom(const Page *pg, int id, int note)
+{
+    float top = 0.0f, bottom = 0.0f;
+    int y = NOTE_Y;
+    const int n = lt_ext_row_text_lines(note, &top, &bottom);
+    if (n > NOTE_LINES) {
+        int shown[MAX_ROWS], y0 = 0, pitch = 0;
+        float desc = 0.0f, cap = 0.0f;
+        ui_menu_font_metrics(lt_ext_row_size(note), NULL, &desc, &cap);
+        /* the lines' pitch, field lines, from the lettering as it stands */
+        const float step = (bottom - top - (cap + desc) * 0.5f) / (float)(n - 1);
+        const int up = (int)ceilf((float)(n - NOTE_LINES) * step);
+        const int rows = pageShown(pg, id, shown);
+        (void)pagePlaces(id, &y0, &pitch);
+        const int end = y0 + pitch * (rows < WIN_SLOTS ? rows : WIN_SLOTS);
+        y = NOTE_Y - up;
+        if (y < end) {
+            static unsigned s_lines;
+            const unsigned k = ++s_lines;
+            y = end < NOTE_Y ? end : NOTE_Y;
+            if (k <= 8 || k % 1000 == 0) {
+                fprintf(stderr,
+                        "settings: page %d note of %d lines has room for %d (rows to line %d): "
+                        "\"%s\" (%u)\n",
+                        id, n, NOTE_LINES + (int)((float)(NOTE_Y - y) / step), end,
+                        lt_ext_row_text(note), k);
+            }
+        }
+    }
+    P(note)->dispY = y;
+}
+
 static void refreshPage(Page *pg, int id, int cur)
 {
     if (pg->isList) {
@@ -6255,6 +6297,9 @@ static void refreshPage(Page *pg, int id, int cur)
             }
             if (cur == r->label && (!lockedNote(r) || locked) && !charsNoteHidden(id, r)) {
                 lt_mask_property(r->note, 0);
+                if (id != UI_PAGE_CHARACTERS) { /* charactersPlace places its own */
+                    noteRoom(pg, id, r->note);
+                }
             }
         }
     }

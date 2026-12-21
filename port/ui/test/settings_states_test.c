@@ -24,6 +24,7 @@
  * disc's lettering in force (testPageNotesFit). */
 #include "settings_fixture.h"
 #include "settings_pause_rows.h" /* ui__pause_end_dy */
+#include "settings_states.h"     /* ui__settings_wrap_note */
 #include "photo_mode.h"
 #include "pointer.h"
 #include "popup.h"
@@ -1179,25 +1180,21 @@ static void testStatusFits(void)
    letters it with the menus up (the disc's sheet geometry in force, which a
    measure without the menus does not have): at most two lines, a third
    would be under the screen's last line as the Save states page's was.
-   The demo's own note on the Shadows row took three in French and German.
-   Not held on the Asian disc for the Japanese, Korean and Chinese text:
-   that disc's sheet sets those letters wider apart (menu_font.c
-   ZH_GEO_GAP, a fixed number of texels at every size), and 30, 20 and 3
-   of the pages' notes take three lines there (known, not fixed here; the
-   count is printed). */
+   The demo's own note on the Shadows row took three in French and German,
+   and 53 notes of the Japanese, Korean and Chinese text on the Asian disc
+   while its lettering's gap was a fixed number of texels at every size
+   (menu_font.c geoGap). */
 static void testPageNotesFit(void)
 {
     static const char *const kLang[UI_LANG_TABLES] = {
         "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
-    int checked = 0, open = 0;
+    int checked = 0;
     for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
         startMenus(1, 11);
         ico_opt_set_ui_language(lang);
         toPause();
         idle(2);
         CHECK((int)ui_get_language() == lang, "%s: the menus are in the language", kLang[lang]);
-        const int wide = ui_sheet_language() == UI_SHEET_ZH &&
-                         (lang == UI_LANG_JA || lang == UI_LANG_KO || lang == UI_LANG_ZH);
         for (int pg = 0; pg < UI_PAGE_COUNT; pg++) {
             for (int i = 0; i < 40; i++) {
                 const int str = ui_settings_page_note_str((UiSettingsPage)pg, i);
@@ -1209,10 +1206,6 @@ static void testPageNotesFit(void)
                 const char *nl = strchr(buf, '\n');
                 const int more = nl != NULL && strchr(nl + 1, '\n') != NULL;
                 checked++;
-                if (wide) {
-                    open += more;
-                    continue;
-                }
                 CHECK(!more, "%s page %d note %d: at most two lines (%s)", kLang[lang], pg, str,
                       buf);
             }
@@ -1221,11 +1214,73 @@ static void testPageNotesFit(void)
     ico_opt_set_ui_language(-1);
     ui_set_language(UI_LANG_EN);
     CHECK(checked >= UI_LANG_TABLES * 10, "the notes were found (%d)", checked);
-    if (open) {
-        printf("settings_states_test: %d notes of the Asian disc's wide lettering take three "
-               "lines (known)\n",
-               open);
+}
+
+/* The notes a page writes into its note row at run time, which
+   testPageNotesFit does not see (the New Game screen's, the Achievements
+   list's lines, the backup rows', the graphics countdown, the texture
+   export, the graphics driver and the touch editor), in every language with
+   the disc's lettering in force: at most two lines as the table has them
+   (a number or a name put in is no longer than its mark by more than a few
+   letters).  The graphics driver's note after a loss is longer in every
+   language and stands higher (settings.c noteRoom, settings_adapter's
+   testDriverLossNote). */
+static void testLiveNotesFit(void)
+{
+    static const int kNotes[] = {
+        UI_STR_DIFF_EASY_NOTE,
+        UI_STR_DIFF_NORMAL_NOTE,
+        UI_STR_DIFF_HARD_NOTE,
+        UI_STR_DIFF_CUSTOM_NOTE,
+        UI_STR_DIFF_CUSTOMIZE_NOTE,
+        UI_STR_DIFF_LOCKED_NOTE,
+        UI_STR_DIFF_NO_SHADOWS_NOTE,
+        UI_STR_MIRROR_SCREEN,
+        UI_STR_NEWGAME_PLUS_SCREEN,
+        UI_STR_RA_SIGN_IN_NOTE,
+        UI_STR_RA_UNAVAILABLE,
+        UI_STR_RA_GAME_NONE,
+        UI_STR_RA_GAME_LOADING,
+        UI_STR_RA_GAME_READY,
+        UI_STR_RA_GAME_UNKNOWN,
+        UI_STR_RA_GAME_FAILED,
+        UI_STR_RA_ACH_NOT_CHECKED_NOTE,
+        UI_STR_ACH_NOT_ON_DISC,
+        UI_STR_ACH_FROM_ACCOUNT,
+        UI_STR_BACKUP_CHOOSING,
+        UI_STR_BACKUP_PROGRESS,
+        UI_STR_BACKUP_NOTE,
+        UI_STR_RESTORE_CHOOSING,
+        UI_STR_RESTORE_PROGRESS,
+        UI_STR_RESTORE_READING,
+        UI_STR_RESTORE_ASK_NOTE,
+        UI_STR_RESTORE_NOTE,
+        UI_STR_GRAPHICS_KEEP_ASK,
+        UI_STR_GRAPHICS_KEEP_WAIT,
+        UI_STR_EXPORT_TEXTURES_PROGRESS,
+        UI_STR_EXPORT_TEXTURES_NOTE,
+        UI_STR_GPU_DRIVER_NOTE,
+        UI_STR_GPU_DRIVER_FAILED,
+        UI_STR_TOUCH_EDIT_NOTE,
+        UI_STR_TOUCH_EDIT_LOCKED,
+    };
+    static const char *const kLang[UI_LANG_TABLES] = {
+        "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
+        startMenus(1, 11);
+        ico_opt_set_ui_language(lang);
+        toPause();
+        idle(2);
+        for (unsigned k = 0; k < sizeof(kNotes) / sizeof(kNotes[0]); k++) {
+            char buf[512];
+            ui__settings_wrap_note(ui_str((UiStrId)kNotes[k]), 580.0f, buf, sizeof(buf));
+            const char *nl = strchr(buf, '\n');
+            CHECK(nl == NULL || strchr(nl + 1, '\n') == NULL,
+                  "%s live note %d: at most two lines (%s)", kLang[lang], kNotes[k], buf);
+        }
     }
+    ico_opt_set_ui_language(-1);
+    ui_set_language(UI_LANG_EN);
 }
 
 /* Back from the pause menu's row returns to it with the cursor on the row;
@@ -1677,6 +1732,7 @@ int main(int argc, char **argv)
         testReapplyAfterLoad();
         testStatusFits();
         testPageNotesFit();
+        testLiveNotesFit();
         CHECK(ico_region_select("pal") == 0, "the European region again");
         printf("settings_states_test %s: %s\n", argv[2], failures ? "failed" : "ok");
         return failures ? 1 : 0;
@@ -1698,6 +1754,7 @@ int main(int argc, char **argv)
     testReapplyAfterLoad();
     testStatusFits();
     testPageNotesFit();
+    testLiveNotesFit();
     if (failures) {
         printf("settings_states_test: %d failure(s)\n", failures);
         return 1;

@@ -305,6 +305,21 @@ static int splitLines(const char *utf8, const char **start, size_t *len)
     return n;
 }
 
+/* The gap of a sheet's geometry for a text asked at em rows (half its size):
+   the geometries were fitted with the port's strips at the menus' size
+   (UI_MENU_TEXT_SIZE: menu_region_test.c testGeometry and renderPort
+   against the disc's own menu words), where the gap is the fitted number of
+   texels; a text of another size has it in proportion, as it has its
+   letters, so the letters stand as far apart for their size at every size.
+   As a fixed number of texels it was a third of a note's letter on the
+   Asian disc (10 texels at size 19, fitted at 27), and the notes there ran
+   to a third line, under the screen's edge.  Below 0 (the European
+   sheets): off, as it is. */
+static float geoGap(MfGeo g, float em)
+{
+    return g.gap < 0.0f ? g.gap : g.gap * (em / (UI_MENU_TEXT_SIZE * 0.5f));
+}
+
 float ui_measure_menu_text(float size, const char *utf8)
 {
     if (!utf8) {
@@ -314,7 +329,7 @@ float ui_measure_menu_text(float size, const char *utf8)
     size_t len[MF_LINES];
     const int n = splitLines(utf8, start, len);
     const MfGeo g = sheetGeo();
-    const float gap = ui__sheet_set_kana_gap(g.gap);
+    const float gap = ui__sheet_set_kana_gap(geoGap(g, size * 0.5f));
     float widest = 0.0f;
     for (int i = 0; i < n; i++) {
         const float w = ui__sheet_line_width(size * 0.5f * g.em, g.wx, 0.0f, start[i], len[i]);
@@ -824,6 +839,7 @@ typedef struct MfText {
    language's geometry */
 static int textLayout(const char *utf8, float em, MfGeo g, unsigned layout, MfText *t)
 {
+    g.gap = geoGap(g, em);
     em *= g.em;
     const char *start[MF_LINES];
     size_t len[MF_LINES];

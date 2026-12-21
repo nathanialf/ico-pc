@@ -933,7 +933,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   material: each of those words' strip coverage (before the rim, the dither's phase kept) and the
   English rows 46 and 48 as grey and alpha, binary PGM files under `menu_look/coverage/` with
   `index.txt` (each word's strip size and trim box, each row's sheet and corner).
-- `menu_text_test.c`: the game's menu words and the port's rows drawn in the sheets' look;
+- `menu_text_test.c`: the game's menu words and the port's rows drawn in the sheets' look; the
+  Japanese, Korean and Asian sheets' gap between two letters following the text's size
+  (`testGapFollowsSize`: the fitted texels at the menus' size, half at half the size);
   `testDiscTables`: the six other discs' tables (`menu_text_discs.c`) without a disc,
   each row inside the disc's rows, once, its rectangle and strip sane, `k` between 0.45 and 1, every
   European item reached or on the disc's absent list, and with the disc selected no row drawn

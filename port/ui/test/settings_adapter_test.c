@@ -33,7 +33,11 @@
  *   flag, the Terminal line with the device's group, the Chromebook off
  *   and on again, the log), each fitting a popup and translated in every
  *   language; no language tells the player to shut Linux down or to type a
- *   restart line.
+ *   restart line;
+ * - the Graphics driver page's note after a loss on the phone's own driver
+ *   (three lines and more in every language): it stands higher by its
+ *   lines past two and ends inside the screen, under the page's rows; on
+ *   the other discs too.
  * CPU only.  Exit 0 on success, 1 on a failure. */
 #include "settings_fixture.h"
 #include "popup.h"
@@ -871,6 +875,135 @@ static void testSoftware(void)
     ui_popup_reset();
 }
 
+/* The Graphics driver page's note after a loss on the phone's own driver
+   (settings.c gpuRefresh): it names the drivers folder's path and takes
+   three lines and more in every language (four with the chosen driver's
+   line at its head), where the note row has room for two above the
+   screen's last line.  A shown note of more than two lines stands higher
+   by the lines past two (settings.c noteRoom), so its last line ends
+   inside the screen as a two-line note's does (three field lines above
+   LT_EXT_SCREEN_BOTTOM), under the page's rows; the two-line note is at
+   the note row again.  In every language, with the disc's lettering. */
+static int s_dnLost, s_dnInfo;
+
+static int dnZero(void)
+{
+    return 0;
+}
+
+static int dnOne(void)
+{
+    return 1;
+}
+
+static int dnMinus(void)
+{
+    return -1;
+}
+
+static const char *dnName(int i)
+{
+    (void)i;
+    return "Turnip 24.1";
+}
+
+static void dnSelect(int i)
+{
+    (void)i;
+}
+
+static int dnFailed(int i)
+{
+    (void)i;
+    return 0;
+}
+
+static int dnFileBegin(int i)
+{
+    (void)i;
+    return -1;
+}
+
+static const char *dnFolder(void)
+{
+    return "Android/data/com.defnf.icopc/files/drivers";
+}
+
+static int dnLost(void)
+{
+    return s_dnLost;
+}
+
+static const char *dnInfo(int i)
+{
+    (void)i;
+    return s_dnInfo ? "Qualcomm's driver 512.676.1, Vulkan 1.3" : NULL;
+}
+
+static void testDriverLossNote(void)
+{
+    static const UiGpuDriverHost kHost = {
+        dnZero,   dnName, dnMinus, dnSelect,    dnFailed, dnOne,  dnMinus, dnZero,
+        dnSelect, dnZero, dnName,  dnFileBegin, dnFolder, dnLost, dnInfo,  NULL};
+    ui_settings_set_graphics_host(NULL);
+    ui_settings_set_adapter_names(NULL, 0, NULL, NULL);
+    ui_settings_set_gpu_driver_host(&kHost);
+    useConfig("version = 1\n");
+    const int mainL = enterMain(1);
+    frame(0);
+    const int gpuL = openPage(mainL, -1, UI_PAGE_GPU_DRIVER);
+    const int driver = ui_settings_row_of(UI_PAGE_GPU_DRIVER, UI_OPT_GPU_DRIVER);
+    const int back = ui_settings_row_of(UI_PAGE_GPU_DRIVER, UI_OPT_BACK);
+    const int note = ui_settings_note_row_of(UI_PAGE_GPU_DRIVER, UI_OPT_GPU_DRIVER);
+    CHECK(driver >= 0 && back >= 0 && note >= 0, "the driver page's rows (%d, %d, %d)", driver,
+          back, note);
+    if (driver < 0 || back < 0 || note < 0) {
+        ui_settings_set_gpu_driver_host(NULL);
+        return;
+    }
+    s_dnLost = 1;
+    for (int info = 0; info < 2; info++) {
+        s_dnInfo = info;
+        for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
+            float top = 0.0f, bottom = 0.0f;
+            ico_opt_set_ui_language(lang);
+            lt_ext_layout(gpuL)->curItem = driver;
+            frame(0);
+            frame(0);
+            const int n = lt_ext_row_text_lines(note, &top, &bottom);
+            CHECK(strstr(lt_ext_row_text(note), "com.defnf.icopc") != NULL,
+                  "language %d, line %d: the note names the folder (%s)", lang, info,
+                  lt_ext_row_text(note));
+            CHECK(lang != UI_LANG_EN || n >= 3, "English, line %d: the loss note takes %d lines",
+                  info, n);
+            CHECK(n >= 1 && bottom <= (float)LT_EXT_SCREEN_BOTTOM - 3.0f,
+                  "language %d, line %d: the loss note's %d lines end on line %.1f (%s)", lang,
+                  info, n, (double)bottom, lt_ext_row_text(note));
+            CHECK(n < 3 || lt_ext_prop(note)->dispY < 196,
+                  "language %d, line %d: a note of %d lines stands higher (%d)", lang, info, n,
+                  lt_ext_prop(note)->dispY);
+            CHECK(lt_ext_prop(back)->dispY + lt_ext_prop(back)->dispH / 2 <=
+                      lt_ext_prop(note)->dispY,
+                  "language %d, line %d: the note (from %d) under Back (%d)", lang, info,
+                  lt_ext_prop(note)->dispY, lt_ext_prop(back)->dispY);
+        }
+    }
+    s_dnInfo = 0;
+    s_dnLost = 0;
+    for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
+        ico_opt_set_ui_language(lang);
+        lt_ext_layout(gpuL)->curItem = driver;
+        frame(0);
+        frame(0);
+        CHECK(lt_ext_row_text_lines(note, NULL, NULL) <= 2 && lt_ext_prop(note)->dispY == 196,
+              "language %d, no loss: the note of two lines at the note row again (%d)", lang,
+              lt_ext_prop(note)->dispY);
+    }
+    ico_opt_set_ui_language(-1);
+    ui_settings_set_gpu_driver_host(NULL);
+    frame(0);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
@@ -880,6 +1013,7 @@ int main(int argc, char **argv)
         /* the other discs: the row on their numbers */
         CHECK(ico_region_select(argv[2]) == 0, "the %s region", argv[2]);
         testRow();
+        testDriverLossNote();
         CHECK(ico_region_select("pal") == 0, "the European region again");
         printf("settings_adapter_test %s: %s\n", argv[2], failures ? "failed" : "ok");
         return failures ? 1 : 0;
@@ -890,6 +1024,7 @@ int main(int argc, char **argv)
     testKeepWaitTap();
     testAndroidRow();
     testSoftware();
+    testDriverLossNote();
     if (failures) {
         printf("settings_adapter_test: %d failure(s)\n", failures);
         return 1;
