@@ -111,7 +111,12 @@ leaves the report as written. The parts:
   instance answers, the `video` child runs once more with `WAYLAND_DISPLAY` naming its socket
   (the row `A new bridge instance: the game's window system start through it`), and a fourth
   line says `opens the window system: yes`, `no` or `not tried (it gave no answer)`. The instance
-  is a child of the check, ended and collected before the next section; no service and no other
+  is a child of the check, ended and collected before the next section, except when the
+  session's Wayland socket gave no answer and the instance's window system started: then it
+  stays to the check's end, `WAYLAND_DISPLAY` names it for the children and every Wayland row of
+  sections B and C goes through it, as the game plays through its own (a fifth `bridge:` line
+  says so; `DgFacts.bridgeOwnUsed`), and the summary has a `Window service:` line after `Use:`
+  with the bridge's sentence and what other Linux apps can expect. No service and no other
   app's window is touched. The summary's sentence for it follows the bridge's in the stalled
   cause's line (`DgFacts.bridgeOwn`, `bridgeOwnVideo`): no answer from ChromeOS either, the
   connection closed, not started, or ChromeOS's answer; with the answer the "What is known"
@@ -285,7 +290,11 @@ facts about the system's graphics and sound only. So (`dg_report.h`):
   over made-up `systemctl show` lines (a failed service, running but silent, a held process as
   one of several and as the only one, a service started again and again, a process with no
   services, with a service that is not active and with no answer from systemctl, no such
-  services, no process); every summary made there is checked to hold none of the words that ask the
+  services, no process) and the check's own bridge instance (no answer from ChromeOS, its
+  connection closed, not started, nothing said without sommelier, and ChromeOS's answer with
+  and without the window system's start, whose cause and "What is known" name Linux's own
+  services, and the `Window service:` line when the rows went through it and one presented);
+  every summary made there is checked to hold none of the words that ask the
   player to end Linux or to type a line (the test's `summary`); the
   uptime's words (to the nearest minute, "about", seconds exact under a minute); the progress
   window's words, never "open" for a helper that is

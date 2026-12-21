@@ -139,6 +139,8 @@ typedef struct DgFacts {
        3 ChromeOS gave it no answer, 4 its connection was closed, 5 it answers) */
     int bridgeOwn;
     int bridgeOwnVideo; /* the window system started through it: 1, 0, -1 not tried */
+    int bridgeOwnUsed;  /* the session's socket gave no answer and it did: the Wayland
+                           rows went through it, as the game plays through its own */
     DgCombo combo[DG_VIDEOS][DG_APIS];
 } DgFacts;
 

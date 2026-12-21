@@ -434,7 +434,7 @@ static void bridge_words(const DgFacts *f, Out *o)
             u->sub[0] != '\0' ? ")" : "", u->result[0] != '\0' ? ", its result " : "");
         put(o, "%s", u->result);
         if (u->restarts > 0) {
-            put(o, ", started again %d times by itself", u->restarts);
+            put(o, ", started again %d time%s by itself", u->restarts, u->restarts == 1 ? "" : "s");
         }
         said = 1;
     }
@@ -613,8 +613,12 @@ static void cause_stalled(const DgFacts *f, Out *o)
     }
     wlSilent = wlSilent && f->wlSocket == DG_SOCK_ANSWERS;
     put(o, "Cause: %s:%s%s%s.",
-        f->cros ? "ChromeOS's window service for Linux apps has stopped answering, so no Linux "
-                  "app can open a window"
+        f->cros ? (f->bridgeOwn == 5
+                       ? "Linux's part of ChromeOS's window service for Linux apps (its window "
+                         "bridge) has stopped answering, so no Linux app can open a window "
+                         "through it"
+                       : "ChromeOS's window service for Linux apps has stopped answering, so no "
+                         "Linux app can open a window")
                 : "the window system of this session has stopped answering, so no window can "
                   "open",
         xDead ? " the X display's socket refuses or is missing" : "", xDead && wlSilent ? ";" : "",
@@ -705,6 +709,17 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
         const DgCombo *c = &f->combo[v][a];
         put(&o, "Use: %s with the %s window system (Options > Graphics > Graphics API: %s).\n",
             dg_api_pretty(a), dg_video_pretty(v), dg_api_pretty(a));
+        if (f->cros && f->bridgeOwnUsed) {
+            /* the session's bridge gave no answer; the rows are the game's
+               own way through (win_bridge.h) */
+            put(&o, "Window service: Linux's part of ChromeOS's window service for Linux apps "
+                    "(its window bridge) gave no answer.");
+            bridge_words(f, &o);
+            put(&o, " ChromeOS itself answers: the Wayland rows here went through a window "
+                    "bridge that this check started for itself, as the game (v0.12.7 and later) "
+                    "does by itself. Other Linux apps may open no window until the Chromebook "
+                    "is turned off and on again.\n");
+        }
         if (pick == 1) {
             put(&o, "Graphics chip: reachable, through %s on %s (%s).\n", dg_api_pretty(a),
                 dg_video_pretty(v), c->device[0] != '\0' ? c->device : "its name not read");

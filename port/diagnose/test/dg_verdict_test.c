@@ -525,6 +525,31 @@ int main(void)
         f.bridgeOwnVideo = 0;
         summary(&f, t, sizeof t);
         HAS(t, "did get ChromeOS's answer, but the window system did not start through it.\n");
+        HAS(t, "Cause: Linux's part of ChromeOS's window service for Linux apps (its window "
+               "bridge) has stopped answering, so no Linux app can open a window through it:");
+        /* the rows went through the check's own bridge and one presented:
+           the Use line stands and the window service has a line of its own */
+        {
+            DgFacts u = f;
+            u.bridgeOwnVideo = 1;
+            u.bridgeOwnUsed = 1;
+            works(&u.combo[DG_VIDEO_WAYLAND][DG_API_VULKAN], 1, "llvmpipe (LLVM 19.1.7, 256 bits)",
+                  40.0, 40.0);
+            summary(&u, t, sizeof t);
+            HAS(t, "Use: Vulkan with the Wayland window system (Options > Graphics > Graphics "
+                   "API: Vulkan).\nWindow service: Linux's part of ChromeOS's window service for "
+                   "Linux apps (its window bridge) gave no answer. ChromeOS's window bridge for "
+                   "Linux (sommelier) is running");
+            HAS(t, " ChromeOS itself answers: the Wayland rows here went through a window bridge "
+                   "that this check started for itself, as the game (v0.12.7 and later) does by "
+                   "itself. Other Linux apps may open no window until the Chromebook is turned "
+                   "off and on again.\n");
+            LACKS(t, "Use: nothing here");
+            /* not used (the session's own socket answered): no such line */
+            u.bridgeOwnUsed = 0;
+            summary(&u, t, sizeof t);
+            LACKS(t, "Window service:");
+        }
         f.bridgeOwn = 0;
         f.bridgeOwnVideo = 0;
         /* a service that systemd keeps starting again */

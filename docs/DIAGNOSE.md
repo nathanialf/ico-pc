@@ -18,8 +18,8 @@ it, and it does not start the game.
   and it starts, stops and changes none of them.
 - On a Chromebook it also asks ChromeOS's window service for an answer, and then starts a copy
   of that part of its own for a few seconds, as the game does, to see whether ChromeOS answers a
-  new one. The copy belongs to the program only, is ended before the program goes on, and no
-  other app's windows are touched.
+  new one. The copy belongs to the program only, is ended with the program at the latest, and
+  no other app's windows are touched.
 - It opens a few small windows, one after the other, with each way the game can draw (Vulkan,
   OpenGL and OpenGL ES) on each window system (X11 and Wayland). In each it draws a few plain
   pictures and times a short drawing test, a few seconds at most.
@@ -83,6 +83,10 @@ The summary at the top of the report says:
   was restarted while Linux kept running, for example by the Restart button on `chrome://flags`:
   ChromeOS makes its side of that service once, when Linux starts. It comes back when the
   Chromebook is turned off and on again. Then run the program again.
+  If ChromeOS does answer the copy of that service's Linux part that the program starts for
+  itself, the summary says so in a line **Window service**: then only Linux's side has stopped,
+  the game opens its window by itself, and the program's Wayland results were measured the same
+  way.
 - **Try this first**: on other computers, when no window opened at all because the system's
   windows have stopped answering, the summary says so and names the step to try before anything
   else: log out and in again, or restart the computer. We do not know whether that always helps.

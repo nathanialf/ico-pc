@@ -639,7 +639,10 @@ static void bridge_tools(DgFacts *facts)
    when it answers, SDL's video start through it in a child.  The report
    then says whether ChromeOS itself answers a new bridge: by ChromeOS's
    source it cannot after Chrome restarted while Linux ran, and it can when
-   only Linux's own bridge services have stopped. */
+   only Linux's own bridge services have stopped.  When the session's own
+   socket does not answer and the new instance does, the instance stays for
+   the rest of the check and the Wayland rows go through it, as the game
+   plays through its own (DgFacts.bridgeOwnUsed). */
 static void bridge_own(DgFacts *facts)
 {
     static const char step[] = "A window bridge of this check's own";
@@ -686,17 +689,32 @@ static void bridge_own(DgFacts *facts)
         facts->bridgeOwnVideo =
             res.end == DG_END_EXIT && res.status == 0 && drv != NULL && strcmp(drv, "wayland") == 0;
         dg_child_free(&res);
-        if (wl != NULL) {
-            (void)setenv("WAYLAND_DISPLAY", old, 1);
-        } else {
-            (void)unsetenv("WAYLAND_DISPLAY");
+        /* the session's own socket does not answer and this one does: the
+           game would play through its own bridge (start_guard_host.c), so
+           the rows below are measured the same way, and the instance
+           stays until the check's end (win_bridge_stop there and atexit) */
+        facts->bridgeOwnUsed = facts->bridgeOwnVideo == 1 && w != WB_SOCK_ANSWERS;
+        if (!facts->bridgeOwnUsed) {
+            if (wl != NULL) {
+                (void)setenv("WAYLAND_DISPLAY", old, 1);
+            } else {
+                (void)unsetenv("WAYLAND_DISPLAY");
+            }
+            win_bridge_stop();
         }
-        win_bridge_stop();
     }
     dg_report_line(&g.rep, "bridge: a new bridge instance: opens the window system: %s",
                    facts->bridgeOwnVideo == 1
                        ? "yes"
                        : (facts->bridgeOwnVideo == 0 ? "no" : "not tried (it gave no answer)"));
+    if (facts->bridgeOwnUsed) {
+        dg_report_line(&g.rep,
+                       "bridge: the session's Wayland socket gave no answer and the new instance "
+                       "does: every Wayland row below goes through it (WAYLAND_DISPLAY %s for "
+                       "this check's children), as the game does by itself; it is ended with "
+                       "this check",
+                       win_bridge_name());
+    }
     say("%s: %s (%.1f s)", step, win_bridge_private_words((WbPrivate)facts->bridgeOwn),
         now_s() - t0);
 }
@@ -1025,6 +1043,7 @@ int dg_parent_main(void)
         const struct timespec ts = {0, 600 * 1000 * 1000};
         nanosleep(&ts, NULL);
     }
+    win_bridge_stop(); /* the check's own bridge, when the rows went through it */
     work_remove();
     return 0;
 }
