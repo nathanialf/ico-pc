@@ -63,6 +63,10 @@ typedef struct Main {
     int nlines;
     char title[160];
     pid_t window;
+    char bridgeLog[PATH_MAX + 32]; /* the check's own bridge instance's lines ("" none) */
+    size_t bridgeLogAt;            /* how much of it the report holds */
+    int windowShown; /* its window was shown and its process is there (window_state) */
+    double took;     /* the check's time as the report's head gives it, s (0 not yet) */
 } Main;
 
 static Main g;
@@ -151,10 +155,8 @@ static void run_probe_ex(const char *probe, const char *video, const char *api, 
     }
     /* Mesa's shader cache in the check's own folder (deleted at the end):
        nothing is left in the player's caches */
-    if (g.mesaCache[0] != '\0') {
-        snprintf(e4, sizeof e4, "MESA_SHADER_CACHE_DIR=%s", g.mesaCache);
-        envSet[n++] = e4;
-    }
+    (void)dg_child_cache_var(g.mesaCache, e4, sizeof e4);
+    envSet[n++] = e4;
     for (int i = 0; extra != NULL && extra[i] != NULL && i < 4; i++) {
         envSet[n++] = extra[i];
     }
@@ -323,12 +325,18 @@ static void fill_combo(DgCombo *c, const DgChildResult *res)
 
 static void window_start(void)
 {
-    char e1[64], e2[PATH_MAX + 64];
+    char e1[64], e2[PATH_MAX + 64], e3[64];
     char *argv[2] = {g.self, NULL};
     pid_t pid;
     snprintf(e1, sizeof e1, DG_CHILD_ENV "=window");
     snprintf(e2, sizeof e2, DG_PROGRESS_ENV "=%s", g.progress);
-    char *envSet[] = {e1, e2, NULL};
+    /* Where SDL shows the window's surface through OpenGL (Wayland: it has
+       no surface of shared memory of its own), Mesa would make its shader
+       cache in the player's ~/.cache.  This process keeps none: it outlives
+       the work folder by two minutes, so a cache there would be written to
+       after the folder's removal. */
+    (void)dg_child_cache_var(NULL, e3, sizeof e3);
+    char *envSet[] = {e1, e2, e3, NULL};
     pid = fork();
     if (pid == 0) {
         /* its own session: it may outlive the check for a while (it closes
@@ -350,16 +358,20 @@ static void window_start(void)
         for (char **e = environ; e != NULL && *e != NULL; e++) {
             n++;
         }
-        char **env = calloc(n + 3, sizeof *env);
+        char **env = calloc(n + 4, sizeof *env);
         if (env == NULL) {
             _exit(127);
         }
         n = 0;
         for (char **e = environ; e != NULL && *e != NULL; e++) {
-            env[n++] = *e;
+            /* the variables set here once each */
+            if (strncmp(*e, "MESA_SHADER_CACHE_", 18) != 0) {
+                env[n++] = *e;
+            }
         }
         env[n++] = envSet[0];
         env[n++] = envSet[1];
+        env[n++] = envSet[2];
         env[n] = NULL;
         execve(g.self, argv, env);
         _exit(127);
@@ -416,6 +428,7 @@ static const char *window_state(char *buf, size_t size)
             w.sig = WIFSIGNALED(status) ? WTERMSIG(status) : 0;
         }
     }
+    g.windowShown = w.mark >= DG_WINDOW_MARK_SHOWN && w.alive;
     (void)dg_window_words(&w, buf, size);
     return buf;
 }
@@ -667,6 +680,27 @@ static void bridge_tools(DgFacts *facts)
     }
 }
 
+/* the check's own bridge instance's lines since the last call into the
+   report, each under "bridge: its own line:" */
+static void bridge_lines(void)
+{
+    FILE *f;
+    char line[600];
+    if (!g.haveReport || g.bridgeLog[0] == '\0' || (f = fopen(g.bridgeLog, "r")) == NULL) {
+        return;
+    }
+    if (fseek(f, (long)g.bridgeLogAt, SEEK_SET) == 0) {
+        while (fgets(line, sizeof line, f) != NULL) {
+            g.bridgeLogAt += strlen(line);
+            line[strcspn(line, "\r\n")] = '\0';
+            if (line[0] != '\0') {
+                dg_report_line(&g.rep, "bridge: the new instance's own line: %s", line);
+            }
+        }
+    }
+    fclose(f);
+}
+
 /* A window bridge of this check's own (win_bridge.h, what the game does on
    ChromeOS before SDL's video start): the session's Wayland socket and the
    X display asked over plain sockets with a limit, then a new sommelier
@@ -707,7 +741,38 @@ static void bridge_own(DgFacts *facts)
     const double tSession = now_s() - t0;
     char prog[512];
     if (win_bridge_program_find(NULL, prog, sizeof prog)) {
+        /* the instance's own lines (sommelier writes its notes and faults to
+           its standard error, which is this check's) go to a file of the
+           work folder for as long as it runs, and into the report from
+           there (bridge_lines), not into the Terminal */
+        int keepOut = -1, keepErr = -1, log = -1;
+        if (g.work[0] != '\0') {
+            snprintf(g.bridgeLog, sizeof g.bridgeLog, "%s/bridge-own.txt", g.work);
+            log = open(g.bridgeLog, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600);
+        } else {
+            log = open("/dev/null", O_WRONLY | O_CLOEXEC);
+        }
+        if (log >= 0) {
+            fflush(stdout);
+            fflush(stderr);
+            keepOut = dup(1);
+            keepErr = dup(2);
+            if (keepOut < 0 || keepErr < 0 || dup2(log, 1) < 0 || dup2(log, 2) < 0) {
+                /* as it was: the lines go to the Terminal */
+            }
+        }
         facts->bridgeOwn = (int)win_bridge_start(prog, rt, WIN_BRIDGE_NEXT_MS, why, sizeof why);
+        if (keepOut >= 0) {
+            (void)dup2(keepOut, 1);
+            close(keepOut);
+        }
+        if (keepErr >= 0) {
+            (void)dup2(keepErr, 2);
+            close(keepErr);
+        }
+        if (log >= 0) {
+            close(log);
+        }
     } else {
         static const char *const places[] = WIN_BRIDGE_PROGRAM_PLACES;
         size_t at = 0;
@@ -753,6 +818,7 @@ static void bridge_own(DgFacts *facts)
             win_bridge_stop();
         }
     }
+    bridge_lines();
     dg_report_line(&g.rep, "bridge: a new bridge instance: opens the window system: %s",
                    facts->bridgeOwnVideo == 1   ? "yes"
                    : facts->bridgeOwnVideo == 0 ? "no"
@@ -794,15 +860,15 @@ static void fail_text(const DgChildResult *r, char *out, size_t size)
 
 static void fill_card_gl(DgCardGl *c, const DgChildResult *r)
 {
-    const char *step = dg_child_get(r, "step"), *sw = dg_child_get(r, "software");
+    const char *step = dg_child_get(r, "step");
     const char *ok = dg_child_get(r, "needs_ok");
     memset(c, 0, sizeof *c);
     c->ran = r->end != DG_END_NOT_RUN;
     c->made = step != NULL && (strcmp(step, "context") == 0 || strcmp(step, "drawn") == 0);
     c->drawn = step != NULL && strcmp(step, "drawn") == 0;
-    c->software = sw != NULL ? atoi(sw) : -1;
     c->needsOk = ok != NULL ? atoi(ok) : -1;
     kv_text(r, "gl_renderer", c->renderer, sizeof c->renderer);
+    c->reach = dg_reach_of(c->renderer);
     kv_text(r, "gl_version", c->version, sizeof c->version);
     kv_text(r, "needs_missing", c->needsMissing, sizeof c->needsMissing);
     c->texNs = kv_num(r, "draw_tex");
@@ -814,12 +880,12 @@ static void fill_card_gl(DgCardGl *c, const DgChildResult *r)
 
 static void fill_card_show(DgCardShow *c, const DgChildResult *r)
 {
-    const char *step = dg_child_get(r, "step"), *sw = dg_child_get(r, "software");
+    const char *step = dg_child_get(r, "step");
     const char *shown = dg_child_get(r, "shown");
     memset(c, 0, sizeof *c);
     c->ran = r->end != DG_END_NOT_RUN;
     c->ok = step != NULL && strcmp(step, "shown") == 0;
-    c->software = sw != NULL ? atoi(sw) : -1;
+    c->reach = dg_reach_of(dg_child_get(r, "gl_renderer"));
     if (shown == NULL || sscanf(shown, "%d of %d", &c->shown, &c->of) != 2) {
         c->shown = c->of = 0;
     }
@@ -828,9 +894,14 @@ static void fill_card_show(DgCardShow *c, const DgChildResult *r)
     c->presentMs = kv_num(r, "show_present_ms");
     c->waitMs = kv_num(r, "show_wait_ms");
     {
-        const char *sz = dg_child_get(r, "show_size");
+        /* the size shown, or the size asked for when it failed before
+           ("cardshow: x11 shm 960x720") */
+        const char *sz = dg_child_get(r, "show_size"), *asked = dg_child_get(r, "cardshow");
         if (sz == NULL || sscanf(sz, "%dx%d", &c->w, &c->h) != 2) {
             c->w = c->h = 0;
+            if (asked == NULL || sscanf(asked, "%*s %*s %dx%d", &c->w, &c->h) != 2) {
+                c->w = c->h = 0;
+            }
         }
     }
     fail_text(r, c->fail, sizeof c->fail);
@@ -838,12 +909,11 @@ static void fill_card_show(DgCardShow *c, const DgChildResult *r)
 
 static void fill_card_vk(DgCardVk *c, const DgChildResult *r)
 {
-    const char *sw = dg_child_get(r, "software");
     memset(c, 0, sizeof *c);
     c->ran = r->end != DG_END_NOT_RUN;
     c->devices = (int)kv_num(r, "vk_devices");
-    c->software = sw != NULL ? atoi(sw) : -1;
     kv_text(r, "vk_first", c->device, sizeof c->device);
+    c->reach = dg_reach_of(c->device);
     fail_text(r, c->fail, sizeof c->fail);
 }
 
@@ -854,7 +924,8 @@ static int bridge_holds_node(void)
 {
     DIR *d = opendir("/proc");
     struct dirent *e;
-    int found = -1;
+    int found = -1, any = 0;
+    const long own = win_bridge_pid(); /* the check's own instance, -1 none */
     if (d == NULL) {
         return -1;
     }
@@ -880,6 +951,35 @@ static int bridge_holds_node(void)
         if (strncmp(comm, "sommelier", 9) != 0 && strncmp(comm, "Xwayland", 8) != 0) {
             continue;
         }
+        /* not the check's own instance nor a process it started (one for
+           each client): the session's alone */
+        if (own > 0) {
+            char st[512] = "";
+            long ppid = -1;
+            const char *close;
+            snprintf(path, sizeof path, "/proc/%.20s/stat", e->d_name);
+            f = fopen(path, "r");
+            if (f != NULL) {
+                if (fgets(st, sizeof st, f) == NULL) {
+                    st[0] = '\0';
+                }
+                fclose(f);
+            }
+            close = strrchr(st, ')');
+            if (close == NULL || sscanf(close + 1, " %*c %ld", &ppid) != 1) {
+                ppid = -1;
+            }
+            if (atol(e->d_name) == own || ppid == own) {
+                if (g.haveReport) {
+                    dg_report_line(&g.rep,
+                                   "session: %s (process %.20s) is this check's own bridge "
+                                   "instance or a process of it: not the session's",
+                                   comm, e->d_name);
+                }
+                continue;
+            }
+        }
+        any = 1;
         snprintf(path, sizeof path, "/proc/%.20s/fd", e->d_name);
         fds = opendir(path);
         while (fds != NULL && (fe = readdir(fds)) != NULL) {
@@ -916,6 +1016,13 @@ static int bridge_holds_node(void)
         }
     }
     closedir(d);
+    if (!any) {
+        if (g.haveReport) {
+            dg_report_line(&g.rep, "session: no process of the session's window bridge "
+                                   "(sommelier, Xwayland) is running");
+        }
+        return -2;
+    }
     return found;
 }
 
@@ -929,17 +1036,87 @@ static void card_child(const char *probe, const char *video, const char *api, co
     say("%s: %s", title, short_end(res, w, sizeof w));
 }
 
-/* a row started through a bridge of the check's own: the process the check
-   started and collected is the bridge program, so an end by a signal after
-   the row's last step is that program's own end, not the row's */
-static void bridge_end_note(const DgChildResult *res)
+/* A row started through a bridge of the check's own: the process the check
+   started and collected is the bridge program, the row's process its child.
+   - The row ran to its last step and the bridge program then ended badly:
+     the row worked; res is made the row's (ended by itself, status 0) and
+     fault says how the bridge program ended ("" when it ended well), for
+     the heading, the Terminal and the summary.
+   - The row did not run to its end: the reason quoted is the last of its
+     lines that names a failure (FATAL, ERROR, error, failed), where there
+     is one, not the bridge program's last line whatever it says. */
+static void bridge_row_end(DgChildResult *res, char *fault, size_t size)
 {
     const char *step = dg_child_get(res, "step");
-    if (g.haveReport && step != NULL && strcmp(step, "measured") == 0 &&
-        !(res->end == DG_END_EXIT && res->status == 0)) {
-        dg_report_line(&g.rep, "   (the row ran to its last step; the end above is the bridge "
-                               "program's own, after the row's process had ended)");
+    const int done = step != NULL && strcmp(step, "measured") == 0;
+    fault[0] = '\0';
+    if (res->end == DG_END_NOT_RUN || (res->end == DG_END_EXIT && res->status == 0)) {
+        return;
     }
+    if (done) {
+        if (res->end == DG_END_SIGNAL) {
+            snprintf(fault, size, "%s", dg_signal_name(res->sig));
+        } else if (res->end == DG_END_EXIT) {
+            snprintf(fault, size, "status %d", res->status);
+        } else {
+            snprintf(fault, size, "ended by the check at its limit");
+        }
+        res->end = DG_END_EXIT;
+        res->status = 0;
+        res->sig = 0;
+        return;
+    }
+    if (res->text != NULL) {
+        static const char *const marks[] = {"FATAL", "ERROR", "error", "failed", "Failed"};
+        const char *best = NULL;
+        size_t bestLen = 0;
+        for (const char *p = res->text; *p != '\0';) {
+            const size_t len = strcspn(p, "\n");
+            for (size_t k = 0; k < sizeof marks / sizeof marks[0]; k++) {
+                const char *m = strstr(p, marks[k]);
+                if (m != NULL && m < p + len) {
+                    best = p;
+                    bestLen = len;
+                    break;
+                }
+            }
+            p += len;
+            if (*p == '\n') {
+                p++;
+            }
+        }
+        if (best != NULL) {
+            snprintf(res->lastLine, sizeof res->lastLine, "%.*s",
+                     (int)(bestLen < sizeof res->lastLine - 1 ? bestLen : sizeof res->lastLine - 1),
+                     best);
+        }
+    }
+}
+
+static void bridge_row(const char *api, const char *title, DgCombo *combo, char *fault,
+                       size_t faultSize, char *const *wrap)
+{
+    DgChildResult res;
+    char w[300];
+    say("%s ...", title);
+    run_probe_ex("gfx", "wayland", api, 20, &res, NULL, wrap);
+    bridge_row_end(&res, fault, faultSize);
+    report_child(title, &res);
+    if (fault[0] != '\0') {
+        if (g.haveReport) {
+            dg_report_line(&g.rep,
+                           "   after the row: the row ran to its last step and its process "
+                           "ended; the bridge program it ran through then ended with a fault "
+                           "(%s). The heading above is the row's own end.",
+                           fault);
+        }
+        say("%s: done (%.1f s); the bridge program ended with a fault after it (%s)", title,
+            res.secs, fault);
+    } else {
+        say("%s: %s", title, short_end(&res, w, sizeof w));
+    }
+    fill_combo(combo, &res);
+    dg_child_free(&res);
 }
 
 /* The probes of dg_probe_card.c, one child after the other, where the
@@ -951,7 +1128,7 @@ static void bridge_end_note(const DgChildResult *res)
    virtual GPU as the system is and with the node in the render node's
    place for the child alone.  displayW by displayH: the display's size the
    rows before read (0: not known). */
-static void card_section(DgCard *card, int displayW, int displayH, int xDri3)
+static void card_section(DgCard *card, int displayW, int displayH, int xDri3, int ownBridge)
 {
     static char sizeVar[64], nsVar[96], icdVar[96], icdVar2[96], vnVar[32];
     static const char icd[] = "/usr/share/vulkan/icd.d/virtio_icd.json";
@@ -962,6 +1139,7 @@ static void card_section(DgCard *card, int displayW, int displayH, int xDri3)
     card->ns = -1;
     card->xDri3 = xDri3;
     card->bridgeHolds = -1;
+    card->ownBridge = ownBridge;
     {
         const int fd = dg_card_node_open(node, sizeof node);
         if (fd < 0) {
@@ -1042,21 +1220,17 @@ static void card_section(DgCard *card, int displayW, int displayH, int xDri3)
                         (char *)"--stable-scaling", NULL};
         snprintf(devArg, sizeof devArg, "--force-drm-device=%s", node);
         card->bridge = 1;
-        card_child("gfx", "wayland", "opengl",
-                   "A bridge of this check's own on the primary node: Wayland with OpenGL", &res,
-                   NULL, wrap);
-        bridge_end_note(&res);
-        fill_combo(&card->bridgeGl, &res);
-        dg_child_free(&res);
-        card_child("gfx", "wayland", "opengles",
-                   "A bridge of this check's own on the primary node: Wayland with OpenGL ES", &res,
-                   NULL, wrap);
-        bridge_end_note(&res);
-        fill_combo(&card->bridgeGles, &res);
-        dg_child_free(&res);
+        bridge_row("opengl",
+                   "A second bridge of this check's own on the primary node: Wayland with OpenGL",
+                   &card->bridgeGl, card->bridgeFault[0], sizeof card->bridgeFault[0], wrap);
+        bridge_row("opengles",
+                   "A second bridge of this check's own on the primary node: Wayland with OpenGL "
+                   "ES",
+                   &card->bridgeGles, card->bridgeFault[1], sizeof card->bridgeFault[1], wrap);
     } else if (g.haveReport) {
-        dg_report_line(&g.rep, "-- A bridge of this check's own on the primary node: not run: "
-                               "no bridge program (sommelier) was found on this system");
+        dg_report_line(&g.rep,
+                       "-- A second bridge of this check's own on the primary node: not run: "
+                       "no bridge program (sommelier) was found on this system");
     }
     /* Mesa's Vulkan driver for the virtual GPU with its own file alone,
        and its own start-up words (VN_DEBUG=init) */
@@ -1323,8 +1497,10 @@ int dg_parent_main(void)
     /* E: the graphics chip through the device's primary node, where the
        render node does not open for this user */
     if (!sys.access.opened) {
-        card_section(&card, displayW, displayH, xDri3);
+        card_section(&card, displayW, displayH, xDri3, facts.bridgeOwnUsed);
     }
+
+    bridge_lines(); /* what the check's own bridge instance wrote since */
 
     /* the summary */
     facts.cros = sys.access.cros;
@@ -1354,7 +1530,8 @@ int dg_parent_main(void)
     {
         static char verdict[12288];
         size_t at = 0;
-        const double took = now_s() - g.t0;
+        const double took = g.took = now_s() - g.t0;
+        facts.cardTried = card.tried;
         const size_t vlen = dg_verdict_text(&facts, verdict, sizeof verdict);
         (void)dg_card_text(&card, verdict + vlen, sizeof verdict - vlen);
         at += (size_t)snprintf(head + at, sizeof head - at,
@@ -1434,10 +1611,15 @@ int dg_parent_main(void)
     }
     if (g.haveReport) {
         const char *base = strrchr(g.rep.path, '/');
-        say("Done in %.0f s. The report file:", now_s() - g.t0);
+        /* one clock: the time the report's head gives */
+        say("Done in %.0f s. The report file:", g.took > 0.0 ? g.took : now_s() - g.t0);
         say("%s", base != NULL ? base + 1 : g.rep.path);
-        say("Please attach it to the issue. The progress window can be closed; left open, it "
-            "closes by itself after two minutes.");
+        if (g.windowShown) {
+            say("Please attach it to the issue. The progress window can be closed; left open, "
+                "it closes by itself after two minutes.");
+        } else {
+            say("Please attach it to the issue.");
+        }
         progress_file(1);
         /* with the home folder as "~": this text may be pasted into the
            issue, and the folder's name is the user's */

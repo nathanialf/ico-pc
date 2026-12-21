@@ -11,6 +11,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 
 /* The processor's speed classes, from the textured fragment of the rate
    card (a shaded fragment when that was not measured).  The two machines
@@ -613,6 +614,19 @@ size_t dg_window_words(const DgWindowFacts *w, char *out, size_t size)
    the pattern found, and only a new start of the virtual machine makes a
    new one.  The summary names the Chromebook turned off and on again and
    nothing done inside Linux. */
+/* what the rows below are worth with no window: with the checks through the
+   device's primary node in the summary, their part that needs no window
+   stands */
+static void put_judged(const DgFacts *f, Out *o)
+{
+    if (f->cardTried) {
+        put(o, " The rows that need a window cannot be judged before one opens; the lines on "
+               "the graphics device further down that need none stand.\n");
+    } else {
+        put(o, " Nothing below can be judged before a window opens.\n");
+    }
+}
+
 static void cause_stalled(const DgFacts *f, Out *o)
 {
     char up[48];
@@ -668,7 +682,7 @@ static void cause_stalled(const DgFacts *f, Out *o)
         if (up[0] != '\0') {
             put(o, " Linux has been running for %s.", up);
         }
-        put(o, " Nothing below can be judged before a window opens.\n");
+        put_judged(f, o);
         return;
     }
     if (f->cros && f->bridgeOwn != 3 && f->bridgeOwn != 4) {
@@ -690,7 +704,7 @@ static void cause_stalled(const DgFacts *f, Out *o)
         if (up[0] != '\0') {
             put(o, " Linux has been running for %s.", up);
         }
-        put(o, " Nothing below can be judged before a window opens.\n");
+        put_judged(f, o);
         return;
     }
     if (f->cros) {
@@ -701,7 +715,7 @@ static void cause_stalled(const DgFacts *f, Out *o)
         if (up[0] != '\0') {
             put(o, " Linux has been running for %s.", up);
         }
-        put(o, " Nothing below can be judged before a window opens.\n");
+        put_judged(f, o);
         return;
     }
     put(o, "Try this first: log out and in again, or restart the computer, then run this check "
@@ -816,7 +830,17 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
             }
         }
         if (!f->driDir || !f->nodeExists || !f->nodeOpens) {
-            cause_no_chip(f, &o);
+            if (dg_verdict_session_stalled(f)) {
+                /* one "Cause:" line in a summary: the window service's is
+                   it, the graphics device's finding beside it */
+                static char w[2048];
+                Out t = {w, sizeof w, 0};
+                w[0] = '\0';
+                cause_no_chip(f, &t);
+                put(&o, "Also found: %s", strncmp(w, "Cause: ", 7) == 0 ? w + 7 : w);
+            } else {
+                cause_no_chip(f, &o);
+            }
         }
     }
     window_line(f, &o);
@@ -832,23 +856,61 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
 
 /* --- the graphics chip through the device's primary node ------------------ */
 
+static int has_word_nocase(const char *text, const char *word)
+{
+    const size_t n = strlen(word);
+    for (const char *p = text; *p != '\0'; p++) {
+        if (strncasecmp(p, word, n) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+int dg_reach_of(const char *name)
+{
+    static const char *const soft[] = {"llvmpipe", "softpipe", "swiftshader",
+                                       "lavapipe", "swrast",   "software rasterizer"};
+    int isSoft = 0;
+    if (name == NULL || name[0] == '\0') {
+        return DG_REACH_UNKNOWN;
+    }
+    for (size_t i = 0; i < sizeof soft / sizeof soft[0]; i++) {
+        isSoft |= has_word_nocase(name, soft[i]);
+    }
+    if (strncasecmp(name, "virgl", 5) == 0 || strncasecmp(name, "Virtio-GPU Venus", 16) == 0) {
+        return isSoft ? DG_REACH_HOST_SOFT : DG_REACH_CHIP;
+    }
+    return isSoft ? DG_REACH_PROCESSOR : DG_REACH_CHIP;
+}
+
+static int reached(int reach)
+{
+    return reach == DG_REACH_CHIP || reach == DG_REACH_HOST_SOFT;
+}
+
+static int combo_reach(const DgCombo *c)
+{
+    const int r = dg_reach_of(c->device);
+    return r != DG_REACH_UNKNOWN ? r
+           : c->software == 0    ? DG_REACH_CHIP
+           : c->software == 1    ? DG_REACH_PROCESSOR
+                                 : DG_REACH_UNKNOWN;
+}
+
 static int card_gl_chip(const DgCardGl *g)
 {
-    return g->ran && g->made && g->software == 0;
+    return g->ran && g->made && reached(g->reach);
 }
 
 static int card_show_chip(const DgCardShow *s)
 {
-    return s->ran && s->ok && s->software == 0 && s->shown > 0;
+    return s->ran && s->ok && reached(s->reach) && s->shown > 0;
 }
 
-/* a combination through the virtual graphics device (Mesa's "virgl (...)":
-   the host's renderer in the brackets) reached it, whatever the host draws
-   with: in a test machine the host may itself draw with a processor */
 static int card_combo_chip(const DgCombo *c)
 {
-    return works(c) && (c->software == 0 || strncmp(c->device, "virgl", 5) == 0 ||
-                        strncmp(c->device, "Virtio-GPU Venus", 16) == 0);
+    return works(c) && reached(combo_reach(c));
 }
 
 int dg_card_reached(const DgCard *c)
@@ -859,6 +921,16 @@ int dg_card_reached(const DgCard *c)
     return card_gl_chip(&c->gl) || card_gl_chip(&c->gles) || card_combo_chip(&c->bridgeGl) ||
            card_combo_chip(&c->bridgeGles) || card_combo_chip(&c->nsVk[DG_VIDEO_X11]) ||
            card_combo_chip(&c->nsVk[DG_VIDEO_WAYLAND]);
+}
+
+/* who draws, the same words in every row */
+static const char *reach_words(int reach)
+{
+    return reach == DG_REACH_CHIP        ? "reaches the graphics chip"
+           : reach == DG_REACH_HOST_SOFT ? "reaches the virtual graphics device, but the host "
+                                           "behind it (ChromeOS's side) draws with the processor"
+           : reach == DG_REACH_PROCESSOR ? "drawn by the processor all the same"
+                                         : "who draws was not read";
 }
 
 static void card_gl_line(Out *o, const char *api, const DgCardGl *g, const DgCardGl *soft)
@@ -872,8 +944,7 @@ static void card_gl_line(Out *o, const char *api, const DgCardGl *g, const DgCar
         put(o, "no context: %s.\n", g->fail[0] != '\0' ? g->fail : "no reason given");
         return;
     }
-    put(o, "%s (%s; %s)",
-        g->software == 0 ? "reaches the graphics chip" : "drawn by the processor all the same",
+    put(o, "%s (%s; %s)", reach_words(g->reach),
         g->renderer[0] != '\0' ? g->renderer : "its name not read",
         g->version[0] != '\0' ? g->version : "its version not read");
     if (g->needsOk == 1) {
@@ -885,8 +956,8 @@ static void card_gl_line(Out *o, const char *api, const DgCardGl *g, const DgCar
     if (g->texNs > 0.0 || g->shadeNs > 0.0) {
         put(o, "; a textured pixel %.2f ns, a shaded pixel %.2f ns", g->texNs, g->shadeNs);
         if (soft->ran && soft->made && (soft->texNs > 0.0 || soft->shadeNs > 0.0)) {
-            put(o, " (the same test drawn by the processor: %.2f and %.2f ns)", soft->texNs,
-                soft->shadeNs);
+            put(o, " (the same test drawn by this Linux's processor: %.2f and %.2f ns)",
+                soft->texNs, soft->shadeNs);
         }
     }
     if (g->read448Ms > 0.0) {
@@ -901,8 +972,12 @@ static void card_gl_line(Out *o, const char *api, const DgCardGl *g, const DgCar
     put(o, ".\n");
 }
 
+/* a row's two sizes: each named; a second failure with the first one's
+   words is "the same"; who draws as a clause of its own when it is not a
+   chip */
 static void card_show_words(Out *o, const DgCardShow *s)
 {
+    int who = DG_REACH_UNKNOWN;
     for (int k = 0; k < 2; k++) {
         if (k == 1 && !s[k].ran) {
             break;
@@ -910,18 +985,34 @@ static void card_show_words(Out *o, const DgCardShow *s)
         put(o, "%s", k ? "; " : "");
         if (!s[k].ran) {
             put(o, "not tried");
-        } else if (!s[k].ok) {
-            put(o, "failed: %s", s[k].fail[0] != '\0' ? s[k].fail : "no reason given");
+            continue;
+        }
+        if (s[k].w > 0 && s[k].h > 0) {
+            put(o, "%dx%d: ", s[k].w, s[k].h);
         } else {
-            put(o,
-                "%dx%d: %d of %d pictures shown, a picture drawn in %.2f ms and presented "
-                "in %.2f ms",
-                s[k].w, s[k].h, s[k].shown, s[k].of, s[k].drawMs, s[k].presentMs);
+            put(o, "%s: ", k ? "the display's size" : "the game's window size");
+        }
+        if (!s[k].ok) {
+            if (k == 1 && s[0].ran && !s[0].ok && strcmp(s[0].fail, s[1].fail) == 0) {
+                put(o, "failed the same way");
+            } else {
+                put(o, "failed: %s", s[k].fail[0] != '\0' ? s[k].fail : "no reason given");
+            }
+        } else {
+            put(o, "%d of %d pictures shown, a picture drawn in %.2f ms and presented in %.2f ms",
+                s[k].shown, s[k].of, s[k].drawMs, s[k].presentMs);
             if (s[k].waitMs > 0.0) {
                 put(o, " (then %.2f ms until the window system's frame)", s[k].waitMs);
             }
-            put(o, "%s", s[k].software == 1 ? " (drawn by the processor)" : "");
+            if (who == DG_REACH_UNKNOWN) {
+                who = s[k].reach;
+            }
         }
+    }
+    if (who == DG_REACH_PROCESSOR) {
+        put(o, " (drawn by the processor)");
+    } else if (who == DG_REACH_HOST_SOFT) {
+        put(o, " (the host behind the device draws with the processor)");
     }
 }
 
@@ -931,17 +1022,48 @@ static void card_vk_words(Out *o, const DgCardVk *v)
         put(o, "not tried");
     } else if (v->devices > 0) {
         put(o, "lists %s%s", v->device[0] != '\0' ? v->device : "a device",
-            v->software == 1 ? " (the processor)" : "");
+            v->reach == DG_REACH_PROCESSOR   ? " (this Linux's processor)"
+            : v->reach == DG_REACH_HOST_SOFT ? " (the virtual graphics device; the host behind "
+                                               "it draws with the processor)"
+                                             : "");
     } else {
         put(o, "lists no device%s%s", v->fail[0] != '\0' ? ": " : "", v->fail);
     }
 }
 
+/* a combination of these probes: who draws by the one rule, then its
+   figures; one that did not work in dg_combo_words' words */
+static void card_combo_words(Out *o, const DgCombo *c)
+{
+    char w[600];
+    if (!works(c)) {
+        (void)dg_combo_words(c, w, sizeof w);
+        put(o, "%s", w);
+        return;
+    }
+    put(o, "works, %s (%s)", reach_words(combo_reach(c)),
+        c->device[0] != '\0' ? c->device : "its name not read");
+    if (c->texaNs > 0.0) {
+        put(o, "; a textured pixel %.2f ns", c->texaNs);
+    }
+    if (c->shadeNs > 0.0) {
+        put(o, "; a shaded pixel %.2f ns", c->shadeNs);
+    }
+    if (c->presentMs > 0.0) {
+        put(o, "; an empty picture shown in %.1f ms, its wait for the frame included",
+            c->presentMs);
+    }
+}
+
+static const char *route_head(int *routes)
+{
+    return (*routes)++ ? ";" : "";
+}
+
 size_t dg_card_text(const DgCard *c, char *out, size_t size)
 {
     Out o = {out, size, 0};
-    char w[600];
-    int routes = 0;
+    int routes = 0, hostSoft = 0;
     if (size == 0) {
         return 0;
     }
@@ -950,6 +1072,7 @@ size_t dg_card_text(const DgCard *c, char *out, size_t size)
         return 0;
     }
     put(&o,
+        "The lines from here to \"Route:\" are for the game's makers and ask nothing of you.\n"
         "Graphics chip through %s (the graphics device's other node, which this user may open; "
         "these checks changed nothing on the system and asked for no rights):\n",
         c->node[0] != '\0' ? c->node : "the primary node");
@@ -959,18 +1082,28 @@ size_t dg_card_text(const DgCard *c, char *out, size_t size)
     card_show_words(&o, c->shmX);
     put(&o, "; Wayland: ");
     card_show_words(&o, c->shmWl);
-    put(&o, ".\n  Its pictures in a window without a copy (Wayland, the session's own window "
-            "service): ");
+    put(&o, ".\n  Its pictures in a window without a copy (Wayland, %s): ",
+        c->ownBridge ? "through the window bridge this check started for itself, the session's "
+                       "own giving no answer"
+                     : "the session's own window service");
     card_show_words(&o, c->dmabufWl);
-    put(&o, ".\n  A window bridge of this check's own told to use that node (Mesa's ordinary "
-            "way to a window): ");
+    put(&o, ".\n  A second window bridge of this check's own, told to use that node (Mesa's "
+            "ordinary way to a window): ");
     if (!c->bridge) {
         put(&o, "not tried (no bridge program on this system).\n");
     } else {
-        (void)dg_combo_words(&c->bridgeGl, w, sizeof w);
-        put(&o, "OpenGL: %s; ", w);
-        (void)dg_combo_words(&c->bridgeGles, w, sizeof w);
-        put(&o, "OpenGL ES: %s.\n", w);
+        const DgCombo *b[2] = {&c->bridgeGl, &c->bridgeGles};
+        for (int k = 0; k < 2; k++) {
+            put(&o, "%s: ", k ? "OpenGL ES" : "OpenGL");
+            card_combo_words(&o, b[k]);
+            if (c->bridgeFault[k][0] != '\0') {
+                put(&o,
+                    "; after the row had ended the bridge program itself ended with a fault "
+                    "(%s)",
+                    c->bridgeFault[k]);
+            }
+            put(&o, "%s", k ? ".\n" : "; ");
+        }
     }
     put(&o, "  Vulkan (Mesa's driver for the virtual graphics chip): as the system is it ");
     card_vk_words(&o, &c->venus);
@@ -980,8 +1113,8 @@ size_t dg_card_text(const DgCard *c, char *out, size_t size)
         card_vk_words(&o, &c->venusNs);
         for (int v = 0; v < DG_VIDEOS; v++) {
             if (c->nsVk[v].ran || c->nsVk[v].failWords[0] != '\0') {
-                (void)dg_combo_words(&c->nsVk[v], w, sizeof w);
-                put(&o, "; in a window on %s so: %s", dg_video_pretty(v), w);
+                put(&o, "; in a window on %s so: ", dg_video_pretty(v));
+                card_combo_words(&o, &c->nsVk[v]);
             }
         }
         put(&o, ".\n");
@@ -993,52 +1126,63 @@ size_t dg_card_text(const DgCard *c, char *out, size_t size)
     } else {
         put(&o, ".\n");
     }
-    if (c->xDri3 >= 0 || c->bridgeHolds >= 0) {
-        put(&o, "  The session's own: the X server %s; the window bridge's processes %s.\n",
+    if (c->xDri3 >= 0 || c->bridgeHolds != -1) {
+        put(&o, "  The session's own: the X server %s; %s.\n",
             c->xDri3 == 1   ? "offers DRI3 (it can hand a program the graphics device)"
             : c->xDri3 == 0 ? "has no DRI3 (it hands no program the graphics device)"
-                            : "was not asked",
-            c->bridgeHolds == 1   ? "hold a graphics device node open"
-            : c->bridgeHolds == 0 ? "hold no graphics device node open"
-                                  : "were not read");
+                            : "gave no answer",
+            c->bridgeHolds == 1    ? "its window bridge's processes hold a graphics device node "
+                                     "open"
+            : c->bridgeHolds == 0  ? "its window bridge's processes hold no graphics device "
+                                     "node open"
+            : c->bridgeHolds == -2 ? "no process of its window bridge is running"
+                                   : "its window bridge's processes were not read");
     }
+    /* the Route line: every figure with its measure named ("presented": the
+       read back and the hand-over to the window, the wait for the window
+       system's frame apart; a bridge row's "an empty picture shown": from
+       its start to shown, that wait included) */
     put(&o, "Route:");
     if (card_gl_chip(&c->gl) || card_gl_chip(&c->gles)) {
         const char *apis = card_gl_chip(&c->gl) && card_gl_chip(&c->gles) ? "OpenGL and OpenGL ES"
                            : card_gl_chip(&c->gl)                         ? "OpenGL"
                                                                           : "OpenGL ES";
+        int shown = 0;
+        hostSoft |= (card_gl_chip(&c->gl) && c->gl.reach == DG_REACH_HOST_SOFT) ||
+                    (card_gl_chip(&c->gles) && c->gles.reach == DG_REACH_HOST_SOFT);
         if (card_show_chip(c->dmabufWl)) {
             put(&o,
                 "%s %s drawn on %s and shown without a copy on Wayland (a picture presented "
-                "in %.2f ms)",
-                routes++ ? ";" : " the graphics chip was reached by", apis, c->node,
-                c->dmabufWl[0].presentMs);
+                "in %.2f ms, then %.2f ms until the window system's frame)",
+                route_head(&routes), apis, c->node, c->dmabufWl[0].presentMs,
+                c->dmabufWl[0].waitMs);
+            shown = 1;
         }
         if (card_show_chip(c->shmX) || card_show_chip(c->shmWl)) {
             put(&o, "%s %s drawn on %s and read back into the window (a picture presented in: ",
-                routes++ ? ";" : " the graphics chip was reached by", apis, c->node);
+                route_head(&routes), apis, c->node);
             if (card_show_chip(c->shmX)) {
                 put(&o, "X11 %.2f ms%s", c->shmX[0].presentMs,
                     card_show_chip(c->shmWl) ? ", " : "");
             }
             if (card_show_chip(c->shmWl)) {
-                put(&o, "Wayland %.2f ms", c->shmWl[0].presentMs);
+                put(&o, "Wayland %.2f ms, then %.2f ms until the window system's frame",
+                    c->shmWl[0].presentMs, c->shmWl[0].waitMs);
             }
             put(&o, ")");
+            shown = 1;
         }
-        if (routes == 0) {
+        if (!shown) {
             put(&o, "%s %s drawn on %s, but none of its pictures reached a window",
-                routes++ ? ";" : " the graphics chip was reached by", apis, c->node);
+                route_head(&routes), apis, c->node);
         }
     }
     if (card_combo_chip(&c->bridgeGl) || card_combo_chip(&c->bridgeGles)) {
         const DgCombo *b = card_combo_chip(&c->bridgeGl) && c->bridgeGl.texaNs > 0.0 ? &c->bridgeGl
                            : card_combo_chip(&c->bridgeGles) ? &c->bridgeGles
                                                              : &c->bridgeGl;
-        put(&o, "%s a window bridge of the game's own on %s (%s",
-            routes++ ? ";"
-                     : " the graphics "
-                       "chip was reached by",
+        hostSoft |= combo_reach(b) == DG_REACH_HOST_SOFT;
+        put(&o, "%s a second window bridge of this check's own on %s (%s", route_head(&routes),
             c->node,
             card_combo_chip(&c->bridgeGl) && card_combo_chip(&c->bridgeGles)
                 ? "OpenGL and OpenGL ES"
@@ -1048,22 +1192,28 @@ size_t dg_card_text(const DgCard *c, char *out, size_t size)
             put(&o, ", a textured pixel %.2f ns", b->texaNs);
         }
         if (b->presentMs > 0.0) {
-            put(&o, ", an empty picture %.1f ms", b->presentMs);
+            put(&o, ", an empty picture shown in %.1f ms, its wait for the frame included",
+                b->presentMs);
         }
         put(&o, ")");
     }
     for (int v = 0; v < DG_VIDEOS; v++) {
         if (card_combo_chip(&c->nsVk[v])) {
+            hostSoft |= combo_reach(&c->nsVk[v]) == DG_REACH_HOST_SOFT;
             put(&o,
-                "%s Vulkan on %s with the node in the render node's place for the game's "
-                "process (a textured pixel %.2f ns)",
-                routes++ ? ";" : " the graphics chip was reached by", dg_video_pretty(v),
-                c->nsVk[v].texaNs);
+                "%s Vulkan on %s with the node in the render node's place for the process (a "
+                "textured pixel %.2f ns, an empty picture shown in %.1f ms, its wait for the "
+                "frame included)",
+                route_head(&routes), dg_video_pretty(v), c->nsVk[v].texaNs, c->nsVk[v].presentMs);
         }
     }
     if (routes == 0) {
-        put(&o, " no route through %s reached the graphics chip", c->node);
+        put(&o, " no route through %s reached the graphics device.\n", c->node);
+    } else if (hostSoft) {
+        put(&o, ": these reached the virtual graphics device, but the host behind it (ChromeOS's "
+                "side) draws with the processor, so no graphics chip is in use.\n");
+    } else {
+        put(&o, ": these reached the graphics chip.\n");
     }
-    put(&o, ".\n");
     return o.at;
 }

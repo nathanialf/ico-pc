@@ -27,8 +27,9 @@ it, and it does not start the game.
 - When this user may not open the graphics device's usual entry (its "render node") but may open
   its other one (its "primary node", `/dev/dri/card0`), it tries the ways to the graphics chip
   through that one: drawing on it with OpenGL and OpenGL ES, showing those pictures in a small
-  window, a copy of ChromeOS's window part told to use it, and Vulkan. Each try is a few seconds
-  in a process of its own. Nothing on the system is changed and no rights are asked for.
+  window, a second copy of ChromeOS's window part told to use it, and Vulkan. Each try runs in a
+  process of its own and takes from a second or two to about a quarter of a minute. Nothing on
+  the system is changed and no rights are asked for.
 - It shows its progress in a small window, when one can open, and in the Terminal.
 - It writes everything into one file beside itself, named like
   `ico-pc-diagnose-report-20261220-153000.txt`, with a short summary at the top.
@@ -47,9 +48,12 @@ while it runs.
   name, the computer's name or the path of your home folder: where a line would name them, it
   says "this user" or `~` instead. Your user number (usually 1000) and the names of the system's
   groups you belong to are in it, because they decide whether the graphics chip may be used.
-- It leaves nothing behind but the report: the work folder it uses while it runs is deleted at the
-  end. Its small progress window stays open after the end so that the last lines can be read: it
-  closes when you close it, or by itself after two minutes.
+- It leaves no file behind but the report: the work folder it uses while it runs is deleted at the
+  end, and none of its parts keeps a graphics cache in your own folders. (Opening the sound
+  device may make the system's sound service note that a program used it; that is the system's
+  own record, not a file of this program.) Its small progress window, when one was shown, stays
+  open after the end so that the last lines can be read: it closes when you close it, or by
+  itself after two minutes.
 
 ## How to run it
 
@@ -109,8 +113,10 @@ The summary at the top of the report says:
 - **Graphics chip through /dev/dri/card0** and **Route**: only when the usual entry to the
   graphics device does not open for this user and the other one does. One line for each way tried
   with what answered and how fast it drew, then the Route line, which names the ways that reached
-  the graphics chip, or says that none did. These lines are for us: they tell us how the game can
-  use the graphics chip on such a computer by itself.
+  the graphics chip, or says that none did. Where the graphics device was reached but ChromeOS
+  itself draws without a graphics chip behind it, each line says so. The block starts by saying
+  that it is for the game's makers and asks nothing of you: it tells us how the game can use the
+  graphics chip on such a computer by itself.
 
 Then a table gives each window system with each drawing method: whether it worked, where it failed
 if it did not, and how fast it drew.

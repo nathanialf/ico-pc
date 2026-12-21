@@ -145,6 +145,8 @@ typedef struct DgFacts {
        report is short of what it reads ("" none): its title and how it
        ended ("The graphics and sound libraries: did not end in ...") */
     char shortStep[320];
+    int cardTried; /* the checks through the device's primary node ran (DgCard): the
+                      summary's lines for them follow, and part of them needs no window */
     DgCombo combo[DG_VIDEOS][DG_APIS];
 } DgFacts;
 
@@ -152,13 +154,32 @@ typedef struct DgFacts {
    (dg_probe_card.c's probes; dg_main.c runs them where the render node does
    not open for this user and a primary node does) */
 
+/* What a renderer's or device's name says of who draws, the one rule for
+   every row of these probes and for the Route line (dg_reach_of):
+   - the virtual graphics device (Mesa's "virgl (<host renderer>)" or
+     "Virtio-GPU Venus (<host device>)") is reached whatever is behind it;
+     when the host's name in it is a processor renderer (llvmpipe, softpipe,
+     swiftshader, lavapipe, swrast, "software rasterizer", any case), the
+     host draws with the processor: said as a clause of its own, the route
+     still counted as reaching the device;
+   - any other name with one of those words is the processor;
+   - any other name is a chip. */
+enum {
+    DG_REACH_UNKNOWN = -1,  /* no name */
+    DG_REACH_PROCESSOR = 0, /* drawn by this system's processor */
+    DG_REACH_CHIP = 1,      /* a graphics chip */
+    DG_REACH_HOST_SOFT = 2, /* the virtual graphics device, its host drawing with a processor */
+};
+
+int dg_reach_of(const char *name);
+
 /* an OpenGL or OpenGL ES context on the node, or the same test drawn by the
    processor */
 typedef struct DgCardGl {
     int ran;                /* the child ran */
     int made;               /* the context was made */
     int drawn;              /* the draw test ran to its end */
-    int software;           /* the renderer is the processor (1), a chip (0), unknown (-1) */
+    int reach;              /* DG_REACH_* of the renderer (dg_reach_of) */
     char renderer[160];     /* GL_RENDERER */
     char version[96];       /* GL_VERSION */
     int needsOk;            /* what the game's backend needs: met (1), not (0), unknown (-1) */
@@ -173,9 +194,9 @@ typedef struct DgCardGl {
 typedef struct DgCardShow {
     int ran;
     int ok;           /* ran to its end */
-    int software;     /* as DgCardGl */
+    int reach;        /* as DgCardGl */
     int shown, of;    /* pictures the window system took */
-    int w, h;         /* the pictures' size */
+    int w, h;         /* the pictures' size (0: not known) */
     double workMs;    /* drawing, reading back and handing over, a picture (medians), ms */
     double drawMs;    /* of that: drawing */
     double presentMs; /* of that: reading back and handing to the window (the presenting) */
@@ -186,8 +207,8 @@ typedef struct DgCardShow {
 /* Mesa's Vulkan driver for a virtual GPU, alone */
 typedef struct DgCardVk {
     int ran;
-    int devices; /* the devices it lists */
-    int software;
+    int devices;      /* the devices it lists */
+    int reach;        /* DG_REACH_* of the first one's name */
     char device[160]; /* the first one's name */
     char fail[240];
 } DgCardVk;
@@ -203,15 +224,21 @@ typedef struct DgCard {
     int bridge;                   /* a bridge of the check's own told to use the node: 1 tried,
                                   0 no bridge program on this system */
     DgCombo bridgeGl, bridgeGles; /* the game's renderer in a window through it */
-    DgCardVk venus;               /* as the system is */
-    int ns;                       /* the node in the render node's place for one process:
+    /* [0] OpenGL, [1] OpenGL ES: the row ran to its last step and the bridge
+       program then ended with a fault: how ("" not) */
+    char bridgeFault[2][120];
+    int ownBridge;  /* the Wayland rows went through a bridge instance of the check's own
+                      (the session's gave no answer): DgFacts.bridgeOwnUsed */
+    DgCardVk venus; /* as the system is */
+    int ns;         /* the node in the render node's place for one process:
                                   1 done, 0 refused, -1 not tried */
     char nsWhy[240];
     DgCardVk venusNs;        /* with it */
     DgCombo nsVk[DG_VIDEOS]; /* the game's Vulkan renderer in a window with it */
     int xDri3;               /* the session's X server has DRI3: 1, 0, -1 unknown */
-    int bridgeHolds;         /* the session's bridge processes hold a graphics device node
-                                 open: 1, 0, -1 unknown */
+    int bridgeHolds;         /* the session's bridge processes (never the check's own
+                                instance) hold a graphics device node open: 1, 0,
+                                -1 not read, -2 none is running */
 } DgCard;
 
 /* The summary's lines for those probes ("" when not tried): each route's

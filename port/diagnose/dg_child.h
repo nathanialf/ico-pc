@@ -87,6 +87,13 @@ extern volatile long dg_child_pid;
 int dg_child_run(const DgChildSpec *spec, DgChildResult *out);
 void dg_child_free(DgChildResult *r);
 
+/* The variable every child that may load Mesa is started with, so that no
+   process of the check writes a shader cache outside the check's own work
+   folder: "MESA_SHADER_CACHE_DIR=<cacheDir>", or, with no folder (NULL or
+   ""; the progress window, which outlives the folder), no cache at all:
+   "MESA_SHADER_CACHE_DISABLE=true".  out; its length. */
+size_t dg_child_cache_var(const char *cacheDir, char *out, size_t size);
+
 /* The last value given for key, NULL when none */
 const char *dg_child_get(const DgChildResult *r, const char *key);
 

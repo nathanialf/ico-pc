@@ -281,6 +281,30 @@ int main(void)
     test_text_and_env();
     test_lib_file();
     CHECK(strstr(dg_signal_words(SIGPIPE), "SIGPIPE") != NULL, "signal words");
+    /* the shader cache variable every child is started with: the work
+       folder's cache, or none at all (the progress window; no work folder;
+       a path with no room) and never the player's own cache */
+    {
+        char v[96];
+        char big[200];
+        CHECK(dg_child_cache_var("/home/p/.ico-pc-diagnose-work-1/mesa-cache", v, sizeof v) > 0 &&
+                  strcmp(v, "MESA_SHADER_CACHE_DIR=/home/p/.ico-pc-diagnose-work-1/mesa-cache") ==
+                      0,
+              "%s", v);
+        CHECK(dg_child_cache_var(NULL, v, sizeof v) > 0 &&
+                  strcmp(v, "MESA_SHADER_CACHE_DISABLE=true") == 0,
+              "%s", v);
+        CHECK(dg_child_cache_var("", v, sizeof v) > 0 &&
+                  strcmp(v, "MESA_SHADER_CACHE_DISABLE=true") == 0,
+              "%s", v);
+        memset(big, 'a', sizeof big - 1);
+        big[0] = '/';
+        big[sizeof big - 1] = '\0';
+        CHECK(dg_child_cache_var(big, v, sizeof v) > 0 &&
+                  strcmp(v, "MESA_SHADER_CACHE_DISABLE=true") == 0,
+              "%s", v);
+    }
+
     if (failures) {
         printf("dg_child_test: %d failures\n", failures);
         return 1;
