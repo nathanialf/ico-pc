@@ -512,8 +512,8 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
                             "2. Drücke nicht Restart auf der Seite: Das wendet\n"
                             "nichts an, und Linux-Apps zeigen danach\n"
                             "vielleicht kein Fenster.\n"
-                            "3. Schalte das Chromebook aus und wieder ein. Das\n"
-                            "wendet es an und bringt die Fenster zurück.",
+                            "3. Schalte das Chromebook aus und wieder ein und\n"
+                            "starte das Spiel neu.",
     [UI_STR_GRAPHICS_SOFT_WHY] = "Warum ist das Spiel langsam?",
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Zeigt den Hinweis vom Start noch einmal: warum der "
                                       "Grafikchip nicht genutzt wird und was zu tun ist.",

@@ -577,8 +577,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
                             "2. Do not press the page's Restart button: it\n"
                             "does not apply this, and Linux apps may show no\n"
                             "window after it.\n"
-                            "3. Turn the Chromebook off and on again. That\n"
-                            "applies it and brings the windows back.",
+                            "3. Turn the Chromebook off and on again, then\n"
+                            "start the game again.",
     [UI_STR_GRAPHICS_SOFT_WHY] = "Why is the game slow?",
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] =
         "Shows the notice from the start again: why the graphics chip is not in use and what to do.",

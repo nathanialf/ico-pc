@@ -799,7 +799,8 @@ static void testSoftware(void)
               strstr(body, "\n2. Do not press the page's Restart button") != NULL &&
               strstr(body, "Linux apps may show no\nwindow after it") != NULL &&
               strstr(body, "\n3. Turn the Chromebook off and on again") != NULL &&
-              strstr(body, "brings the windows back") != NULL,
+              strstr(body, "again, then\nstart the game again.") != NULL &&
+              strstr(body, "windows back") == NULL,
           "no node: %s", body);
     ui_soft_notice_body(UI_SOFT_NO_GROUP, "video", body, sizeof body);
     CHECK(strstr(body, "\nsudo usermod -aG video $USER\n") != NULL &&
