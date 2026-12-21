@@ -508,10 +508,12 @@ const char *const ui_strings_de[UI_STR_COUNT] = {
                             "das Spiel sehr langsam.",
     [UI_STR_SOFT_NO_NODE] = "ChromeOS gibt Linux den Grafikchip nicht.\n"
                             "Gib chrome://flags#crostini-gpu-support in die\n"
-                            "Adressleiste von Chrome ein, wähle Enabled und\n"
-                            "starte das Chromebook neu. Laut Google kann die\n"
-                            "Grafik im neueren Linux gehen, wird aber nicht\n"
-                            "mehr repariert.",
+                            "Adressleiste von Chrome ein, wähle Enabled (und\n"
+                            "den Neustart, falls angeboten). Klicke dann mit\n"
+                            "rechts auf das Terminal-Symbol, wähle „Linux\n"
+                            "herunterfahren“ und starte das Spiel neu. Laut\n"
+                            "Google kann die Grafik im neueren Linux gehen,\n"
+                            "wird aber nicht repariert.",
     [UI_STR_SOFT_NO_GROUP] = "Linux lässt das Spiel den Grafikchip nicht nutzen.\n"
                              "Gib im Terminal ein und drücke die Eingabetaste:\n"
                              "sudo usermod -aG %s $USER\n"

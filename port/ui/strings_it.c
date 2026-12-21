@@ -517,7 +517,7 @@ const char *const
                 [UI_STR_SOFT_GENERIC] =
                     "Il sistema disegna ogni immagine con il\nprocessore: nessun driver grafico è in uso, quindi\nil gioco sarà molto lento.",
                 [UI_STR_SOFT_NO_NODE] =
-                    "ChromeOS non dà il chip grafico a Linux.\nScrivi chrome://flags#crostini-gpu-support nella\nbarra degli indirizzi di Chrome, scegli Enabled e\nriavvia il Chromebook. Secondo Google la grafica\nnel nuovo Linux può funzionare ma non sarà più\ncorretta.",
+                    "ChromeOS non dà il chip grafico a Linux.\nScrivi chrome://flags#crostini-gpu-support nella\nbarra degli indirizzi di Chrome, scegli Enabled\n(e il riavvio, se proposto). Poi fai clic destro\nsull'icona del Terminale, scegli \"Arresta Linux\"\ne riavvia il gioco. Secondo Google la grafica nel\nnuovo Linux può funzionare ma non sarà più\ncorretta.",
                 [UI_STR_SOFT_NO_GROUP] =
                     "Linux non lascia usare il chip grafico al gioco.\nNel Terminale scrivi questa riga e premi Invio:\nsudo usermod -aG %s $USER\nPoi fai clic destro sull'icona del Terminale,\nscegli \"Arresta Linux\" (chiudere la finestra non\nbasta) e riavvia il gioco.",
                 [UI_STR_SOFT_NOT_LIVE] =

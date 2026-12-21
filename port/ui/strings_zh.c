@@ -493,7 +493,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_SOFT_GENERIC] =
         "系統正以處理器繪製每個畫面。沒有使用任何顯示驅動程式，因此遊戲會慢到難以遊玩。",
     [UI_STR_SOFT_NO_NODE] =
-        "ChromeOS 沒有讓 Linux 使用圖形晶片。請在 Chrome 開啟 chrome://flags#crostini-gpu-support，設為 Enabled，然後重新啟動 Chromebook。Google 表示新版 Linux 的圖形功能可能可用，但不會再修正。",
+        "ChromeOS 沒有讓 Linux 使用圖形晶片。請在 Chrome 開啟 chrome://flags#crostini-gpu-support，設為 Enabled，然後在終端機圖示上按右鍵，選擇「關閉 Linux」，再重新啟動遊戲。Google 表示新版 Linux 的圖形功能可能可用，但不會再修正。",
     [UI_STR_SOFT_NO_GROUP] =
         "Linux 不讓遊戲使用圖形晶片。請在終端機輸入下面這一行並按 Enter：\nsudo usermod -aG %s $USER\n然後在終端機圖示上按右鍵，選擇「關閉 Linux」（只關閉視窗沒有用），再重新啟動遊戲。",
     [UI_STR_SOFT_NOT_LIVE] =

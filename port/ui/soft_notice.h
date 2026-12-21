@@ -10,8 +10,11 @@
  *                      the game will be very slow;
  *   UI_SOFT_NO_NODE    ChromeOS does not give Linux the graphics chip: the
  *                      chrome://flags#crostini-gpu-support flag, Enabled,
- *                      restart the Chromebook; Google's note that graphics
- *                      in the newer Linux environment may not work;
+ *                      then "Shut down Linux" (ChromeOS reads the flag when
+ *                      Linux starts: Linux has to start again; a restart of
+ *                      the Chromebook is not known to be needed or enough);
+ *                      Google's note that graphics in the newer Linux
+ *                      environment may not work;
  *   UI_SOFT_NO_GROUP   the device's group: one Terminal line, sudo usermod
  *                      -aG <group> $USER, then "Shut down Linux";
  *   UI_SOFT_NOT_LIVE   the group added, Linux not started again: "Shut down

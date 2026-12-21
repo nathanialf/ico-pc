@@ -514,7 +514,7 @@ const char *const
             [UI_STR_SOFT_GENERIC] =
                 "Le système dessine chaque image avec le\nprocesseur : aucun pilote graphique n'est utilisé,\nle jeu sera donc très lent.",
             [UI_STR_SOFT_NO_NODE] =
-                "ChromeOS ne donne pas la puce graphique à Linux.\nTapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, choisissez Enabled\net redémarrez le Chromebook. Selon Google, le\ngraphisme du nouveau Linux peut marcher mais ne\nsera pas corrigé.",
+                "ChromeOS ne donne pas la puce graphique à Linux.\nTapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, choisissez Enabled\n(et le redémarrage s'il est proposé), puis clic\ndroit sur l'icône Terminal, « Arrêter Linux »,\net relancez le jeu. Selon Google, le graphisme du\nnouveau Linux peut marcher mais ne sera pas\ncorrigé.",
             [UI_STR_SOFT_NO_GROUP] =
                 "Linux ne laisse pas le jeu utiliser la puce\ngraphique. Dans le Terminal, tapez puis Entrée :\nsudo usermod -aG %s $USER\nFaites ensuite un clic droit sur l'icône Terminal,\nchoisissez « Arrêter Linux » (fermer la fenêtre\nne suffit pas) et relancez le jeu.",
             [UI_STR_SOFT_NOT_LIVE] =
