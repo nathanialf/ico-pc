@@ -19,6 +19,7 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <link.h>
 #include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -385,43 +386,25 @@ static const char *const k_libs[] = {
     "libpulse.so.0",       "libpipewire-0.3.so.0", "libdbus-1.so.3",   "libudev.so.1",
 };
 
-/* the file a loaded library came from, by /proc/self/maps (its link
-   resolved: libvulkan.so.1 -> libvulkan.so.1.4.309) */
-static int lib_file(void *handle, const char *soname, char *out, size_t size)
+/* The file a loaded library came from, its link resolved (libvulkan.so.1 ->
+   libvulkan.so.1.4.309): the loader's own record of the handle (dlinfo's
+   link map, whose l_name is the path the library was found at).  Not by a
+   symbol's address: dlsym on a handle also searches the libraries the
+   handle depends on, so a symbol of a dependency named the dependency's
+   file (libxcb-dri3.so.0 was reported as libxcb's file through
+   xcb_connect, libpulse.so.0 as libX11's through XOpenDisplay).  0, or -1
+   with words in out. */
+int dg_lib_file(void *handle, char *out, size_t size)
 {
-    void *sym = NULL;
-    Dl_info info;
-    (void)soname;
-    /* any symbol of the library itself names its file through dladdr */
-    static const char *const probes[] = {"vkGetInstanceProcAddr",
-                                         "eglGetProcAddress",
-                                         "glXGetProcAddress",
-                                         "glGetString",
-                                         "gbm_create_device",
-                                         "drmGetVersion",
-                                         "XOpenDisplay",
-                                         "XGetXCBConnection",
-                                         "xcb_connect",
-                                         "xcb_dri3_id",
-                                         "wl_display_connect",
-                                         "wl_egl_window_create",
-                                         "xkb_context_new",
-                                         "libdecor_new",
-                                         "snd_pcm_open",
-                                         "pa_context_new",
-                                         "pw_init",
-                                         "dbus_bus_get",
-                                         "udev_new"};
-    for (size_t i = 0; i < sizeof probes / sizeof probes[0] && sym == NULL; i++) {
-        sym = dlsym(handle, probes[i]);
-    }
-    if (sym == NULL || dladdr(sym, &info) == 0 || info.dli_fname == NULL) {
+    struct link_map *map = NULL;
+    char real[512];
+    if (handle == NULL || dlinfo(handle, RTLD_DI_LINKMAP, &map) != 0 || map == NULL ||
+        map->l_name == NULL || map->l_name[0] == '\0') {
         snprintf(out, size, "loaded (its file not named)");
         return -1;
     }
-    char real[512];
-    if (realpath(info.dli_fname, real) == NULL) {
-        snprintf(real, sizeof real, "%s", info.dli_fname);
+    if (realpath(map->l_name, real) == NULL) {
+        snprintf(real, sizeof real, "%s", map->l_name);
     }
     snprintf(out, size, "%s", real);
     return 0;
@@ -441,7 +424,7 @@ int dg_probe_libs(void)
             dg_out_kv("lib", "%s: not found", k_libs[i]);
             continue;
         }
-        (void)lib_file(h, k_libs[i], file, sizeof file);
+        (void)dg_lib_file(h, file, sizeof file);
         dg_out_kv("lib", "%s: %s", k_libs[i], file);
         if (strcmp(k_libs[i], "libvulkan.so.1") == 0) {
             VkGetProcFn gp = (VkGetProcFn)dlsym(h, "vkGetInstanceProcAddr");

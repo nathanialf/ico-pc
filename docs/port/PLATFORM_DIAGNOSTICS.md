@@ -1333,24 +1333,19 @@ builds; the other systems get empty stubs):
   returned by then, logs `window: start: the display's start has not returned for 30 s (SDL's x11
   video driver first: the window system does not answer); the run ends here, ...`, marks
   `last-run.txt`'s end and ends the process (a box would need the display that does not answer).
-  With no window, the log and the Terminal are the only places to say what to try: a second log
+  With no window, the log and the Terminal are the only places to say what is known: a second log
   line and two lines on the Terminal the game was started from (`ico_host_console_text`) give
-  the step (`start_guard_window_step`, `start_guard_limit_words`): on ChromeOS's Linux
-  environment `Linux's window system on this Chromebook has stopped answering, so no window can
-  open. Linux has to start again. Try this: right-click the Terminal icon on the shelf, choose
-  "Shut down Linux", then open the Terminal and start the game again.`, elsewhere `The window
+  it (`start_guard_window_step`, `start_guard_limit_words`). On ChromeOS's Linux environment
+  they say that ChromeOS's window service for Linux apps is not answering, that this is known
+  to happen after Chrome was restarted while Linux was running (for example by the Restart
+  button on chrome://flags), and that it comes back when the Chromebook is turned off and on
+  again; the sources are with the diagnostic program's same cause
+  ([DIAGNOSE.md](DIAGNOSE.md#the-summarys-rules)). Elsewhere: `The window
   system of this session does not answer, so no window can open. Try logging out and in again,
-  or restart the computer, then start the game again.` On ChromeOS, where the window bridge's
-  two unit files are installed (`ico_gpu_access_bridge_units`: `sommelier@.service` and
-  `sommelier-x@.service` in a systemd user unit folder; read once at the start, nothing run), a
-  sentence follows the sure way: `If you would rather keep Linux running, this line in the
-  Terminal may also work (it restarts Linux's window system alone and asks for no password):
-  systemctl --user restart sommelier@0.service sommelier-x@0.service` (players' reports for the
-  older container kind; not confirmed on the newer one). The game restarts nothing and runs no
-  such line itself. The
+  or restart the computer, then start the game again.` Nothing to do inside Linux is named on
+  ChromeOS (no menu of the Terminal's icon, no line to type), and the game restarts nothing. The
   case is issue 243's diagnostic report (a Chromebook's Linux up for 40 hours whose X11 socket
-  refused and whose Wayland compositor took a connection and never answered); that the step
-  cures it is not proven, hence "try".
+  refused and whose Wayland compositor took a connection and never answered).
   In the harness a SIGTERM did not end such a start either (it was still running 60 s later), so
   without the limit only SIGKILL ended it.
 

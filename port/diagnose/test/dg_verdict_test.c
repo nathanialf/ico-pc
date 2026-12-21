@@ -8,7 +8,8 @@
  *   - every API on the processor, ChromeOS, no render node: the cause is
  *     ChromeOS's setting, with the flag
  *   - the node there, the user not in its group: the group named
- *   - the group listed but not held: Linux not started again
+ *   - the group listed but not held: Linux not started again (ChromeOS:
+ *     the Chromebook off and on; elsewhere log out and in)
  *   - another refusal (EPERM)
  *   - the node opens, virtio_gpu without virgl or Venus: no 3D offered
  *   - the node opens, the driver's own words
@@ -16,16 +17,22 @@
  *     first, the window line names the SIGPIPE
  *   - nothing opens a window at all
  *   - nothing opens a window because the session's window system has
- *     stopped answering (issue 243's report from a Chromebook): the step to
- *     try first, before the graphics device's cause, with the uptime;
- *     and with ChromeOS's window bridge known: its service failed, running
- *     but silent, a process held, kept being started again, no such
- *     services, no process: the Terminal line that restarts it second,
- *     only where its units exist
- *   - the uptime's words and the progress window's words
+ *     stopped answering (issue 243's report from a Chromebook): on ChromeOS
+ *     the cause named as ChromeOS's window service with what is known of
+ *     it, before the graphics device's cause, with the uptime; and with
+ *     the window bridge inside Linux known: its service failed, running
+ *     but silent, a process held (one, or some of several), kept being
+ *     started again, running with no services or with no answer about
+ *     them, no such services, no process; elsewhere the step to try first
+ *   - no summary names "Shut down Linux", says Linux has to start again,
+ *     or gives a systemctl line (every text made here is checked)
+ *   - the uptime's words (to the nearest minute, "about") and the progress
+ *     window's words
  *   - a window opens, every API fails
- *   - the quickest processor combination is picked, ties broken by the
- *     game's own order
+ *   - the quickest processor combination is picked; those within 10 % of
+ *     the lowest cost are equals and the game's own order decides (both
+ *     sides of the margin, and the harness's two runs that read Vulkan in
+ *     one and OpenGL in the other)
  *   - a processor-drawn combination whose timer disagrees with its wall time
  *   - the speed classes
  */
@@ -52,6 +59,18 @@ static int failures;
     CHECK(strstr((text), (words)) != NULL, "no \"%s\" in:\n%s", (words), (text))
 #define LACKS(text, words)                                                                         \
     CHECK(strstr((text), (words)) == NULL, "\"%s\" should not be in:\n%s", (words), (text))
+
+/* the summary's text, with the words no summary may hold: the owner's rule
+   is that nothing asks the player to shut Linux down or to type a line */
+static void summary(const DgFacts *f, char *t, size_t size)
+{
+    (void)dg_verdict_text(f, t, size);
+    LACKS(t, "Shut down Linux");
+    LACKS(t, "systemctl");
+    LACKS(t, "Linux has to start again");
+    LACKS(t, "Terminal icon");
+    LACKS(t, "sudo");
+}
 
 static void works(DgCombo *c, int software, const char *device, double texa, double shade)
 {
@@ -114,7 +133,7 @@ int main(void)
     works(&f.combo[DG_VIDEO_X11][DG_API_OPENGLES], 0, "D3D12 (NVIDIA GeForce RTX 3090)", 0.5, 0.1);
     CHECK(dg_verdict_pick(&f, &v, &a) == 1 && v == DG_VIDEO_X11 && a == DG_API_OPENGL, "pick %d %d",
           v, a);
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "Use: OpenGL with the X11 window system");
     HAS(t, "Graphics chip: reachable, through OpenGL on X11 (D3D12 (NVIDIA GeForce RTX 3090))");
     HAS(t, "Note: Vulkan on X11 draws with the processor here");
@@ -129,21 +148,20 @@ int main(void)
     f.nodeOpens = 0;
     all_soft(&f, 229.35);
     CHECK(dg_verdict_pick(&f, &v, &a) == 0, "processor only");
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "Graphics chip: NOT reachable");
     HAS(t, "far too slow to play");
     HAS(t, "Cause: no graphics device: Linux has no /dev/dri/renderD128");
-    HAS(t, "chrome://flags#crostini-gpu-support set to Enabled (press Restart if Chrome offers "
-           "it). ChromeOS reads it when Linux starts, so Linux has to start again after it: "
-           "right-click the Terminal icon on the shelf, choose \"Shut down Linux\", then open "
-           "the Terminal again.\n");
-    /* restarting the Chromebook is not known to be needed or enough */
-    LACKS(t, "restart the Chromebook");
+    HAS(t, "Cause: no graphics device: Linux has no /dev/dri/renderD128, so ChromeOS is not "
+           "giving Linux the graphics chip. This is ChromeOS's setting, outside Linux: "
+           "chrome://flags#crostini-gpu-support set to Enabled, then the Chromebook turned off "
+           "and on again: ChromeOS reads the setting when Linux starts, and the Restart button "
+           "on that page restarts Chrome only, with Linux still running.\n");
     LACKS(t, "has been running"); /* the uptime not read: nothing said of it */
     f.upS = 143793.0;
-    (void)dg_verdict_text(&f, t, sizeof t);
-    HAS(t, "open the Terminal again. Linux has been running for 39 h 56 min; a setting changed "
-           "since then is not in force.\n");
+    summary(&f, t, sizeof t);
+    HAS(t, "with Linux still running. Linux has been running for about 39 h 57 min; a setting "
+           "changed since then is not in force.\n");
     /* ChromeOS: Wayland first among equals */
     CHECK(v == DG_VIDEO_WAYLAND && a == DG_API_VULKAN, "ChromeOS's tie: %d %d", v, a);
 
@@ -155,24 +173,31 @@ int main(void)
     f.holds = 0;
     f.listed = 0;
     all_soft(&f, 229.35);
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "belongs to the group render and this user is not in it (ChromeOS makes");
 
     /* the owner alone may open it (WSL's renderD128, root 0600) */
     f.nodeMode = 0600;
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "may be opened by its owner alone (its mode 0600: neither its group render");
     f.nodeMode = 0660;
 
     /* listed but not held: Linux not started again */
     f.listed = 1;
-    (void)dg_verdict_text(&f, t, sizeof t);
-    HAS(t, "Linux has not started again since");
+    summary(&f, t, sizeof t);
+    HAS(t, "Cause: the graphics device does not open: the user was added to its group render, "
+           "but Linux has not started again since (turn the Chromebook off and on again).\n");
+    f.cros = 0;
+    summary(&f, t, sizeof t);
+    HAS(t, "the user was added to its group render, but this user has not logged in again since "
+           "(log out and in again, or restart the computer).\n");
+    LACKS(t, "Chromebook");
+    f.cros = 1;
 
     /* refused for another reason */
     f.openErr = EPERM;
     f.holds = 1;
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "refused it (Operation not permitted), though this user holds its group");
 
     /* opens, virtio_gpu offering no 3D */
@@ -182,14 +207,14 @@ int main(void)
     f.virgl = 0;
     f.venus = 0;
     all_soft(&f, 229.35);
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "the graphics device opens (its driver: virtio_gpu)");
     HAS(t, "offers no 3D to Linux (neither virgl for OpenGL nor Venus for Vulkan)");
 
     /* opens, virgl offered, the driver's own words */
     f.virgl = 1;
     snprintf(f.driverWords, sizeof f.driverWords, "MESA-LOADER: failed to open virtio_gpu");
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "the graphics driver said: MESA-LOADER: failed to open virtio_gpu");
 
     /* X11 ends by SIGPIPE in its start (the Chromebook's ends), Wayland on
@@ -208,7 +233,7 @@ int main(void)
     fails(&f.combo[DG_VIDEO_WAYLAND][DG_API_OPENGLES], DG_STEP_WINDOW, "device: no context", 0, 0);
     CHECK(dg_verdict_pick(&f, &v, &a) == 1 && v == DG_VIDEO_WAYLAND && a == DG_API_OPENGL,
           "virgl on Wayland: %d %d", v, a);
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "Use: OpenGL with the Wayland window system");
     HAS(t, "X11 fails (ended by SIGPIPE");
     HAS(t, "Note: OpenGL ES on Wayland fails at the graphics device: device: no context.");
@@ -223,7 +248,7 @@ int main(void)
     }
     f.videoAsked = 1;
     CHECK(dg_verdict_pick(&f, &v, &a) == -1, "nothing works");
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "Use: nothing here");
     HAS(t, "Cause: the window system fails: no window opened on X11 or Wayland (SDL_VIDEODRIVER");
 
@@ -235,7 +260,7 @@ int main(void)
         }
     }
     f.combo[DG_VIDEO_X11][DG_API_OPENGL].endLimit = 1;
-    (void)dg_verdict_text(&f, t, sizeof t);
+    summary(&f, t, sizeof t);
     HAS(t, "Cause: a window opens, but every graphics API failed on it: Vulkan: fails at the "
            "graphics device: device: did not start");
 
@@ -248,6 +273,51 @@ int main(void)
     f.combo[DG_VIDEO_WAYLAND][DG_API_OPENGLES].texaNs = 100.0;
     CHECK(dg_verdict_pick(&f, &v, &a) == 0 && v == DG_VIDEO_X11 && a == DG_API_VULKAN,
           "tie off ChromeOS: %d %d", v, a);
+    /* the margin's two sides: the others at 100 are within 10 % of 91 (its
+       limit 100.1) and equals, so the game's order decides; they are not
+       within 10 % of 90 (99), so the quicker one is taken */
+    f.combo[DG_VIDEO_WAYLAND][DG_API_OPENGLES].texaNs = 91.0;
+    CHECK(dg_verdict_pick(&f, &v, &a) == 0 && v == DG_VIDEO_X11 && a == DG_API_VULKAN,
+          "inside the margin, the game's order: %d %d", v, a);
+    f.cros = 1;
+    CHECK(dg_verdict_pick(&f, &v, &a) == 0 && v == DG_VIDEO_WAYLAND && a == DG_API_VULKAN,
+          "inside the margin on ChromeOS, Wayland first: %d %d", v, a);
+    f.cros = 0;
+    f.combo[DG_VIDEO_WAYLAND][DG_API_OPENGLES].texaNs = 90.0;
+    CHECK(dg_verdict_pick(&f, &v, &a) == 0 && v == DG_VIDEO_WAYLAND && a == DG_API_OPENGLES,
+          "outside the margin, the quicker: %d %d", v, a);
+    f.combo[DG_VIDEO_WAYLAND][DG_API_OPENGLES].texaNs = 100.0;
+    /* the harness's two runs of one machine (X11 on llvmpipe and lavapipe,
+       a textured pixel): Vulkan 41.87 ns against OpenGL 42.27 in one, 41.42
+       against 41.01 in the other.  The same line from both */
+    {
+        static const double k_runs[2][2] = {{41.87, 42.27}, {41.42, 41.01}};
+        for (int run = 0; run < 2; run++) {
+            DgFacts h;
+            base(&h);
+            works(&h.combo[DG_VIDEO_X11][DG_API_VULKAN], 1, "llvmpipe", k_runs[run][0], 6.0);
+            works(&h.combo[DG_VIDEO_X11][DG_API_OPENGL], 1, "llvmpipe", k_runs[run][1], 8.2);
+            CHECK(dg_verdict_pick(&h, &v, &a) == 0 && v == DG_VIDEO_X11 && a == DG_API_VULKAN,
+                  "run %d: %d %d", run, v, a);
+            summary(&h, t, sizeof t);
+            HAS(t, "Use: Vulkan with the X11 window system (Options > Graphics > Graphics API: "
+                   "Vulkan).\n");
+        }
+    }
+    /* a chip is never an equal of the processor, whatever the costs; among
+       chips the margin holds too */
+    {
+        DgFacts h;
+        base(&h);
+        works(&h.combo[DG_VIDEO_X11][DG_API_VULKAN], 1, "llvmpipe", 0.3, 0.1);
+        works(&h.combo[DG_VIDEO_X11][DG_API_OPENGL], 0, "a chip", 0.52, 0.1);
+        works(&h.combo[DG_VIDEO_X11][DG_API_OPENGLES], 0, "a chip", 0.5, 0.1);
+        CHECK(dg_verdict_pick(&h, &v, &a) == 1 && v == DG_VIDEO_X11 && a == DG_API_OPENGL,
+              "chips 4 %% apart, the game's order: %d %d", v, a);
+        h.combo[DG_VIDEO_X11][DG_API_OPENGL].texaNs = 0.6;
+        CHECK(dg_verdict_pick(&h, &v, &a) == 1 && v == DG_VIDEO_X11 && a == DG_API_OPENGLES,
+              "chips 20 %% apart, the quicker: %d %d", v, a);
+    }
     /* one that failed after presenting still counts as working */
     f.combo[DG_VIDEO_X11][DG_API_VULKAN].reached = DG_STEP_PRESENTED;
     f.combo[DG_VIDEO_X11][DG_API_VULKAN].texaNs = 0.0;
@@ -337,35 +407,45 @@ int main(void)
                  "Wayland's start did not answer with Vulkan: not tried again");
         CHECK(dg_verdict_session_stalled(&f) == 1, "the report's facts: stalled");
         CHECK(dg_verdict_pick(&f, &v, &a) == -1, "nothing works");
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "Use: nothing here");
-        HAS(t, "Cause: Linux's window system here has stopped answering, so no window can open: "
-               "the X display's socket refuses or is missing; the Wayland socket takes a "
-               "connection, but the compositor does not answer.\n");
-        HAS(t, "Try this first: Linux has to start again. Right-click the Terminal icon on the "
-               "shelf, choose \"Shut down Linux\", open the Terminal again, then run this check "
-               "again. Linux has been running for 40 h 5 min. Whether that cures it is not known "
-               "until it is tried; nothing below can be judged before a window opens.\n");
+        HAS(t, "Cause: ChromeOS's window service for Linux apps has stopped answering, so no "
+               "Linux app can open a window: the X display's socket refuses or is missing; the "
+               "Wayland socket takes a connection, but the compositor does not answer.\n");
+        HAS(t, "What is known: this happens after Chrome was restarted while Linux kept running "
+               "(for example by the Restart button on chrome://flags): ChromeOS makes its side "
+               "of the window service once, when Linux starts. It comes back when the "
+               "Chromebook is turned off and on again; then run this check again. Linux has "
+               "been running for about 40 h 6 min. Nothing below can be judged before a window "
+               "opens.\n");
         LACKS(t, "Cause: the window system fails");
-        LACKS(t, "sudo");
-        LACKS(t, "the Chromebook");
-        cause = strstr(t, "Cause: Linux's window system");
-        step = strstr(t, "Try this first:");
+        /* known from ChromeOS's source, not from a run on a Chromebook:
+           nothing says it was tried, and nothing is asked inside Linux */
+        LACKS(t, "Try this");
+        LACKS(t, "tried");
+        cause = strstr(t, "Cause: ChromeOS's window service");
+        step = strstr(t, "What is known:");
         chip = strstr(t, "chrome://flags#crostini-gpu-support");
         CHECK(cause != NULL && step != NULL && chip != NULL && cause < step && step < chip,
-              "the step before the flag:\n%s", t);
+              "the window service before the flag:\n%s", t);
+        HAS(t, "Cause: no graphics device: Linux has no /dev/dri/renderD128, so ChromeOS is not "
+               "giving Linux the graphics chip. This is ChromeOS's setting, outside Linux: "
+               "chrome://flags#crostini-gpu-support set to Enabled, then the Chromebook turned "
+               "off and on again: ChromeOS reads the setting when Linux starts, and the Restart "
+               "button on that page restarts Chrome only, with Linux still running. Linux has "
+               "been running for about 40 h 6 min; a setting changed since then is not in "
+               "force.\n");
         HAS(t, "Window systems: X11 fails (video: SDL's x11 video driver did not start: x11 not "
                "available); Wayland fails (did not end in its stage \"video\"'s limit");
 
         /* (the report of 2026-12-20 held nothing of the window bridge: no
-           word of it, and no line to restart it) */
+           word of it) */
         LACKS(t, "sommelier");
-        LACKS(t, "systemctl");
 
         /* The same pattern with the bridge's facts, each made up from what
            systemd prints.  Its X service failed after systemd gave up
-           starting it again: named, the sure way first, the Terminal line
-           second as something that may also work */
+           starting it again: named in the cause's line, and nothing to
+           type follows */
         dg_unit_parse("LoadState=loaded\nActiveState=active\nSubState=running\nResult=success\n"
                       "NRestarts=0\nExecMainStatus=0\n",
                       &f.bridge[DG_BRIDGE_WL]);
@@ -380,63 +460,89 @@ int main(void)
               "the unit's lines read");
         f.bridgeFiles = 1;
         f.bridgeProcs = 1;
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "but the compositor does not answer. ChromeOS's window bridge for Linux has "
                "failed: its service sommelier-x@0.service is not running: its state is failed "
-               "(failed), its result exit-code, started again 5 times by itself.\n");
-        HAS(t, "Try this first: Linux has to start again. Right-click the Terminal icon on the "
-               "shelf, choose \"Shut down Linux\", open the Terminal again, then run this check "
-               "again. Linux has been running for 40 h 5 min. Whether that cures it is not known "
-               "until it is tried; nothing below can be judged before a window opens. If you "
-               "would rather keep Linux running, this line in the Terminal may also work (it "
-               "starts the window bridge alone again and asks for no password; this check does "
-               "not run it): systemctl --user restart sommelier@0.service "
-               "sommelier-x@0.service\n");
-        LACKS(t, "sudo");
-        CHECK(strstr(t, "\"Shut down Linux\"") < strstr(t, "systemctl --user restart"),
-              "the sure way first");
+               "(failed), its result exit-code, started again 5 times by itself.\n"
+               "What is known: this happens after Chrome was restarted");
+        HAS(t, "Nothing below can be judged before a window opens.\nCause: no graphics device");
         /* both services running and a process there, yet no answer */
         dg_unit_parse("LoadState=loaded\nActiveState=active\nSubState=running\nResult=success\n",
                       &f.bridge[DG_BRIDGE_X]);
         f.bridgeProcs = 2;
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "ChromeOS's window bridge for Linux (sommelier) is running but does not answer: "
                "its service sommelier@0.service is active (running), sommelier-x@0.service is "
                "active (running), and 2 of its processes are there.\n");
-        HAS(t, "systemctl --user restart sommelier@0.service sommelier-x@0.service\n");
-        /* a bridge process stopped (T) or a zombie */
+        /* a bridge process stopped (T) or a zombie: one of two, both, and
+           the only one */
         f.bridgeProcsHeld = 1;
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "ChromeOS's window bridge for Linux (sommelier) is held: 1 of its 2 processes is "
                "stopped or ended without being collected.\n");
+        f.bridgeProcsHeld = 2;
+        summary(&f, t, sizeof t);
+        HAS(t, "is held: 2 of its 2 processes are stopped or ended without being collected.\n");
+        f.bridgeProcs = 1;
+        f.bridgeProcsHeld = 1;
+        summary(&f, t, sizeof t);
+        HAS(t, "ChromeOS's window bridge for Linux (sommelier) is held: its one process is "
+               "stopped or ended without being collected.\n");
+        LACKS(t, "1 of its 1");
+        f.bridgeProcs = 2;
         f.bridgeProcsHeld = 0;
         /* a service that systemd keeps starting again */
         dg_unit_parse("LoadState=loaded\nActiveState=activating\nSubState=auto-restart\n"
                       "Result=signal\nNRestarts=212\n",
                       &f.bridge[DG_BRIDGE_WL]);
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "its service sommelier@0.service is not running: its state is activating "
                "(auto-restart), its result signal, started again 212 times by itself.\n");
-        /* the units do not exist (systemctl answered: not-found), no files:
-           said, and no line to restart what is not there */
+        /* the units do not exist (systemctl answered: not-found), no files,
+           no process: said */
         dg_unit_parse("LoadState=not-found\nActiveState=inactive\nSubState=dead\n"
                       "Result=success\nNRestarts=0\n",
                       &f.bridge[DG_BRIDGE_WL]);
         f.bridge[DG_BRIDGE_X] = f.bridge[DG_BRIDGE_WL];
         f.bridgeFiles = 0;
         f.bridgeProcs = 0;
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "This Linux has no services of ChromeOS's window bridge (sommelier@0, "
                "sommelier-x@0): there is none to start again by itself.\n");
-        HAS(t, "Try this first: Linux has to start again.");
-        LACKS(t, "systemctl");
-        /* systemctl gave nothing (not there, or no user manager), the
-           files are there, no process runs: the line is still named */
+        /* ... and a process of it runs all the same (the harness's made-up
+           process with no units): the process is named, with the services
+           that are not there */
+        f.bridgeProcs = 1;
+        summary(&f, t, sizeof t);
+        HAS(t, "but the compositor does not answer. ChromeOS's window bridge for Linux "
+               "(sommelier) is running (1 process), and this Linux has no services for it "
+               "(sommelier@0, sommelier-x@0).\n");
+        /* a process runs and its service is there but not active (ended
+           cleanly): the service's state with it */
+        dg_unit_parse("LoadState=loaded\nActiveState=inactive\nSubState=dead\nResult=success\n",
+                      &f.bridge[DG_BRIDGE_WL]);
+        f.bridgeProcs = 3;
+        summary(&f, t, sizeof t);
+        HAS(t, "(sommelier) is running (3 processes), and its service sommelier@0.service is "
+               "inactive (dead).\n");
+        /* systemctl gave nothing (not there, or no user manager answers)
+           and a process runs: the process is named, and that nothing is
+           known of its services (the harness's run without systemctl said
+           nothing of the bridge here) */
         memset(f.bridge, 0, sizeof f.bridge);
-        f.bridgeFiles = 1;
-        (void)dg_verdict_text(&f, t, sizeof t);
+        f.bridgeProcs = 2;
+        summary(&f, t, sizeof t);
+        HAS(t, "but the compositor does not answer. ChromeOS's window bridge for Linux "
+               "(sommelier) is running (2 processes), and Linux's service manager gave no "
+               "answer about its services.\n");
+        f.bridgeFiles = 1; /* the unit files there or not: the same words */
+        summary(&f, t, sizeof t);
+        HAS(t, "is running (2 processes), and Linux's service manager gave no answer about its "
+               "services.\n");
+        /* systemctl gave nothing, the files are there, no process runs */
+        f.bridgeProcs = 0;
+        summary(&f, t, sizeof t);
         HAS(t, "No process of ChromeOS's window bridge for Linux (sommelier) is running.\n");
-        HAS(t, "systemctl --user restart sommelier@0.service sommelier-x@0.service\n");
         /* a unit that ended cleanly and is not wanted is no failure */
         {
             DgUnit u;
@@ -458,9 +564,9 @@ int main(void)
         /* each half alone is enough: the compositor silent with no DISPLAY */
         f.xSocket = DG_SOCK_UNKNOWN;
         CHECK(dg_verdict_session_stalled(&f) == 1, "Wayland silent alone");
-        (void)dg_verdict_text(&f, t, sizeof t);
-        HAS(t, "so no window can open: the Wayland socket takes a connection, but the compositor "
-               "does not answer.\n");
+        summary(&f, t, sizeof t);
+        HAS(t, "so no Linux app can open a window: the Wayland socket takes a connection, but "
+               "the compositor does not answer.\n");
         /* ... by a combination's end at the video start's limit, the
            compositor's own probe not run */
         f.wlAnswer = DG_ANSWER_UNKNOWN;
@@ -473,16 +579,23 @@ int main(void)
         f.wlSocket = DG_SOCK_UNKNOWN;
         memset(f.combo[DG_VIDEO_WAYLAND], 0, sizeof f.combo[DG_VIDEO_WAYLAND]);
         CHECK(dg_verdict_session_stalled(&f) == 1, "DISPLAY dead alone");
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "Cause: the window system of this session has stopped answering, so no window "
                "can open: the X display's socket refuses or is missing.\n");
         HAS(t, "Try this first: log out and in again, or restart the computer, then run this "
-               "check again. Whether that cures it");
-        LACKS(t, "Shut down Linux");
+               "check again. Whether that cures it is not known until it is tried; nothing "
+               "below can be judged before a window opens.\n");
+        LACKS(t, "Chromebook");
+        LACKS(t, "What is known");
+        f.upS = 176.0; /* the harness's run: "2 min" for 176 s */
+        summary(&f, t, sizeof t);
+        HAS(t, "check again. This system has been running for about 3 min. Whether that cures "
+               "it");
+        f.upS = 0.0;
         /* ... and nothing of ChromeOS's bridge, whatever the facts hold */
         f.bridgeFiles = 1;
         f.bridgeProcs = 0;
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         LACKS(t, "sommelier");
         f.bridgeFiles = 0;
         f.bridgeProcs = -1;
@@ -491,9 +604,10 @@ int main(void)
            a window that opens on the other window system */
         f.xSocket = DG_SOCK_ANSWERS;
         CHECK(dg_verdict_session_stalled(&f) == 0, "sockets answer");
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         HAS(t, "Cause: the window system fails: no window opened on X11 or Wayland.");
         LACKS(t, "Try this first");
+        LACKS(t, "What is known");
         f.wlSocket = DG_SOCK_DEAD;
         fails(&f.combo[DG_VIDEO_WAYLAND][DG_API_VULKAN], DG_STEP_NONE, k_wl, 0, 1);
         CHECK(dg_verdict_session_stalled(&f) == 0, "Wayland's socket missing");
@@ -501,22 +615,41 @@ int main(void)
         f.wlSocket = DG_SOCK_ANSWERS;
         works(&f.combo[DG_VIDEO_WAYLAND][DG_API_OPENGL], 1, "llvmpipe", 47.0, 7.4);
         CHECK(dg_verdict_session_stalled(&f) == 0, "a window opens on Wayland");
-        (void)dg_verdict_text(&f, t, sizeof t);
+        summary(&f, t, sizeof t);
         LACKS(t, "Try this first");
     }
 
-    /* the uptime in hours and minutes (the report's 144333 s; the game
-       logs' 143793 s of the same boot) */
+    /* the uptime in hours and minutes (the report's 144333 s, 40 h 5 min
+       33 s; the game logs' 143793 s of the same boot) */
     {
         char u[48];
-        CHECK(dg_uptime_words(144333.0, u, sizeof u) == 10 && strcmp(u, "40 h 5 min") == 0, "%s",
-              u);
+        CHECK(dg_uptime_words(144333.0, u, sizeof u) == 16 && strcmp(u, "about 40 h 6 min") == 0,
+              "%s", u);
         (void)dg_uptime_words(143793.0, u, sizeof u);
-        CHECK(strcmp(u, "39 h 56 min") == 0, "%s", u);
-        (void)dg_uptime_words(3599.9, u, sizeof u);
-        CHECK(strcmp(u, "59 min") == 0, "%s", u);
+        CHECK(strcmp(u, "about 39 h 57 min") == 0, "%s", u);
+        /* to the nearest minute, and "about" says so: the harness's 176 s
+           read "2 min" and its 479 s "7 min" */
+        (void)dg_uptime_words(176.0, u, sizeof u);
+        CHECK(strcmp(u, "about 3 min") == 0, "%s", u);
+        (void)dg_uptime_words(479.0, u, sizeof u);
+        CHECK(strcmp(u, "about 8 min") == 0, "%s", u);
+        (void)dg_uptime_words(60.0, u, sizeof u);
+        CHECK(strcmp(u, "about 1 min") == 0, "%s", u);
+        (void)dg_uptime_words(89.0, u, sizeof u);
+        CHECK(strcmp(u, "about 1 min") == 0, "%s", u);
+        (void)dg_uptime_words(90.0, u, sizeof u);
+        CHECK(strcmp(u, "about 2 min") == 0, "%s", u);
+        (void)dg_uptime_words(3569.0, u, sizeof u);
+        CHECK(strcmp(u, "about 59 min") == 0, "%s", u);
+        (void)dg_uptime_words(3599.9, u, sizeof u); /* not "60 min" */
+        CHECK(strcmp(u, "about 1 h 0 min") == 0, "%s", u);
+        (void)dg_uptime_words(7199.0, u, sizeof u);
+        CHECK(strcmp(u, "about 2 h 0 min") == 0, "%s", u);
+        /* under a minute the seconds are exact: no "about" */
         (void)dg_uptime_words(45.2, u, sizeof u);
         CHECK(strcmp(u, "45 s") == 0, "%s", u);
+        (void)dg_uptime_words(59.9, u, sizeof u);
+        CHECK(strcmp(u, "59 s") == 0, "%s", u);
         snprintf(u, sizeof u, "x");
         CHECK(dg_uptime_words(0.0, u, sizeof u) == 0 && u[0] == '\0', "none: %s", u);
     }
