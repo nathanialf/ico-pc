@@ -24,8 +24,9 @@
 
 typedef struct DgReport {
     char path[1024];
-    int fd;     /* -1 when not open */
-    int failed; /* a write failed (the disk full, the folder gone) */
+    int fd;         /* -1 when not open */
+    int failed;     /* a write failed (the disk full, the folder gone) */
+    char home[512]; /* dg_report_hide_home's folder ("" none) */
 } DgReport;
 
 /* "ico-pc-diagnose-report-20261220-071502.txt" for t (pure) */
@@ -35,7 +36,35 @@ size_t dg_report_name(const struct tm *t, char *out, size_t size);
    line.  0, or -1 with errno. */
 int dg_report_open(DgReport *r, const char *dir, const char *name);
 
-/* text as it is, then a newline when it has none */
+/* What the report must not carry (docs/DIAGNOSE.md: facts about the
+   system's graphics and sound, nothing personal).  Both are pure and work
+   in place.
+
+   dg_home_cut: every mention of the home folder's path in text, the folder
+   itself or a path under it, becomes "~" (a library loaded from it, a
+   driver's message naming a cache in it: the path holds the user's name);
+   the count.  A home of "/" or "" cuts nothing.
+
+   dg_journal_cut_host: a journal line as "journalctl -o short-iso" prints
+   it, "<stamp> <host> <program>[<pid>]: <text>", loses its host field (the
+   machine's name is the owner's to choose); 1 when a field was cut.  A line
+   that does not begin with such a stamp ("-- No entries --", a message's
+   second line) and one whose second field is already the program's (it
+   ends with a colon) are left as they are.
+
+   dg_name_shown: a name from the user database that is the user's own. */
+size_t dg_home_cut(char *text, const char *home);
+int dg_journal_cut_host(char *line);
+/* name, or own in its place when it is the user's login name (a device's
+   owner, the user's own group): the report says "this user" */
+const char *dg_name_shown(const char *name, const char *user, const char *own);
+
+/* From here on every line written loses the home folder's path
+   (dg_home_cut); after dg_report_open */
+void dg_report_hide_home(DgReport *r, const char *home);
+
+/* text as it is (but for dg_report_hide_home), then a newline when it has
+   none */
 void dg_report_put(DgReport *r, const char *text);
 #if defined(__GNUC__)
 __attribute__((format(printf, 2, 3)))

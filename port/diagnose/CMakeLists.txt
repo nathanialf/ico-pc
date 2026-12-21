@@ -16,7 +16,9 @@ set(_dg_core dg_child.c dg_report.c dg_verdict.c "${_dg_platform}/end_watch.c")
 # The child runner: a child's end by status, by a signal, by its stage's
 # limit (SIGTERM, then SIGKILL for one that ignores it), its results and
 # lines, the protocol's parser and the end's words; children are /bin/sh
-add_executable(dg_child_test test/dg_child_test.c ${_dg_core})
+# and dg_probe_sys.c for the libraries' file names (dg_lib_file: the C
+# library's own files by soname, a soname that does not exist)
+add_executable(dg_child_test test/dg_child_test.c dg_probe_sys.c ${_dg_core})
 target_include_directories(dg_child_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}" "${_dg_platform}")
 target_compile_definitions(dg_child_test PRIVATE _GNU_SOURCE)
 target_compile_options(dg_child_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

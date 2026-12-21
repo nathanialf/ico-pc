@@ -424,6 +424,12 @@ static void on_stop(int sig)
 
 /* --- the checks ---------------------------------------------------------- */
 
+/* "X11 with OpenGL ES" */
+static void combo_title(int v, int a, char *out, size_t size)
+{
+    snprintf(out, size, "%s with %s", dg_video_pretty(v), dg_api_pretty(a));
+}
+
 static int open_report(const char *stamp)
 {
     char exe[PATH_MAX], name[96];
@@ -471,13 +477,14 @@ static void child_section(const char *probe, const char *video, const char *titl
     say("%s: %s", title, short_end(res, w, sizeof w));
 }
 
-/* --- ChromeOS's window bridge: systemd's own words ------------------------ */
+/* --- ChromeOS's window bridge inside Linux (sommelier) -------------------- */
 
 /* A system tool in a child with a time limit (dg_child.h), its lines into
-   the report cut to 300 bytes each.  Only reads: "systemctl --user show" and
+   the report cut to 300 bytes each; a journal's lines without their host
+   field (dg_journal_cut_host).  Only reads: "systemctl --user show" and
    "list-units", "journalctl --user -u <the bridge's units>".  0 when it ran
    to its end with status 0 (res filled either way; the caller frees it). */
-static int run_tool(const char *title, char *const *argv, DgChildResult *res)
+static int run_tool(const char *title, char *const *argv, int journal, DgChildResult *res)
 {
     static char *const paths[] = {"/usr/bin/", "/bin/", NULL};
     char exe[96], words[400];
@@ -518,12 +525,25 @@ static int run_tool(const char *title, char *const *argv, DgChildResult *res)
     }
     if (g.haveReport) {
         (void)dg_child_end_words(res, words, sizeof words);
+        if (journal) {
+            /* its last line is a journal line too */
+            char *last = strstr(words, "its last line: ");
+            if (last != NULL) {
+                (void)dg_journal_cut_host(last + 15);
+            }
+        }
         dg_report_line(&g.rep, "-- %s: %s", title, words);
         for (const char *p = res->text != NULL ? res->text : ""; *p != '\0';) {
             const size_t len = strcspn(p, "\n");
             if (len > 0) {
-                dg_report_line(&g.rep, "   | %.*s%s", (int)(len < 300 ? len : 300), p,
-                               len > 300 ? " ..." : "");
+                char line[1024];
+                /* the host field is among the first bytes; the cut to 300
+                   comes after it is gone */
+                snprintf(line, sizeof line, "%.*s", (int)(len < 1000 ? len : 1000), p);
+                if (journal) {
+                    (void)dg_journal_cut_host(line);
+                }
+                dg_report_line(&g.rep, "   | %.300s%s", line, strlen(line) > 300 ? " ..." : "");
             }
             p += len;
             if (*p == '\n') {
@@ -535,16 +555,36 @@ static int run_tool(const char *title, char *const *argv, DgChildResult *res)
     return res->end == DG_END_EXIT && res->status == 0 ? 0 : -1;
 }
 
-/* What systemd's user manager says of the bridge's units, and their last
-   journal lines: those units' own lines only, nothing else of the journal.
-   Nothing is started, stopped or changed. */
+/* What systemd's user manager says of the bridge's services and their last
+   journal lines, each in a child with a limit (run_tool).  The services are
+   two, sommelier@ for Wayland programs and sommelier-x@ for X11 programs,
+   each named by the number of the display it serves ("Parent sommelier
+   listening on socket wayland-%i",
+   https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-sommelier/sommelier@.service;
+   a second display, for low density, in
+   https://chromium.googlesource.com/chromiumos/containers/cros-container-guest-tools/+/HEAD/cros-sommelier/sommelier.sh):
+   displays 0 and 1 are asked about, the summary reads display 0's
+   (DG_BRIDGE_UNITS).  Those units' own lines only: nothing else of the
+   journal, and no other service (cros-garcon, read before, is ChromeOS's
+   daemon for "application launching, accessibility, handling intents,
+   opening files",
+   https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/README.md:
+   not the window bridge, and its lines are about what the player started
+   and opened).  Nothing is started, stopped or changed.
+
+   The bridge's part of the check is this function and dg_bridge_write
+   (dg_system.c: files and /proc); a further probe of the bridge is a row
+   here or a child_section beside the call in dg_parent_main, its result a
+   field of DgFacts and its sentence in dg_verdict.c's bridge_words. */
 static void bridge_tools(DgFacts *facts)
 {
     static char *const units[] = {"sommelier@0.service", "sommelier-x@0.service",
-                                  "sommelier@1.service", "sommelier-x@1.service",
-                                  "cros-garcon.service"};
+                                  "sommelier@1.service", "sommelier-x@1.service"};
+    static const char step[] = "ChromeOS's window bridge (its services)";
     DgChildResult res;
-    say("ChromeOS's window bridge (its services) ...");
+    const double t0 = now_s();
+    int answered = 1;
+    say("%s ...", step);
     for (size_t i = 0; i < sizeof units / sizeof units[0]; i++) {
         char title[96];
         char *argv[] = {"systemctl",
@@ -556,29 +596,35 @@ static void bridge_tools(DgFacts *facts)
                         units[i],
                         NULL};
         snprintf(title, sizeof title, "systemctl --user show %s", units[i]);
-        const int rc = run_tool(title, argv, &res);
+        const int rc = run_tool(title, argv, 0, &res);
         if (rc == 0 && i < DG_BRIDGE_UNITS) {
             dg_unit_parse(res.text != NULL ? res.text : "", &facts->bridge[i]);
         }
         dg_child_free(&res);
         if (rc != 0 && i == 0) {
+            answered = 0;
             break; /* no systemctl, or no user manager answers: once is enough */
         }
     }
     {
         char *argv[] = {"systemctl", "--user",     "list-units",  "sommelier*",
                         "--all",     "--no-pager", "--no-legend", NULL};
-        (void)run_tool("systemctl --user list-units 'sommelier*' --all", argv, &res);
+        (void)run_tool("systemctl --user list-units 'sommelier*' --all", argv, 0, &res);
         dg_child_free(&res);
     }
     {
-        char *argv[] = {"journalctl", "--user", "-u",         units[0], "-u",        units[1],
-                        "-u",         units[2], "-u",         units[3], "-u",        units[4],
-                        "-n",         "40",     "--no-pager", "-o",     "short-iso", NULL};
+        char *argv[] = {"journalctl", "--user", "-u",        units[0], "-u", units[1],
+                        "-u",         units[2], "-u",        units[3], "-n", "40",
+                        "--no-pager", "-o",     "short-iso", NULL};
         (void)run_tool("The bridge's services' last journal lines (journalctl --user, these "
-                       "units only)",
-                       argv, &res);
+                       "units only, without the host's name)",
+                       argv, 1, &res);
         dg_child_free(&res);
+    }
+    if (answered) {
+        say("%s: done (%.1f s)", step, now_s() - t0);
+    } else {
+        say("%s: no answer from the service manager (%.1f s)", step, now_s() - t0);
     }
 }
 
@@ -641,6 +687,10 @@ int dg_parent_main(void)
     fflush(stdout);
     if (open_report(NULL) == 0) {
         g.haveReport = 1;
+        /* the report's own folder is often under the home folder, and so
+           are the paths a driver may name: no line of the report carries
+           the home folder's path (it holds the user's name) */
+        dg_report_hide_home(&g.rep, getenv("HOME"));
         if (mkdir(g.work, 0700) == 0) {
             snprintf(g.progress, sizeof g.progress, "%s/progress.txt", g.work);
             snprintf(g.mesaCache, sizeof g.mesaCache, "%s/mesa-cache", g.work);
@@ -712,12 +762,14 @@ int dg_parent_main(void)
     if (g.haveReport) {
         dg_report_section(&g.rep, "C. Each window system with each graphics API");
     }
+    int saidSuspect[DG_VIDEOS][DG_APIS];
+    memset(saidSuspect, 0, sizeof saidSuspect);
     for (int v = 0; v < DG_VIDEOS; v++) {
         int skip = 0;
         for (int a = 0; a < DG_APIS; a++) {
             char title[96];
             DgCombo *c = &facts.combo[v][a];
-            snprintf(title, sizeof title, "%s with %s", dg_video_pretty(v), dg_api_pretty(a));
+            combo_title(v, a, title, sizeof title);
             if (skip) {
                 memset(c, 0, sizeof *c);
                 snprintf(c->failWords, sizeof c->failWords,
@@ -734,12 +786,30 @@ int dg_parent_main(void)
             report_child(title, &res);
             fill_combo(c, &res);
             driver_words(res.text, facts.driverWords, sizeof facts.driverWords);
+            /* the summary's own judgement of the timers, over the rows so
+               far: the Terminal says "speed unclear" where the table will */
+            dg_verdict_check_timers(&facts);
+            saidSuspect[v][a] = c->timerSuspect;
             (void)dg_combo_words(c, w, sizeof w);
             say("%s: %s", title, w);
             if (c->reached == DG_STEP_NONE && c->endLimit) {
                 skip = 1; /* the window system hangs: once is enough */
             }
             dg_child_free(&res);
+        }
+    }
+
+    /* a row judged before the one that gives it away ran: said again, as
+       the table has it */
+    dg_verdict_check_timers(&facts);
+    for (int v = 0; v < DG_VIDEOS; v++) {
+        for (int a = 0; a < DG_APIS; a++) {
+            if (facts.combo[v][a].timerSuspect != saidSuspect[v][a]) {
+                char title[96];
+                combo_title(v, a, title, sizeof title);
+                (void)dg_combo_words(&facts.combo[v][a], w, sizeof w);
+                say("%s, with every row measured: %s", title, w);
+            }
         }
     }
 
@@ -787,7 +857,6 @@ int dg_parent_main(void)
         static char verdict[8192];
         size_t at = 0;
         const double took = now_s() - g.t0;
-        dg_verdict_check_timers(&facts);
         (void)dg_verdict_text(&facts, verdict, sizeof verdict);
         at += (size_t)snprintf(head + at, sizeof head - at,
                                "ICO PC diagnostic report (ico_pc_diagnose %s)\n"
@@ -833,7 +902,7 @@ int dg_parent_main(void)
                 anyWindow |= facts.combo[v][a].reached >= DG_STEP_WINDOW;
             }
         }
-        /* (a window system that has stopped answering has its step in the
+        /* (a window system that has stopped answering has its cause in the
            summary above: starting from another Terminal would not help) */
         if (!anyWindow && !dg_verdict_session_stalled(&facts) &&
             (getenv("DISPLAY") != NULL || getenv("WAYLAND_DISPLAY") != NULL)) {

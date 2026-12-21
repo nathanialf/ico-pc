@@ -409,11 +409,29 @@ void dg_system_write(DgReport *r, DgSysFacts *f)
 
 /* --- section B (the parts read here) ----------------------------------- */
 
+/* this user's login name, for dg_name_shown only: it is never written ("" not
+   in the database) */
+static const char *own_name(void)
+{
+    static char name[64];
+    static int read;
+    if (!read) {
+        const struct passwd *pw = getpwuid(getuid());
+        snprintf(name, sizeof name, "%s", pw != NULL ? pw->pw_name : "");
+        read = 1;
+    }
+    return name;
+}
+
+/* a group's name; the user's own group, which carries the user's name, by
+   its number */
 static const char *group_name(gid_t g, char *buf, size_t size)
 {
     const struct group *gr = getgrgid(g);
     if (gr != NULL) {
-        snprintf(buf, size, "%s", gr->gr_name);
+        char own[48];
+        snprintf(own, sizeof own, "%u (this user's own group)", (unsigned)g);
+        snprintf(buf, size, "%s", dg_name_shown(gr->gr_name, own_name(), own));
     } else {
         snprintf(buf, size, "%u", (unsigned)g);
     }
@@ -444,7 +462,8 @@ static void dri_entries(DgReport *r, DgSysFacts *f)
         }
         {
             const struct passwd *pw = getpwuid(st.st_uid);
-            snprintf(o, sizeof o, "%s", pw != NULL ? pw->pw_name : "?");
+            snprintf(o, sizeof o, "%s",
+                     pw != NULL ? dg_name_shown(pw->pw_name, own_name(), "this user") : "?");
         }
         const int fd = open(path, O_RDWR | O_CLOEXEC);
         const int err = fd < 0 ? errno : 0;
@@ -773,8 +792,17 @@ void dg_access_write(DgReport *r, DgSysFacts *f)
     char text[2048];
     dg_report_section(r, "B. The graphics device and the window systems");
     ico_gpu_access_read("/", NULL, &f->access);
-    dg_report_line(r, "graphics device access (the game's line): %s",
-                   ico_gpu_access_text(&f->access, text, sizeof text));
+    {
+        /* the game's line names the user (its log stays on the player's
+           computer); this report is attached to a public issue, so the
+           number stays and the name does not */
+        IcoGpuAccessFacts shown = f->access;
+        if (shown.user[0] != '\0') {
+            snprintf(shown.user, sizeof shown.user, "this user");
+        }
+        dg_report_line(r, "graphics device access (the game's line, the user's name left out): %s",
+                       ico_gpu_access_text(&shown, text, sizeof text));
+    }
     dg_report_line(r, "graphics device access (the game's second line): %s",
                    ico_gpu_access_env_text("/", env_get, text, sizeof text));
     {

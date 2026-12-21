@@ -61,13 +61,87 @@ int dg_report_open(DgReport *r, const char *dir, const char *name)
     return r->failed ? -1 : 0;
 }
 
+static int name_char(char c)
+{
+    /* (not a dot: "... in /home/ann." ends a sentence more often than
+       /home/ann.b names another folder) */
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' ||
+           c == '-';
+}
+
+size_t dg_home_cut(char *text, const char *home)
+{
+    char h[512];
+    size_t hl = home != NULL ? strlen(home) : 0, cut = 0;
+    while (hl > 1 && home[hl - 1] == '/') {
+        hl--;
+    }
+    if (hl < 2 || hl >= sizeof h || home[0] != '/') {
+        return 0;
+    }
+    memcpy(h, home, hl);
+    h[hl] = '\0';
+    for (char *p = text; (p = strstr(p, h)) != NULL; p++) {
+        /* the folder itself or a path under it, not a longer name beside it
+           (/home/ann in /home/anna) */
+        if (name_char(p[hl])) {
+            continue;
+        }
+        p[0] = '~';
+        memmove(p + 1, p + hl, strlen(p + hl) + 1);
+        cut++;
+    }
+    return cut;
+}
+
+const char *dg_name_shown(const char *name, const char *user, const char *own)
+{
+    return user != NULL && user[0] != '\0' && strcmp(name, user) == 0 ? own : name;
+}
+
+int dg_journal_cut_host(char *line)
+{
+    /* the stamp: "2026-12-20T18:03:47-08:00" and a space */
+    const size_t stamp = strcspn(line, " ");
+    for (int i = 0; i < 10; i++) {
+        const char c = line[i];
+        if (i == 4 || i == 7 ? c != '-' : c < '0' || c > '9') {
+            return 0;
+        }
+    }
+    if (line[10] != 'T' || line[stamp] != ' ') {
+        return 0;
+    }
+    char *field = line + stamp + 1;
+    const size_t fl = strcspn(field, " ");
+    if (fl == 0 || field[fl - 1] == ':') {
+        return 0; /* the program's own field ("systemd[97]:"): no host in this line */
+    }
+    memmove(field, field + fl + (field[fl] == ' '), strlen(field + fl + (field[fl] == ' ')) + 1);
+    return 1;
+}
+
+void dg_report_hide_home(DgReport *r, const char *home)
+{
+    snprintf(r->home, sizeof r->home, "%s", home != NULL && home[0] == '/' ? home : "");
+}
+
 void dg_report_put(DgReport *r, const char *text)
 {
+    char *own = NULL;
+    if (r->home[0] != '\0' && strstr(text, r->home) != NULL) {
+        own = strdup(text);
+        if (own != NULL) {
+            (void)dg_home_cut(own, r->home);
+            text = own;
+        }
+    }
     const size_t n = strlen(text);
     write_all(r, text, n);
     if (n == 0 || text[n - 1] != '\n') {
         write_all(r, "\n", 1);
     }
+    free(own);
 }
 
 void dg_report_line(DgReport *r, const char *fmt, ...)
