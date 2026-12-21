@@ -60,6 +60,8 @@ static char s_switchedDisplay[START_GUARD_NAME_MAX]; /* the driver put first by 
 static char s_fromBackend[START_GUARD_NAME_MAX], s_toBackend[START_GUARD_NAME_MAX];
 static int s_noteWanted; /* this start made the switch (start_guard_renderer's fresh) */
 static char s_upDriver[START_GUARD_NAME_MAX];
+static char s_logs[1024]; /* the logs folder ("" none), for the Terminal's lines */
+static int s_bridge;      /* ChromeOS's window bridge units are installed (only read) */
 
 static void save(void)
 {
@@ -461,6 +463,8 @@ void start_guard_begin(const char *logsDir, int cros, const char *version)
     int alive = 0;
     double age = -1.0;
     s_cros = cros;
+    snprintf(s_logs, sizeof s_logs, "%s", logsDir != NULL ? logsDir : "");
+    s_bridge = cros && ico_gpu_access_bridge_units("/");
     if (logsDir == NULL || ico_path_join(s_path, sizeof s_path, logsDir, START_GUARD_FILE) != 0) {
         s_path[0] = '\0';
     }
@@ -624,9 +628,27 @@ void start_guard_forget_renderer(void)
     save();
 }
 
+const char *start_guard_no_display_step(void)
+{
+    static char step[START_GUARD_STEP_MAX];
+    const char *display = getenv("DISPLAY"), *wl = getenv("WAYLAND_DISPLAY");
+    (void)start_guard_window_step(
+        s_cros, 0, (display != NULL && display[0] != '\0') || (wl != NULL && wl[0] != '\0'),
+        s_bridge, step, sizeof step);
+    if (step[0] != '\0') {
+        ico_diag_log("window: start: no video driver started: %s", step);
+    }
+    return step;
+}
+
 #else /* Windows, macOS, Android: none of the rules (start_guard.h) */
 
 void start_guard_session_line(void) {}
+
+const char *start_guard_no_display_step(void)
+{
+    return "";
+}
 
 void start_guard_up(const char *driver, const char *backend)
 {
@@ -703,11 +725,19 @@ static int SDLCALL display_limit_main(void *arg)
         char words[120];
         /* a box would need the display that does not answer: the line, the
            end's mark, and the next start tests the drivers (start-ends.txt) */
+        static char say[2400]; /* this thread's alone: the run ends below */
         ico_diag_log("window: start: the display's start has not returned for %u s (SDL's %s "
                      "video driver first: the window system does not answer); the run ends "
                      "here, and the next start tests each video driver in a separate process "
                      "(the limit is the watchdog's start limit, watchdog= in ico-pc.ini)",
                      s_displayLimit, s_limitDriver);
+        /* the step the player can try, in the log and on the Terminal the
+           game was started from (start_guard.h, start_guard_window_step) */
+        (void)start_guard_window_step(s_cros, 1, 1, s_bridge, say, sizeof say);
+        ico_diag_log("window: start: %s", say);
+        (void)start_guard_limit_words(s_cros, s_bridge, s_displayLimit, s_limitDriver, s_logs, say,
+                                      sizeof say);
+        ico_host_console_text(say);
         /* "ended by": last-run.txt's word for an end the game names (exit_info.c) */
         snprintf(words, sizeof words,
                  "ended by the display's start limit: SDL's %s video driver did not return in %u s",

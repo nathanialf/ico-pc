@@ -178,6 +178,46 @@ int start_guard_wayland_socket(const char *waylandDisplay, const char *runtimeDi
    "unix:abstract=/tmp/dbus-XXXX,guid=..." (the first of a ';' list) */
 int start_guard_dbus_socket(const char *address, char *out, size_t size, int *abstract);
 
+/* What the player can try when no window can open because the session's
+   window system does not answer (issue 243: on a Chromebook whose Linux had
+   been up for 40 hours, DISPLAY's socket refused and the Wayland socket took
+   a connection but the compositor never answered, so the game waited its
+   display start limit and ended with no step named).  One paragraph in plain
+   words into out ("" when the facts name no step); the length.  That a
+   step cures such a session is not proven: the words say "try".
+     hung 1: SDL's video start did not return (the display's start limit):
+       on ChromeOS's Linux environment (cros) Linux has to start again:
+       "Shut down Linux" from the Terminal icon's menu, the sure way;
+       elsewhere log out and in, or restart.
+     hung 0: every video driver ended its start with a failure: the same
+       ChromeOS step when the session names a display (displaySet: DISPLAY
+       or WAYLAND_DISPLAY is set, so a window system should be there);
+       elsewhere, or with no display named (a remote login), nothing: the
+       box's own words stand (start_box.h).
+     bridgeUnits 1 (ChromeOS only; gpu_access_linux.h
+       ico_gpu_access_bridge_units): the units of ChromeOS's window bridge
+       are installed, so the one Terminal line that restarts them without a
+       password (START_GUARD_BRIDGE_RESTART) is named after the sure way,
+       as something that "may also work" for a player who wants to keep
+       Linux running (players' reports for the older container kind; not
+       confirmed on the newer kind).
+   The game only says it: it restarts nothing and runs no such line itself.
+   Nothing is said of restarting the Chromebook: ChromeOS reads its settings
+   for Linux when Linux starts, and whether a restart of the Chromebook is
+   needed or enough is not known. */
+#define START_GUARD_BRIDGE_RESTART                                                                 \
+    "systemctl --user restart sommelier@0.service sommelier-x@0.service"
+/* room for the longest step */
+#define START_GUARD_STEP_MAX 720
+size_t start_guard_window_step(int cros, int hung, int displaySet, int bridgeUnits, char *out,
+                               size_t size);
+/* The display start limit's two lines for the Terminal (the game's window
+   never opened, so the Terminal and the log are the only places): what
+   happened with seconds and driver, the step (start_guard_window_step, hung
+   1), and where the log is (logs: the logs folder, NULL or "" none) */
+size_t start_guard_limit_words(int cros, int bridgeUnits, unsigned seconds, const char *driver,
+                               const char *logs, char *out, size_t size);
+
 /* --- The run's own (start_guard_host.c sets; diag_host.c calls) --------- */
 
 /* called once at the run's first picture */
@@ -218,6 +258,10 @@ const char *start_guard_backend(const char *backend, const char *const *have, in
 void start_guard_up(const char *driver, const char *backend);
 /* the player applied an API in Options > Graphics */
 void start_guard_forget_renderer(void);
+/* The step for the failed-start box when no video driver started
+   (main_host.c, start_box.h's step): start_guard_window_step with hung 0
+   from this run's facts; "" where there is none (and off Linux) */
+const char *start_guard_no_display_step(void);
 /* the probe child's whole run (main_host.c main, START_GUARD_PROBE_ENV
    set): its exit status */
 int start_guard_probe_child_main(void);

@@ -5,6 +5,8 @@
  */
 #include "dg_verdict.h"
 
+#include "dg_child.h" /* dg_signal_name */
+
 #include <errno.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -255,14 +257,30 @@ static const DgCombo *video_failure(const DgFacts *f, int v)
     return NULL;
 }
 
+/* " Linux has been running for 40 h 5 min; a setting changed since then is
+   not in force." ("" when the uptime was not read): the plain fact, since
+   ChromeOS reads its settings for Linux when Linux starts */
+static void put_running(const DgFacts *f, Out *o)
+{
+    char up[48];
+    if (dg_uptime_words(f->upS, up, sizeof up) > 0) {
+        put(o, " Linux has been running for %s; a setting changed since then is not in force.", up);
+    }
+}
+
 static void cause_no_chip(const DgFacts *f, Out *o)
 {
     if (!f->driDir || !f->nodeExists) {
         if (f->cros) {
             put(o,
                 "Cause: no graphics device: Linux has no /dev/dri/renderD128, so ChromeOS is not "
-                "giving Linux the graphics chip. This is ChromeOS's setting, outside Linux "
-                "(chrome://flags#crostini-gpu-support, then restart the Chromebook).\n");
+                "giving Linux the graphics chip. This is ChromeOS's setting, outside Linux: "
+                "chrome://flags#crostini-gpu-support set to Enabled (press Restart if Chrome "
+                "offers it). ChromeOS reads it when Linux starts, so Linux has to start again "
+                "after it: right-click the Terminal icon on the shelf, choose \"Shut down "
+                "Linux\", then open the Terminal again.");
+            put_running(f, o);
+            put(o, "\n");
         } else {
             put(o, "Cause: no graphics device: there is no /dev/dri/renderD128 on this system%s.\n",
                 f->linuxVm ? " (a virtual machine that gives Linux no graphics device)" : "");
@@ -308,6 +326,261 @@ static void cause_no_chip(const DgFacts *f, Out *o)
                "has every API's lines)");
     }
     put(o, ".\n");
+}
+
+const char *dg_bridge_unit_name(int which)
+{
+    return which == DG_BRIDGE_WL ? "sommelier@0.service" : "sommelier-x@0.service";
+}
+
+void dg_unit_parse(const char *text, DgUnit *u)
+{
+    memset(u, 0, sizeof *u);
+    u->restarts = -1;
+    for (const char *p = text; p != NULL && *p != '\0';) {
+        const size_t len = strcspn(p, "\n");
+        const char *eq = memchr(p, '=', len);
+        if (eq != NULL) {
+            const int klen = (int)(eq - p), vlen = (int)(len - (size_t)klen - 1);
+            const char *v = eq + 1;
+            if (klen == 9 && strncmp(p, "LoadState", 9) == 0) {
+                u->asked = 1;
+                u->loaded = vlen == 6 && strncmp(v, "loaded", 6) == 0;
+            } else if (klen == 11 && strncmp(p, "ActiveState", 11) == 0) {
+                u->asked = 1;
+                snprintf(u->active, sizeof u->active, "%.*s", vlen, v);
+            } else if (klen == 8 && strncmp(p, "SubState", 8) == 0) {
+                snprintf(u->sub, sizeof u->sub, "%.*s", vlen, v);
+            } else if (klen == 6 && strncmp(p, "Result", 6) == 0) {
+                snprintf(u->result, sizeof u->result, "%.*s", vlen, v);
+            } else if (klen == 9 && strncmp(p, "NRestarts", 9) == 0 && vlen > 0 && v[0] >= '0' &&
+                       v[0] <= '9') {
+                u->restarts = 0;
+                for (int i = 0; i < vlen && v[i] >= '0' && v[i] <= '9' && u->restarts < 100000000;
+                     i++) {
+                    u->restarts = u->restarts * 10 + (v[i] - '0');
+                }
+            }
+        }
+        p += len;
+        if (*p == '\n') {
+            p++;
+        }
+    }
+}
+
+/* a unit that is not doing its work: failed, ended with a result other than
+   success, or being started again and again */
+static int unit_failed(const DgUnit *u)
+{
+    if (!u->asked || !u->loaded) {
+        return 0;
+    }
+    return strcmp(u->active, "failed") == 0 ||
+           (strcmp(u->active, "inactive") == 0 && u->result[0] != '\0' &&
+            strcmp(u->result, "success") != 0) ||
+           (strcmp(u->active, "activating") == 0 && u->restarts > 0);
+}
+
+/* the bridge's units exist here: systemctl says so, or their files do */
+static int bridge_there(const DgFacts *f)
+{
+    return f->bridgeFiles || (f->bridge[DG_BRIDGE_WL].asked && f->bridge[DG_BRIDGE_WL].loaded) ||
+           (f->bridge[DG_BRIDGE_X].asked && f->bridge[DG_BRIDGE_X].loaded);
+}
+
+/* ChromeOS: what is known of the window bridge, one sentence ("" nothing) */
+static void bridge_words(const DgFacts *f, Out *o)
+{
+    const DgUnit *wl = &f->bridge[DG_BRIDGE_WL], *x = &f->bridge[DG_BRIDGE_X];
+    int said = 0;
+    for (int k = 0; k < DG_BRIDGE_UNITS; k++) {
+        const DgUnit *u = &f->bridge[k];
+        if (!unit_failed(u)) {
+            continue;
+        }
+        put(o, "%s %s is not running: its state is %s%s%s%s%s",
+            said ? ";" : " ChromeOS's window bridge for Linux has failed: its service",
+            dg_bridge_unit_name(k), u->active, u->sub[0] != '\0' ? " (" : "", u->sub,
+            u->sub[0] != '\0' ? ")" : "", u->result[0] != '\0' ? ", its result " : "");
+        put(o, "%s", u->result);
+        if (u->restarts > 0) {
+            put(o, ", started again %d times by itself", u->restarts);
+        }
+        said = 1;
+    }
+    if (said) {
+        put(o, ".");
+        return;
+    }
+    if (f->bridgeProcsHeld > 0) {
+        put(o,
+            " ChromeOS's window bridge for Linux (sommelier) is held: %d of its %d processes "
+            "%s stopped or ended without being collected.",
+            f->bridgeProcsHeld, f->bridgeProcs, f->bridgeProcsHeld == 1 ? "is" : "are");
+        return;
+    }
+    if (wl->asked && x->asked && !wl->loaded && !x->loaded && !f->bridgeFiles) {
+        put(o, " This Linux has no services of ChromeOS's window bridge (sommelier@0, "
+               "sommelier-x@0): there is none to start again by itself.");
+        return;
+    }
+    if (wl->asked && wl->loaded && strcmp(wl->active, "active") == 0 && f->bridgeProcs > 0) {
+        put(o,
+            " ChromeOS's window bridge for Linux (sommelier) is running but does not answer: "
+            "its service %s is %s (%s)",
+            dg_bridge_unit_name(DG_BRIDGE_WL), wl->active, wl->sub[0] != '\0' ? wl->sub : "?");
+        if (x->asked && x->loaded) {
+            put(o, ", %s is %s (%s)", dg_bridge_unit_name(DG_BRIDGE_X), x->active,
+                x->sub[0] != '\0' ? x->sub : "?");
+        }
+        put(o, ", and %d of its processes %s there.", f->bridgeProcs,
+            f->bridgeProcs == 1 ? "is" : "are");
+        return;
+    }
+    if (f->bridgeProcs == 0) {
+        put(o, " No process of ChromeOS's window bridge for Linux (sommelier) is running.");
+    }
+}
+
+int dg_verdict_session_stalled(const DgFacts *f)
+{
+    int wlSilent = f->wlAnswer == DG_ANSWER_SILENT;
+    for (int v = 0; v < DG_VIDEOS; v++) {
+        if (video_opens(f, v)) {
+            return 0;
+        }
+    }
+    for (int a = 0; a < DG_APIS; a++) {
+        const DgCombo *c = &f->combo[DG_VIDEO_WAYLAND][a];
+        wlSilent |= c->ran && c->reached == DG_STEP_NONE && c->endLimit;
+    }
+    return f->xSocket == DG_SOCK_DEAD || (f->wlSocket == DG_SOCK_ANSWERS && wlSilent);
+}
+
+size_t dg_uptime_words(double seconds, char *out, size_t size)
+{
+    Out o = {out, size, 0};
+    if (size == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (seconds < 1.0) {
+        return 0;
+    }
+    const unsigned long long s = (unsigned long long)seconds;
+    if (s < 60) {
+        put(&o, "%llu s", s);
+    } else if (s < 3600) {
+        put(&o, "%llu min", s / 60);
+    } else {
+        put(&o, "%llu h %llu min", s / 3600, s % 3600 / 60);
+    }
+    return o.at;
+}
+
+size_t dg_window_words(const DgWindowFacts *w, char *out, size_t size)
+{
+    Out o = {out, size, 0};
+    char on[48] = "";
+    if (size == 0) {
+        return 0;
+    }
+    out[0] = '\0';
+    if (w->driver[0] != '\0') {
+        const char *pretty = strcmp(w->driver, "x11") == 0       ? "X11"
+                             : strcmp(w->driver, "wayland") == 0 ? "Wayland"
+                                                                 : w->driver;
+        snprintf(on, sizeof on, " on %s", pretty);
+    }
+    if (!w->started) {
+        put(&o, "not started");
+    } else if (w->alive) {
+        switch (w->mark) {
+        case DG_WINDOW_MARK_SHOWN:
+            put(&o, "shown%s", on);
+            break;
+        case DG_WINDOW_MARK_WINDOW:
+            put(&o, "its window was made%s, but no picture of it was presented", on);
+            break;
+        case DG_WINDOW_MARK_VIDEO:
+            put(&o, "not shown: the window system started%s, but its window was not made", on);
+            break;
+        case DG_WINDOW_MARK_NONE:
+            put(&o, "never shown: the window system's start had not returned by the check's end%s",
+                w->ended ? " (its process was ended by the check)" : "");
+            break;
+        default:
+            put(&o, "its process is running; whether a window is shown is not known");
+            break;
+        }
+    } else if (w->exitStatus < 0) {
+        put(&o, "%s: ended by %s",
+            w->mark >= DG_WINDOW_MARK_SHOWN ? "was shown" : "no picture of it was presented",
+            dg_signal_name(w->sig));
+    } else if (w->mark >= DG_WINDOW_MARK_SHOWN) {
+        put(&o, "was shown%s, then closed (status %d)", on, w->exitStatus);
+    } else if (w->mark == DG_WINDOW_MARK_UNKNOWN) {
+        put(&o, "did not open or was closed (status %d)", w->exitStatus);
+    } else {
+        put(&o, "did not open: %s (status %d)",
+            w->mark == DG_WINDOW_MARK_NONE    ? "no window system started"
+            : w->mark == DG_WINDOW_MARK_VIDEO ? "its window was not made"
+                                              : "its drawing did not start",
+            w->exitStatus);
+    }
+    return o.at;
+}
+
+/* the session's window system does not answer: what was found, and the step
+   to try before anything else (dg_verdict_session_stalled) */
+static void cause_stalled(const DgFacts *f, Out *o)
+{
+    char up[48];
+    const int xDead = f->xSocket == DG_SOCK_DEAD;
+    int wlSilent = f->wlAnswer == DG_ANSWER_SILENT;
+    for (int a = 0; a < DG_APIS; a++) {
+        const DgCombo *c = &f->combo[DG_VIDEO_WAYLAND][a];
+        wlSilent |= c->ran && c->reached == DG_STEP_NONE && c->endLimit;
+    }
+    wlSilent = wlSilent && f->wlSocket == DG_SOCK_ANSWERS;
+    put(o, "Cause: %s has stopped answering, so no window can open:%s%s%s.\n",
+        f->cros ? "Linux's window system here" : "the window system of this session",
+        xDead ? " the X display's socket refuses or is missing" : "", xDead && wlSilent ? ";" : "",
+        wlSilent ? " the Wayland socket takes a connection, but the compositor does not answer"
+                 : "");
+    if (f->cros) {
+        /* in the cause's own line, before its newline */
+        o->at = o->at > 0 && o->p[o->at - 1] == '\n' ? o->at - 1 : o->at;
+        o->p[o->at] = '\0';
+        bridge_words(f, o);
+        put(o, "\n");
+    }
+    (void)dg_uptime_words(f->upS, up, sizeof up);
+    if (f->cros) {
+        put(o, "Try this first: Linux has to start again. Right-click the Terminal icon on the "
+               "shelf, choose \"Shut down Linux\", open the Terminal again, then run this check "
+               "again.");
+        if (up[0] != '\0') {
+            put(o, " Linux has been running for %s.", up);
+        }
+    } else {
+        put(o, "Try this first: log out and in again, or restart the computer, then run this "
+               "check again.");
+        if (up[0] != '\0') {
+            put(o, " This system has been running for %s.", up);
+        }
+    }
+    put(o, " Whether that cures it is not known until it is tried; nothing below can be judged "
+           "before a window opens.");
+    if (f->cros && bridge_there(f)) {
+        put(o,
+            " If you would rather keep Linux running, this line in the Terminal may also work "
+            "(it starts the window bridge alone again and asks for no password; this check does "
+            "not run it): systemctl --user restart %s %s",
+            dg_bridge_unit_name(DG_BRIDGE_WL), dg_bridge_unit_name(DG_BRIDGE_X));
+    }
+    put(o, "\n");
 }
 
 static void window_line(const DgFacts *f, Out *o)
@@ -384,7 +657,9 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
             anyWindow |= video_opens(f, k);
         }
         put(&o, "Use: nothing here: no window system and graphics API presented a picture.\n");
-        if (!anyWindow) {
+        if (dg_verdict_session_stalled(f)) {
+            cause_stalled(f, &o);
+        } else if (!anyWindow) {
             put(&o, "Cause: the window system fails: no window opened on X11 or Wayland%s.\n",
                 f->videoAsked ? " (SDL_VIDEODRIVER or SDL_VIDEO_DRIVER is set in the environment)"
                               : "");

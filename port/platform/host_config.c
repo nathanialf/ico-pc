@@ -1888,6 +1888,26 @@ void ico_host_fatal(const char *log_path, const char *fmt, ...)
     exit(1);
 }
 
+void ico_host_console_text(const char *text)
+{
+#ifdef _WIN32
+    (void)text;
+#else
+    const int fd = console_fd >= 0 ? console_fd : 2;
+    size_t n = text != NULL ? strlen(text) : 0;
+
+    while (n > 0) {
+        const ssize_t w = write(fd, text, n);
+
+        if (w <= 0) {
+            break; /* nowhere left to say it */
+        }
+        text += w;
+        n -= (size_t)w;
+    }
+#endif
+}
+
 /* --- config.toml: a small TOML subset ------------------------------------ */
 
 typedef struct IcoTomlEntry {

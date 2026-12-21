@@ -26,6 +26,8 @@
  *             only the first 64 known, or the groups not read at all,
  *             ICO_GPU_ACCESS_GROUPS_UNREAD and "could not be determined";
  *             the real calls read every group of this process;
+ *   bridge    ChromeOS's window bridge units: both template files found
+ *             in systemd's user unit folders, one alone or none not;
  *   names     every case has a name; the text never runs past its buffer;
  *   env       the second log line (ico_gpu_access_env_text): the driver
  *             settings in the environment and the Vulkan drivers listed,
@@ -451,6 +453,30 @@ static void testManyGroups(void)
     }
 }
 
+/* ChromeOS's window bridge units (ico_gpu_access_bridge_units): both
+   template files, in any of systemd's user unit folders; one alone, or
+   none, is not the bridge */
+static void testBridgeUnits(void)
+{
+    char r[700];
+
+    root(r, sizeof r, "bridge_none", "render:x:993:");
+    CHECK(ico_gpu_access_bridge_units(r) == 0, "no unit files");
+    put(r, "/usr/lib/systemd/user/sommelier@.service", "[Unit]\n");
+    CHECK(ico_gpu_access_bridge_units(r) == 0, "the Wayland unit alone");
+    put(r, "/usr/lib/systemd/user/sommelier-x@.service", "[Unit]\n");
+    CHECK(ico_gpu_access_bridge_units(r) == 1, "both, where the package puts them");
+    cleanup(r);
+    root(r, sizeof r, "bridge_split", "render:x:993:");
+    put(r, "/lib/systemd/user/sommelier@.service", "[Unit]\n");
+    put(r, "/etc/systemd/user/sommelier-x@.service", "[Unit]\n");
+    CHECK(ico_gpu_access_bridge_units(r) == 1, "in two of the folders");
+    CHECK(strcmp(ICO_GPU_ACCESS_BRIDGE_WL, "sommelier@0.service") == 0 &&
+              strcmp(ICO_GPU_ACCESS_BRIDGE_X, "sommelier-x@0.service") == 0,
+          "the units' names");
+    cleanup(r);
+}
+
 static void testNames(void)
 {
     char r[700], small[24];
@@ -523,6 +549,7 @@ int main(int argc, char **argv)
     testOpenable();
     testDenied();
     testManyGroups();
+    testBridgeUnits();
     testNames();
     testEnv();
     return ico_check_summary("gpu_access_linux");

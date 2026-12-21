@@ -21,7 +21,12 @@ size_t ico_start_box_text(char *out, size_t cap, bool phone, const char *notes, 
 /* The box when no display opened at all (video_start.h: SDL's video system
  * did not start, so no graphics backend was tried and "update your graphics
  * driver" would be wrong advice): the first line, why (the sentence of
- * ico_video_start_failure, a full stop added), what to check, and more. */
-size_t ico_start_box_display_text(char *out, size_t cap, const char *why, const char *more);
+ * ico_video_start_failure, a full stop added), what to check, and more.
+ * step (start_guard.h's start_guard_no_display_step; NULL or "" none): what
+ * the player can try when the session's window system does not answer, in
+ * place of "found no desktop" (issue 243: a Chromebook's Linux whose
+ * window system had stopped answering). */
+size_t ico_start_box_display_text(char *out, size_t cap, const char *why, const char *step,
+                                  const char *more);
 
 #endif /* PORT_PLATFORM_START_BOX_H */

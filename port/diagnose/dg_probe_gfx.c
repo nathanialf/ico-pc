@@ -507,6 +507,24 @@ static int read_text(const char *path, char *buf, size_t size)
 #define DG_WINDOW_MAX_S 1200
 #define DG_WINDOW_LINES 22
 
+/* one more line in the window's marks file (dg_probe.h) */
+static void window_mark(const char *progressFile, const char *word, const char *more)
+{
+    char path[4096 + 16];
+    FILE *f;
+    if (progressFile == NULL || progressFile[0] == '\0' ||
+        strlen(progressFile) + sizeof DG_WINDOW_MARKS_SUFFIX > sizeof path) {
+        return;
+    }
+    snprintf(path, sizeof path, "%s" DG_WINDOW_MARKS_SUFFIX, progressFile);
+    f = fopen(path, "a");
+    if (f == NULL) {
+        return;
+    }
+    fprintf(f, "%s%s%s\n", word, more != NULL ? " " : "", more != NULL ? more : "");
+    fclose(f);
+}
+
 int dg_probe_window(const char *progressFile)
 {
     static char text[8192], shown[8192];
@@ -518,6 +536,7 @@ int dg_probe_window(const char *progressFile)
     if (!ico_video_start_orders("diagnose", ico_video_start_default_order(), NULL)) {
         return 2;
     }
+    window_mark(progressFile, "video", SDL_GetCurrentVideoDriver());
     win = SDL_CreateWindow("ICO PC diagnostic", 760, 420, 0);
     if (win == NULL) {
         SDL_Quit();
@@ -529,6 +548,8 @@ int dg_probe_window(const char *progressFile)
         SDL_Quit();
         return 4;
     }
+    window_mark(progressFile, "window", NULL);
+    bool shownMarked = false;
     snprintf(shown, sizeof shown, "ICO PC diagnostic\n");
     bool first = true;
     for (;;) {
@@ -592,7 +613,10 @@ int dg_probe_window(const char *progressFile)
                 SDL_RenderDebugText(ren, 8.0f, 24.0f + 11.0f * (float)row, lines[i]);
             }
             SDL_SetRenderScale(ren, 1.0f, 1.0f);
-            SDL_RenderPresent(ren);
+            if (SDL_RenderPresent(ren) && !shownMarked) {
+                shownMarked = true;
+                window_mark(progressFile, "shown", NULL);
+            }
         }
         if ((endSeen != 0 &&
              SDL_GetTicksNS() - endSeen > (Uint64)DG_WINDOW_HOLD_S * SDL_NS_PER_SECOND) ||

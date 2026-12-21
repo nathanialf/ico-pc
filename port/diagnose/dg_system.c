@@ -8,6 +8,8 @@
 #endif
 #include "dg_system.h"
 
+#include "dg_verdict.h" /* the sockets' states and the uptime's words, for the summary */
+
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -369,9 +371,15 @@ void dg_system_write(DgReport *r, DgSysFacts *f)
     cpu_lines(r);
     memory_lines(r);
     {
-        char up[64], boot[64];
+        /* in hours and minutes too: how long Linux has run without a
+           restart decided issue 243's report (its window system had worked
+           earlier in the same boot) */
+        char up[64] = "", boot[64], words[48];
         (void)read_file("/proc/uptime", up, sizeof up);
-        dg_report_line(r, "Linux up for %.0f s (boot id %.8s)", atof(up),
+        f->upS = atof(up);
+        (void)dg_uptime_words(f->upS, words, sizeof words);
+        dg_report_line(r, "Linux up for %.0f s (%s%sboot id %.8s)", f->upS, words,
+                       words[0] != '\0' ? "; " : "",
                        first_line("/proc/sys/kernel/random/boot_id", boot, sizeof boot));
     }
     /* ChromeOS: the game's marks (gpu_access_linux.c) and its milestone */
@@ -558,7 +566,15 @@ static const char *sock_words(const char *path, int abstract, char *buf, size_t 
     return "answers";
 }
 
-static void session_lines(DgReport *r)
+/* sock_words' answer as the summary's fact (dg_verdict.h) */
+static int sock_state(const char *words)
+{
+    return strcmp(words, "answers") == 0          ? DG_SOCK_ANSWERS
+           : strcmp(words, "is not checked") == 0 ? DG_SOCK_UNKNOWN
+                                                  : DG_SOCK_DEAD;
+}
+
+static void session_lines(DgReport *r, DgSysFacts *f)
 {
     const char *display = getenv("DISPLAY"), *wl = getenv("WAYLAND_DISPLAY");
     const char *rt = getenv("XDG_RUNTIME_DIR"), *bus = getenv("DBUS_SESSION_BUS_ADDRESS");
@@ -570,17 +586,26 @@ static void session_lines(DgReport *r)
         dg_report_line(r, "session: DISPLAY %s (a network display or not understood: not checked)",
                        display);
     } else {
+        char b2[128];
+        const char *abstract = sock_words(p, 1, b, sizeof b);
+        const char *file = sock_words(p, 0, b2, sizeof b2);
+        const int sa = sock_state(abstract), sf = sock_state(file);
         dg_report_line(r, "session: DISPLAY %s: its abstract socket %s; its socket file %s %s",
-                       display, sock_words(p, 1, b, sizeof b), p,
-                       sock_words(p, 0, (char[128]){0}, 128));
+                       display, abstract, p, file);
+        /* Xlib takes either: dead only when neither answers */
+        f->xSocket = sa == DG_SOCK_ANSWERS || sf == DG_SOCK_ANSWERS ? DG_SOCK_ANSWERS
+                     : sa == DG_SOCK_DEAD && sf == DG_SOCK_DEAD     ? DG_SOCK_DEAD
+                                                                    : DG_SOCK_UNKNOWN;
     }
     if (wl == NULL) {
         dg_report_line(r, "session: WAYLAND_DISPLAY not set");
     } else if (start_guard_wayland_socket(wl, rt, p, sizeof p) != 0) {
         dg_report_line(r, "session: WAYLAND_DISPLAY %s (no XDG_RUNTIME_DIR to find it in)", wl);
     } else {
+        const char *words = sock_words(p, 0, b, sizeof b);
         dg_report_line(r, "session: WAYLAND_DISPLAY %s: its socket %s",
-                       wl[0] == '/' ? "a path" : wl, sock_words(p, 0, b, sizeof b));
+                       wl[0] == '/' ? "a path" : wl, words);
+        f->wlSocket = sock_state(words);
     }
     if (bus == NULL) {
         dg_report_line(r, "session: DBUS_SESSION_BUS_ADDRESS not set");
@@ -615,6 +640,134 @@ static void session_lines(DgReport *r)
     }
 }
 
+/* a path's kind, owner, group and mode in a few words */
+static void stat_line(DgReport *r, const char *what, const char *path)
+{
+    struct stat st;
+    if (lstat(path, &st) != 0) {
+        dg_report_line(r, "bridge: %s: not there (%s)", what, strerror(errno));
+        return;
+    }
+    dg_report_line(r, "bridge: %s: %s, owner %s (uid %u), group %u, mode %04o", what,
+                   S_ISSOCK(st.st_mode)  ? "a socket"
+                   : S_ISCHR(st.st_mode) ? "a character device"
+                   : S_ISLNK(st.st_mode) ? "a link"
+                   : S_ISDIR(st.st_mode) ? "a folder"
+                                         : "a file",
+                   st.st_uid == getuid() ? "this user"
+                   : st.st_uid == 0      ? "root"
+                                         : "another user",
+                   (unsigned)st.st_uid, (unsigned)st.st_gid, (unsigned)st.st_mode & 07777u);
+}
+
+/* the name a process goes by: "sommelier" or "Xwayland" when its comm or one
+   of its first arguments' file names starts with it (ChromeOS runs its own
+   programs through a loader of its own, so comm may be the loader's), else
+   NULL */
+static const char *bridge_proc_name(const char *comm, const char *cmdline, size_t len)
+{
+    static const char *const names[] = {"sommelier", "Xwayland"};
+    for (size_t k = 0; k < sizeof names / sizeof names[0]; k++) {
+        const size_t nl = strlen(names[k]);
+        if (strncmp(comm, names[k], nl) == 0) {
+            return names[k];
+        }
+        int arg = 0;
+        for (size_t at = 0; at < len && arg < 4; arg++) {
+            const char *a = cmdline + at;
+            const char *base = strrchr(a, '/');
+            base = base != NULL ? base + 1 : a;
+            if (strncmp(base, names[k], nl) == 0) {
+                return names[k];
+            }
+            at += strlen(a) + 1;
+        }
+    }
+    return NULL;
+}
+
+void dg_bridge_write(DgReport *r, DgSysFacts *f)
+{
+    const char *rt = getenv("XDG_RUNTIME_DIR"), *wl = getenv("WAYLAND_DISPLAY");
+    char p[600];
+    DIR *d;
+    struct dirent *e;
+    const long tick = sysconf(_SC_CLK_TCK);
+    f->bridgeProcs = -1;
+    f->bridgeProcsHeld = 0;
+    if (!f->access.cros) {
+        dg_report_line(r, "bridge: not ChromeOS's Linux environment: its window bridge "
+                          "(sommelier) is not looked for");
+        return;
+    }
+    f->bridgeFiles = ico_gpu_access_bridge_units("/");
+    dg_report_line(r,
+                   "bridge: the units' files (sommelier@.service and sommelier-x@.service in "
+                   "systemd's user unit folders): %s",
+                   f->bridgeFiles ? "both there" : "not both there");
+    stat_line(r, "/dev/wl0", "/dev/wl0");
+    if (wl != NULL && start_guard_wayland_socket(wl, rt, p, sizeof p) == 0) {
+        stat_line(r, "the Wayland socket's file", p);
+    }
+    d = opendir("/proc");
+    if (d == NULL) {
+        dg_report_line(r, "bridge: /proc not readable (%s)", strerror(errno));
+        return;
+    }
+    f->bridgeProcs = 0;
+    while ((e = readdir(d)) != NULL) {
+        char path[64], comm[64], cmd[512], stat[1024];
+        const char *name;
+        char state = '?';
+        unsigned long long ticks = 0;
+        if (e->d_name[0] < '0' || e->d_name[0] > '9' || strlen(e->d_name) > 10) {
+            continue;
+        }
+        snprintf(path, sizeof path, "/proc/%.10s/comm", e->d_name);
+        if (read_file(path, comm, sizeof comm) < 0) {
+            continue;
+        }
+        comm[strcspn(comm, "\n")] = '\0';
+        snprintf(path, sizeof path, "/proc/%.10s/cmdline", e->d_name);
+        memset(cmd, 0, sizeof cmd);
+        long cl = read_file(path, cmd, sizeof cmd - 1);
+        if (cl < 0) {
+            cl = 0;
+        }
+        name = bridge_proc_name(comm, cmd, (size_t)cl);
+        if (name == NULL) {
+            continue;
+        }
+        snprintf(path, sizeof path, "/proc/%.10s/stat", e->d_name);
+        if (read_file(path, stat, sizeof stat) < 0 ||
+            start_guard_stat_fields(stat, &state, &ticks) != 0) {
+            state = '?';
+        }
+        const int held = state == 'T' || state == 't' || state == 'Z';
+        if (strcmp(name, "sommelier") == 0) {
+            f->bridgeProcs++;
+            f->bridgeProcsHeld += held;
+        }
+        dg_report_line(r,
+                       "bridge: process %s (%s, pid %s): state %c (%s), started %.0f s after "
+                       "Linux did",
+                       name, comm, e->d_name, state,
+                       state == 'R'   ? "running"
+                       : state == 'S' ? "sleeping, as a waiting program is"
+                       : state == 'D' ? "waiting on the disk or a device, not interruptible"
+                       : state == 'Z' ? "ended and not collected: a zombie"
+                       : state == 'T' || state == 't' ? "stopped"
+                       : state == 'I'                 ? "idle"
+                                                      : "not read",
+                       tick > 0 ? (double)ticks / (double)tick : 0.0);
+    }
+    closedir(d);
+    if (f->bridgeProcs == 0) {
+        dg_report_line(r, "bridge: no process named sommelier is running");
+    }
+    dg_report_sync(r);
+}
+
 void dg_access_write(DgReport *r, DgSysFacts *f)
 {
     char text[2048];
@@ -641,6 +794,6 @@ void dg_access_write(DgReport *r, DgSysFacts *f)
     }
     dri_entries(r, f);
     virtio_lines(r, f);
-    session_lines(r);
+    session_lines(r, f);
     dg_report_sync(r);
 }

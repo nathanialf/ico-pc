@@ -379,6 +379,23 @@ void ico_gpu_access_read(const char *root, const IcoGpuAccessOs *os, IcoGpuAcces
     }
 }
 
+int ico_gpu_access_bridge_units(const char *root)
+{
+    static const char *const dirs[] = {"/usr/lib/systemd/user", "/lib/systemd/user",
+                                       "/etc/systemd/user"};
+    int wl = 0, x = 0;
+
+    for (size_t i = 0; i < sizeof dirs / sizeof dirs[0]; i++) {
+        char p[GA_PATH];
+
+        snprintf(p, sizeof p, "%s/sommelier@.service", dirs[i]);
+        wl |= exists(root, p);
+        snprintf(p, sizeof p, "%s/sommelier-x@.service", dirs[i]);
+        x |= exists(root, p);
+    }
+    return wl && x;
+}
+
 const char *ico_gpu_access_case_name(IcoGpuAccessCase c)
 {
     switch (c) {

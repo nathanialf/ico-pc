@@ -9,6 +9,11 @@ it, and it does not start the game.
 
 - It looks at the system: the processor, the memory, the Linux version, the graphics and sound
   libraries, and the graphics device and its permissions.
+- On a Chromebook it also looks at the part of Linux that shows windows (ChromeOS calls it
+  sommelier): whether its two services are running, as the system's own `systemctl --user`
+  reports them, whether its programs are running, and the last 40 lines those services wrote to
+  the system's journal. It reads the lines of those services only, nothing else from the journal,
+  and it starts, stops and changes nothing.
 - It opens a few small windows, one after the other, with each way the game can draw (Vulkan,
   OpenGL and OpenGL ES) on each window system (X11 and Wayland). In each it draws a few plain
   pictures and times a short drawing test, a few seconds at most.
@@ -60,6 +65,16 @@ The summary at the top of the report says:
 - **Cause**: when the graphics chip cannot be reached, why: no graphics device in Linux, a device
   this user may not open, or a device whose driver does not start. On a Chromebook the usual cause
   is the setting at `chrome://flags#crostini-gpu-support`, which is off unless it was turned on.
+  ChromeOS only looks at that setting when Linux starts, so after changing it, right-click the
+  Terminal icon, choose **Shut down Linux** and open the Terminal again. The summary also says how
+  long Linux has been running, since a setting changed after Linux started is not in use yet.
+- **Try this first**: when no window opened at all because the system's windows have stopped
+  answering, the summary says so and names the step to try before anything else. On a Chromebook:
+  right-click the Terminal icon, choose **Shut down Linux**, open the Terminal again and run the
+  program again. We do not know yet whether that always helps. When the part of Linux that shows
+  windows can be started again on its own, the summary also gives one line to type in the
+  Terminal that may work without shutting Linux down. The program never runs it itself.
+- **Progress window**: whether the program's own small window was shown.
 - **Window systems**: whether X11 and Wayland each opened a window, and how one failed.
 
 Then a table gives each window system with each drawing method: whether it worked, where it failed

@@ -362,6 +362,12 @@ void ico_host_message_box(const char *text, int error);
 /* Logs the message (stderr, the log when redirected), shows it in a message
    box on Windows and Android naming the log (log_path NULL: no log was
    opened), and exits 1 (Android: the log written out, then _exit). */
+/* Writes text (its own newlines) to the terminal the game was started from:
+   the original stderr kept when the output was redirected to the log, else
+   stderr itself.  One write(), no lock, no stdio: also for a thread that
+   ends the run right after (start_guard_host.c's display start limit).
+   Nothing on Windows (ico_host_attach_console's streams are the log's). */
+void ico_host_console_text(const char *text);
 /* Called by ico_host_fatal before its exit(1) when set (main_host.c sets
    ico_diag_exit_known): the exit marker then knows the end is the game's
    own (end_watch.h).  NULL in the programs without the diagnostics. */

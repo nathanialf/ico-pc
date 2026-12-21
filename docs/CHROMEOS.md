@@ -136,11 +136,14 @@ found and what to do, and **Options > Graphics > Graphics API** shows
 `Automatic (processor)`. On a Chromebook the cause is one of these:
 
 - **ChromeOS is not giving Linux the graphics chip.** Type
-  `chrome://flags#crostini-gpu-support` in Chrome's address bar, set that
-  setting to **Enabled**, then restart the Chromebook and start the game
-  again. This setting is outside Linux, so the game cannot change it for
-  you. In ChromeOS's current source code it is off unless switched on,
-  for every Chromebook.
+  `chrome://flags#crostini-gpu-support` in Chrome's address bar and set
+  that setting to **Enabled** (press **Restart** if Chrome offers it).
+  ChromeOS only looks at this setting when Linux starts, so Linux has to
+  start again after you change it: **right-click the Terminal icon** on
+  the shelf, choose **Shut down Linux**, then open the Terminal and start
+  the game again. This setting is outside Linux, so the game cannot
+  change it for you. In ChromeOS's current source code it is off unless
+  switched on, for every Chromebook.
 - **Linux is not letting the game use the graphics chip.** ChromeOS makes
   your Linux user without the graphics chip's group. The game never
   changes that itself: it never asks for administrator rights and never
@@ -245,6 +248,36 @@ of the screen and choose **Screen capture** there instead.
 If the game closes right after you start it, without a message, start
 it once more: the second start tries another way by itself, and its log
 says how the first one ended.
+
+### The game waits and no window ever opens
+
+If you start the game and nothing appears, or the game says in the
+Terminal that its window did not open, Linux's windows may have stopped
+answering. The one report of it so far came from a Chromebook whose
+Linux had been running for 40 hours without being shut down, and had
+opened the game's window two days before.
+
+Try this:
+
+1. **Right-click the Terminal icon** on the shelf and choose **Shut down
+   Linux**. Closing the Terminal window is not enough.
+2. Open the **Terminal** again and start the game.
+
+If you would rather keep Linux running, this line in the Terminal may
+also work. It starts only the part of Linux that shows windows again and
+asks for no password. The game names it when your Linux has that part;
+it never runs the line itself:
+
+```
+systemctl --user restart sommelier@0.service sommelier-x@0.service
+```
+
+After about half a minute of waiting the game closes by itself and says
+the same in the Terminal and in its log. The same step is the one to try
+if the [diagnostic program](DIAGNOSE.md) waits and opens no window; its
+report then names it first. We do not know yet whether this step always
+helps. If it does not, send us the log, or the diagnostic program's
+report.
 
 Open the game's folder in **Linux files**, then `logs`, and send
 `ico-pc.log` with a [problem report](TROUBLESHOOTING.md#send-a-problem-report),
