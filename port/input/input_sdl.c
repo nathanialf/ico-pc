@@ -346,7 +346,7 @@ static void open_pad(SDL_JoystickID id)
         const int vendor = (int)SDL_GetGamepadVendor(pad),
                   product = (int)SDL_GetGamepadProduct(pad);
         /* a single Joy-Con's SL and SR are L1 and R1 only where its mapping
-           has the shoulders; the Stadia and Luna pads by their ids
+           has the shoulders; the Stadia, Luna and NVIDIA SHIELD pads by their ids
            (pad_kind.h ico_pad_kind_of_sdl) */
         const int kind =
             ico_pad_kind_of_sdl(type,

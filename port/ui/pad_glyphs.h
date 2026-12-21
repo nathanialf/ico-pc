@@ -46,7 +46,7 @@ typedef enum IcoPadGlyphStyle {
     ICO_PAD_GLYPHS_JOYCON, /* a single Joy-Con held sideways */
     ICO_PAD_GLYPHS_OUYA,
     ICO_PAD_GLYPHS_DREAMCAST,
-    ICO_PAD_GLYPHS_FIRST_XBOX, /* the first Xbox's controller (Black, White) */
+    ICO_PAD_GLYPHS_FIRST_XBOX, /* the first Xbox's controller (Black, White, Back) */
     ICO_PAD_GLYPHS_PSP_VITA,   /* the shoulders only: the faces are the disc's */
     ICO_PAD_GLYPHS_WII_REMOTE, /* the Wii Remote with the Nunchuk */
     /* the Wii Classic Controller Pro: its shoulder buttons are all digital
@@ -76,6 +76,9 @@ typedef enum IcoPadGlyphStyle {
        Select (the touchpad click is a default Select there).  Auto picks it
        for SDL's PS4 and PS5 types */
     ICO_PAD_GLYPHS_PS4,
+    /* the NVIDIA SHIELD controller: the Xbox set's files with its Back
+       button on Select.  Auto picks it by the pad's USB ids */
+    ICO_PAD_GLYPHS_SHIELD,
     ICO_PAD_GLYPHS_COUNT
 } IcoPadGlyphStyle;
 
@@ -90,7 +93,8 @@ typedef enum IcoPadGlyphStyle {
    Classic Controller has no stick buttons, the GameCube controller no left
    shoulder button, the PSP/Vita set only its L and R); Select the sets
    whose controller has a button for it (the Dreamcast's D, the Nintendo
-   64's L, the Minus of the Nintendo and Wii sets, the Xbox Back, the Xbox
+   64's L, the Minus of the Nintendo and Wii sets, the Xbox Back, the first
+   Xbox's Back, the NVIDIA SHIELD Back, the Xbox
    One View, the Stadia Options, the Luna action button, the Fire Back,
    the PlayStation 4 / 5 touchpad; that last set ships Select alone).  A
    button the set has no file for is
@@ -152,8 +156,8 @@ int pad_glyphs_active(void);
    "Sideways Joy-Con", "Ouya", "Dreamcast", "First Xbox", "PSP/Vita",
    "Wii Remote + Nunchuk", "Wii Classic Controller Pro", "Nintendo 64",
    "Xbox One / Series", "Stadia", "Amazon Luna", "Amazon Fire",
-   "PlayStation 4 / 5" (the Button pictures row and log lines, not
-   translated); "?" out of range */
+   "PlayStation 4 / 5", "NVIDIA SHIELD" (the Button pictures row and log
+   lines, not translated); "?" out of range */
 const char *pad_glyphs_style_name(int style);
 
 /* The source pictures: a trigger's full-pull stage (the controller sources

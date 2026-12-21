@@ -30,7 +30,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/settings_variants.h`, `settings_variants.c` | the game variants rows' helpers: which options they are, their value text, the disc's note and whether a row shows on the disc ([Gameplay > Chains and Cutscenes](#gameplay--chains-and-cutscenes)) |
 | `port/ui/settings_states.h`, `settings_states.c` | the Save states page's host, cards' texts and pictures, actions on a slot with their second press, and the page shortcut's latch (`settings.c` builds, opens, leaves and ticks the page) |
 | `port/ui/settings_pause_rows.h`, `settings_pause_rows.c` | the pause menu's port rows' places (`ui__pause_geom`, End Game's data place), its Achievements row and where the page was opened from, the Achievements page's shortcut (`ui_settings_achievements_key`, its latch) and the shortcuts' blocked test (`ui_settings_shortcut_blocked`) ([Save states](#save-states): Pause rows) |
-| `port/ui/ui_list.h`, `ui_list.c` | the scrolling list pages (Achievements, Remap, Music) |
+| `port/ui/ui_list.h`, `ui_list.c` | the scrolling lists (Achievements, Remap, Music, the model viewer's two) and their window marks |
 | `port/ui/ui_hint.h`, `ui_hint.c` | a line of button prompts (glyphs and words) |
 | `port/ui/strings.h`, `strings.c`, `strings_{en,fr,de,it,es,ja,ko,zh}.c` | the UI strings, one table per language; the serial notes; the Japanese, Chinese and Korean line-break rules |
 | `port/ui/strings_ru_bobttz.c`, `strings_ru_cobra838.c`, `strings_pt_br.c` | the community translations' tables: Russian, by bob-ttz, Russian, by cobra838, and Brazilian Portuguese, by Igor Chagas (ichagas7) ([Community translations](#community-translations)) |
@@ -43,7 +43,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/ui_internal.h` | font.c's and menu_font.c's internals shared with `ui_host.c` and the tests |
 | `port/ui/embed_font.cmake` | a font file as a C array at build time; the subsets' code points |
 | `port/ui/pad_glyphs.h`, `pad_glyphs.c`, `pad_glyphs.cmake` | the button pictures of other controllers: the SVG files embedded, read, rasterised and cached ([Button pictures](#button-pictures)) |
-| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (seventeen sets, each the buttons its controller has a picture for: Xbox, Nintendo, Xbox One / Series and Amazon Luna eleven, Ouya and First Xbox ten, Dreamcast, Nintendo 64 and the Wii Classic Controller and Pro nine, PlayStation 4 / 5 one, the others two to seven) and their credit |
+| `port/assets/buttons/<set>/<button>.svg`, `CREDIT.txt` | the button pictures (eighteen sets, each the buttons its controller has a picture for: Xbox, Nintendo, Xbox One / Series, Amazon Luna, First Xbox and NVIDIA SHIELD eleven, Ouya ten, Dreamcast, Nintendo 64 and the Wii Classic Controller and Pro nine, PlayStation 4 / 5 one, the others two to seven) and their credit |
 | `port/assets/fonts/Arimo-Regular.ttf`, `OFL.txt` | the font and its licence |
 | `port/assets/fonts/NotoSansJP-Regular-subset.ttf`, `NotoSansJP-OFL.txt` | the second font (the characters Arimo lacks) and its licence |
 | `tools/subset_font_arimo.py` | makes and checks Arimo's subset |
@@ -1242,7 +1242,7 @@ picture for:
 | Sideways Joy-Con (`joycon`) | the faces (four dots, the place's dot lit), L1 SL, R1 SR, L3 the stick button |
 | Ouya (`ouya`) | the faces (O south, A east, U west, Y north); L1 .. R3 the Xbox set's LB, RB, LT, RT, LS and RS files (the same layout) |
 | Dreamcast (`dreamcast`) | the faces (A south, B east, X west, Y north), L1 C, R1 Z, L2 and R2 the L and R letters (the Nintendo set's L1 and R1 files), Select D; no stick buttons |
-| First Xbox (`first_xbox`) | all ten: the Xbox faces, L1 White, R1 Black, the Xbox LT, RT, LS and RS |
+| First Xbox (`first_xbox`) | all eleven: the Xbox faces, L1 White, R1 Black, the Xbox LT, RT, LS and RS, Select the first Xbox controller's Back |
 | PSP/Vita (`psp_vita`) | L1 and R1 (the shoulder L and R) |
 | Wii Remote + Nunchuk (`wii_remote`) | the faces (A south, B east, 1 west, 2 north), L1 the Nunchuk C, L2 the Nunchuk Z, Select the Minus |
 | Wii Classic Controller Pro (`wii_classic_pro`) | the eight and Select (the Minus), no stick buttons: the Wii Classic Controller's files with the plain L and R on L1 and R1 (its shoulders are all digital); SDL reports both controllers alike, so this set is chosen by hand |
@@ -1252,6 +1252,7 @@ picture for:
 | Amazon Luna (`luna`) | all eleven: the Xbox set's ten files, Select the action button; Auto's for the Luna controller by its ids (`1949:0419` over USB, `0171:0419` over Bluetooth, `1949:041a`) |
 | Amazon Fire (`fire`) | the faces (A south: `nintendo/circle.svg`; B east blue, X west red, Y north green, the Dreamcast letters' outlines), Select Back; chosen by hand (no id of the Fire TV game controller is known to SDL) |
 | PlayStation 4 / 5 (`ps4`) | Select the touchpad alone (the other ten are the disc's own); Auto's for SDL's PS4 and PS5 gamepad types while the touchpad is one of Select's controller sources in the bindings in force (`settings_pads.c` `touchpadIsSelect`; a kept `select = "back"` gets the PlayStation set, logged in the set's line); a PS3 pad keeps the PlayStation set |
+| NVIDIA SHIELD (`shield`) | all eleven: the Xbox set's ten files, Select the SHIELD controller's Back (a return arrow and the word); Auto's for the SHIELD controller by its ids (`0955:7210`, `0955:7214`, `0955:b400`) |
 
 The places follow SDL's gamepad positions for that controller, corrected by the contributor
 on 12 December 2026 (issue 187: the Wii Classic Controller's pressed L and R and the Pro set, the
@@ -1259,7 +1260,8 @@ Dreamcast's C, Z, L, R and D, the Ouya's Xbox layout); the Select pictures (the 
 Back and View) are the contributor's of 14 December 2026, the Nintendo 64 set and its layout of
 17 December 2026, the Stadia, Amazon Luna, Amazon Fire and PlayStation 4 / 5 files of 18 and 19
 December 2026 (the places the owner chose: the Stadia and Fire faces reuse the Nintendo white
-letters, the Luna set the Xbox files). The sideways Joy-Con set has no Select file: it serves the right Joy-Con too,
+letters, the Luna set the Xbox files), the NVIDIA SHIELD Back and the first Xbox Back of 20
+December 2026 (the SHIELD set the Xbox files, as the contributor said). The sideways Joy-Con set has no Select file: it serves the right Joy-Con too,
 which has no Minus. A button a set has no file for
 shows what the PlayStation set shows there: the disc's picture for the eight (the PSP/Vita faces,
 the GameCube's L1), the word for L3, R3 and Select; `tools/check_button_pictures_allow.txt` gives
@@ -1464,7 +1466,7 @@ never be in force: `pad_glyphs_set_style` sets PlayStation instead (one line per
 `pad_glyphs_active` checks completeness again at every call. The start-up line names each set:
 
 ```
-ui: button pictures: Xbox complete, Nintendo complete, Wii Classic Controller complete without l3 r3, GameCube complete without l1 l3 r3 select, Sideways Joy-Con complete without l2 r2 r3 select, Ouya complete without select, Dreamcast complete without l3 r3, First Xbox complete without select, PSP/Vita complete without cross circle square triangle l2 r2 l3 r3 select, Wii Remote + Nunchuk complete without r1 r2 l3 r3, Wii Classic Controller Pro complete without l3 r3, Nintendo 64 complete without l3 r3, Xbox One / Series complete, Stadia complete without l1 r1 l2 r2 l3 r3, Amazon Luna complete, Amazon Fire complete without l1 r1 l2 r2 l3 r3, PlayStation 4 / 5 complete without cross circle square triangle l1 r1 l2 r2 l3 r3; PlayStation: the disc's own
+ui: button pictures: Xbox complete, Nintendo complete, Wii Classic Controller complete without l3 r3, GameCube complete without l1 l3 r3 select, Sideways Joy-Con complete without l2 r2 r3 select, Ouya complete without select, Dreamcast complete without l3 r3, First Xbox complete, PSP/Vita complete without cross circle square triangle l2 r2 l3 r3 select, Wii Remote + Nunchuk complete without r1 r2 l3 r3, Wii Classic Controller Pro complete without l3 r3, Nintendo 64 complete without l3 r3, Xbox One / Series complete, Stadia complete without l1 r1 l2 r2 l3 r3, Amazon Luna complete, Amazon Fire complete without l1 r1 l2 r2 l3 r3, PlayStation 4 / 5 complete without cross circle square triangle l1 r1 l2 r2 l3 r3, NVIDIA SHIELD complete; PlayStation: the disc's own
 ```
 
 (`without` lists the buttons the set has no file for; a refused stick press adds `(l3 refused)`),
@@ -1668,6 +1670,17 @@ on an item) and `decorate` (the page's own rows) (`port/ui/ui_list.h` (`UI_LIST_
 the list scrolls, wrapping at the ends as the Options screen's rows do, and a cursor landing on a
 heading moves on in the direction it came from. The rows are port rows made with
 `ui_settings_add_row` (`port/ui/ui_list.h`, header comment).
+
+Every list has the window's two marks, as the Options pages have (issue 255: the lists had none,
+so Remap controls gave no sign of the rows under its eighth): `ui_list_build` adds a ▲ and a ▼
+(`UI_LIST_MARK_W` 20 wide, dim, not selectable, the pointer roles `LT_POINTER_UP` and
+`LT_POINTER_DOWN`) `UI_LIST_MARK_GAP` 8 right of the columns' right edge, or left of the labels
+where that would pass the menu's 640 (Achievements and Music at x 608, Remap controls at 618, the
+model viewer's animation list at 384), and `ui_list_refresh` shows the up mark beside the first
+slot while items above are out of view and the down mark beside the last shown slot while items
+below are. A list of eight items or fewer shows neither. `ui_list_marks` gives the two properties;
+a Settings list page reports them through `ui_settings_page_marks` like any page, and
+`ui_settings_page_list` gives a page's list to the tests.
 
 ### Remap controls
 
@@ -2659,7 +2672,7 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   picture's once the override is cleared.
 - `pad_glyphs` (`test/pad_glyphs_test.c`): the button pictures' core, CPU only
   ([Button pictures](#button-pictures)): every set's shipped pieces read and the rest missing
-  (Xbox, Nintendo and Xbox One / Series eleven, First Xbox ten, the Wii Classic Controller's stick
+  (Xbox, Nintendo, Xbox One / Series, First Xbox and NVIDIA SHIELD eleven, the Wii Classic Controller's stick
   presses missing and falling back, the added sets by their tables), the contributor's corrections
   of 12 December 2026
   (`testCorrections`: the Wii Classic L1 and R1 the full-pull pictures' texels, the Pro's the plain
@@ -2673,7 +2686,9 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   Nintendo white letters at the Xbox places, the Luna set the Xbox texels with its own action
   button, the Fire A the Nintendo A and its B, X and Y the Dreamcast outlines in their colours,
   each file's colours, the touchpad's linear gradient half way, the 142-unit Options drawn at 256
-  rows, the PlayStation 4 / 5 set the touchpad alone),
+  rows, the PlayStation 4 / 5 set the touchpad alone), the contributor's pictures of 20 December
+  2026 (`testDecember20`: the NVIDIA SHIELD set the Xbox texels with its own Back, the first
+  Xbox's Back a third one, the two files' ink boxes and colours),
   Select a group of its own in the group fits, the added sets' atlases with a cell for each shipped piece
   and none for the rest and each piece's colour (the file in that place), the reader's paths,
   shared rules and line caps on synthetic files and their refusals, every piece at
@@ -2708,11 +2723,12 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
 - `settings_pads` (`test/settings_pads_test.c`, the European disc only, moved out of
   `settings_test.c` to keep that file under the 256 KiB cap): `testButtonPictures`: Auto's set
   from a faked last pad kind (`ico_input_note_pad_kind`, GameCube, Joy-Con, PlayStation 4 / 5,
-  Stadia and Luna among them) with one change counted a change, Wii Classic, Wii Classic
+  Stadia, Luna and NVIDIA SHIELD among them) with one change counted a change, Wii Classic, Wii Classic
   Controller Pro, Nintendo 64, Xbox One / Series and Amazon Fire only by hand (the Pro without
   stick pictures and with its Minus on Select; the Nintendo 64 with its L on Select and no stick
   pictures; the Xbox One / Series with its View and LS and RS; the Dreamcast with its D on Select;
-  Stadia, Luna, Fire and PlayStation 4 / 5 with their Select pictures), the row's nineteen values
+  Stadia, Luna, Fire, PlayStation 4 / 5, NVIDIA SHIELD and First Xbox with their Select
+  pictures), the row's twenty values
   around from the title and the
   pause menu with the key written and saved on leaving, an incomplete set
   (`pad_glyphs_test_source`) skipped and the file's word for it read as Auto, an unknown word read
@@ -2751,6 +2767,16 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   and the pause menu, the page off and on, her capture (keys only), one key one row, Square, Reset,
   what Back writes and reads back, the page left on her view opening again on Ico's, a key of hers
   captured for Ico leaving her rows with the switch on or off; `_jpn`, `_kor`, `_cn`: the same on those discs' numbers.
+- `settings_marks` (`test/settings_marks_test.c`; `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`,
+  `_jun26`: the same on those discs): the window marks on every page (issue 255). The list
+  component alone at 0 to 20 items in the three column styles (no mark to eight items, the marks'
+  places, the down mark alone at the top, both in the middle, the up mark alone at the end, the
+  wrap at both ends, a list that shrinks); then every Settings page that has a layout, from the
+  title, from the pause menu and with Keyboard for player 2 on, walked down past its last row and
+  back up: at every step a row or item above the window means the up mark is shown and one below
+  the down mark, and neither is shown otherwise; a page with more rows than slots and no marks
+  fails, so does a page that is not walked unless it is in the table of pages without a window
+  (`kFixed`: States, the RetroAchievements sign-in, the touch layout editor, with the reason).
 - `settings_invert` (`test/settings_invert_test.c`): Controls > Invert camera left/right and
   up/down: the rows from the title and the pause menu, on a computer and a phone, after Stick fix,
   Off, a note under each, no Invert mouse up/down row (Mouse camera, Mouse sensitivity, Mouse
@@ -2771,8 +2797,8 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   sheets, seven centred on a disc picture's box within half a pixel and inside it, the faces one
   height and the shoulders one height, one of each filling its box, the LS and RS in L3's and
   R3's word places and the Back in Select's; per set the L3, R3 and Select (Reset) items' pieces,
-  the words kept: Xbox, Xbox One / Series, Amazon Luna and Nintendo the stick pictures and Select,
-  the first Xbox the stick pictures alone, the Wii Classic Controller, the Dreamcast, the Nintendo
+  the words kept: Xbox, Xbox One / Series, Amazon Luna, NVIDIA SHIELD, the first Xbox and Nintendo
+  the stick pictures and Select, the Ouya the stick pictures alone, the Wii Classic Controller, the Dreamcast, the Nintendo
   64, Stadia, Amazon Fire and PlayStation 4 / 5 Select alone, PlayStation the words); the touch overlay at 1080p
   (`settings_touch_<set>_1080.png`: with Xbox every zone with a picture takes the art, the Select
   key's Back inside the key and centred on it within half a pixel,
@@ -2781,7 +2807,8 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   at its limit, and every button at 0.5 and 2 times its size giving pictures 0.5 and 2 times as
   large within a pixel, `ui__touch_art_quad`; PSP/Vita taking the art on L1 and R1 alone; the
   Dreamcast on the eight and its D on the Select key, inside the key and centred within half a
-  pixel; then L3 and R3 on the screen, `ico_touch_gate_set`:
+  pixel; the NVIDIA SHIELD and first Xbox sets each with its Back on the Select key the same way
+  (`settings_touch_shield_1080.png`, `settings_touch_first_xbox_1080.png`); then L3 and R3 on the screen, `ico_touch_gate_set`:
   their LS and RS art with Xbox and Nintendo, centred on the button and inside its circle, none
   with PlayStation or the Wii Classic Controller). The full-pull pictures (set directly with
   `pad_glyphs_set_source_override`) under PlayStation: the prompt line with R1's

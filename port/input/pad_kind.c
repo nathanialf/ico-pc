@@ -45,6 +45,9 @@ static const struct {
     {0x1949, 0x0419, ICO_PAD_KIND_LUNA},   /* Amazon Luna controller, USB */
     {0x0171, 0x0419, ICO_PAD_KIND_LUNA},   /* Amazon Luna controller, Bluetooth */
     {0x1949, 0x041a, ICO_PAD_KIND_LUNA},   /* Amazon Luna controller (Xbox 360 type) */
+    {0x0955, 0x7210, ICO_PAD_KIND_SHIELD}, /* NVIDIA SHIELD controller (V103) */
+    {0x0955, 0x7214, ICO_PAD_KIND_SHIELD}, /* NVIDIA SHIELD controller (V104) */
+    {0x0955, 0xb400, ICO_PAD_KIND_SHIELD}, /* NVIDIA SHIELD streaming controller */
 };
 
 int ico_pad_kind_of_ids(int vendor, int product)
@@ -80,7 +83,8 @@ const char *ico_pad_kind_name(int kind)
     static const char *const kName[ICO_PAD_KIND_COUNT] = {
         "PlayStation",       "Xbox",    "Nintendo",
         "GameCube",          "Joy-Con", "Joy-Con without shoulders",
-        "PlayStation 4 / 5", "Stadia",  "Luna"};
+        "PlayStation 4 / 5", "Stadia",  "Luna",
+        "NVIDIA SHIELD"};
     return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "?";
 }
 
@@ -91,7 +95,7 @@ const char *ico_pad_kind_pictures_name(int kind)
                                                           "Nintendo",          "GameCube",
                                                           "Sideways Joy-Con",  "Sideways Joy-Con",
                                                           "PlayStation 4 / 5", "Stadia",
-                                                          "Amazon Luna"};
+                                                          "Amazon Luna",       "NVIDIA SHIELD"};
     return kind >= 0 && kind < ICO_PAD_KIND_COUNT ? kName[kind] : "PlayStation";
 }
 

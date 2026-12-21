@@ -275,7 +275,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   mapping (`ico_pad_kind_of_sdl`), a single Joy-Con without shoulder buttons Joy-Con without
   shoulders and every other type its type's kind, shoulders or not; the id table
   (`ico_pad_kind_of_ids`: the Stadia controller and the Amazon Luna controller over USB and
-  Bluetooth whatever the type, ids without a row, the Fire game controller's among them, left to
+  Bluetooth and the three NVIDIA SHIELD ids whatever the type, ids without a row, the Fire game controller's among them, left to
   the type); the pictures Auto names for each kind,
   values out of range, the kind a sequence of reported presses leaves (keyboard, mouse and touch
   PlayStation) and the changes counted once each, and whether the last press came from a
@@ -978,6 +978,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls, the
   Shortcuts heading one item lower with the Player row and none in Yorda's view (`testShortcutRows`)
   (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
+- `settings_marks_test.c` (`settings_marks`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`):
+  the window marks (issue 255), CPU only over the shared fixture: the list component at 0 to 20
+  items in its three column styles, then every Settings page walked down and up from the title,
+  the pause menu and with Keyboard for player 2 on; a row out of view without its mark fails, and
+  so does a page left out of the walk that is not in the table of pages without a window
+  ([UI.md](UI.md#lists)).
 - `settings_invert_test.c`: Controls > Invert camera left/right and up/down (no Invert mouse
   up/down row; an old `mouse_invert_y = true` shown as up/down On), the menus with the right stick
   held, and photo mode taking the stick as pushed (`settings_invert`, `_jpn`, `_kor`, `_cn`;
@@ -1045,14 +1051,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`testSkipOpeningTitle`).
 - `settings_pads_test.c` (`settings_pads`, the European disc only, in the `settings_toml` lock): Options > Controls > Button
   pictures (`port/ui/settings_pads.c`), moved out of `settings_test.c` to keep that file under the
-  256 KiB cap: Auto's set from the last pad kind (PlayStation 4 / 5, Stadia and Amazon Luna
-  among them; the PlayStation 4 / 5 set only while the touchpad is one of Select's controller
+  256 KiB cap: Auto's set from the last pad kind (PlayStation 4 / 5, Stadia, Amazon Luna and
+  NVIDIA SHIELD among them; the PlayStation 4 / 5 set only while the touchpad is one of Select's controller
   sources: Back alone gets PlayStation with no touchpad picture, the touchpad on another action
   too, given back to Select the set returns, chosen by hand it stays), the sets chosen by hand (Wii Classic Controller and Pro, Nintendo 64, Xbox One /
-  Series, Dreamcast, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, PlayStation) and their
-  Select pictures, the values' widths (and, in every language, the nine Auto values and the
+  Series, Dreamcast, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, NVIDIA SHIELD, First
+  Xbox, PlayStation) and their
+  Select pictures, the values' widths (and, in every language, the ten Auto values and the
   translations' longest values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the
-  176 between the arrows), the row's nineteen values from the title and the pause menu with the key saved,
+  176 between the arrows), the row's twenty values from the title and the pause menu with the key saved,
   an incomplete set skipped, an unknown word read as Auto ([UI.md](UI.md#button-pictures)).
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on
@@ -1291,14 +1298,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   ten the Xbox texels and its View not the Back, the Nintendo 64's R and L the Nintendo R1 and L1
   texels and its Z not the L, its four C buttons told apart by their triangles' tips (the brown at
   the piece's own tip, the yellow at the other three), the Xbox and Xbox One LS and RS fitted as
-  the first Xbox's (no Select) and the Back's fit smaller, the Back drawn with Xbox in force and no
-  Select picture with the first Xbox; the contributor's pictures of 18 and 19 December 2026
+  the Ouya's (no Select) and the Back's fit smaller, the Back drawn with Xbox in force and no
+  Select picture with the Ouya; the contributor's pictures of 18 and 19 December 2026
   (`testDecember18`): the Stadia faces the Nintendo white letters at the Xbox places, the Luna set's
   ten the Xbox texels and its action button not the Back, the Fire A the Nintendo A and its B, X
   and Y the Dreamcast outlines, each file's colours, the touchpad's linear gradient #efefef half
   way, the 142-unit Options drawn at 256 rows, PlayStation 4 / 5 in force drawing Select only and
   Amazon Fire the faces and Select; Select also in the Stadia, Amazon Luna, Amazon Fire and
-  PlayStation 4 / 5 sets; the added sets (GameCube, Sideways Joy-Con, Ouya, Dreamcast,
+  PlayStation 4 / 5 sets; the contributor's pictures of 20 December 2026 (`testDecember20`): the
+  NVIDIA SHIELD set's ten the Xbox texels, its Back, the Xbox Back and the first Xbox's three
+  different pictures, the two files' ink boxes (102 and 92 units wide at 24 tall), the SHIELD
+  arrow white and the first Xbox button's grey gradient and dark triangle, Select also in the
+  First Xbox and NVIDIA SHIELD sets; the added sets (GameCube, Sideways Joy-Con, Ouya, Dreamcast,
   First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One /
   Series) at 24 and 96 rows: an inked cell for every shipped piece within
   0x80 and none for the rest, each place's file by its colour, the Joy-Con's lit dot, PSP/Vita in

@@ -206,7 +206,7 @@
       "texts": [{"file": "port/assets/fonts/NotoSansTC-OFL.txt"}]
     },
     {
-      "name": "Controller button pictures (Xbox, Nintendo, Wii Classic Controller, GameCube, Sideways Joy-Con, Ouya, Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One / Series, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, a trigger pulled all the way)",
+      "name": "Controller button pictures (Xbox, Nintendo, Wii Classic Controller, GameCube, Sideways Joy-Con, Ouya, Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One / Series, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, NVIDIA SHIELD, a trigger pulled all the way)",
       "version": "the contributor's SVG files of November and December 2026 (ICO PC issue 187) and December 2026 (ICO PC issue 236), unchanged",
       "licence": "contributed to ICO PC by MesaBlack, shipped with the contributor's credit",
       "used_for": "the button pictures shown for a non-PlayStation controller (Options > Controls > Button pictures) and for a trigger pulled all the way, embedded in the program",

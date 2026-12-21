@@ -44,7 +44,11 @@ int ico_pad_kind_of_sdl_type(int t);
    USB_PRODUCT_AMAZON_LUNA_CONTROLLER), 0171:0419 over Bluetooth
    (BLUETOOTH_VENDOR_AMAZON, BLUETOOTH_PRODUCT_LUNA_CONTROLLER) and
    1949:041a (controller_list.h's "Amazon Luna Controller", an Xbox 360
-   type).  No id is known for the Amazon Fire game controller: its set is
+   type); the NVIDIA SHIELD controller 0955:7210 and 0955:7214
+   (USB_VENDOR_NVIDIA, USB_PRODUCT_NVIDIA_SHIELD_CONTROLLER_V103 and _V104,
+   the two SDL_IsJoystickNVIDIASHIELDController names) and 0955:b400
+   (controller_list.h's "NVIDIA Shield streaming controller").  No id is
+   known for the Amazon Fire game controller: its set is
    chosen by hand, and the log line of a pad's connection names its ids. */
 int ico_pad_kind_of_ids(int vendor, int product);
 /* The same for an open gamepad: shoulders 1 when its mapping has both the
@@ -64,14 +68,15 @@ int ico_pad_kind_of_sdl(int t, int shoulders, int vendor, int product);
    range */
 const char *ico_pad_sdl_type_name(int t);
 /* "PlayStation", "Xbox", "Nintendo", "GameCube", "Joy-Con", "Joy-Con
-   without shoulders", "PlayStation 4 / 5", "Stadia", "Luna"; "?" out of
+   without shoulders", "PlayStation 4 / 5", "Stadia", "Luna", "NVIDIA
+   SHIELD"; "?" out of
    range */
 const char *ico_pad_kind_name(int kind);
 /* The button pictures Auto shows for a pad of this kind (Options >
    Controls > Button pictures, port/ui/settings_pads.c): "PlayStation",
    "Xbox", "Nintendo", "GameCube", "Sideways Joy-Con" (both Joy-Con kinds:
    without shoulders its L1 and R1 pictures are left out), "PlayStation 4
-   / 5", "Stadia", "Amazon Luna"; "PlayStation" out of range.  The log line of a pad's connection names it (input_sdl.c). */
+   / 5", "Stadia", "Amazon Luna", "NVIDIA SHIELD"; "PlayStation" out of range.  The log line of a pad's connection names it (input_sdl.c). */
 const char *ico_pad_kind_pictures_name(int kind);
 /* Tests: the kind changes ico_input_note_pad_kind has seen (logged as the
    first 8, then every 100th), and a fresh start (PlayStation, no change,

@@ -338,7 +338,7 @@ pace_policy 0.01
 pace_rate 1.77
 package_textures 1.58
 pad_caps 0.01
-pad_glyphs 5.71  # estimate: 2.72 x 2.1 (the local time of pad_glyphs_test with the Nintendo 64, Xbox One / Series and Select pictures over main 0a361dc7f's, 6.36 / 2.73 s and 7.50 / 3.82 s)
+pad_glyphs 6.85  # estimate: 5.71 x 1.2 (the local time of pad_glyphs_test with the NVIDIA SHIELD set and the first Xbox Back over int/v0127 9419a04e8's, 11.1 / 9.2 s)
 pad_invert 0.01
 pad_kind 0.00
 pad_light 0.01
@@ -1691,6 +1691,13 @@ settings_kb2 0.12
 settings_kb2_cn 0.05
 settings_kb2_jpn 0.07
 settings_kb2_kor 0.09
+settings_marks 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
+settings_marks_aug6 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
+settings_marks_cn 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
+settings_marks_jpn 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
+settings_marks_jun26 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
+settings_marks_kor 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
+settings_marks_ntsc 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
 settings_kor 0.02
 settings_light 0.62
 settings_light_cn 0.25

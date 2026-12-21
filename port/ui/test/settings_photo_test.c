@@ -990,7 +990,8 @@ static void testPhotoPanel(void)
     /* the panel's items with Xbox: L3 and R3 the stick presses' pieces and
        Select (Reset) the Back, their words kept (the layout is the words');
        with the Wii Classic Controller (no stick pictures) its Minus on
-       Select; with the first Xbox the stick presses and no Select picture;
+       Select; with the first Xbox and NVIDIA SHIELD the stick presses and
+       their own Back;
        with the Dreamcast the D and with the Nintendo 64 the L on Select and
        no stick pictures (those controllers have no stick buttons); with
        Stadia, Amazon Fire and PlayStation 4 / 5 their Select pictures
@@ -1002,10 +1003,11 @@ static void testPhotoPanel(void)
             int style, pic, sel;
         } kStyles[] = {{ICO_PAD_GLYPHS_XBOX, 1, 1},        {ICO_PAD_GLYPHS_NINTENDO, 1, 1},
                        {ICO_PAD_GLYPHS_WII_CLASSIC, 0, 1}, {ICO_PAD_GLYPHS_DREAMCAST, 0, 1},
-                       {ICO_PAD_GLYPHS_FIRST_XBOX, 1, 0},  {ICO_PAD_GLYPHS_N64, 0, 1},
+                       {ICO_PAD_GLYPHS_FIRST_XBOX, 1, 1},  {ICO_PAD_GLYPHS_N64, 0, 1},
                        {ICO_PAD_GLYPHS_XBOX_ONE, 1, 1},    {ICO_PAD_GLYPHS_STADIA, 0, 1},
                        {ICO_PAD_GLYPHS_LUNA, 1, 1},        {ICO_PAD_GLYPHS_FIRE, 0, 1},
-                       {ICO_PAD_GLYPHS_PS4, 0, 1},         {ICO_PAD_GLYPHS_PLAYSTATION, 0, 0}};
+                       {ICO_PAD_GLYPHS_PS4, 0, 1},         {ICO_PAD_GLYPHS_SHIELD, 1, 1},
+                       {ICO_PAD_GLYPHS_OUYA, 1, 0},        {ICO_PAD_GLYPHS_PLAYSTATION, 0, 0}};
 
         UiHudSet hs;
         for (size_t i = 0; i < sizeof(kStyles) / sizeof(kStyles[0]); i++) {
@@ -1640,6 +1642,44 @@ static void testTouchArt(void)
               (double)q[0], (double)q[1], (double)q[2], (double)q[3], (double)r->x, (double)r->y,
               (double)r->w, (double)r->h);
     }
+    /* the NVIDIA SHIELD set and the first Xbox's: each its own Back on the
+       Select key, inside the key and centred on it within half a pixel
+       (settings_touch_shield_1080.png, settings_touch_first_xbox_1080.png) */
+    {
+        static const struct {
+            int style;
+            const char *png;
+        } kBack[2] = {{ICO_PAD_GLYPHS_SHIELD, "settings_touch_shield"},
+                      {ICO_PAD_GLYPHS_FIRST_XBOX, "settings_touch_first_xbox"}};
+
+        for (int i = 0; i < 2; i++) {
+            const char *name = pad_glyphs_style_name(kBack[i].style);
+            pad_glyphs_set_style(kBack[i].style);
+            touchSource(&o);
+            snap1080(kBack[i].png);
+            const IcoTouchRect *r = &o.layout.button[ICO_TOUCH_B_SELECT].rect;
+            float q[4] = {0};
+            CHECK(sel != 0u && ui__touch_art_zones() == (want | sel),
+                  "%s: the art on the eight and on Select (%#x of %#x)", name,
+                  ui__touch_art_zones(), want | sel);
+            CHECK(ui__touch_art_quad(ICO_TOUCH_B_SELECT, q) && q[0] >= r->x &&
+                      q[2] <= r->x + r->w && q[1] >= r->y && q[3] <= r->y + r->h && q[2] > q[0] &&
+                      q[3] > q[1] && fabsf((q[0] + q[2]) * 0.5f - (r->x + r->w * 0.5f)) <= 0.5f &&
+                      fabsf((q[1] + q[3]) * 0.5f - (r->y + r->h * 0.5f)) <= 0.5f,
+                  "%s: the Back %.1f,%.1f-%.1f,%.1f inside the Select key %.1f,%.1f %.1fx%.1f",
+                  name, (double)q[0], (double)q[1], (double)q[2], (double)q[3], (double)r->x,
+                  (double)r->y, (double)r->w, (double)r->h);
+            printf("settings_render: %s: the Select key %.1f x %.1f, its Back %.1f x %.1f\n", name,
+                   (double)r->w, (double)r->h, (double)(q[2] - q[0]), (double)(q[3] - q[1]));
+        }
+        /* the atlases drawn above age out of the cache's slots (four
+           frames, pad_glyphs.h) before the pixel checks below draw Xbox
+           again at its own height */
+        pad_glyphs_set_style(ICO_PAD_GLYPHS_PLAYSTATION);
+        for (int k = 0; k < 6; k++) {
+            frame(0);
+        }
+    }
     /* back at 1x with Xbox, presented again for the pixel check below */
     s_touchK = 1.0f;
     pad_glyphs_set_style(ICO_PAD_GLYPHS_XBOX);
@@ -2160,6 +2200,28 @@ static int render(void)
     CHECK(settle(ui_settings_page_layout(UI_PAGE_REMAP), 60), "Remap");
     frame(0);
     snap("settings_remap.png");
+    {
+        /* the window's marks (issue 255): the down mark alone at the top,
+           both once the list has scrolled (settings_remap_scrolled.png),
+           then back to the first row */
+        int up = -1, down = -1;
+        CHECK(ui_settings_page_marks(UI_PAGE_REMAP, &up, &down) == 1 &&
+                  lt_ext_prop(up)->defaultMask && !lt_ext_prop(down)->defaultMask,
+              "Remap at its top: the down mark alone");
+        for (int k = 0; k < 9; k++) {
+            press(0x4000);
+        }
+        frame(0);
+        CHECK(!lt_ext_prop(up)->defaultMask && !lt_ext_prop(down)->defaultMask,
+              "Remap scrolled two rows: both marks");
+        snap("settings_remap_scrolled.png");
+        for (int k = 0; k < 9; k++) {
+            press(0x1000);
+        }
+        frame(0);
+        CHECK(lt_ext_prop(up)->defaultMask && !lt_ext_prop(down)->defaultMask,
+              "Remap back at its top: the down mark alone");
+    }
     NonLinearCameraMove = 3; /* French: the gamepad column's names */
     frame(0);
     snap("settings_remap_fr.png");

@@ -91,6 +91,16 @@ in the same issue; the places the owner chose from them:
                 (the file "ICO ps4-5 touchpad"); the other buttons are the
                 disc's own pictures
 
+The pictures below follow the contributor's files of 20 December 2026 in
+the same issue:
+
+  shield/       the NVIDIA SHIELD controller: the Xbox set's files
+                (cross A .. r3 RS), select Back (the file "Shield back":
+                a return arrow and the word)
+  first_xbox/   select Back (the file "first Xbox back v3": the first
+                Xbox controller's Back button and the word); the set
+                showed the word Select before
+
   stages/       l_full, r_full: the pictures of a trigger pulled all the
                 way (L2 and R2 at their full-pull stage), on any controller
 
@@ -101,6 +111,6 @@ files are the contributor's SVG files, unchanged.
 The pictures are letters and plain shapes. Xbox, Xbox 360, Xbox One, Xbox
 Series X|S, Nintendo, Nintendo 64, Nintendo Switch, Wii, Wii U, GameCube,
 Joy-Con, Wii Remote, Nunchuk, Ouya, Dreamcast, PSP, PlayStation Vita,
-PlayStation 4, PlayStation 5, Stadia, Amazon Luna and Amazon Fire TV are
-trademarks of their owners; ICO PC is not affiliated with or endorsed by
+PlayStation 4, PlayStation 5, Stadia, Amazon Luna, Amazon Fire TV and
+NVIDIA SHIELD are trademarks of their owners; ICO PC is not affiliated with or endorsed by
 them.

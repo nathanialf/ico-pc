@@ -31,6 +31,7 @@ _Static_assert(ICO_BUTTON_PICTURES_PLAYSTATION == ICO_PAD_GLYPHS_PLAYSTATION &&
                    ICO_BUTTON_PICTURES_LUNA == ICO_PAD_GLYPHS_LUNA &&
                    ICO_BUTTON_PICTURES_FIRE == ICO_PAD_GLYPHS_FIRE &&
                    ICO_BUTTON_PICTURES_PS4 == ICO_PAD_GLYPHS_PS4 &&
+                   ICO_BUTTON_PICTURES_SHIELD == ICO_PAD_GLYPHS_SHIELD &&
                    ICO_BUTTON_PICTURES_COUNT == ICO_PAD_GLYPHS_COUNT,
                "the option's numbers are the pictures' styles");
 
@@ -79,7 +80,8 @@ static int touchpadIsSelect(void)
 }
 
 /* Auto's style: the last controller's kind (SDL's type tells five apart
-   and the PlayStation 4 / 5 pads; the Stadia and Luna pads by their ids,
+   and the PlayStation 4 / 5 pads; the Stadia, Luna and NVIDIA SHIELD pads
+   by their ids,
    pad_kind.h ico_pad_kind_of_ids); the Wii Classic Controller, Ouya,
    Dreamcast, first Xbox, PSP/Vita, Wii Remote, Wii Classic Controller Pro,
    Nintendo 64 and Amazon Fire sets never, they are chosen in Options (SDL
@@ -103,6 +105,7 @@ static int autoStyle(int *ps45Plain)
                   : k == ICO_PAD_KIND_PS45 && !plain      ? ICO_PAD_GLYPHS_PS4
                   : k == ICO_PAD_KIND_STADIA              ? ICO_PAD_GLYPHS_STADIA
                   : k == ICO_PAD_KIND_LUNA                ? ICO_PAD_GLYPHS_LUNA
+                  : k == ICO_PAD_KIND_SHIELD              ? ICO_PAD_GLYPHS_SHIELD
                                                           : ICO_PAD_GLYPHS_PLAYSTATION;
 
     if (ps45Plain != NULL) {
