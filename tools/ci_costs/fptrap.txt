@@ -55,6 +55,7 @@ camera_wall 0.00
 camera_wall_stage 0.00
 capsule 0.00
 capture_trigger 0.00
+card_route 1.5  # estimate: a local time on the build host (linux-x64, gcc, 1.2 s): fake bridge programs, one waited 0.15 s for, one ended by SIGKILL 1 s after its SIGTERM
 cdvd_host 0.50
 char_packet 0.01  # estimate: 0.0 s local (a hand build and run of char_packet_test, 2026-12-18) x 1.03
 charfile_image 0.01
@@ -193,6 +194,7 @@ gfx_trial 0.01
 gl_kind_check 0.30
 gl_kind_selftest 0.05
 gl_switch_rule 0.01
+gles_library 0.01  # estimate: unmeasured, a new test of pure functions
 gles_probe 0.10
 glibc_floor_probe 0.02  # estimate: 0.0 s local (merge-wt_CHROMEOS-20261214T175332Z.rest.log) x 1.03
 glibc_floor_probe_unbound 0.02  # estimate: 0.0 s local (merge-wt_CHROMEOS-20261214T175332Z.rest.log) x 1.03

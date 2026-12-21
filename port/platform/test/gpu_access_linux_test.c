@@ -22,7 +22,7 @@
  *             ICO_GPU_ACCESS_DENIED;
  *   many      a process with 70 groups, the node's the 68th: asked of
  *             every group the process holds it (ICO_GPU_ACCESS_DENIED when
- *             the open is still refused, never the usermod case); with
+ *             the open is still refused, never no-group); with
  *             only the first 64 known, or the groups not read at all,
  *             ICO_GPU_ACCESS_GROUPS_UNREAD and "could not be determined";
  *             the real calls read every group of this process;
@@ -384,7 +384,7 @@ static void testManyGroups(void)
     s_groups[67] = 993;
     /* every group asked: held, so the refused open is not the group's
        (before, getgroups failed on such a user, no group was seen and the
-       notice gave the usermod line) */
+       case was no-group) */
     ico_gpu_access_read(r, &kFakeAll, &f);
     CHECK(f.kase == ICO_GPU_ACCESS_DENIED && f.holds && f.holdsKnown, "%d %d %d", (int)f.kase,
           f.holds, f.holdsKnown);
@@ -393,7 +393,7 @@ static void testManyGroups(void)
     ico_gpu_access_text(&f, text, sizeof text);
     CHECK(strstr(text, " 2063 and 6 more (70 in all); holds the node's group: yes;") != NULL, "%s",
           text);
-    /* every group asked and the node's is none of them: the usermod case */
+    /* every group asked and the node's is none of them: no-group */
     s_groups[67] = 2067;
     ico_gpu_access_read(r, &kFakeAll, &f);
     CHECK(f.kase == ICO_GPU_ACCESS_NO_GROUP && !f.holds && f.holdsKnown, "%d", (int)f.kase);

@@ -39,6 +39,8 @@
 
 #include <stddef.h>
 
+#include "gpu_reach.h"
+
 enum { DG_VIDEO_X11 = 0, DG_VIDEO_WAYLAND, DG_VIDEOS };
 
 enum { DG_API_VULKAN = 0, DG_API_OPENGL, DG_API_OPENGLES, DG_APIS };
@@ -155,23 +157,17 @@ typedef struct DgFacts {
    not open for this user and a primary node does) */
 
 /* What a renderer's or device's name says of who draws, the one rule for
-   every row of these probes and for the Route line (dg_reach_of):
-   - the virtual graphics device (Mesa's "virgl (<host renderer>)" or
-     "Virtio-GPU Venus (<host device>)") is reached whatever is behind it;
-     when the host's name in it is a processor renderer (llvmpipe, softpipe,
-     swiftshader, lavapipe, swrast, "software rasterizer", any case), the
-     host draws with the processor: said as a clause of its own, the route
-     still counted as reaching the device;
-   - any other name with one of those words is the processor;
-   - any other name is a chip. */
+   every row of these probes and for the Route line: the game's own
+   (port/platform/gpu_reach.h, where the rule is written out), under this
+   file's names. */
 enum {
-    DG_REACH_UNKNOWN = -1,  /* no name */
-    DG_REACH_PROCESSOR = 0, /* drawn by this system's processor */
-    DG_REACH_CHIP = 1,      /* a graphics chip */
-    DG_REACH_HOST_SOFT = 2, /* the virtual graphics device, its host drawing with a processor */
+    DG_REACH_UNKNOWN = ICO_GPU_REACH_UNKNOWN,
+    DG_REACH_PROCESSOR = ICO_GPU_REACH_PROCESSOR,
+    DG_REACH_CHIP = ICO_GPU_REACH_CHIP,
+    DG_REACH_HOST_SOFT = ICO_GPU_REACH_HOST_SOFT,
 };
 
-int dg_reach_of(const char *name);
+#define dg_reach_of ico_gpu_reach_of
 
 /* an OpenGL or OpenGL ES context on the node, or the same test drawn by the
    processor */

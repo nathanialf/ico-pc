@@ -788,12 +788,12 @@ static void testSoftware(void)
     char body[400];
     CHECK(strcmp(ui_soft_notice_title(), "The graphics chip is not in use") == 0, "%s",
           ui_soft_notice_title());
-    ui_soft_notice_body(UI_SOFT_GENERIC, NULL, body, sizeof body);
+    ui_soft_notice_body(UI_SOFT_GENERIC, body, sizeof body);
     CHECK(strstr(body, "drawing every picture with the\nprocessor") != NULL &&
               strstr(body, "no graphics driver is in use") != NULL &&
               strstr(body, "very slow") != NULL,
           "generic: %s", body);
-    ui_soft_notice_body(UI_SOFT_NO_NODE, "render", body, sizeof body);
+    ui_soft_notice_body(UI_SOFT_NO_NODE, body, sizeof body);
     CHECK(strstr(body, "chrome://flags#crostini-gpu-support") != NULL &&
               strstr(body, "Enabled") != NULL && strstr(body, "\n1. ") != NULL &&
               strstr(body, "\n2. Do not press the page's Restart button") != NULL &&
@@ -802,18 +802,18 @@ static void testSoftware(void)
               strstr(body, "again, then\nstart the game again.") != NULL &&
               strstr(body, "windows back") == NULL,
           "no node: %s", body);
-    ui_soft_notice_body(UI_SOFT_NO_GROUP, "video", body, sizeof body);
-    CHECK(strstr(body, "\nsudo usermod -aG video $USER\n") != NULL &&
-              strstr(body, "off and on again") != NULL,
+    /* the device is there and no way to it worked: no step for the player
+       (no Terminal line, no administrator's command), the log asked for */
+    ui_soft_notice_body(UI_SOFT_NO_GROUP, body, sizeof body);
+    CHECK(strstr(body, "has the graphics chip") != NULL &&
+              strstr(body, "could not use it") != NULL &&
+              strstr(body, "No setting of yours fixes this") != NULL &&
+              strstr(body, "ico-pc.log") != NULL &&
+              strstr(body, "github.com/nathanialf/ico-pc/issues") != NULL &&
+              strstr(body, "sudo") == NULL && strstr(body, "usermod") == NULL &&
+              strstr(body, "Terminal") == NULL && strstr(body, "%") == NULL,
           "no group: %s", body);
-    ui_soft_notice_body(UI_SOFT_NO_GROUP, NULL, body, sizeof body);
-    CHECK(strstr(body, "sudo usermod -aG render $USER") != NULL, "no group, unnamed: %s", body);
-    ui_soft_notice_body(UI_SOFT_NO_GROUP, "a b;rm", body, sizeof body);
-    CHECK(strstr(body, "sudo usermod -aG render $USER") != NULL, "no group, odd name: %s", body);
-    ui_soft_notice_body(UI_SOFT_NOT_LIVE, "render", body, sizeof body);
-    CHECK(strstr(body, "off and on again") != NULL && strstr(body, "usermod") == NULL,
-          "not live: %s", body);
-    ui_soft_notice_body(UI_SOFT_UNKNOWN, "render", body, sizeof body);
+    ui_soft_notice_body(UI_SOFT_UNKNOWN, body, sizeof body);
     CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",
           body);
     /* every body fits a popup (UI_POPUP_TEXT with room for the wide
@@ -821,17 +821,15 @@ static void testSoftware(void)
     static const UiStrId kIds[] = {
         UI_STR_VAL_GRAPHICS_SOFTWARE, UI_STR_GRAPHICS_API_SOFT_NOTE, UI_STR_SOFT_TITLE,
         UI_STR_SOFT_GENERIC,          UI_STR_SOFT_NO_NODE,           UI_STR_SOFT_NO_GROUP,
-        UI_STR_SOFT_NOT_LIVE,         UI_STR_SOFT_UNKNOWN,           UI_STR_GRAPHICS_SOFT_WHY,
-        UI_STR_GRAPHICS_SOFT_WHY_NOTE};
-    /* what the three ChromeOS notices never say, in any language: ChromeOS's
+        UI_STR_SOFT_UNKNOWN,          UI_STR_GRAPHICS_SOFT_WHY,      UI_STR_GRAPHICS_SOFT_WHY_NOTE};
+    /* what the two ChromeOS notices never say, in any language: ChromeOS's
        menu word for stopping Linux (each language's, as the notices had
        them; the phrase broke over a line in some, so the word alone), the
-       Terminal icon's menu, a restart line to type */
-    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP,
-                                    UI_STR_SOFT_NOT_LIVE};
+       Terminal icon's menu, a restart line to type, an administrator's command */
+    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP};
     static const char *const kNever[] = {"Shut down", "herunterfahren", "Apagar", "Arrêter",
                                          "Arresta",   "シャットダウン", "종료",   "關閉",
-                                         "systemctl", "right-click"};
+                                         "systemctl", "right-click",    "sudo",   "usermod"};
     for (int l = 0; l < UI_LANG_COUNT; l++) {
         for (size_t i = 0; i < sizeof kCros / sizeof kCros[0]; i++) {
             const char *tr = ui_str_in((UiLang)l, kCros[i]);
@@ -848,9 +846,11 @@ static void testSoftware(void)
             CHECK(l == 0 || (tr[0] != '\0' && strcmp(tr, ui_str_in(UI_LANG_EN, kIds[i])) != 0),
                   "language %d, string %d translated", l, (int)kIds[i]);
         }
-        CHECK(strstr(ui_str_in((UiLang)l, UI_STR_SOFT_NO_GROUP), "sudo usermod -aG %s $USER") !=
-                  NULL,
-              "language %d: the Terminal line as it is typed", l);
+        const char *grp = ui_str_in((UiLang)l, UI_STR_SOFT_NO_GROUP);
+        CHECK(strstr(grp, "ico-pc.log") != NULL &&
+                  strstr(grp, "github.com/nathanialf/ico-pc/issues") != NULL &&
+                  strchr(grp, '%') == NULL && strchr(grp, '$') == NULL,
+              "language %d: the log and where it goes, nothing to type", l);
         const char *node = ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE);
         CHECK(strstr(node, "chrome://flags#crostini-gpu-support") != NULL,
               "language %d: the flag as it is typed", l);

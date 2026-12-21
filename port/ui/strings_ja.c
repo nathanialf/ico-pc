@@ -506,9 +506,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] =
         "起動時のお知らせをもう一度表示します。グラフィックチップが使われていない理由と対処法です。",
     [UI_STR_SOFT_NO_GROUP] =
-        "ゲームがグラフィックチップを使えません。ターミナルで次を入力して Enter:\nsudo usermod -aG %s $USER\n次に Chromebook の電源を切って入れ直し、ゲームを起動し直してください。",
-    [UI_STR_SOFT_NOT_LIVE] =
-        "グループは追加されましたが、Linux がまだ再起動されていません。Chromebook の電源を切って入れ直し、ゲームを起動し直してください。",
+        "この Chromebook の Linux にはグラフィックチップがありますが、ゲームはそれを使えなかったため、とても遅くなります。設定を変えても直りません。logs フォルダの ico-pc.log を github.com/nathanialf/ico-pc/issues に送ってください。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux からグラフィックチップは見えますが、プロセッサで描いているためゲームはとても遅くなります。原因は不明です。logs フォルダの ico-pc.log を送ってください。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "グラフィックカード",

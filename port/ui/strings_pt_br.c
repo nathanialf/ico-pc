@@ -1033,10 +1033,8 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_SOFT_GENERIC] = NULL,
     /* "ChromeOS is not giving Linux the graphics chip.\n1. Type chrome://flags#crostini-gpu-support in\nChrome's address bar and set it to Enabled.\n2. Do not press the page's Restart button: it\ndoes not apply this, and Linux apps may show no\nwindow after it.\n3. Turn the Chromebook off and on again, then\nstart the game again." */
     [UI_STR_SOFT_NO_NODE] = NULL,
-    /* "Linux is not letting the game use the graphics\nchip. In the Terminal, type this and press Enter:\nsudo usermod -aG %s $USER\nThen turn the Chromebook off and on again and\nstart the game again." */
+    /* "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nNo setting of yours fixes this. Please send\nico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues" */
     [UI_STR_SOFT_NO_GROUP] = NULL,
-    /* "The graphics chip's group was added, but Linux\nhas not started again since. Turn the Chromebook\noff and on again and start the game again." */
-    [UI_STR_SOFT_NOT_LIVE] = NULL,
     /* "Linux can reach the graphics chip, yet the\nsystem is drawing with the processor, so the game\nwill be very slow. The cause is not known here:\nplease send us ico-pc.log from the logs folder." */
     [UI_STR_SOFT_UNKNOWN] = NULL,
     /* "The processor draws every picture: no graphics chip is in use, so the game is very slow." */

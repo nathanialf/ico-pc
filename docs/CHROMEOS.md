@@ -139,8 +139,8 @@ measured.
 
 The game checks this each time it starts. If the processor is drawing, a
 box on screen says so for about 20 seconds, with the
-cause it found and every step to take. The steps are all there; nothing
-has to be looked up.
+cause it found and, when there is something you can do, every step to
+take. The steps are all there; nothing has to be looked up.
 
 You can read the box again whenever you like: open **Options >
 Graphics** and choose **Why is the game slow?**. It shows the same box
@@ -181,32 +181,50 @@ Chromebook off and on instead.
 On that player's Chromebook, with the setting on and the Chromebook
 turned off and on, Linux did have the graphics chip, and the game still
 drew with the processor. ChromeOS makes your Linux user without the
-right to use the chip (it leaves the user out of the chip's group), so
-the game was turned away.
+right to open the chip the usual way, so the game was turned away.
 
-The game never changes that itself: it never asks for administrator
-rights and never runs `sudo`. Its box shows one line for you to type in
-the Terminal yourself, most often:
+The game now gets there by another way, by itself. You do not have to do
+anything, and the game never asks for administrator rights.
 
-```
-sudo usermod -aG render $USER
-```
+Linux apps on a Chromebook show their windows through a small ChromeOS
+program that carries their pictures to the screen. The game starts one
+of its own, for itself alone, and tells it to use the graphics chip
+through a second door that your Linux user is allowed to open. The game
+then draws with the chip through that program.
 
-The line starts with `sudo` because it changes your Linux user, which
-only an administrator may do. ChromeOS's Linux asks no password for it.
-The change counts only once Linux has started again, which is why the box
-ends with turning the Chromebook off and on again; closing the Terminal window
-is not enough. If the line was typed and the Chromebook has not been
-turned off and on since, the box says just that.
+Before it relies on this, the game tests it. The first time you start
+the game after turning the Chromebook on, a black window named ICO
+opens and closes once or twice while the test runs. On a slow
+Chromebook this can take a minute or more. The test checks that the
+chip is really reached, that pictures arrive on the screen, and that
+drawing is faster than with the processor. The game remembers the
+answer until the Chromebook is turned off, so later starts do not test
+again.
 
-If the box says the cause is not known, send us the log
-([below](#if-something-goes-wrong)).
+If the test passes, the game uses the chip and shows no box about being
+slow. When you close the game, the small program closes with it. Nothing
+is installed or changed on the Chromebook.
+
+If the test does not pass, the game starts exactly as it did before, with
+the processor, and the box says that Linux has the graphics chip but the
+game could not use it. In that case nothing you can change on the
+Chromebook fixes it: the box asks you to send us the log
+([below](#if-something-goes-wrong)), which says what the test found, so
+we can fix the game.
+
+If you chose **Vulkan** yourself in **Options > Graphics > Graphics
+API**, the game does not use this way; set it back to **Automatic**.
+
+If the box says the cause is not known, send us the log as well.
 
 Google's own notes say that in the newer Linux environment (the one
 ChromeOS sets up from version M147 on) the graphics chip may still work
 but is not supported and will not be fixed
 ([ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news)).
-On some Chromebooks nothing the box asks for may help.
+
+This way of reaching the chip has been tried on the project's own test
+setup, a copy of ChromeOS's Linux made for the purpose, and not yet on a
+Chromebook.
 
 ### How the game looks for the graphics chip
 

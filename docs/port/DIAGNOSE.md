@@ -305,7 +305,8 @@ facts about the system's graphics and sound only. So (`dg_report.h`):
   the check's own, Vulkan as the system is and with the node in the render node's place, the
   session's own X server and bridge, then one `Route:` line.
 - Who draws is read from the renderer's or device's name by one rule for every row and the Route
-  line (`dg_reach_of`): Mesa's virtual graphics device (`virgl (...)`, `Virtio-GPU Venus (...)`)
+  line (`dg_reach_of`, the game's `ico_gpu_reach_of` in `port/platform/gpu_reach.h`, which its own
+  way to the device judges by as well): Mesa's virtual graphics device (`virgl (...)`, `Virtio-GPU Venus (...)`)
   is reached whatever is behind it, and when the host's name in it is a processor renderer
   (llvmpipe, softpipe, swiftshader, lavapipe, swrast, software rasterizer, in any case of
   letters) the row says `reaches the virtual graphics device, but the host behind it (ChromeOS's

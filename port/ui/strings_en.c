@@ -582,14 +582,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY] = "Why is the game slow?",
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] =
         "Shows the notice from the start again: why the graphics chip is not in use and what to do.",
-    [UI_STR_SOFT_NO_GROUP] = "Linux is not letting the game use the graphics\n"
-                             "chip. In the Terminal, type this and press Enter:\n"
-                             "sudo usermod -aG %s $USER\n"
-                             "Then turn the Chromebook off and on again and\n"
-                             "start the game again.",
-    [UI_STR_SOFT_NOT_LIVE] = "The graphics chip's group was added, but Linux\n"
-                             "has not started again since. Turn the Chromebook\n"
-                             "off and on again and start the game again.",
+    [UI_STR_SOFT_NO_GROUP] =
+        "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nNo setting of yours fixes this. Please send\nico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues",
     [UI_STR_SOFT_UNKNOWN] = "Linux can reach the graphics chip, yet the\n"
                             "system is drawing with the processor, so the game\n"
                             "will be very slow. The cause is not known here:\n"

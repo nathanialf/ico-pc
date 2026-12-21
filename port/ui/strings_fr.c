@@ -516,9 +516,8 @@ const char *const
             [UI_STR_SOFT_NO_NODE] = "ChromeOS ne donne pas la puce graphique à Linux.\n1. Tapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, mettez Enabled.\n2. N'appuyez pas sur Restart sur la page : rien\nne change et les applis Linux peuvent ne plus\nafficher de fenêtre.\n3. Éteignez le Chromebook, rallumez-le et\nrelancez le jeu.",
             [UI_STR_GRAPHICS_SOFT_WHY] = "Pourquoi le jeu est-il lent ?",
             [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Affiche de nouveau le message du démarrage : pourquoi la puce graphique n'est pas utilisée et que faire.",
-            [UI_STR_SOFT_NO_GROUP] = "Linux ne laisse pas le jeu utiliser la puce\ngraphique. Dans le Terminal, tapez puis Entrée :\nsudo usermod -aG %s $USER\nÉteignez ensuite le Chromebook, rallumez-le et\nrelancez le jeu.",
-            [UI_STR_SOFT_NOT_LIVE] = "Le groupe de la puce graphique a été ajouté, mais\nLinux n'a pas redémarré depuis. Éteignez le\nChromebook, rallumez-le et relancez le jeu.",
-            [UI_STR_SOFT_UNKNOWN] =
+            [UI_STR_SOFT_NO_GROUP] = "Le Linux de ce Chromebook a la puce graphique,\nmais le jeu n'a pas pu l'utiliser : il sera très lent.\nAucun réglage de votre part n'y change rien.\nEnvoyez ico-pc.log du dossier logs à\ngithub.com/nathanialf/ico-pc/issues",
+    [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",
             [UI_STR_GRAPHICS_ADAPTER_NOTE] =

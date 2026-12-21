@@ -996,8 +996,13 @@ since the X bridge looks for the device node only when Linux starts:
 graphics acceleration as not supported: it may still work but will not be fixed
 ([ChromeOS developer news](https://developers.google.com/chromeos/app-development/develop/news)).
 `gpu_access_linux.c` tells these apart on every Linux start
-([PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)) and the start's notice gives the
-step for each. In Chromium's current source, `CrostiniManager::StartTerminaVm` asks for the
+([PLATFORM.md](PLATFORM.md#graphics-device-access-on-linux)). For the first the start's notice
+gives the steps; for the second the game takes a way of its own to the device, with nothing asked
+of the player: a window bridge program of its own told to use the primary node, through which
+OpenGL and OpenGL ES draw unchanged, accepted by a start-up check and otherwise left alone
+([PLATFORM.md](PLATFORM.md#the-games-own-way-to-the-graphics-chip-on-chromeoss-linux)). With it
+in use Automatic starts on the API the check accepted (OpenGL ES first: ChromeOS's side of the
+virtual device is OpenGL ES; OpenGL when OpenGL ES's requirements are not met there). In Chromium's current source, `CrostiniManager::StartTerminaVm` asks for the
 GPU (`set_enable_gpu`) only when `kCrostiniGpuSupport` is on, the feature is
 `FEATURE_DISABLED_BY_DEFAULT`, and the current `login_manager/chrome_setup.cc` has no per-board
 override for `virtio_gpu` boards (a COS mirror's copy still shows one); with it on, concierge

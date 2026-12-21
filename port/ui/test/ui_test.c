@@ -767,7 +767,7 @@ static void testPopups(void)
             ui_set_language((UiLang)l);
             for (int c = 0; c < UI_SOFT_CASES; c++) {
                 char text[UI_POPUP_TEXT];
-                ui_soft_notice_body((UiSoftCase)c, "render", text, sizeof text);
+                ui_soft_notice_body((UiSoftCase)c, text, sizeof text);
                 ui_popup_reset();
                 CHECK(ui_popup_push_held(ui_soft_notice_title(), text, UI_SOFT_NOTICE_SECONDS) == 0,
                       "pushed");

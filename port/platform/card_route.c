@@ -1,0 +1,473 @@
+/*
+ * port/platform/card_route.c: see card_route.h.  The C library only.
+ */
+#include "card_route.h"
+
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "gpu_reach.h"
+
+#if defined(__GNUC__)
+__attribute__((format(printf, 3, 4)))
+#endif
+static size_t put(char *out, size_t size, const char *fmt, ...)
+{
+    va_list ap;
+    int n;
+    if (size == 0) {
+        return 0;
+    }
+    va_start(ap, fmt);
+    n = vsnprintf(out, size, fmt, ap);
+    va_end(ap);
+    if (n < 0) {
+        out[0] = '\0';
+        return 0;
+    }
+    return (size_t)n >= size ? size - 1 : (size_t)n;
+}
+
+const char *card_route_api_pretty(const char *api)
+{
+    if (api != NULL && strcmp(api, "opengles") == 0) {
+        return "OpenGL ES";
+    }
+    if (api != NULL && strcmp(api, "opengl") == 0) {
+        return "OpenGL";
+    }
+    if (api != NULL && strcmp(api, "vulkan") == 0) {
+        return "Vulkan";
+    }
+    return api != NULL && api[0] != '\0' ? api : "no API";
+}
+
+int card_route_plan(const CardRouteFacts *f, const char *apis[2], char *why, size_t size)
+{
+    int n = 0;
+    apis[0] = apis[1] = NULL;
+    if (size > 0) {
+        why[0] = '\0';
+    }
+    switch (f->access) {
+    case CARD_ROUTE_ACCESS_NOT_CROS:
+        return 0;
+    case CARD_ROUTE_ACCESS_NO_NODE:
+        (void)put(why, size,
+                  "ChromeOS gives Linux no graphics device, so there is no node to "
+                  "go through");
+        return 0;
+    case CARD_ROUTE_ACCESS_OPENABLE:
+        (void)put(why, size,
+                  "the graphics device's render node opens for this user: the usual "
+                  "way reaches it");
+        return 0;
+    default:
+        break;
+    }
+    if (f->card[0] == '\0') {
+        (void)put(why, size, "no primary node of the graphics device opens for this user (%s)",
+                  f->cardWhy[0] != '\0' ? f->cardWhy : "none found");
+        return 0;
+    }
+    if (f->videoAsked[0] != '\0' && strcmp(f->videoAsked, "wayland") != 0) {
+        (void)put(why, size,
+                  "the environment asks SDL for the %s video driver, and the route is a Wayland "
+                  "connection",
+                  f->videoAsked);
+        return 0;
+    }
+    if (strcmp(f->chosen, "opengl") == 0 || strcmp(f->chosen, "opengles") == 0) {
+        const int es = strcmp(f->chosen, "opengles") == 0;
+        if (es ? f->haveGles : f->haveGl) {
+            apis[n++] = es ? "opengles" : "opengl";
+        }
+    } else if (f->chosen[0] != '\0') {
+        (void)put(why, size,
+                  "the Graphics API chosen is %s, which has no way through the primary node "
+                  "(OpenGL and OpenGL ES have)",
+                  card_route_api_pretty(f->chosen));
+        return 0;
+    } else {
+        if (f->haveGles) {
+            apis[n++] = "opengles";
+        }
+        if (f->haveGl) {
+            apis[n++] = "opengl";
+        }
+    }
+    if (n == 0) {
+        (void)put(why, size, "this build has no OpenGL or OpenGL ES renderer to go through it");
+        return 0;
+    }
+    if (!f->program) {
+        (void)put(why, size,
+                  "no window bridge program (sommelier) is installed to name the "
+                  "node %s to Mesa",
+                  f->card);
+        apis[0] = apis[1] = NULL;
+        return 0;
+    }
+    if (!f->sessionAnswers) {
+        (void)put(why, size,
+                  "the session's Wayland socket gives no answer (the window "
+                  "service's check follows)");
+        apis[0] = apis[1] = NULL;
+        return 0;
+    }
+    return n;
+}
+
+static const char *const k_steps[] = {"none",      "video",    "window",  "device",
+                                      "presented", "renderer", "measured"};
+
+CardRouteStep card_route_step_of(const char *name)
+{
+    for (int i = 1; name != NULL && i <= CARD_ROUTE_STEP_MEASURED; i++) {
+        if (strcmp(name, k_steps[i]) == 0) {
+            return (CardRouteStep)i;
+        }
+    }
+    return CARD_ROUTE_STEP_NONE;
+}
+
+const char *card_route_step_name(CardRouteStep s)
+{
+    static const char *const words[] = {
+        "nothing (it ended before SDL's video start)",
+        "SDL's video start",
+        "its window",
+        "the graphics API's device",
+        "pictures presented",
+        "the game's renderer",
+        "the rate card (its end)",
+    };
+    return s >= CARD_ROUTE_STEP_NONE && s <= CARD_ROUTE_STEP_MEASURED ? words[s] : words[0];
+}
+
+CardRouteVerdict card_route_judge_first(const CardRouteCheck *r, int fakeChip, char *why,
+                                        size_t size)
+{
+    const int reach = ico_gpu_reach_of(r->renderer);
+    if (size > 0) {
+        why[0] = '\0';
+    }
+    if (!r->ran || r->step < CARD_ROUTE_STEP_MEASURED) {
+        (void)put(why, size, "its check did not run to its end (it reached %s): %s",
+                  card_route_step_name(r->ran ? r->step : CARD_ROUTE_STEP_NONE),
+                  r->fail[0] != '\0' ? r->fail : "no reason given");
+        return CARD_ROUTE_NO_END;
+    }
+    if (reach == ICO_GPU_REACH_UNKNOWN || reach == ICO_GPU_REACH_PROCESSOR) {
+        (void)put(why, size,
+                  "its renderer is not the virtual graphics device: %s (Mesa went to the "
+                  "processor by itself)",
+                  r->renderer[0] != '\0' ? r->renderer : "no name read");
+        return CARD_ROUTE_NO_DEVICE;
+    }
+    if (reach == ICO_GPU_REACH_HOST_SOFT && !fakeChip) {
+        (void)put(why, size,
+                  "it reaches the virtual graphics device, but ChromeOS's side draws with the "
+                  "processor (%s), so no graphics chip would be in use",
+                  r->renderer);
+        return CARD_ROUTE_NO_HOST;
+    }
+    if (r->of <= 0 || r->shown < r->of) {
+        (void)put(why, size, "only %d of %d pictures were presented through it", r->shown, r->of);
+        return CARD_ROUTE_NO_PICTURES;
+    }
+    if (!r->fillHave) {
+        (void)put(why, size, "its fill test gave no time");
+        return CARD_ROUTE_NO_FIGURE;
+    }
+    return CARD_ROUTE_USE;
+}
+
+CardRouteVerdict card_route_judge(const CardRouteCheck *r, const CardRouteCheck *base, int fakeChip,
+                                  char *why, size_t size)
+{
+    const CardRouteVerdict first = card_route_judge_first(r, fakeChip, why, size);
+    const int baseHas =
+        base != NULL && base->ran && base->step >= CARD_ROUTE_STEP_MEASURED && base->fillHave;
+    if (first != CARD_ROUTE_USE) {
+        return first;
+    }
+    if (fakeChip) {
+        (void)put(why, size,
+                  "accepted under the test's fake (" CARD_ROUTE_FAKE_HOST_ENV
+                  "): the host's renderer and the processor path's speed are not held against "
+                  "it; renderer %s, the fill test %.2f ms%s",
+                  r->renderer, r->fillMs, baseHas ? "" : ", the processor path gave no time");
+        if (baseHas && size > 0) {
+            const size_t at = strlen(why);
+            (void)put(why + at, size - at, " (the processor path: %.2f ms)", base->fillMs);
+        }
+        return CARD_ROUTE_USE;
+    }
+    if (!baseHas) {
+        (void)put(why, size,
+                  "renderer %s; the fill test took %.2f ms; the processor path gave no time to "
+                  "hold it to, so the renderer's name decides",
+                  r->renderer, r->fillMs);
+        return CARD_ROUTE_USE;
+    }
+    if (r->fillMs > base->fillMs) {
+        (void)put(why, size,
+                  "it is slower than the processor path: the fill test took %.2f ms through it "
+                  "(%s), %.2f ms on the usual path (%s)",
+                  r->fillMs, r->renderer, base->fillMs,
+                  base->renderer[0] != '\0' ? base->renderer : "no name read");
+        return CARD_ROUTE_NO_SLOWER;
+    }
+    (void)put(why, size,
+              "renderer %s; the fill test took %.2f ms through it, %.2f ms on the usual path (%s)",
+              r->renderer, r->fillMs, base->fillMs,
+              base->renderer[0] != '\0' ? base->renderer : "no name read");
+    return CARD_ROUTE_USE;
+}
+
+size_t card_route_name(const char *api, const char *card, char *out, size_t size)
+{
+    return put(out, size, "%s through the game's own window bridge on %s",
+               card_route_api_pretty(api), card != NULL && card[0] != '\0' ? card : "no node");
+}
+
+size_t card_route_line_not_tried(const char *why, char *out, size_t size)
+{
+    return put(out, size,
+               "the way to the graphics chip through the device's primary node is "
+               "not tried: %s",
+               why != NULL && why[0] != '\0' ? why : "no reason given");
+}
+
+size_t card_route_line_check(const CardRouteCheck *c, const char *card, char *out, size_t size)
+{
+    size_t at;
+    if (card != NULL && card[0] != '\0') {
+        at = put(out, size, "check of ");
+        at += card_route_name(c->api, card, out + at, size - at);
+    } else {
+        at = put(out, size, "check of %s on the usual path (the processor's)",
+                 card_route_api_pretty(c->api));
+    }
+    if (!c->ran) {
+        at += put(out + at, size - at, ": not started: %s",
+                  c->fail[0] != '\0' ? c->fail : "no reason given");
+        return at;
+    }
+    at += put(out + at, size - at, ": reached %s; renderer %s", card_route_step_name(c->step),
+              c->renderer[0] != '\0' ? c->renderer : "not read");
+    if (c->step >= CARD_ROUTE_STEP_WINDOW && c->fillHave) {
+        at += put(out + at, size - at, "; the fill test %.2f ms by the clock", c->fillMs);
+    } else if (c->step >= CARD_ROUTE_STEP_DEVICE) {
+        at += put(out + at, size - at, "; the fill test gave no time");
+    }
+    if (c->step >= CARD_ROUTE_STEP_PRESENTED) {
+        at += put(out + at, size - at, "; %d of %d pictures presented, %.1f ms a picture", c->shown,
+                  c->of, c->pictureMs);
+    }
+    if (c->step >= CARD_ROUTE_STEP_RENDERER) {
+        at += put(out + at, size - at, "; the renderer's start %.1f s", c->rendererMs / 1000.0);
+    }
+    if (c->step >= CARD_ROUTE_STEP_MEASURED) {
+        if (c->texaNs > 0.0) {
+            at += put(out + at, size - at,
+                      "; by the device's own timer a textured pixel %.2f ns, a shaded pixel "
+                      "%.2f ns",
+                      c->texaNs, c->shadeNs);
+        } else {
+            at += put(out + at, size - at, "; the device's own timer gave no pixel figures");
+        }
+    }
+    at += put(out + at, size - at, "; %.1f s in all", c->secs);
+    if (c->fail[0] != '\0') {
+        at += put(out + at, size - at, "; failed: %s", c->fail);
+    }
+    if (c->bridgeEnd[0] != '\0') {
+        at += put(out + at, size - at, "; its bridge program ended %s once its client had left",
+                  c->bridgeEnd);
+    }
+    return at;
+}
+
+size_t card_route_line_verdict(const char *api, const char *card, CardRouteVerdict v,
+                               const char *why, char *out, size_t size)
+{
+    size_t at = card_route_name(api, card, out, size);
+    if (v == CARD_ROUTE_USE) {
+        at += put(out + at, size - at, " is in use for this start: %s", why != NULL ? why : "");
+    } else {
+        at += put(out + at, size - at, " is not used: %s; the start goes on as without it",
+                  why != NULL && why[0] != '\0' ? why : "no reason given");
+    }
+    return at;
+}
+
+/* --- the kept verdict ------------------------------------------------------ */
+
+static void one_line(char *s)
+{
+    for (; *s != '\0'; s++) {
+        if (*s == '\n' || *s == '\r') {
+            *s = ' ';
+        }
+    }
+}
+
+size_t card_route_key(const char *bootId, const char *version, const char *program,
+                      long long programSize, long long programTime, const char *card, int fakeChip,
+                      char *out, size_t size)
+{
+    const size_t n =
+        put(out, size, "boot %s; version %s; bridge %s %lld %lld; node %s%s",
+            bootId != NULL && bootId[0] != '\0' ? bootId : "unknown",
+            version != NULL ? version : "", program != NULL ? program : "", programSize,
+            programTime, card != NULL ? card : "", fakeChip ? "; the test's fake host" : "");
+    if (size > 0) {
+        one_line(out);
+    }
+    return n;
+}
+
+static const char *const k_marks[] = {"checked", "starting", "up"};
+
+size_t card_route_kept_format(const CardRouteKept *k, char *out, size_t size)
+{
+    CardRouteKept c = *k;
+    one_line(c.key);
+    one_line(c.renderer);
+    one_line(c.why);
+    return put(out, size,
+               "ico card route 1\nkey %s\nverdict %s\napi %s\nmark %s\nstarts %d\nrenderer "
+               "%s\nwhy %s\n",
+               c.key, c.use ? "use" : "not", c.api,
+               k_marks[c.mark >= 0 && c.mark <= CARD_ROUTE_MARK_UP ? c.mark : 0], c.starts,
+               c.renderer, c.why);
+}
+
+/* the value of "<name> " at a line's start into out; 1 when found */
+static int field(const char *text, const char *name, char *out, size_t size)
+{
+    const size_t n = strlen(name);
+    for (const char *p = text; p != NULL && *p != '\0';) {
+        const char *e = strchr(p, '\n');
+        const size_t len = e != NULL ? (size_t)(e - p) : strlen(p);
+        if (len >= n && strncmp(p, name, n) == 0 && (len == n || p[n] == ' ')) {
+            const size_t vlen = len > n ? len - n - 1 : 0;
+            (void)put(out, size, "%.*s", (int)vlen, len > n ? p + n + 1 : "");
+            return 1;
+        }
+        p = e != NULL ? e + 1 : NULL;
+    }
+    return 0;
+}
+
+int card_route_kept_parse(const char *text, CardRouteKept *k)
+{
+    char v[16], m[16];
+    memset(k, 0, sizeof *k);
+    if (text == NULL || strncmp(text, "ico card route 1\n", 17) != 0) {
+        return -1;
+    }
+    if (!field(text, "key", k->key, sizeof k->key) || !field(text, "verdict", v, sizeof v) ||
+        !field(text, "api", k->api, sizeof k->api) || !field(text, "mark", m, sizeof m) ||
+        k->key[0] == '\0') {
+        memset(k, 0, sizeof *k);
+        return -1;
+    }
+    {
+        char n[16];
+        if (field(text, "starts", n, sizeof n)) {
+            k->starts = atoi(n);
+        }
+    }
+    (void)field(text, "renderer", k->renderer, sizeof k->renderer);
+    (void)field(text, "why", k->why, sizeof k->why);
+    if (strcmp(v, "use") != 0 && strcmp(v, "not") != 0) {
+        memset(k, 0, sizeof *k);
+        return -1;
+    }
+    k->use = strcmp(v, "use") == 0;
+    k->mark = CARD_ROUTE_MARK_CHECKED;
+    for (int i = 0; i <= CARD_ROUTE_MARK_UP; i++) {
+        if (strcmp(m, k_marks[i]) == 0) {
+            k->mark = (CardRouteMark)i;
+        }
+    }
+    return 0;
+}
+
+/* api is one of the comma-separated names in list */
+static int in_list(const char *list, const char *api)
+{
+    const size_t n = strlen(api);
+    for (const char *p = list; *p != '\0';) {
+        const size_t len = strcspn(p, ",");
+        if (len == n && strncmp(p, api, n) == 0) {
+            return 1;
+        }
+        p += len;
+        if (*p == ',') {
+            p++;
+        }
+    }
+    return 0;
+}
+
+CardRouteKeptUse card_route_kept_use(const CardRouteKept *k, const char *key,
+                                     const char *const *apis, int n, const char **api, char *why,
+                                     size_t size)
+{
+    int all = 1;
+    if (size > 0) {
+        why[0] = '\0';
+    }
+    *api = NULL;
+    if (k == NULL || key == NULL || strcmp(k->key, key) != 0 || n <= 0) {
+        return CARD_ROUTE_KEPT_CHECK;
+    }
+    if (k->use) {
+        for (int i = 0; i < n; i++) {
+            if (strcmp(k->api, apis[i]) == 0) {
+                *api = apis[i];
+            }
+        }
+        if (*api == NULL) {
+            return CARD_ROUTE_KEPT_CHECK;
+        }
+        if (k->mark == CARD_ROUTE_MARK_STARTING && k->starts >= CARD_ROUTE_STARTS_MAX) {
+            (void)put(why, size,
+                      "the last %d starts on it in this Linux never came up (its mark was still "
+                      "\"starting\"), so it is not used again until Linux starts anew; the "
+                      "check had accepted it: %s",
+                      k->starts, k->why);
+            *api = NULL;
+            return CARD_ROUTE_KEPT_NOT;
+        }
+        if (k->mark == CARD_ROUTE_MARK_STARTING) {
+            (void)put(why, size,
+                      "checked earlier in this Linux; the last start on it ended before its "
+                      "renderer was up (start %d of the %d in a row it is given): %s",
+                      k->starts + 1, CARD_ROUTE_STARTS_MAX, k->why);
+            return CARD_ROUTE_KEPT_USE;
+        }
+        (void)put(why, size,
+                  "checked earlier in this Linux (not again until Linux starts anew, or the "
+                  "game or the bridge program changes): %s",
+                  k->why);
+        return CARD_ROUTE_KEPT_USE;
+    }
+    for (int i = 0; i < n; i++) {
+        all &= in_list(k->api, apis[i]);
+    }
+    if (!all) {
+        return CARD_ROUTE_KEPT_CHECK;
+    }
+    (void)put(why, size,
+              "checked earlier in this Linux and declined (not again until Linux starts anew, "
+              "or the game or the bridge program changes): %s",
+              k->why);
+    return CARD_ROUTE_KEPT_NOT;
+}

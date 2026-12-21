@@ -856,34 +856,6 @@ size_t dg_verdict_text(const DgFacts *f, char *out, size_t size)
 
 /* --- the graphics chip through the device's primary node ------------------ */
 
-static int has_word_nocase(const char *text, const char *word)
-{
-    const size_t n = strlen(word);
-    for (const char *p = text; *p != '\0'; p++) {
-        if (strncasecmp(p, word, n) == 0) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-int dg_reach_of(const char *name)
-{
-    static const char *const soft[] = {"llvmpipe", "softpipe", "swiftshader",
-                                       "lavapipe", "swrast",   "software rasterizer"};
-    int isSoft = 0;
-    if (name == NULL || name[0] == '\0') {
-        return DG_REACH_UNKNOWN;
-    }
-    for (size_t i = 0; i < sizeof soft / sizeof soft[0]; i++) {
-        isSoft |= has_word_nocase(name, soft[i]);
-    }
-    if (strncasecmp(name, "virgl", 5) == 0 || strncasecmp(name, "Virtio-GPU Venus", 16) == 0) {
-        return isSoft ? DG_REACH_HOST_SOFT : DG_REACH_CHIP;
-    }
-    return isSoft ? DG_REACH_PROCESSOR : DG_REACH_CHIP;
-}
-
 static int reached(int reach)
 {
     return reach == DG_REACH_CHIP || reach == DG_REACH_HOST_SOFT;

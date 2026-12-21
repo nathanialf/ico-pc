@@ -18,6 +18,10 @@ target_sources(ico_platform PRIVATE
     diag_log_limit.c
     diag_os.c
     end_watch.c
+    gpu_reach.c
+    card_route.c
+    card_bridge.c
+    gles_library.c
     exit_bus.c
     exit_info.c
     fiber.c
@@ -544,6 +548,23 @@ add_executable(win_bridge_test test/win_bridge_test.c win_bridge.c)
 target_compile_options(win_bridge_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
     add_test(NAME win_bridge COMMAND win_bridge_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# The game's way to the graphics chip on ChromeOS's Linux (card_route.c,
+# card_bridge.c, issue 243): the plan, the judgement, the log's lines and
+# the kept verdict over made-up facts, and the bridge process with fake
+# bridge programs (the test itself under other names): its arguments, its
+# ends and its collection; no display, no sommelier; it writes under the
+# build folder
+add_executable(card_route_test test/card_route_test.c card_route.c card_bridge.c gpu_reach.c)
+target_compile_options(card_route_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+# The OpenGL ES library's choice (gles_library.c) over made-up systems
+add_executable(gles_library_test test/gles_library_test.c gles_library.c)
+target_compile_options(gles_library_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(gles_library_test PRIVATE ${CMAKE_DL_LIBS})
+if(ICO_RUN_TESTS)
+    add_test(NAME card_route COMMAND card_route_test "${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME gles_library COMMAND gles_library_test)
 endif()
 
 # The bug report's zip (report.c): the stored loss dump deflated into it,

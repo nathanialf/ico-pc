@@ -10,6 +10,7 @@
 #if defined(__linux__) && !defined(_GNU_SOURCE)
 #define _GNU_SOURCE /* pipe2, timegm, sched_param for spawn.h */
 #endif
+#include "card_route_host.h"
 #include "start_guard.h"
 
 #include <SDL3/SDL.h>
@@ -879,6 +880,10 @@ const char *start_guard_window_begin(const char *backend, bool (*have)(const cha
             list[n++] = k_order[i];
         }
     }
+    /* ChromeOS's Linux: the game's own way to the graphics chip, checked
+       or taken from this Linux's kept verdict (card_route.h); with it in
+       use Automatic starts on the API it was accepted with */
+    backend = card_route_begin(backend, have);
     const char *instead = start_guard_backend(backend, list, n);
     return instead != NULL ? instead : backend;
 #else
@@ -909,6 +914,13 @@ bool start_guard_video_start(void)
         }
     }
 #endif
+    /* the route's own Wayland connection, named to SDL only now: a
+       display probe's child before this must not take it (card_route.h) */
+    const int onRoute = card_route_before_video();
+    const char *usual = order;
+    if (onRoute) {
+        order = "wayland";
+    }
     const char *vo = order != NULL ? order : "";
     const size_t firstLen = strcspn(vo, ",");
 
@@ -916,8 +928,23 @@ bool start_guard_video_start(void)
                   (int)(firstLen > 0 ? firstLen : 6), firstLen > 0 ? vo : "own",
                   vo[0] != '\0' ? vo : "SDL's own");
     display_limit_begin(vo);
-    const bool up = ico_video_start_orders("window", order, NULL);
+    bool up = ico_video_start_orders("window", order, NULL);
     display_limit_end();
+    card_route_after_video(up ? SDL_GetCurrentVideoDriver() : NULL);
+    if (!up && onRoute) {
+        /* SDL did not start on the route's connection (the route is given
+           up and kept so): the order the start has without it */
+        const char *uo = usual != NULL ? usual : "";
+        const size_t uoLen = strcspn(uo, ",");
+        ico_diag_log("window: start: SDL's video did not start on the route's connection; the "
+                     "usual order follows");
+        ico_diag_step(START_GUARD_STEP_DISPLAY "%.*s video driver first (the order: %s)",
+                      (int)(uoLen > 0 ? uoLen : 6), uoLen > 0 ? uo : "own",
+                      uo[0] != '\0' ? uo : "SDL's own");
+        display_limit_begin(uo);
+        up = ico_video_start_orders("window", usual, NULL);
+        display_limit_end();
+    }
     end_watch_sdl_after();
     if (up) {
         start_guard_up(SDL_GetCurrentVideoDriver(), NULL);
