@@ -517,15 +517,11 @@ const char *const
             [UI_STR_SOFT_NO_NODE] = "ChromeOS ne donne pas la puce graphique à Linux.\n1. Tapez chrome://flags#crostini-gpu-support dans\nla barre d'adresse de Chrome, mettez Enabled.\n2. N'appuyez pas sur Restart sur la page : rien\nne change et les applis Linux peuvent ne plus\nafficher de fenêtre.\n3. Éteignez le Chromebook, rallumez-le et\nrelancez le jeu.",
             [UI_STR_GRAPHICS_SOFT_WHY] = "Pourquoi le jeu est-il lent ?",
             [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Affiche de nouveau le message du démarrage : pourquoi la puce graphique n'est pas utilisée et que faire.",
-            [UI_STR_SOFT_NO_GROUP] = "Le Linux de ce Chromebook a la puce graphique,\nmais le jeu n'a pas pu l'utiliser : il sera très lent.\nAucun réglage de votre part n'y change rien.\nEnvoyez ico-pc.log du dossier logs à\ngithub.com/nathanialf/ico-pc/issues",
+            [UI_STR_SOFT_NO_GROUP] = "Le Linux de ce Chromebook a la puce graphique,\nmais le jeu n'a pas pu l'utiliser : il sera très lent.\nIl n'a trouvé aucun réglage qui y remédie.\nEnvoyez ico-pc.log du dossier logs à\ngithub.com/nathanialf/ico-pc/issues",
     [UI_STR_SOFT_CHOSEN] =
-        "Vous avez choisi vous-même l'API graphique : le jeu\nn'a pas essayé son propre accès à la puce graphique\nde ce Chromebook et sera très lent. Mettez Options >\nGraphismes > API graphique sur Automatique,\npuis relancez le jeu.",
-    [UI_STR_SOFT_CHOSEN_OTHER] =
-        "Le jeu a essayé la puce graphique de ce Chromebook\navec l'API graphique choisie, sans succès : il sera\ntrès lent. Automatique en essaie aussi une autre :\nmettez Options > Graphismes > API graphique sur\nAutomatique, puis relancez le jeu.",
-    [UI_STR_SOFT_CHOSEN_SOFT] =
-        "Avec l'API graphique choisie, le processeur dessine\ntoutes les images : le jeu sera très lent. Automatique\nen cherche une qui utilise la puce graphique : mettez\nOptions > Graphismes > API graphique sur\nAutomatique, puis relancez le jeu.",
-    [UI_STR_SOFT_NOW_AUTO] =
-        "Le processeur dessine toutes les images : le jeu est\ntrès lent. API graphique est maintenant sur\nAutomatique, qui cherche la puce graphique au\ndémarrage du jeu. Relancez le jeu.",
+        "Le processeur dessine toutes les images : le jeu est\ntrès lent. Vous avez choisi vous-même l'API graphique.\nSur Automatique, le jeu vérifie les autres au\ndémarrage et le dit si aucune n'utilise la puce\ngraphique. Mettez Options > Graphismes >\nAPI graphique sur Automatique, puis relancez le jeu.",
+    [UI_STR_SOFT_NEXT] =
+        "Le processeur dessine toutes les images : le jeu est\ntrès lent. Le prochain démarrage utilisera peut-être\nune autre API graphique, et celle-ci utilisera\npeut-être la puce graphique. Relancez le jeu pour\nessayer.",
     [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",

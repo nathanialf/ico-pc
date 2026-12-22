@@ -23,9 +23,9 @@
  *   card_route_words         ", route: OpenGL ES through the game's own
  *                            window bridge on /dev/dri/card0" for the
  *                            summary line; "" off the route
- *   card_route_by_hand       what the Graphics API chosen by hand kept this
- *                            start from (CardRouteHand), for the notice's
- *                            case (window_soft.c, once a renderer is up)
+ *   card_route_by_hand       the step the player has while the processor
+ *                            draws (CardRouteHand), for the notice's case
+ *                            (window_soft.c, once a renderer is up)
  *   card_route_check_child_main  the check child's whole run (main_host.c)
  */
 #ifndef ICO_PLATFORM_CARD_ROUTE_HOST_H
@@ -40,24 +40,19 @@ void card_route_after_video(const char *driver);
 void card_route_renderer_up(const char *backend, const char *renderer);
 const char *card_route_words(char *buf, size_t n);
 
-/* Asked when the renderer up draws with the processor: what the player's
-   Graphics API has to do with it.  By the setting as it is now, the
-   renderer up now, and what a start on Automatic would do (the route's kept
-   verdicts on ChromeOS's Linux with the render node closed; elsewhere on a
-   Linux desktop Automatic passes over an API the processor draws,
-   gl_switch_rule.h ico_auto_walk_next). */
+/* Asked when the renderer up draws with the processor: the step the player
+   has, by the setting as it is now, the renderer up now and what is known
+   of the ways to the chip: this start's, and on ChromeOS's Linux with the
+   render node closed the kept file's (elsewhere nothing is kept between
+   runs).  Neither step is a promise. */
 typedef enum CardRouteHand {
-    CARD_ROUTE_HAND_NO = 0,   /* nothing: Automatic would do no better, or
-                                 looked in this run and found no chip */
-    CARD_ROUTE_HAND_ALONE,    /* the route not tried, for the choice alone */
-    CARD_ROUTE_HAND_OTHER,    /* tried with the API chosen and it did not serve;
-                                 Automatic would try the other one too */
-    CARD_ROUTE_HAND_SOFT,     /* the processor draws with the API chosen;
-                                 Automatic looks for one with the chip */
-    CARD_ROUTE_HAND_NOW_AUTO, /* Automatic is set now and the next start on it
-                                 has more to look at (the renderer up is an
-                                 earlier choice's, or an API failed in use
-                                 with the other not yet tried) */
+    CARD_ROUTE_HAND_NO = 0, /* no step known: Automatic looked and ended on the
+                               processor, the bridge program did not serve, or
+                               there is nothing (more) to look at */
+    CARD_ROUTE_HAND_AUTO,   /* a Graphics API is set by hand; Automatic would
+                               check others at a start */
+    CARD_ROUTE_HAND_NEXT,   /* the setting as it is now may start another
+                               Graphics API than the one up */
 } CardRouteHand;
 
 CardRouteHand card_route_by_hand(void);

@@ -514,15 +514,11 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_SOFT_NO_NODE] = "ChromeOS no le da a Linux el chip gráfico.\n1. Escribe chrome://flags#crostini-gpu-support en la\nbarra de direcciones de Chrome y elige Enabled.\n2. No pulses Restart en la página: no aplica el\ncambio y las apps de Linux pueden quedarse sin\nventana.\n3. Apaga el Chromebook, enciéndelo de nuevo y\nvuelve a iniciar el juego.",
         [UI_STR_GRAPHICS_SOFT_WHY] = "¿Por qué va lento el juego?",
         [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Muestra otra vez el aviso del inicio: por qué no se usa el chip gráfico y qué hacer.",
-        [UI_STR_SOFT_NO_GROUP] = "El Linux de este Chromebook tiene el chip gráfico,\npero el juego no pudo usarlo, así que irá muy lento.\nNingún ajuste tuyo lo arregla. Envía ico-pc.log\nde la carpeta logs a\ngithub.com/nathanialf/ico-pc/issues",
+        [UI_STR_SOFT_NO_GROUP] = "El Linux de este Chromebook tiene el chip gráfico,\npero el juego no pudo usarlo, así que irá muy lento.\nEl juego no encontró ningún ajuste que lo arregle.\nEnvía ico-pc.log de la carpeta logs a\ngithub.com/nathanialf/ico-pc/issues",
     [UI_STR_SOFT_CHOSEN] =
-        "Elegiste tú la API gráfica, así que el juego no probó\nsu propia vía al chip gráfico de este Chromebook\ne irá muy lento. Pon Opción > Gráficos > API gráfica\nen Automático y vuelve a iniciar el juego.",
-    [UI_STR_SOFT_CHOSEN_OTHER] =
-        "El juego probó el chip gráfico de este Chromebook\ncon la API gráfica que elegiste, pero no funcionó\ne irá muy lento. Automático prueba también otra:\npon Opción > Gráficos > API gráfica en Automático\ny vuelve a iniciar el juego.",
-    [UI_STR_SOFT_CHOSEN_SOFT] =
-        "Con la API gráfica que elegiste, el procesador dibuja\ncada imagen, así que el juego irá muy lento.\nAutomático busca una que use el chip gráfico: pon\nOpción > Gráficos > API gráfica en Automático\ny vuelve a iniciar el juego.",
-    [UI_STR_SOFT_NOW_AUTO] =
-        "El procesador dibuja cada imagen, así que el juego va\nmuy lento. API gráfica está ahora en Automático, que\nbusca el chip gráfico al iniciar el juego.\nVuelve a iniciar el juego.",
+        "El procesador dibuja cada imagen, así que el juego va\nmuy lento. Elegiste tú la API gráfica. En Automático,\nel juego comprueba las otras al iniciar y avisa si\nninguna usa el chip gráfico. Pon Opción > Gráficos >\nAPI gráfica en Automático y vuelve a iniciar el juego.",
+    [UI_STR_SOFT_NEXT] =
+        "El procesador dibuja cada imagen, así que el juego va\nmuy lento. El próximo inicio puede usar otra API\ngráfica, y quizá esa use el chip gráfico.\nVuelve a iniciar el juego para probarlo.",
     [UI_STR_SOFT_UNKNOWN] =
             "Linux llega al chip gráfico, pero el sistema\ndibuja con el procesador, así que el juego irá muy\nlento. Aquí no se sabe la causa: envíanos\nico-pc.log de la carpeta logs.",
         [UI_STR_OPT_GRAPHICS_ADAPTER] = "Tarjeta gráfica",

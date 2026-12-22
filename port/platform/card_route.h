@@ -60,7 +60,13 @@
  * What is kept is a verdict for each API, so neither API's replaces the
  * other's.  Only what the API showed is kept: a check whose process or
  * bridge program did not start or answer says nothing about the chip, and
- * leaves the file as it is (the next start checks or uses it again).
+ * leaves the verdicts as they are (the next start checks or uses it again).
+ * Beside them the file has two facts for the start as a whole: how many
+ * starts in a row the bridge program did not serve (at
+ * CARD_ROUTE_BRIDGE_MAX it is not asked again in this Linux: a program that
+ * never answers costs its whole wait), and whether a start on Automatic
+ * looked at all it had and ended on the processor (for the notice,
+ * card_route_host.h).
  *
  * Every decision is one line of the log, each starting "window: route:".
  * This file is the pure part (the plan, the judgement, the lines, the
@@ -136,6 +142,7 @@ typedef enum CardRouteStep {
 typedef struct CardRouteCheck {
     char api[12];
     int ran;            /* the child was started */
+    int unserved;       /* it was not, for the bridge program: that did not start or answer */
     CardRouteStep step; /* the last step it reached */
     char renderer[160]; /* the device's name ("" not reached) */
     int shown, of;      /* pictures presented and acknowledged, of those asked */
@@ -224,6 +231,11 @@ typedef struct CardRouteKeptApi {
 typedef struct CardRouteKept {
     char key[400];           /* boot id, version, program's file, node, the fake: one line */
     CardRouteKeptApi api[2]; /* OpenGL ES, OpenGL (card_route_kept_api) */
+    int bridge;              /* starts in a row the bridge program did not serve; 0 once one
+                                had it to its end */
+    char bridgeWhy[300];     /* the last one's words */
+    int looked;              /* a start on Automatic looked at all it had and the processor
+                                drew; 0 once a start on the route has the chip */
 } CardRouteKept;
 
 /* the API's own part ("opengles", "opengl"); NULL for any other name */
@@ -237,6 +249,9 @@ int card_route_kept_closed(const CardRouteKept *k, const char *api);
    one) before it is left alone for this Linux: the start guard's own count
    for a Graphics API (start_guard.h) */
 #define CARD_ROUTE_STARTS_MAX 2
+/* how many starts in a row the bridge program may leave unserved before it
+   is not asked again in this Linux */
+#define CARD_ROUTE_BRIDGE_MAX 2
 
 /* the key's line from its parts (program: path, size, time of its file) */
 size_t card_route_key(const char *bootId, const char *version, const char *program,

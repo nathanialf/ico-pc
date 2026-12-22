@@ -1674,8 +1674,8 @@ every `ui_popup_push` popup the vsyncs are counted. Pushed once a run by `port/p
 Linux desktop the cause's: the ChromeOS flag in three numbered steps (the flag, the page's
 Restart button not to be pressed since Linux apps may show no window after it, the Chromebook off
 and on again), the graphics chip there and no way to it in use (send the log to the issues
-address), a Graphics API chosen by hand that keeps
-the chip away (Automatic, the game started again: PLATFORM.md has the cases), or the cause not known (send
+address), a Graphics API chosen by hand (Automatic, the game started again), a setting that may
+start another one (PLATFORM.md has the cases), or the cause not known (send
 the log); [BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)).
 It never waits for a button, so a start that nobody watches goes on. The same notice is shown
 again from Options > Graphics > Why is the game slow? (`UI_OPT_GRAPHICS_SOFT_WHY`,

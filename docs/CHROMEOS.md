@@ -223,25 +223,28 @@ is installed or changed on the Chromebook.
 
 If the test does not pass, the game starts exactly as it did before, with
 the processor, and the box says that Linux has the graphics chip but the
-game could not use it. In that case nothing you can change on the
-Chromebook fixes it: the box asks you to send us the log
+game could not use it. In that case the game has found no setting that
+fixes it: the box asks you to send us the log
 ([below](#if-something-goes-wrong)), which says what the test found, so
 we can fix the game.
 
+If the small ChromeOS program does not answer, the game waits about ten
+seconds for it and then starts with the processor. After two such starts
+in a row it does not ask again until the Chromebook is turned off and on.
+
 If you chose the **Graphics API** yourself in **Options > Graphics**,
-the box may say so instead, because that choice can keep the game from
-the graphics chip:
+that choice can keep the game from the graphics chip:
 
 - With **Vulkan** the game does not use this way at all.
 - With **OpenGL** or **OpenGL ES** it tries this way with that one only.
 - If you change to one that the processor draws while the game is
   running, the game gets slow from that moment.
 
-In each case the step is the same: set **Graphics API** to
-**Automatic**, then start the game again. **Automatic** looks for the
-graphics chip only when the game starts, so the restart is needed; the
-box reminds you if you have already set it. The game never changes your
-choice itself.
+The box then says that you chose it yourself. Set **Graphics API** to
+**Automatic** and start the game again: it checks the others when it
+starts, and the box says so if none of them uses the graphics chip. If
+the box says that the next start may use another Graphics API, start the
+game again to try it. The game never changes your choice itself.
 
 If the box says the cause is not known, send us the log as well.
 

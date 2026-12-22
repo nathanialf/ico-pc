@@ -1053,7 +1053,7 @@ const char *const
             [UI_STR_SOFT_GENERIC] = NULL,
             /* "ChromeOS is not giving Linux the graphics chip.\n1. Type chrome://flags#crostini-gpu-support in\nChrome's address bar and set it to Enabled.\n2. Do not press the page's Restart button: it\ndoes not apply this, and Linux apps may show no\nwindow after it.\n3. Turn the Chromebook off and on again, then\nstart the game again." */
             [UI_STR_SOFT_NO_NODE] = NULL,
-            /* "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nNo setting of yours fixes this. Please send\nico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues" */
+            /* "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nThe game found no setting that fixes this. Please\nsend ico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues" */
             [UI_STR_SOFT_NO_GROUP] = NULL,
             /* "Linux can reach the graphics chip, yet the\nsystem is drawing with the processor, so the game\nwill be very slow. The cause is not known here:\nplease send us ico-pc.log from the logs folder." */
             [UI_STR_SOFT_UNKNOWN] = NULL,
@@ -1074,14 +1074,8 @@ const char *const
             /* "This folder is hidden. In the Files app, Ctrl + . (period) shows it." */
             [UI_STR_REPORT_PICTURE_HIDDEN] = NULL,
             /* ---- new since v0.12.6: English until translated ---- */
-            /* "You chose the Graphics API yourself, so the game did\nnot try its own way to this Chromebook's graphics\nchip and will be very slow. Set Options > Graphics >\nGraphics API to Automatic, then start\nthe game again." */
+            /* "The processor is drawing every picture, so the game\nis very slow. You chose the Graphics API yourself.\nWith Automatic, the game checks the others when it\nstarts and says so if none uses the graphics chip.\nSet Options > Graphics > Graphics API to Automatic,\nthen start the game again." */
             [UI_STR_SOFT_CHOSEN] = NULL,
-            /* ---- new since v0.12.6: English until translated ---- */
-            /* "The game tried this Chromebook's graphics chip with\nthe Graphics API you chose. It did not work, so the\ngame will be very slow. Automatic also tries another\none: set Options > Graphics > Graphics API to\nAutomatic, then start the game again." */
-            [UI_STR_SOFT_CHOSEN_OTHER] = NULL,
-            /* ---- new since v0.12.6: English until translated ---- */
-            /* "With the Graphics API you chose, the processor draws\nevery picture, so the game will be very slow.\nAutomatic looks for one that uses the graphics chip:\nset Options > Graphics > Graphics API to\nAutomatic, then start the game again." */
-            [UI_STR_SOFT_CHOSEN_SOFT] = NULL,
-            /* "The processor is drawing every picture, so the game\nis very slow. Graphics API is now set to Automatic,\nwhich looks for the graphics chip when the game\nstarts. Start the game again." */
-            [UI_STR_SOFT_NOW_AUTO] = NULL,
+            /* "The processor is drawing every picture, so the game\nis very slow. The next start may use another Graphics\nAPI than this one, and that one may use the graphics\nchip. Start the game again to try it." */
+            [UI_STR_SOFT_NEXT] = NULL,
 };

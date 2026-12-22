@@ -44,6 +44,7 @@ static struct {
     CardRouteFacts facts; /* this start's */
     char startChosen[12]; /* the Graphics API chosen at the start ("" Automatic) */
     char up[12];          /* the renderer up now ("" none yet) */
+    char firstUp[12];     /* the start's own */
     int others;           /* the APIs this build links: HAVE_ */
     int began;            /* card_route_begin ran on a Linux with facts */
     int cros;             /* on ChromeOS's */
@@ -122,6 +123,33 @@ static void kept_verdict(const char *api, CardRouteVerdictKept verdict, const ch
     snprintf(a->renderer, sizeof a->renderer, "%s", renderer);
     snprintf(a->why, sizeof a->why, "%.*s", (int)sizeof a->why - 1, why);
     kept_write();
+}
+
+/* the bridge program did not serve this start: counted, no API's verdict
+   touched */
+static void kept_bridge(const char *why)
+{
+    s.kept.bridge++;
+    snprintf(s.kept.bridgeWhy, sizeof s.kept.bridgeWhy, "%.*s", (int)sizeof s.kept.bridgeWhy - 1,
+             why);
+    kept_write();
+    if (s.kept.bridge < CARD_ROUTE_BRIDGE_MAX) {
+        say("no Graphics API is judged by that: the next start asks the bridge program again");
+    } else {
+        ico_diag_log("window: route: no Graphics API is judged by that; the bridge program did not "
+                     "serve %d starts in a row and is not asked again until Linux starts anew, or "
+                     "the game or the bridge program changes",
+                     s.kept.bridge);
+    }
+}
+
+static void kept_served(void)
+{
+    if (s.kept.bridge != 0) {
+        s.kept.bridge = 0;
+        s.kept.bridgeWhy[0] = '\0';
+        kept_write();
+    }
 }
 
 /* --- the facts ------------------------------------------------------------- */
@@ -214,7 +242,7 @@ static void bridge_lines(const char *path)
 }
 
 /* the check of api: through a bridge of its own on card, or (card NULL) on
-   the usual path */
+   the usual path; c->unserved: the bridge program did not start or answer */
 static void run_check(const char *api, const char *card, int videoOnly, CardRouteCheck *c)
 {
     static char self[ICO_PATH_MAX];
@@ -254,11 +282,13 @@ static void run_check(const char *api, const char *card, int videoOnly, CardRout
         if (card_bridge_start(s.prog, card, s.logs[0] != '\0' ? bridgeLog : NULL, &b, why,
                               sizeof why) != 0) {
             snprintf(c->fail, sizeof c->fail, "its bridge program did not start: %.240s", why);
+            c->unserved = 1;
             return;
         }
         if (!card_bridge_ready(&b, CARD_ROUTE_BRIDGE_READY_MS, why, sizeof why)) {
             char how[96];
             card_bridge_stop(&b, 0, how, sizeof how);
+            c->unserved = 1;
             char msg[700];
             snprintf(msg, sizeof msg,
                      "its bridge program (%.160s --client-fd=<n> --force-drm-device=%.60s "
@@ -379,8 +409,8 @@ static void route_stop(void)
 /* The route is given up for this start.  shown: SDL or the renderer showed
    that the API does not come up on it, kept so for this Linux; 0: the
    bridge program did not serve, which says nothing about the chip: the
-   verdict stays (as if this start had not been on it) and the next start
-   tries again. */
+   verdict stays (as if this start had not been on it) and the bridge's
+   failure is counted (kept_bridge). */
 static void route_drop(const char *why, int shown)
 {
     char line[900];
@@ -395,9 +425,8 @@ static void route_drop(const char *why, int shown)
         if (a != NULL && a->mark == CARD_ROUTE_MARK_STARTING) {
             a->mark = CARD_ROUTE_MARK_CHECKED;
             a->starts = 0;
-            kept_write();
         }
-        say("nothing is kept of that: the next start tries it again");
+        kept_bridge(why);
     }
     s.use = 0;
 }
@@ -507,7 +536,8 @@ static int have_bit(const char *api)
                                           : 0;
 }
 
-/* card_route_by_hand's answer, with the words of its log line */
+/* card_route_by_hand's answer, with the words of its log line.  Only what is
+   known now decides, and neither step promises the chip. */
 static CardRouteHand hand_now(const char *now, char *say1, size_t size)
 {
     char why[1100] = "";
@@ -515,65 +545,58 @@ static CardRouteHand hand_now(const char *now, char *say1, size_t size)
     const int closed = s.facts.access == CARD_ROUTE_ACCESS_CLOSED;
 
     say1[0] = '\0';
-    if (!s.began || (autoStart && s.first == 0 && now[0] == '\0')) {
+    if (!s.began || s.up[0] == '\0' || s.facts.access == CARD_ROUTE_ACCESS_NO_NODE) {
         return CARD_ROUTE_HAND_NO;
     }
-    if (autoStart && s.first < 0) {
-        /* Automatic looked in this run and found none: nothing more to do,
-           but for an API that failed only once in use, with the other one
-           not yet looked at */
-        const char *next = closed && s.dropped ? route_next("", why, sizeof why) : NULL;
-        if (next == NULL) {
+    if (closed) {
+        if (s.kept.looked) {
+            snprintf(say1, size,
+                     "route: a start on Automatic in this Linux looked at all it has and the "
+                     "processor drew: no other setting is known to help");
             return CARD_ROUTE_HAND_NO;
         }
-        snprintf(say1, size, "route: the next start on Automatic tries %s",
-                 card_route_api_pretty(next));
-        return now[0] == '\0' ? CARD_ROUTE_HAND_NOW_AUTO : CARD_ROUTE_HAND_SOFT;
-    }
-    if (!(autoStart && s.first > 0)) { /* else Automatic had the chip in this run */
-        if (s.facts.access == CARD_ROUTE_ACCESS_NO_NODE) {
+        if (s.kept.bridge > 0) {
+            snprintf(say1, size,
+                     "route: the bridge program did not serve when it was last asked, whatever "
+                     "the Graphics API: no other setting is known to help: %s",
+                     s.kept.bridgeWhy);
             return CARD_ROUTE_HAND_NO;
         }
-        if (closed && route_next("", why, sizeof why) == NULL) {
-            snprintf(say1, size, "route: Graphics API Automatic would not try it either: %s", why);
+        /* what Automatic has that this start did not already try */
+        if (route_next(s.tried && !s.worked ? s.startChosen : "", why, sizeof why) == NULL) {
+            snprintf(say1, size, "route: Automatic has nothing more to try: %s",
+                     why[0] != '\0' ? why : "the one chosen was all of it");
             return CARD_ROUTE_HAND_NO;
         }
-        if (!closed && (s.others & ~have_bit(s.up[0] != '\0' ? s.up : now)) == 0) {
-            return CARD_ROUTE_HAND_NO; /* the build has no other */
-        }
+    } else if ((autoStart && s.first < 0) || (s.others & ~have_bit(s.up)) == 0) {
+        return CARD_ROUTE_HAND_NO; /* Automatic looked in this run, or the build has no other */
     }
     if (now[0] == '\0') {
+        if (autoStart && s.first > 0 && strcmp(s.up, s.firstUp) == 0) {
+            return CARD_ROUTE_HAND_NO; /* the same API, and the processor now: another card */
+        }
         snprintf(say1, size,
-                 "Graphics API: Automatic is set now and the renderer up is an earlier choice's, "
-                 "drawn by the processor: the next start looks for the graphics chip");
-        return CARD_ROUTE_HAND_NOW_AUTO;
+                 "the next start may use another Graphics API: Automatic is set, the processor "
+                 "draws with %s, and Automatic has more to look at",
+                 card_route_api_pretty(s.up));
+        return CARD_ROUTE_HAND_NEXT;
     }
-    if (closed && !autoStart && !s.worked && strcmp(now, s.startChosen) == 0) {
-        if (!s.tried) {
-            snprintf(say1, size,
-                     "route: the Graphics API chosen is the one reason: with Automatic the next "
-                     "start checks it (the choice is left as it is)");
-            return CARD_ROUTE_HAND_ALONE;
-        }
-        const char *next = route_next(now, why, sizeof why);
-        if (next == NULL) {
-            snprintf(say1, size,
-                     "route: Graphics API Automatic would try nothing more than %s, the one "
-                     "chosen",
-                     card_route_api_pretty(now));
-            return CARD_ROUTE_HAND_NO;
-        }
+    /* set and not up: the next start uses it, unless this one began with it
+       on the processor, or it is known to have no way to the chip */
+    if (strcmp(now, s.up) != 0 && !(strcmp(now, s.startChosen) == 0 && s.first < 0) &&
+        !(closed &&
+          (card_route_kept_api(&s.kept, now) == NULL || card_route_kept_closed(&s.kept, now)))) {
         snprintf(say1, size,
-                 "route: tried with %s alone, the Graphics API chosen, and it did not serve: "
-                 "Automatic would also try %s (the choice is left as it is)",
-                 card_route_api_pretty(now), card_route_api_pretty(next));
-        return CARD_ROUTE_HAND_OTHER;
+                 "the next start may use another Graphics API: %s is set and not in use, the "
+                 "processor draws with %s",
+                 card_route_api_pretty(now), card_route_api_pretty(s.up));
+        return CARD_ROUTE_HAND_NEXT;
     }
     snprintf(say1, size,
-             "Graphics API: the processor draws with the one chosen (%s): Automatic looks for the "
-             "graphics chip at the next start (the choice is left as it is)",
-             card_route_api_pretty(now));
-    return CARD_ROUTE_HAND_SOFT;
+             "the Graphics API is set by hand (%s) and the processor draws with %s: Automatic "
+             "would check others at a start (the choice is left as it is)",
+             card_route_api_pretty(now), card_route_api_pretty(s.up));
+    return CARD_ROUTE_HAND_AUTO;
 }
 
 CardRouteHand card_route_by_hand(void)
@@ -605,7 +628,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     memset(&s.kept, 0, sizeof s.kept);
     s.facts = f;
     s.tried = s.first = s.dropped = s.worked = s.said = 0;
-    s.up[0] = '\0';
+    s.up[0] = s.firstUp[0] = '\0';
     s.began = gf != NULL;
     s.cros = gf != NULL && gf->cros;
     snprintf(s.startChosen, sizeof s.startChosen, "%s",
@@ -652,6 +675,15 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     s.facts = f;
     s.tried = f.chosen[0] != '\0';
     kept_load(&f);
+    if (s.kept.bridge >= CARD_ROUTE_BRIDGE_MAX) {
+        snprintf(why, sizeof why,
+                 "its bridge program did not serve the last %d starts (not asked again until Linux "
+                 "starts anew, or the game or the bridge program changes): %s",
+                 s.kept.bridge, s.kept.bridgeWhy);
+        (void)card_route_line_not_tried(why, line, sizeof line);
+        say(line);
+        return backend;
+    }
     switch (card_route_kept_use(&s.kept, s.kept.key, apis, n, &api, why, sizeof why)) {
     case CARD_ROUTE_KEPT_NOT:
         (void)card_route_line_not_tried(why, line, sizeof line);
@@ -685,6 +717,8 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                 if (look.ran) {
                     s.dropped = 1;
                     kept_verdict(api, CARD_ROUTE_API_NOT, "", why);
+                } else if (look.unserved) {
+                    kept_bridge(look.fail);
                 } else {
                     say("nothing is kept of that: the next start tries it again");
                 }
@@ -729,12 +763,17 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                 snprintf(s.api, sizeof s.api, "%s", apis[i]);
                 kept_verdict(apis[i], CARD_ROUTE_API_USE, route.renderer, why);
             } else if (route.ran) {
+                kept_served();
                 kept_verdict(apis[i], CARD_ROUTE_API_NOT, route.renderer, why);
             } else {
                 /* the check's process or bridge program did not start or
                    answer: nothing is known of the chip, so nothing is
-                   kept, and the other API would meet the same */
-                say("nothing is kept of that check: the next start makes it again");
+                   kept of the API, and the other would meet the same */
+                if (route.unserved) {
+                    kept_bridge(route.fail);
+                } else {
+                    say("nothing is kept of that check: the next start makes it again");
+                }
                 if (i + 1 < n) {
                     ico_diag_log("window: route: %s is not checked: the same bridge program "
                                  "would be asked",
@@ -818,6 +857,7 @@ void card_route_after_video(const char *driver)
     if (driver != NULL && strcmp(driver, "wayland") == 0 && taken) {
         s.onRoute = 1;
         s.bridge.clientFd = -1; /* SDL's now */
+        kept_served();
         return;
     }
     {
@@ -834,15 +874,9 @@ void card_route_after_video(const char *driver)
     }
 }
 
-void card_route_renderer_up(const char *backend, const char *renderer)
+static void route_renderer_up(const char *b, const char *renderer, int reach)
 {
     char name[200], how[96];
-    const char *b = api_name(backend);
-    const int reach = ico_gpu_reach_of(renderer);
-    snprintf(s.up, sizeof s.up, "%s", b);
-    if (s.first == 0) {
-        s.first = reach == ICO_GPU_REACH_PROCESSOR || reach == ICO_GPU_REACH_HOST_SOFT ? -1 : 1;
-    }
     if (!s.onRoute) {
         return;
     }
@@ -875,11 +909,36 @@ void card_route_renderer_up(const char *backend, const char *renderer)
         return;
     }
     s.worked = 1;
+    if (s.kept.looked) {
+        s.kept.looked = 0;
+        kept_write();
+    }
     if (!s.markedUp && strcmp(b, s.api) == 0) {
         CardRouteKeptApi *a = card_route_kept_api(&s.kept, b);
         s.markedUp = 1;
         a->mark = CARD_ROUTE_MARK_UP;
         a->starts = 0;
+        kept_write();
+    }
+}
+
+void card_route_renderer_up(const char *backend, const char *renderer)
+{
+    const char *b = api_name(backend);
+    const int reach = ico_gpu_reach_of(renderer), start = s.first == 0;
+    char why[1100];
+    snprintf(s.up, sizeof s.up, "%s", b);
+    if (start) {
+        s.first = reach == ICO_GPU_REACH_PROCESSOR || reach == ICO_GPU_REACH_HOST_SOFT ? -1 : 1;
+        snprintf(s.firstUp, sizeof s.firstUp, "%s", b);
+    }
+    route_renderer_up(b, renderer, reach);
+    /* Automatic ended on the processor: kept, so a choice by hand after it
+       is not sent back to Automatic; not while an API that failed in use
+       leaves the other for the next start */
+    if (start && s.first < 0 && s.startChosen[0] == '\0' && s.kept.key[0] != '\0' &&
+        !(s.dropped && route_next("", why, sizeof why) != NULL)) {
+        s.kept.looked = 1;
         kept_write();
     }
 }

@@ -2214,8 +2214,8 @@ making the Linux user with a fixed group list without `render` (Chromium
 `chrome/browser/ash/crostini/crostini_manager.cc`, `SetUpBaguetteUser`); for the first the notice
 gives the player the steps (the Chrome setting, then the Chromebook turned off and on again), for
 the second there is no step: the game takes its own way to the device, and when that is not in
-use the notice says that Linux has the graphics chip, that the game could not use it, that no
-setting of the player's fixes it, and asks for `ico-pc.log` at the issues address (a request for
+use the notice says that Linux has the graphics chip, that the game could not use it, that the
+game found no setting that fixes it, and asks for `ico-pc.log` at the issues address (a request for
 a report, not a cure). The notices do not send the player to the flags
 page's Restart button or to ChromeOS's menus for Linux: that button restarts Chrome inside the
 user's session (`FlagsUIHandler::HandleRestartBrowser`,
@@ -2262,20 +2262,25 @@ ES. A chosen Vulkan is left alone. OpenGL or OpenGL ES chosen by
 hand is checked alone.
 
 **The notice and the Graphics API chosen** (`card_route_by_hand`, asked by `window_soft_case` each
-time the notice is shown while the processor draws). The answer goes by the setting as it is now,
-the renderer up now, and what a start on Automatic would do: on ChromeOS's Linux with the render
-node closed the plan and the kept verdicts say (`route_next`), elsewhere on a Linux desktop
-Automatic passes over an API the processor draws while the build has another
-([BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)). Where Automatic
-looked in this run and found no chip, or has nothing to look at, the notice is the one for the
-device's access. Else it names the step, with one log line:
+time the notice is shown while the processor draws). The answer goes by what is known then: the
+setting as it is now, the renderer up now, this start, and with ChromeOS's render node closed the
+kept file. No notice promises what a later start will find. The first row that fits:
 
-| notice (`soft_notice.h`) | when |
-|---|---|
-| `UI_SOFT_CHOSEN` | the route was not tried for the choice alone (Vulkan); the setting is still that one |
-| `UI_SOFT_CHOSEN_OTHER` | OpenGL or OpenGL ES chosen, tried on the route alone, not in use; Automatic would try the other |
-| `UI_SOFT_CHOSEN_SOFT` | any other choice by hand the processor draws: an API applied while the game was on the chip, or one chosen where Automatic has others to look at (a render node that opens, a Linux that is not ChromeOS's) |
-| `UI_SOFT_NOW_AUTO` | the setting is Automatic by now and the renderer up is an earlier choice's, or an API failed in use on Automatic and the other is still to be tried. A start is needed: Apply to Automatic does not look, it starts Vulkan or what Automatic started in this run |
+| known | answer | notice (`soft_notice.h`) |
+|---|---|---|
+| no render node on ChromeOS's Linux | no step | `UI_SOFT_NO_NODE` |
+| node closed: a start on Automatic looked at all it had and the processor drew (kept until a start has the chip) | no step | the device's access: `UI_SOFT_NO_GROUP` (`UI_SOFT_UNKNOWN` where the open is refused for another reason) |
+| node closed: the bridge program did not serve when it was last asked (kept until it does) | no step | the same |
+| node closed: nothing for Automatic to try beyond what this start tried (`route_next`: no program, session or primary node, each API declined) | no step | the same |
+| node openable, or not ChromeOS's: Automatic looked in this run, or the build has no other API | no step | `UI_SOFT_UNKNOWN`, `UI_SOFT_GENERIC` |
+| Automatic is set, and the renderer up is not what it started, or an API failed in use and the other is still to be tried | the next start may use another API | `UI_SOFT_NEXT` |
+| an API is set that is not up, and nothing says it has no way to the chip | the same | `UI_SOFT_NEXT` |
+| an API is set by hand | Automatic would check others | `UI_SOFT_CHOSEN` |
+
+A start is needed for each step: Apply to Automatic does not look, it starts Vulkan or what
+Automatic started in this run. With a node that opens, and outside ChromeOS's Linux, nothing is
+kept between runs: there a choice by hand after Automatic found no chip shows `UI_SOFT_CHOSEN`
+again at the next run, whose words say that Automatic may find none.
 
 The choice and the config are never changed by any of it.
 
@@ -2341,10 +2346,13 @@ through the bridge failing in a process that ran, SDL not coming up on Wayland, 
 turned out to be the processor's. A check whose process or bridge program did not start or
 answer, and a bridge of the game's own connection that did not come up or ended before SDL's
 start, say nothing about the chip: the start goes on without the route, no verdict is written or
-changed (`window: route: nothing is kept of that ...`), and the next start tries again. The cost
-of that is the wait at each such start, at most `CARD_ROUTE_BRIDGE_READY_MS` for a program that
-runs and never answers; one that ends is seen at once. A file of an earlier format does not
-parse, which means a new check.
+changed, and the next start tries again. A bridge
+program that did not serve is counted beside the verdicts (`CardRouteKept.bridge`): after two
+starts in a row (`CARD_ROUTE_BRIDGE_MAX`) it is not asked again until Linux starts anew, or the
+game or the program changes, so one that never answers costs its wait
+(`CARD_ROUTE_BRIDGE_READY_MS`) twice in a Linux; a bridge that served sets the count back to 0. The
+file also keeps whether a start on Automatic looked at all it had and ended on the processor
+(`looked`, for the notice above).
 
 **The log** (every line begins `window: route:`):
 

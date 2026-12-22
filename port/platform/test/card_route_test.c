@@ -414,6 +414,9 @@ static void test_kept(void)
     snprintf(es->renderer, sizeof es->renderer, "%s", k_virgl);
     snprintf(es->why, sizeof es->why, "renderer virgl; a textured pixel 0.41 ns\nthrough it");
     es->mark = CARD_ROUTE_MARK_UP;
+    k.bridge = 1;
+    snprintf(k.bridgeWhy, sizeof k.bridgeWhy, "it gave no answer\nin 10 s");
+    k.looked = 1;
     (void)card_route_kept_format(&k, text, sizeof text);
     CHECK(strncmp(text, "ico card route 2\nkey boot 5b3c-boot;", 36) == 0, "%s", text);
     CHECK(card_route_kept_parse(text, &back) == 0, "its text read back");
@@ -423,6 +426,10 @@ static void test_kept(void)
               back.api[0].mark == CARD_ROUTE_MARK_UP &&
               strcmp(back.api[0].why, "renderer virgl; a textured pixel 0.41 ns through it") == 0,
           "the same there and back (a line break in the words is a space): %s", text);
+    CHECK(back.bridge == 1 && strcmp(back.bridgeWhy, "it gave no answer in 10 s") == 0 &&
+              back.looked == 1,
+          "the bridge's count and Automatic's look too: %s", text);
+    k.bridge = k.looked = 0;
     CHECK(card_route_kept_parse("", &back) == -1 && card_route_kept_parse(NULL, &back) == -1 &&
               card_route_kept_parse("ico card route 1\nkey x\nverdict use\napi opengles\nmark up\n",
                                     &back) == -1 &&

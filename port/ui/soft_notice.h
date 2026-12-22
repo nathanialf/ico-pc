@@ -21,28 +21,19 @@
  *                      another group's and the game's own way through the
  *                      primary node, port/platform/card_route.h, was
  *                      declined or could not be tried): the game will be
- *                      very slow, no setting of the player's fixes it,
+ *                      very slow, the game found no setting that fixes it,
  *                      send ico-pc.log to the issues address.  A request
  *                      for a report, not a cure: the game never asks for
  *                      an administrator's command;
- *   UI_SOFT_CHOSEN     ChromeOS's Linux has the graphics device, and the
- *                      game's own way to it was not tried only because the
- *                      Graphics API was chosen by hand (Vulkan has no way
- *                      through the primary node; card_route_host.h
- *                      card_route_by_hand): set Options > Graphics >
- *                      Graphics API to Automatic, then start the game
- *                      again.  The choice itself is left as it is;
- *   UI_SOFT_CHOSEN_OTHER  the same Linux, OpenGL or OpenGL ES chosen by
- *                      hand: the way was tried with that API alone and did
- *                      not serve, and Automatic would try the other one as
- *                      well: the same step;
- *   UI_SOFT_CHOSEN_SOFT  any Linux: the processor draws with the API chosen
- *                      by hand, and Automatic looks for one that uses the
- *                      graphics chip: the same step;
- *   UI_SOFT_NOW_AUTO   any Linux: Automatic is set by now and the renderer
- *                      up is still an earlier choice's: start the game
- *                      again (Apply to Automatic does not look: it starts
- *                      Vulkan, or what Automatic started this run);
+ *   UI_SOFT_CHOSEN     any Linux: the Graphics API is set by hand, and with
+ *                      Automatic the game would check others at its start
+ *                      (card_route_host.h card_route_by_hand): set Options
+ *                      > Graphics > Graphics API to Automatic, then start
+ *                      the game again; the game says so if none uses the
+ *                      graphics chip.  The choice itself is left as it is;
+ *   UI_SOFT_NEXT       any Linux: the setting as it is now may start
+ *                      another Graphics API than the one in use: start the
+ *                      game again to try it;
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
@@ -79,9 +70,7 @@ typedef enum UiSoftCase {
     UI_SOFT_NO_NODE,
     UI_SOFT_NO_GROUP,
     UI_SOFT_CHOSEN,
-    UI_SOFT_CHOSEN_OTHER,
-    UI_SOFT_CHOSEN_SOFT,
-    UI_SOFT_NOW_AUTO,
+    UI_SOFT_NEXT,
     UI_SOFT_UNKNOWN,
     UI_SOFT_CASES
 } UiSoftCase;
