@@ -467,9 +467,9 @@ grey the bloom (post effects 4 and 5) adds over a whole background is not added;
 European disc has either.
 
 With the glow on not one command differs. The log: `glow off: this room marks surfaces as light
-sources: ...` once, `staticBlur: frame N: postEffect <drawn> (the room's <own>) ...` when a room's
-effects change, and `video: effects switched off: ...` at the start and when the set changes. Tests:
-`rd_blur_test`'s case glow_off.
+sources: ...` once, and `video: effects switched off: ...` at the start and when the set changes
+(the game's own `staticBlur: frame N: postEffect ...` line keeps its released text: an Android save
+state of an earlier version can hold that text's address). Tests: `rd_blur_test`'s case glow_off.
 
 ### The lamps' glow for less
 
