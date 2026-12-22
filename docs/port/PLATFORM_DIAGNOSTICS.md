@@ -117,7 +117,25 @@ calling thread's three stack words back after each guard page it sets, and says 
 saved on Windows whose context holds such a limit loads with the slot's own bottom as
 its limit (`fix_ctxbuf`). `fiber_test guard`'s `teb` case (Windows CI) checks it. The fixed
 build was run on the same Windows 11 PC on Vulkan, Direct3D 12 and Direct3D 11, 90 s each, past
-the point where the build without the fix ended there. Two rules cover the touch itself as a safety net:
+the point where the build without the fix ended there.
+
+Issue 259 is the same moved limit after the made thread has ended. A slot's pages are given back
+when its thread ends (`slot_release`), so the page under the stale limit is then no memory at
+all and the probe's first read is an access violation in place of the guard page's exception:
+the build without the fix ended on Windows 10 with `CRASH: EXCEPTION_ACCESS_VIOLATION (0xc0000005) at
+msvcrt.dll+0x72f57` and `the faulting access: reading address 0x3c10d76000` on Main, with the
+ordinary crash report since an access violation is a code the handler takes. `msvcrt.dll+0x72f57`
+is the probe's read (`test byte ptr [r11], r11b`, after `lea r11, [r11 - 0x1000]`) in every
+7.0.19041 build of msvcrt.dll (Windows 10 2004 to 22H2), where `__chkstk` loads the limit at
+`+0x72f3c`; the address is the pool's base 0x3c10000000 + 43 slots of 0x50000 + 0x6000, the
+guard page of game thread #43, and the report's thread list ends at #42. A log shows this face by
+those three things: the fault in msvcrt.dll (or another MSVC-built library) on a game thread, an
+address that is a slot's base + 0x6000 inside the pool the `state:` line names, and no thread of
+that slot's number in the list. The put-back removes it with issue 251: the limit never names
+another slot. `fiber_test guard`'s `gone` case (Windows CI) holds a maker's limit and its probe
+after the thread it made has ended; `gone-bare` sets the guard page once more with no put-back and
+prints how the probe then ends on that system (0x5d: the access violation at the ended slot's
+guard page address). Two rules cover the touch itself as a safety net:
 
 - another fiber's guard band or page (`ico_fiber_guard_slot`: any pool slot's, the running one's
   excepted): not an overflow. The system has taken the guard off before the handler runs, so the
@@ -1706,6 +1724,30 @@ names it and its size.
 The first read of a report is `tools/report_read.py` over the zip as attached: the run's identity
 against the issue form, how each run ended and the tables of time against load
 ([REPORT_READING.md](REPORT_READING.md)).
+
+### The dumps folder's path on the screen
+
+Where the game speaks of the dumps folder it shows the folder's full path (issue 258: a Chromebook
+player did not find it), on every platform the same way (`port/ui/settings_dumps.c`). The window
+host resolves it once (`port/platform/window_pictures.c` (`dumps_folder_tell`), after
+`ico_gpu_access_start`), logs `window: the dumps folder, as the menu and F12's notice name it: ...`
+and gives it to `ui_settings_set_dumps_folder`; the folder itself is neither made nor moved there.
+Three texts carry it through their one `%s`, on lines of its own, broken after a separator (or
+inside a name wider than the line): the row's note, the popup after its press, and the notice after
+F12's save (`ui_settings_dumps_saved`: `UI_STR_REPORT_PICTURE_SAVED` and its body, held
+`UI_DUMPS_SAVED_SECONDS`, 8 s, not queued twice). The notice waits until F12's `-present.png` is
+written (`photo_pump`), so it is not in that picture; an F12 pressed while it is still up has it in
+the `-present.png`, not in the frame's own `.png` or the zip. Main's rows fill the window, so the
+note has the room from the window's end to the screen's: it is set at the notes' 19 when it fits
+there and smaller, down to 14, when not (three lines come out at 15 to 18, by the disc's page font). A text too long for its
+buffer (256 bytes for a row, `UI_POPUP_TEXT` for a popup) leaves out the ChromeOS sentence first,
+then shows the path's end after three dots.
+
+On ChromeOS's Linux environment, when a folder of the path starts with a dot
+(`port/platform/gpu_access_linux.c` (`ico_gpu_access_files_hidden`)), `UI_STR_REPORT_PICTURE_HIDDEN`
+follows the path: the Files app shows the folder after Ctrl + . (the sources are in
+`settings_dumps.h`: Google's shortcut list, and ChromeOS's own code, whose filter is every name that
+starts with a dot, on any volume). Not tried on a Chromebook.
 
 ### The summary line
 

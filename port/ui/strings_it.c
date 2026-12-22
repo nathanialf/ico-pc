@@ -403,11 +403,12 @@ const char *const
                 [UI_STR_DUMP_MODELS_NOTE] =
                     "Per chi crea pacchetti: ogni parte di modello come file glTF in models/%s/dumps nella cartella utente.",
                 [UI_STR_OPT_REPORT_PICTURE] = "Immagine per una segnalazione",
-                [UI_STR_REPORT_PICTURE_NOTE] =
-                    "Salva l’immagine sullo schermo 3 secondi dopo, con il registro, come zip nella cartella dumps.",
+                [UI_STR_REPORT_PICTURE_NOTE] = "Tra 3 secondi salva l’immagine e il registro come zip in questa cartella:\n%s",
                 [UI_STR_REPORT_PICTURE_ARMED] = "Immagine tra 3 secondi",
-                [UI_STR_REPORT_PICTURE_ARMED_BODY] =
-                    "Esci ora dal menu.\nLo zip va nella cartella dumps.",
+                [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Esci ora dal menu.\nLo zip va in questa cartella:\n%s",
+[UI_STR_REPORT_PICTURE_SAVED] = "Immagine salvata per una segnalazione",
+[UI_STR_REPORT_PICTURE_SAVED_BODY] = "I file sono in questa cartella:\n%s",
+[UI_STR_REPORT_PICTURE_HIDDEN] = "La cartella è nascosta. Nell’app File, Ctrl + . (punto) la mostra.",
 #if ICO_RC_TOOLS
                 [UI_STR_OPT_SHARE_REPORT] = "Condividi una segnalazione",
                 [UI_STR_SHARE_REPORT_NOTE] =
@@ -520,6 +521,8 @@ const char *const
                 [UI_STR_GRAPHICS_SOFT_WHY] = "Perché il gioco è lento?",
                 [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Mostra di nuovo l'avviso dell'avvio: perché il chip grafico non è in uso e cosa fare.",
                 [UI_STR_SOFT_NO_GROUP] = "Il Linux di questo Chromebook ha il chip grafico,\nma il gioco non è riuscito a usarlo: sarà molto lento.\nNessuna tua impostazione lo risolve. Invia\nico-pc.log dalla cartella logs a\ngithub.com/nathanialf/ico-pc/issues",
+    [UI_STR_SOFT_CHOSEN] =
+        "Hai scelto tu l'API grafica, quindi il gioco non ha\nprovato la propria via al chip grafico di questo\nChromebook e sarà molto lento. Imposta Opzioni >\nGrafica > API grafica su Automatico, poi riavvia\nil gioco.",
     [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",

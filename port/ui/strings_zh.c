@@ -384,9 +384,13 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_DUMP_MODELS_NOTE] =
         "供模型包製作者使用：將每個模型部件保存為 glTF 檔案，放在使用者資料夾的 models/%s/dumps。",
     [UI_STR_OPT_REPORT_PICTURE] = "保存錯誤回報用的畫面",
-    [UI_STR_REPORT_PICTURE_NOTE] = "3秒後保存目前的畫面，連同記錄檔打包成 zip 放到 dumps 資料夾。",
+    [UI_STR_REPORT_PICTURE_NOTE] = "3秒後保存目前的畫面，連同記錄檔打包成 zip 放到這個資料夾：\n%s",
     [UI_STR_REPORT_PICTURE_ARMED] = "3秒後保存畫面",
-    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "請現在離開選單。\nzip 檔會放到 dumps 資料夾。",
+    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "請現在離開選單。\nzip 檔會放到這個資料夾：\n%s",
+    [UI_STR_REPORT_PICTURE_SAVED] = "已保存錯誤回報用的畫面",
+    [UI_STR_REPORT_PICTURE_SAVED_BODY] = "檔案在這個資料夾：\n%s",
+    [UI_STR_REPORT_PICTURE_HIDDEN] =
+        "這個資料夾是隱藏的。在「檔案」應用程式中按 Ctrl + . 就會顯示。",
 #if ICO_RC_TOOLS
     [UI_STR_OPT_SHARE_REPORT] = "分享錯誤回報",
     [UI_STR_SHARE_REPORT_NOTE] =
@@ -498,6 +502,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "再次顯示啟動時的通知：為何未使用圖形晶片，以及該怎麼做。",
     [UI_STR_SOFT_NO_GROUP] =
         "這台 Chromebook 的 Linux 有圖形晶片，但遊戲無法使用它，因此會慢到難以遊玩。更改設定無法解決這個問題。請將 logs 資料夾中的 ico-pc.log 回報到 github.com/nathanialf/ico-pc/issues。",
+    [UI_STR_SOFT_CHOSEN] =
+        "您自行選擇了圖形 API，因此遊戲沒有檢查能否直接使用這台 Chromebook 的圖形晶片，會慢到難以遊玩。請將選項 > 圖形 > 圖形 API 設為自動，然後重新啟動遊戲。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux 能存取圖形晶片，但系統仍以處理器繪製，因此遊戲會慢到難以遊玩。這裡無法得知原因：請回報 logs 資料夾中的 ico-pc.log。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "顯示卡",

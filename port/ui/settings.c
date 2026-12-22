@@ -41,6 +41,7 @@
 #include "settings_graphics.h"   /* the Graphics page's rows and Apply */
 #include "settings_backup.h"     /* Extras' Back up your data and Restore from a backup */
 #include "settings_desktop.h"    /* Extras' Add to the applications menu */
+#include "settings_dumps.h"      /* the dumps folder by its path */
 #include "settings_states.h"     /* the Save states page's cards, actions and shortcut latch */
 #include "settings_pause_rows.h" /* the pause rows' places, Achievements' row and shortcut */
 #include "settings_newgame.h"    /* the New Game screen */
@@ -973,7 +974,7 @@ static void reportPicture(void)
     }
     s_frameDumpFn();
     fprintf(stderr, "settings: a picture for a bug report in 3 s\n");
-    ui_popup_push(ui_str(UI_STR_REPORT_PICTURE_ARMED), ui_str(UI_STR_REPORT_PICTURE_ARMED_BODY));
+    ui__dumps_armed();
 }
 
 /* Main > Share a bug report (rc builds alone: ICO_RC_TOOLS; Android): the
@@ -1156,12 +1157,12 @@ static const char *fmtText(UiStrId id, const char *want, const int *v, const cha
         fill = fmtMatches(t, want);
     }
     for (; *t != '\0' && n + 1 < size; t++) {
-        char part[96];
+        char num[16];
         if (fill && t[0] == '%' && (t[1] == 'd' || t[1] == 's')) {
+            const char *part = str != NULL ? str : "";
             if (t[1] == 'd') {
-                snprintf(part, sizeof(part), "%d", v[vi++]);
-            } else {
-                snprintf(part, sizeof(part), "%s", str != NULL ? str : "");
+                snprintf(num, sizeof(num), "%d", v[vi++]);
+                part = num;
             }
             for (const char *p = part; *p != '\0' && n + 1 < size; p++) {
                 buf[n++] = *p;
@@ -2970,6 +2971,9 @@ static const char *noteText(int strId, char *out, size_t size)
 {
     if (strId == UI_STR_GPU_DRIVER_NOTE_LOST) {
         return fmtText((UiStrId)strId, "s", NULL, gpuFolderText(), out, (unsigned)size);
+    }
+    if (strId == UI_STR_REPORT_PICTURE_NOTE) {
+        return ui__dumps_note_text(out, size);
     }
     if (ui_str_takes_serial((UiStrId)strId)) {
         return ui_str_serial((UiStrId)strId, out, size);
@@ -6153,7 +6157,7 @@ static int gfxProc(const Row *r, int flags)
    the screen's last line; a note of more (the Graphics driver page's after
    a loss on the phone's own driver, which names the drivers folder's path:
    three lines and more in every language) stands as many lines higher as
-   it has past two, down to the end of the page's own rows, so its last
+   it has past two, down to the end of the last row's box, so its last
    line ends where a two-line note's does.  A note the page has no room
    for is named in the log. */
 #define NOTE_LINES 2
@@ -6172,12 +6176,18 @@ static void noteRoom(const Page *pg, int id, int note)
         const int up = (int)ceilf((float)(n - NOTE_LINES) * step);
         const int rows = pageShown(pg, id, shown);
         (void)pagePlaces(id, &y0, &pitch);
-        const int end = y0 + pitch * (rows < WIN_SLOTS ? rows : WIN_SLOTS);
+        /* the last row's box ends here (a line past the pitch: ROW_H) */
+        const int end = y0 + pitch * ((rows < WIN_SLOTS ? rows : WIN_SLOTS) - 1) + ROW_H / 2;
         y = NOTE_Y - up;
         if (y < end) {
             static unsigned s_lines;
             const unsigned k = ++s_lines;
             y = end < NOTE_Y ? end : NOTE_Y;
+            /* a note set smaller (settings_dumps.c) can fit there whole */
+            if (bottom + (float)(y - P(note)->dispY) <= (float)LT_EXT_SCREEN_BOTTOM - 3.0f) {
+                P(note)->dispY = y;
+                return;
+            }
             if (k <= 8 || k % 1000 == 0) {
                 fprintf(stderr,
                         "settings: page %d note of %d lines has room for %d (rows to line %d): "
@@ -6247,6 +6257,10 @@ static void refreshPage(Page *pg, int id, int cur)
             if (liveNote && r->note >= 0) {
                 liveNoteText(r->note, text);
             }
+        }
+        if (r->opt == UI_OPT_REPORT_PICTURE && r->note >= 0) {
+            ui__dumps_note(r->note);
+            liveNote = 1;
         }
         if (ui__diff_opt(r->opt)) {
             /* the draft's value and the disc choose the note; the count

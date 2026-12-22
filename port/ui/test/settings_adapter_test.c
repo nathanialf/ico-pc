@@ -822,6 +822,14 @@ static void testSoftware(void)
               strstr(body, "sudo") == NULL && strstr(body, "usermod") == NULL &&
               strstr(body, "Terminal") == NULL && strstr(body, "%") == NULL,
           "no group: %s", body);
+    /* the way not tried for the API chosen by hand: the one step, and not
+       a word that no setting helps */
+    ui_soft_notice_body(UI_SOFT_CHOSEN, body, sizeof body);
+    CHECK(strstr(body, "You chose the Graphics API yourself") != NULL &&
+              strstr(body, "Set Options > Graphics >\nGraphics API to Automatic") != NULL &&
+              strstr(body, "start\nthe game again") != NULL && strstr(body, "No setting") == NULL &&
+              strstr(body, "ico-pc.log") == NULL,
+          "chosen: %s", body);
     ui_soft_notice_body(UI_SOFT_UNKNOWN, body, sizeof body);
     CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",
           body);
@@ -830,12 +838,13 @@ static void testSoftware(void)
     static const UiStrId kIds[] = {
         UI_STR_VAL_GRAPHICS_SOFTWARE, UI_STR_GRAPHICS_API_SOFT_NOTE, UI_STR_SOFT_TITLE,
         UI_STR_SOFT_GENERIC,          UI_STR_SOFT_NO_NODE,           UI_STR_SOFT_NO_GROUP,
-        UI_STR_SOFT_UNKNOWN,          UI_STR_GRAPHICS_SOFT_WHY,      UI_STR_GRAPHICS_SOFT_WHY_NOTE};
-    /* what the two ChromeOS notices never say, in any language: ChromeOS's
+        UI_STR_SOFT_CHOSEN,           UI_STR_SOFT_UNKNOWN,           UI_STR_GRAPHICS_SOFT_WHY,
+        UI_STR_GRAPHICS_SOFT_WHY_NOTE};
+    /* what the three ChromeOS notices never say, in any language: ChromeOS's
        menu word for stopping Linux (each language's, as the notices had
        them; the phrase broke over a line in some, so the word alone), the
        Terminal icon's menu, a restart line to type, an administrator's command */
-    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP};
+    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP, UI_STR_SOFT_CHOSEN};
     static const char *const kNever[] = {"Shut down", "herunterfahren", "Apagar", "Arrêter",
                                          "Arresta",   "シャットダウン", "종료",   "關閉",
                                          "systemctl", "right-click",    "sudo",   "usermod"};
@@ -860,6 +869,13 @@ static void testSoftware(void)
                   strstr(grp, "github.com/nathanialf/ico-pc/issues") != NULL &&
                   strchr(grp, '%') == NULL && strchr(grp, '$') == NULL,
               "language %d: the log and where it goes, nothing to type", l);
+        const char *own = ui_str_in((UiLang)l, UI_STR_SOFT_CHOSEN);
+        static const UiStrId kWay[] = {UI_STR_SETTINGS, UI_STR_SECTION_GRAPHICS,
+                                       UI_STR_OPT_GRAPHICS_API, UI_STR_VAL_GRAPHICS_AUTOMATIC};
+        for (size_t k = 0; k < sizeof kWay / sizeof kWay[0]; k++)
+            CHECK(strstr(own, ui_str_in((UiLang)l, kWay[k])) != NULL,
+                  "language %d: the step names \"%s\" as the page does", l,
+                  ui_str_in((UiLang)l, kWay[k]));
         const char *node = ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE);
         CHECK(strstr(node, "chrome://flags#crostini-gpu-support") != NULL,
               "language %d: the flag as it is typed", l);
@@ -1020,7 +1036,8 @@ static void testDriverLossNote(void)
    above the box's lower edge, and the text whole (not cut at
    UI_POPUP_TEXT).  The
    strings are those of the call sites of ui_popup_push and
-   ui_popup_push_held, made as each site makes them; a name, a number or a
+   ui_popup_push_held (the bug-report picture's two, with the dumps folder's
+   path, in settings_dumps_test.c), made as each site makes them; a name, a number or a
    path a site puts in is a sample of the longest kind (a graphics card's
    name, a folder of 48 letters). */
 static int s_pfChecked, s_pfTitles;
@@ -1124,7 +1141,6 @@ static void testPopupsFit(void)
         {UI_STR_STATES, UI_STR_STATES_SAVED},
         {UI_STR_STATES, UI_STR_DIFF_STATES_LOCKED},
         {UI_STR_STATES, UI_STR_DIFF_STATES_SAVE_LOCKED},
-        {UI_STR_REPORT_PICTURE_ARMED, UI_STR_REPORT_PICTURE_ARMED_BODY},
         {UI_STR_STEAM_ADDED, UI_STR_STEAM_ADDED_BODY},
         {UI_STR_STEAM_EXISTS, -1},
         {UI_STR_STEAM_RUNNING, UI_STR_STEAM_RUNNING_BODY},

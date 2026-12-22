@@ -397,10 +397,12 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_DUMP_MODELS_NOTE] =
             "Para creadores de paquetes: cada parte de modelo como archivo glTF en models/%s/dumps de la carpeta de usuario.",
         [UI_STR_OPT_REPORT_PICTURE] = "Imagen para un informe de error",
-        [UI_STR_REPORT_PICTURE_NOTE] =
-            "Guarda la imagen de la pantalla 3 segundos después, con el registro, como zip en la carpeta dumps.",
+        [UI_STR_REPORT_PICTURE_NOTE] = "En 3 segundos guarda la imagen y el registro como zip en esta carpeta:\n%s",
         [UI_STR_REPORT_PICTURE_ARMED] = "Imagen en 3 segundos",
-        [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Sal del menú ahora.\nEl zip va a la carpeta dumps.",
+        [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Sal del menú ahora.\nEl zip va a esta carpeta:\n%s",
+[UI_STR_REPORT_PICTURE_SAVED] = "Imagen guardada para un informe de error",
+[UI_STR_REPORT_PICTURE_SAVED_BODY] = "Los archivos están en esta carpeta:\n%s",
+[UI_STR_REPORT_PICTURE_HIDDEN] = "La carpeta está oculta. En la app Archivos, Ctrl + . (punto) la muestra.",
 #if ICO_RC_TOOLS
         [UI_STR_OPT_SHARE_REPORT] = "Compartir un informe de error",
         [UI_STR_SHARE_REPORT_NOTE] =
@@ -513,6 +515,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_GRAPHICS_SOFT_WHY] = "¿Por qué va lento el juego?",
         [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Muestra otra vez el aviso del inicio: por qué no se usa el chip gráfico y qué hacer.",
         [UI_STR_SOFT_NO_GROUP] = "El Linux de este Chromebook tiene el chip gráfico,\npero el juego no pudo usarlo, así que irá muy lento.\nNingún ajuste tuyo lo arregla. Envía ico-pc.log\nde la carpeta logs a\ngithub.com/nathanialf/ico-pc/issues",
+    [UI_STR_SOFT_CHOSEN] =
+        "Elegiste tú la API gráfica, así que el juego no probó\nsu propia vía al chip gráfico de este Chromebook\ne irá muy lento. Pon Opción > Gráficos > API gráfica\nen Automático y vuelve a iniciar el juego.",
     [UI_STR_SOFT_UNKNOWN] =
             "Linux llega al chip gráfico, pero el sistema\ndibuja con el procesador, así que el juego irá muy\nlento. Aquí no se sabe la causa: envíanos\nico-pc.log de la carpeta logs.",
         [UI_STR_OPT_GRAPHICS_ADAPTER] = "Tarjeta gráfica",

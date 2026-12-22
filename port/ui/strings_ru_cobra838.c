@@ -368,9 +368,9 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
         "Для создателей пакетов: сохраняет части моделей в формате glTF в папку models/%s/dumps в папке пользователя.",
     [UI_STR_OPT_REPORT_PICTURE] = "Сохранить снимок для отчета об ошибке",
     [UI_STR_REPORT_PICTURE_NOTE] =
-        "Через 3 секунды сохранит скриншот экрана и лог об ошибках в ZIP-архив в папку dumps.",
+        "Через 3 секунды сохранит скриншот и лог в ZIP-архив в папку:\n%s",
     [UI_STR_REPORT_PICTURE_ARMED] = "Снимок через 3 секунды",
-    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Выйдите из меню.\nZIP-архив появится в папке dumps.",
+    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Выйдите из меню.\nZIP-архив появится в папке:\n%s",
 #if ICO_RC_TOOLS
     [UI_STR_OPT_SHARE_REPORT] = NULL,  /* English in his table: English */
     [UI_STR_SHARE_REPORT_NOTE] = NULL, /* English in his table: English */
@@ -1042,4 +1042,12 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY] = NULL, /* "Why is the game slow?" */
     /* "Shows the notice from the start again: why the graphics chip is not in use and what to do." */
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    [UI_STR_REPORT_PICTURE_SAVED] = NULL,      /* "Picture saved for a bug report" */
+    [UI_STR_REPORT_PICTURE_SAVED_BODY] = NULL, /* "The files are in this folder:\n%s" */
+    /* "This folder is hidden. In the Files app, Ctrl + . (period) shows it." */
+    [UI_STR_REPORT_PICTURE_HIDDEN] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    /* "You chose the Graphics API yourself, so the game did\nnot try its own way to this Chromebook's graphics\nchip and will be very slow. Set Options > Graphics >\nGraphics API to Automatic, then start\nthe game again." */
+    [UI_STR_SOFT_CHOSEN] = NULL,
 };

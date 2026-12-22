@@ -2258,7 +2258,13 @@ socket answers (when it does not, the window service's check and its own bridge 
 before), no video driver other than Wayland is asked for by name, and the Graphics API is
 Automatic (OpenGL ES is checked first, then OpenGL: ChromeOS's side of the virtual device is
 OpenGL ES, and the backend's own requirement checks decide whether it will do), OpenGL or OpenGL
-ES. A chosen Vulkan is left alone.
+ES. A chosen Vulkan is left alone. When the choice is the one reason (`card_route_choice_alone`,
+the session's answer and this Linux's kept verdict asked as well), a second line says
+`window: route: the Graphics API chosen is the one reason: ...` and the notice that the processor
+draws is `UI_SOFT_CHOSEN` (`card_route_by_hand`, `window_soft_case`): set the Graphics API to
+Automatic, then start the game again. Where Automatic would not try the route either, the line is
+`window: route: Graphics API Automatic would not try it either: <why>` and the notice is the one
+for the device's access.
 
 **The bridge** (`card_bridge_start`): `<program> --client-fd=<n> --force-drm-device=<node>
 --enable-linux-dmabuf --stable-scaling`, the form the session's own bridge starts for each client,

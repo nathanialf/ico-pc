@@ -53,6 +53,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/assets/fonts/NotoSansTC-Regular-subset.ttf`, `NotoSansTC-OFL.txt` | the fourth font (the Chinese table's ideographs) and its licence |
 | `tools/subset_font_zh.py` | makes and checks the fourth font's subset |
 | `port/ui/popup.h`, `popup.c` | the notification popups |
+| `port/ui/settings_dumps.h`, `settings_dumps.c` | the bug-report dumps folder by its full path: the row's note and popup, the notice after F12 (issue 258) |
 | `port/ui/soft_notice.h`, `soft_notice.c` | the words of the start's notice that the processor draws every picture, by cause (issue 243) |
 | `port/ui/touch_ui.h`, `touch_ui.c` | the touch overlay's drawing |
 | `port/ui/ui_fps.h`, `ui_fps.c`, `ui_fps_text.c` | the Frame rate counter: its text on the top layer in its two forms and the calls that feed its number (`port/platform/fps_counter.h`) |
@@ -246,6 +247,9 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 for a bug report in 3 s` and shows the popup `UI_STR_REPORT_PICTURE_ARMED` ("Picture in 3
 seconds") with `UI_STR_REPORT_PICTURE_ARMED_BODY`; its note is `UI_STR_REPORT_PICTURE_NOTE`
 (`port/ui/settings.c` (`reportPicture`, `optShown`)).
+
+Its note, its popup and the notice after F12 show the dumps folder's full path
+(`port/ui/settings_dumps.c`, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#the-dumps-folders-path-on-the-screen)).
 
 **Share a bug report** (`UI_OPT_SHARE_REPORT`) exists in an rc build alone: the option, its two
 strings (`UI_STR_OPT_SHARE_REPORT`, `UI_STR_SHARE_REPORT_NOTE`, all seven tables), the table
@@ -1659,7 +1663,8 @@ its call site makes it, in every language with the disc's lettering: the box ins
 every line inside the box across and down, the text whole.
 
 `ui_popup_push_held` queues one held for a time of its own (`ui_popup_push` is it with 4 s). The
-start's notice that the processor draws every picture (issue 243) is the one user: held 20 s
+notice after F12 (above, 8 s), the start guard's, and the start's notice that the processor draws
+every picture (issue 243), held 20 s
 (`UI_SOFT_NOTICE_SECONDS`) of real time, since such a popup's age comes from the window's clock
 (`ui_popup_set_clock`, set by `ui_host_init` to `SDL_GetTicksNS`; the device the notice is for
 steps the game a few times a second, where 20 s of counted vsyncs would be minutes), from the
@@ -1668,8 +1673,9 @@ every `ui_popup_push` popup the vsyncs are counted. Pushed once a run by `port/p
 `port/ui/soft_notice.c` (`ui_soft_notice_title`, `ui_soft_notice_body`: the general text, or on a
 Linux desktop the cause's: the ChromeOS flag in three numbered steps (the flag, the page's
 Restart button not to be pressed since Linux apps may show no window after it, the Chromebook off
-and on again), the graphics chip there and no way to it in use (no step for the player: send the
-log to the issues address), or the cause not known (send the log); [BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)).
+and on again), the graphics chip there and no way to it in use (send the log to the issues
+address), the way not tried for the Graphics API chosen (Automatic), or the cause not known (send
+the log); [BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)).
 It never waits for a button, so a start that nobody watches goes on. The same notice is shown
 again from Options > Graphics > Why is the game slow? (`UI_OPT_GRAPHICS_SOFT_WHY`,
 `UiGraphicsHost.softNotice`, `window_soft_again`: the body for the cause found on this system,

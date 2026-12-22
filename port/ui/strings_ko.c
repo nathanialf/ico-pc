@@ -391,10 +391,14 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "팩 제작자용: 모델의 각 부분을 glTF 파일로 사용자 폴더의 models/%s/dumps에 저장합니다.",
     [UI_STR_OPT_REPORT_PICTURE] = "버그 신고용 사진 저장",
     [UI_STR_REPORT_PICTURE_NOTE] =
-        "3초 뒤 화면 사진을 로그와 함께 zip 파일로 dumps 폴더에 저장합니다.",
+        "3초 뒤 화면 사진과 로그를 zip 파일로 다음 폴더에 저장합니다.\n%s",
     [UI_STR_REPORT_PICTURE_ARMED] = "3초 뒤 사진 저장",
     [UI_STR_REPORT_PICTURE_ARMED_BODY] =
-        "지금 메뉴에서 나가십시오.\nzip 파일은 dumps 폴더에 저장됩니다.",
+        "지금 메뉴에서 나가십시오.\nzip 파일은 다음 폴더에 저장됩니다.\n%s",
+    [UI_STR_REPORT_PICTURE_SAVED] = "버그 신고용 사진 저장됨",
+    [UI_STR_REPORT_PICTURE_SAVED_BODY] = "파일은 다음 폴더에 있습니다.\n%s",
+    [UI_STR_REPORT_PICTURE_HIDDEN] =
+        "숨겨진 폴더입니다. 파일 앱에서 Ctrl + . 키를 누르면 표시됩니다.",
 #if ICO_RC_TOOLS
     [UI_STR_OPT_SHARE_REPORT] = "버그 신고 공유",
     [UI_STR_SHARE_REPORT_NOTE] = "로그와 사진 파일을 메일이나 메신저로 공유합니다.",
@@ -506,6 +510,8 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "시작할 때의 알림을 다시 보여 줍니다. 그래픽 장치를 쓰지 않는 이유와 해결 방법입니다.",
     [UI_STR_SOFT_NO_GROUP] =
         "이 Chromebook의 Linux에는 그래픽 장치가 있지만 게임이 사용하지 못해 매우 느립니다. 설정을 변경해도 해결되지 않습니다. logs 폴더의 ico-pc.log를 github.com/nathanialf/ico-pc/issues 로 보내 주세요.",
+    [UI_STR_SOFT_CHOSEN] =
+        "그래픽 API를 직접 선택했기 때문에 게임이 이 Chromebook의 그래픽 장치를 쓰는 자체 방법을 시도하지 않아 매우 느립니다. 옵션 > 그래픽 > 그래픽 API를 자동으로 변경한 다음 게임을 다시 시작해 주세요.",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux에서 그래픽 장치가 보이지만 시스템이 프로세서로 그리고 있어 게임이 매우 느립니다. 여기서는 원인을 알 수 없습니다. logs 폴더의 ico-pc.log를 보내 주세요.",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "그래픽 카드",

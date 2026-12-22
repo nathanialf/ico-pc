@@ -344,7 +344,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   process's own count whatever the room); each case's log text and summary exactly, and the
   case names; the second log line (`ico_gpu_access_env_text`: two driver settings from a fake
   environment and two Vulkan drivers in the fake root exactly, a file that is not `.json` left
-  out, none of either, a 16-byte buffer) (`gpu_access_linux`; Linux hosts).
+  out, none of either, a 16-byte buffer); `testFilesHidden`: whether the Files app hides the dumps
+  folder, only over a fake ChromeOS root and only under a dot folder (`gpu_access_linux`; Linux
+  hosts).
 - `gl_switch_rule_test.c`, continued ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)): issue 243,
   Automatic's walk, its time (`ico_auto_walk_spent`: three tries of 0.21, 0.33 and 0.30 s read
   "3 tries that did not start, 0.84 s"; the start counts each from `open_window` and says it in
@@ -984,6 +986,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Steam with its words, Down from Add to Steam lands on it, Cross runs the handler once and its
   answer is the popup (done, failed, an unknown answer as failed), the page kept, the strings
   translated in every built-in language.
+- `settings_dumps_test.c`: the bug-report dumps folder by its full path (`settings_dumps`, and with
+  the other discs' lettering `_jpn`, `_kor`, `_cn`): the note, the press's popup and the notice after
+  F12 name a Windows, an Android, a Linux and a Chromebook path whole in every language, the bare
+  name without a host's path; ChromeOS's sentence only when the host says the folder is hidden; a
+  path of 120 characters with one space inside the note's width, the popup's box and the screen, the
+  note under Back; a path of 500 shown by its end; the notice queued once and held 8 s; the wrap
+  over a text's own line break and a value longer than 95 bytes (`ui__settings_fmt`).
 - `settings_kb2_test.c`: Controls > Keyboard for player 2 and Yorda's keys on Remap controls, the
   Shortcuts heading one item lower with the Player row and none in Yorda's view (`testShortcutRows`)
   (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).

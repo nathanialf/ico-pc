@@ -15,6 +15,7 @@
 #include "diag_host.h"
 #include "dump_auto.h"
 #include "dump_zip.h"
+#include "gpu_access_linux.h"
 #include "host_config.h"
 #include "host_fs.h"
 #include "host_loop.h"
@@ -23,6 +24,7 @@
 #include "photo_mode.h"
 #include "photo_ui.h"
 #include "rd.h"
+#include "settings_dumps.h"
 #include "state.h"
 #include "trace_host.h"
 #include "ui_fps.h"
@@ -47,6 +49,28 @@ bool rd_dump_on_demand(const char *dumpPath, const char *pngPath);
    the zip at most this wide (rd_capture_presented_max box-downscales it): a
    1920 x 1080 PNG is ~6.2 MB stored, less in the zip */
 #define REPORT_PICTURE_MAX_W 1920u
+
+/* F12's files are written and its presented picture is not yet: the notice
+   that names the folder waits for it, so it is not in that picture */
+static int s_savedNotice;
+
+void dumps_folder_tell(void)
+{
+    char pref[ICO_PATH_MAX], dir[ICO_PATH_MAX];
+    int hidden = 0;
+
+    ico_host_pref_dir(pref, sizeof(pref));
+    if (ico_path_join(dir, sizeof(dir), pref, "dumps") != 0) {
+        fprintf(stderr, "window: the dumps folder under %s has no usable path\n", pref);
+        return;
+    }
+#if ICO_GPU_ACCESS_BUILD
+    hidden = ico_gpu_access_files_hidden(ico_gpu_access_current(), dir);
+#endif
+    fprintf(stderr, "window: the dumps folder, as the menu and F12's notice name it: %s%s\n", dir,
+            hidden ? " (hidden in ChromeOS's Files app: the texts say how to show it)" : "");
+    ui_settings_set_dumps_folder(dir, hidden);
+}
 
 /* F12, the frame on the screen for a bug report, in <pref>/dumps: a PNG
    and a zip of the rd dump, the tick before's (rd_dump_prev_frame:
@@ -142,6 +166,14 @@ void frame_dump(int forReport)
                      : "without the tick before",
             blended ? "; the next present's frame if between the ticks" : "");
     ui_fps_gap(); /* the time it held the window */
+    if (forReport == 0 && ok) {
+        /* on the screen after the presented picture (photo_pump), at once
+           when none was armed */
+        s_savedNotice = s_pres.presentPng[0] != '\0';
+        if (!s_savedNotice) {
+            ui_settings_dumps_saved();
+        }
+    }
     if (forReport) {
         fprintf(stderr, "window: bug report: %s\n",
                 s_pres.reportZip[0] != '\0'
@@ -365,6 +397,10 @@ void photo_pump(void)
                 }
                 s_pres.presentPng[0] = '\0';
                 s_pres.presentInfoPending = s_pres.presentInfoHave = 0;
+                if (s_savedNotice) {
+                    s_savedNotice = 0;
+                    ui_settings_dumps_saved();
+                }
             } else {
                 ui_photo_capture_done(r > 0, base != NULL ? base + 1 : path);
             }

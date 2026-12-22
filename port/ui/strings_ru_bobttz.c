@@ -369,9 +369,10 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
         "Для мододелов: сохраняйте каждую модель в glTF формате по пути models/%s/dumps в пользовательской папке.",
     [UI_STR_OPT_REPORT_PICTURE] = "Сохранить снимок для отчета об ошибке",
     [UI_STR_REPORT_PICTURE_NOTE] =
-        "Сохраняет изображение с экрана через 3 секунды вместе с логом в виде ZIP-архива в папку dumps.",
+        "Через 3 секунды сохраняет изображение и лог в ZIP-архив в папку:\n%s",
     [UI_STR_REPORT_PICTURE_ARMED] = "Снимок через 3 секунды",
-    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Покинуть это меню.\nZIP-архив сохранен в папку dumps",
+    [UI_STR_REPORT_PICTURE_ARMED_BODY] =
+        "Покинуть это меню.\nZIP-архив будет сохранен в папку:\n%s",
 #if ICO_RC_TOOLS
     [UI_STR_OPT_SHARE_REPORT] = "Отправить сообщение об ошибке",
     [UI_STR_SHARE_REPORT_NOTE] =
@@ -1085,4 +1086,12 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY] = NULL, /* "Why is the game slow?" */
     /* "Shows the notice from the start again: why the graphics chip is not in use and what to do." */
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    [UI_STR_REPORT_PICTURE_SAVED] = NULL,      /* "Picture saved for a bug report" */
+    [UI_STR_REPORT_PICTURE_SAVED_BODY] = NULL, /* "The files are in this folder:\n%s" */
+    /* "This folder is hidden. In the Files app, Ctrl + . (period) shows it." */
+    [UI_STR_REPORT_PICTURE_HIDDEN] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    /* "You chose the Graphics API yourself, so the game did\nnot try its own way to this Chromebook's graphics\nchip and will be very slow. Set Options > Graphics >\nGraphics API to Automatic, then start\nthe game again." */
+    [UI_STR_SOFT_CHOSEN] = NULL,
 };

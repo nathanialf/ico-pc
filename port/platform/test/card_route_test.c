@@ -12,6 +12,8 @@
  *    its reason
  *  - Automatic: OpenGL ES, then OpenGL; a build with one of them: that one;
  *    OpenGL or OpenGL ES chosen: that one alone
+ *  - the choice alone (card_route_choice_alone): only where Automatic would
+ *    have tried it
  * The judgement (card_route_judge, _first):
  *  - a check that did not reach its end, with the step and its words
  *  - a renderer that is the processor's, or not named
@@ -105,6 +107,7 @@ static void test_plan(void)
 {
     const char *apis[2];
     char why[400];
+    int n = -1;
     CardRouteFacts f = facts();
 
     CHECK(card_route_plan(&f, apis, why, sizeof why) == 2 && strcmp(apis[0], "opengles") == 0 &&
@@ -123,6 +126,31 @@ static void test_plan(void)
     snprintf(f.chosen, sizeof f.chosen, "vulkan");
     CHECK(card_route_plan(&f, apis, why, sizeof why) == 0 && apis[0] == NULL, "Vulkan chosen");
     HAS(why, "the Graphics API chosen is Vulkan, which has no way through the primary node");
+    /* the choice alone, and not where Automatic would not try it either */
+    CHECK(card_route_choice_alone(&f, apis, &n) == 1 && n == 2 && strcmp(apis[0], "opengles") == 0,
+          "Vulkan chosen: the one reason");
+    snprintf(f.chosen, sizeof f.chosen, "opengles");
+    CHECK(card_route_choice_alone(&f, apis, &n) == 0, "OpenGL ES chosen: tried");
+    f.haveGles = 0;
+    CHECK(card_route_choice_alone(&f, apis, &n) == 1 && n == 1 && strcmp(apis[0], "opengl") == 0,
+          "an API this build has not, chosen: Automatic has the other");
+    f.haveGles = 1;
+    f.chosen[0] = '\0';
+    CHECK(card_route_choice_alone(&f, apis, &n) == 0, "Automatic: no choice");
+    snprintf(f.chosen, sizeof f.chosen, "vulkan");
+    f.program = 0;
+    CHECK(card_route_choice_alone(&f, apis, &n) == 0, "Vulkan chosen, no bridge program");
+    f.program = 1;
+    f.sessionAnswers = 0;
+    CHECK(card_route_choice_alone(&f, apis, &n) == 0, "Vulkan chosen, no answering session");
+    f.sessionAnswers = 1;
+    f.card[0] = '\0';
+    CHECK(card_route_choice_alone(&f, apis, &n) == 0, "Vulkan chosen, no primary node");
+    snprintf(f.card, sizeof f.card, "/dev/dri/card0");
+    for (int a = CARD_ROUTE_ACCESS_NOT_CROS; a < CARD_ROUTE_ACCESS_CLOSED; a++) {
+        f.access = (CardRouteAccess)a;
+        CHECK(card_route_choice_alone(&f, apis, &n) == 0 && n == 0, "Vulkan chosen, access %d", a);
+    }
 
     f = facts();
     f.access = CARD_ROUTE_ACCESS_NOT_CROS;

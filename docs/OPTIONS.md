@@ -1563,7 +1563,8 @@ behind the shadow creatures' eyes stay with the eyes as the camera moves.
 **Save a picture for a bug report** is the row just above Developer
 on the Options menu's first page. It is always there, and you do not need
 Developer mode for it. It saves what is on the screen 3 seconds after you
-press it, so leave the menu right away. It goes into the `dumps` folder as
+press it, so leave the menu right away. It goes into the `dumps` folder, whose
+full path the line under the row shows, as
 two `.png` pictures (the frame the game drew, and one ending in
 `-present.png` as your screen showed it) and a `.zip` file that also holds
 the log, with a list of what the area contained up to that moment and what

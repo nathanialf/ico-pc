@@ -164,7 +164,7 @@ A few more keys on a computer:
 - **Alt+Enter** switches between a window and the whole screen (the
   Borderless or Fullscreen choice you made under Window mode).
 - **F12** saves a picture of the current moment, and a zip file to attach
-  to a bug report. It also writes the game's copy of the game from about when you
+  to a bug report, and shows the folder they are in. It also writes the game's copy of the game from about when you
   entered the room, with the buttons pressed since then. See
   [When something goes wrong](TROUBLESHOOTING.md#save-a-picture-of-a-problem).
 - **Shift+F12**, in photo mode, saves the paused moment at five picture

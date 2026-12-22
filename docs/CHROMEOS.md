@@ -117,6 +117,23 @@ saves and settings are kept in the Linux environment
 (`~/.local/share/ico-pc/ico-pc/`), and the `logs` folder is in the game's
 folder.
 
+### Find your saves and the pictures F12 makes
+
+The folder with your saves also holds the `dumps` folder, where **F12**
+puts the files for a bug report. It is inside a folder named `.local`,
+and the Files app does not show folders whose names start with a dot
+until you ask for them:
+
+1. Open the **Files** app and choose **Linux files**.
+2. Press **Ctrl + .** (Ctrl and the full stop key). Hidden folders appear;
+   the same keys hide them again.
+3. Open `.local`, then `share`, `ico-pc`, `ico-pc` and `dumps`.
+
+The game also shows the whole path itself, after you press F12 and on
+**Options > Save a picture for a bug report**. The shortcut is on
+[Google's list](https://support.google.com/chromebook/answer/183101); we
+have not tried it on a Chromebook ourselves.
+
 ## Graphics
 
 You do not need this section to get the game going: **the game itself
@@ -212,7 +229,10 @@ Chromebook fixes it: the box asks you to send us the log
 we can fix the game.
 
 If you chose **Vulkan** yourself in **Options > Graphics > Graphics
-API**, the game does not use this way; set it back to **Automatic**.
+API**, the game does not use this way. When it would have tried it on
+**Automatic**, the box says so: set **Graphics API** back to
+**Automatic**, then start the game again. The game never changes your
+choice itself.
 
 If the box says the cause is not known, send us the log as well.
 
@@ -341,5 +361,7 @@ Open the game's folder in **Linux files**, then `logs`, and send
 `ico-pc.log` with a [problem report](TROUBLESHOOTING.md#send-a-problem-report),
 with the model of your Chromebook. The log's line that starts with
 `ico_pc: graphics device access:` says what the game found about the
-graphics chip. If the game printed lines in the
+graphics chip. If you also saved a picture with F12, send its `.zip` from
+the hidden `dumps` folder
+([how to find it](#find-your-saves-and-the-pictures-f12-makes)). If the game printed lines in the
 Terminal and closed before making a log, copy those lines instead.

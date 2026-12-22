@@ -560,8 +560,10 @@ you added, so the game stops writing the file.
 
 If something looks wrong on screen, press **F12** while it is showing. The
 game saves three files in a `dumps` folder in the folder with your saves
-([where that is](PORTABLE_MODE.md#where-your-saves-are)), all named
-`frame-` and the date and time:
+([where that is](PORTABLE_MODE.md#where-your-saves-are)) and shows the
+folder's full path on the screen. On a Chromebook that folder is hidden at
+first ([how to see it](CHROMEOS.md#find-your-saves-and-the-pictures-f12-makes)).
+The files are all named `frame-` and the date and time:
 
 - a `.zip` file with files that let the developers see exactly how that
   moment and the moment before it were drawn (and so the pictures the game

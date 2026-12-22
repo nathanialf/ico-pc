@@ -110,7 +110,7 @@ set(_ui_sources
 ico_include_dirs(common _ico_ui_game_incs)
 set_source_files_properties(layout_ext.c menu_font.c menu_text.c menu_text_discs.c popup.c settings.c start_lettering.c ui_fps_text.c
                             settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
-                            settings_kb2.c settings_remap.c settings_wrap.c
+                            settings_kb2.c settings_remap.c settings_wrap.c settings_dumps.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
                             touch_edit_ui.c subtitle_text.c PROPERTIES
                             COMPILE_OPTIONS "-Wno-strict-prototypes")
@@ -147,6 +147,7 @@ function(ico_ui_settings name)
     # the Graphics page's rows and Apply (settings_graphics.c)
     # Extras' Back up your data and Restore from a backup (settings_backup.c)
     # Extras' Add to the applications menu (settings_desktop.c)
+    # the bug-report dumps folder by its full path (settings_dumps.c)
     # the Save states page's cards, actions and F6 latch (settings_states.c)
     # the pause menu's port rows' places, its Achievements row and the
     # Achievements page's shortcut (settings_pause_rows.c)
@@ -172,7 +173,7 @@ function(ico_ui_settings name)
     # a community translation's subtitles as text (subtitle_text.c, jimaku.c's
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
-    target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c
+    target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c settings_dumps.c
                                    settings_states.c settings_pause_rows.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
                                    settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c settings_language.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
@@ -339,6 +340,11 @@ ico_settings_test(settings_backup_test test/settings_backup_test.c)
 # settings_desktop_test: Extras > Add to the applications menu
 # (settings_desktop.c) over a fake handler: the row, its press and popups
 ico_settings_test(settings_desktop_test test/settings_desktop_test.c)
+# settings_dumps_test: the bug-report dumps folder by its full path
+# (settings_dumps.c): the row's note, its popup and the notice after F12, a
+# path of 120 characters inside its box in every language, ChromeOS's sentence
+# only when the host says the folder is hidden
+ico_settings_test(settings_dumps_test test/settings_dumps_test.c)
 # settings_discs_test: the rows each disc's Options has, from the title and
 # the pause menu (docs/port/GAME_FEATURES.md, Options on each disc): the
 # European run and the six others (the three above and the 2001 discs below)
@@ -407,6 +413,7 @@ if(ICO_RUN_TESTS)
                          settings_step settings_step_jpn settings_step_kor settings_step_cn
                          settings_backup settings_backup_jpn settings_backup_kor settings_backup_cn
                          settings_desktop settings_desktop_jpn settings_desktop_kor settings_desktop_cn
+                         settings_dumps settings_dumps_jpn settings_dumps_kor settings_dumps_cn
                          settings_kb2 settings_kb2_jpn settings_kb2_kor settings_kb2_cn
                          settings_invert settings_invert_jpn settings_invert_kor settings_invert_cn
                          settings_light settings_light_jpn settings_light_kor settings_light_cn

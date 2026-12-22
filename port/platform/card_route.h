@@ -111,6 +111,12 @@ typedef struct CardRouteFacts {
    start of the renderer. */
 int card_route_plan(const CardRouteFacts *f, const char *apis[2], char *why, size_t size);
 
+/* 1 when the Graphics API chosen is the one reason the plan has nothing to
+   check: with the same facts Automatic would have (its APIs into apis, the
+   count into *n).  0 on Automatic, with a plan, and where Automatic would
+   not try the route either. */
+int card_route_choice_alone(const CardRouteFacts *f, const char *apis[2], int *n);
+
 typedef enum CardRouteStep {
     CARD_ROUTE_STEP_NONE = 0,
     CARD_ROUTE_STEP_VIDEO,

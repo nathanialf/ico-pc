@@ -400,11 +400,12 @@ const char *const
             [UI_STR_DUMP_MODELS_NOTE] =
                 "Pour les créateurs de packs : chaque partie de modèle en fichier glTF, dans models/%s/dumps du dossier utilisateur.",
             [UI_STR_OPT_REPORT_PICTURE] = "Capture pour un rapport de bug",
-            [UI_STR_REPORT_PICTURE_NOTE] =
-                "Enregistre l’image à l’écran 3 secondes plus tard, avec le journal, en zip dans le dossier dumps.",
+            [UI_STR_REPORT_PICTURE_NOTE] = "Dans 3 secondes, enregistre l’image et le journal en zip dans ce dossier :\n%s",
             [UI_STR_REPORT_PICTURE_ARMED] = "Capture dans 3 secondes",
-            [UI_STR_REPORT_PICTURE_ARMED_BODY] =
-                "Quittez le menu maintenant.\nLe zip va dans le dossier dumps.",
+            [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Quittez le menu maintenant.\nLe zip va dans ce dossier :\n%s",
+[UI_STR_REPORT_PICTURE_SAVED] = "Image enregistrée pour un rapport de bug",
+[UI_STR_REPORT_PICTURE_SAVED_BODY] = "Les fichiers sont dans ce dossier :\n%s",
+[UI_STR_REPORT_PICTURE_HIDDEN] = "Ce dossier est masqué. Dans l’appli Fichiers, Ctrl + . (point) l’affiche.",
 #if ICO_RC_TOOLS
             [UI_STR_OPT_SHARE_REPORT] = "Partager un rapport de bug",
             [UI_STR_SHARE_REPORT_NOTE] =
@@ -517,6 +518,8 @@ const char *const
             [UI_STR_GRAPHICS_SOFT_WHY] = "Pourquoi le jeu est-il lent ?",
             [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Affiche de nouveau le message du démarrage : pourquoi la puce graphique n'est pas utilisée et que faire.",
             [UI_STR_SOFT_NO_GROUP] = "Le Linux de ce Chromebook a la puce graphique,\nmais le jeu n'a pas pu l'utiliser : il sera très lent.\nAucun réglage de votre part n'y change rien.\nEnvoyez ico-pc.log du dossier logs à\ngithub.com/nathanialf/ico-pc/issues",
+    [UI_STR_SOFT_CHOSEN] =
+        "Vous avez choisi vous-même l'API graphique : le jeu\nn'a pas essayé son propre accès à la puce graphique\nde ce Chromebook et sera très lent. Mettez Options >\nGraphismes > API graphique sur Automatique,\npuis relancez le jeu.",
     [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",

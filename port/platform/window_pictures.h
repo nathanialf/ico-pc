@@ -21,6 +21,11 @@ void frame_dump(int forReport);
 void report_picture_arm(void);
 void report_picture_pump(void);
 
+/* The dumps folder's full path given to the menus (port/ui/settings_dumps.h)
+   with whether ChromeOS's Files app hides it, one log line; at the start,
+   after ico_gpu_access_start.  Nothing is made or moved. */
+void dumps_folder_tell(void);
+
 #if ICO_RC_TOOLS && defined(__ANDROID__)
 /* Settings > Share a bug report's handler, an rc build's alone (settings.h
    ui_settings_set_share_report_handler), and its pump on SDL's main thread */

@@ -1662,6 +1662,10 @@ settings_discs_jpn 0.43
 settings_discs_jun26 0.61
 settings_discs_kor 0.91
 settings_discs_ntsc 0.37
+settings_dumps 0.33  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
+settings_dumps_cn 0.07  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
+settings_dumps_jpn 0.12  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
+settings_dumps_kor 0.15  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
 settings_extra 12.03
 settings_extra_aug6 1.07
 settings_extra_cn 0.25
@@ -1941,6 +1945,7 @@ weapon_kinds_disc_jun26 0.01
 weapon_kinds_disc_kor 0.02
 weapon_kinds_disc_ntsc 0.03
 window_scene 0.01
+window_soft 0.05  # estimate: a local time on the build host (linux-x64, gcc): made-up facts, no child process
 window_video 0.03
 yorda_look 0.01
 yorda_trip 0.02
