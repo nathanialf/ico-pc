@@ -1663,6 +1663,10 @@ settings_discs_jpn 0.24
 settings_discs_jun26 0.21
 settings_discs_kor 0.23
 settings_discs_ntsc 0.15
+settings_dumps 0.14  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
+settings_dumps_cn 0.04  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
+settings_dumps_jpn 0.08  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
+settings_dumps_kor 0.07  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
 settings_extra 4.46
 settings_extra_aug6 0.52
 settings_extra_cn 0.20

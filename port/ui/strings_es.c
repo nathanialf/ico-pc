@@ -397,10 +397,12 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_DUMP_MODELS_NOTE] =
             "Para creadores de paquetes: cada parte de modelo como archivo glTF en models/%s/dumps de la carpeta de usuario.",
         [UI_STR_OPT_REPORT_PICTURE] = "Imagen para un informe de error",
-        [UI_STR_REPORT_PICTURE_NOTE] =
-            "Guarda la imagen de la pantalla 3 segundos después, con el registro, como zip en la carpeta dumps.",
+        [UI_STR_REPORT_PICTURE_NOTE] = "En 3 segundos guarda la imagen y el registro como zip en esta carpeta:\n%s",
         [UI_STR_REPORT_PICTURE_ARMED] = "Imagen en 3 segundos",
-        [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Sal del menú ahora.\nEl zip va a la carpeta dumps.",
+        [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Sal del menú ahora.\nEl zip va a esta carpeta:\n%s",
+[UI_STR_REPORT_PICTURE_SAVED] = "Imagen guardada para un informe de error",
+[UI_STR_REPORT_PICTURE_SAVED_BODY] = "Los archivos están en esta carpeta:\n%s",
+[UI_STR_REPORT_PICTURE_HIDDEN] = "La carpeta está oculta. En la app Archivos, Ctrl + . (punto) la muestra.",
 #if ICO_RC_TOOLS
         [UI_STR_OPT_SHARE_REPORT] = "Compartir un informe de error",
         [UI_STR_SHARE_REPORT_NOTE] =

@@ -539,6 +539,33 @@ static void testEnv(void)
     cleanup(empty);
 }
 
+/* whether ChromeOS's Files app hides the dumps folder: only on ChromeOS's
+   Linux environment (fake roots), only under a dot folder */
+static void testFilesHidden(void)
+{
+    static const char kUser[] = "/home/player/.local/share/ico-pc/ico-pc/dumps";
+    char r[700];
+    IcoGpuAccessFacts f;
+
+    defaults();
+    root(r, sizeof r, "files-plain", "render:x:993:player");
+    ico_gpu_access_read(r, &kFake, &f);
+    CHECK(!f.cros && !ico_gpu_access_files_hidden(&f, kUser), "a plain Linux: no sentence");
+    cleanup(r);
+    root(r, sizeof r, "files-cros", "render:x:993:player");
+    put(r, "/opt/google/cros-containers/bin/sommelier", "");
+    ico_gpu_access_read(r, &kFake, &f);
+    CHECK(f.cros && ico_gpu_access_files_hidden(&f, kUser), "under ~/.local");
+    CHECK(ico_gpu_access_files_hidden(&f, ".config/dumps"), "a dot folder first");
+    CHECK(!ico_gpu_access_files_hidden(&f, "/home/player/ico-pc-v0.12.7/user/dumps"),
+          "a dot inside a name");
+    CHECK(!ico_gpu_access_files_hidden(&f, "/home/player/./ico-pc/../games/dumps"), ". and ..");
+    CHECK(!ico_gpu_access_files_hidden(&f, "") && !ico_gpu_access_files_hidden(&f, NULL) &&
+              !ico_gpu_access_files_hidden(NULL, kUser),
+          "nothing to go by");
+    cleanup(r);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(s_base, sizeof s_base, "%s", argc > 1 ? argv[1] : ".");
@@ -552,5 +579,6 @@ int main(int argc, char **argv)
     testBridgeUnits();
     testNames();
     testEnv();
+    testFilesHidden();
     return ico_check_summary("gpu_access_linux");
 }

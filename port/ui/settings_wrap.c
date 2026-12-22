@@ -17,7 +17,7 @@
    break (strings.h ui_break_before), a line break put in there; a Korean
    word alone wider than the line between two of its Hangul characters
    (strings.h ui_hangul_char), the Korean text breaking at its spaces
-   otherwise. */
+   otherwise.  A line break the text has already starts a new line. */
 void ui__settings_wrap_text(const char *text, float size, float width, char *out, unsigned outSize)
 {
     unsigned n = 0, lineStart = 0, lastSpace = 0, lastBreak = 0, lastInWord = 0;
@@ -45,6 +45,10 @@ void ui__settings_wrap_text(const char *text, float size, float width, char *out
         n += len;
         p = next;
         prev = cp;
+        if (cp == '\n') {
+            lineStart = n; /* a break of the text's own: the next line starts here */
+            continue;
+        }
         if ((lastSpace > lineStart || lastBreak > lineStart || lastInWord > lineStart) &&
             ui_measure_menu_text(size, out + lineStart) > width) {
             if (lastSpace > lineStart && lastSpace >= lastBreak) {

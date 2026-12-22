@@ -400,11 +400,12 @@ const char *const
             [UI_STR_DUMP_MODELS_NOTE] =
                 "Pour les créateurs de packs : chaque partie de modèle en fichier glTF, dans models/%s/dumps du dossier utilisateur.",
             [UI_STR_OPT_REPORT_PICTURE] = "Capture pour un rapport de bug",
-            [UI_STR_REPORT_PICTURE_NOTE] =
-                "Enregistre l’image à l’écran 3 secondes plus tard, avec le journal, en zip dans le dossier dumps.",
+            [UI_STR_REPORT_PICTURE_NOTE] = "Dans 3 secondes, enregistre l’image et le journal en zip dans ce dossier :\n%s",
             [UI_STR_REPORT_PICTURE_ARMED] = "Capture dans 3 secondes",
-            [UI_STR_REPORT_PICTURE_ARMED_BODY] =
-                "Quittez le menu maintenant.\nLe zip va dans le dossier dumps.",
+            [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Quittez le menu maintenant.\nLe zip va dans ce dossier :\n%s",
+[UI_STR_REPORT_PICTURE_SAVED] = "Image enregistrée pour un rapport de bug",
+[UI_STR_REPORT_PICTURE_SAVED_BODY] = "Les fichiers sont dans ce dossier :\n%s",
+[UI_STR_REPORT_PICTURE_HIDDEN] = "Ce dossier est masqué. Dans l’appli Fichiers, Ctrl + . (point) l’affiche.",
 #if ICO_RC_TOOLS
             [UI_STR_OPT_SHARE_REPORT] = "Partager un rapport de bug",
             [UI_STR_SHARE_REPORT_NOTE] =

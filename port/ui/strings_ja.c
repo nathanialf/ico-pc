@@ -389,11 +389,14 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_DUMP_MODELS_NOTE] =
         "パック制作者向け：モデルの各パーツをglTFファイルとして、ユーザーフォルダーのmodels/%s/dumpsに保存します。",
     [UI_STR_OPT_REPORT_PICTURE] = "バグレポート用の写真を保存",
-    [UI_STR_REPORT_PICTURE_NOTE] =
-        "押すとすぐ後に画面の写真とログをzipでdumpsフォルダーに保存します。先にメニューを出てください。",
+    [UI_STR_REPORT_PICTURE_NOTE] = "すぐ後に写真とログをzipで次のフォルダーに保存します。\n%s",
     [UI_STR_REPORT_PICTURE_ARMED] = "まもなく写真を保存します",
     [UI_STR_REPORT_PICTURE_ARMED_BODY] =
-        "メニューを出てください。\nzipファイルはdumpsフォルダーに保存されます。",
+        "メニューを出てください。\nzipファイルは次のフォルダーに保存されます。\n%s",
+    [UI_STR_REPORT_PICTURE_SAVED] = "バグレポートの写真を保存しました",
+    [UI_STR_REPORT_PICTURE_SAVED_BODY] = "ファイルは次のフォルダーにあります。\n%s",
+    [UI_STR_REPORT_PICTURE_HIDDEN] =
+        "隠しフォルダーです。ファイルアプリで Ctrl + . を押すと見えます。",
 #if ICO_RC_TOOLS
     [UI_STR_OPT_SHARE_REPORT] = "バグレポートをシェア",
     [UI_STR_SHARE_REPORT_NOTE] = "ログと写真のzipを、メールなどのアプリでシェアします。",

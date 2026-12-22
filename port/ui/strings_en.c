@@ -460,9 +460,13 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
         "For pack makers: saves each model part as a glTF file in models/%s/dumps in the user folder.",
     [UI_STR_OPT_REPORT_PICTURE] = "Save a picture for a bug report",
     [UI_STR_REPORT_PICTURE_NOTE] =
-        "Saves the picture on the screen 3 seconds later, with the log, as a zip in the dumps folder.",
+        "In 3 seconds, saves a picture and the log as a zip in this folder:\n%s",
     [UI_STR_REPORT_PICTURE_ARMED] = "Picture in 3 seconds",
-    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Leave the menu now.\nThe zip goes to the dumps folder.",
+    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Leave the menu now.\nThe zip goes to this folder:\n%s",
+    [UI_STR_REPORT_PICTURE_SAVED] = "Picture saved for a bug report",
+    [UI_STR_REPORT_PICTURE_SAVED_BODY] = "The files are in this folder:\n%s",
+    [UI_STR_REPORT_PICTURE_HIDDEN] =
+        "This folder is hidden. In the Files app, Ctrl + . (period) shows it.",
 #if ICO_RC_TOOLS
     [UI_STR_OPT_SHARE_REPORT] = "Share a bug report",
     [UI_STR_SHARE_REPORT_NOTE] =

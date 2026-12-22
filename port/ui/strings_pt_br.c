@@ -370,10 +370,9 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_DUMP_MODELS_NOTE] = NULL, /* its % codes differ from English's */
     [UI_STR_OPT_REPORT_PICTURE] = "Salvar uma imagem para um relatório de erro",
     [UI_STR_REPORT_PICTURE_NOTE] =
-        "Salva a imagem da tela 3 segundos depois, junto com o log, em um arquivo zip na pasta dumps.",
+        "Salva a imagem da tela em 3 segundos, com o log, em um zip na pasta:\n%s",
     [UI_STR_REPORT_PICTURE_ARMED] = "Captura de tela em 3 segundos",
-    [UI_STR_REPORT_PICTURE_ARMED_BODY] =
-        "Sai do menu agora.\nO arquivo zip vai para a pasta dumps.",
+    [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Sai do menu agora.\nO arquivo zip vai para a pasta:\n%s",
 #if ICO_RC_TOOLS
     [UI_STR_OPT_SHARE_REPORT] = "Compartilhar relatório de erro", /* [cobra838] */
     [UI_STR_SHARE_REPORT_NOTE] =
@@ -1048,4 +1047,9 @@ const char *const ui_strings_pt_br[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY] = NULL, /* "Why is the game slow?" */
     /* "Shows the notice from the start again: why the graphics chip is not in use and what to do." */
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    [UI_STR_REPORT_PICTURE_SAVED] = NULL,      /* "Picture saved for a bug report" */
+    [UI_STR_REPORT_PICTURE_SAVED_BODY] = NULL, /* "The files are in this folder:\n%s" */
+    /* "This folder is hidden. In the Files app, Ctrl + . (period) shows it." */
+    [UI_STR_REPORT_PICTURE_HIDDEN] = NULL,
 };

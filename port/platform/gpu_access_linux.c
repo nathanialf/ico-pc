@@ -602,6 +602,22 @@ static const char *realGetenv(const char *name)
     return getenv(name);
 }
 
+int ico_gpu_access_files_hidden(const IcoGpuAccessFacts *f, const char *path)
+{
+    if (f == NULL || !f->cros || path == NULL) {
+        return 0;
+    }
+    for (const char *p = path; *p != '\0';) {
+        const size_t n = strcspn(p, "/");
+        if (n > 1 && p[0] == '.' && !(n == 2 && p[1] == '.')) {
+            return 1;
+        }
+        p += n;
+        p += *p == '/';
+    }
+    return 0;
+}
+
 static IcoGpuAccessFacts s_facts;
 static int s_read;
 

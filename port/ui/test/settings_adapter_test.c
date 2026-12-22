@@ -1020,7 +1020,8 @@ static void testDriverLossNote(void)
    above the box's lower edge, and the text whole (not cut at
    UI_POPUP_TEXT).  The
    strings are those of the call sites of ui_popup_push and
-   ui_popup_push_held, made as each site makes them; a name, a number or a
+   ui_popup_push_held (the bug-report picture's two, with the dumps folder's
+   path, in settings_dumps_test.c), made as each site makes them; a name, a number or a
    path a site puts in is a sample of the longest kind (a graphics card's
    name, a folder of 48 letters). */
 static int s_pfChecked, s_pfTitles;
@@ -1124,7 +1125,6 @@ static void testPopupsFit(void)
         {UI_STR_STATES, UI_STR_STATES_SAVED},
         {UI_STR_STATES, UI_STR_DIFF_STATES_LOCKED},
         {UI_STR_STATES, UI_STR_DIFF_STATES_SAVE_LOCKED},
-        {UI_STR_REPORT_PICTURE_ARMED, UI_STR_REPORT_PICTURE_ARMED_BODY},
         {UI_STR_STEAM_ADDED, UI_STR_STEAM_ADDED_BODY},
         {UI_STR_STEAM_EXISTS, -1},
         {UI_STR_STEAM_RUNNING, UI_STR_STEAM_RUNNING_BODY},

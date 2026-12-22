@@ -1725,6 +1725,30 @@ The first read of a report is `tools/report_read.py` over the zip as attached: t
 against the issue form, how each run ended and the tables of time against load
 ([REPORT_READING.md](REPORT_READING.md)).
 
+### The dumps folder's path on the screen
+
+Where the game speaks of the dumps folder it shows the folder's full path (issue 258: a Chromebook
+player did not find it), on every platform the same way (`port/ui/settings_dumps.c`). The window
+host resolves it once (`port/platform/window_pictures.c` (`dumps_folder_tell`), after
+`ico_gpu_access_start`), logs `window: the dumps folder, as the menu and F12's notice name it: ...`
+and gives it to `ui_settings_set_dumps_folder`; the folder itself is neither made nor moved there.
+Three texts carry it through their one `%s`, on lines of its own, broken after a separator (or
+inside a name wider than the line): the row's note, the popup after its press, and the notice after
+F12's save (`ui_settings_dumps_saved`: `UI_STR_REPORT_PICTURE_SAVED` and its body, held
+`UI_DUMPS_SAVED_SECONDS`, 8 s, not queued twice). The notice waits until F12's `-present.png` is
+written (`photo_pump`), so it is not in that picture; an F12 pressed while it is still up has it in
+the `-present.png`, not in the frame's own `.png` or the zip. Main's rows fill the window, so the
+note has the room from the window's end to the screen's: it is set at the notes' 19 when it fits
+there and smaller, down to 14, when not (three lines come out at 16 to 18). A text too long for its
+buffer (256 bytes for a row, `UI_POPUP_TEXT` for a popup) leaves out the ChromeOS sentence first,
+then shows the path's end after three dots.
+
+On ChromeOS's Linux environment, when a folder of the path starts with a dot
+(`port/platform/gpu_access_linux.c` (`ico_gpu_access_files_hidden`)), `UI_STR_REPORT_PICTURE_HIDDEN`
+follows the path: the Files app shows the folder after Ctrl + . (the sources are in
+`settings_dumps.h`: Google's shortcut list, and ChromeOS's own code, whose filter is every name that
+starts with a dot, on any volume). Not tried on a Chromebook.
+
 ### The summary line
 
 Once a start, after the device line, the self-tests and the window line, the window logs one line

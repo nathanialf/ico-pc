@@ -2807,6 +2807,7 @@ open_window:
     ui_settings_set_disc_handler(ico_host_disc_archive_present);
     /* Main > Save a picture for a bug report (above Developer mode, always shown) */
     ui_settings_set_frame_dump_handler(report_picture_arm);
+    dumps_folder_tell(); /* the folder its texts and F12's notice name */
 #if ICO_RC_TOOLS && defined(__ANDROID__)
     /* Main > Share a bug report, below it: an rc build on a phone alone */
     ui_settings_set_share_report_handler(share_report_arm);

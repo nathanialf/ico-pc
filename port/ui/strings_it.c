@@ -403,11 +403,12 @@ const char *const
                 [UI_STR_DUMP_MODELS_NOTE] =
                     "Per chi crea pacchetti: ogni parte di modello come file glTF in models/%s/dumps nella cartella utente.",
                 [UI_STR_OPT_REPORT_PICTURE] = "Immagine per una segnalazione",
-                [UI_STR_REPORT_PICTURE_NOTE] =
-                    "Salva l’immagine sullo schermo 3 secondi dopo, con il registro, come zip nella cartella dumps.",
+                [UI_STR_REPORT_PICTURE_NOTE] = "Tra 3 secondi salva l’immagine e il registro come zip in questa cartella:\n%s",
                 [UI_STR_REPORT_PICTURE_ARMED] = "Immagine tra 3 secondi",
-                [UI_STR_REPORT_PICTURE_ARMED_BODY] =
-                    "Esci ora dal menu.\nLo zip va nella cartella dumps.",
+                [UI_STR_REPORT_PICTURE_ARMED_BODY] = "Esci ora dal menu.\nLo zip va in questa cartella:\n%s",
+[UI_STR_REPORT_PICTURE_SAVED] = "Immagine salvata per una segnalazione",
+[UI_STR_REPORT_PICTURE_SAVED_BODY] = "I file sono in questa cartella:\n%s",
+[UI_STR_REPORT_PICTURE_HIDDEN] = "La cartella è nascosta. Nell’app File, Ctrl + . (punto) la mostra.",
 #if ICO_RC_TOOLS
                 [UI_STR_OPT_SHARE_REPORT] = "Condividi una segnalazione",
                 [UI_STR_SHARE_REPORT_NOTE] =

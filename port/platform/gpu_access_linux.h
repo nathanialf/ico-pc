@@ -167,6 +167,13 @@ const char *ico_gpu_access_env_text(const char *root, const char *(*getenvFn)(co
 #define ICO_GPU_ACCESS_BRIDGE_X "sommelier-x@0.service"
 int ico_gpu_access_bridge_units(const char *root);
 
+/* Whether ChromeOS's Files app hides path from the player: f says ChromeOS's
+   Linux environment and a folder of path starts with a dot (~/.local, where
+   the user folder is; "." and ".." are none).  The Files app leaves out such
+   names until Ctrl + . is pressed (port/ui/settings_dumps.h has the
+   sources).  f NULL: 0. */
+int ico_gpu_access_files_hidden(const IcoGpuAccessFacts *f, const char *path);
+
 /* The game's own reading: ico_gpu_access_start reads the system's facts
    once ("/", the real calls) and writes the log's two lines; later calls do
    nothing.  ico_gpu_access_current is NULL before it or where the code is

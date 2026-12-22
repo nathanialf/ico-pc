@@ -581,12 +581,17 @@ typedef enum UiStrId {
     UI_STR_OPT_DUMP_MODELS,
     UI_STR_DUMP_MODELS_NOTE,
     /* the Main row "Save a picture for a bug report" (settings.h
-       ui_settings_set_frame_dump_handler), its note, and the popup its
-       press shows */
+       ui_settings_set_frame_dump_handler), its note, the popup its press
+       shows, the notice after F12's save, and the sentence for ChromeOS's
+       Files app.  The note and the two bodies have one %s, the dumps
+       folder's full path, on a line of its own (settings_dumps.c) */
     UI_STR_OPT_REPORT_PICTURE,
     UI_STR_REPORT_PICTURE_NOTE,
     UI_STR_REPORT_PICTURE_ARMED,
     UI_STR_REPORT_PICTURE_ARMED_BODY,
+    UI_STR_REPORT_PICTURE_SAVED,
+    UI_STR_REPORT_PICTURE_SAVED_BODY,
+    UI_STR_REPORT_PICTURE_HIDDEN,
 #if ICO_RC_TOOLS
     /* the rc builds' Main row "Share a bug report" (settings.h
        ui_settings_set_share_report_handler) and its note; not in a release */
