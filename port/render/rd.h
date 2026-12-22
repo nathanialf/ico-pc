@@ -1878,10 +1878,10 @@ void rd_set_target(RdTarget color, RdTarget depth, uint32_t gsW, uint32_t gsH, i
  * head: clear colour and optionally depth+stencil of a target. */
 void rd_clear_target(RdTarget t, const uint8_t rgba[4], int clearDepth, uint32_t z);
 /* The light sources with the glow off (rd_glow_source.c; staticBlur.c is the
- * caller): begin before the commands that open the sources' buffer
- * (AURA_WORK) in the current list, ready after them, end when the list holds
- * the frame's sources: true when one was drawn into the buffer, else the
- * opening commands are taken back. */
+ * caller): begin before the commands that open list 7 for them (SCENE with
+ * its depth), ready after them (the draws that follow are light sources), end
+ * when the list holds the frame's: true when it holds one, else the opening
+ * commands are taken back. */
 void rd_glow_source_begin(void);
 void rd_glow_source_ready(void);
 bool rd_glow_source_end(void);

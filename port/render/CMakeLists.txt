@@ -1610,8 +1610,8 @@ if(ICO_RUN_TESTS)
     set_tests_properties(rd_blur_glow_fold_tile_on PROPERTIES
                          ENVIRONMENT "${_env};ICO_VK_FAKE_LIMITS=moltenvk;ICO_RD_GLOW_FOLD=1")
     # rd_blur's glow off case with every state in the pipeline keys
-    # (ICO_VK_FAKE_NO_DYNAMIC=1, the tile-based phones'): the add's colour
-    # mask is part of its key there, and the start-up set must hold it
+    # (ICO_VK_FAKE_NO_DYNAMIC=1, the tile-based phones'): the light sources'
+    # colour mask is part of their key there, and the start-up set must hold it
     set(_gos "${CMAKE_CURRENT_BINARY_DIR}/glow_off_static")
     file(MAKE_DIRECTORY "${_gos}")
     add_test(NAME rd_blur_glow_off_static

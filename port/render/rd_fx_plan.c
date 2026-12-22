@@ -1088,7 +1088,7 @@ uint32_t rd__fx_enumerate(RdPipeKeyInt *out, uint32_t max, uint32_t n)
         return n;
     }
     /* rd__enumerate_reachable_blur's states: Z ALWAYS, GEQUAL or GREATER,
-     * Z write on or off, the colour mask whole (but for the last form) */
+     * Z write on or off, the colour mask whole */
     static const uint8_t kZ[3] = {RD_ZTST_ALWAYS, RD_ZTST_GEQUAL, RD_ZTST_GREATER};
     const bool frame = g_rd.fs[RD_FS_FX_FRAME].id != 0;
     const bool local =
@@ -1138,18 +1138,6 @@ uint32_t rd__fx_enumerate(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                 n = rd__add_pipe_key(out, max, n, &k);
             }
         }
-    }
-    /* the light sources' add with the glow off (staticBlur.c sbSourceAfter):
-     * the premultiplied add at Z ALWAYS without the Z write, SCENE's alpha
-     * masked; without fx_frame_ps the local read draws it */
-    if ((frame || local) && dstForms) {
-        s.ds.test = rd_test_from_gs(RD_TEST_Z_ALWAYS);
-        s.ds.zwrite = RD_ZWRITE_OFF;
-        s.ds.colorMask = 0x7;
-        RdPipeKeyInt k = rd__blur_key(&s, RHI_FMT_RGBA8_UNORM, RHI_FMT_D32F_S8, NULL, 0);
-        k.fs = frame ? RD_FS_FX_FRAME : RD_FS_FX_LOCAL;
-        k.gs.blend = frame ? RD_BLEND_CS_AS_ADD_CD : k.gs.blend;
-        n = rd__add_pipe_key(out, max, n, &k);
     }
     /* the motion blur on the local read by its own entry (rd_mblur_local.c) */
     if (local && dstForms) {

@@ -5,6 +5,7 @@
  * plan itself (rd_replay_vu.c vuPlan's body, moved here whole).
  */
 #include "rd_cmd_skip.h"
+#include "rd_glow_source.h"
 #include "rd_replay.h"
 
 #include <stdio.h>
@@ -27,9 +28,15 @@ int rd__cmdskip_plan_compute(const Replay *r, const RdStateBlock *s, const DrawS
      * twin without the planes at a fractional scale), the exact blend's and
      * the two-pass blend's expansion; their count */
     RdDrawPass pl[3];
+    /* a light source with the glow off: its own state (rd_glow_source.c) */
+    RdStateBlock own;
+    const int source = rd__glow_source_state(s, &own);
+    s = source ? &own : s;
     int npl = rd__plan_screen_draw(s, RD_PRIM_TRIANGLES, RD_SPACE_WORLD, ds->tc->format,
                                    ds->depthFmt, pl);
-    rd__plan_screen_draw_alpha(s, as, pl, &npl); /* the command's As range (doVuDraw) */
+    if (source != RD_GLOW_SOURCE_LIGHT) {            /* (its blend is no GS blend to leave out) */
+        rd__plan_screen_draw_alpha(s, as, pl, &npl); /* the command's As range (doVuDraw) */
+    }
     /* an alpha-test split noted, and drawn by depth first where that is on
        (rd_zfirst.h: three passes, the same bytes) */
     npl = rd__zf_plan(s, as, r->dateStNow != 0, pl, npl);
@@ -48,6 +55,10 @@ int rd__cmdskip_plan_compute(const Replay *r, const RdStateBlock *s, const DrawS
         }
         /* the pixel side at a fractional scale (rd_pixel_plan.c) */
         pl[i].key.fs = (uint8_t)rd__vu_pixel_fs((RdFsId)pl[i].key.fs, s, ds->tc, &pl[i]);
+        if (source == RD_GLOW_SOURCE_LIGHT) {
+            pl[i].key.fs = RD_FS_VU_SOURCE;
+            pl[i].dstWant = 0; /* an add of the shader's own integer: exact as it is */
+        }
     }
     /* the exact blend's passes, two passes without dual-source blend (the
        expansion takes two passes a call: depth first's third after them) */

@@ -1713,6 +1713,8 @@ typedef enum RdFsId {
      * the start-up set, rd_pipeline.c), elsewhere (rd_replay_tool) when the
      * watch first records; a release program never makes it */
     RD_FS_FLICK_TILES,
+    RD_FS_VU_SOURCE,      /* vu_source_ps: a light source with the glow off (rd_glow_source.c) */
+    RD_FS_VU_SOURCE_LEAN, /* vu_source_lean_ps: the same for the disc's own state */
     RD_FS_COUNT,
     /* past the count: entries rd__gpu_init's loop and its name table leave
      * alone, made, named and destroyed by their own file (g_rd.fs and its

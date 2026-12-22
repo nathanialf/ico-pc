@@ -832,6 +832,9 @@ uint8_t rd__native_fs(uint8_t fs)
     case RD_FS_VU_TEXA:
     case RD_FS_VU_TEXA_NP:
         return RD_FS_VU_TEXA_NP;
+    case RD_FS_VU_SOURCE: /* built without the planes (rd_glow_source.c) */
+    case RD_FS_VU_SOURCE_LEAN:
+        return fs;
     default:
         return RD_NATIVE_FS_NONE;
     }

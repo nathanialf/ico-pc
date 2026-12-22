@@ -163,7 +163,9 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_glow_source.h"
 #include "rd_lamps.h"
+#include "rd_mesh.h"
 #include "shader_consts.h"
 #include "vk/rhi_vk.h"
 /* the game's side */

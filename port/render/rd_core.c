@@ -34,6 +34,7 @@
 #include "rd_log_line.h"
 #include "rd_made_outside.h" /* what play makes outside the key cache, named */
 #include "rd_internal.h"
+#include "rd_glow_source.h"
 #include "rd_loss_test.h"
 #include "rd_shape.h"
 #include "rd_hold.h"
@@ -429,6 +430,9 @@ void rd__reset_state_block(RdStateBlock *s)
 static uint8_t maskFromFbmsk(uint32_t fbmsk)
 {
     uint8_t m = 0;
+    if (fbmsk == RD_FBMSK_SOURCE_LIGHT || fbmsk == RD_FBMSK_SOURCE_DEPTH) {
+        return fbmsk == RD_FBMSK_SOURCE_LIGHT ? 0x7 : 0; /* rd_glow_source.c */
+    }
     for (int c = 0; c < 4; c++) {
         uint32_t bits = (fbmsk >> (8 * c)) & 0xFF;
         if (bits != 0 && bits != 0xFF) {

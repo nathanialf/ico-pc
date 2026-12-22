@@ -434,28 +434,42 @@ itself is a dark flat sheet: over a sky of (232, 240, 248) its light makes the s
 
 With Options > Effects > Glow off the glow's chain is not recorded. Left at that, no work buffer is
 bound and the sheet itself lands on the picture: a flat grey sky behind the round windows of the East
-Reflector (issue 243). So the sheets go into a buffer of their own and the picture gets their light
-where they are, and nowhere else (`sbSourceBefore`, `sbSourceAfter` at the end of `ico2/sugipon/src/staticBlur.c`;
-`port/render/rd_glow_source.c`):
+Reflector (issue 243). So list 7's meshes are drawn into the picture as the light they give, where
+they are and nowhere else (`sbSourceBefore`, `sbSourceAfter` at the end of
+`ico2/sugipon/src/staticBlur.c`; `port/render/rd_glow_source.c`):
 
 - In a room whose own post effect has the flare or the bloom (1, 3 to 7), before list 7's meshes:
-  AURA_WORK (the frame's size, SCENE's depth) is cleared to 0 and left bound under the state
-  `makeMaskPatternToWork2` leaves. AURA_WORK and not WORK2, which may be smaller than SCENE with a
-  depth of its own ([RENDER_LAMPS.md](RENDER_LAMPS.md#the-lamps-glow-for-less)); the aura clears it
-  again in list 8 before its own use.
-- After them: AURA_WORK is added to SCENE once, texel for texel, SCENE's alpha untouched. The
-  weight is what the chain gives a flat source: ten times (139, 136, 132) / 128, then 150 / 128,
-  each step truncated and clamped at 255. As one sprite: RGBAQ (168, 136, 101), FIX 249. Over every
-  grey level it is within 7 levels of the chain's from 33 up (the chain's truncations make stairs no single
-  weight follows closer than 5, 5 and 7), and within 15, 12 and 10 (red, green, blue) below.
-- The add masks SCENE's alpha, which the aura still reads through DATE, and the mask is part of a
-  pipeline's key on a device without dynamic blend state: the start-up set lists the add's own keys
-  (`rd__fx_enumerate`, `rd__enumerate_reachable_blur`). The clear is a load op, and the meshes draw
-  by the pipelines they have into WORK2 (the same state and formats).
-- The add covers the whole frame whatever the surfaces cover, also where a nearer wall hides them all:
-  a pass and a full-frame sprite.
-- Where no draw reached the buffer (a room without such a surface in view), the opening commands are
-  taken back (RDC_NOP) before the frame is replayed: the frame is the one without them.
+  SCENE with its depth, the state `makeMaskPatternToWork2` leaves, and a mark in FRAME.FBMSK
+  (`RD_FBMSK_SOURCE_LIGHT`, a value the game never writes). The plan of a marked draw
+  (`rd__glow_source_state`) is an add with SCENE's alpha masked (the aura still reads it through
+  DATE) and no depth written.
+- The weight is what the chain gives a flat source: ten times (139, 136, 132) / 128, then 150 / 128,
+  each step truncated and clamped at 255. In one step: RGBAQ (168, 136, 101) by MODULATE, then FIX
+  249, computed in the pixel shader (`vu_common.hlsli` `vu_source_out`). Over every grey level it is
+  within 7 levels of the chain's from 33 up (the chain's truncations make stairs no single weight
+  follows closer than 5, 5 and 7), and within 15, 12 and 10 (red, green, blue) below.
+- `vu_source_lean_ps` is the pass's own shader for the state the disc's marked surfaces have
+  (textured, MODULATE with TCC, RGBA32, no alpha test left, no GS levels), its depth test before the
+  shader; `vu_source_ps` takes any other (code 36's cut triangles, which blend by As). Both and
+  their keys are in the start-up set (`rd__glow_source_keys`).
+- The passes it adds: none. The draws join the pass lists 3 to 6 left open, and the crack fill, which
+  samples SCENE's depth and so ends that pass, waits for them (`rd__glow_source_in_pass`,
+  `rd__crack_fill_place`). The cost is the surfaces' own pixels: a surface out of view, or behind a
+  wall, costs its vertices.
+- The glow's buffer keeps one surface a pixel, the nearest. The meshes' triangles on the screen are
+  compared pair by pair as the frame is recorded (`rd__glow_tris_overlap`, without a divide by w, so
+  a corner behind the eye is no special case). Where two overlap, where more than
+  `RD_GLOW_LAYER_TRIS` are on the screen, or where a draw's triangles are not known, the meshes are
+  recorded twice: their depth alone, then their light, which only the nearest passes. Those write
+  SCENE's depth, so the crack fill goes before them and SCENE's pass begins once more after it.
+- Where list 7 holds no mesh, the opening commands are taken back (RDC_NOP) before the frame is
+  replayed: the frame is the one without them.
+
+Two differences from a buffer added to the picture. The crack fill runs after the light, so a
+crack takes its neighbour's colour with the light on it. A texel that fails the alpha test
+writes colour and no depth, so where such a texel lies in front of another surface both are
+added; the marked surfaces of the East Reflector have no such texel (their alpha is 0xA0, the test
+GREATER 0x60).
 
 The sun is no marked surface: its two discs (`dispSun`) are drawn for the chain alone, the inner one
 with a hard edge that only the blur softens, so with the glow off there is no sun in the sky.
@@ -467,9 +481,10 @@ grey the bloom (post effects 4 and 5) adds over a whole background is not added;
 European disc has either.
 
 With the glow on not one command differs. The log: `glow off: this room marks surfaces as light
-sources: ...` once, and `video: effects switched off: ...` at the start and when the set changes
+sources: ... (frame N, M meshes, T triangles on the screen compared: ...)`, once for each of the
+forms above, and `video: effects switched off: ...` at the start and when the set changes
 (the game's own `staticBlur: frame N: postEffect ...` line keeps its released text: an Android save
-state of an earlier version can hold that text's address). Tests: `rd_blur_test`'s case glow_off.
+state can hold that text's address). Tests: `rd_blur_test`'s case glow_off.
 
 ### The lamps' glow for less
 

@@ -151,7 +151,8 @@
 #include "rd_crack_straight.h" /* the inside by straight-line entries (fullscreenAt) */
 #include "rd_floor.h"          /* the floor rows' quiet switch */
 #include "rd_fog_one.h"        /* the fill in the fog's pass (rd__crack_fill_at_fog) */
-#include "rd_hold.h"           /* rd__crack_fill_owed's prototype */
+#include "rd_glow_source.h"
+#include "rd_hold.h" /* rd__crack_fill_owed's prototype */
 #include "rd_lamps.h"
 #include "rd_replay.h"
 #include "rd_start_checks.h" /* the start-up checks' order */
@@ -803,6 +804,11 @@ int rd__crack_fill_place(const RdFrame *f, const RdCmd *c, const RdStateBlock *s
     }
     if (rd__cmd_is_state(c->type)) {
         return RD_CRACK_PLACE_HOLD; /* state: the GPU sees none of it */
+    }
+    if (rd__glow_source_in_pass(c, st)) {
+        /* a light source with the glow off, added in the pass still open:
+         * no depth written, so the fill finds the same pixels after it */
+        return RD_CRACK_PLACE_HOLD;
     }
     /* a staticBlur sprite (rd__blur_post_sprite) other than the reduction;
      * any other command (a draw, a clear, a copy, the fog, a shadow) may

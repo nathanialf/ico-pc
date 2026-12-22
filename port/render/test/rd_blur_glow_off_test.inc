@@ -5,24 +5,31 @@
  * reads (glRead) it shares.
  *
  * Synthetic frames of a room with a flare (post mode 1): a picture whose top
- * third is the background and the rest a nearer face, and one flat source
- * between the two, drawn into whatever target the game's code left bound, as
- * a mesh of list 7 is.  At 1x, 2x and the PowerVR phone's 2364 x 1080:
+ * third is the background and the rest a nearer face, and flat marked meshes
+ * between the two (goQuad: a mesh of two triangles in list 7, as the disc's
+ * are).  At 1x, 2x and the PowerVR phone's 2364 x 1080:
  *   no source   glow off: every target the frame of a room without a flare
- *               (post mode 8) byte for byte, no command left in the buffer;
- *   source      glow off: every SCENE texel is the picture plus the source's
- *               own texel at the chain's weight, clamped (so a texel the
- *               source does not cover, or that the face hides, is the
- *               picture's, alpha included), and the interior of the source,
- *               farther from its rim than the blur reaches, is the glow on's
- *               within GO_BOUND levels;
+ *               (post mode 8) byte for byte, no command left in list 7;
+ *   source      glow off: every SCENE texel is the picture, or where the
+ *               mesh is seen (a room without a flare draws it as itself:
+ *               its texels) the picture plus the mesh's colour at the
+ *               chain's weight, clamped, alpha the picture's; and the
+ *               interior of the source, farther from its rim than the blur
+ *               reaches, is the glow on's within GO_BOUND levels;
+ *   blended     the same for a mesh that blends: its colour times As first;
+ *   two         side by side: both, still in the open pass; one behind the
+ *               other, the far one drawn first: the nearer alone;
+ *   cost        no render pass more than the unmarked room's, which draws the
+ *               meshes in the picture's open pass, seen or hidden;
  *   sun         on the screen: its fans not drawn, the frame a room's without a
  *               flare;
  *   pipelines   every pipeline these frames made is in the start-up set
- *               (checkPipelines), with the sprites' plan (RdProfile.fxPlan) and
- *               without it.  Where the driver has the blend state dynamic the
- *               key's colour mask is normalised away: rd_blur_glow_off_static
- *               runs the case with every state in the keys. */
+ *               (checkPipelines), vu_source_lean_ps's among them.  Where the
+ *               driver has the blend state dynamic the key's colour mask is
+ *               normalised away: rd_blur_glow_off_static runs the case with
+ *               every state in the keys.
+ * Before them, on the CPU: which triangles share a pixel (rd__glow_tri,
+ * rd__glow_tris_overlap). */
 enum { GO_REACH = 44, GO_BOUND = 7, GO_BOUND_DARK = 15 };
 
 static uint8_t *s_goPic[3]; /* the base picture, glow off, glow on */
@@ -39,30 +46,83 @@ static bool goRead(int k, RdTargetId id, uint32_t *w, uint32_t *h)
     return s_goPic[k] && rd__read_target(rd_target(id), s_goPic[k], n, w, h);
 }
 
-/* the source: 380 pixels wide, from row 8 to 60 rows under the face's edge, grey c */
-static void goSource(uint8_t c)
+/* a marked quad, in GS pixels from the picture's middle and top */
+typedef struct GoQuad {
+    int x0, y0, x1, y1;
+    float z;
+    int c; /* its grey; 0: no quad */
+    int abe;
+} GoQuad;
+
+enum { GO_AS = 160 }; /* the disc's marked surfaces' alpha */
+
+static void goQw(float *q, float x, float y, float z, float w)
 {
-    const int32_t x0 = (2048 - 196) * 16, x1 = (2048 + 184) * 16;
-    const int32_t y0 = (2048 - ScreenHeight / 2 + 8) * 16;
-    const int32_t y1 = (2048 - ScreenHeight / 2 + ScreenHeight / 3 + 60) * 16;
-    RdScreenVtx v[2];
-    memset(v, 0, sizeof(v));
-    v[0].x = x0, v[0].y = y0, v[1].x = x1, v[1].y = y1;
-    v[0].z = v[1].z = 1000u;
-    for (int i = 0; i < 2; i++) {
-        v[i].q = 1.0f;
-        v[i].rgba[0] = v[i].rgba[1] = v[i].rgba[2] = c;
-        v[i].rgba[3] = 0x80;
-    }
-    dl_SetDLPriority(7);
-    rd_abe(0);
-    rd_texture_off();
-    rd_gouraud(0);
-    rd_screen_prims(RD_PRIM_SPRITES, v, 2, RD_SPACE_WORLD, 1, 0);
+    q[0] = x, q[1] = y, q[2] = z, q[3] = w;
 }
 
-/* one frame: post mode post, glow the switch, a source of grey c (0: none) */
-static void goFrame(int post, int glow, int c, int feed)
+static float goBits(uint32_t v)
+{
+    float f;
+    memcpy(&f, &v, sizeof(f));
+    return f;
+}
+
+static RdTex s_goTex;
+static RdMesh s_goMesh[2];
+static uint32_t s_goPasses; /* the last frame's render passes */
+
+static void goDrawQuad(const GoQuad *g, int slot)
+{
+    static float q[1 + 4 * RD_VU_QW_PRELIT][4];
+    memset(q, 0, sizeof(q));
+    goQw(q[0], goBits(0x8000u | 4u), goBits(0x30064000u), goBits(0x512u), 0.0f);
+    for (int v = 0; v < 4; v++) {
+        float (*o)[4] = &q[1 + v * RD_VU_QW_PRELIT];
+        goQw(o[0], (float)((v & 1) ? g->x1 : g->x0),
+             (float)(((v & 2) ? g->y1 : g->y0) - ScreenHeight / 2), g->z, 1.0f);
+        goQw(o[1], (float)(v & 1), (float)(v >> 1), 1.0f, v < 2 ? 0.0f : 1.0f);
+        goQw(o[2], (float)g->c, (float)g->c, (float)g->c, 128.0f);
+    }
+    if (rd_vu_mesh_valid(s_goMesh[slot])) {
+        rd_update_vu_mesh(s_goMesh[slot], (const float (*)[4])q);
+    } else {
+        const RdVuBatchDesc batch = {0, 0, 0};
+        RdVuMeshDesc d;
+        memset(&d, 0, sizeof(d));
+        d.qw = (const float (*)[4])q;
+        d.qwCount = 1 + 4 * RD_VU_QW_PRELIT;
+        d.qwPerVertex = RD_VU_QW_PRELIT;
+        d.batchCount = 1;
+        d.batches = &batch;
+        d.debugName = slot ? "glow_off 1" : "glow_off 0";
+        s_goMesh[slot] = rd_create_vu_mesh(&d);
+    }
+    RdVuDraw d;
+    memset(&d, 0, sizeof(d));
+    d.prog = RD_PROG_PRELIT;
+    d.code = 34;
+    d.clip = RD_VU_CLIP_NONE;
+    d.batchCount = 1;
+    goQw(d.vu.mem[0], 0, 0, 0, 1);
+    goQw(d.vu.mem[1], 4095, 4095, 0, 16777215);
+    for (int i = 0; i < 4; i++) {
+        d.vu.mem[4 + i][i] = 1.0f;
+        d.vu.mem[12 + i][i] = 1.0f;
+        d.vu.mem[24 + i][i] = 1.0f;
+    }
+    d.vu.mem[7][0] = d.vu.mem[7][1] = 2048.0f;
+    memcpy(d.vu.mem[16], d.vu.mem[4], 4 * sizeof(d.vu.mem[0]));
+    dl_SetDLPriority(7);
+    rd_blend_func(RD_BLEND_LERP_AS, 128);
+    rd_texture(s_goTex, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+    rd_abe(g->abe);
+    rd_gouraud(1);
+    rd_draw_vu_mesh(s_goMesh[slot], &d, RD_KEY(s_goMesh, slot, 0));
+}
+
+/* one frame: post mode post, glow the switch, the quads g[0], g[1] (NULL: none) */
+static void goFrame(int post, int glow, const GoQuad *g, int feed)
 {
     setStage(post, feed, 64);
     s_fx[0] = glow;
@@ -73,12 +133,29 @@ static void goFrame(int post, int glow, int c, int feed)
     putImageAt(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), gsFrame.w, ScreenHeight,
                ScreenHeight / 3, ScreenHeight, Q_Z_FACE, 1);
     FullScreenEffectBefore();
-    if (c) {
-        goSource((uint8_t)c);
+    if (post == 8 && g) {
+        /* the unmarked room's state for list 7: the test and the depth
+           write the flare's opening leaves */
+        dl_SetDLPriority(7);
+        rd_test_gs(0x5000D);
+        rd_z_write(1);
+        rd_pabe(1);
+    }
+    for (int i = 0; g && i < 2; i++) {
+        if (g[i].c) {
+            goDrawQuad(&g[i], i);
+        }
+    }
+    if (post == 8 && g) {
+        rd_pabe(0);
     }
     FullScreenEffectAfter();
     s_fx[0] = 1;
+    RhiStats before, after;
+    rhi_get_stats(&before);
     dl_Swap();
+    rhi_get_stats(&after);
+    s_goPasses = (uint32_t)(after.renderPasses - before.renderPasses);
     rhi_wait_idle();
 }
 
@@ -113,51 +190,77 @@ static int goChain(int c, int k)
     return c > 255 ? 255 : c;
 }
 
-static void goCheckSource(const char *cfg, int c)
+/* the glow-off frame of quads g against the picture without them and the
+   room that draws them as themselves */
+static void goCheckSource(const char *cfg, const char *name, const GoQuad g[2], int layered)
 {
     uint32_t w = 0, h = 0, w2 = 0, h2 = 0;
     char what[96];
-    snprintf(what, sizeof(what), "(glow_off) %s source %d", cfg, c);
-    goFrame(8, 1, 0, 0);
+    GoQuad flat[2] = {g[0], g[1]};
+    flat[0].abe = flat[1].abe = 0;
+    snprintf(what, sizeof(what), "(glow_off) %s %s", cfg, name);
+    goFrame(8, 1, NULL, 0);
     bool ok = goRead(0, RD_TARGET_SCENE, &w, &h);
-    goFrame(1, 0, c, 0);
-    ok = goRead(1, RD_TARGET_SCENE, &w2, &h2) && ok;
-    glRead(0); /* the frame's other targets: AURA_WORK read below */
-    uint32_t aw = 0, ah = 0;
-    ok = goRead(2, RD_TARGET_AURA_WORK, &aw, &ah) && ok;
-    CHECK(ok && w == w2 && h == h2 && aw == w && ah == h, "%s: targets read", what);
-    if (!ok || w != w2 || h != h2 || aw != w || ah != h) {
+    goFrame(8, 1, flat, 0);
+    const uint32_t passes = s_goPasses;
+    ok = goRead(2, RD_TARGET_SCENE, &w2, &h2) && ok && w == w2 && h == h2;
+    goFrame(1, 0, g, 0);
+    const uint32_t with = s_goPasses;
+    ok = goRead(1, RD_TARGET_SCENE, &w2, &h2) && ok && w == w2 && h == h2;
+    CHECK(ok, "%s: targets read", what);
+    if (!ok) {
         return;
     }
+    /* the unmarked room draws the same meshes in the picture's open pass;
+       the depth is written for the overlapping ones alone, before the fill */
+    CHECK(layered ? with >= passes : with == passes, "%s: %u render passes, %u in an unmarked room",
+          what, with, passes);
     size_t own = 0, bad = 0, alpha = 0;
     for (size_t i = 0; i < (size_t)w * h; i++) {
         const uint8_t *b = s_goPic[0] + i * 4, *o = s_goPic[1] + i * 4, *a = s_goPic[2] + i * 4;
-        own += a[0] != 0;
+        /* seen: the flat room's texel is a quad's grey and alpha, not the picture's */
+        const bool seen = memcmp(a, b, 4) != 0;
+        own += seen;
+        int c = seen ? a[0] : 0;
+        if (seen && g[0].abe) {
+            c = (c * GO_AS) >> 7;
+            c = c > 255 ? 255 : c;
+        }
         for (int k = 0; k < 3; k++) {
-            const int want = b[k] + goWeight(a[k], k);
+            const int want = b[k] + goWeight(c, k);
             if (o[k] != (want > 255 ? 255 : want) && bad++ < 3) {
                 printf("  %s: texel %zu,%zu ch %d: %d, want %d (picture %d, source %d)\n", what,
-                       i % w, i / w, k, o[k], want, b[k], a[k]);
+                       i % w, i / w, k, o[k], want, b[k], c);
             }
         }
         alpha += o[3] != b[3];
     }
-    CHECK(own > (size_t)w * h / 8 && own < (size_t)w * h / 3, "%s: %zu own texels of %u", what, own,
-          w * h);
     CHECK(bad == 0, "%s: %zu channels are not the picture plus the source's light", what, bad);
     CHECK(alpha == 0, "%s: %zu alpha bytes changed", what, alpha);
+    printf("  %s: %zu own texels of %u, 0 others touched, %u passes (%u unmarked)\n", what, own,
+           w * h, with, passes);
+    if (g[0].y1 > ScreenHeight / 3 && g[0].y0 >= ScreenHeight / 3) {
+        CHECK(own == 0, "%s: %zu texels of a hidden source", what, own);
+        return;
+    }
+    CHECK(own > (size_t)w * h / 20 && own < (size_t)w * h / 3, "%s: %zu own texels of %u", what,
+          own, w * h);
+    if (g[1].c || g[0].abe) {
+        return;
+    }
     /* the interior against the glow on */
-    goFrame(1, 1, c, 0);
-    if (!goRead(2, RD_TARGET_SCENE, &aw, &ah) || aw != w) {
+    goFrame(1, 1, g, 0);
+    if (!goRead(2, RD_TARGET_SCENE, &w2, &h2) || w2 != w) {
         CHECK(0, "%s: glow on read", what);
         return;
     }
     const float sx = (float)w / (float)gsFrame.w, sy = (float)h / (float)ScreenHeight;
-    const int bound = c < 33 ? GO_BOUND_DARK : GO_BOUND;
+    const int bound = g[0].c < 33 ? GO_BOUND_DARK : GO_BOUND;
     int worst = 0;
     size_t n = 0;
-    for (int y = 8 + GO_REACH; y < ScreenHeight / 3 - GO_REACH; y++) {
-        for (int x = gsFrame.w / 2 - 196 + GO_REACH; x < gsFrame.w / 2 + 184 - GO_REACH; x++) {
+    for (int y = g[0].y0 + GO_REACH; y < ScreenHeight / 3 - GO_REACH; y++) {
+        for (int x = gsFrame.w / 2 + g[0].x0 + GO_REACH; x < gsFrame.w / 2 + g[0].x1 - GO_REACH;
+             x++) {
             const size_t i = (size_t)((float)y * sy) * w + (size_t)((float)x * sx);
             for (int k = 0; k < 3; k++) {
                 const int d = abs(s_goPic[1][i * 4 + k] - s_goPic[2][i * 4 + k]);
@@ -168,12 +271,76 @@ static void goCheckSource(const char *cfg, int c)
     }
     CHECK(n > 1000 && worst <= bound, "%s: the interior is %d levels from the glow on's (want %d)",
           what, worst, bound);
-    printf("  %s: %zu own texels, 0 others touched; interior within %d of the glow on\n", what, own,
-           worst);
+    printf("  %s: interior within %d of the glow on\n", what, worst);
+}
+
+/* which triangles share a pixel: rays (x, y, w), x and y 1 at the picture's
+   edge at w 1 */
+static void goCheckTris(void)
+{
+    static const struct {
+        const char *what;
+        double a[3][3], b[3][3];
+        int overlap;
+    } kT[] = {
+        {"a quad's two",
+         {{0, 0, 1}, {.5, 0, 1}, {0, .5, 1}},
+         {{.5, 0, 1}, {0, .5, 1}, {.5, .5, 1}},
+         0},
+        {"the same place, twice as far",
+         {{0, 0, 1}, {.5, 0, 1}, {0, .5, 1}},
+         {{0, 0, 2}, {1, 0, 2}, {0, 1, 2}},
+         1},
+        {"one inside the other",
+         {{0, 0, 1}, {.9, 0, 1}, {0, .9, 1}},
+         {{.4, .4, 2}, {.6, .4, 2}, {.4, .6, 2}},
+         1},
+        {"a crossing without a corner inside",
+         {{-.5, 0, 1}, {.5, 0, 1}, {.5, .05, 1}},
+         {{0, -.5, 1}, {.05, .5, 1}, {0, .5, 1}},
+         1},
+        {"side by side",
+         {{0, 0, 1}, {.4, 0, 1}, {0, .4, 1}},
+         {{.5, 0, 1}, {.9, 0, 1}, {.5, .4, 1}},
+         0},
+        {"a corner behind the eye, over it",
+         {{0, 0, 1}, {.5, 0, 1}, {0, .5, 1}},
+         {{-.5, -.5, 1}, {1, -.5, 1}, {0, 2, -1}},
+         1},
+        {"a corner behind the eye, away from it",
+         {{-.5, -.9, 1}, {.5, -.9, 1}, {0, -.6, 1}},
+         {{-.5, 0, 1}, {.5, 0, 1}, {0, 2, -1}},
+         0},
+    };
+
+    for (size_t i = 0; i < sizeof(kT) / sizeof(kT[0]); i++) {
+        RdGlowTri a, b;
+        const bool made = rd__glow_tri(&a, kT[i].a) && rd__glow_tri(&b, kT[i].b);
+        CHECK(made && rd__glow_tris_overlap(&a, &b) == (kT[i].overlap != 0) &&
+                  rd__glow_tris_overlap(&b, &a) == (kT[i].overlap != 0),
+              "(glow_off) triangles: %s: want %d", kT[i].what, kT[i].overlap);
+    }
+    RdGlowTri t;
+    static const double edgeOn[3][3] = {{0, 0, 1}, {.5, 0, 1}, {1, 0, 1}};
+    CHECK(!rd__glow_tri(&t, edgeOn), "(glow_off) triangles: one seen edge on covers no pixel");
+}
+
+static bool goLeanMade(void)
+{
+    for (uint32_t i = 0; i < rd__pipeline_count(); i++) {
+        if (rd__pipeline_key_at(i)->fs == RD_FS_VU_SOURCE_LEAN) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static void checkGlowOff(void)
 {
+    const int third = ScreenHeight / 3;
+    const GoQuad one = {-196, 8, 184, third + 60, 1000.0f, 0, 0};
+    goCheckTris();
+
     static const struct {
         const char *name;
         int preset;
@@ -212,50 +379,68 @@ static void checkGlowOff(void)
             char what[64];
             int rgb = 0, a = 0;
             snprintf(what, sizeof(what), "(glow_off) %s no source, feed %d", kSet[s].name, feed);
-            goFrame(8, 1, 0, feed);
+            goFrame(8, 1, NULL, feed);
             const int plain = goActions(rd__last_frame());
             glRead(1);
-            goFrame(1, 0, 0, feed);
+            goFrame(1, 0, NULL, feed);
             const int left = goActions(rd__last_frame());
             CHECK(left == plain, "%s: %d commands in list 7, %d without a flare", what, left,
                   plain);
             glRead(0);
             glDiffer(what, 0, &rgb, &a);
         }
-        goCheckSource(kSet[s].name, 65);
-        goCheckSource(kSet[s].name, 33);
-        goCheckSource(kSet[s].name, 16);
-        goCheckSource(kSet[s].name, 128);
+        {
+            static uint8_t px[8 * 8 * 4];
+            for (int i = 0; i < 8 * 8 * 4; i++) {
+                px[i] = (i & 3) == 3 ? GO_AS : 128;
+            }
+            s_goTex = rd_create_texture_src(8, 8, px, RD_TEXSRC_RGBA32, "glow_off source");
+            s_goMesh[0] = s_goMesh[1] = (RdMesh){0};
+        }
+        static const int kGrey[4] = {65, 33, 16, 128};
+        for (int i = 0; i < 4; i++) {
+            char name[32];
+            GoQuad g[2] = {one, {0}};
+            g[0].c = kGrey[i];
+            snprintf(name, sizeof(name), "source %d", kGrey[i]);
+            goCheckSource(kSet[s].name, name, g, 0);
+        }
+        {
+            GoQuad g[2] = {one, {0}};
+            g[0].c = 50;
+            g[0].abe = 1;
+            goCheckSource(kSet[s].name, "blended", g, 0);
+            g[0].abe = 0;
+            g[0].y0 = third + 4;
+            goCheckSource(kSet[s].name, "hidden", g, 0);
+            g[0].y0 = one.y0;
+            g[0].x1 = 0;
+            g[1] = g[0];
+            g[1].x0 = 0;
+            g[1].x1 = one.x1;
+            g[1].c = 90;
+            goCheckSource(kSet[s].name, "two side by side", g, 0);
+            g[1].x0 = -100;
+            g[1].z = 2000.0f;
+            goCheckSource(kSet[s].name, "two overlapping", g, 1);
+        }
+        CHECK(goLeanMade(), "(glow_off) %s: no draw by vu_source_lean_ps", kSet[s].name);
         /* the sun on the screen: no fans, the room without a flare */
         {
             char what[64];
             int rgb = 0, a = 0;
             snprintf(what, sizeof(what), "(glow_off) %s sun", kSet[s].name);
-            goFrame(8, 1, 0, 0);
+            goFrame(8, 1, NULL, 0);
             glRead(1);
             InitStaticBlur(0, (float[4]){0.3f, -0.2f, -1.0f, 0.0f});
             s_fanDraws = 0;
-            goFrame(1, 0, 0, 0);
+            goFrame(1, 0, NULL, 0);
             CHECK(s_fanDraws == 0, "%s: %d fans", what, s_fanDraws);
             glRead(0);
             glDiffer(what, 0, &rgb, &a);
             InitializeStaticBlur();
         }
         checkPipelines();
-        {
-            /* the add through the sprite's own path, its destination read */
-            const RdProfile was = g_rd.profile;
-            char what[64];
-            snprintf(what, sizeof(what), "%s, no plan", kSet[s].name);
-            rhi_wait_idle();
-            rd__pipeline_cache_clear();
-            g_rd.profile.fxPlan = false;
-            goCheckSource(what, 65);
-            checkPipelines();
-            g_rd.profile = was;
-            rhi_wait_idle();
-            rd__pipeline_cache_clear();
-        }
         CHECK(rhi_vk_validation_error_count() == 0, "(glow_off) %s: %u validation errors",
               kSet[s].name, rhi_vk_validation_error_count());
     }
