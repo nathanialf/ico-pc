@@ -372,9 +372,8 @@ size_t card_route_kept_format(const CardRouteKept *k, char *out, size_t size)
                  k_marks[a->mark <= CARD_ROUTE_MARK_UP ? a->mark : 0], name, a->starts, name,
                  a->renderer, name, a->why);
     }
-    one_line(c.bridgeWhy);
-    n += put(out + n, size - n, "bridge unserved %d\nbridge why %s\nautomatic looked %d\n",
-             c.bridge, c.bridgeWhy, c.looked != 0);
+    one_line(c.missedWhy);
+    n += put(out + n, size - n, "missed %d\nmissed-why %s\n", c.missed, c.missedWhy);
     return n;
 }
 
@@ -441,13 +440,10 @@ int card_route_kept_parse(const char *text, CardRouteKept *k)
         (void)field(text, name, a->why, sizeof a->why);
     }
     char v[16];
-    if (field(text, "bridge unserved", v, sizeof v)) {
-        k->bridge = atoi(v);
+    if (field(text, "missed", v, sizeof v)) {
+        k->missed = atoi(v);
     }
-    (void)field(text, "bridge why", k->bridgeWhy, sizeof k->bridgeWhy);
-    if (field(text, "automatic looked", v, sizeof v)) {
-        k->looked = atoi(v) != 0;
-    }
+    (void)field(text, "missed-why", k->missedWhy, sizeof k->missedWhy);
     return 0;
 }
 

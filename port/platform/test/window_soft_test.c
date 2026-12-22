@@ -10,7 +10,8 @@
  *   - the cases named one by one in main(): Vulkan by hand, OpenGL or
  *     OpenGL ES by hand, what else keeps the way shut, a failure that says
  *     nothing about the chip (no verdict made or replaced), a bridge program
- *     that never answers (asked in two starts, then not), starts that end
+ *     that never answers (asked in two starts, then not) or serves again
+ *     after one start, each kind of a closed node, starts that end
  *     before the renderer is up, verdicts of both APIs side by side, an
  *     accepted route dropped, a renderer changed by Apply, Revert and the
  *     countdown (window_switch.c itself, over window_switch_fakes.c), a
@@ -20,7 +21,8 @@
  *     the route x the bridge program x the APIs the build has x the APIs with
  *     the chip the usual way.  The box's words are held to what the next
  *     starts then do: one that gives no step only where a start on every
- *     setting draws with the processor; one that names a step only where
+ *     setting draws with the processor, the bridge program serving again
+ *     included; one that names a step only where
  *     that step looks at something and the boxes after it end on the chip
  *     or on one without a step, never round again.
  * CPU only, Linux.  Exit 0 on success, 1 on a failure.
@@ -60,13 +62,14 @@ static int s_silent; /* it starts and never answers */
 static int s_waitMs; /* what the waits for its answer would have taken */
 static const char *s_version = "test";
 static int s_noGles;
-static int s_sets;      /* writes to the config: never */
-static int s_norun;     /* the check's process does not start */
-static int s_passes[2]; /* OpenGL ES, OpenGL: its check passes, the chip drawn on the route */
-static int s_slow[2];   /* it passes, and SDL's later start on it (the look) does not */
-static int s_usual;     /* bits as kNames: the APIs with the chip the usual way */
-static int s_leaves;    /* the bridge answers and ends before SDL's video start */
-static int s_noWayland; /* SDL does not come up on Wayland through the bridge */
+static int s_groups = 1; /* the process's groups: 1 its own, 2 the node's too, -1 not read */
+static int s_sets;       /* writes to the config: never */
+static int s_norun;      /* the check's process does not start */
+static int s_passes[2];  /* OpenGL ES, OpenGL: its check passes, the chip drawn on the route */
+static int s_slow[2];    /* it passes, and SDL's later start on it (the look) does not */
+static int s_usual;      /* bits as kNames: the APIs with the chip the usual way */
+static int s_leaves;     /* the bridge answers and ends before SDL's video start */
+static int s_noWayland;  /* SDL does not come up on Wayland through the bridge */
 static char s_renderer[80];
 static char s_env[40]; /* the check child's mark: "opengles", "opengl fill" */
 static int s_asked[2]; /* children asked on the route, by API */
@@ -329,10 +332,10 @@ static unsigned fakeId(void)
 
 static int fakeGroups(unsigned *out, int max)
 {
-    if (max > 0) {
-        out[0] = 1000;
+    for (int i = 0; i < max && i < s_groups; i++) {
+        out[i] = i == 0 ? 1000 : 993;
     }
-    return 1;
+    return s_groups;
 }
 
 static const IcoGpuAccessOs kOs = {fakeStat, fakeOpen, fakeId, fakeId, fakeGroups, NULL};
@@ -555,52 +558,121 @@ static void world(int es, int gl, int serves)
     s_norun = s_leaves = s_noWayland = s_usual = s_silent = s_passedOver = s_cut = 0;
 }
 
-/* a failure that says nothing about the chip: no verdict of an API made or
-   touched, the next start looks again */
+/* what keeps a start from looking: the bridge program; the check's process */
+static void miss(int how, int on)
+{
+    s_serves = !(on && how == 0);
+    s_norun = on && how == 1;
+}
+
+/* a start that could not look says nothing about the chip: no verdict of an
+   API made or touched, the next start looks again, and the box allows for
+   that until the starts in a row are used up */
 static void testTransient(void)
 {
-    char a[4096], b[4096];
-    /* the check's process does not start */
-    forget();
-    world(1, 1, 1);
-    CHECK(run("") == 1, "Automatic: the chip");
-    HAS(kept(a, sizeof a), "opengles verdict use");
-    s_norun = 1;
-    start("opengl");
-    BOX(UI_STR_SOFT_CHOSEN, "OpenGL by hand, the check not run");
-    CHECK(strcmp(a, kept(b, sizeof b)) == 0, "the file as it was:\n%s", b);
-    HAS(s_log, "nothing is kept of that check");
-    CHECK(run("") == 0, "Automatic, no process this time");
-    BOX(UI_STR_SOFT_NO_GROUP, "Automatic looked");
-    HAS(kept(b, sizeof b), "opengles verdict use");
-    start("vulkan");
-    BOX(UI_STR_SOFT_NO_GROUP, "Automatic had looked in this Linux: not sent back to it");
-    s_norun = 0;
-    CHECK(run("") == 1, "and the next start on Automatic is on the chip");
-    start("vulkan");
-    BOX(UI_STR_SOFT_CHOSEN, "Automatic had the chip since");
-    /* the bridge program: known to serve no Graphics API this time */
-    forget();
-    CHECK(run("") == 1, "Automatic: the chip");
-    s_serves = 0;
-    start("opengl");
-    BOX(UI_STR_SOFT_NO_GROUP, "OpenGL by hand, no bridge: Automatic would ask the same one");
-    HAS(s_log, "the bridge program did not serve when it was last asked");
-    HAS(kept(b, sizeof b), "opengles verdict use");
-    HAS(b, "opengl verdict unknown");
-    HAS(b, "bridge unserved 1\n");
-    s_serves = 1;
-    CHECK(run("") == 1, "Automatic again: the chip, as before");
-    HAS(kept(b, sizeof b), "bridge unserved 0\n");
-    s_serves = 0;
-    CHECK(run("") == 0, "its later start without the bridge");
-    BOX(UI_STR_SOFT_NO_GROUP, "Automatic looked");
-    start("vulkan");
-    BOX(UI_STR_SOFT_NO_GROUP, "Vulkan after that is not sent back to Automatic");
-    HAS(s_log, "a start on Automatic in this Linux looked at all it has");
-    s_serves = 1;
-    CHECK(run("opengl") == 1, "OpenGL by hand on the chip");
-    HAS(kept(b, sizeof b), "automatic looked 0\n");
+    char b[4096];
+    for (int how = 0; how < 2; how++) {
+        /* the chip on Automatic, one miss, then each setting */
+        static const struct {
+            const char *next;
+            UiStrId box;
+        } kThen[] = {{"", 0}, {"vulkan", UI_STR_SOFT_CHOSEN}, {"opengl", 0}, {"opengles", 0}};
+
+        for (size_t i = 0; i < sizeof kThen / sizeof kThen[0]; i++) {
+            forget();
+            world(1, 1, 1);
+            CHECK(run("") == 1, "Automatic: the chip");
+            miss(how, 1);
+            CHECK(run("") == 0, "one start could not look");
+            BOX(UI_STR_SOFT_NEXT, "Automatic, one miss: start again");
+            HAS(s_log, "the next start looks again");
+            HAS(kept(b, sizeof b), "opengles verdict use");
+            HAS(b, "missed 1\n");
+            miss(how, 0);
+            CHECK(run(kThen[i].next) == (kThen[i].box == 0), "then \"%s\"", kThen[i].next);
+            if (kThen[i].box != 0) {
+                BOX(kThen[i].box, "Automatic has an accepted API: sent back to it");
+                CHECK(run("") == 1, "and it is the chip");
+            }
+            HAS(kept(b, sizeof b), "missed 0\n");
+        }
+        /* a choice by hand meets the miss */
+        forget();
+        CHECK(run("") == 1, "Automatic: the chip");
+        miss(how, 1);
+        start("opengl");
+        BOX(UI_STR_SOFT_CHOSEN, "OpenGL by hand, one miss");
+        HAS(kept(b, sizeof b), "opengles verdict use");
+        HAS(b, "opengl verdict unknown");
+        miss(how, 0);
+        CHECK(run("") == 1, "Automatic: the chip, as before");
+        /* Automatic misses, OpenGL ES by hand is declined: OpenGL is open */
+        forget();
+        world(0, 1, 1);
+        miss(how, 1);
+        start("");
+        BOX(UI_STR_SOFT_NEXT, "Automatic judged nothing");
+        miss(how, 0);
+        start("opengles");
+        HAS(kept(b, sizeof b), "opengles verdict not");
+        BOX(UI_STR_SOFT_CHOSEN, "Automatic would check OpenGL");
+        CHECK(run("") == 1, "and has the chip on it");
+        /* the last API left, by hand, and a miss */
+        forget();
+        start("opengles");
+        miss(how, 1);
+        start("opengl");
+        BOX(UI_STR_SOFT_CHOSEN, "OpenGL by hand, the one not declined");
+        miss(how, 0);
+        CHECK(run("") == 1, "Automatic has the chip on it");
+    }
+}
+
+/* what keeps the node closed, to the words: the group added and not live
+   yet, the open refused with the group held, the groups not read */
+static void testKinds(void)
+{
+    static const struct {
+        IcoGpuAccessCase kase;
+        const char *users;
+        int groups;
+        UiStrId none;
+    } k[] = {{ICO_GPU_ACCESS_NO_GROUP, "", 1, UI_STR_SOFT_NO_GROUP},
+             {ICO_GPU_ACCESS_NOT_LIVE, "player", 1, UI_STR_SOFT_NO_GROUP},
+             {ICO_GPU_ACCESS_DENIED, "player", 2, UI_STR_SOFT_UNKNOWN},
+             {ICO_GPU_ACCESS_GROUPS_UNREAD, "", -1, UI_STR_SOFT_UNKNOWN}};
+
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        char g[64];
+        snprintf(g, sizeof g, "render:x:993:%s\n", k[i].users);
+        put("/etc/group", g);
+        s_groups = k[i].groups;
+        readRoot(1, 1, 0);
+        CHECK(s_f.kase == k[i].kase, "the case %d (%d)", (int)k[i].kase, (int)s_f.kase);
+        forget();
+        world(0, 0, 1);
+        start("vulkan");
+        BOX(UI_STR_SOFT_CHOSEN, "Vulkan by hand");
+        start("");
+        BOX(k[i].none, "Automatic, both declined");
+        start("vulkan");
+        BOX(k[i].none, "Vulkan after it");
+        forget();
+        world(1, 1, 0);
+        start("");
+        BOX(UI_STR_SOFT_NEXT, "one start without the bridge");
+        start("");
+        BOX(k[i].none, "two");
+        s_serves = 1;
+        start("");
+        BOX(k[i].none, "not looked at again in this Linux");
+        s_version = "another"; /* as another boot: another key */
+        CHECK(run("") == 1, "looked at again, as the words say");
+        s_version = "test";
+    }
+    s_groups = 1;
+    put("/etc/group", "render:x:993:\n");
+    readRoot(1, 1, 0);
 }
 
 /* a bridge program that does not serve is asked in two starts in a row and
@@ -620,12 +692,13 @@ static void testBridge(void)
         const int asked = s_bridges;
         for (int i = 0; i < 8; i++) {
             start(kStarts[i % 4]);
-            BOX(UI_STR_SOFT_NO_GROUP, "a bridge that never answers");
-            const int n = i + 1 < CARD_ROUTE_BRIDGE_MAX ? i + 1 : CARD_ROUTE_BRIDGE_MAX;
+            const int n = i + 1 < CARD_ROUTE_MISSED_MAX ? i + 1 : CARD_ROUTE_MISSED_MAX;
+            BOX(i + 1 < CARD_ROUTE_MISSED_MAX ? UI_STR_SOFT_NEXT : UI_STR_SOFT_NO_GROUP,
+                "a bridge that never answers");
             CHECK(s_bridges - asked == n && s_waitMs == n * 10000,
                   "start %d: asked %d times, %d ms", i, s_bridges - asked, s_waitMs);
         }
-        HAS(s_log, "did not serve the last 2 starts (not asked again until Linux starts anew");
+        HAS(s_log, "the last 2 starts could not look (none does again until Linux starts anew");
         HAS(kept(b, sizeof b), accepted ? "opengles verdict use" : "opengles verdict unknown");
         s_silent = 0;
         CHECK(run("") == 0, "it is not asked again in this Linux");
@@ -646,7 +719,7 @@ static void testBridge(void)
     for (int i = 0; i < 4; i++) {
         const int asked = s_bridges;
         CHECK(run("") == 0, "start %d without its bridge", i);
-        CHECK((s_bridges > asked) == (i < CARD_ROUTE_BRIDGE_MAX), "start %d", i);
+        CHECK((s_bridges > asked) == (i < CARD_ROUTE_MISSED_MAX), "start %d", i);
         HAS(kept(b, sizeof b), "opengles verdict use\nopengles mark checked\nopengles starts 0");
     }
 }
@@ -716,9 +789,16 @@ static void testBoth(void)
     s_slow[0] = 1;
     CHECK(run("") == 0, "its later start fails");
     BOX(UI_STR_SOFT_NEXT, "the next start has OpenGL to look at");
-    HAS(kept(t, sizeof t), "automatic looked 0\n");
     CHECK(run("") == 1, "and takes it");
     HAS(kept(t, sizeof t), "opengles verdict not");
+    /* Automatic's own API, made again in the run, is the processor's now */
+    forget();
+    world(1, 1, 1);
+    CHECK(run("") == 1, "Automatic on OpenGL ES");
+    s_passes[0] = 0;
+    CHECK(switch_fake("opengles", UI_GFX_WHY_APPLY) == UI_GFX_SWITCH_DONE, "made again");
+    BOX(UI_STR_SOFT_NEXT, "Automatic has OpenGL to look at");
+    CHECK(run("") == 1, "and has the chip on it");
 }
 
 /* the renderer changed and the setting changed in the same run */
@@ -828,15 +908,53 @@ static int isBox(UiStrId id)
     return strcmp(s_body, ui_strings_en[id]) == 0;
 }
 
-/* The box's step taken, and the next box's: every step looks at something,
-   and the way ends on the chip or on a box that says it did not work.
-   After that, with the render node closed, a choice by hand is not sent to
-   Automatic again. */
+/* 1 when the starts that follow were made before from the same place: a start
+   goes by the kept file, the world and the setting alone, so the sweep makes
+   each of them once.  what: 'e' ended, else follow with its setting */
+static int seen(char what, const char *setting)
+{
+    static char keys[4096][1100];
+    static int n;
+    char f[1000], k[1100];
+    snprintf(k, sizeof k, "%c %s %d%d%d%d%d %d|%.950s", what, setting, s_f.cros, (int)s_f.kase,
+             s_passes[0], s_passes[1], s_serves, s_usual * 2 + s_noGles, kept(f, sizeof f));
+    for (int i = 0; i < n; i++) {
+        if (strcmp(keys[i], k) == 0) {
+            return 1;
+        }
+    }
+    CHECK(strlen(f) < 950, "the kept file is longer than the key: %d", (int)strlen(f));
+    if (n < 4096) {
+        memcpy(keys[n++], k, sizeof k);
+    }
+    return 0;
+}
+
+/* A box without a step, the node closed: also once the bridge program
+   serves again no setting reaches the chip in this Linux */
+static void ended(const char *what)
+{
+    const int serves = s_serves;
+    CHECK(isBox(UI_STR_SOFT_NO_GROUP), "%s: %s", what, s_body);
+    if (seen('e', "")) {
+        return;
+    }
+    CHECK(!anyChip(), "%s: a setting has the chip", what);
+    s_serves = 1;
+    CHECK(!anyChip(), "%s: a setting has the chip once the bridge serves", what);
+    s_serves = serves;
+}
+
+/* The box's step taken, and the next box's: every step on Automatic looks at
+   something, and the way ends on the chip or on a box without a step. */
 static void follow(int c, const char *set1, int closed, const char *what)
 {
     int next = c == UI_SOFT_NEXT;
     const char *setting = next ? set1 : "";
-    for (int i = 0; i < 4; i++) {
+    if (seen('f', setting)) {
+        return;
+    }
+    for (int i = 0; i < 5; i++) {
         const int chip = run(setting);
         CHECK(setting[0] != '\0' || chip || s_tries > 0, "%s: step %d: Automatic looked at nothing",
               what, i);
@@ -846,7 +964,7 @@ static void follow(int c, const char *set1, int closed, const char *what)
         (void)box();
         if (!isBox(UI_STR_SOFT_CHOSEN) && !isBox(UI_STR_SOFT_NEXT)) {
             if (closed) {
-                CHECK(!anyChip(), "%s: a setting has the chip", what);
+                ended(what);
                 (void)run("vulkan");
                 (void)box();
                 CHECK(isBox(UI_STR_SOFT_NO_GROUP), "%s: sent round again: %s", what, s_body);
@@ -887,10 +1005,14 @@ static void testStates(void)
             if (access == 1 && w > 0) {
                 break; /* no device: no chip */
             }
-            for (int v = 0; v < (closed ? 9 : 1); v++) {
+            /* the kept file: each API's verdict; then, with those, one
+               and two starts that could not look, and an accepted API's
+               one and two starts that never came up */
+            for (int v = 0; v < (closed ? 9 * 5 : 1); v++) {
+                const int from = v / 9;
                 for (int st = 0; st < 4; st++) {
-                    for (int now = 0; now < 8; now++) { /* set; set and applied */
-                        for (int build = 0; build < 2; build++) {
+                    for (int now = 0; now < (from > 0 ? 4 : 8); now++) { /* set; set and applied */
+                        for (int build = 0; build < (from > 0 ? 1 : 2); build++) {
                             s_noGles = build;
                             forget();
                             world(closed && (w & 1), closed && (w & 2), !(closed && (w & 4)));
@@ -899,8 +1021,11 @@ static void testStates(void)
                                 char file[1200];
                                 snprintf(file, sizeof file,
                                          "ico card route 2\n%s\nopengles verdict %s\nopengles mark "
-                                         "checked\nopengl verdict %s\nopengl mark checked\n",
-                                         key, kVerdict[v % 3], kVerdict[v / 3]);
+                                         "%s\nopengles starts %d\nopengl verdict %s\nopengl mark "
+                                         "checked\nmissed %d\n",
+                                         key, kVerdict[v % 3], from > 2 ? "starting" : "checked",
+                                         from > 2 ? from - 2 : 0, kVerdict[v % 9 / 3],
+                                         from < 3 ? from : 0);
                                 put("/logs/" CARD_ROUTE_FILE, file);
                             }
                             if ((st > 0 && !haveAll(kSet[st])) ||
@@ -924,10 +1049,10 @@ static void testStates(void)
                             char what[300];
                             snprintf(
                                 what, sizeof what,
-                                "%s, world %d, kept es %s gl %s, started on \"%s\", now \"%s\"%s, "
+                                "%s, world %d, file %d, kept es %s gl %s, started on \"%s\", now \"%s\"%s, "
                                 "build %d: case %d",
-                                kAccess[access], w, kVerdict[v % 3], kVerdict[v / 3], kSet[st],
-                                kSet[now % 4], now / 4 ? " applied" : "", build, c);
+                                kAccess[access], w, from, kVerdict[v % 3], kVerdict[v % 9 / 3],
+                                kSet[st], kSet[now % 4], now / 4 ? " applied" : "", build, c);
                             seen[access][c]++;
                             boxes++;
                             const int step = c == UI_SOFT_CHOSEN || c == UI_SOFT_NEXT;
@@ -937,7 +1062,11 @@ static void testStates(void)
                                       what);
                                 follow(c, kSet[now % 4], closed, what);
                             } else {
-                                CHECK(!anyChip(), "%s: a setting has the chip", what);
+                                if (closed) {
+                                    ended(what);
+                                } else {
+                                    CHECK(!anyChip(), "%s: a setting has the chip", what);
+                                }
                             }
                         }
                     }
@@ -982,7 +1111,7 @@ int main(int argc, char **argv)
     for (size_t i = 0; i < sizeof kVulkan / sizeof kVulkan[0]; i++) {
         start(kVulkan[i]);
         HAS(s_log, "is not tried: the Graphics API chosen is Vulkan");
-        HAS(s_log, "Automatic would check others at a start");
+        HAS(s_log, "Automatic would look for the graphics chip at a start");
         BOX(UI_STR_SOFT_CHOSEN, "Vulkan by hand");
     }
     /* the start's own notice, once a run */
@@ -999,7 +1128,7 @@ int main(int argc, char **argv)
     s_session = 0;
     start("vulkan");
     BOX(UI_STR_SOFT_NO_GROUP, "no session");
-    HAS(s_log, "Automatic has nothing more to try: the session's Wayland socket");
+    HAS(s_log, "Automatic has nothing to look at in this Linux: the session's Wayland socket");
     s_session = 1;
     primary(0);
     start("vulkan");
@@ -1014,7 +1143,7 @@ int main(int argc, char **argv)
     LACKS(s_log, "set by hand");
     start("vulkan");
     BOX(UI_STR_SOFT_NO_GROUP, "Vulkan after Automatic was declined");
-    HAS(s_log, "a start on Automatic in this Linux looked at all it has");
+    HAS(s_log, "Automatic has nothing to look at in this Linux: checked earlier");
     start("opengl");
     BOX(UI_STR_SOFT_NO_GROUP, "OpenGL after Automatic was declined");
     forget();
@@ -1043,7 +1172,7 @@ int main(int argc, char **argv)
     start("opengl");
     start("opengles");
     BOX(UI_STR_SOFT_NO_GROUP, "the second declined too");
-    HAS(s_log, "Automatic has nothing more to try: checked earlier in this Linux");
+    HAS(s_log, "Automatic has nothing to look at in this Linux: checked earlier");
     {
         const int before = s_children;
         start("");
@@ -1059,6 +1188,7 @@ int main(int argc, char **argv)
 
     testTransient();
     testBridge();
+    testKinds();
     testCut();
     testBoth();
     testSwitch();

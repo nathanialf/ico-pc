@@ -532,11 +532,11 @@ const char *const
                     "Zeigt den Hinweis vom Start noch einmal: warum der "
                     "Grafikchip nicht genutzt wird und was zu tun ist.",
                 [UI_STR_SOFT_NO_GROUP] =
-                    "Das Linux dieses Chromebooks hat den Grafikchip,\naber das Spiel konnte ihn nicht nutzen und läuft\ndaher sehr langsam. Es hat keine Einstellung\ngefunden, die das behebt. Bitte schick ico-pc.log\naus dem Ordner logs an\ngithub.com/nathanialf/ico-pc/issues",
+                    "Das Linux dieses Chromebooks hat den Grafikchip,\naber das Spiel konnte ihn nicht nutzen und läuft\nsehr langsam. Es fand keine Einstellung dagegen.\nSchalte das Chromebook aus und wieder ein und\nstarte das Spiel neu, dann sucht es noch einmal.\nDas hilft vielleicht nicht. Bitte schick ico-pc.log\naus dem Ordner logs an\ngithub.com/nathanialf/ico-pc/issues",
                 [UI_STR_SOFT_CHOSEN] =
-                    "Der Prozessor zeichnet jedes Bild, daher läuft das\nSpiel sehr langsam. Du hast die Grafik-API selbst\ngewählt. Mit Automatisch prüft das Spiel beim Start\ndie anderen und sagt es, falls keine den Grafikchip\nnutzt. Stelle Optionen > Grafik > Grafik-API auf\nAutomatisch und starte das Spiel dann neu.",
+                    "Der Prozessor zeichnet jedes Bild, daher läuft das\nSpiel sehr langsam. Du hast die Grafik-API selbst\ngewählt. Mit Automatisch sucht das Spiel beim Start\nden Grafikchip und sagt es, wenn es ihn nicht nutzen\nkann. Stelle Optionen > Grafik > Grafik-API auf\nAutomatisch und starte das Spiel dann neu.",
                 [UI_STR_SOFT_NEXT] =
-                    "Der Prozessor zeichnet jedes Bild, daher läuft das\nSpiel sehr langsam. Der nächste Start nutzt eventuell\neine andere Grafik-API als dieser, und die nutzt\neventuell den Grafikchip. Starte das Spiel neu, um\nes zu versuchen.",
+                    "Der Prozessor zeichnet jedes Bild, daher läuft das\nSpiel sehr langsam. Wie es zeichnet, wählt das Spiel\nbeim Start: Der nächste Start nutzt vielleicht den\nGrafikchip. Starte das Spiel neu, um es zu versuchen.",
                 [UI_STR_SOFT_UNKNOWN] = "Linux erreicht den Grafikchip, doch das System\n"
                                         "zeichnet mit dem Prozessor, daher läuft das Spiel\n"
                                         "sehr langsam. Die Ursache ist hier nicht bekannt:\n"
@@ -742,7 +742,8 @@ const char *const
                     "Eine Taste antippen, um sie auszuwählen. Ziehen verschiebt sie, zwei Finger ändern die Größe.",
                 [UI_STR_TED_OVERLAP] = "Überlappende Tasten: die zuerst gezeichnete gewinnt.",
                 [UI_STR_TED_COVERED] = "Eine Taste kann die Mitte einer anderen nicht verdecken.",
-                [UI_STR_ISO_NEED_SPACE] = "Dieses Disc-Image braucht %llu,%llu GB freien Speicher in %s; frei sind %llu,%llu GB.\nGeben Sie Speicher frei (Apps, Videos oder Downloads, die Sie nicht mehr brauchen), und starten Sie das Spiel erneut.",
+                [UI_STR_ISO_NEED_SPACE] =
+                    "Dieses Disc-Image braucht %llu,%llu GB freien Speicher in %s; frei sind %llu,%llu GB.\nGeben Sie Speicher frei (Apps, Videos oder Downloads, die Sie nicht mehr brauchen), und starten Sie das Spiel erneut.",
                 [UI_STR_ISO_COPY_FAILED] =
                     "Das Disc-Image konnte nicht nach %s kopiert werden.\nPrüfen Sie, ob etwa %llu,%llu GB frei sind und die Datei noch vorhanden ist, und starten Sie das Spiel erneut. Der Grund steht im Protokoll.",
                 [UI_STR_ISO_COPYING] = "Das Disc-Image wird kopiert",

@@ -48,11 +48,10 @@ static const char *caseWords(int c)
         return "the graphics device is there, its render node is another group's and the "
                "game's own way to it was not in use (no step for the player: send the log)";
     case UI_SOFT_CHOSEN:
-        return "the Graphics API is set by hand, and Automatic would check others (Automatic, "
-               "then the game started again)";
+        return "the Graphics API is set by hand, and Automatic would look for the chip "
+               "(Automatic, then the game started again)";
     case UI_SOFT_NEXT:
-        return "the setting as it is now may start another Graphics API than the one in use (the "
-               "game started again)";
+        return "the next start may use the chip (the game started again)";
     case UI_SOFT_UNKNOWN:
         return "the graphics device is there and still the processor draws (cause not known: "
                "send the log)";

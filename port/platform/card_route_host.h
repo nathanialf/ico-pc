@@ -46,13 +46,13 @@ const char *card_route_words(char *buf, size_t n);
    render node closed the kept file's (elsewhere nothing is kept between
    runs).  Neither step is a promise. */
 typedef enum CardRouteHand {
-    CARD_ROUTE_HAND_NO = 0, /* no step known: Automatic looked and ended on the
-                               processor, the bridge program did not serve, or
-                               there is nothing (more) to look at */
+    CARD_ROUTE_HAND_NO = 0, /* no step known: Automatic has nothing (more) to
+                               look at */
     CARD_ROUTE_HAND_AUTO,   /* a Graphics API is set by hand; Automatic would
-                               check others at a start */
-    CARD_ROUTE_HAND_NEXT,   /* the setting as it is now may start another
-                               Graphics API than the one up */
+                               look for the chip at a start */
+    CARD_ROUTE_HAND_NEXT,   /* the next start, with the setting as it is now,
+                               may use the chip: it takes a setting that is
+                               not up yet, or looks where this one could not */
 } CardRouteHand;
 
 CardRouteHand card_route_by_hand(void);

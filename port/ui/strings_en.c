@@ -603,11 +603,11 @@ const char *const
                 [UI_STR_GRAPHICS_SOFT_WHY_NOTE] =
                     "Shows the notice from the start again: why the graphics chip is not in use and what to do.",
                 [UI_STR_SOFT_NO_GROUP] =
-                    "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nThe game found no setting that fixes this. Please\nsend ico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues",
+                    "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nThe game found no setting that fixes this. To let it\nlook again, turn the Chromebook off and on again,\nthen start the game again. That may not help.\nPlease send ico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues",
                 [UI_STR_SOFT_CHOSEN] =
-                    "The processor is drawing every picture, so the game\nis very slow. You chose the Graphics API yourself.\nWith Automatic, the game checks the others when it\nstarts and says so if none uses the graphics chip.\nSet Options > Graphics > Graphics API to Automatic,\nthen start the game again.",
+                    "The processor is drawing every picture, so the game\nis very slow. You chose the Graphics API yourself.\nWith Automatic, the game looks for the graphics chip\nwhen it starts and says so if it cannot use it.\nSet Options > Graphics > Graphics API to Automatic,\nthen start the game again.",
                 [UI_STR_SOFT_NEXT] =
-                    "The processor is drawing every picture, so the game\nis very slow. The next start may use another Graphics\nAPI than this one, and that one may use the graphics\nchip. Start the game again to try it.",
+                    "The processor is drawing every picture, so the game\nis very slow. The game chooses how it draws when it\nstarts, so the next start may use the graphics chip.\nStart the game again to try it.",
                 [UI_STR_SOFT_UNKNOWN] = "Linux can reach the graphics chip, yet the\n"
                                         "system is drawing with the processor, so the game\n"
                                         "will be very slow. The cause is not known here:\n"
@@ -858,8 +858,7 @@ const char *const
                 [UI_STR_OPT_ZOOM_KEEP] = "Keep zoom between shots",
                 [UI_STR_ZOOM_KEEP_NOTE] =
                     "In cutscenes, a zoom you hold with R2 (or turn on with Toggle) stays when the shot changes, instead of starting again.",
-                [UI_STR_GPU_HANG_TURNIP] =
-                    "On this device’s own Qualcomm driver, a Turnip driver package can help: add one under Options > Graphics driver > Add a driver. It is used from the next start.",
+                [UI_STR_GPU_HANG_TURNIP] = "On this device’s own Qualcomm driver, a Turnip driver package can help: add one under Options > Graphics driver > Add a driver. It is used from the next start.",
                 [UI_STR_STATES] = "Save states",
                 [UI_STR_STATES_SLOT] = "Slot %d",
                 [UI_STR_STATES_EMPTY] = "Empty",
@@ -883,7 +882,8 @@ const char *const
                 [UI_STR_STATES_SAVE_FAILED] = "The state could not be saved",
                 [UI_STR_STATES_XB_OLD] =
                     "Made by version %s, too old to load.\nYour memory-card saves still work.",
-                [UI_STR_STATES_XB_CODE] = "Made by version %s; version %s changed\nthat part of the game, so it cannot load.\nYour memory-card saves still work.",
+                [UI_STR_STATES_XB_CODE] =
+                    "Made by version %s; version %s changed\nthat part of the game, so it cannot load.\nYour memory-card saves still work.",
                 [UI_STR_STATES_XB_DATA] =
                     "Made by version %s; version %s changed\nhow progress is kept, so it cannot load.\nYour memory-card saves still work.",
                 [UI_STR_STATES_XB_PINNED] =

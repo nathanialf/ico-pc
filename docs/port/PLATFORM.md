@@ -2215,7 +2215,9 @@ making the Linux user with a fixed group list without `render` (Chromium
 gives the player the steps (the Chrome setting, then the Chromebook turned off and on again), for
 the second there is no step: the game takes its own way to the device, and when that is not in
 use the notice says that Linux has the graphics chip, that the game could not use it, that the
-game found no setting that fixes it, and asks for `ico-pc.log` at the issues address (a request for
+game found no setting that fixes it, that the Chromebook turned off and on again lets it look
+again and may not help (what is kept is keyed to this start of Linux; it also makes a group added
+meanwhile count, `not-live`), and asks for `ico-pc.log` at the issues address (a request for
 a report, not a cure). The notices do not send the player to the flags
 page's Restart button or to ChromeOS's menus for Linux: that button restarts Chrome inside the
 user's session (`FlagsUIHandler::HandleRestartBrowser`,
@@ -2269,13 +2271,11 @@ kept file. No notice promises what a later start will find. The first row that f
 | known | answer | notice (`soft_notice.h`) |
 |---|---|---|
 | no render node on ChromeOS's Linux | no step | `UI_SOFT_NO_NODE` |
-| node closed: a start on Automatic looked at all it had and the processor drew (kept until a start has the chip) | no step | the device's access: `UI_SOFT_NO_GROUP` (`UI_SOFT_UNKNOWN` where the open is refused for another reason) |
-| node closed: the bridge program did not serve when it was last asked (kept until it does) | no step | the same |
-| node closed: nothing for Automatic to try beyond what this start tried (`route_next`: no program, session or primary node, each API declined) | no step | the same |
+| node closed: Automatic has nothing to look at in this Linux (`route_open`: no program, session or primary node, each API declined, or two starts in a row that could not look) | no step | the device's access: `UI_SOFT_NO_GROUP` (`UI_SOFT_UNKNOWN` where the open is refused for another reason or the groups were not read) |
 | node openable, or not ChromeOS's: Automatic looked in this run, or the build has no other API | no step | `UI_SOFT_UNKNOWN`, `UI_SOFT_GENERIC` |
-| Automatic is set, and the renderer up is not what it started, or an API failed in use and the other is still to be tried | the next start may use another API | `UI_SOFT_NEXT` |
+| Automatic is set (the renderer up is another choice's, or this start could not look, or an API failed in use and the other is still to be tried) | the next start may use the chip | `UI_SOFT_NEXT` |
 | an API is set that is not up, and nothing says it has no way to the chip | the same | `UI_SOFT_NEXT` |
-| an API is set by hand | Automatic would check others | `UI_SOFT_CHOSEN` |
+| an API is set by hand | Automatic would look for the chip | `UI_SOFT_CHOSEN` |
 
 A start is needed for each step: Apply to Automatic does not look, it starts Vulkan or what
 Automatic started in this run. With a node that opens, and outside ChromeOS's Linux, nothing is
@@ -2341,18 +2341,16 @@ other one still has its own check.
 
 **What is kept.** One verdict for each API (`CardRouteKeptApi`), accepted and declined side by
 side, so neither replaces the other's and an API declined once in this Linux is not checked
-again. Declined is what the API itself showed: a check that ran and did not pass, SDL's start
+again. Declined is a check that ran and did not pass, SDL's start
 through the bridge failing in a process that ran, SDL not coming up on Wayland, a renderer that
 turned out to be the processor's. A check whose process or bridge program did not start or
 answer, and a bridge of the game's own connection that did not come up or ended before SDL's
 start, say nothing about the chip: the start goes on without the route, no verdict is written or
-changed, and the next start tries again. A bridge
-program that did not serve is counted beside the verdicts (`CardRouteKept.bridge`): after two
-starts in a row (`CARD_ROUTE_BRIDGE_MAX`) it is not asked again until Linux starts anew, or the
-game or the program changes, so one that never answers costs its wait
-(`CARD_ROUTE_BRIDGE_READY_MS`) twice in a Linux; a bridge that served sets the count back to 0. The
-file also keeps whether a start on Automatic looked at all it had and ended on the processor
-(`looked`, for the notice above).
+changed, and the next start tries again. Such a
+start is a miss, counted beside the verdicts (`CardRouteKept.missed`): after two in a row
+(`CARD_ROUTE_MISSED_MAX`) no start looks again until Linux starts anew, or the game or the bridge
+program changes, so a program that never answers costs its wait (`CARD_ROUTE_BRIDGE_READY_MS`)
+twice in a Linux; a bridge that served sets the count back to 0.
 
 **The log** (every line begins `window: route:`):
 
