@@ -226,7 +226,8 @@ the processor, and the box says that Linux has the graphics chip but the
 game could not use it. In that case the game has found no setting that
 fixes it: the box asks you to send us the log
 ([below](#if-something-goes-wrong)), which says what the test found, so
-we can fix the game.
+we can fix the game. Turning the Chromebook off and on again lets the game
+test again at its next start, which may not help.
 
 If the small ChromeOS program does not answer, the game waits about ten
 seconds for it and then starts with the processor. After two such starts
@@ -241,10 +242,10 @@ that choice can keep the game from the graphics chip:
   running, the game gets slow from that moment.
 
 The box then says that you chose it yourself. Set **Graphics API** to
-**Automatic** and start the game again: it checks the others when it
-starts, and the box says so if none of them uses the graphics chip. If
-the box says that the next start may use another Graphics API, start the
-game again to try it. The game never changes your choice itself.
+**Automatic** and start the game again: it looks for the graphics chip
+when it starts, and the box says so if it cannot use it. If the box says
+that the next start may use the graphics chip, start the game again to
+try it. The game never changes your choice itself.
 
 If the box says the cause is not known, send us the log as well.
 

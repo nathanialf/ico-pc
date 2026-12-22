@@ -1071,7 +1071,7 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_SOFT_GENERIC] = NULL,
     /* "ChromeOS is not giving Linux the graphics chip.\n1. Type chrome://flags#crostini-gpu-support in\nChrome's address bar and set it to Enabled.\n2. Do not press the page's Restart button: it\ndoes not apply this, and Linux apps may show no\nwindow after it.\n3. Turn the Chromebook off and on again, then\nstart the game again." */
     [UI_STR_SOFT_NO_NODE] = NULL,
-    /* "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nThe game found no setting that fixes this. Please\nsend ico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues" */
+    /* "This Chromebook's Linux has the graphics chip, but\nthe game could not use it, so it will be very slow.\nThe game found no setting that fixes this. To let it\nlook again, turn the Chromebook off and on again,\nthen start the game again. That may not help.\nPlease send ico-pc.log from the logs folder to\ngithub.com/nathanialf/ico-pc/issues" */
     [UI_STR_SOFT_NO_GROUP] = NULL,
     /* "Linux can reach the graphics chip, yet the\nsystem is drawing with the processor, so the game\nwill be very slow. The cause is not known here:\nplease send us ico-pc.log from the logs folder." */
     [UI_STR_SOFT_UNKNOWN] = NULL,
@@ -1092,8 +1092,8 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     /* "This folder is hidden. In the Files app, Ctrl + . (period) shows it." */
     [UI_STR_REPORT_PICTURE_HIDDEN] = NULL,
     /* ---- new since v0.12.6: English until translated ---- */
-    /* "The processor is drawing every picture, so the game\nis very slow. You chose the Graphics API yourself.\nWith Automatic, the game checks the others when it\nstarts and says so if none uses the graphics chip.\nSet Options > Graphics > Graphics API to Automatic,\nthen start the game again." */
+    /* "The processor is drawing every picture, so the game\nis very slow. You chose the Graphics API yourself.\nWith Automatic, the game looks for the graphics chip\nwhen it starts and says so if it cannot use it.\nSet Options > Graphics > Graphics API to Automatic,\nthen start the game again." */
     [UI_STR_SOFT_CHOSEN] = NULL,
-    /* "The processor is drawing every picture, so the game\nis very slow. The next start may use another Graphics\nAPI than this one, and that one may use the graphics\nchip. Start the game again to try it." */
+    /* "The processor is drawing every picture, so the game\nis very slow. The game chooses how it draws when it\nstarts, so the next start may use the graphics chip.\nStart the game again to try it." */
     [UI_STR_SOFT_NEXT] = NULL,
 };

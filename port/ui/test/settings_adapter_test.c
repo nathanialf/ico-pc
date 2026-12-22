@@ -817,6 +817,8 @@ static void testSoftware(void)
     CHECK(strstr(body, "has the graphics chip") != NULL &&
               strstr(body, "could not use it") != NULL &&
               strstr(body, "The game found no setting that fixes this") != NULL &&
+              strstr(body, "look again, turn the Chromebook off and on again,\nthen start the game "
+                           "again. That may not help") != NULL &&
               strstr(body, "ico-pc.log") != NULL &&
               strstr(body, "github.com/nathanialf/ico-pc/issues") != NULL &&
               strstr(body, "sudo") == NULL && strstr(body, "usermod") == NULL &&
@@ -825,17 +827,20 @@ static void testSoftware(void)
     /* the API chosen by hand: the one step, and what the game says when it
        does not help; no promise */
     ui_soft_notice_body(UI_SOFT_CHOSEN, body, sizeof body);
-    CHECK(strstr(body, "You chose the Graphics API yourself") != NULL &&
-              strstr(body, "checks the others when it\nstarts and says so if none uses") != NULL &&
-              strstr(body, "Set Options > Graphics > Graphics API to Automatic") != NULL &&
-              strstr(body, "then start the game again") != NULL &&
-              strstr(body, "Chromebook") == NULL && strstr(body, "ico-pc.log") == NULL,
-          "chosen: %s", body);
+    CHECK(
+        strstr(body, "You chose the Graphics API yourself") != NULL &&
+            strstr(body, "looks for the graphics chip\nwhen it starts and says so if it cannot") !=
+                NULL &&
+            strstr(body, "Set Options > Graphics > Graphics API to Automatic") != NULL &&
+            strstr(body, "then start the game again") != NULL &&
+            strstr(body, "Chromebook") == NULL && strstr(body, "ico-pc.log") == NULL,
+        "chosen: %s", body);
     ui_soft_notice_body(UI_SOFT_NEXT, body, sizeof body);
-    CHECK(strstr(body, "may use another Graphics\nAPI") != NULL &&
-              strstr(body, "may use the graphics\nchip") != NULL &&
-              strstr(body, "Start the game again") != NULL && strstr(body, "Options") == NULL &&
-              strstr(body, "Chromebook") == NULL && strstr(body, "ico-pc.log") == NULL,
+    CHECK(strstr(body, "chooses how it draws when it\nstarts") != NULL &&
+              strstr(body, "may use the graphics chip") != NULL &&
+              strstr(body, "another") == NULL && strstr(body, "Start the game again") != NULL &&
+              strstr(body, "Options") == NULL && strstr(body, "Chromebook") == NULL &&
+              strstr(body, "ico-pc.log") == NULL,
           "the next start: %s", body);
     ui_soft_notice_body(UI_SOFT_UNKNOWN, body, sizeof body);
     CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",

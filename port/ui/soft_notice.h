@@ -22,18 +22,21 @@
  *                      primary node, port/platform/card_route.h, was
  *                      declined or could not be tried): the game will be
  *                      very slow, the game found no setting that fixes it,
+ *                      the Chromebook turned off and on again lets it
+ *                      look again and may not help, and
  *                      send ico-pc.log to the issues address.  A request
  *                      for a report, not a cure: the game never asks for
  *                      an administrator's command;
- *   UI_SOFT_CHOSEN     any Linux: the Graphics API is set by hand, and with
- *                      Automatic the game would check others at its start
- *                      (card_route_host.h card_route_by_hand): set Options
- *                      > Graphics > Graphics API to Automatic, then start
- *                      the game again; the game says so if none uses the
- *                      graphics chip.  The choice itself is left as it is;
- *   UI_SOFT_NEXT       any Linux: the setting as it is now may start
- *                      another Graphics API than the one in use: start the
- *                      game again to try it;
+ *   UI_SOFT_CHOSEN     any Linux: the Graphics API is set by hand, and
+ *                      Automatic would look for the chip at the game's
+ *                      start (card_route_host.h card_route_by_hand): set
+ *                      Options > Graphics > Graphics API to Automatic, then
+ *                      start the game again; the game says so if it finds
+ *                      none.  The choice itself is left as it is;
+ *   UI_SOFT_NEXT       any Linux: how the game draws is chosen at its start,
+ *                      and the next one may use the chip (a setting that is
+ *                      not up yet, or a start that could not look): start
+ *                      the game again to try it;
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
