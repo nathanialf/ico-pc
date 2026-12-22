@@ -85,17 +85,16 @@ bool rd__glow_source_in_pass(const RdCmd *c, const RdStateBlock *st)
            !(t && t->kind == RD_TEXKIND_TARGET);
 }
 
-/* the words vu_source_lean_ps holds as constants (common.hlsli ICO_VU_LEAN) */
+/* the words vu_source_lean_ps holds as constants (common.hlsli ICO_VU_LEAN);
+   the factor's, FIX_FACTOR and PABE, it reads (vu_source_out) */
 static bool leanState(const IcoDrawCB *cb)
 {
     const uint32_t held = (uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_DECAL |
-                          (uint32_t)ICO_DF_TCC_RGBA | (uint32_t)ICO_DF_FBA | (uint32_t)ICO_DF_PABE |
-                          (uint32_t)ICO_DF_FIX_FACTOR | (uint32_t)ICO_DF_DATE |
+                          (uint32_t)ICO_DF_TCC_RGBA | (uint32_t)ICO_DF_FBA | (uint32_t)ICO_DF_DATE |
                           (uint32_t)ICO_DF_DATM | (uint32_t)ICO_DF_PLANE | (uint32_t)ICO_DF_GS_LOD |
                           (uint32_t)ICO_DF_NEAREST | (uint32_t)ICO_DF_GS_BILINEAR_GRID |
                           (uint32_t)ICO_DF_DATE_DST;
-    const uint32_t want =
-        (uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_TCC_RGBA | (uint32_t)ICO_DF_FIX_FACTOR;
+    const uint32_t want = (uint32_t)ICO_DF_TEXTURED | (uint32_t)ICO_DF_TCC_RGBA;
     return (cb->mode[0] & held) == want && (cb->mode[1] >> 8) == 0u &&
            (cb->mode[2] & 0x100u) == 0u && cb->scale[2] == 0.0f;
 }

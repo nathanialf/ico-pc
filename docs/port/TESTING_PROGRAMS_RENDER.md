@@ -173,13 +173,15 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   chain's own arithmetic over every level (within 7 from 33 up, 15 below); a room without a source,
   with and without the aura: every target the frame's of a room without a flare byte for byte and no
   command left in list 7; a flat mesh of 16, 33, 65 and 128 half behind a nearer face, one that
-  blends by As, one wholly hidden, two side by side and two overlapping with the far one drawn first:
+  blends by As (as code 36's cut triangles do, and under another alpha test), one wholly hidden,
+  two side by side and two overlapping with the far one drawn first:
   every SCENE texel the picture, or where the mesh is seen the picture plus the nearest mesh's
   colour at the weight, SCENE's alpha unchanged, and no render pass more than an unmarked room takes
   for the same meshes (the overlapping pair may); the interior within 7 levels (15 for the source of
   16) of the frame with the glow on; the sun on the screen: its fans not drawn, the frame a room's
   without a flare.
-  Every pipeline the case made is in the start-up set, `vu_source_lean_ps`'s among them;
+  The state of a marked mesh and of its cut triangles takes `vu_source_lean_ps`, any other
+  `vu_source_ps`. Every pipeline the case made is in the start-up set, the two shaders' among them;
   `rd_blur_glow_off_static` runs the case alone with every state in the pipeline keys
   (`ICO_VK_FAKE_NO_DYNAMIC=1`, as on the tile-based phones), where the draws' colour mask counts.
 - `rd_fx_frame_test.c`: the frame-size sprites' plan on the CPU against `gs_math.hlsli`: the

@@ -16,7 +16,11 @@
  *               chain's weight, clamped, alpha the picture's; and the
  *               interior of the source, farther from its rim than the blur
  *               reaches, is the glow on's within GO_BOUND levels;
- *   blended     the same for a mesh that blends: its colour times As first;
+ *   blended     the same for a mesh that blends, its colour times As first:
+ *               under the disc's own test, as code 36's cut triangles are, and
+ *               under another;
+ *   lean        the state of a mesh and of its cut triangles takes
+ *               vu_source_lean_ps, another vu_source_ps;
  *   two         side by side: both, still in the open pass; one behind the
  *               other, the far one drawn first: the nearer alone;
  *   depth of field  (post mode 3) no source: the room with the depth of field
@@ -54,9 +58,12 @@ static bool goRead(int k, RdTargetId id, uint32_t *w, uint32_t *h)
 typedef struct GoQuad {
     int x0, y0, x1, y1;
     float z;
-    int c; /* its grey; 0: no quad */
-    int abe;
+    int c;   /* its grey; 0: no quad */
+    int abe; /* GO_BLEND_*: it blends by As under PABE */
 } GoQuad;
+
+/* the disc's own test, as a cut triangle of a marked mesh; the opening's */
+enum { GO_BLEND_CUT = 1, GO_BLEND_OTHER = 2 };
 
 enum { GO_AS = 160 }; /* the disc's marked surfaces' alpha */
 
@@ -120,10 +127,10 @@ static void goDrawQuad(const GoQuad *g, int slot)
     dl_SetDLPriority(7);
     rd_blend_func(RD_BLEND_LERP_AS, 128);
     rd_texture(s_goTex, RD_TEXFN_MODULATE, RD_TCC_RGBA);
-    rd_abe(g->abe);
+    rd_abe(g->abe != 0);
     /* the disc's marked surfaces' own test (GREATER 0x60, AFAIL FB_ONLY),
-       which the lean shader takes; the blended one under the opening's */
-    rd_test_gs(g->abe ? 0x5000D : 0x5160D);
+       which the lean shader takes; the opening's, which it does not */
+    rd_test_gs(g->abe == GO_BLEND_OTHER ? 0x5000D : 0x5160D);
     rd_gouraud(1);
     rd_draw_vu_mesh(s_goMesh[slot], &d, RD_KEY(s_goMesh, slot, 0));
 }
@@ -381,14 +388,42 @@ static void goCheckTris(void)
     CHECK(!rd__glow_tri(&t, edgeOn), "(glow_off) triangles: one seen edge on covers no pixel");
 }
 
-static bool goLeanMade(void)
+/* which shader a light source's pass takes (rd__glow_source_pass): the lean
+   one for the disc's meshes and for their cut triangles, else the general */
+static void goCheckLean(const char *cfg)
 {
-    for (uint32_t i = 0; i < rd__pipeline_count(); i++) {
-        if (rd__pipeline_key_at(i)->fs == RD_FS_VU_SOURCE_LEAN) {
-            return true;
-        }
+    enum { MESH = ICO_DF_TEXTURED | ICO_DF_TCC_RGBA | ICO_DF_PREMUL };
+
+    static const struct {
+        const char *what;
+        uint32_t flags, test;
+        int lean;
+    } kP[] = {{"a mesh", MESH | ICO_DF_FIX_FACTOR, 0, 1},
+              {"its cut triangles", MESH | ICO_DF_PABE, 0, 1},
+              {"no PABE", MESH, 0, 1},
+              {"an alpha test", MESH | ICO_DF_PABE, 0x106, 0},
+              {"DECAL", MESH | ICO_DF_DECAL, 0, 0},
+              {"the GS's levels", MESH | ICO_DF_GS_LOD, 0, 0}};
+
+    const RdPipeKeyInt *k = NULL;
+    for (uint32_t i = 0; i < rd__pipeline_count() && !k; i++) {
+        k = rd__pipeline_key_at(i)->fs == RD_FS_VU_SOURCE ? rd__pipeline_key_at(i) : NULL;
     }
-    return false;
+    CHECK(k != NULL, "(glow_off) %s: no light source drawn", cfg);
+    const RdPipeKeyInt base = k ? *k : (RdPipeKeyInt){0};
+    for (size_t i = 0; k && i < sizeof(kP) / sizeof(kP[0]); i++) {
+        RdPipeKeyInt key = base;
+        RhiPipeline pipe = {0};
+        IcoDrawCB cb;
+        memset(&cb, 0, sizeof(cb));
+        cb.mode[0] = kP[i].flags;
+        cb.mode[2] = kP[i].test;
+        rd__glow_source_pass(&key, &pipe, &cb);
+        CHECK((key.fs == RD_FS_VU_SOURCE_LEAN) == (kP[i].lean != 0) &&
+                  (pipe.id != 0) == (kP[i].lean != 0),
+              "(glow_off) %s: %s: lean %d, want %d", cfg, kP[i].what,
+              key.fs == RD_FS_VU_SOURCE_LEAN, kP[i].lean);
+    }
 }
 
 static void checkGlowOff(void)
@@ -466,7 +501,9 @@ static void checkGlowOff(void)
         {
             GoQuad g[2] = {one, {0}};
             g[0].c = 50;
-            g[0].abe = 1;
+            g[0].abe = GO_BLEND_CUT;
+            goCheckSource(kSet[s].name, "blended as a cut", g, 0);
+            g[0].abe = GO_BLEND_OTHER;
             goCheckSource(kSet[s].name, "blended", g, 0);
             g[0].abe = 0;
             g[0].y0 = third + 4;
@@ -486,7 +523,7 @@ static void checkGlowOff(void)
             g[0].x1 = one.x1;
             goCheckDof(kSet[s].name, "a source", g, 0);
         }
-        CHECK(goLeanMade(), "(glow_off) %s: no draw by vu_source_lean_ps", kSet[s].name);
+        goCheckLean(kSet[s].name);
         /* the sun on the screen: no fans, the room without a flare */
         {
             char what[64];

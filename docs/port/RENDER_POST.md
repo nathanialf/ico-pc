@@ -450,7 +450,8 @@ they are and nowhere else (`sbSourceBefore`, `sbSourceAfter` at the end of
   follows closer than 5, 5 and 7), and within 15, 12 and 10 (red, green, blue) below.
 - `vu_source_lean_ps` is the pass's own shader for the state the disc's marked surfaces have
   (textured, MODULATE with TCC, RGBA32, no alpha test left, no GS levels), its depth test before the
-  shader; `vu_source_ps` takes any other (code 36's cut triangles, which blend by As). Both and
+  shader. It reads the blend factor's two bits, so it draws code 36's cut triangles too, which blend
+  by As. `vu_source_ps` takes any other state, and the log names the first. Both and
   their keys are in the start-up set (`rd__glow_source_keys`).
 - The passes it adds: none. The draws join the pass lists 3 to 6 left open, and the crack fill, which
   samples SCENE's depth and so ends that pass, waits for them (`rd__glow_source_in_pass`,

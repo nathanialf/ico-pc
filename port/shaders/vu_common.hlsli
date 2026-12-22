@@ -2481,11 +2481,19 @@ float4 vu_texture_function_f(float4 tex, float4 col, uint flags)
 // flat source (RGBAQ (168, 136, 101) by MODULATE, then FIX 249), for an
 // additive blend whose colour mask keeps the picture's alpha.  The factor on
 // the buffer's 0 is FIX (128 where the draw does not blend), or As, under
-// PABE only where its MSB is set.  Every step is the GS's integer
+// PABE only where its MSB is set: the factor's two bits are read from the
+// DrawCB in the lean entry too, which so draws a mesh and its cut triangles
+// (code 36's, which blend by As).  Every step is the GS's integer
+#ifdef ICO_VU_LEAN
+#define VU_SOURCE_FLAGS vu_lean_mode().x
+#else
+#define VU_SOURCE_FLAGS g_mode.x
+#endif
 DualOut vu_source_out(float4 col)
 {
-    float f = (g_mode.x & DF_FIX_FACTOR) != 0u ? float(g_blend.y) : col.a;
-    f = ICO_SELECT((g_mode.x & DF_PABE) != 0u && col.a < 128.0, 128.0, f);
+    const uint flags = VU_SOURCE_FLAGS;
+    float f = (flags & DF_FIX_FACTOR) != 0u ? float(g_blend.y) : col.a;
+    f = ICO_SELECT((flags & DF_PABE) != 0u && col.a < 128.0, 128.0, f);
     float3 c = min(floor(col.rgb * f * (1.0 / 128.0)), 255.0);
     c = min(floor(c * float3(168.0, 136.0, 101.0) * (1.0 / 128.0)), 255.0);
     c = min(floor(c * (249.0 / 128.0)), 255.0);

@@ -498,7 +498,8 @@ ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_N
 # the light sources with the glow off drawn into the picture by the glow's weight (ICO_VU_SOURCE;
 # port/render/rd_glow_source.c): vu_source_ps any state's, vu_source_lean_ps the state every marked
 # surface of the disc has (textured, MODULATE with TCC, an RGBA32 texel, no alpha test, no GS
-# levels), its depth tested before the shader; no planes and no destination read in either
+# levels; the factor FIX, or As under PABE for its cut triangles), its depth tested before the
+# shader; no planes and no destination read in either
 ico_add_shader(vu_source_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_SOURCE=1)
 ico_add_shader(vu_source_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_SOURCE=1
                ICO_NO_DUAL=1 SUFFIX _nodual)
