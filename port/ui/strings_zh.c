@@ -506,6 +506,10 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
         "您自行選擇了圖形 API，因此遊戲沒有檢查能否直接使用這台 Chromebook 的圖形晶片，會慢到難以遊玩。請將選項 > 圖形 > 圖形 API 設為自動，然後重新啟動遊戲。",
     [UI_STR_SOFT_CHOSEN_OTHER] =
         "遊戲無法以您選擇的圖形 API 使用這台 Chromebook 的圖形晶片，因此會慢到難以遊玩。自動也會檢查另一個 API。請將選項 > 圖形 > 圖形 API 設為自動，然後重新啟動遊戲。",
+    [UI_STR_SOFT_CHOSEN_SOFT] =
+        "您選擇的圖形 API 以處理器繪製所有畫面，因此遊戲會慢到難以遊玩。自動會尋找能使用圖形晶片的 API。請將選項 > 圖形 > 圖形 API 設為自動，然後重新啟動遊戲。",
+    [UI_STR_SOFT_NOW_AUTO] =
+        "目前以處理器繪製所有畫面，因此遊戲會慢到難以遊玩。圖形 API 現在已設為自動，會在遊戲啟動時尋找圖形晶片。請重新啟動遊戲。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux 能存取圖形晶片，但系統仍以處理器繪製，因此遊戲會慢到難以遊玩。這裡無法得知原因：請回報 logs 資料夾中的 ico-pc.log。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "顯示卡",

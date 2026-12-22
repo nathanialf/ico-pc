@@ -40,11 +40,24 @@ void card_route_after_video(const char *driver);
 void card_route_renderer_up(const char *backend, const char *renderer);
 const char *card_route_words(char *buf, size_t n);
 
+/* Asked when the renderer up draws with the processor: what the player's
+   Graphics API has to do with it.  By the setting as it is now, the
+   renderer up now, and what a start on Automatic would do (the route's kept
+   verdicts on ChromeOS's Linux with the render node closed; elsewhere on a
+   Linux desktop Automatic passes over an API the processor draws,
+   gl_switch_rule.h ico_auto_walk_next). */
 typedef enum CardRouteHand {
-    CARD_ROUTE_HAND_NO = 0, /* nothing: Automatic would try nothing more */
-    CARD_ROUTE_HAND_ALONE,  /* the route not tried, for the choice alone */
-    CARD_ROUTE_HAND_OTHER,  /* tried with the API chosen and it did not serve;
-                               Automatic would try the other one too */
+    CARD_ROUTE_HAND_NO = 0,   /* nothing: Automatic would do no better, or
+                                 looked in this run and found no chip */
+    CARD_ROUTE_HAND_ALONE,    /* the route not tried, for the choice alone */
+    CARD_ROUTE_HAND_OTHER,    /* tried with the API chosen and it did not serve;
+                                 Automatic would try the other one too */
+    CARD_ROUTE_HAND_SOFT,     /* the processor draws with the API chosen;
+                                 Automatic looks for one with the chip */
+    CARD_ROUTE_HAND_NOW_AUTO, /* Automatic is set now and the next start on it
+                                 has more to look at (the renderer up is an
+                                 earlier choice's, or an API failed in use
+                                 with the other not yet tried) */
 } CardRouteHand;
 
 CardRouteHand card_route_by_hand(void);

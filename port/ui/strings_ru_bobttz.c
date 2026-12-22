@@ -1097,4 +1097,9 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     /* ---- new since v0.12.6: English until translated ---- */
     /* "The game tried this Chromebook's graphics chip with\nthe Graphics API you chose. It did not work, so the\ngame will be very slow. Automatic also tries another\none: set Options > Graphics > Graphics API to\nAutomatic, then start the game again." */
     [UI_STR_SOFT_CHOSEN_OTHER] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    /* "With the Graphics API you chose, the processor draws\nevery picture, so the game will be very slow.\nAutomatic looks for one that uses the graphics chip:\nset Options > Graphics > Graphics API to\nAutomatic, then start the game again." */
+    [UI_STR_SOFT_CHOSEN_SOFT] = NULL,
+    /* "The processor is drawing every picture, so the game\nis very slow. Graphics API is now set to Automatic,\nwhich looks for the graphics chip when the game\nstarts. Start the game again." */
+    [UI_STR_SOFT_NOW_AUTO] = NULL,
 };

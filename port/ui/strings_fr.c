@@ -522,6 +522,10 @@ const char *const
         "Vous avez choisi vous-même l'API graphique : le jeu\nn'a pas essayé son propre accès à la puce graphique\nde ce Chromebook et sera très lent. Mettez Options >\nGraphismes > API graphique sur Automatique,\npuis relancez le jeu.",
     [UI_STR_SOFT_CHOSEN_OTHER] =
         "Le jeu a essayé la puce graphique de ce Chromebook\navec l'API graphique choisie, sans succès : il sera\ntrès lent. Automatique en essaie aussi une autre :\nmettez Options > Graphismes > API graphique sur\nAutomatique, puis relancez le jeu.",
+    [UI_STR_SOFT_CHOSEN_SOFT] =
+        "Avec l'API graphique choisie, le processeur dessine\ntoutes les images : le jeu sera très lent. Automatique\nen cherche une qui utilise la puce graphique : mettez\nOptions > Graphismes > API graphique sur\nAutomatique, puis relancez le jeu.",
+    [UI_STR_SOFT_NOW_AUTO] =
+        "Le processeur dessine toutes les images : le jeu est\ntrès lent. API graphique est maintenant sur\nAutomatique, qui cherche la puce graphique au\ndémarrage du jeu. Relancez le jeu.",
     [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",

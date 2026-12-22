@@ -531,6 +531,10 @@ const char *const
                 "Du hast die Grafik-API selbst gewählt, daher hat das\nSpiel seinen eigenen Weg zum Grafikchip dieses\nChromebooks nicht versucht und läuft sehr langsam.\nStelle Optionen > Grafik > Grafik-API auf\nAutomatisch und starte das Spiel dann neu.",
             [UI_STR_SOFT_CHOSEN_OTHER] =
                 "Das Spiel hat den Grafikchip dieses Chromebooks mit\nder gewählten Grafik-API versucht, ohne Erfolg, und\nläuft sehr langsam. Automatisch versucht auch eine\nandere: Stelle Optionen > Grafik > Grafik-API auf\nAutomatisch und starte das Spiel dann neu.",
+            [UI_STR_SOFT_CHOSEN_SOFT] =
+                "Mit der gewählten Grafik-API zeichnet der Prozessor\njedes Bild, daher läuft das Spiel sehr langsam.\nAutomatisch sucht eine, die den Grafikchip nutzt:\nStelle Optionen > Grafik > Grafik-API auf\nAutomatisch und starte das Spiel dann neu.",
+            [UI_STR_SOFT_NOW_AUTO] =
+                "Der Prozessor zeichnet jedes Bild, daher läuft das\nSpiel sehr langsam. Grafik-API steht jetzt auf\nAutomatisch und sucht den Grafikchip beim Start\ndes Spiels. Starte das Spiel neu.",
             [UI_STR_SOFT_UNKNOWN] = "Linux erreicht den Grafikchip, doch das System\n"
                                     "zeichnet mit dem Prozessor, daher läuft das Spiel\n"
                                     "sehr langsam. Die Ursache ist hier nicht bekannt:\n"
@@ -733,8 +737,7 @@ const char *const
                 "Eine Taste antippen, um sie auszuwählen. Ziehen verschiebt sie, zwei Finger ändern die Größe.",
             [UI_STR_TED_OVERLAP] = "Überlappende Tasten: die zuerst gezeichnete gewinnt.",
             [UI_STR_TED_COVERED] = "Eine Taste kann die Mitte einer anderen nicht verdecken.",
-            [UI_STR_ISO_NEED_SPACE] =
-                "Dieses Disc-Image braucht %llu,%llu GB freien Speicher in %s; frei sind %llu,%llu GB.\nGeben Sie Speicher frei (Apps, Videos oder Downloads, die Sie nicht mehr brauchen), und starten Sie das Spiel erneut.",
+            [UI_STR_ISO_NEED_SPACE] = "Dieses Disc-Image braucht %llu,%llu GB freien Speicher in %s; frei sind %llu,%llu GB.\nGeben Sie Speicher frei (Apps, Videos oder Downloads, die Sie nicht mehr brauchen), und starten Sie das Spiel erneut.",
             [UI_STR_ISO_COPY_FAILED] =
                 "Das Disc-Image konnte nicht nach %s kopiert werden.\nPrüfen Sie, ob etwa %llu,%llu GB frei sind und die Datei noch vorhanden ist, und starten Sie das Spiel erneut. Der Grund steht im Protokoll.",
             [UI_STR_ISO_COPYING] = "Das Disc-Image wird kopiert",
@@ -776,7 +779,8 @@ const char *const
             [UI_STR_OPT_VAR_DEBUG_MENU] = "Debug-Menü",
             [UI_STR_OPT_VAR_DEBUG_MENU_NOTE] =
                 "Das Debug-Menü des Spiels, für Entwickler. Schaltet die Erfolge ab.",
-            [UI_STR_OPT_VAR_TOUGHNESS_NOTE_DEMO] = "Amerikanisch fehlt der Demo: andere Schatten als die nordamerikanische Disc. Ohne Verschärfung: in späteren Durchgängen nicht zäher.",
+            [UI_STR_OPT_VAR_TOUGHNESS_NOTE_DEMO] =
+                "Amerikanisch fehlt der Demo: andere Schatten als die nordamerikanische Disc. Ohne Verschärfung: in späteren Durchgängen nicht zäher.",
             [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] =
                 "Diese Version des Spiels gibt keine Hinweise, also ändert das nichts.",
             [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =

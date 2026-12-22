@@ -353,18 +353,26 @@ size_t card_route_key(const char *bootId, const char *version, const char *progr
 
 static const char *const k_marks[] = {"checked", "starting", "up"};
 
+static const char *const k_kept[] = {"opengles", "opengl"};
+static const char *const k_verdicts[] = {"unknown", "use", "not"};
+
 size_t card_route_kept_format(const CardRouteKept *k, char *out, size_t size)
 {
     CardRouteKept c = *k;
     one_line(c.key);
-    one_line(c.renderer);
-    one_line(c.why);
-    return put(out, size,
-               "ico card route 1\nkey %s\nverdict %s\napi %s\nmark %s\nstarts %d\nrenderer "
-               "%s\nwhy %s\n",
-               c.key, c.use ? "use" : "not", c.api,
-               k_marks[c.mark >= 0 && c.mark <= CARD_ROUTE_MARK_UP ? c.mark : 0], c.starts,
-               c.renderer, c.why);
+    size_t n = put(out, size, "ico card route 2\nkey %s\n", c.key);
+    for (int i = 0; i < 2; i++) {
+        CardRouteKeptApi *a = &c.api[i];
+        const char *name = k_kept[i];
+        one_line(a->renderer);
+        one_line(a->why);
+        n += put(out + n, size - n,
+                 "%s verdict %s\n%s mark %s\n%s starts %d\n%s renderer %s\n%s why %s\n", name,
+                 k_verdicts[a->verdict <= CARD_ROUTE_API_NOT ? a->verdict : 0], name,
+                 k_marks[a->mark <= CARD_ROUTE_MARK_UP ? a->mark : 0], name, a->starts, name,
+                 a->renderer, name, a->why);
+    }
+    return n;
 }
 
 /* the value of "<name> " at a line's start into out; 1 when found */
@@ -384,63 +392,77 @@ static int field(const char *text, const char *name, char *out, size_t size)
     return 0;
 }
 
+static int word_of(const char *v, const char *const *words, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (strcmp(v, words[i]) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
 int card_route_kept_parse(const char *text, CardRouteKept *k)
 {
-    char v[16], m[16];
     memset(k, 0, sizeof *k);
-    if (text == NULL || strncmp(text, "ico card route 1\n", 17) != 0) {
-        return -1;
-    }
-    if (!field(text, "key", k->key, sizeof k->key) || !field(text, "verdict", v, sizeof v) ||
-        !field(text, "api", k->api, sizeof k->api) || !field(text, "mark", m, sizeof m) ||
-        k->key[0] == '\0') {
+    if (text == NULL || strncmp(text, "ico card route 2\n", 17) != 0 ||
+        !field(text, "key", k->key, sizeof k->key) || k->key[0] == '\0') {
         memset(k, 0, sizeof *k);
         return -1;
     }
-    {
-        char n[16];
-        if (field(text, "starts", n, sizeof n)) {
-            k->starts = atoi(n);
+    for (int i = 0; i < 2; i++) {
+        CardRouteKeptApi *a = &k->api[i];
+        char name[32], v[16];
+        int verdict = -1, mark = -1;
+        snprintf(name, sizeof name, "%s verdict", k_kept[i]);
+        if (field(text, name, v, sizeof v)) {
+            verdict = word_of(v, k_verdicts, 3);
         }
-    }
-    (void)field(text, "renderer", k->renderer, sizeof k->renderer);
-    (void)field(text, "why", k->why, sizeof k->why);
-    if (strcmp(v, "use") != 0 && strcmp(v, "not") != 0) {
-        memset(k, 0, sizeof *k);
-        return -1;
-    }
-    k->use = strcmp(v, "use") == 0;
-    k->mark = CARD_ROUTE_MARK_CHECKED;
-    for (int i = 0; i <= CARD_ROUTE_MARK_UP; i++) {
-        if (strcmp(m, k_marks[i]) == 0) {
-            k->mark = (CardRouteMark)i;
+        snprintf(name, sizeof name, "%s mark", k_kept[i]);
+        if (field(text, name, v, sizeof v)) {
+            mark = word_of(v, k_marks, 3);
         }
+        if (verdict < 0 || mark < 0) {
+            memset(k, 0, sizeof *k);
+            return -1;
+        }
+        a->verdict = (CardRouteVerdictKept)verdict;
+        a->mark = (CardRouteMark)mark;
+        snprintf(name, sizeof name, "%s starts", k_kept[i]);
+        if (field(text, name, v, sizeof v)) {
+            a->starts = atoi(v);
+        }
+        snprintf(name, sizeof name, "%s renderer", k_kept[i]);
+        (void)field(text, name, a->renderer, sizeof a->renderer);
+        snprintf(name, sizeof name, "%s why", k_kept[i]);
+        (void)field(text, name, a->why, sizeof a->why);
     }
     return 0;
 }
 
-/* api is one of the comma-separated names in list */
-static int in_list(const char *list, const char *api)
+CardRouteKeptApi *card_route_kept_api(CardRouteKept *k, const char *api)
 {
-    const size_t n = strlen(api);
-    for (const char *p = list; *p != '\0';) {
-        const size_t len = strcspn(p, ",");
-        if (len == n && strncmp(p, api, n) == 0) {
-            return 1;
-        }
-        p += len;
-        if (*p == ',') {
-            p++;
-        }
-    }
-    return 0;
+    const int i = word_of(api, k_kept, 2);
+    return i < 0 ? NULL : &k->api[i];
+}
+
+static int stuck(const CardRouteKeptApi *a)
+{
+    return a->verdict == CARD_ROUTE_API_USE && a->mark == CARD_ROUTE_MARK_STARTING &&
+           a->starts >= CARD_ROUTE_STARTS_MAX;
+}
+
+int card_route_kept_closed(const CardRouteKept *k, const char *api)
+{
+    const int i = word_of(api, k_kept, 2);
+    return i >= 0 && (k->api[i].verdict == CARD_ROUTE_API_NOT || stuck(&k->api[i]));
 }
 
 CardRouteKeptUse card_route_kept_use(const CardRouteKept *k, const char *key,
                                      const char *const *apis, int n, const char **api, char *why,
                                      size_t size)
 {
-    int all = 1;
+    size_t at = 0;
     if (size > 0) {
         why[0] = '\0';
     }
@@ -448,46 +470,49 @@ CardRouteKeptUse card_route_kept_use(const CardRouteKept *k, const char *key,
     if (k == NULL || key == NULL || strcmp(k->key, key) != 0 || n <= 0) {
         return CARD_ROUTE_KEPT_CHECK;
     }
-    if (k->use) {
-        for (int i = 0; i < n; i++) {
-            if (strcmp(k->api, apis[i]) == 0) {
-                *api = apis[i];
-            }
+    for (int i = 0; i < n; i++) {
+        const int at2 = word_of(apis[i], k_kept, 2);
+        const CardRouteKeptApi *a = at2 < 0 ? NULL : &k->api[at2];
+        if (a == NULL || a->verdict != CARD_ROUTE_API_USE || stuck(a)) {
+            continue;
         }
-        if (*api == NULL) {
-            return CARD_ROUTE_KEPT_CHECK;
-        }
-        if (k->mark == CARD_ROUTE_MARK_STARTING && k->starts >= CARD_ROUTE_STARTS_MAX) {
-            (void)put(why, size,
-                      "the last %d starts on it in this Linux never came up (its mark was still "
-                      "\"starting\"), so it is not used again until Linux starts anew; the "
-                      "check had accepted it: %s",
-                      k->starts, k->why);
-            *api = NULL;
-            return CARD_ROUTE_KEPT_NOT;
-        }
-        if (k->mark == CARD_ROUTE_MARK_STARTING) {
+        *api = apis[i];
+        if (a->mark == CARD_ROUTE_MARK_STARTING) {
             (void)put(why, size,
                       "checked earlier in this Linux; the last start on it ended before its "
                       "renderer was up (start %d of the %d in a row it is given): %s",
-                      k->starts + 1, CARD_ROUTE_STARTS_MAX, k->why);
-            return CARD_ROUTE_KEPT_USE;
+                      a->starts + 1, CARD_ROUTE_STARTS_MAX, a->why);
+        } else {
+            (void)put(why, size,
+                      "checked earlier in this Linux (not again until Linux starts anew, or the "
+                      "game or the bridge program changes): %s",
+                      a->why);
         }
-        (void)put(why, size,
-                  "checked earlier in this Linux (not again until Linux starts anew, or the "
-                  "game or the bridge program changes): %s",
-                  k->why);
         return CARD_ROUTE_KEPT_USE;
     }
     for (int i = 0; i < n; i++) {
-        all &= in_list(k->api, apis[i]);
+        if (!card_route_kept_closed(k, apis[i])) {
+            return CARD_ROUTE_KEPT_CHECK;
+        }
     }
-    if (!all) {
-        return CARD_ROUTE_KEPT_CHECK;
+    at = put(why, size,
+             "checked earlier in this Linux and declined (not again until Linux starts anew, "
+             "or the game or the bridge program changes): ");
+    for (int i = 0; i < n; i++) {
+        const CardRouteKeptApi *a = &k->api[word_of(apis[i], k_kept, 2)];
+        /* each API's words within its share, so the second's are in too */
+        const int room = size > at + 60 ? (int)((size - at) / (size_t)(n - i)) - 60 : 0;
+        const char *sep = i > 0 ? "; " : "";
+        if (stuck(a)) {
+            at += put(why + at, size - at,
+                      "%s%s: the last %d starts on it never came up; the check had accepted it: "
+                      "%.*s",
+                      sep, card_route_api_pretty(apis[i]), a->starts, room > 60 ? room - 60 : 0,
+                      a->why);
+        } else {
+            at += put(why + at, size - at, "%s%s: %.*s", sep, card_route_api_pretty(apis[i]),
+                      room > 0 ? room : 0, a->why);
+        }
     }
-    (void)put(why, size,
-              "checked earlier in this Linux and declined (not again until Linux starts anew, "
-              "or the game or the bridge program changes): %s",
-              k->why);
     return CARD_ROUTE_KEPT_NOT;
 }

@@ -525,6 +525,10 @@ const char *const
         "Hai scelto tu l'API grafica, quindi il gioco non ha\nprovato la propria via al chip grafico di questo\nChromebook e sarà molto lento. Imposta Opzioni >\nGrafica > API grafica su Automatico, poi riavvia\nil gioco.",
     [UI_STR_SOFT_CHOSEN_OTHER] =
         "Il gioco ha provato il chip grafico di questo\nChromebook con l'API grafica scelta, senza successo,\ne sarà molto lento. Automatico ne prova anche\nun'altra: imposta Opzioni > Grafica > API grafica\nsu Automatico, poi riavvia il gioco.",
+    [UI_STR_SOFT_CHOSEN_SOFT] =
+        "Con l'API grafica scelta è il processore a disegnare\nogni immagine: il gioco sarà molto lento. Automatico\nne cerca una che usi il chip grafico: imposta\nOpzioni > Grafica > API grafica su Automatico,\npoi riavvia il gioco.",
+    [UI_STR_SOFT_NOW_AUTO] =
+        "Il processore disegna ogni immagine, quindi il gioco\nè molto lento. API grafica ora è su Automatico, che\ncerca il chip grafico all'avvio del gioco.\nRiavvia il gioco.",
     [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",

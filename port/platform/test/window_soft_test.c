@@ -7,25 +7,18 @@
  * a fake root made under argv[1] with fake system calls, a faked [video]
  * backend, a primary node that is a link to /dev/null (CARD_ROUTE_DRI) and
  * a fake bridge program and check child, so no process is started:
- *   - ChromeOS's Linux, the render node closed, Vulkan chosen by hand (each
- *     spelling the config takes): the way is not tried, the log names the
- *     choice as the reason, and the notice at the start and from Options
- *     names Automatic and does not say that no setting helps; the backend
- *     and the config stay as they are;
- *   - the same on Automatic: the way is tried (its bridge fails here) and
- *     the notice is the one that asks for the log;
- *   - Vulkan chosen after that, in the same Linux: Automatic's way is known
- *     to be declined, so the notice does not send the player to it;
- *   - OpenGL or OpenGL ES chosen, tried alone and declined (the check child
- *     ends early), at the check and by the kept verdict: the notice says so
- *     and names Automatic, which has the other API; where the other was
- *     declined as well, the build has no other, or the bridge program itself
- *     does not serve: the notice that asks for the log;
- *   - Vulkan chosen with no bridge program, a session that does not answer,
- *     or no primary node: the same;
- *   - Vulkan chosen where ChromeOS gives no device: the flag's steps;
- *   - a render node that opens: not known;
- *   - not ChromeOS: the general words, nothing logged of the way.
+ *   - the cases named one by one in main(): Vulkan by hand, OpenGL or
+ *     OpenGL ES by hand, what else keeps the way shut, a failure that says
+ *     nothing about the chip (nothing kept, no verdict replaced), verdicts of
+ *     both APIs side by side, an accepted route dropped, Vulkan applied while
+ *     the game was on the chip, Automatic set again in the same run;
+ *   - every state (testStates): access x API at the start x API set now,
+ *     applied or only set x each API's kept verdict x what each API does on
+ *     the route x the bridge program x the APIs the build has x the APIs with
+ *     the chip the usual way.  The box's words are held to what the next
+ *     starts then do: one that says no setting helps, or gives no step, only
+ *     where a start on every setting draws with the processor; one that
+ *     names Automatic only where that start looks at something more.
  * CPU only, Linux.  Exit 0 on success, 1 on a failure.
  */
 /* the facts are this test's, not the machine's */
@@ -58,6 +51,18 @@ static const char *s_chosen; /* [video] backend */
 static int s_program, s_session, s_bridges, s_children, s_open;
 static int s_serves; /* the bridge program starts and answers */
 static int s_noGles;
+static int s_sets;      /* writes to the config: never */
+static int s_norun;     /* the check's process does not start */
+static int s_passes[2]; /* OpenGL ES, OpenGL: its check passes, the chip drawn on the route */
+static int s_slow[2];   /* it passes, and SDL's later start on it (the look) does not */
+static int s_usual;     /* bits as kNames: the APIs with the chip the usual way */
+static int s_leaves;    /* the bridge answers and ends before SDL's video start */
+static int s_noWayland; /* SDL does not come up on Wayland through the bridge */
+static char s_renderer[80];
+static char s_env[40]; /* the check child's mark: "opengles", "opengl fill" */
+static int s_asked[2]; /* children asked on the route, by API */
+
+static const char *const kNames[] = {"vulkan", "opengl", "opengles"};
 
 const IcoGpuAccessFacts *ico_gpu_access_current(void);
 
@@ -69,6 +74,16 @@ const IcoGpuAccessFacts *ico_gpu_access_current(void)
 const char *ico_config_get_string(const char *path, const char *def)
 {
     return strcmp(path, "video.backend") == 0 && s_chosen != NULL ? s_chosen : def;
+}
+
+int ico_config_set_string(const char *path, const char *value);
+
+int ico_config_set_string(const char *path, const char *value)
+{
+    (void)path;
+    (void)value;
+    s_sets++;
+    return 0;
 }
 
 void ico_diag_log(const char *fmt, ...)
@@ -152,14 +167,15 @@ int card_bridge_client_inherit(const CardBridge *b, int on)
 int card_bridge_alive(CardBridge *b, char *how, size_t size)
 {
     (void)b;
-    snprintf(how, size, "never started");
-    return 0;
+    snprintf(how, size, "with status 1");
+    return s_serves && !s_leaves;
 }
 
 int card_bridge_ready(CardBridge *b, int limitMs, char *how, size_t size)
 {
     (void)limitMs;
-    (void)card_bridge_alive(b, how, size);
+    (void)b;
+    snprintf(how, size, "with status 1");
     return s_serves;
 }
 
@@ -170,12 +186,30 @@ void card_bridge_stop(CardBridge *b, int waitMs, char *how, size_t size)
     snprintf(how, size, "%s", "");
 }
 
+static int esOrGl(const char *env)
+{
+    return strncmp(env, "opengles", 8) == 0 ? 0 : 1;
+}
+
 int dg_child_run(const DgChildSpec *spec, DgChildResult *out)
 {
-    (void)spec;
     memset(out, 0, sizeof *out);
+    out->end = DG_END_EXIT;
+    s_env[0] = '\0';
+    for (int i = 0; spec->envSet[i] != NULL; i++) {
+        const size_t n = strlen(CARD_ROUTE_CHECK_ENV);
+        if (strncmp(spec->envSet[i], CARD_ROUTE_CHECK_ENV "=", n + 1) == 0) {
+            snprintf(s_env, sizeof s_env, "%s", spec->envSet[i] + n + 1);
+        }
+    }
+    if (s_norun) {
+        return -1;
+    }
     s_children++;
-    return 0; /* it ran, and reached no step */
+    if (strstr(s_env, " fill") == NULL) {
+        s_asked[esOrGl(s_env)]++;
+    }
+    return 0;
 }
 
 void dg_child_free(DgChildResult *r)
@@ -186,8 +220,17 @@ void dg_child_free(DgChildResult *r)
 const char *dg_child_get(const DgChildResult *r, const char *key)
 {
     (void)r;
-    (void)key;
-    return NULL;
+    const int fill = strstr(s_env, " fill") != NULL, look = strstr(s_env, " video") != NULL;
+    const int a = esOrGl(s_env);
+    if (!fill && !(s_passes[a] && !(look && s_slow[a]))) {
+        return NULL; /* it ran, and reached no step */
+    }
+    return strcmp(key, "step") == 0            ? "measured"
+           : strcmp(key, "device") == 0        ? (fill ? "llvmpipe (LLVM 19.1.7, 128 bits)"
+                                                       : "virgl (Mesa Intel(R) UHD Graphics (JSL))")
+           : strcmp(key, "present_shown") == 0 ? "5 of 5"
+           : strcmp(key, "fill_ms") == 0       ? (fill ? "33.2" : "2.8")
+                                               : NULL;
 }
 
 size_t dg_child_end_words(const DgChildResult *r, char *out, size_t size)
@@ -210,14 +253,14 @@ bool rhi_soft_device(void);
 
 bool rhi_soft_device(void)
 {
-    return true;
+    return strstr(s_renderer, "llvmpipe") != NULL;
 }
 
 const char *rhi_soft_device_name(void);
 
 const char *rhi_soft_device_name(void)
 {
-    return "llvmpipe (LLVM 19.1.7, 128 bits)";
+    return s_renderer;
 }
 
 const char *rhi_adapter_name(void);
@@ -293,7 +336,9 @@ static void put(const char *rel, const char *text)
         }
     }
     FILE *f = fopen(p, "w");
-    CHECK(f != NULL, "cannot write %s", p);
+    if (f == NULL) {
+        CHECK(0, "cannot write %s", p);
+    }
     if (f != NULL) {
         fputs(text, f);
         fclose(f);
@@ -345,27 +390,383 @@ static bool haveAll(const char *name)
     return !(s_noGles && strcmp(name, "opengles") == 0);
 }
 
-/* one start with [video] backend chosen, then the row in Options */
-static void start(const char *chosen)
+static int bitOf(const char *api)
 {
-    const char *backend = chosen != NULL && chosen[0] != '\0' ? chosen : "vulkan";
+    for (int i = 0; i < 3; i++) {
+        if (strcmp(api, kNames[i]) == 0) {
+            return 1 << i;
+        }
+    }
+    return 0;
+}
+
+static const char *pretty(const char *api) /* the config's other spellings */
+{
+    return strcmp(api, "vk") == 0     ? "vulkan"
+           : strcmp(api, "gl") == 0   ? "opengl"
+           : strcmp(api, "gles") == 0 ? "opengles"
+                                      : api;
+}
+
+static int s_route, s_tries; /* the window is on the route; the APIs the start looked at */
+static const char *s_auto;   /* the renderer Automatic started, NULL by hand */
+
+/* api comes up: the chip or the processor, as the world has it */
+static int rendererUp(const char *api)
+{
+    const int onIt = s_route && strcmp(api, "vulkan") != 0;
+    const int chip = onIt ? s_passes[esOrGl(api)] : (s_usual & bitOf(api)) != 0;
+    snprintf(s_renderer, sizeof s_renderer, "%s",
+             !chip  ? "llvmpipe (LLVM 19.1.7, 128 bits)"
+             : onIt ? "virgl (Mesa Intel(R) UHD Graphics (JSL))"
+                    : "Mesa Intel(R) UHD Graphics (JSL)");
+    card_route_renderer_up(api, s_renderer);
+    return chip;
+}
+
+/* a whole start with [video] backend chosen, up to its renderer; 1 with
+   the chip.  Automatic off the route walks as window_host.c does: the
+   first API with the chip, else Vulkan again */
+static int run(const char *chosen)
+{
+    const char *hand = pretty(chosen);
+    const char *b = hand[0] != '\0' ? hand : "vulkan";
     s_chosen = chosen;
     s_log[0] = s_body[0] = '\0';
-    CHECK(strcmp(card_route_begin(backend, haveAll), backend) == 0, "the backend stays %s",
-          backend);
+    s_tries = 0;
+    const int asked = s_asked[0] + s_asked[1], bridges = s_bridges;
+    b = card_route_begin(b, haveAll);
+    CHECK(hand[0] == '\0' || strcmp(b, hand) == 0, "the choice %s stays (%s)", hand, b);
+    s_route = card_route_before_video();
+    if (s_route && !s_noWayland) {
+        (void)unsetenv("WAYLAND_SOCKET"); /* SDL took it */
+    }
+    card_route_after_video(s_route && !s_noWayland ? "wayland" : "x11");
+    (void)unsetenv("WAYLAND_SOCKET");
+    (void)unsetenv("WAYLAND_DISPLAY");
+    s_route = s_route && !s_noWayland;
+    s_tries += s_asked[0] + s_asked[1] - asked > 0 || s_bridges > bridges;
+    if (hand[0] == '\0' && !(s_route && s_passes[esOrGl(b)])) {
+        b = "vulkan";
+        for (int i = 0; i < 3; i++) {
+            if (haveAll(kNames[i])) {
+                s_tries += i > 0;
+                if (s_usual & (1 << i)) {
+                    b = kNames[i];
+                    break;
+                }
+            }
+        }
+    }
+    if (hand[0] != '\0' && !haveAll(b)) {
+        b = "vulkan";
+    }
+    s_auto = hand[0] == '\0' ? b : NULL;
+    return rendererUp(b);
+}
+
+/* Options > Graphics: the value set, and with apply the renderer changed
+   as window_switch.c does (Automatic: what it started this run, else
+   Vulkan); 1 with the chip */
+static int set(const char *chosen, int apply)
+{
+    s_chosen = chosen;
+    if (!apply) {
+        return !rhi_soft_device();
+    }
+    const char *api = pretty(chosen);
+    return rendererUp(api[0] != '\0' ? api : s_auto != NULL ? s_auto : "vulkan");
+}
+
+static const char *box(void)
+{
+    s_body[0] = '\0';
     window_soft_again();
+    return s_body;
+}
+
+/* the whole start, then the row in Options */
+static void start(const char *chosen)
+{
+    (void)run(chosen);
+    (void)box();
 }
 
 #define HAS(text, part)                                                                            \
     CHECK(strstr((text), (part)) != NULL, "\"%s\" is not in:\n%s", (part), (text))
 #define LACKS(text, part) CHECK(strstr((text), (part)) == NULL, "\"%s\" is in:\n%s", (part), (text))
+#define BOX(id, what)                                                                              \
+    CHECK(strcmp(box(), ui_strings_en[id]) == 0, "%s: \"%s\"\nthe log:\n%s", what, s_body, s_log)
+
+static void forget(void)
+{
+    drop("/logs/" CARD_ROUTE_FILE);
+}
+
+/* the kept file's text ("" none) */
+static const char *kept(char *out, size_t size)
+{
+    char p[600];
+    snprintf(p, sizeof p, "%s/logs/" CARD_ROUTE_FILE, s_base);
+    FILE *f = fopen(p, "r");
+    size_t n = 0;
+    if (f != NULL) {
+        n = fread(out, 1, size - 1, f);
+        fclose(f);
+    }
+    out[n] = '\0';
+    return out;
+}
+
+static void world(int es, int gl, int serves)
+{
+    s_passes[0] = es;
+    s_passes[1] = gl;
+    s_slow[0] = s_slow[1] = 0;
+    s_serves = serves;
+    s_norun = s_leaves = s_noWayland = s_usual = 0;
+}
+
+/* a failure that says nothing about the chip: nothing kept, no verdict of
+   another API touched, the next start looks again */
+static void testTransient(void)
+{
+    char a[4096], b[4096];
+    for (int how = 0; how < 2; how++) { /* the bridge; the check's process */
+        forget();
+        world(1, 1, 1);
+        CHECK(run("") == 1, "Automatic: the chip");
+        HAS(kept(a, sizeof a), "opengles verdict use");
+        s_serves = how != 0;
+        s_norun = how == 1;
+        start("opengl"); /* by hand, checked, and the check does not run */
+        BOX(UI_STR_SOFT_CHOSEN_OTHER, "OpenGL by hand, the check not run");
+        CHECK(strcmp(a, kept(b, sizeof b)) == 0, "the file as it was:\n%s", b);
+        HAS(s_log, "nothing is kept of that check");
+        s_serves = 1;
+        s_norun = 0;
+        CHECK(run("") == 1, "Automatic again: the chip, as before");
+        /* the accepted route's own later start: the look */
+        s_serves = how != 0;
+        s_norun = how == 1;
+        CHECK(run("") == 0, "Automatic, no bridge or no process this time");
+        BOX(UI_STR_SOFT_NO_GROUP, "Automatic looked in this run");
+        HAS(kept(b, sizeof b), "opengles verdict use");
+        s_serves = 1;
+        s_norun = 0;
+        CHECK(run("") == 1, "and the next start is on the chip");
+        /* nothing accepted before: the next start checks both */
+        forget();
+        s_serves = how != 0;
+        s_norun = how == 1;
+        start("opengl");
+        BOX(UI_STR_SOFT_CHOSEN_OTHER, "nothing kept, the check not run");
+        LACKS(kept(b, sizeof b), "verdict not");
+        s_serves = 1;
+        s_norun = 0;
+        CHECK(run("") == 1, "Automatic is not closed by it");
+    }
+    /* the game's own bridge ends before SDL's video start, again and again */
+    for (int i = 0; i < 2 * CARD_ROUTE_STARTS_MAX; i++) {
+        s_leaves = 1;
+        CHECK(run("") == 0, "start %d without its bridge", i);
+        HAS(kept(b, sizeof b), "opengles verdict use\nopengles mark checked\nopengles starts 0");
+    }
+    s_leaves = 0;
+    CHECK(run("") == 1, "and with it the chip");
+}
+
+/* each API's verdict beside the other's */
+static void testBoth(void)
+{
+    char t[4096];
+    forget();
+    world(0, 1, 1);
+    start("opengles");
+    BOX(UI_STR_SOFT_CHOSEN_OTHER, "OpenGL ES by hand, declined");
+    CHECK(run("opengl") == 1, "OpenGL by hand, accepted");
+    HAS(kept(t, sizeof t), "opengles verdict not");
+    HAS(t, "opengl verdict use");
+    const int es = s_asked[0];
+    CHECK(run("") == 1 && s_asked[0] == es, "Automatic: on OpenGL, OpenGL ES not asked again");
+    /* the accepted one dropped: SDL does not come up on Wayland */
+    s_noWayland = 1;
+    start("opengl");
+    BOX(UI_STR_SOFT_NO_GROUP, "both declined by now");
+    HAS(kept(t, sizeof t), "opengles verdict not");
+    HAS(t, "opengl verdict not");
+    s_noWayland = 0;
+    const int asked = s_asked[0] + s_asked[1];
+    start("");
+    CHECK(s_asked[0] + s_asked[1] == asked, "no check window on a later start");
+    BOX(UI_STR_SOFT_NO_GROUP, "Automatic, both declined");
+    /* the renderer turns out the processor's */
+    forget();
+    world(1, 0, 1);
+    CHECK(run("") == 1, "Automatic on OpenGL ES");
+    CHECK(set("opengl", 1) == 0, "OpenGL applied: the processor");
+    HAS(kept(t, sizeof t), "opengles verdict use");
+    HAS(t, "opengl verdict not");
+    BOX(UI_STR_SOFT_CHOSEN_SOFT, "OpenGL applied, the processor's");
+    /* the later look at an accepted one fails: Automatic has the other */
+    forget();
+    world(1, 1, 1);
+    CHECK(run("") == 1, "Automatic on OpenGL ES");
+    s_slow[0] = 1;
+    CHECK(run("") == 0, "its later start fails");
+    BOX(UI_STR_SOFT_NOW_AUTO, "the next start has OpenGL to look at");
+    CHECK(run("") == 1, "and takes it");
+    HAS(kept(t, sizeof t), "opengles verdict not");
+}
+
+/* the renderer changed and the setting changed in the same run */
+static void testSwitch(void)
+{
+    static const char *const kFrom[] = {"", "opengl"};
+    for (size_t i = 0; i < 2; i++) {
+        forget();
+        world(1, 1, 1);
+        CHECK(run(kFrom[i]) == 1, "from \"%s\": the chip", kFrom[i]);
+        CHECK(box()[0] == '\0', "no box on the chip");
+        CHECK(set("vulkan", 1) == 0, "Vulkan applied: the processor");
+        BOX(UI_STR_SOFT_CHOSEN_SOFT, "Vulkan applied on the route");
+        HAS(s_log, "the processor draws with the one chosen (Vulkan)");
+        (void)set("opengl", 0); /* the chip was on it in this run */
+        BOX(UI_STR_SOFT_CHOSEN_SOFT, "OpenGL set again, not applied");
+        (void)set("", 0);
+        BOX(UI_STR_SOFT_NOW_AUTO, "Automatic set, not applied");
+        if (set("", 1) == 0) { /* by hand at the start: Automatic starts Vulkan */
+            BOX(UI_STR_SOFT_NOW_AUTO, "Automatic applied");
+        }
+        CHECK(run("") == 1, "started again: the chip");
+    }
+    forget();
+    start("vulkan");
+    BOX(UI_STR_SOFT_CHOSEN, "Vulkan at the start");
+    (void)set("", 1);
+    BOX(UI_STR_SOFT_NOW_AUTO, "Automatic applied after Vulkan at the start");
+}
+
+/* --- every state ----------------------------------------------------------- */
+
+static int anyChip(void) /* a start on some setting draws with the chip */
+{
+    char t[4096];
+    int any = 0;
+    kept(t, sizeof t);
+    for (int c = 0; c < 4 && !any; c++) {
+        any = (c == 0 || haveAll(kNames[c - 1])) && run(c == 0 ? "" : kNames[c - 1]);
+        put("/logs/" CARD_ROUTE_FILE, t);
+    }
+    return any;
+}
+
+static void testStates(void)
+{
+    static const char *const kSet[] = {"", "vulkan", "opengl", "opengles"};
+    static const char *const kAccess[] = {"not ChromeOS", "no node", "openable", "closed"};
+    static const char *const kVerdict[] = {"unknown", "use", "not"};
+    int seen[4][UI_SOFT_CASES], boxes = 0;
+    char key[600] = "", t[4096];
+
+    memset(seen, 0, sizeof seen);
+    for (int access = 0; access < 4; access++) {
+        const int closed = access == 3;
+        readRoot(access > 0, access != 1, access == 2);
+        if (closed) { /* the key of this Linux, from a file the game wrote */
+            forget();
+            world(1, 1, 1);
+            (void)run("");
+            kept(t, sizeof t);
+            const char *k = strstr(t, "key ");
+            CHECK(k != NULL, "a kept file");
+            snprintf(key, sizeof key, "%.*s", k != NULL ? (int)strcspn(k, "\n") : 0,
+                     k != NULL ? k : "");
+        }
+        /* the world: closed: each API on the route and the bridge; else the
+           APIs with the chip the usual way */
+        for (int w = 0; w < 8; w++) {
+            if (access == 1 && w > 0) {
+                break; /* no device: no chip */
+            }
+            for (int v = 0; v < (closed ? 9 : 1); v++) {
+                for (int st = 0; st < 4; st++) {
+                    for (int now = 0; now < 8; now++) { /* set; set and applied */
+                        for (int build = 0; build < 2; build++) {
+                            s_noGles = build;
+                            forget();
+                            world(closed && (w & 1), closed && (w & 2), !(closed && (w & 4)));
+                            s_usual = closed ? 0 : w;
+                            if (closed && v > 0) {
+                                char file[1200];
+                                snprintf(file, sizeof file,
+                                         "ico card route 2\n%s\nopengles verdict %s\nopengles mark "
+                                         "checked\nopengl verdict %s\nopengl mark checked\n",
+                                         key, kVerdict[v % 3], kVerdict[v / 3]);
+                                put("/logs/" CARD_ROUTE_FILE, file);
+                            }
+                            if ((st > 0 && !haveAll(kSet[st])) ||
+                                (now % 4 > 0 && !haveAll(kSet[now % 4]))) {
+                                continue;
+                            }
+                            (void)run(kSet[st]);
+                            if (set(kSet[now % 4], now / 4)) {
+                                continue; /* the chip: no box */
+                            }
+                            char words[400];
+                            snprintf(words, sizeof words, "%s", box());
+                            int c = 0;
+                            for (int i = 0; i < UI_SOFT_CASES; i++) {
+                                char b[400];
+                                c = strcmp(words,
+                                           ui_soft_notice_body((UiSoftCase)i, b, sizeof b)) == 0
+                                        ? i
+                                        : c;
+                            }
+                            char what[300];
+                            snprintf(
+                                what, sizeof what,
+                                "%s, world %d, kept es %s gl %s, started on \"%s\", now \"%s\"%s, "
+                                "build %d: case %d",
+                                kAccess[access], w, kVerdict[v % 3], kVerdict[v / 3], kSet[st],
+                                kSet[now % 4], now / 4 ? " applied" : "", build, c);
+                            seen[access][c]++;
+                            boxes++;
+                            const int step = c == UI_SOFT_CHOSEN || c == UI_SOFT_CHOSEN_OTHER ||
+                                             c == UI_SOFT_CHOSEN_SOFT || c == UI_SOFT_NOW_AUTO;
+                            CHECK((c == UI_SOFT_NO_NODE) == (access == 1), "%s", what);
+                            if (step) {
+                                CHECK(c == UI_SOFT_NOW_AUTO ? now % 4 == 0 : now % 4 > 0, "%s",
+                                      what);
+                                CHECK(c != UI_SOFT_CHOSEN || st == now % 4, "%s", what);
+                                CHECK(c != UI_SOFT_CHOSEN_OTHER || (st == now % 4 && st > 1), "%s",
+                                      what);
+                                kept(t, sizeof t);
+                                const int chip = run("");
+                                CHECK(chip || s_tries > 0, "%s: Automatic looks at nothing", what);
+                            } else {
+                                CHECK(!anyChip(), "%s: a setting has the chip", what);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    s_noGles = 0;
+    for (int a = 0; a < 4; a++) {
+        printf("window_soft_test: %s:", kAccess[a]);
+        for (int c = 0; c < UI_SOFT_CASES; c++) {
+            printf(" %d", seen[a][c]);
+        }
+        printf("\n");
+    }
+    printf("window_soft_test: %d boxes held to what the next starts do\n", boxes);
+}
 
 int main(int argc, char **argv)
 {
     static const char *const kVulkan[] = {"vulkan", "vk"};
-    const char *chosenWords = ui_strings_en[UI_STR_SOFT_CHOSEN];
-    const char *otherWords = ui_strings_en[UI_STR_SOFT_CHOSEN_OTHER];
-    const char *logWords = ui_strings_en[UI_STR_SOFT_NO_GROUP];
 
     if (argc > 1) {
         CHECK(chdir(argv[1]) == 0, "%s: %s", argv[1], strerror(errno));
@@ -378,59 +779,55 @@ int main(int argc, char **argv)
     put("/etc/passwd", "player:x:1000:1000::/home/player:/bin/bash\n");
     put("/etc/group", "render:x:993:\n");
     put("/logs/" CARD_ROUTE_FILE, "");
-    drop("/logs/" CARD_ROUTE_FILE); /* no verdict of an earlier run */
+    forget(); /* no verdict of an earlier run */
     s_program = s_session = 1;
 
     /* the closed node, Vulkan by hand */
     readRoot(1, 1, 0);
     CHECK(s_f.kase == ICO_GPU_ACCESS_NO_GROUP, "the facts: %d", (int)s_f.kase);
     primary(1);
+    world(1, 1, 1);
     for (size_t i = 0; i < sizeof kVulkan / sizeof kVulkan[0]; i++) {
         start(kVulkan[i]);
         HAS(s_log, "is not tried: the Graphics API chosen is Vulkan");
         HAS(s_log, "the Graphics API chosen is the one reason");
-        CHECK(card_route_by_hand() == 1, "%s: by hand", kVulkan[i]);
-        CHECK(strcmp(s_body, chosenWords) == 0, "%s: %s", kVulkan[i], s_body);
-        LACKS(s_body, "No setting");
-        CHECK(strcmp(s_chosen, kVulkan[i]) == 0, "the choice stays");
+        BOX(UI_STR_SOFT_CHOSEN, "Vulkan by hand");
     }
     /* the start's own notice, once a run */
     s_body[0] = '\0';
-    window_soft_start("Vulkan");
-    CHECK(strcmp(s_body, chosenWords) == 0, "at the start: %s", s_body);
+    window_soft_start("vulkan");
+    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_CHOSEN]) == 0, "at the start: %s", s_body);
     CHECK(s_bridges == 0 && s_children == 0, "nothing was started (%d, %d)", s_bridges, s_children);
 
     /* what else keeps the way shut: Automatic would not help */
     s_program = 0;
     start("vulkan");
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, logWords) == 0, "no program: %s", s_body);
+    BOX(UI_STR_SOFT_NO_GROUP, "no program");
     s_program = 1;
     s_session = 0;
     start("vulkan");
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, logWords) == 0, "no session: %s", s_body);
+    BOX(UI_STR_SOFT_NO_GROUP, "no session");
     HAS(s_log, "Graphics API Automatic would not try it either: the session's Wayland socket");
     s_session = 1;
     primary(0);
     start("vulkan");
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, logWords) == 0, "no card: %s", s_body);
+    BOX(UI_STR_SOFT_NO_GROUP, "no card");
     primary(1);
 
-    /* Automatic: tried, declined, and kept so */
+    /* Automatic: both tried, declined, and kept so */
+    world(0, 0, 1);
     start("");
-    CHECK(s_bridges > 0, "Automatic: tried");
-    CHECK(s_children == 0, "no child without a bridge (%d)", s_children);
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, logWords) == 0, "Automatic: %s", s_body);
+    CHECK(s_children == 2, "Automatic: both tried (%d)", s_children);
+    BOX(UI_STR_SOFT_NO_GROUP, "Automatic");
     LACKS(s_log, "Graphics API chosen");
     start("vulkan");
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, logWords) == 0,
-          "Vulkan after Automatic was declined: %s", s_body);
+    BOX(UI_STR_SOFT_NO_GROUP, "Vulkan after Automatic was declined");
     HAS(s_log, "Graphics API Automatic would not try it either: checked earlier in this Linux");
-    drop("/logs/" CARD_ROUTE_FILE);
+    start("opengl");
+    BOX(UI_STR_SOFT_NO_GROUP, "OpenGL after Automatic was declined");
+    forget();
 
-    /* OpenGL or OpenGL ES by hand, tried alone and declined.  The bridge
-       serves and the check child ends early: Automatic has the other API */
-    s_serves = 1;
-
+    /* OpenGL or OpenGL ES by hand, tried alone and declined */
     static const struct {
         const char *chosen, *own, *other;
     } kGl[] = {{"opengl", "OpenGL", "OpenGL ES"},
@@ -449,63 +846,55 @@ int main(int argc, char **argv)
             start(kGl[i].chosen);
             CHECK((s_children > before) == (again == 0), "%s, start %d: %d children", kGl[i].chosen,
                   again, s_children - before);
-            CHECK(card_route_by_hand() == CARD_ROUTE_HAND_OTHER && strcmp(s_body, otherWords) == 0,
-                  "%s, start %d: %s", kGl[i].chosen, again, s_body);
+            BOX(UI_STR_SOFT_CHOSEN_OTHER, kGl[i].chosen);
             HAS(s_log, want);
-            LACKS(s_body, "No setting");
         }
-        drop("/logs/" CARD_ROUTE_FILE);
+        forget();
     }
-    /* both declined by hand, one after the other: nothing more to try, and
-       Automatic itself does not check them again */
+    /* both declined by hand, one after the other */
     start("opengl");
     start("opengles");
-    CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
-          "the second declined too: %s", s_body);
-    HAS(s_log, "Automatic would try nothing more than OpenGL ES, the one chosen");
+    BOX(UI_STR_SOFT_NO_GROUP, "the second declined too");
+    HAS(s_log, "Automatic would not try it either");
     {
         const int before = s_children;
         start("");
-        CHECK(s_children == before && strcmp(s_body, logWords) == 0, "Automatic after both: %s",
-              s_body);
+        CHECK(s_children == before, "Automatic after both checks nothing");
+        BOX(UI_STR_SOFT_NO_GROUP, "Automatic after both");
     }
-    drop("/logs/" CARD_ROUTE_FILE);
-    /* both declined on Automatic, then one chosen */
-    start("");
-    start("opengl");
-    CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
-          "OpenGL after Automatic was declined: %s", s_body);
-    drop("/logs/" CARD_ROUTE_FILE);
+    forget();
     /* a build with the one API */
     s_noGles = 1;
     start("opengl");
-    CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
-          "no OpenGL ES in the build: %s", s_body);
+    BOX(UI_STR_SOFT_NO_GROUP, "no OpenGL ES in the build");
     s_noGles = 0;
-    drop("/logs/" CARD_ROUTE_FILE);
-    /* the bridge program itself does not serve: the other API would meet it */
-    s_serves = 0;
-    for (int again = 0; again < 2; again++) {
-        start("opengl");
-        CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
-              "no bridge, start %d: %s", again, s_body);
-    }
-    drop("/logs/" CARD_ROUTE_FILE);
+
+    testTransient();
+    testBoth();
+    testSwitch();
 
     /* no device from ChromeOS; a node that opens; not ChromeOS */
+    forget();
+    world(0, 0, 1);
     readRoot(1, 0, 0);
     start("vulkan");
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, ui_strings_en[UI_STR_SOFT_NO_NODE]) == 0,
-          "no node: %s", s_body);
-    readRoot(1, 1, 1);
-    start("vulkan");
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, ui_strings_en[UI_STR_SOFT_UNKNOWN]) == 0,
-          "openable: %s", s_body);
-    readRoot(0, 1, 0);
-    CHECK(!s_f.cros, "not ChromeOS");
-    start("vulkan");
-    CHECK(card_route_by_hand() == 0 && strcmp(s_body, ui_strings_en[UI_STR_SOFT_GENERIC]) == 0,
-          "not ChromeOS: %s", s_body);
-    LACKS(s_log, "route");
+    BOX(UI_STR_SOFT_NO_NODE, "no node");
+    for (int cros = 1; cros >= 0; cros--) {
+        const UiStrId plain = cros ? UI_STR_SOFT_UNKNOWN : UI_STR_SOFT_GENERIC;
+        readRoot(cros, 1, cros);
+        CHECK(s_f.cros == cros, "ChromeOS %d", cros);
+        start("vulkan");
+        BOX(UI_STR_SOFT_CHOSEN_SOFT, "Vulkan by hand, Automatic has others to look at");
+        LACKS(s_body, "Chromebook");
+        start("");
+        BOX(plain, "Automatic looked at every one");
+        (void)set("opengl", 1);
+        BOX(plain, "and one applied after that");
+        if (!cros) {
+            LACKS(s_log, "route");
+        }
+    }
+    testStates();
+    CHECK(s_sets == 0, "the config was written %d times", s_sets);
     return ico_check_summary("window_soft");
 }

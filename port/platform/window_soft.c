@@ -19,7 +19,10 @@ int window_soft_case(const struct IcoGpuAccessFacts *facts, int byHand)
         return UI_SOFT_GENERIC;
     }
     if (byHand != CARD_ROUTE_HAND_NO) { /* the player's own step, whatever keeps the node closed */
-        return byHand == CARD_ROUTE_HAND_OTHER ? UI_SOFT_CHOSEN_OTHER : UI_SOFT_CHOSEN;
+        return byHand == CARD_ROUTE_HAND_ALONE   ? UI_SOFT_CHOSEN
+               : byHand == CARD_ROUTE_HAND_OTHER ? UI_SOFT_CHOSEN_OTHER
+               : byHand == CARD_ROUTE_HAND_SOFT  ? UI_SOFT_CHOSEN_SOFT
+                                                 : UI_SOFT_NOW_AUTO;
     }
     switch (facts->kase) {
     case ICO_GPU_ACCESS_NO_NODE:
@@ -53,6 +56,12 @@ static const char *caseWords(int c)
     case UI_SOFT_CHOSEN_OTHER:
         return "the graphics device is there and the game's own way to it did not serve with the "
                "Graphics API chosen by hand, the only one tried (Automatic, then the game started "
+               "again)";
+    case UI_SOFT_CHOSEN_SOFT:
+        return "the processor draws with the Graphics API chosen by hand (Automatic, then the "
+               "game started again)";
+    case UI_SOFT_NOW_AUTO:
+        return "the Graphics API was chosen by hand and is Automatic now (the game started "
                "again)";
     case UI_SOFT_UNKNOWN:
         return "the graphics device is there and still the processor draws (cause not known: "

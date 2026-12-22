@@ -54,8 +54,13 @@
  * and the node), so the check, which costs a cold start of the renderer,
  * is made once per start of Linux.  A start on the route marks the file
  * "starting" and "up" once the renderer is up; a mark still "starting" at
- * the next start means that start never came up, and the route is not used
- * again in this Linux.
+ * the next start means that start never came up, and after two of them in a
+ * row the route is not used with that API again in this Linux.
+ *
+ * What is kept is a verdict for each API, so neither API's replaces the
+ * other's.  Only what the API showed is kept: a check whose process or
+ * bridge program did not start or answer says nothing about the chip, and
+ * leaves the file as it is (the next start checks or uses it again).
  *
  * Every decision is one line of the log, each starting "window: route:".
  * This file is the pure part (the plan, the judgement, the lines, the
@@ -201,16 +206,31 @@ typedef enum CardRouteMark {
     CARD_ROUTE_MARK_UP,          /* the last start on it came up */
 } CardRouteMark;
 
-typedef struct CardRouteKept {
-    char key[400];      /* boot id, version, program's file, node, the fake: one line */
-    int use;            /* 1: the route was accepted */
-    char api[24];       /* the API accepted, or those declined ("opengles,opengl") */
+typedef enum CardRouteVerdictKept {
+    CARD_ROUTE_API_UNKNOWN = 0, /* not judged in this Linux */
+    CARD_ROUTE_API_USE,         /* accepted */
+    CARD_ROUTE_API_NOT,         /* declined */
+} CardRouteVerdictKept;
+
+typedef struct CardRouteKeptApi {
+    CardRouteVerdictKept verdict;
     char renderer[160]; /* its renderer at the check */
-    char why[1000];     /* the verdict's words (two APIs declined: both reasons) */
+    char why[900];      /* the verdict's words */
     CardRouteMark mark;
     int starts; /* starts on it in a row that have not come up (the mark still
                            "starting" at the next start); 0 once one is up */
+} CardRouteKeptApi;
+
+typedef struct CardRouteKept {
+    char key[400];           /* boot id, version, program's file, node, the fake: one line */
+    CardRouteKeptApi api[2]; /* OpenGL ES, OpenGL (card_route_kept_api) */
 } CardRouteKept;
+
+/* the API's own part ("opengles", "opengl"); NULL for any other name */
+CardRouteKeptApi *card_route_kept_api(CardRouteKept *k, const char *api);
+/* 1 when api is not used in this Linux again: declined, or its last
+   CARD_ROUTE_STARTS_MAX starts never came up */
+int card_route_kept_closed(const CardRouteKept *k, const char *api);
 
 /* how many starts on the route in a row may end before the renderer is up
    (the player closing the window during the first start's shader compile is
@@ -223,7 +243,8 @@ size_t card_route_key(const char *bootId, const char *version, const char *progr
                       long long programSize, long long programTime, const char *card, int fakeChip,
                       char *out, size_t size);
 size_t card_route_kept_format(const CardRouteKept *k, char *out, size_t size);
-/* 0, or -1 for a text that is not one */
+/* 0, or -1 for a text that is not one (an older version's among them: one
+   verdict for both APIs, checked again) */
 int card_route_kept_parse(const char *text, CardRouteKept *k);
 
 typedef enum CardRouteKeptUse {
@@ -234,11 +255,11 @@ typedef enum CardRouteKeptUse {
 } CardRouteKeptUse;
 
 /* What a kept verdict (NULL: none) means for this start, whose key is key
-   and whose plan is apis (n of them): USE when it accepted one of them
-   (*api: which), NOT when it declined every one of them or its last start
-   on the route never came up, CHECK otherwise (another Linux start, another
-   version or bridge program, an API not yet checked).  why: the line's
-   words for USE and NOT. */
+   and whose plan is apis (n of them): USE when it accepted one of them that
+   is not closed (*api: the first), NOT when every one of them is closed,
+   CHECK otherwise (another Linux start, another version or bridge program,
+   an API not yet judged: the check leaves out the closed ones).  why: the
+   line's words for USE and NOT. */
 CardRouteKeptUse card_route_kept_use(const CardRouteKept *k, const char *key,
                                      const char *const *apis, int n, const char **api, char *why,
                                      size_t size);

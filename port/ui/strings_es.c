@@ -519,6 +519,10 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         "Elegiste tú la API gráfica, así que el juego no probó\nsu propia vía al chip gráfico de este Chromebook\ne irá muy lento. Pon Opción > Gráficos > API gráfica\nen Automático y vuelve a iniciar el juego.",
     [UI_STR_SOFT_CHOSEN_OTHER] =
         "El juego probó el chip gráfico de este Chromebook\ncon la API gráfica que elegiste, pero no funcionó\ne irá muy lento. Automático prueba también otra:\npon Opción > Gráficos > API gráfica en Automático\ny vuelve a iniciar el juego.",
+    [UI_STR_SOFT_CHOSEN_SOFT] =
+        "Con la API gráfica que elegiste, el procesador dibuja\ncada imagen, así que el juego irá muy lento.\nAutomático busca una que use el chip gráfico: pon\nOpción > Gráficos > API gráfica en Automático\ny vuelve a iniciar el juego.",
+    [UI_STR_SOFT_NOW_AUTO] =
+        "El procesador dibuja cada imagen, así que el juego va\nmuy lento. API gráfica está ahora en Automático, que\nbusca el chip gráfico al iniciar el juego.\nVuelve a iniciar el juego.",
     [UI_STR_SOFT_UNKNOWN] =
             "Linux llega al chip gráfico, pero el sistema\ndibuja con el procesador, así que el juego irá muy\nlento. Aquí no se sabe la causa: envíanos\nico-pc.log de la carpeta logs.",
         [UI_STR_OPT_GRAPHICS_ADAPTER] = "Tarjeta gráfica",

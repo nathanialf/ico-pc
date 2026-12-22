@@ -36,6 +36,13 @@
  *                      hand: the way was tried with that API alone and did
  *                      not serve, and Automatic would try the other one as
  *                      well: the same step;
+ *   UI_SOFT_CHOSEN_SOFT  any Linux: the processor draws with the API chosen
+ *                      by hand, and Automatic looks for one that uses the
+ *                      graphics chip: the same step;
+ *   UI_SOFT_NOW_AUTO   any Linux: Automatic is set by now and the renderer
+ *                      up is still an earlier choice's: start the game
+ *                      again (Apply to Automatic does not look: it starts
+ *                      Vulkan, or what Automatic started this run);
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
@@ -73,6 +80,8 @@ typedef enum UiSoftCase {
     UI_SOFT_NO_GROUP,
     UI_SOFT_CHOSEN,
     UI_SOFT_CHOSEN_OTHER,
+    UI_SOFT_CHOSEN_SOFT,
+    UI_SOFT_NOW_AUTO,
     UI_SOFT_UNKNOWN,
     UI_SOFT_CASES
 } UiSoftCase;

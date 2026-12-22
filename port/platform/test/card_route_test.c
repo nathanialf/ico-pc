@@ -27,11 +27,13 @@
  *    name decides and the words say so
  * The lines: not tried, a check through the route and on the usual path, a
  * check that failed with its bridge program's end, both verdicts, the name.
- * The kept verdict: its text there and back, a text that is not one, its
- * meaning at the next start (another key: check; accepted: use, and which
- * API; accepted for an API not in the plan: check; a mark still "starting":
- * used once more, and after two such starts in a row not used; declined for every API of the plan: not; declined for one of
- * two: check), the key's parts.
+ * The kept verdict: its text there and back with a part for each API, a
+ * text that is not one (an older version's among them), its meaning at the
+ * next start (another key: check; accepted: use, and which API; accepted
+ * for an API not in the plan: check; one accepted and one declined side by
+ * side; a mark still "starting": used once more, and after two such starts
+ * in a row not used, the other API still checked; declined for every API of
+ * the plan: not; declined for one of two: check), the key's parts.
  * The bridge process (Linux; the fake programs are this test under other
  * names, found by a symbolic link under argv[1]): the program's arguments
  * and its core limit, an end by itself when the client leaves, an end by
@@ -384,7 +386,7 @@ static void test_kept(void)
 {
     static const char *const both[] = {"opengles", "opengl"};
     static const char *const gl[] = {"opengl"};
-    char key[400], other[400], text[2048], why[500];
+    char key[400], other[400], text[4096], why[500];
     const char *api = NULL;
     CardRouteKept k, back;
 
@@ -404,24 +406,34 @@ static void test_kept(void)
 
     memset(&k, 0, sizeof k);
     snprintf(k.key, sizeof k.key, "%s", key);
-    k.use = 1;
-    snprintf(k.api, sizeof k.api, "opengles");
-    snprintf(k.renderer, sizeof k.renderer, "%s", k_virgl);
-    snprintf(k.why, sizeof k.why, "renderer virgl; a textured pixel 0.41 ns\nthrough it");
-    k.mark = CARD_ROUTE_MARK_UP;
+    CardRouteKeptApi *es = card_route_kept_api(&k, "opengles");
+    CardRouteKeptApi *gl1 = card_route_kept_api(&k, "opengl");
+    CHECK(es != NULL && gl1 != NULL && es != gl1 && card_route_kept_api(&k, "vulkan") == NULL,
+          "each API's own part");
+    es->verdict = CARD_ROUTE_API_USE;
+    snprintf(es->renderer, sizeof es->renderer, "%s", k_virgl);
+    snprintf(es->why, sizeof es->why, "renderer virgl; a textured pixel 0.41 ns\nthrough it");
+    es->mark = CARD_ROUTE_MARK_UP;
     (void)card_route_kept_format(&k, text, sizeof text);
-    CHECK(strncmp(text, "ico card route 1\nkey boot 5b3c-boot;", 36) == 0, "%s", text);
+    CHECK(strncmp(text, "ico card route 2\nkey boot 5b3c-boot;", 36) == 0, "%s", text);
     CHECK(card_route_kept_parse(text, &back) == 0, "its text read back");
-    CHECK(strcmp(back.key, key) == 0 && back.use == 1 && strcmp(back.api, "opengles") == 0 &&
-              strcmp(back.renderer, k_virgl) == 0 && back.mark == CARD_ROUTE_MARK_UP &&
-              strcmp(back.why, "renderer virgl; a textured pixel 0.41 ns through it") == 0,
+    CHECK(strcmp(back.key, key) == 0 && back.api[0].verdict == CARD_ROUTE_API_USE &&
+              back.api[1].verdict == CARD_ROUTE_API_UNKNOWN &&
+              strcmp(back.api[0].renderer, k_virgl) == 0 &&
+              back.api[0].mark == CARD_ROUTE_MARK_UP &&
+              strcmp(back.api[0].why, "renderer virgl; a textured pixel 0.41 ns through it") == 0,
           "the same there and back (a line break in the words is a space): %s", text);
     CHECK(card_route_kept_parse("", &back) == -1 && card_route_kept_parse(NULL, &back) == -1 &&
-              card_route_kept_parse("ico card route 2\nkey x\n", &back) == -1 &&
-              card_route_kept_parse("ico card route 1\nkey x\nverdict maybe\napi a\nmark up\n",
+              card_route_kept_parse("ico card route 1\nkey x\nverdict use\napi opengles\nmark up\n",
                                     &back) == -1 &&
-              card_route_kept_parse("ico card route 1\nverdict use\napi a\nmark up\n", &back) == -1,
-          "a text that is not one");
+              card_route_kept_parse("ico card route 2\nkey x\nopengles verdict maybe\nopengles "
+                                    "mark up\nopengl verdict not\nopengl mark checked\n",
+                                    &back) == -1 &&
+              card_route_kept_parse("ico card route 2\nkey x\nopengles verdict use\nopengles mark "
+                                    "up\n",
+                                    &back) == -1 &&
+              back.key[0] == '\0',
+          "a text that is not one, an older version's among them");
 
     /* the next start */
     CHECK(card_route_kept_use(NULL, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_CHECK,
@@ -436,46 +448,67 @@ static void test_kept(void)
     CHECK(card_route_kept_use(&k, key, gl, 1, &api, why, sizeof why) == CARD_ROUTE_KEPT_CHECK &&
               api == NULL,
           "accepted for an API the plan does not hold: checked");
-    k.mark = CARD_ROUTE_MARK_CHECKED;
+    /* one accepted and one declined, side by side */
+    gl1->verdict = CARD_ROUTE_API_NOT;
+    snprintf(gl1->why, sizeof gl1->why, "no context");
+    (void)card_route_kept_format(&k, text, sizeof text);
+    CHECK(card_route_kept_parse(text, &back) == 0 && back.api[0].verdict == CARD_ROUTE_API_USE &&
+              back.api[1].verdict == CARD_ROUTE_API_NOT &&
+              strcmp(back.api[1].why, "no context") == 0,
+          "both there and back: %s", text);
+    CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_USE &&
+              strcmp(api, "opengles") == 0,
+          "Automatic: the accepted one");
+    CHECK(card_route_kept_use(&k, key, gl, 1, &api, why, sizeof why) == CARD_ROUTE_KEPT_NOT,
+          "OpenGL chosen: declined");
+    memset(gl1, 0, sizeof *gl1);
+    es->mark = CARD_ROUTE_MARK_CHECKED;
     CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_USE,
           "checked, no start yet");
     /* one start that ended before its renderer was up (the window closed
        during the first shader compile): used once more; two in a row: not */
-    k.mark = CARD_ROUTE_MARK_STARTING;
-    k.starts = 1;
+    es->mark = CARD_ROUTE_MARK_STARTING;
+    es->starts = 1;
     CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_USE &&
-              api != NULL && strcmp(api, "opengles") == 0,
+              api != NULL && strcmp(api, "opengles") == 0 &&
+              !card_route_kept_closed(&k, "opengles"),
           "one start that did not come up");
     HAS(why, "the last start on it ended before its renderer was up (start 2 of the 2 in a row "
              "it is given)");
-    k.starts = CARD_ROUTE_STARTS_MAX;
+    es->starts = CARD_ROUTE_STARTS_MAX;
     (void)card_route_kept_format(&k, text, sizeof text);
-    CHECK(card_route_kept_parse(text, &back) == 0 && back.starts == CARD_ROUTE_STARTS_MAX &&
-              back.mark == CARD_ROUTE_MARK_STARTING,
+    CHECK(card_route_kept_parse(text, &back) == 0 && back.api[0].starts == CARD_ROUTE_STARTS_MAX &&
+              back.api[0].mark == CARD_ROUTE_MARK_STARTING,
           "the count there and back: %s", text);
-    CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_NOT &&
+    CHECK(card_route_kept_closed(&k, "opengles") && !card_route_kept_closed(&k, "opengl") &&
+              card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) ==
+                  CARD_ROUTE_KEPT_CHECK &&
               api == NULL,
-          "its last starts never came up");
-    HAS(why, "the last 2 starts on it in this Linux never came up");
-    k.starts = 0;
+          "its last starts never came up: the other is checked");
+    CHECK(card_route_kept_use(&k, key, both, 1, &api, why, sizeof why) == CARD_ROUTE_KEPT_NOT,
+          "and that one alone is not used again");
+    HAS(why, "OpenGL ES: the last 2 starts on it never came up");
     /* declined */
-    k.use = 0;
-    k.mark = CARD_ROUTE_MARK_CHECKED;
-    snprintf(k.api, sizeof k.api, "opengles,opengl");
-    snprintf(k.why, sizeof k.why, "OpenGL ES: slower; OpenGL: no context");
+    memset(es, 0, sizeof *es);
+    es->verdict = gl1->verdict = CARD_ROUTE_API_NOT;
+    snprintf(es->why, sizeof es->why, "slower");
+    snprintf(gl1->why, sizeof gl1->why, "no context");
     CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_NOT,
           "declined for both");
     HAS(why, "checked earlier in this Linux and declined");
     HAS(why, "OpenGL ES: slower; OpenGL: no context");
+    /* long words of the first leave room for the second's */
+    memset(es->why, 'x', sizeof es->why - 1);
+    (void)card_route_kept_use(&k, key, both, 2, &api, why, sizeof why);
+    HAS(why, "; OpenGL: no context");
+    (void)card_route_kept_format(&k, text, sizeof text);
+    CHECK(card_route_kept_parse(text, &back) == 0 && strcmp(back.api[1].why, "no context") == 0,
+          "long words there and back");
+    memset(es, 0, sizeof *es);
     CHECK(card_route_kept_use(&k, key, gl, 1, &api, why, sizeof why) == CARD_ROUTE_KEPT_NOT,
           "declined for the one chosen");
-    snprintf(k.api, sizeof k.api, "opengl");
     CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_CHECK,
           "declined for one of two: the other is checked");
-    (void)card_route_kept_format(&k, text, sizeof text);
-    CHECK(card_route_kept_parse(text, &back) == 0 && back.use == 0 &&
-              strcmp(back.api, "opengl") == 0,
-          "a declined one there and back");
 }
 
 #if CR_TEST_LINUX

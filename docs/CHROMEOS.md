@@ -228,15 +228,20 @@ Chromebook fixes it: the box asks you to send us the log
 ([below](#if-something-goes-wrong)), which says what the test found, so
 we can fix the game.
 
-If you chose **Vulkan** yourself in **Options > Graphics > Graphics
-API**, the game does not use this way. When it would have tried it on
-**Automatic**, the box says so: set **Graphics API** back to
-**Automatic**, then start the game again. The game never changes your
-choice itself.
+If you chose the **Graphics API** yourself in **Options > Graphics**,
+the box may say so instead, because that choice can keep the game from
+the graphics chip:
 
-If you chose **OpenGL** or **OpenGL ES** yourself, the game tries this way
-with that one only. When it does not work, and **Automatic** would also
-try the other one, the box says so, with the same step.
+- With **Vulkan** the game does not use this way at all.
+- With **OpenGL** or **OpenGL ES** it tries this way with that one only.
+- If you change to one that the processor draws while the game is
+  running, the game gets slow from that moment.
+
+In each case the step is the same: set **Graphics API** to
+**Automatic**, then start the game again. **Automatic** looks for the
+graphics chip only when the game starts, so the restart is needed; the
+box reminds you if you have already set it. The game never changes your
+choice itself.
 
 If the box says the cause is not known, send us the log as well.
 
