@@ -175,6 +175,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the source's own texel at the weight (so nothing beside it), SCENE's alpha unchanged, and its
   interior within 7 levels (15 for the source of 16) of the frame with the glow on; the sun on the
   screen: its fans not drawn, the frame a room's without a flare.
+  Every pipeline the case made is in the start-up set, with the sprites' plan and without it;
+  `rd_blur_glow_off_static` runs the case alone with every state in the pipeline keys
+  (`ICO_VK_FAKE_NO_DYNAMIC=1`, as on the tile-based phones), where the add's colour mask counts.
 - `rd_fx_frame_test.c`: the frame-size sprites' plan on the CPU against `gs_math.hlsli`: the
   constant fold's channels over every blend mode, FIX, COLCLAMP, PABE and a set of RGBAQ against
   `gs_dst_channel` for every Cd and Ad, the premultiplied term through the fixed-function add and

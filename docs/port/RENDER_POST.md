@@ -423,9 +423,11 @@ chain, lazy clears drawn: N (targets)` (the tool's own reads of the targets draw
 
 ### The light sources with the glow off
 
-A surface the disc marks as a light source is never drawn into the picture by the game. The mark is
+In a room whose post effect has the flare (1; 3 to 7 as well), the game never draws a surface the
+disc marks as a light source into the picture. In any other room (post effects 0, 2 and 8) it draws the
+surface as itself. The mark is
 the texture's (SHINE 1 in its TIM2 user header, `ico2/seki/include/Texture.h` `Tim2Ext`);
-`regGetShinePri` (`ico2/seki/src/RegistPacket.c`) sends the mesh to list 7, where the glow has bound
+`regGetShinePri` (`ico2/seki/src/RegistPacket.c`) sends the mesh to list 7, where the flare has bound
 WORK2 with SCENE's depth (`makeFullScreenFlareBefore`), and the picture gets only WORK2's light,
 reduced, blurred ten times and added (`makeFullScreenFlareAfter`, `pasteFullScreenFlare`). The mesh
 itself is a dark flat sheet: over a sky of (232, 240, 248) its light makes the sky white.
@@ -446,6 +448,12 @@ where they are, and nowhere else (`sbSourceBefore`, `sbSourceAfter` at the end o
   each step truncated and clamped at 255. As one sprite: RGBAQ (168, 136, 101), FIX 249. Over every
   grey level it is within 7 levels of the chain's from 33 up (the chain's truncations make stairs no single
   weight follows closer than 5, 5 and 7), and within 15, 12 and 10 (red, green, blue) below.
+- The add masks SCENE's alpha, which the aura still reads through DATE, and the mask is part of a
+  pipeline's key on a device without dynamic blend state: the start-up set lists the add's own keys
+  (`rd__fx_enumerate`, `rd__enumerate_reachable_blur`). The clear is a load op, and the meshes draw
+  by the pipelines they have into WORK2 (the same state and formats).
+- The add covers the whole frame whatever the surfaces cover, also where a nearer wall hides them all:
+  a pass and a full-frame sprite.
 - Where no draw reached the buffer (a room without such a surface in view), the opening commands are
   taken back (RDC_NOP) before the frame is replayed: the frame is the one without them.
 

@@ -17,7 +17,12 @@
  *               farther from its rim than the blur reaches, is the glow on's
  *               within GO_BOUND levels;
  *   sun         on the screen: its fans not drawn, the frame a room's without a
- *               flare. */
+ *               flare;
+ *   pipelines   every pipeline these frames made is in the start-up set
+ *               (checkPipelines), with the sprites' plan (RdProfile.fxPlan) and
+ *               without it.  Where the driver has the blend state dynamic the
+ *               key's colour mask is normalised away: rd_blur_glow_off_static
+ *               runs the case with every state in the keys. */
 enum { GO_REACH = 44, GO_BOUND = 7, GO_BOUND_DARK = 15 };
 
 static uint8_t *s_goPic[3]; /* the base picture, glow off, glow on */
@@ -235,6 +240,21 @@ static void checkGlowOff(void)
             glRead(0);
             glDiffer(what, 0, &rgb, &a);
             InitializeStaticBlur();
+        }
+        checkPipelines();
+        {
+            /* the add through the sprite's own path, its destination read */
+            const RdProfile was = g_rd.profile;
+            char what[64];
+            snprintf(what, sizeof(what), "%s, no plan", kSet[s].name);
+            rhi_wait_idle();
+            rd__pipeline_cache_clear();
+            g_rd.profile.fxPlan = false;
+            goCheckSource(what, 65);
+            checkPipelines();
+            g_rd.profile = was;
+            rhi_wait_idle();
+            rd__pipeline_cache_clear();
         }
         CHECK(rhi_vk_validation_error_count() == 0, "(glow_off) %s: %u validation errors",
               kSet[s].name, rhi_vk_validation_error_count());

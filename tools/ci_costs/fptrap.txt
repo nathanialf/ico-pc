@@ -458,6 +458,7 @@ rd_blur.4of4_gl 178.89
 rd_blur.cases 0.01
 rd_blur_glow_fold_tile 127.54
 rd_blur_glow_fold_tile_on 104.60
+rd_blur_glow_off_static 29.42  # estimate: 14.5 s in the build guest x 2.03 (rd_blur_glow_fold_tile's own ratio, 62.85 s there)
 rd_boot_present 0.00
 rd_boot_present_gl 0.00
 rd_cache_name 0.01

@@ -307,7 +307,8 @@ gives you, and that is how the game starts, with Motion blur strength at
   It is drawn at the PlayStation 2's size at every Resolution and spread
   over the picture the way the console spreads it: as soft as on the PS2,
   and light on the graphics card. Off, nothing shines past its own edges,
-  but a bright sky or window stays as bright as it is meant to be.
+  but a bright sky or window stays as bright as it is meant to be. The
+  sun's disc is part of the glow, so with Glow off no sun is drawn.
 - **Glow between frames:** matters when Frame rate is above Original, with
   Glow on; otherwise the row is greyed out. The game makes its glow once
   for each of its own frames. **Original** keeps that glow for the frames

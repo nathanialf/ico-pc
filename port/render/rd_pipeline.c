@@ -5725,7 +5725,8 @@ uint32_t rd__enumerate_reachable_blur(RdPipeKeyInt *out, uint32_t max, uint32_t 
 {
     /* staticBlur.c draws with Z ALWAYS or GEQUAL (TEST 0x30000, 0x50000,
      * 0x5000D, 0x30815, 0x34003, 0x34000, 0x3000C, 0) and ZMSK; the list-7
-     * and list-8 defaults it can inherit add Z write on; colour mask full */
+     * and list-8 defaults it can inherit add Z write on; colour mask full
+     * but for the light sources' add below */
     static const uint8_t kZ[3] = {RD_ZTST_ALWAYS, RD_ZTST_GEQUAL, RD_ZTST_GREATER};
     RdStateBlock s;
     rd__reset_state_block(&s);
@@ -5746,6 +5747,17 @@ uint32_t rd__enumerate_reachable_blur(RdPipeKeyInt *out, uint32_t max, uint32_t 
             }
         }
     }
+    /* the light sources' add with the glow off (staticBlur.c sbSourceAfter): Z ALWAYS, no
+     * Z write, SCENE's alpha masked.  The plan draws it by its own key (rd__fx_enumerate);
+     * these where it does not (no plan, the MSAA epoch, an exact blend) */
+    s.ds.test = rd_test_from_gs(RD_TEST_Z_ALWAYS);
+    s.ds.zwrite = RD_ZWRITE_OFF;
+    s.ds.colorMask = 0x7;
+    for (int u = 0; u <= twins; u++) {
+        const RdPipeKeyInt k = rd__blur_key(&s, RHI_FMT_RGBA8_UNORM, RHI_FMT_D32F_S8, NULL, u);
+        n = rd__add_pipe_key(out, max, n, &k);
+    }
+    s.ds.colorMask = 0xF;
     /* the fold of a blur pair (rd_replay_tiler.c rd__replay_blur_fold) where the profile
      * folds: Z ALWAYS, no Z write, no depth, colour mask whole */
     if (g_rd.profile.blurFold && g_rd.fs[RD_FS_FX_BLUR2].id) {

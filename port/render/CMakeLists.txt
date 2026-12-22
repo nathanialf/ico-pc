@@ -1609,6 +1609,17 @@ if(ICO_RUN_TESTS)
                          ENVIRONMENT "${_env};ICO_VK_FAKE_LIMITS=moltenvk")
     set_tests_properties(rd_blur_glow_fold_tile_on PROPERTIES
                          ENVIRONMENT "${_env};ICO_VK_FAKE_LIMITS=moltenvk;ICO_RD_GLOW_FOLD=1")
+    # rd_blur's glow off case with every state in the pipeline keys
+    # (ICO_VK_FAKE_NO_DYNAMIC=1, the tile-based phones'): the add's colour
+    # mask is part of its key there, and the start-up set must hold it
+    set(_gos "${CMAKE_CURRENT_BINARY_DIR}/glow_off_static")
+    file(MAKE_DIRECTORY "${_gos}")
+    add_test(NAME rd_blur_glow_off_static
+             COMMAND rd_blur_test --only glow_off
+             WORKING_DIRECTORY "${_gos}")
+    set_tests_properties(rd_blur_glow_off_static PROPERTIES
+                         SKIP_RETURN_CODE 77 TIMEOUT 900
+                         ENVIRONMENT "${_env};ICO_VK_FAKE_NO_DYNAMIC=1")
     # the same tests and expectations in the two-pass blend
     # fallback (ICO_RD_NO_DUAL=1: lavapipe has dualSrcBlend, so it is forced)
     set(_env_nodual ${_env} "ICO_RD_NO_DUAL=1")
