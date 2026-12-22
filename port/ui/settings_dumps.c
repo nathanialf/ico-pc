@@ -200,10 +200,11 @@ void ui__dumps_note(int row)
         strcmp(lt_ext_row_text(row), s_written) == 0) {
         return;
     }
-    /* measured right under the page's window of rows (Main fills it), the
-       highest settings.c noteRoom puts a note */
+    /* measured right under the box of Back in the window's last slot (Main
+       fills the window), the highest settings.c noteRoom puts a note */
     const int y = p->dispY;
-    p->dispY = UI_SETTINGS_WIN_Y0 + UI_SETTINGS_WIN_PITCH * UI_SETTINGS_WIN_SLOTS;
+    p->dispY = UI_SETTINGS_WIN_Y0 + UI_SETTINGS_WIN_PITCH * (UI_SETTINGS_WIN_SLOTS - 1) +
+               UI_SETTINGS_ROW_H / 2;
     writeNote(row);
     p->dispY = y;
     snprintf(s_written, sizeof(s_written), "%s", lt_ext_row_text(row));

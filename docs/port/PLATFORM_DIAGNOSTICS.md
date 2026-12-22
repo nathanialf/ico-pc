@@ -1739,7 +1739,7 @@ F12's save (`ui_settings_dumps_saved`: `UI_STR_REPORT_PICTURE_SAVED` and its bod
 written (`photo_pump`), so it is not in that picture; an F12 pressed while it is still up has it in
 the `-present.png`, not in the frame's own `.png` or the zip. Main's rows fill the window, so the
 note has the room from the window's end to the screen's: it is set at the notes' 19 when it fits
-there and smaller, down to 14, when not (three lines come out at 16 to 18). A text too long for its
+there and smaller, down to 14, when not (three lines come out at 15 to 18, by the disc's page font). A text too long for its
 buffer (256 bytes for a row, `UI_POPUP_TEXT` for a popup) leaves out the ChromeOS sentence first,
 then shows the path's end after three dots.
 

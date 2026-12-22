@@ -26,6 +26,10 @@
 #include "settings_wrap.h"
 
 #define NOTE_W 580.0f
+/* field lines between Back's descenders and the note's capitals: neither's
+   outline reaches the other's letters (menu_font.h UI_MENU_RIM_Y, with its
+   spare texel); outlines may meet, as they do between two rows */
+#define NOTE_GAP ((float)UI_MENU_RIM_Y)
 
 static const char kChromebook[] = "/home/a_player/.local/share/ico-pc/ico-pc/dumps";
 static const char kWindows[] = "C:\\Users\\A Player\\AppData\\Roaming\\ico-pc\\ico-pc\\dumps";
@@ -35,6 +39,10 @@ static const char kLong[] = "/home/a_player_with_a_long_name/.local/share/Games 
                             "a_rather_long_folder_name_for_the_game/ico-pc/folders/dumps";
 
 static int s_armed;
+/* the least gap and the smallest note seen */
+static float s_gap = 1000.0f, s_size = 1000.0f;
+/* the same gap between two rows of the page, for the printed line */
+static float s_rows;
 
 static void fakeArm(void)
 {
@@ -162,6 +170,18 @@ static void checkFolder(const char *what, const char *folder, int hidden, int fu
         CHECK(lt_ext_prop(back)->dispY + lt_ext_prop(back)->dispH / 2 <= lt_ext_prop(note)->dispY,
               "%s, language %d: the note (from %d) is under Back (%d)", what, lang,
               lt_ext_prop(note)->dispY, lt_ext_prop(back)->dispY);
+
+        {
+            /* and the lettering itself: the note's first line under Back's */
+            float backTop = 0.0f, backBottom = 0.0f;
+            (void)lt_ext_row_text_lines(back, &backTop, &backBottom);
+            s_rows = UI_SETTINGS_WIN_PITCH - (backBottom - backTop);
+            CHECK(top - backBottom >= NOTE_GAP,
+                  "%s, language %d: the note's letters from %.1f, Back's to %.1f", what, lang,
+                  (double)top, (double)backBottom);
+            s_gap = top - backBottom < s_gap ? top - backBottom : s_gap;
+            s_size = lt_ext_row_size(note) < s_size ? lt_ext_row_size(note) : s_size;
+        }
 
         /* the press */
         ui__dumps_armed();
@@ -299,6 +319,9 @@ int main(int argc, char **argv)
     if (argc > 2) {
         CHECK(ico_region_select("pal") == 0, "the European region again");
     }
+    printf(
+        "settings_dumps_test: Back to the note %.1f lines at least (row to row %.1f), the note set at %.0f or more\n",
+        (double)s_gap, (double)s_rows, (double)s_size);
     printf("settings_dumps_test%s%s: %s\n", argc > 2 ? " " : "", argc > 2 ? argv[2] : "",
            failures ? "failed" : "ok");
     return failures ? 1 : 0;

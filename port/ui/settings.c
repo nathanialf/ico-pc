@@ -6157,7 +6157,7 @@ static int gfxProc(const Row *r, int flags)
    the screen's last line; a note of more (the Graphics driver page's after
    a loss on the phone's own driver, which names the drivers folder's path:
    three lines and more in every language) stands as many lines higher as
-   it has past two, down to the end of the page's own rows, so its last
+   it has past two, down to the end of the last row's box, so its last
    line ends where a two-line note's does.  A note the page has no room
    for is named in the log. */
 #define NOTE_LINES 2
@@ -6176,7 +6176,8 @@ static void noteRoom(const Page *pg, int id, int note)
         const int up = (int)ceilf((float)(n - NOTE_LINES) * step);
         const int rows = pageShown(pg, id, shown);
         (void)pagePlaces(id, &y0, &pitch);
-        const int end = y0 + pitch * (rows < WIN_SLOTS ? rows : WIN_SLOTS);
+        /* the last row's box ends here (a line past the pitch: ROW_H) */
+        const int end = y0 + pitch * ((rows < WIN_SLOTS ? rows : WIN_SLOTS) - 1) + ROW_H / 2;
         y = NOTE_Y - up;
         if (y < end) {
             static unsigned s_lines;
