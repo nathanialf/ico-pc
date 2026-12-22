@@ -13,6 +13,7 @@
 - On the June 2001 demo, Options > Developer > Debug menu is there too, and the demo's debug pages are its own: its area list, sound lists, credits test, collision test and build date.
 - The debug menu, Stage Setting and its Fog Tool are described row by row in the options guide.
 - A short sound from the save screen plays when the start-up bar is full: at the end of the start-up screen and at the end of a change of graphics. Turning the start-up music off silences it too.
+- After F12, the game shows where it saved the files, with the folder's full path. Save a picture for a bug report shows the path too.
 
 ## Fixed
 
@@ -57,3 +58,5 @@
 - On Linux, when the game cannot open its window because the system's windows have stopped answering, it now says so in the Terminal and in its log. Before, it waited half a minute and closed without saying anything.
 - On a Chromebook, the game now checks ChromeOS's window service for Linux apps before it opens its window. If only Linux's side of that service has stopped, the game reaches ChromeOS in a way of its own and opens its window as usual. If ChromeOS's own side is not answering, which is known to happen after Chrome was restarted while Linux was running, the game says so within about ten seconds, and that it comes back when the Chromebook is turned off and on again. Not yet tried on a Chromebook.
 - On a computer that draws with its processor (some Chromebooks), choosing OpenGL in Options > Graphics, or starting on it, no longer slows the game itself down to the few pictures a second the computer can draw: the game keeps its speed and shows as many pictures as it can, as on Vulkan. Not yet tried on a Chromebook.
+- On a Chromebook, the game now says that the folder with the bug-report files is hidden, and which keys show it in the Files app. Not yet tried on a Chromebook.
+- On Linux and on a Chromebook, when you chose the Graphics API yourself and the processor draws the game, the game now says so and tells you how to let it look for the graphics chip.
