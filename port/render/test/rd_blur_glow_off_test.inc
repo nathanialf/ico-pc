@@ -85,7 +85,7 @@ static void goDrawQuad(const GoQuad *g, int slot)
         float (*o)[4] = &q[1 + v * RD_VU_QW_PRELIT];
         goQw(o[0], (float)((v & 1) ? g->x1 : g->x0),
              (float)(((v & 2) ? g->y1 : g->y0) - ScreenHeight / 2), g->z, 1.0f);
-        goQw(o[1], (float)(v & 1), (float)(v >> 1), 1.0f, v < 2 ? 0.0f : 1.0f);
+        goQw(o[1], (float)(v & 1), (float)(v >> 1), 1.0f, v == 0 ? 0.0f : 1.0f);
         goQw(o[2], (float)g->c, (float)g->c, (float)g->c, 128.0f);
     }
     if (rd_vu_mesh_valid(s_goMesh[slot])) {

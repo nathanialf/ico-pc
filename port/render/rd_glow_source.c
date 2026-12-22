@@ -102,7 +102,19 @@ static bool leanState(const IcoDrawCB *cb)
 
 void rd__glow_source_pass(RdPipeKeyInt *key, RhiPipeline *pipe, const IcoDrawCB *cb)
 {
-    if (key->fs != RD_FS_VU_SOURCE || !leanState(cb)) {
+    if (key->fs != RD_FS_VU_SOURCE) {
+        return;
+    }
+    if (!leanState(cb)) {
+        static bool said;
+        if (!said) {
+            said = true;
+            rd__log("glow off: a light source drawn by the general shader (vu_source_ps), not the "
+                    "lean one: its state is not the lean one's (flags %x, texel %x, test %x, crop "
+                    "%g; reported once)",
+                    (unsigned)cb->mode[0], (unsigned)cb->mode[1], (unsigned)cb->mode[2],
+                    (double)cb->scale[2]);
+        }
         return;
     }
     RdPipeKeyInt k = *key;
