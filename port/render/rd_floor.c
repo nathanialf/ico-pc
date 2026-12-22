@@ -757,7 +757,7 @@ bool rd__floor_mesh_box(const RdFrame *f, const RdCmd *c, const RdStateBlock *st
     if (!tc || !tc->color.id || !tc->withDepth || !tc->depth.id) {
         return false; /* the pass area's targets alone */
     }
-    /* the culler's bound under the draw's VU matrix (rd_bench.c areaOf's) */
+    /* the culler's bound under the draw's VU matrix (rd_bench.c benchAreaOf's) */
     const RdMeshRec *m = rd__mesh_rec(c->u[0]);
     const uint64_t after = sizeof(RdVuPayload) + sizeof(RdVuBlock);
     if (!m || !m->vu || !m->stream || !m->vertexCount || !m->qwPerVertex || c->u[2] < after ||

@@ -19,6 +19,10 @@
  *   blended     the same for a mesh that blends: its colour times As first;
  *   two         side by side: both, still in the open pass; one behind the
  *               other, the far one drawn first: the nearer alone;
+ *   depth of field  (post mode 3) no source: the room with the depth of field
+ *               alone (2) byte for byte; a source: that room's picture plus
+ *               its light, which the depth of field does not spread, in its
+ *               passes; two overlapping: the nearer alone;
  *   cost        no render pass more than the unmarked room's, which draws the
  *               meshes in the picture's open pass, seen or hidden;
  *   sun         on the screen: its fans not drawn, the frame a room's without a
@@ -32,8 +36,8 @@
  * rd__glow_tris_overlap). */
 enum { GO_REACH = 44, GO_BOUND = 7, GO_BOUND_DARK = 15 };
 
-static uint8_t *s_goPic[3]; /* the base picture, glow off, glow on */
-static size_t s_goSize[3];
+static uint8_t *s_goPic[4]; /* the base picture, glow off, glow on or the flat room, its picture */
+static size_t s_goSize[4];
 
 static bool goRead(int k, RdTargetId id, uint32_t *w, uint32_t *h)
 {
@@ -274,6 +278,53 @@ static void goCheckSource(const char *cfg, const char *name, const GoQuad g[2], 
     printf("  %s: interior within %d of the glow on\n", what, worst);
 }
 
+/* the glow-off frame of quads g in a room with the flare and the depth of
+   field against the room with the depth of field alone, whose picture has no
+   source: the light is added after it, at the texels a room with neither
+   draws the quads on */
+static void goCheckDof(const char *cfg, const char *name, const GoQuad g[2], int layered)
+{
+    uint32_t w[4] = {0}, h[4] = {0};
+    char what[96];
+    snprintf(what, sizeof(what), "(glow_off) %s depth of field, %s", cfg, name);
+    goFrame(8, 1, NULL, 0);
+    bool ok = goRead(3, RD_TARGET_SCENE, &w[3], &h[3]);
+    goFrame(8, 1, g, 0);
+    ok = goRead(2, RD_TARGET_SCENE, &w[2], &h[2]) && ok;
+    goFrame(2, 1, NULL, 0);
+    const uint32_t passes = s_goPasses;
+    ok = goRead(0, RD_TARGET_SCENE, &w[0], &h[0]) && ok;
+    goFrame(3, 0, g, 0);
+    const uint32_t with = s_goPasses;
+    ok = goRead(1, RD_TARGET_SCENE, &w[1], &h[1]) && ok;
+    for (int k = 1; k < 4; k++) {
+        ok = ok && w[k] == w[0] && h[k] == h[0];
+    }
+    CHECK(ok, "%s: targets read", what);
+    if (!ok) {
+        return;
+    }
+    CHECK(layered ? with >= passes : with == passes, "%s: %u render passes, %u without a source",
+          what, with, passes);
+    size_t own = 0, bad = 0, blurred = 0;
+    for (size_t i = 0; i < (size_t)w[0] * h[0]; i++) {
+        const uint8_t *b = s_goPic[0] + i * 4, *o = s_goPic[1] + i * 4;
+        const bool seen = memcmp(s_goPic[2] + i * 4, s_goPic[3] + i * 4, 4) != 0;
+        own += seen;
+        blurred += memcmp(b, s_goPic[3] + i * 4, 3) != 0;
+        for (int k = 0; k < 3; k++) {
+            const int want = b[k] + (seen ? goWeight(s_goPic[2][i * 4], k) : 0);
+            bad += o[k] != (want > 255 ? 255 : want);
+        }
+        bad += o[3] != b[3];
+    }
+    CHECK(bad == 0 && own > (size_t)w[0] * h[0] / 20 && blurred > 0,
+          "%s: %zu channels are not the room's plus the light; %zu own texels, %zu the depth of "
+          "field changes",
+          what, bad, own, blurred);
+    printf("  %s: %zu own texels, %u passes (%u without a source)\n", what, own, with, passes);
+}
+
 /* which triangles share a pixel: rays (x, y, w), x and y 1 at the picture's
    edge at w 1 */
 static void goCheckTris(void)
@@ -375,14 +426,16 @@ static void checkGlowOff(void)
         }
         InitializeStaticBlur(); /* sun off */
         /* no source: the room without a flare, byte for byte */
-        for (int feed = 0; feed < 2; feed++) {
-            char what[64];
+        for (int room = 0; room < 4; room++) {
+            const int feed = room & 1, dof = room >> 1;
+            char what[96];
             int rgb = 0, a = 0;
-            snprintf(what, sizeof(what), "(glow_off) %s no source, feed %d", kSet[s].name, feed);
-            goFrame(8, 1, NULL, feed);
+            snprintf(what, sizeof(what), "(glow_off) %s no source, feed %d, depth of field %d",
+                     kSet[s].name, feed, dof);
+            goFrame(dof ? 2 : 8, 1, NULL, feed);
             const int plain = goActions(rd__last_frame());
             glRead(1);
-            goFrame(1, 0, NULL, feed);
+            goFrame(dof ? 3 : 1, 0, NULL, feed);
             const int left = goActions(rd__last_frame());
             CHECK(left == plain, "%s: %d commands in list 7, %d without a flare", what, left,
                   plain);
@@ -423,6 +476,10 @@ static void checkGlowOff(void)
             g[1].x0 = -100;
             g[1].z = 2000.0f;
             goCheckSource(kSet[s].name, "two overlapping", g, 1);
+            goCheckDof(kSet[s].name, "two overlapping", g, 1);
+            g[1].c = 0;
+            g[0].x1 = one.x1;
+            goCheckDof(kSet[s].name, "a source", g, 0);
         }
         CHECK(goLeanMade(), "(glow_off) %s: no draw by vu_source_lean_ps", kSet[s].name);
         /* the sun on the screen: no fans, the room without a flare */
@@ -444,7 +501,7 @@ static void checkGlowOff(void)
         CHECK(rhi_vk_validation_error_count() == 0, "(glow_off) %s: %u validation errors",
               kSet[s].name, rhi_vk_validation_error_count());
     }
-    for (int k = 0; k < 3; k++) {
+    for (int k = 0; k < 4; k++) {
         free(s_goPic[k]);
         s_goPic[k] = NULL;
     }

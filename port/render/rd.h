@@ -1879,11 +1879,13 @@ void rd_set_target(RdTarget color, RdTarget depth, uint32_t gsW, uint32_t gsH, i
 void rd_clear_target(RdTarget t, const uint8_t rgba[4], int clearDepth, uint32_t z);
 /* The light sources with the glow off (rd_glow_source.c; staticBlur.c is the
  * caller): begin before the commands that open list 7 for them (SCENE with
- * its depth), ready after them (the draws that follow are light sources), end
- * when the list holds the frame's: true when it holds one, else the opening
- * commands are taken back. */
+ * its depth), ready after them (the draws that follow are light sources),
+ * close when the list holds the frame's, before anything else draws in it
+ * (without a surface the opening commands are taken back), end where the
+ * glow's light would be added: true when the list holds one. */
 void rd_glow_source_begin(void);
 void rd_glow_source_ready(void);
+void rd_glow_source_close(void);
 bool rd_glow_source_end(void);
 /* Use a target as a texture (puddle/pool reflection, motion blur history
  * reading DISPLAY as RGB24, fog/DoF reading SCENE depth). */

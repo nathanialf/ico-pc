@@ -462,6 +462,10 @@ they are and nowhere else (`sbSourceBefore`, `sbSourceAfter` at the end of
   `RD_GLOW_LAYER_TRIS` are on the screen, or where a draw's triangles are not known, the meshes are
   recorded twice: their depth alone, then their light, which only the nearest passes. Those write
   SCENE's depth, so the crack fill goes before them and SCENE's pass begins once more after it.
+- Where the room has the depth of field as well (3, 5, 7), it is drawn in list 7 after the meshes.
+  The glow's light is added after it, so the meshes' commands are recorded again after it
+  (`rd_glow_source_close` before it, `rd_glow_source_end` after it) and drawn in the pass its last
+  sprite left open: the depth of field does not spread their light.
 - Where list 7 holds no mesh, the opening commands are taken back (RDC_NOP) before the frame is
   replayed: the frame is the one without them.
 

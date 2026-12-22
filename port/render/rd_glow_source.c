@@ -22,7 +22,8 @@
  * fall on one pixel (the triangles compared as they are recorded, below) the
  * meshes are recorded twice: their depth alone, then their light, which only
  * the nearest passes.  That writes SCENE's depth, so the crack fill goes
- * before them and the pass begins again.
+ * before them and the pass begins again.  In a room with the depth of field
+ * they are recorded after it, as the glow's light is.
  *
  * In a frame with no such mesh the opening commands are made RDC_NOP: the
  * frame is the one without them. */
@@ -37,6 +38,9 @@ static struct {
     uint32_t frame; /* the frame being recorded */
     int list;
     uint32_t from, to; /* the opening commands, [from, to) in the list */
+    uint32_t close;    /* the end of the surfaces' commands, [to, close) */
+    uint32_t meshes, tris;
+    int layer; /* RD_GLOW_LAYER_* */
 } s_gs;
 
 /* ------------------------------------------------------- the replay's side */
@@ -331,6 +335,11 @@ void rd_glow_source_ready(void)
     }
 }
 
+static bool isSurface(const RdCmd *c)
+{
+    return c->type == RDC_MESH || c->type == RDC_SKINNED || c->type == RDC_GRID;
+}
+
 static void takeBack(RdCmdList *cl, uint32_t from, uint32_t to)
 {
     for (uint32_t i = from; i < to; i++) {
@@ -339,59 +348,68 @@ static void takeBack(RdCmdList *cl, uint32_t from, uint32_t to)
     }
 }
 
-/* the draws [to, count) recorded twice: their depth, then their light.  Z
-   write on over both (the plan takes it off the light's): the two draws of
-   a mesh differ in the mark alone, so they take the same vertex path */
-static void depthFirst(RdCmdList *cl)
+/* the opening [from, to) and the surfaces' commands [to, close) recorded again
+   at the list's end; with depth, the surfaces twice: their depth, then their
+   light.  Z write on over both (the plan takes it off the light's): the two
+   draws of a mesh differ in the mark alone, so they take the same vertex
+   path.  The first copy's draws go, its state stays */
+static void again(RdCmdList *cl, bool depth)
 {
-    const uint32_t n = cl->count - s_gs.to;
     const int list = g_rd.list;
 
     g_rd.list = s_gs.list;
-    pushMark(RD_FBMSK_SOURCE_DEPTH, RD_ZWRITE_ON);
-    for (uint32_t i = 0; i < n; i++) {
+    for (uint32_t i = s_gs.from; i < s_gs.to; i++) {
         RdCmd *c = rd__push(RDC_NOP);
         if (c) {
-            *c = cl->cmds[s_gs.to + i];
+            *c = cl->cmds[i];
         }
     }
-    pushMark(RD_FBMSK_SOURCE_LIGHT, RD_ZWRITE_ON);
-    for (uint32_t i = 0; i < n; i++) {
-        RdCmd *c = rd__push(RDC_NOP);
-        if (c) {
-            *c = cl->cmds[s_gs.to + i];
+    for (int k = depth ? 0 : 1; k < 2; k++) {
+        if (depth) {
+            pushMark(k ? RD_FBMSK_SOURCE_LIGHT : RD_FBMSK_SOURCE_DEPTH, RD_ZWRITE_ON);
+        }
+        for (uint32_t i = s_gs.to; i < s_gs.close; i++) {
+            RdCmd *c = rd__push(RDC_NOP);
+            if (c) {
+                *c = cl->cmds[i];
+            }
         }
     }
     g_rd.list = list;
-    takeBack(cl, s_gs.to, s_gs.to + n);
+    for (uint32_t i = s_gs.to; i < s_gs.close; i++) {
+        if (isSurface(&cl->cmds[i])) {
+            takeBack(cl, i, i + 1u);
+        }
+    }
 }
 
-bool rd_glow_source_end(void)
+void rd_glow_source_close(void)
 {
     RdCmdList *cl = openList();
     RdStateBlock st;
-    uint32_t meshes = 0, others = 0, tris = 0;
-    int layer = RD_GLOW_LAYER_ONE;
+    uint32_t others = 0;
 
-    s_gs.open = false;
     if (!cl) {
-        return false;
+        return;
     }
     const RdFrame *f = &g_rd.frames[g_rd.recIndex];
+    s_gs.close = cl->count;
+    s_gs.meshes = s_gs.tris = 0;
+    s_gs.layer = RD_GLOW_LAYER_ONE;
     memset(&st, 0, sizeof(st));
-    for (uint32_t i = s_gs.from; i < cl->count; i++) {
+    for (uint32_t i = s_gs.from; i < s_gs.close; i++) {
         RdCmd *c = &cl->cmds[i];
         if (rd__apply_state(&st, c) || c->type == RDC_NOP) {
             continue;
         }
-        if (c->type != RDC_MESH && c->type != RDC_SKINNED && c->type != RDC_GRID) {
-            others++; /* no surface: it has no place in the picture */
+        if (!isSurface(c)) {
+            others++; /* it has no place in the picture */
             takeBack(cl, i, i + 1u);
             continue;
         }
-        meshes++;
-        if (layer == RD_GLOW_LAYER_ONE) {
-            layer = layerMesh(f, c, &st, &tris);
+        s_gs.meshes++;
+        if (s_gs.layer == RD_GLOW_LAYER_ONE) {
+            s_gs.layer = layerMesh(f, c, &st, &s_gs.tris);
         }
     }
     static bool saidOther;
@@ -401,15 +419,40 @@ bool rd_glow_source_end(void)
                 "drawn (frame %u; reported once)",
                 (unsigned)others, (unsigned)s_gs.frame);
     }
-    if (!meshes) {
-        takeBack(cl, s_gs.from, cl->count);
+    if (!s_gs.meshes) {
+        takeBack(cl, s_gs.from, s_gs.close);
+        s_gs.open = false;
+        return;
+    }
+    /* what the list draws next (the depth of field) writes the whole pixel */
+    const int list = g_rd.list;
+    g_rd.list = s_gs.list;
+    pushMark(0, RD_ZWRITE_ON);
+    g_rd.list = list;
+}
+
+bool rd_glow_source_end(void)
+{
+    RdCmdList *cl = openList();
+    RdStateBlock st;
+    bool after = false;
+
+    s_gs.open = false;
+    if (!cl) {
         return false;
     }
-    if (layer != RD_GLOW_LAYER_ONE) {
-        depthFirst(cl);
+    memset(&st, 0, sizeof(st));
+    for (uint32_t i = s_gs.close; i < cl->count && !after; i++) {
+        after = !rd__apply_state(&st, &cl->cmds[i]) && cl->cmds[i].type != RDC_NOP;
     }
-    static bool said[RD_GLOW_LAYER_COUNT];
-    if (!said[layer]) {
+    /* the glow's light is added after the depth of field, which would
+       spread it: so is theirs */
+    const bool depth = s_gs.layer != RD_GLOW_LAYER_ONE;
+    if (after || depth) {
+        again(cl, depth);
+    }
+    static bool said[RD_GLOW_LAYER_COUNT][2];
+    if (!said[s_gs.layer][after]) {
         static const char *const kHow[RD_GLOW_LAYER_COUNT] = {
             "no two overlap on the screen, so they are added in the picture's open pass",
             "two overlap on the screen, so their depth is drawn first, in a pass of their own",
@@ -417,11 +460,12 @@ bool rd_glow_source_end(void)
             "their own",
             "one's triangles are not known, so their depth is drawn first, in a pass of their "
             "own"};
-        said[layer] = true;
+        said[s_gs.layer][after] = true;
         rd__log("glow off: this room marks surfaces as light sources: their own light is added to "
                 "the picture without the glow around them (frame %u, %u meshes, %u triangles on "
-                "the screen compared: %s; each form reported once)",
-                (unsigned)s_gs.frame, (unsigned)meshes, (unsigned)tris, kHow[layer]);
+                "the screen compared: %s%s; each form reported once)",
+                (unsigned)s_gs.frame, (unsigned)s_gs.meshes, (unsigned)s_gs.tris, kHow[s_gs.layer],
+                after ? ", after the depth of field" : "");
     }
     return true;
 }

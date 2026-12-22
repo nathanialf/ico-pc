@@ -88,7 +88,7 @@
  *              10 keys each; font_sheet_ps's only where a scale the bake
  *              does not take is drawn (testSheetSet, issue 188: none on a
  *              tile-based profile at 1x and 2x, the frame's at 3x, the
- *              overlay's at a 1080-line output); the VU keys: 242 program-entry keys without the
+ *              overlay's at a 1080-line output); the VU keys: 272 program-entry keys without the
  *              pre-pass (16 a shader and the 6 of a material TEST's
  *              RGB_ONLY half), 38 + 38 + 10 + 5 with it (printed with the
  *              2D part)
@@ -1697,6 +1697,15 @@ typedef struct VuCounts {
     uint32_t vuPs; /* the program entries' keys drawn with vu_ps or vu_texa_ps */
 } VuCounts;
 
+/* the keys of the light sources with the glow off (rd__glow_source_keys), through every
+ * vertex shader but the particles': the light by its two shaders and the depth alone */
+enum { SOURCE_KEYS = 3 };
+
+static bool isSourceFs(uint8_t fs)
+{
+    return fs == RD_FS_VU_SOURCE || fs == RD_FS_VU_SOURCE_LEAN;
+}
+
 static VuCounts countVu(const RdPipeKeyInt *keys, uint32_t n)
 {
     VuCounts c;
@@ -1866,6 +1875,7 @@ static uint32_t checkStageKeys(const RdPipeKeyInt *keys, uint32_t n, const char 
  * (rd__set_vu_prepass; docs/port/RENDER.md, "The vertex and triangle
  * pre-passes"): vu_main_vs's (RD_PROG_PRELIT) and vu_particle_main_vs's
  * (RD_PROG_PARTICLE) keys under the VU states and TEST Z ALWAYS, 38 each
+ * and vu_main_vs's three of the light sources with the glow off
  * (32 and the 6 of a material TEST's RGB_ONLY half),
  * the ten pre-pass keys (rd__vu_pre_key) and the five stage keys
  * (rd__vu_stage_key), each once; no program entry's key (the fallback's
@@ -1875,7 +1885,7 @@ static uint32_t checkStageKeys(const RdPipeKeyInt *keys, uint32_t n, const char 
  * keys (rc2, PowerVR: program 0 blend 4 and 12 through the triangle stage
  * fs vu_ps fmt 1/8, under Z ALWAYS) and the 2D one (program 9 blend 4,
  * sprite_ui_vs + sprite_ps, fmt 1/8, under the list head's Z GEQUAL) are
- * in it; the whole set is the 2D keys and 91 VU keys, under
+ * in it; the whole set is the 2D keys and 94 VU keys, under
  * RD_PIPELINE_REACHABLE_MAX.  The pre-pass is off again after. */
 static void testEnumerationPrepass(RdPipeKeyInt *keys, uint32_t entriesOff)
 {
@@ -1891,7 +1901,8 @@ static void testEnumerationPrepass(RdPipeKeyInt *keys, uint32_t entriesOff)
             const uint8_t want =
                 keys[i].vs == RD_VS_VU_MAIN ? (uint8_t)RD_PROG_PRELIT : (uint8_t)RD_PROG_PARTICLE;
             CHECK(keys[i].gs.program == want &&
-                      (keys[i].fs == RD_FS_VU || keys[i].fs == RD_FS_VU_TEXA),
+                      (keys[i].fs == RD_FS_VU || keys[i].fs == RD_FS_VU_TEXA ||
+                       (keys[i].vs == RD_VS_VU_MAIN && isSourceFs(keys[i].fs))),
                   "pre-pass: key %u of %s carries program %u fs %u", i, rd__vs_name(keys[i].vs),
                   keys[i].gs.program, keys[i].fs);
         }
@@ -1912,12 +1923,12 @@ static void testEnumerationPrepass(RdPipeKeyInt *keys, uint32_t entriesOff)
            "+ pre-pass %u + stages %u (%u without the pre-pass: 2D %u + program entries %u)\n",
            n, n2d, c.main, c.particleMain, c.pre, c.stages, nOff, nOff - entriesOff, entriesOff);
     CHECK(c.entries == 0, "pre-pass: %u program entries' keys", c.entries);
-    CHECK(c.main == 38 && c.particleMain == 38,
+    CHECK(c.main == 38 + SOURCE_KEYS && c.particleMain == 38,
           "pre-pass: vu_main_vs %u, vu_particle_main_vs %u "
-          "keys (38 each)",
+          "keys (41 and 38)",
           c.main, c.particleMain);
     /* a program entry's keys are vu_main_vs's but its 16 under Z ALWAYS */
-    CHECK(c.main * 11u == entriesOff + 11u * 16u,
+    CHECK((c.main - SOURCE_KEYS) * 11u == entriesOff - 10u * SOURCE_KEYS + 11u * 16u,
           "pre-pass: vu_main_vs's %u keys against the eleven program entries' %u without", c.main,
           entriesOff);
     /* every VU key without the pre-pass has its twin with it */
@@ -1982,7 +1993,7 @@ static void testEnumerationPrepass(RdPipeKeyInt *keys, uint32_t entriesOff)
     }
     CHECK(pre == RD_VS_VU_PRE_LAST - RD_VS_VU_PRE_FIRST + 1 && stages == 5,
           "pre-pass: %u pre-pass keys, %u stage keys", pre, stages);
-    CHECK(vuTotal(&c) == 91u && n == nOff - entriesOff + 91u && n < RD_PIPELINE_REACHABLE_MAX,
+    CHECK(vuTotal(&c) == 94u && n == nOff - entriesOff + 94u && n < RD_PIPELINE_REACHABLE_MAX,
           "pre-pass: %u keys (%u VU), %u without the pre-pass", n, vuTotal(&c), nOff);
     rd__set_vu_prepass(keepPrepass);
 }
@@ -2061,14 +2072,15 @@ static void testRgbOnlyHalf(const RdPipeKeyInt *keys, uint32_t n)
     }
     printf("  RGB_ONLY halves: %u keys checked, %u missing; %u program-entry keys with mask 7\n",
            checked, missing, mask7);
-    CHECK(missing == 0 && none && lerp && grid && mask7 == 11u * 3u * 2u,
-          "RGB_ONLY halves: %u missing, the phone's keys %d %d %d, %u mask 7 keys (66 wanted)",
+    CHECK(missing == 0 && none && lerp && grid && mask7 == 11u * 3u * 2u + 10u * 2u,
+          "RGB_ONLY halves: %u missing, the phone's keys %d %d %d, %u mask 7 keys (86 wanted)",
           missing, none, lerp, grid, mask7);
 }
 
 /* The VU keys of the start-up set (rd__enumerate_reachable_vu) without the
  * vertex pre-pass: the eleven program entries with vu_ps and vu_texa_ps,
- * 22 keys each (16, and the 6 of a material TEST's RGB_ONLY half), whatever
+ * 22 keys each (16, and the 6 of a material TEST's RGB_ONLY half) and three
+ * for the light sources with the glow off (not the particles'), whatever
  * the preset (one module set: no variant); the RGB_ONLY halves' keys
  * (testRgbOnlyHalf); then with the pre-pass (testEnumerationPrepass). */
 static void testEnumerationVu(RdPipeKeyInt *keys)
@@ -2088,8 +2100,9 @@ static void testEnumerationVu(RdPipeKeyInt *keys)
     printf("  VU keys without the pre-pass: Original %u (vu_ps or vu_texa_ps %u), Enhanced with "
            "interpolation %u\n",
            o.entries, o.vuPs, e.entries);
-    CHECK(o.entries == 11u * 22u && o.vuPs == o.entries && vuTotal(&o) == o.entries,
-          "without the pre-pass: %u program entries' keys (%u with vu_ps or vu_texa_ps; 242 "
+    CHECK(o.entries == 11u * 22u + 10u * SOURCE_KEYS && o.vuPs == o.entries - 10u * 2u &&
+              vuTotal(&o) == o.entries,
+          "without the pre-pass: %u program entries' keys (%u with vu_ps or vu_texa_ps; 272 "
           "wanted)",
           o.entries, o.vuPs);
     testRgbOnlyHalf(keys, n);
@@ -2115,7 +2128,8 @@ static void testEnumerationVu(RdPipeKeyInt *keys)
  * key of the static set's normalised form in it and nothing else, the VU
  * part 14 + 14 + 10 + 5 with dynamic depth and 2 + 2 + 10 + 5 with both (the
  * point keys stay static), each printed with its 2D part; 8 + 6 with
- * dynamic depth: the RGB_ONLY halves keep their mask 7. */
+ * dynamic depth: the RGB_ONLY halves keep their mask 7.  vu_main_vs has the
+ * light sources' besides: 3 and 2. */
 static void testDynamicNormalise(RdPipeKeyInt *keys)
 {
     static RdPipeKeyInt stat[RD_PIPELINE_REACHABLE_MAX];
@@ -2194,10 +2208,10 @@ static void testDynamicNormalise(RdPipeKeyInt *keys)
               "dynamic %d: %u keys not normalised, %u twice, %u not from the static set, %u of "
               "the static set's missing",
               pass, notNorm, dup, extra, absent);
-        CHECK(c.main == want && c.particleMain == want && c.pre == 10 && c.stages == 5 &&
-                  c.entries == 0,
+        CHECK(c.main == want + (pass ? 2u : 3u) && c.particleMain == want && c.pre == 10 &&
+                  c.stages == 5 && c.entries == 0,
               "dynamic %d: vu_main_vs %u, vu_particle_main_vs %u, pre-pass %u, stages %u (want "
-              "%u, %u, 10, 5)",
+              "the sources' 3 or 2 and %u, %u, 10, 5)",
               pass, c.main, c.particleMain, c.pre, c.stages, want, want);
         CHECK(n < ns && n - vuTotal(&c) <= ns - vuTotal(&cs),
               "dynamic %d: %u keys against %u static", pass, n, ns);

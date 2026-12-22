@@ -1922,6 +1922,9 @@ void FullScreenEffectAfter(void)
         return;
     }
 
+#ifdef ICO_RD
+    rd_glow_source_close(); /* before the depth of field */
+#endif
     switch (postMode) {
     case 1:
         if (flareOn) {
