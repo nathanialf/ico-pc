@@ -54,7 +54,7 @@
 /* --- the fakes ------------------------------------------------------------- */
 
 static IcoGpuAccessFacts s_f;
-static char s_base[400], s_log[8192], s_body[400];
+static char s_base[400], s_log[8192], s_body[UI_POPUP_TEXT];
 static const char *s_chosen; /* [video] backend */
 static int s_program, s_session, s_bridges, s_children, s_open;
 static int s_serves; /* the bridge program starts and answers */
@@ -666,8 +666,14 @@ static void testKinds(void)
         s_serves = 1;
         start("");
         BOX(k[i].none, "not looked at again in this Linux");
-        s_version = "another"; /* as another boot: another key */
-        CHECK(run("") == 1, "looked at again, as the words say");
+        start("vulkan");
+        BOX(k[i].none, "Vulkan by hand after that");
+        /* the words' step: Automatic, another boot (as another key), a start;
+           the boot alone would look at nothing with Vulkan set */
+        s_version = "another";
+        CHECK(run("vulkan") == 0 && s_tries == 0, "Vulkan after another boot looks at nothing");
+        (void)set("", 0);
+        CHECK(run(s_chosen) == 1, "looked at again, as the words say");
         s_version = "test";
     }
     s_groups = 1;
@@ -910,7 +916,11 @@ static int isBox(UiStrId id)
 
 /* 1 when the starts that follow were made before from the same place: a start
    goes by the kept file, the world and the setting alone, so the sweep makes
-   each of them once.  what: 'e' ended, else follow with its setting */
+   each of them once.  what: 'e' ended, else follow with its setting.
+   NOT in the key, for the sweep holds them still: s_program, s_session, the
+   primary node, s_slow, s_norun, s_silent, s_leaves, s_noWayland,
+   s_passedOver, s_cut, s_version and the video driver asked for.  One that
+   the sweep varies must be added to it. */
 static int seen(char what, const char *setting)
 {
     static char keys[4096][1100];
@@ -943,6 +953,14 @@ static void ended(const char *what)
     s_serves = 1;
     CHECK(!anyChip(), "%s: a setting has the chip once the bridge serves", what);
     s_serves = serves;
+    /* the words' step as written: Automatic, another boot (as another key),
+       a start, which looks at something */
+    char t[4096];
+    kept(t, sizeof t);
+    s_version = "another";
+    CHECK(run("") || s_tries > 0, "%s: Automatic after another boot looked at nothing", what);
+    s_version = "test";
+    put("/logs/" CARD_ROUTE_FILE, t);
 }
 
 /* The box's step taken, and the next box's: every step on Automatic looks at
@@ -1036,11 +1054,11 @@ static void testStates(void)
                             if (set(kSet[now % 4], now / 4)) {
                                 continue; /* the chip: no box */
                             }
-                            char words[400];
+                            char words[UI_POPUP_TEXT];
                             snprintf(words, sizeof words, "%s", box());
                             int c = 0;
                             for (int i = 0; i < UI_SOFT_CASES; i++) {
-                                char b[400];
+                                char b[UI_POPUP_TEXT];
                                 c = strcmp(words,
                                            ui_soft_notice_body((UiSoftCase)i, b, sizeof b)) == 0
                                         ? i

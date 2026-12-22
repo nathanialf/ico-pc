@@ -514,7 +514,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_SOFT_NO_NODE] = "ChromeOS no le da a Linux el chip gráfico.\n1. Escribe chrome://flags#crostini-gpu-support en la\nbarra de direcciones de Chrome y elige Enabled.\n2. No pulses Restart en la página: no aplica el\ncambio y las apps de Linux pueden quedarse sin\nventana.\n3. Apaga el Chromebook, enciéndelo de nuevo y\nvuelve a iniciar el juego.",
         [UI_STR_GRAPHICS_SOFT_WHY] = "¿Por qué va lento el juego?",
         [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Muestra otra vez el aviso del inicio: por qué no se usa el chip gráfico y qué hacer.",
-        [UI_STR_SOFT_NO_GROUP] = "El Linux de este Chromebook tiene el chip gráfico,\npero el juego no pudo usarlo, así que irá muy lento.\nEl juego no encontró ningún ajuste que lo arregle.\nPara que lo busque otra vez, apaga el Chromebook,\nenciéndelo de nuevo y vuelve a iniciar el juego.\nPuede que no sirva. Envía ico-pc.log de la carpeta\nlogs a\ngithub.com/nathanialf/ico-pc/issues",
+        [UI_STR_SOFT_NO_GROUP] = "El Linux de este Chromebook tiene el chip gráfico,\npero el juego no pudo usarlo, así que irá muy lento.\nNo encontró ningún ajuste que lo arregle. Para que\nlo busque otra vez, pon Opción > Gráficos >\nAPI gráfica en Automático, apaga el Chromebook,\nenciéndelo de nuevo y vuelve a iniciar el juego.\nPuede que no sirva. Envía ico-pc.log de la carpeta\nlogs a\ngithub.com/nathanialf/ico-pc/issues",
     [UI_STR_SOFT_CHOSEN] =
         "El procesador dibuja cada imagen, así que el juego va\nmuy lento. Elegiste tú la API gráfica. En Automático,\nel juego busca el chip gráfico al iniciar y avisa si\nno puede usarlo. Pon Opción > Gráficos >\nAPI gráfica en Automático y vuelve a iniciar el juego.",
     [UI_STR_SOFT_NEXT] =

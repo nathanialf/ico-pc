@@ -63,7 +63,8 @@ static const char *caseWords(int c)
 /* the notice for the cause found on this system, held */
 static int noticePush(int c)
 {
-    char body[400];
+    char body[UI_POPUP_TEXT]; /* the popup's own room: settings_adapter_test holds every
+                                 language's words under it */
 
     ui_soft_notice_body((UiSoftCase)c, body, sizeof body);
     return ui_popup_push_held(ui_soft_notice_title(), body, UI_SOFT_NOTICE_SECONDS);
