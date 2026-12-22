@@ -808,6 +808,122 @@ static int teb_case(void)
     return 1;
 }
 
+/* --- the maker of a thread that has ended (issue 259) ---
+ *
+ * v0.12.6 on Windows 10: Main's StackLimit, left at thread #43's guard
+ * page + 0x1000 since Main made #43, still named that slot after #43 had
+ * ended and its slot's pages were given back.  msvcrt's __chkstk then
+ * read the page under the limit, which was no memory at all any more: an
+ * access violation reading the pool's slot 43 + 0x6000, the address of
+ * the ended thread's guard page.  `gone` holds the maker's limit and its
+ * probe after the thread it made has ended.  `gone-bare` sets the guard
+ * page once more as v0.12.6 did (VirtualProtect with no put-back) and is
+ * an observation of what the system then does, not a verdict. */
+
+#define GONE_AV 0x5D      /* the probe read the ended slot's guard page address */
+#define GONE_UNMOVED 0x5E /* gone-bare: the system left the limit where it was */
+
+static uintptr_t gone_page; /* the made slot's guard page */
+static int gone_bare;
+
+static LONG CALLBACK gone_veh(EXCEPTION_POINTERS *ep)
+{
+    const EXCEPTION_RECORD *r = ep->ExceptionRecord;
+
+    if (r->ExceptionCode == EXCEPTION_GUARD_PAGE) {
+        TerminateProcess(GetCurrentProcess(), TEB_GUARD);
+    }
+    if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2 &&
+        r->ExceptionInformation[0] == 0 && r->ExceptionInformation[1] == gone_page) {
+        TerminateProcess(GetCurrentProcess(), GONE_AV);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* a game thread that makes a thread in a higher slot and probes after
+   that thread's end (Main after #43's).  Nothing is printed from here in
+   gone-bare: printf's own frame would be probed from the moved limit. */
+static void gone_maker(void *arg)
+{
+    const uintptr_t mine = *teb_at(0x10);
+    uintptr_t lo = 0;
+    uintptr_t hi = 0;
+
+    (void)arg;
+    if (ico_fiber_create_in_slot(40, teb_leaf, NULL) == NULL ||
+        ico_fiber_slot_stack(40, &lo, &hi) != 0) {
+        teb_bad = 1;
+        return;
+    }
+    gone_page = lo + ICO_FIBER_GUARD_BAND;
+    if (gone_bare) {
+        DWORD old;
+
+        (void)VirtualProtect((void *)gone_page, 4096, PAGE_READWRITE, &old);
+        (void)VirtualProtect((void *)gone_page, 4096, PAGE_READWRITE | PAGE_GUARD, &old);
+        if (*teb_at(0x10) != gone_page + 4096) {
+            TerminateProcess(GetCurrentProcess(), GONE_UNMOVED);
+        }
+    }
+    ico_fiber_yield(); /* the host runs the made thread to its end and frees its slot */
+    if (!gone_bare) {
+        teb_check("the maker after the thread it made has ended", mine);
+    }
+    teb_probe();
+}
+
+static int gone_child(int bare)
+{
+    IcoFiber *maker;
+    IcoFiber *child;
+
+    gone_bare = bare;
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    AddVectoredExceptionHandler(1, gone_veh);
+    maker = ico_fiber_create_in_slot(10, gone_maker, NULL);
+    if (maker == NULL || ico_fiber_resume(maker) != 0) {
+        return 2;
+    }
+    child = ico_fiber_in_slot(40);
+    if (child == NULL || ico_fiber_resume(child) != 0 || !ico_fiber_finished(child)) {
+        return 4;
+    }
+    ico_fiber_destroy(child);
+    if (ico_fiber_resume(maker) != 0 || !ico_fiber_finished(maker)) {
+        return 3;
+    }
+    ico_fiber_destroy(maker);
+    return teb_bad ? TEB_WRONG : TEB_OK;
+}
+
+static int gone_case(void)
+{
+    DWORD code = run_child("gone-bare");
+
+    printf("the maker of an ended thread with its stack limit left moved, as v0.12.6 left it: "
+           "its 16 KB frame's probe ended 0x%08lx%s\n",
+           (unsigned long)code,
+           code == GONE_AV        ? " (issue 259's end: an access violation reading the ended "
+                                    "slot's guard page address)"
+           : code == TEB_GUARD    ? " (a guard page)"
+           : code == GONE_UNMOVED ? " (this system did not move the limit)"
+           : code == TEB_OK       ? " (nothing touched)"
+                                  : "");
+    code = run_child("gone");
+    if (code == TEB_OK) {
+        printf("the maker of an ended thread keeps its own stack limit; a 16 KB frame's probe "
+               "reads nothing of the ended slot\n");
+        return 0;
+    }
+    printf("FAIL: the maker of an ended thread: %s (exit 0x%08lx)\n",
+           code == GONE_AV     ? "a 16 KB frame's probe read the ended slot's guard page address"
+           : code == TEB_GUARD ? "a 16 KB frame's probe touched a guard page"
+           : code == TEB_WRONG ? "a stack limit outside its own stack"
+                               : "the case failed",
+           (unsigned long)code);
+    return 1;
+}
+
 /* cross-bare: the touch with no handler of ours (what v0.12.6 did: the
    run's end code); cross: the handler's rule; last: an exception of a code
    no handler knows on a fiber */
@@ -922,6 +1038,7 @@ static int guard_test(void)
     bad += foreign_cases();
     bad += cross_cases();
     bad += teb_case();
+    bad += gone_case();
     return bad != 0;
 }
 #endif
@@ -941,6 +1058,9 @@ int main(int argc, char **argv)
         }
         if (strcmp(argv[2], "teb") == 0) {
             return teb_child();
+        }
+        if (strncmp(argv[2], "gone", 4) == 0) {
+            return gone_child(strcmp(argv[2], "gone-bare") == 0);
         }
         if (strncmp(argv[2], "cross", 5) == 0 || strcmp(argv[2], "last") == 0) {
             return cross_child(argv[2]);
