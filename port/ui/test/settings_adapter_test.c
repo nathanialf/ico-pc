@@ -830,6 +830,12 @@ static void testSoftware(void)
               strstr(body, "start\nthe game again") != NULL && strstr(body, "No setting") == NULL &&
               strstr(body, "ico-pc.log") == NULL,
           "chosen: %s", body);
+    ui_soft_notice_body(UI_SOFT_CHOSEN_OTHER, body, sizeof body);
+    CHECK(strstr(body, "the Graphics API you chose. It did not work") != NULL &&
+              strstr(body, "Automatic also tries another") != NULL &&
+              strstr(body, "set Options > Graphics > Graphics API to\nAutomatic") != NULL &&
+              strstr(body, "No setting") == NULL && strstr(body, "ico-pc.log") == NULL,
+          "chosen, the other left: %s", body);
     ui_soft_notice_body(UI_SOFT_UNKNOWN, body, sizeof body);
     CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",
           body);
@@ -838,13 +844,14 @@ static void testSoftware(void)
     static const UiStrId kIds[] = {
         UI_STR_VAL_GRAPHICS_SOFTWARE, UI_STR_GRAPHICS_API_SOFT_NOTE, UI_STR_SOFT_TITLE,
         UI_STR_SOFT_GENERIC,          UI_STR_SOFT_NO_NODE,           UI_STR_SOFT_NO_GROUP,
-        UI_STR_SOFT_CHOSEN,           UI_STR_SOFT_UNKNOWN,           UI_STR_GRAPHICS_SOFT_WHY,
-        UI_STR_GRAPHICS_SOFT_WHY_NOTE};
-    /* what the three ChromeOS notices never say, in any language: ChromeOS's
+        UI_STR_SOFT_CHOSEN,           UI_STR_SOFT_CHOSEN_OTHER,      UI_STR_SOFT_UNKNOWN,
+        UI_STR_GRAPHICS_SOFT_WHY,     UI_STR_GRAPHICS_SOFT_WHY_NOTE};
+    /* what the four ChromeOS notices never say, in any language: ChromeOS's
        menu word for stopping Linux (each language's, as the notices had
        them; the phrase broke over a line in some, so the word alone), the
        Terminal icon's menu, a restart line to type, an administrator's command */
-    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP, UI_STR_SOFT_CHOSEN};
+    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP, UI_STR_SOFT_CHOSEN,
+                                    UI_STR_SOFT_CHOSEN_OTHER};
     static const char *const kNever[] = {"Shut down", "herunterfahren", "Apagar", "Arrêter",
                                          "Arresta",   "シャットダウン", "종료",   "關閉",
                                          "systemctl", "right-click",    "sudo",   "usermod"};
@@ -870,10 +877,12 @@ static void testSoftware(void)
                   strchr(grp, '%') == NULL && strchr(grp, '$') == NULL,
               "language %d: the log and where it goes, nothing to type", l);
         const char *own = ui_str_in((UiLang)l, UI_STR_SOFT_CHOSEN);
+        const char *other = ui_str_in((UiLang)l, UI_STR_SOFT_CHOSEN_OTHER);
         static const UiStrId kWay[] = {UI_STR_SETTINGS, UI_STR_SECTION_GRAPHICS,
                                        UI_STR_OPT_GRAPHICS_API, UI_STR_VAL_GRAPHICS_AUTOMATIC};
         for (size_t k = 0; k < sizeof kWay / sizeof kWay[0]; k++)
-            CHECK(strstr(own, ui_str_in((UiLang)l, kWay[k])) != NULL,
+            CHECK(strstr(own, ui_str_in((UiLang)l, kWay[k])) != NULL &&
+                      strstr(other, ui_str_in((UiLang)l, kWay[k])) != NULL,
                   "language %d: the step names \"%s\" as the page does", l,
                   ui_str_in((UiLang)l, kWay[k]));
         const char *node = ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE);

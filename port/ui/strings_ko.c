@@ -512,6 +512,8 @@ const char *const ui_strings_ko[UI_STR_COUNT] = {
         "이 Chromebook의 Linux에는 그래픽 장치가 있지만 게임이 사용하지 못해 매우 느립니다. 설정을 변경해도 해결되지 않습니다. logs 폴더의 ico-pc.log를 github.com/nathanialf/ico-pc/issues 로 보내 주세요.",
     [UI_STR_SOFT_CHOSEN] =
         "그래픽 API를 직접 선택했기 때문에 게임이 이 Chromebook의 그래픽 장치를 쓰는 자체 방법을 시도하지 않아 매우 느립니다. 옵션 > 그래픽 > 그래픽 API를 자동으로 변경한 다음 게임을 다시 시작해 주세요.",
+    [UI_STR_SOFT_CHOSEN_OTHER] =
+        "선택한 그래픽 API로는 이 Chromebook의 그래픽 장치를 사용하지 못해 게임이 매우 느립니다. 자동은 다른 API도 시도합니다. 옵션 > 그래픽 > 그래픽 API를 자동으로 변경한 다음 게임을 다시 시작해 주세요.",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux에서 그래픽 장치가 보이지만 시스템이 프로세서로 그리고 있어 게임이 매우 느립니다. 여기서는 원인을 알 수 없습니다. logs 폴더의 ico-pc.log를 보내 주세요.",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "그래픽 카드",

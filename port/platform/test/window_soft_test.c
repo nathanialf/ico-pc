@@ -6,7 +6,7 @@
  * card_route.c, gpu_access_linux.c, port/ui/soft_notice.c, issue 243), over
  * a fake root made under argv[1] with fake system calls, a faked [video]
  * backend, a primary node that is a link to /dev/null (CARD_ROUTE_DRI) and
- * a bridge program that never starts, so no check child runs:
+ * a fake bridge program and check child, so no process is started:
  *   - ChromeOS's Linux, the render node closed, Vulkan chosen by hand (each
  *     spelling the config takes): the way is not tried, the log names the
  *     choice as the reason, and the notice at the start and from Options
@@ -16,6 +16,11 @@
  *     the notice is the one that asks for the log;
  *   - Vulkan chosen after that, in the same Linux: Automatic's way is known
  *     to be declined, so the notice does not send the player to it;
+ *   - OpenGL or OpenGL ES chosen, tried alone and declined (the check child
+ *     ends early), at the check and by the kept verdict: the notice says so
+ *     and names Automatic, which has the other API; where the other was
+ *     declined as well, the build has no other, or the bridge program itself
+ *     does not serve: the notice that asks for the log;
  *   - Vulkan chosen with no bridge program, a session that does not answer,
  *     or no primary node: the same;
  *   - Vulkan chosen where ChromeOS gives no device: the flag's steps;
@@ -51,6 +56,8 @@ static IcoGpuAccessFacts s_f;
 static char s_base[400], s_log[8192], s_body[400];
 static const char *s_chosen; /* [video] backend */
 static int s_program, s_session, s_bridges, s_children, s_open;
+static int s_serves; /* the bridge program starts and answers */
+static int s_noGles;
 
 const IcoGpuAccessFacts *ico_gpu_access_current(void);
 
@@ -126,6 +133,11 @@ int card_bridge_start(const char *program, const char *card, const char *logPath
     (void)logPath;
     (void)b;
     s_bridges++;
+    if (s_serves) {
+        b->pid = 1;
+        b->clientFd = 1;
+        return 0;
+    }
     snprintf(why, size, "the test's bridge never starts");
     return -1;
 }
@@ -147,12 +159,13 @@ int card_bridge_alive(CardBridge *b, char *how, size_t size)
 int card_bridge_ready(CardBridge *b, int limitMs, char *how, size_t size)
 {
     (void)limitMs;
-    return card_bridge_alive(b, how, size);
+    (void)card_bridge_alive(b, how, size);
+    return s_serves;
 }
 
 void card_bridge_stop(CardBridge *b, int waitMs, char *how, size_t size)
 {
-    (void)b;
+    b->pid = b->clientFd = -1;
     (void)waitMs;
     snprintf(how, size, "%s", "");
 }
@@ -162,7 +175,7 @@ int dg_child_run(const DgChildSpec *spec, DgChildResult *out)
     (void)spec;
     memset(out, 0, sizeof *out);
     s_children++;
-    return -1;
+    return 0; /* it ran, and reached no step */
 }
 
 void dg_child_free(DgChildResult *r)
@@ -329,8 +342,7 @@ static void primary(int there)
 
 static bool haveAll(const char *name)
 {
-    (void)name;
-    return true;
+    return !(s_noGles && strcmp(name, "opengles") == 0);
 }
 
 /* one start with [video] backend chosen, then the row in Options */
@@ -352,6 +364,7 @@ int main(int argc, char **argv)
 {
     static const char *const kVulkan[] = {"vulkan", "vk"};
     const char *chosenWords = ui_strings_en[UI_STR_SOFT_CHOSEN];
+    const char *otherWords = ui_strings_en[UI_STR_SOFT_CHOSEN_OTHER];
     const char *logWords = ui_strings_en[UI_STR_SOFT_NO_GROUP];
 
     if (argc > 1) {
@@ -412,6 +425,71 @@ int main(int argc, char **argv)
     CHECK(card_route_by_hand() == 0 && strcmp(s_body, logWords) == 0,
           "Vulkan after Automatic was declined: %s", s_body);
     HAS(s_log, "Graphics API Automatic would not try it either: checked earlier in this Linux");
+    drop("/logs/" CARD_ROUTE_FILE);
+
+    /* OpenGL or OpenGL ES by hand, tried alone and declined.  The bridge
+       serves and the check child ends early: Automatic has the other API */
+    s_serves = 1;
+
+    static const struct {
+        const char *chosen, *own, *other;
+    } kGl[] = {{"opengl", "OpenGL", "OpenGL ES"},
+               {"gl", "OpenGL", "OpenGL ES"},
+               {"opengles", "OpenGL ES", "OpenGL"},
+               {"gles", "OpenGL ES", "OpenGL"}};
+
+    for (size_t i = 0; i < sizeof kGl / sizeof kGl[0]; i++) {
+        char want[160];
+        snprintf(want, sizeof want,
+                 "tried with %s alone, the Graphics API chosen, and it did not "
+                 "serve: Automatic would also try %s (",
+                 kGl[i].own, kGl[i].other);
+        for (int again = 0; again < 2; again++) { /* checked, then the kept verdict */
+            const int before = s_children;
+            start(kGl[i].chosen);
+            CHECK((s_children > before) == (again == 0), "%s, start %d: %d children", kGl[i].chosen,
+                  again, s_children - before);
+            CHECK(card_route_by_hand() == CARD_ROUTE_HAND_OTHER && strcmp(s_body, otherWords) == 0,
+                  "%s, start %d: %s", kGl[i].chosen, again, s_body);
+            HAS(s_log, want);
+            LACKS(s_body, "No setting");
+        }
+        drop("/logs/" CARD_ROUTE_FILE);
+    }
+    /* both declined by hand, one after the other: nothing more to try, and
+       Automatic itself does not check them again */
+    start("opengl");
+    start("opengles");
+    CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
+          "the second declined too: %s", s_body);
+    HAS(s_log, "Automatic would try nothing more than OpenGL ES, the one chosen");
+    {
+        const int before = s_children;
+        start("");
+        CHECK(s_children == before && strcmp(s_body, logWords) == 0, "Automatic after both: %s",
+              s_body);
+    }
+    drop("/logs/" CARD_ROUTE_FILE);
+    /* both declined on Automatic, then one chosen */
+    start("");
+    start("opengl");
+    CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
+          "OpenGL after Automatic was declined: %s", s_body);
+    drop("/logs/" CARD_ROUTE_FILE);
+    /* a build with the one API */
+    s_noGles = 1;
+    start("opengl");
+    CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
+          "no OpenGL ES in the build: %s", s_body);
+    s_noGles = 0;
+    drop("/logs/" CARD_ROUTE_FILE);
+    /* the bridge program itself does not serve: the other API would meet it */
+    s_serves = 0;
+    for (int again = 0; again < 2; again++) {
+        start("opengl");
+        CHECK(card_route_by_hand() == CARD_ROUTE_HAND_NO && strcmp(s_body, logWords) == 0,
+              "no bridge, start %d: %s", again, s_body);
+    }
     drop("/logs/" CARD_ROUTE_FILE);
 
     /* no device from ChromeOS; a node that opens; not ChromeOS */

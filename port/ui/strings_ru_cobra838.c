@@ -1050,4 +1050,7 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     /* ---- new since v0.12.6: English until translated ---- */
     /* "You chose the Graphics API yourself, so the game did\nnot try its own way to this Chromebook's graphics\nchip and will be very slow. Set Options > Graphics >\nGraphics API to Automatic, then start\nthe game again." */
     [UI_STR_SOFT_CHOSEN] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    /* "The game tried this Chromebook's graphics chip with\nthe Graphics API you chose. It did not work, so the\ngame will be very slow. Automatic also tries another\none: set Options > Graphics > Graphics API to\nAutomatic, then start the game again." */
+    [UI_STR_SOFT_CHOSEN_OTHER] = NULL,
 };

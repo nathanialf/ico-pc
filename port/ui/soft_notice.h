@@ -32,6 +32,10 @@
  *                      card_route_by_hand): set Options > Graphics >
  *                      Graphics API to Automatic, then start the game
  *                      again.  The choice itself is left as it is;
+ *   UI_SOFT_CHOSEN_OTHER  the same Linux, OpenGL or OpenGL ES chosen by
+ *                      hand: the way was tried with that API alone and did
+ *                      not serve, and Automatic would try the other one as
+ *                      well: the same step;
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
@@ -68,6 +72,7 @@ typedef enum UiSoftCase {
     UI_SOFT_NO_NODE,
     UI_SOFT_NO_GROUP,
     UI_SOFT_CHOSEN,
+    UI_SOFT_CHOSEN_OTHER,
     UI_SOFT_UNKNOWN,
     UI_SOFT_CASES
 } UiSoftCase;

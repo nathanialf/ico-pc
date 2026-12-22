@@ -234,6 +234,10 @@ API**, the game does not use this way. When it would have tried it on
 **Automatic**, then start the game again. The game never changes your
 choice itself.
 
+If you chose **OpenGL** or **OpenGL ES** yourself, the game tries this way
+with that one only. When it does not work, and **Automatic** would also
+try the other one, the box says so, with the same step.
+
 If the box says the cause is not known, send us the log as well.
 
 Google's own notes say that in the newer Linux environment (the one

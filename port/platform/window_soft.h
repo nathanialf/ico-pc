@@ -31,7 +31,8 @@ const char *window_soft_summary(char *buf, size_t n);
 
 /* The notice's case for the facts (NULL facts: off Linux, the generic
    words) and byHand (card_route_host.h card_route_by_hand: the Graphics
-   API chosen kept the game from its own way to the chip): a
+   API chosen kept the game from its own way to the chip, or from trying the
+   other API on it): a
    port/ui/soft_notice.h UiSoftCase. */
 struct IcoGpuAccessFacts;
 int window_soft_case(const struct IcoGpuAccessFacts *facts, int byHand);
