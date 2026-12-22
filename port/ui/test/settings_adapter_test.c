@@ -794,7 +794,7 @@ static void testSoftware(void)
     }
 
     /* the notice: the title, each cause's body, the group in the line */
-    char body[400];
+    char body[UI_POPUP_TEXT];
     CHECK(strcmp(ui_soft_notice_title(), "The graphics chip is not in use") == 0, "%s",
           ui_soft_notice_title());
     ui_soft_notice_body(UI_SOFT_GENERIC, body, sizeof body);
@@ -814,16 +814,18 @@ static void testSoftware(void)
     /* the device is there and no way to it worked: no step for the player
        (no Terminal line, no administrator's command), the log asked for */
     ui_soft_notice_body(UI_SOFT_NO_GROUP, body, sizeof body);
-    CHECK(strstr(body, "has the graphics chip") != NULL &&
-              strstr(body, "could not use it") != NULL &&
-              strstr(body, "The game found no setting that fixes this") != NULL &&
-              strstr(body, "look again, turn the Chromebook off and on again,\nthen start the game "
-                           "again. That may not help") != NULL &&
-              strstr(body, "ico-pc.log") != NULL &&
-              strstr(body, "github.com/nathanialf/ico-pc/issues") != NULL &&
-              strstr(body, "sudo") == NULL && strstr(body, "usermod") == NULL &&
-              strstr(body, "Terminal") == NULL && strstr(body, "%") == NULL,
-          "no group: %s", body);
+    CHECK(
+        strstr(body, "has the graphics chip") != NULL && strstr(body, "could not use it") != NULL &&
+            strstr(body, "The game found no setting that fixes this") != NULL &&
+            strstr(body,
+                   "look again, set Options > Graphics > Graphics API to\nAutomatic, turn the "
+                   "Chromebook off and on again, then\nstart the game again. That may not help") !=
+                NULL &&
+            strstr(body, "ico-pc.log") != NULL &&
+            strstr(body, "github.com/nathanialf/ico-pc/issues") != NULL &&
+            strstr(body, "sudo") == NULL && strstr(body, "usermod") == NULL &&
+            strstr(body, "Terminal") == NULL && strstr(body, "%") == NULL,
+        "no group: %s", body);
     /* the API chosen by hand: the one step, and what the game says when it
        does not help; no promise */
     ui_soft_notice_body(UI_SOFT_CHOSEN, body, sizeof body);
@@ -894,7 +896,8 @@ static void testSoftware(void)
         static const UiStrId kWay[] = {UI_STR_SETTINGS, UI_STR_SECTION_GRAPHICS,
                                        UI_STR_OPT_GRAPHICS_API, UI_STR_VAL_GRAPHICS_AUTOMATIC};
         for (size_t k = 0; k < sizeof kWay / sizeof kWay[0]; k++)
-            CHECK(strstr(own, ui_str_in((UiLang)l, kWay[k])) != NULL,
+            CHECK(strstr(own, ui_str_in((UiLang)l, kWay[k])) != NULL &&
+                      strstr(grp, ui_str_in((UiLang)l, kWay[k])) != NULL,
                   "language %d: the step names \"%s\" as the page does", l,
                   ui_str_in((UiLang)l, kWay[k]));
         const char *node = ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE);

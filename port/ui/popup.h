@@ -23,7 +23,7 @@ extern "C" {
 #endif
 
 #define UI_POPUP_QUEUE 8
-#define UI_POPUP_TEXT 384
+#define UI_POPUP_TEXT 512
 
 /* The panel's sizes, in the layout grid (font.h: 640 units across the 4:3
    picture), every popup's: the title's and the

@@ -24,8 +24,9 @@
 #define NOTE_WIDTH 580.0f
 /* the smallest the note is set for a long path */
 #define NOTE_MIN_SIZE 14.0f
-/* a popup's body leaves room for the breaks the popup puts in itself */
-#define BODY_BYTES (UI_POPUP_TEXT - 8)
+/* the longest body with a folder's path (the path is shortened to it), under
+   UI_POPUP_TEXT with room for the breaks the popup puts in itself */
+#define BODY_BYTES 376
 
 static char s_path[PATH_BYTES];
 static int s_hidden;

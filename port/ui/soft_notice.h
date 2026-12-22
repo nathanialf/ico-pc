@@ -22,8 +22,9 @@
  *                      primary node, port/platform/card_route.h, was
  *                      declined or could not be tried): the game will be
  *                      very slow, the game found no setting that fixes it,
- *                      the Chromebook turned off and on again lets it
- *                      look again and may not help, and
+ *                      Automatic set and the Chromebook turned off and
+ *                      on again let it look again (with Vulkan set a
+ *                      start looks at nothing) and may not help, and
  *                      send ico-pc.log to the issues address.  A request
  *                      for a report, not a cure: the game never asks for
  *                      an administrator's command;

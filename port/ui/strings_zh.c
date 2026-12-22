@@ -501,7 +501,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY] = "遊戲為什麼很慢？",
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "再次顯示啟動時的通知：為何未使用圖形晶片，以及該怎麼做。",
     [UI_STR_SOFT_NO_GROUP] =
-        "這台 Chromebook 的 Linux 有圖形晶片，但遊戲無法使用它，因此會慢到難以遊玩。遊戲沒有找到能解決這個問題的設定。將 Chromebook 關機再開機，再重新啟動遊戲，遊戲就會再檢查一次，但不一定有用。請將 logs 資料夾中的 ico-pc.log 回報到 github.com/nathanialf/ico-pc/issues。",
+        "這台 Chromebook 的 Linux 有圖形晶片，但遊戲無法使用它，因此會慢到難以遊玩。遊戲沒有找到能解決這個問題的設定。若要讓遊戲再檢查一次，請將選項 > 圖形 > 圖形 API 設為自動，將 Chromebook 關機再開機，再重新啟動遊戲，但不一定有用。請將 logs 資料夾中的 ico-pc.log 回報到 github.com/nathanialf/ico-pc/issues。",
     [UI_STR_SOFT_CHOSEN] =
         "目前以處理器繪製所有畫面，因此遊戲會慢到難以遊玩。您自行選擇了圖形 API。設為自動時，遊戲會在啟動時檢查圖形晶片，若無法使用則會顯示通知。請將選項 > 圖形 > 圖形 API 設為自動，然後重新啟動遊戲。",
     [UI_STR_SOFT_NEXT] =

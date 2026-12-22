@@ -2215,8 +2215,8 @@ making the Linux user with a fixed group list without `render` (Chromium
 gives the player the steps (the Chrome setting, then the Chromebook turned off and on again), for
 the second there is no step: the game takes its own way to the device, and when that is not in
 use the notice says that Linux has the graphics chip, that the game could not use it, that the
-game found no setting that fixes it, that the Chromebook turned off and on again lets it look
-again and may not help (what is kept is keyed to this start of Linux; it also makes a group added
+game found no setting that fixes it, that Graphics API on Automatic and the Chromebook turned off and
+on again let it look again and may not help (what is kept is keyed to this start of Linux; it also makes a group added
 meanwhile count, `not-live`), and asks for `ico-pc.log` at the issues address (a request for
 a report, not a cure). The notices do not send the player to the flags
 page's Restart button or to ChromeOS's menus for Linux: that button restarts Chrome inside the
