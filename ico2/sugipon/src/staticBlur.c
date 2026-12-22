@@ -1776,7 +1776,9 @@ static void dispFeedInfo(void)
  * frame and reads its alpha nowhere in its colour, and the latched postMode
  * keeps FullScreenEffectAfter in step with this frame's Before.  What the
  * frame's alpha holds afterwards (read by the aura's feedback mode 3
- * through DATE) is then the scene's own, as in a stage without the flare. */
+ * through DATE) is then the scene's own, as in a stage without the flare.
+ * The surfaces the room marks as light sources (list 7) keep their own
+ * light: sbSourceBefore, at the file's end. */
 static int sbEffectMode(int m)
 {
     if (!ico_video_effect_glow()) {
@@ -1797,6 +1799,13 @@ static int sbEffectMode(int m)
     }
     return m;
 }
+
+#ifdef ICO_RD
+
+static void sbSourceBefore(void); /* port name */
+static void sbSourceAfter(void);  /* port name */
+
+#endif
 
 void FullScreenEffectBefore(void)
 {
@@ -1833,14 +1842,15 @@ void FullScreenEffectBefore(void)
 
         calls++;
         if (memcmp(now, seen, sizeof(now)) != 0) {
-            fprintf(stderr,
-                    "staticBlur: frame %u: postEffect %d feedbackEffect %d colour %d %d %d %d "
-                    "flare %d sun %d motionBlur %d (drawn %d) depthField %d/%d\n",
-                    calls, postMode, feedMode, (int)GlobalStageSetting.feedbackCol[0],
-                    (int)GlobalStageSetting.feedbackCol[1], (int)GlobalStageSetting.feedbackCol[2],
-                    (int)GlobalStageSetting.feedbackCol[3], flareOn, sunOn, motionBlurAlpha,
-                    sbMotionDrawn, GlobalStageSetting.depthFieldStart,
-                    GlobalStageSetting.depthFieldWidth);
+            fprintf(
+                stderr,
+                "staticBlur: frame %u: postEffect %d (the room's %d) feedbackEffect %d colour %d %d %d %d "
+                "flare %d sun %d motionBlur %d (drawn %d) depthField %d/%d\n",
+                calls, postMode, GlobalStageSetting.postEffect, feedMode,
+                (int)GlobalStageSetting.feedbackCol[0], (int)GlobalStageSetting.feedbackCol[1],
+                (int)GlobalStageSetting.feedbackCol[2], (int)GlobalStageSetting.feedbackCol[3],
+                flareOn, sunOn, motionBlurAlpha, sbMotionDrawn, GlobalStageSetting.depthFieldStart,
+                GlobalStageSetting.depthFieldWidth);
             memcpy(seen, now, sizeof(now));
         }
         sbMotionDrawn = 0;
@@ -1898,6 +1908,9 @@ void FullScreenEffectBefore(void)
     case 8:
         break;
     }
+#ifdef ICO_RD
+    sbSourceBefore();
+#endif
 
     if (feedMode) {
         auraInspireBefore();
@@ -1962,6 +1975,9 @@ void FullScreenEffectAfter(void)
     case 8:
         break;
     }
+#ifdef ICO_RD
+    sbSourceAfter();
+#endif
 
     if (feedMode) {
         auraInspireAfter(feedMode);
@@ -2037,3 +2053,81 @@ void _initStaticBlur(void)
 }
 
 void SetAuraEffect(void) {}
+
+#ifdef ICO_RD
+/* PC port: the light sources with Options > Effects > Glow off
+ * (port/render/rd_glow_source.c; docs/port/RENDER_POST.md, "The light sources
+ * with the glow off").  At the file's end: these functions name file statics,
+ * whose order in the game's data follows their first use.
+ *
+ * A mesh whose texture has SHINE 1 goes to list 7 and, with the glow, into
+ * work buffer 2 under the scene's depth, never into the picture.  The chain
+ * then multiplies the light of a flat source by (139, 136, 132) / 128 ten
+ * times (blur) and by 150 / 128 (eyeBlur) and adds it (pasteFullScreenFlare):
+ * each step truncated and clamped at 255.  With the glow off the same meshes
+ * go into a buffer under the same state, and the buffer is added once with
+ * that whole weight: sourceCol / 128 * SOURCE_FIX / 128.  The sun (dispSun)
+ * is no surface: its two discs exist for the chain alone, and stay out with
+ * it. */
+#define SOURCE_FIX 249
+
+/* the light the switch leaves without its chain: a room with a flare, the
+   Glow row off */
+static int sbSourceOn(void) /* port name */
+{
+    const int m = GlobalStageSetting.postEffect;
+
+    return !ico_video_effect_glow() && flareOn && m != 2 && 1 <= m && m <= 7;
+}
+
+static void sbSourceBefore(void) /* port name */
+{
+    const uint8_t none[4] = {0, 0, 0, 0};
+
+    if (!sbSourceOn()) {
+        return;
+    }
+    SB_KIND(RD_POST_FLARE);
+    gif_StartPacketPri(7);
+    rd_glow_source_begin();
+    gif_SetGsReg(8, 5);
+    gif_SetDrawEnviroment(workBase[1], 0, gsFrame.w, ScreenHeight, 0, 0);
+    rd_clear_target(rd_target(RD_TARGET_AURA_WORK), none, 0, 0);
+    /* the state makeMaskPatternToWork2 leaves the meshes */
+    gif_SetGsReg(0x14, 0x60);
+    gif_SetAlpha(0, 4, 0);
+    gif_SetZWrite(1);
+    gif_SetGsReg(0x47, 0x5000D);
+    rd_glow_source_ready();
+    gif_EndPacket();
+}
+
+static void sbSourceAfter(void) /* port name */
+{
+    int rect[4] = {-gsFrame.w / 2 * 16, -ScreenHeight / 2 * 16, gsFrame.w * 16, ScreenHeight * 16};
+    int uv[4] = {8, 8, gsFrame.w * 16, ScreenHeight * 16}; /* the texels' centres */
+    SprCol sourceCol = {{168, 136, 101, 128}};
+
+    if (!rd_glow_source_end()) {
+        return;
+    }
+    SB_KIND(RD_POST_FLARE);
+    gif_StartPacketPri(7);
+    gif_SetGsReg(8, 5);
+    gif_SetGsReg(0x14, 0); /* texel for texel */
+    gif_SetGsReg(6, workBase[1] | SB_TEX0_W(512) | 0x640000000LL);
+    gif_SetDrawEnviroment(0x800, 0, gsFrame.w, ScreenHeight, 0, 0);
+    rd_color_mask(0xFF000000u); /* the picture's alpha stays the scene's */
+    gif_SetZTest(0);
+    gif_SetZWrite(0);
+    gif_SetAlpha(1, 0, SOURCE_FIX);
+    gif_SpriteSensitiveOrg(rect, 0, uv, &sourceCol, 1);
+    rd_color_mask(0);
+    /* the state pasteFullScreenFlare leaves */
+    gif_SetGsReg(0x14, 0x60);
+    gif_SetZWrite(1);
+    gif_SetGsReg(0x47, 0x5000D);
+    gif_EndPacket();
+}
+
+#endif

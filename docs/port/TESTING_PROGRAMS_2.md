@@ -1765,3 +1765,5 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   where one turned, on at least one. No device: SKIP. `rd_sprite_straight_test`'s `t9OwnRun`
   holds the match itself: the run's own note in the window, never the next run's note, never
   outside the window ([RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)).
+- `options_test.c`, added: the log line `video: effects switched off: ...` names every Effects row
+  that is off, and comes again only when the set changes.

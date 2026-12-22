@@ -421,6 +421,48 @@ frame N reads WORK1, WORK2 or WORK3 before ...: the plan is off from now on`; th
 `rd_replay_tool --stats` `stats: glow: light plan on|off: <plan> (<reason>); P passes in the
 chain, lazy clears drawn: N (targets)` (the tool's own reads of the targets draw them too).
 
+### The light sources with the glow off
+
+A surface the disc marks as a light source is never drawn into the picture by the game. The mark is
+the texture's (SHINE 1 in its TIM2 user header, `ico2/seki/include/Texture.h` `Tim2Ext`);
+`regGetShinePri` (`ico2/seki/src/RegistPacket.c`) sends the mesh to list 7, where the glow has bound
+WORK2 with SCENE's depth (`makeFullScreenFlareBefore`), and the picture gets only WORK2's light,
+reduced, blurred ten times and added (`makeFullScreenFlareAfter`, `pasteFullScreenFlare`). The mesh
+itself is a dark flat sheet: over a sky of (232, 240, 248) its light makes the sky white.
+
+With Options > Effects > Glow off the glow's chain is not recorded. Left at that, no work buffer is
+bound and the sheet itself lands on the picture: a flat grey sky behind the round windows of the East
+Reflector (issue 243). So the sheets go into a buffer of their own and the picture gets their light
+where they are, and nowhere else (`sbSourceBefore`, `sbSourceAfter` at the end of `ico2/sugipon/src/staticBlur.c`;
+`port/render/rd_glow_source.c`):
+
+- In a room whose own post effect has the flare or the bloom (1, 3 to 7), before list 7's meshes:
+  AURA_WORK (the frame's size, SCENE's depth) is cleared to 0 and left bound under the state
+  `makeMaskPatternToWork2` leaves. AURA_WORK and not WORK2, which may be smaller than SCENE with a
+  depth of its own ([RENDER_LAMPS.md](RENDER_LAMPS.md#the-lamps-glow-for-less)); the aura clears it
+  again in list 8 before its own use.
+- After them: AURA_WORK is added to SCENE once, texel for texel, SCENE's alpha untouched. The
+  weight is what the chain gives a flat source: ten times (139, 136, 132) / 128, then 150 / 128,
+  each step truncated and clamped at 255. As one sprite: RGBAQ (168, 136, 101), FIX 249. Over every
+  grey level it is within 7 levels of the chain's from 33 up (the chain's truncations make stairs no single
+  weight follows closer than 5, 5 and 7), and within 15, 12 and 10 (red, green, blue) below.
+- Where no draw reached the buffer (a room without such a surface in view), the opening commands are
+  taken back (RDC_NOP) before the frame is replayed: the frame is the one without them.
+
+The sun is no marked surface: its two discs (`dispSun`) are drawn for the chain alone, the inner one
+with a hard edge that only the blur softens, so with the glow off there is no sun in the sky.
+
+What stays different from the glow on: the chain spreads a source, so its rim loses about half of its
+light to its surroundings and a source narrower than the blur's reach (about 44 GS pixels) loses
+more. With the glow off each source keeps all of it: a small one is brighter than with the glow. The
+grey the bloom (post effects 4 and 5) adds over a whole background is not added; no room of the
+European disc has either.
+
+With the glow on not one command differs. The log: `glow off: this room marks surfaces as light
+sources: ...` once, `staticBlur: frame N: postEffect <drawn> (the room's <own>) ...` when a room's
+effects change, and `video: effects switched off: ...` at the start and when the set changes. Tests:
+`rd_blur_test`'s case glow_off.
+
 ### The lamps' glow for less
 
 The lamps' pass on WORK2 and the glow's reduction under the glow's lamps plan, drawn for less

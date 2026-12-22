@@ -1877,6 +1877,14 @@ void rd_set_target(RdTarget color, RdTarget depth, uint32_t gsW, uint32_t gsH, i
 /* gsb_UpdateGSSystem's clears / gif_Sprite full-screen clears at the frame
  * head: clear colour and optionally depth+stencil of a target. */
 void rd_clear_target(RdTarget t, const uint8_t rgba[4], int clearDepth, uint32_t z);
+/* The light sources with the glow off (rd_glow_source.c; staticBlur.c is the
+ * caller): begin before the commands that open the sources' buffer
+ * (AURA_WORK) in the current list, ready after them, end when the list holds
+ * the frame's sources: true when one was drawn into the buffer, else the
+ * opening commands are taken back. */
+void rd_glow_source_begin(void);
+void rd_glow_source_ready(void);
+bool rd_glow_source_end(void);
 /* Use a target as a texture (puddle/pool reflection, motion blur history
  * reading DISPLAY as RGB24, fog/DoF reading SCENE depth). */
 RdTex rd_target_texture(RdTarget t, RdTexView view);
