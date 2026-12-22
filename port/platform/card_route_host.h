@@ -23,6 +23,10 @@
  *   card_route_words         ", route: OpenGL ES through the game's own
  *                            window bridge on /dev/dri/card0" for the
  *                            summary line; "" off the route
+ *   card_route_by_hand       1: this start did not try the route, for the
+ *                            Graphics API chosen by hand alone (Automatic
+ *                            would have): the notice's case
+ *                            (window_soft.c); 0 everywhere else
  *   card_route_check_child_main  the check child's whole run (main_host.c)
  */
 #ifndef ICO_PLATFORM_CARD_ROUTE_HOST_H
@@ -36,6 +40,7 @@ int card_route_before_video(void);
 void card_route_after_video(const char *driver);
 void card_route_renderer_up(const char *backend, const char *renderer);
 const char *card_route_words(char *buf, size_t n);
+int card_route_by_hand(void);
 int card_route_check_child_main(void);
 
 #endif /* ICO_PLATFORM_CARD_ROUTE_HOST_H */

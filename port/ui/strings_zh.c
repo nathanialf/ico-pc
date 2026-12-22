@@ -502,6 +502,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "再次顯示啟動時的通知：為何未使用圖形晶片，以及該怎麼做。",
     [UI_STR_SOFT_NO_GROUP] =
         "這台 Chromebook 的 Linux 有圖形晶片，但遊戲無法使用它，因此會慢到難以遊玩。更改設定無法解決這個問題。請將 logs 資料夾中的 ico-pc.log 回報到 github.com/nathanialf/ico-pc/issues。",
+    [UI_STR_SOFT_CHOSEN] =
+        "您自行選擇了圖形 API，因此遊戲沒有檢查能否直接使用這台 Chromebook 的圖形晶片，會慢到難以遊玩。請將選項 > 圖形 > 圖形 API 設為自動，然後重新啟動遊戲。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux 能存取圖形晶片，但系統仍以處理器繪製，因此遊戲會慢到難以遊玩。這裡無法得知原因：請回報 logs 資料夾中的 ico-pc.log。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "顯示卡",

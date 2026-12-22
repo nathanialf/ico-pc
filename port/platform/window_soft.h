@@ -30,8 +30,10 @@ void window_soft_again(void);
 const char *window_soft_summary(char *buf, size_t n);
 
 /* The notice's case for the facts (NULL facts: off Linux, the generic
-   words): a port/ui/soft_notice.h UiSoftCase. */
+   words) and byHand (card_route_host.h card_route_by_hand: the Graphics
+   API chosen kept the game from its own way to the chip): a
+   port/ui/soft_notice.h UiSoftCase. */
 struct IcoGpuAccessFacts;
-int window_soft_case(const struct IcoGpuAccessFacts *facts);
+int window_soft_case(const struct IcoGpuAccessFacts *facts, int byHand);
 
 #endif /* ICO_PLATFORM_WINDOW_SOFT_H */

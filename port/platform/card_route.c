@@ -120,6 +120,20 @@ int card_route_plan(const CardRouteFacts *f, const char *apis[2], char *why, siz
     return n;
 }
 
+int card_route_choice_alone(const CardRouteFacts *f, const char *apis[2], int *n)
+{
+    CardRouteFacts a = *f;
+    char why[8];
+    *n = 0;
+    if (f->chosen[0] == '\0' || card_route_plan(f, apis, why, sizeof why) > 0) {
+        apis[0] = apis[1] = NULL;
+        return 0;
+    }
+    a.chosen[0] = '\0';
+    *n = card_route_plan(&a, apis, why, sizeof why);
+    return *n > 0;
+}
+
 static const char *const k_steps[] = {"none",      "video",    "window",  "device",
                                       "presented", "renderer", "measured"};
 

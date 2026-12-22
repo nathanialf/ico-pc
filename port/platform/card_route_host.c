@@ -41,6 +41,7 @@ static struct {
     int use;      /* this start goes through the route */
     int onRoute;  /* SDL's video is up on the route's connection */
     int fake;     /* the test's fake host */
+    int byHand;   /* not tried, for the Graphics API chosen alone */
     int markedUp; /* the kept mark is "up" */
     char api[12]; /* the API accepted */
     char now[12]; /* the API of the renderer up now ("" none through the node) */
@@ -109,14 +110,19 @@ static void kept_not(const char *apis, const char *why)
 
 /* --- the facts ------------------------------------------------------------- */
 
+/* the primary nodes' folder (window_soft_test has one of its own) */
+#ifndef CARD_ROUTE_DRI
+#define CARD_ROUTE_DRI "/dev/dri"
+#endif
+
 static void find_card(char *card, size_t size, char *why, size_t whySize)
 {
     card[0] = '\0';
     why[0] = '\0';
     for (int i = 0; i < 16; i++) {
-        char path[64];
+        char path[sizeof CARD_ROUTE_DRI + 24];
         struct stat st;
-        snprintf(path, sizeof path, "/dev/dri/card%d", i);
+        snprintf(path, sizeof path, CARD_ROUTE_DRI "/card%d", i);
         if (stat(path, &st) != 0 || !S_ISCHR(st.st_mode)) {
             continue;
         }
@@ -131,7 +137,7 @@ static void find_card(char *card, size_t size, char *why, size_t whySize)
         }
     }
     if (why[0] == '\0') {
-        snprintf(why, whySize, "/dev/dri holds no card node");
+        snprintf(why, whySize, CARD_ROUTE_DRI " holds no card node");
     }
 }
 
@@ -392,18 +398,82 @@ static int bridge_up(void)
     return 1;
 }
 
+/* the session's Wayland socket answers */
+static int session_answers(void)
+{
+    const char *wl = getenv("WAYLAND_DISPLAY"), *rt = getenv("XDG_RUNTIME_DIR");
+    char ws[600];
+    return start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
+                                      sizeof ws) == 0 &&
+           win_bridge_probe_wayland(ws, WIN_BRIDGE_PROBE_MS, NULL) == WB_SOCK_ANSWERS;
+}
+
+/* where the kept verdict is and the key it holds for this start */
+static void kept_place(const CardRouteFacts *f, char *key, size_t size)
+{
+    const char *fake = getenv(CARD_ROUTE_FAKE_HOST_ENV);
+    char boot[80];
+    struct stat st;
+    s.fake = fake != NULL && strcmp(fake, "chip") == 0;
+    snprintf(s.card, sizeof s.card, "%s", f->card);
+    if (ico_host_logs_dir(s.logs, sizeof s.logs) != 0) {
+        s.logs[0] = '\0';
+    }
+    boot_id(boot, sizeof boot);
+    if (stat(s.prog, &st) != 0) {
+        memset(&st, 0, sizeof st);
+    }
+    (void)card_route_key(boot, ico_diag_version(), s.prog, (long long)st.st_size,
+                         (long long)st.st_mtime, s.card, s.fake, key, size);
+}
+
+/* The route is not tried: is it for the Graphics API chosen alone?  Then
+   the processor's notice names Automatic (window_soft.c).  Not where
+   Automatic would leave the route alone as well, one already declined in
+   this Linux among them.  One log line either way. */
+static int by_hand(CardRouteFacts f)
+{
+    const char *apis[2], *api = NULL;
+    char why[1100], key[400];
+    CardRouteKept kept;
+    int n = 0, no;
+    if (!card_route_choice_alone(&f, apis, &n)) {
+        return 0;
+    }
+    f.sessionAnswers = session_answers();
+    f.chosen[0] = '\0';
+    n = card_route_plan(&f, apis, why, sizeof why);
+    no = n == 0;
+    if (!no) {
+        kept_place(&f, key, sizeof key);
+        no = card_route_kept_use(kept_read(&kept) == 0 ? &kept : NULL, key, apis, n, &api, why,
+                                 sizeof why) == CARD_ROUTE_KEPT_NOT;
+    }
+    if (no) {
+        ico_diag_log("window: route: Graphics API Automatic would not try it either: %s", why);
+        return 0;
+    }
+    ico_diag_log("window: route: the Graphics API chosen is the one reason: with Automatic the "
+                 "next start checks it (the choice is left as it is)");
+    return 1;
+}
+
+int card_route_by_hand(void)
+{
+    return s.byHand;
+}
+
 const char *card_route_begin(const char *backend, bool (*have)(const char *name))
 {
     const IcoGpuAccessFacts *gf = ico_gpu_access_current();
     const char *sdlOld = getenv("SDL_VIDEODRIVER"), *sdlNew = getenv("SDL_VIDEO_DRIVER");
-    const char *fake = getenv(CARD_ROUTE_FAKE_HOST_ENV);
     const char *apis[2], *api = NULL;
-    char why[1100], line[1600], key[400], boot[80], declined[1000] = "", list[24] = "";
+    char why[1100], line[1600], key[400], declined[1000] = "", list[24] = "";
     CardRouteFacts f;
     CardRouteKept kept;
-    struct stat st;
     int n, haveKept;
 
+    s.byHand = 0;
     if (gf == NULL || !gf->cros) {
         return backend;
     }
@@ -426,12 +496,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     f.sessionAnswers = 1; /* asked below, once everything else allows the route */
     n = card_route_plan(&f, apis, why, sizeof why);
     if (n > 0) {
-        const char *wl = getenv("WAYLAND_DISPLAY"), *rt = getenv("XDG_RUNTIME_DIR");
-        char ws[600];
-        f.sessionAnswers =
-            start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
-                                       sizeof ws) == 0 &&
-            win_bridge_probe_wayland(ws, WIN_BRIDGE_PROBE_MS, NULL) == WB_SOCK_ANSWERS;
+        f.sessionAnswers = session_answers();
         n = card_route_plan(&f, apis, why, sizeof why);
     }
     if (n == 0) {
@@ -439,19 +504,10 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
             (void)card_route_line_not_tried(why, line, sizeof line);
             say(line);
         }
+        s.byHand = by_hand(f);
         return backend;
     }
-    s.fake = fake != NULL && strcmp(fake, "chip") == 0;
-    snprintf(s.card, sizeof s.card, "%s", f.card);
-    if (ico_host_logs_dir(s.logs, sizeof s.logs) != 0) {
-        s.logs[0] = '\0';
-    }
-    boot_id(boot, sizeof boot);
-    if (stat(s.prog, &st) != 0) {
-        memset(&st, 0, sizeof st);
-    }
-    (void)card_route_key(boot, ico_diag_version(), s.prog, (long long)st.st_size,
-                         (long long)st.st_mtime, s.card, s.fake, key, sizeof key);
+    kept_place(&f, key, sizeof key);
     haveKept = kept_read(&kept) == 0;
     for (int i = 0; i < n; i++) {
         snprintf(list + strlen(list), sizeof list - strlen(list), "%s%s", i ? "," : "", apis[i]);
@@ -712,6 +768,11 @@ int card_route_check_child_main(void)
 }
 
 #else /* every other build */
+
+int card_route_by_hand(void)
+{
+    return 0;
+}
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name))
 {

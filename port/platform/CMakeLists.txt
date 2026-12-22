@@ -538,6 +538,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     endif()
 endif()
 
+# The notice of a start the processor draws (window_soft.c, issue 243), from
+# a fake root's facts and a faked Graphics API choice through the route's
+# decision (card_route_host.c) to its words; no child process and no display
+# (Linux)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_executable(window_soft_test test/window_soft_test.c window_soft.c card_route_host.c
+                                    card_route.c gpu_reach.c ../ui/soft_notice.c
+                                    ../ui/strings_en.c)
+    target_include_directories(window_soft_test PRIVATE ../config ../rhi ../ui ../diagnose)
+    target_compile_definitions(window_soft_test
+        PRIVATE "CARD_ROUTE_DRI=\"window_soft_root/dev/dri\"")
+    target_compile_options(window_soft_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME window_soft COMMAND window_soft_test "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
+endif()
+
 # ChromeOS's window service asked before SDL's video start, and the game's
 # own window bridge (win_bridge.c, issue 243): the decision over made-up
 # facts, the words, the probes against servers the test starts, and the

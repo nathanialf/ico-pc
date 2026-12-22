@@ -229,7 +229,10 @@ Chromebook fixes it: the box asks you to send us the log
 we can fix the game.
 
 If you chose **Vulkan** yourself in **Options > Graphics > Graphics
-API**, the game does not use this way; set it back to **Automatic**.
+API**, the game does not use this way. When it would have tried it on
+**Automatic**, the box says so: set **Graphics API** back to
+**Automatic**, then start the game again. The game never changes your
+choice itself.
 
 If the box says the cause is not known, send us the log as well.
 

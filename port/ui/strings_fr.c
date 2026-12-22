@@ -518,6 +518,8 @@ const char *const
             [UI_STR_GRAPHICS_SOFT_WHY] = "Pourquoi le jeu est-il lent ?",
             [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Affiche de nouveau le message du démarrage : pourquoi la puce graphique n'est pas utilisée et que faire.",
             [UI_STR_SOFT_NO_GROUP] = "Le Linux de ce Chromebook a la puce graphique,\nmais le jeu n'a pas pu l'utiliser : il sera très lent.\nAucun réglage de votre part n'y change rien.\nEnvoyez ico-pc.log du dossier logs à\ngithub.com/nathanialf/ico-pc/issues",
+    [UI_STR_SOFT_CHOSEN] =
+        "Vous avez choisi vous-même l'API graphique : le jeu\nn'a pas essayé son propre accès à la puce graphique\nde ce Chromebook et sera très lent. Mettez Options >\nGraphismes > API graphique sur Automatique,\npuis relancez le jeu.",
     [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",

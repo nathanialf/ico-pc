@@ -13,10 +13,13 @@
 #include "rhi_start_note.h"
 #include "soft_notice.h"
 
-int window_soft_case(const struct IcoGpuAccessFacts *facts)
+int window_soft_case(const struct IcoGpuAccessFacts *facts, int byHand)
 {
     if (facts == NULL) {
         return UI_SOFT_GENERIC;
+    }
+    if (byHand) { /* the player's own step, whatever keeps the node closed */
+        return UI_SOFT_CHOSEN;
     }
     switch (facts->kase) {
     case ICO_GPU_ACCESS_NO_NODE:
@@ -44,6 +47,9 @@ static const char *caseWords(int c)
     case UI_SOFT_NO_GROUP:
         return "the graphics device is there, its render node is another group's and the "
                "game's own way to it was not in use (no step for the player: send the log)";
+    case UI_SOFT_CHOSEN:
+        return "the graphics device is there and the game's own way to it was not tried, for "
+               "the Graphics API chosen by hand (Automatic, then the game started again)";
     case UI_SOFT_UNKNOWN:
         return "the graphics device is there and still the processor draws (cause not known: "
                "send the log)";
@@ -67,7 +73,7 @@ void window_soft_again(void)
         return;
     }
     const IcoGpuAccessFacts *f = ico_gpu_access_current();
-    const int c = window_soft_case(f);
+    const int c = window_soft_case(f, card_route_by_hand());
     if (ui_popup_has_title(ui_soft_notice_title())) {
         fprintf(stderr, "window: the processor's notice asked for again while it is up (%s)\n",
                 caseWords(c));
@@ -88,7 +94,7 @@ void window_soft_start(const char *backend)
         return;
     }
     const IcoGpuAccessFacts *f = ico_gpu_access_current();
-    const int c = window_soft_case(f);
+    const int c = window_soft_case(f, card_route_by_hand());
     fprintf(stderr,
             "window: %s draws every picture with the processor (%s, a software renderer: no "
             "graphics chip in use; the game will be very slow); the cause on this system: %s%s\n",

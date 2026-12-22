@@ -25,6 +25,13 @@
  *                      send ico-pc.log to the issues address.  A request
  *                      for a report, not a cure: the game never asks for
  *                      an administrator's command;
+ *   UI_SOFT_CHOSEN     ChromeOS's Linux has the graphics device, and the
+ *                      game's own way to it was not tried only because the
+ *                      Graphics API was chosen by hand (Vulkan has no way
+ *                      through the primary node; card_route_host.h
+ *                      card_route_by_hand): set Options > Graphics >
+ *                      Graphics API to Automatic, then start the game
+ *                      again.  The choice itself is left as it is;
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
@@ -60,6 +67,7 @@ typedef enum UiSoftCase {
     UI_SOFT_GENERIC = 0,
     UI_SOFT_NO_NODE,
     UI_SOFT_NO_GROUP,
+    UI_SOFT_CHOSEN,
     UI_SOFT_UNKNOWN,
     UI_SOFT_CASES
 } UiSoftCase;

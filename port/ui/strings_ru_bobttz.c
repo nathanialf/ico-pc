@@ -1091,4 +1091,7 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_REPORT_PICTURE_SAVED_BODY] = NULL, /* "The files are in this folder:\n%s" */
     /* "This folder is hidden. In the Files app, Ctrl + . (period) shows it." */
     [UI_STR_REPORT_PICTURE_HIDDEN] = NULL,
+    /* ---- new since v0.12.6: English until translated ---- */
+    /* "You chose the Graphics API yourself, so the game did\nnot try its own way to this Chromebook's graphics\nchip and will be very slow. Set Options > Graphics >\nGraphics API to Automatic, then start\nthe game again." */
+    [UI_STR_SOFT_CHOSEN] = NULL,
 };

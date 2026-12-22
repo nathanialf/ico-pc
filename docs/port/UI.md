@@ -1673,8 +1673,9 @@ every `ui_popup_push` popup the vsyncs are counted. Pushed once a run by `port/p
 `port/ui/soft_notice.c` (`ui_soft_notice_title`, `ui_soft_notice_body`: the general text, or on a
 Linux desktop the cause's: the ChromeOS flag in three numbered steps (the flag, the page's
 Restart button not to be pressed since Linux apps may show no window after it, the Chromebook off
-and on again), the graphics chip there and no way to it in use (no step for the player: send the
-log to the issues address), or the cause not known (send the log); [BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)).
+and on again), the graphics chip there and no way to it in use (send the log to the issues
+address), the way not tried for the Graphics API chosen (Automatic), or the cause not known (send
+the log); [BACKENDS.md](BACKENDS.md#the-window-and-the-order-the-backends-are-tried-in)).
 It never waits for a button, so a start that nobody watches goes on. The same notice is shown
 again from Options > Graphics > Why is the game slow? (`UI_OPT_GRAPHICS_SOFT_WHY`,
 `UiGraphicsHost.softNotice`, `window_soft_again`: the body for the cause found on this system,

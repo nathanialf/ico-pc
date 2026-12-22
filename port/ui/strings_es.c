@@ -515,6 +515,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_GRAPHICS_SOFT_WHY] = "¿Por qué va lento el juego?",
         [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Muestra otra vez el aviso del inicio: por qué no se usa el chip gráfico y qué hacer.",
         [UI_STR_SOFT_NO_GROUP] = "El Linux de este Chromebook tiene el chip gráfico,\npero el juego no pudo usarlo, así que irá muy lento.\nNingún ajuste tuyo lo arregla. Envía ico-pc.log\nde la carpeta logs a\ngithub.com/nathanialf/ico-pc/issues",
+    [UI_STR_SOFT_CHOSEN] =
+        "Elegiste tú la API gráfica, así que el juego no probó\nsu propia vía al chip gráfico de este Chromebook\ne irá muy lento. Pon Opción > Gráficos > API gráfica\nen Automático y vuelve a iniciar el juego.",
     [UI_STR_SOFT_UNKNOWN] =
             "Linux llega al chip gráfico, pero el sistema\ndibuja con el procesador, así que el juego irá muy\nlento. Aquí no se sabe la causa: envíanos\nico-pc.log de la carpeta logs.",
         [UI_STR_OPT_GRAPHICS_ADAPTER] = "Tarjeta gráfica",
