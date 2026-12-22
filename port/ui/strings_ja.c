@@ -512,6 +512,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
         "この Chromebook の Linux にはグラフィックチップがありますが、ゲームはそれを使えなかったため、とても遅くなります。設定を変えても直りません。logs フォルダの ico-pc.log を github.com/nathanialf/ico-pc/issues に送ってください。",
     [UI_STR_SOFT_CHOSEN] =
         "グラフィックAPIが手動で選ばれているため、ゲームはこの Chromebook のグラフィックチップを使うための方法を試しておらず、とても遅くなります。オプション > グラフィック > グラフィックAPI を自動にしてから、ゲームをもう一度起動してください。",
+    [UI_STR_SOFT_CHOSEN_OTHER] =
+        "選ばれているグラフィックAPIでは、この Chromebook のグラフィックチップを使えなかったため、ゲームはとても遅くなります。自動では別のAPIも試します。オプション > グラフィック > グラフィックAPI を自動にしてから、ゲームをもう一度起動してください。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux からグラフィックチップは見えますが、プロセッサで描いているためゲームはとても遅くなります。原因は不明です。logs フォルダの ico-pc.log を送ってください。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "グラフィックカード",

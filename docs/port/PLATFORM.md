@@ -2266,6 +2266,15 @@ Automatic, then start the game again. Where Automatic would not try the route ei
 `window: route: Graphics API Automatic would not try it either: <why>` and the notice is the one
 for the device's access.
 
+OpenGL or OpenGL ES chosen by hand is tried alone. When it did not serve and the processor draws,
+`card_route_by_hand` asks (once a start, `other_left`) whether Automatic would still check the other
+API by the verdict now kept: `window: route: tried with OpenGL alone, the Graphics API chosen, and
+it did not serve: Automatic would also try OpenGL ES ...` and the notice `UI_SOFT_CHOSEN_OTHER`,
+else `window: route: Graphics API Automatic would try nothing more than ...` and the notice for the
+device's access. For that the kept verdict adds up over starts (`declined_for`): the two APIs
+declined one after the other are both declined, and a bridge program that does not serve is
+declined for both, since the other API would meet the same program.
+
 **The bridge** (`card_bridge_start`): `<program> --client-fd=<n> --force-drm-device=<node>
 --enable-linux-dmabuf --stable-scaling`, the form the session's own bridge starts for each client,
 on one end of a socket pair; the other end is the client's connection (`WAYLAND_SOCKET`). There is

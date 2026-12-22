@@ -28,6 +28,9 @@ const char *ui_soft_notice_body(UiSoftCase c, char *buf, size_t n)
     case UI_SOFT_CHOSEN:
         snprintf(buf, n, "%s", ui_str(UI_STR_SOFT_CHOSEN));
         break;
+    case UI_SOFT_CHOSEN_OTHER:
+        snprintf(buf, n, "%s", ui_str(UI_STR_SOFT_CHOSEN_OTHER));
+        break;
     case UI_SOFT_UNKNOWN:
         snprintf(buf, n, "%s", ui_str(UI_STR_SOFT_UNKNOWN));
         break;

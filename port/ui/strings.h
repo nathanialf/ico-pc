@@ -720,6 +720,7 @@ typedef enum UiStrId {
     UI_STR_SOFT_NO_NODE,
     UI_STR_SOFT_NO_GROUP,
     UI_STR_SOFT_CHOSEN,
+    UI_STR_SOFT_CHOSEN_OTHER,
     UI_STR_SOFT_UNKNOWN,
     /* Settings > Graphics > "Why is the game slow?" (shown while the
        processor draws): the row, which shows that notice again, and its

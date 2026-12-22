@@ -523,6 +523,8 @@ const char *const
                 [UI_STR_SOFT_NO_GROUP] = "Il Linux di questo Chromebook ha il chip grafico,\nma il gioco non è riuscito a usarlo: sarà molto lento.\nNessuna tua impostazione lo risolve. Invia\nico-pc.log dalla cartella logs a\ngithub.com/nathanialf/ico-pc/issues",
     [UI_STR_SOFT_CHOSEN] =
         "Hai scelto tu l'API grafica, quindi il gioco non ha\nprovato la propria via al chip grafico di questo\nChromebook e sarà molto lento. Imposta Opzioni >\nGrafica > API grafica su Automatico, poi riavvia\nil gioco.",
+    [UI_STR_SOFT_CHOSEN_OTHER] =
+        "Il gioco ha provato il chip grafico di questo\nChromebook con l'API grafica scelta, senza successo,\ne sarà molto lento. Automatico ne prova anche\nun'altra: imposta Opzioni > Grafica > API grafica\nsu Automatico, poi riavvia il gioco.",
     [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",

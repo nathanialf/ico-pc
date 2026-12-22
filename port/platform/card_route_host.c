@@ -38,10 +38,12 @@
 #define CARD_ROUTE_BRIDGE_END_MS 2000
 
 static struct {
-    int use;      /* this start goes through the route */
-    int onRoute;  /* SDL's video is up on the route's connection */
-    int fake;     /* the test's fake host */
-    int byHand;   /* not tried, for the Graphics API chosen alone */
+    int use;     /* this start goes through the route */
+    int onRoute; /* SDL's video is up on the route's connection */
+    int fake;    /* the test's fake host */
+    int byHand;  /* a CardRouteHand (card_route_by_hand) */
+    int tried;   /* the plan had an API, the one chosen by hand (facts) */
+    CardRouteFacts facts;
     int markedUp; /* the kept mark is "up" */
     char api[12]; /* the API accepted */
     char now[12]; /* the API of the renderer up now ("" none through the node) */
@@ -458,9 +460,63 @@ static int by_hand(CardRouteFacts f)
     return 1;
 }
 
-int card_route_by_hand(void)
+/* The route was tried with the API chosen alone and the processor draws:
+   would Automatic try another?  By the verdict as it stands now (kept for
+   this Linux), which the next start on Automatic reads.  One log line. */
+static int other_left(void)
 {
-    return s.byHand;
+    const char *apis[2], *api = NULL;
+    char why[1100];
+    CardRouteFacts f = s.facts;
+    f.chosen[0] = '\0';
+    const int n = card_route_plan(&f, apis, why, sizeof why);
+    if (n > 0) {
+        const CardRouteKeptUse u =
+            card_route_kept_use(&s.kept, s.kept.key, apis, n, &api, why, sizeof why);
+        for (int i = 0; u == CARD_ROUTE_KEPT_CHECK && i < n; i++) {
+            if (strcmp(apis[i], s.facts.chosen) != 0) {
+                ico_diag_log("window: route: tried with %s alone, the Graphics API chosen, and it "
+                             "did not serve: Automatic would also try %s (the choice is left as "
+                             "it is)",
+                             card_route_api_pretty(s.facts.chosen), card_route_api_pretty(apis[i]));
+                return 1;
+            }
+        }
+    }
+    ico_diag_log("window: route: Graphics API Automatic would try nothing more than %s, the one "
+                 "chosen: %s",
+                 card_route_api_pretty(s.facts.chosen),
+                 why[0] != '\0' ? why : "this build has no other for it");
+    return 0;
+}
+
+CardRouteHand card_route_by_hand(void)
+{
+    if (s.tried) {
+        s.tried = 0; /* looked at once a start */
+        s.byHand = other_left() ? CARD_ROUTE_HAND_OTHER : CARD_ROUTE_HAND_NO;
+    }
+    return (CardRouteHand)s.byHand;
+}
+
+/* The APIs a declined start speaks for, into list ("opengl" or both): those
+   of its plan; both when the bridge program itself did not serve (ran 0),
+   since the other API would meet the same program; and one declined
+   earlier in this Linux stays declined, its reason after this one's. */
+static void declined_for(char *list, size_t size, int ran, const CardRouteKept *old, char *why,
+                         size_t whySize)
+{
+    if (!ran) {
+        snprintf(list, size, "opengles,opengl");
+    } else if (old != NULL && !old->use && strcmp(old->key, s.kept.key) == 0 &&
+               strchr(old->api, ',') == NULL && strchr(list, ',') == NULL && old->api[0] != '\0' &&
+               strcmp(old->api, list) != 0) {
+        const size_t at = strlen(why);
+        snprintf(list, size, "opengles,opengl");
+        snprintf(why + at, whySize - at, "; %s, checked earlier: %.*s",
+                 card_route_api_pretty(old->api), (int)(whySize - at > 60 ? whySize - at - 60 : 0),
+                 old->why);
+    }
 }
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name))
@@ -473,7 +529,8 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     CardRouteKept kept;
     int n, haveKept;
 
-    s.byHand = 0;
+    s.byHand = CARD_ROUTE_HAND_NO;
+    s.tried = 0;
     if (gf == NULL || !gf->cros) {
         return backend;
     }
@@ -504,9 +561,11 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
             (void)card_route_line_not_tried(why, line, sizeof line);
             say(line);
         }
-        s.byHand = by_hand(f);
+        s.byHand = by_hand(f) ? CARD_ROUTE_HAND_ALONE : CARD_ROUTE_HAND_NO;
         return backend;
     }
+    s.facts = f;
+    s.tried = f.chosen[0] != '\0';
     kept_place(&f, key, sizeof key);
     haveKept = kept_read(&kept) == 0;
     for (int i = 0; i < n; i++) {
@@ -516,8 +575,8 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     case CARD_ROUTE_KEPT_NOT:
         (void)card_route_line_not_tried(why, line, sizeof line);
         say(line);
+        s.kept = kept;
         if (kept.use) { /* its last starts never came up: declined from now on */
-            s.kept = kept;
             kept_not(list, why);
         }
         return backend;
@@ -547,6 +606,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                                               sizeof line);
                 say(line);
                 s.use = 0;
+                declined_for(list, sizeof list, look.ran, NULL, why, sizeof why);
                 kept_not(list, why);
                 return backend;
             }
@@ -562,6 +622,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
         ico_diag_step("window: start: checking the way to the graphics chip through %s (%d "
                       "graphics API(s), each in a process of its own)",
                       s.card, n);
+        int ran = 1;
         ico_diag_watchdog_pause(1);
         memset(&s.kept, 0, sizeof s.kept);
         snprintf(s.kept.key, sizeof s.kept.key, "%s", key);
@@ -592,6 +653,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                 snprintf(declined + at, sizeof declined - at, "%s%s: %.*s", at > 0 ? "; " : "",
                          card_route_api_pretty(apis[i]),
                          (int)(sizeof declined - at > 40 ? sizeof declined - at - 40 : 0), why);
+                ran = route.ran;
                 if (!route.ran && i + 1 < n) {
                     /* the bridge program itself did not serve: the other
                        API would meet the same program */
@@ -604,6 +666,8 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
         }
         ico_diag_watchdog_pause(0);
         if (!s.use) {
+            declined_for(list, sizeof list, ran, haveKept ? &kept : NULL, declined,
+                         sizeof declined);
             kept_not(list, declined);
             return backend;
         }
@@ -769,9 +833,9 @@ int card_route_check_child_main(void)
 
 #else /* every other build */
 
-int card_route_by_hand(void)
+CardRouteHand card_route_by_hand(void)
 {
-    return 0;
+    return CARD_ROUTE_HAND_NO;
 }
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name))
