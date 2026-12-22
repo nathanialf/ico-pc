@@ -217,6 +217,7 @@ add_library(ico_render STATIC
     rd_interp_mesh.c # the interpolation's reads of a mesh's stream, kept while it is unchanged
     rd_reshow.c # a between-tick picture the same as the last rendered one's is shown again
     rd_glow_fold.c # the glow's mask computed in its reduction: WORK2 neither drawn nor read ([dev] glow_fold)
+    rd_glow_source.c # the marked light sources' own light with the glow off
     rd_glow_hold.c # the between-tick presents paste the glow of the tick's first present
     rd_join.c
     rd_local_probe.c # the desktop's local reads: the start-up cost probe
@@ -1608,6 +1609,17 @@ if(ICO_RUN_TESTS)
                          ENVIRONMENT "${_env};ICO_VK_FAKE_LIMITS=moltenvk")
     set_tests_properties(rd_blur_glow_fold_tile_on PROPERTIES
                          ENVIRONMENT "${_env};ICO_VK_FAKE_LIMITS=moltenvk;ICO_RD_GLOW_FOLD=1")
+    # rd_blur's glow off case with every state in the pipeline keys
+    # (ICO_VK_FAKE_NO_DYNAMIC=1, the tile-based phones'): the light sources'
+    # colour mask is part of their key there, and the start-up set must hold it
+    set(_gos "${CMAKE_CURRENT_BINARY_DIR}/glow_off_static")
+    file(MAKE_DIRECTORY "${_gos}")
+    add_test(NAME rd_blur_glow_off_static
+             COMMAND rd_blur_test --only glow_off
+             WORKING_DIRECTORY "${_gos}")
+    set_tests_properties(rd_blur_glow_off_static PROPERTIES
+                         SKIP_RETURN_CODE 77 TIMEOUT 900
+                         ENVIRONMENT "${_env};ICO_VK_FAKE_NO_DYNAMIC=1")
     # the same tests and expectations in the two-pass blend
     # fallback (ICO_RD_NO_DUAL=1: lavapipe has dualSrcBlend, so it is forced)
     set(_env_nodual ${_env} "ICO_RD_NO_DUAL=1")

@@ -557,6 +557,10 @@ int main(void)
         if (i == RD_FS_VU || i == RD_FS_VU_NP || i == RD_FS_VU_TEXA || i == RD_FS_VU_TEXA_NP) {
             continue;
         }
+        if (i == RD_FS_VU_SOURCE || i == RD_FS_VU_SOURCE_LEAN) { /* no planes in either: itself */
+            CHECK(rd__native_fs((uint8_t)i) == i, "f: the light sources' entry %d", i);
+            continue;
+        }
         others += rd__native_fs((uint8_t)i) != RD_NATIVE_FS_NONE ? 1u : 0u;
     }
     CHECK(others == 0, "f: %u other entries have a no-planes build", others);

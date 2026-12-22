@@ -2474,7 +2474,38 @@ float4 vu_texture_function_f(float4 tex, float4 col, uint flags)
     return o;
 }
 
-#if ICO_DST_MODE == 0
+#if defined(ICO_VU_SOURCE)
+// The light sources' entries with the glow off (vu_source_ps and
+// vu_source_lean_ps; port/render/rd_glow_source.c): the texels the draw would
+// leave on a buffer cleared to 0, times the weight the glow's chain gives a
+// flat source (RGBAQ (168, 136, 101) by MODULATE, then FIX 249), for an
+// additive blend whose colour mask keeps the picture's alpha.  The factor on
+// the buffer's 0 is FIX (128 where the draw does not blend), or As, under
+// PABE only where its MSB is set: the factor's two bits are read from the
+// DrawCB in the lean entry too, which so draws a mesh and its cut triangles
+// (code 36's, which blend by As).  Every step is the GS's integer
+#ifdef ICO_VU_LEAN
+#define VU_SOURCE_FLAGS vu_lean_mode().x
+#else
+#define VU_SOURCE_FLAGS g_mode.x
+#endif
+DualOut vu_source_out(float4 col)
+{
+    const uint flags = VU_SOURCE_FLAGS;
+    float f = (flags & DF_FIX_FACTOR) != 0u ? float(g_blend.y) : col.a;
+    f = ICO_SELECT((flags & DF_PABE) != 0u && col.a < 128.0, 128.0, f);
+    float3 c = min(floor(col.rgb * f * (1.0 / 128.0)), 255.0);
+    c = min(floor(c * float3(168.0, 136.0, 101.0) * (1.0 / 128.0)), 255.0);
+    c = min(floor(c * (249.0 / 128.0)), 255.0);
+    DualOut o;
+    o.c0 = float4(c, col.a) * (1.0 / 255.0);
+#ifndef ICO_NO_DUAL
+    o.c1 = float4(1.0, 1.0, 1.0, 1.0);
+#endif
+    return o;
+}
+#define VU_RETURN(col, i) return vu_source_out(col)
+#elif ICO_DST_MODE == 0
 // gs_dual_out on the integers above: the same c0 and c1, float for float
 // (c0 = the byte / 255, c1 = the factor / 128).  The alpha's MSB tests (PABE,
 // FBA) on the integer itself.  The no-planes twins (vu_np_ps,

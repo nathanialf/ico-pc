@@ -166,6 +166,24 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   CPU model's there, so the plan's RGB is the model's). Every other case runs with
   the plan off (`rd__glow_light_force(0)` in `main`): they compare the glow's buffers with the
   model in every channel.
+  Case glow_off (`rd_blur_glow_off_test.inc`): the light sources with Options > Effects > Glow off
+  ([RENDER_POST.md](RENDER_POST.md#the-light-sources-with-the-glow-off)) at 1x, Enhanced 2x and
+  2364 x 1080, from synthetic frames. Which triangles share a pixel, on the CPU (neighbours at an
+  edge, one inside the other, crossing, a corner behind the eye, edge on). The weight against the
+  chain's own arithmetic over every level (within 7 from 33 up, 15 below); a room without a source,
+  with and without the aura: every target the frame's of a room without a flare byte for byte and no
+  command left in list 7; a flat mesh of 16, 33, 65 and 128 half behind a nearer face, one that
+  blends by As (as code 36's cut triangles do, and under another alpha test), one wholly hidden,
+  two side by side and two overlapping with the far one drawn first:
+  every SCENE texel the picture, or where the mesh is seen the picture plus the nearest mesh's
+  colour at the weight, SCENE's alpha unchanged, and no render pass more than an unmarked room takes
+  for the same meshes (the overlapping pair may); the interior within 7 levels (15 for the source of
+  16) of the frame with the glow on; the sun on the screen: its fans not drawn, the frame a room's
+  without a flare.
+  The state of a marked mesh and of its cut triangles takes `vu_source_lean_ps`, any other
+  `vu_source_ps`. Every pipeline the case made is in the start-up set, the two shaders' among them;
+  `rd_blur_glow_off_static` runs the case alone with every state in the pipeline keys
+  (`ICO_VK_FAKE_NO_DYNAMIC=1`, as on the tile-based phones), where the draws' colour mask counts.
 - `rd_fx_frame_test.c`: the frame-size sprites' plan on the CPU against `gs_math.hlsli`: the
   constant fold's channels over every blend mode, FIX, COLCLAMP, PABE and a set of RGBAQ against
   `gs_dst_channel` for every Cd and Ad, the premultiplied term through the fixed-function add and

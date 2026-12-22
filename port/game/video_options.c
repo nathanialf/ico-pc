@@ -524,6 +524,38 @@ static void sanitize(IcoVideoOptions *o)
     o->effectsDepth = !!o->effectsDepth;
 }
 
+/* the Effects page's rows that are off, whatever the preset: a room's look
+   without one of them reads as a drawing fault in a report (issue 243's grey
+   sky was Glow).  Said at the start and when the set changes */
+static void note_effects_off(const IcoVideoOptions *o)
+{
+    const struct {
+        int on;
+        const char *name;
+    } fx[6] = {{o->effectGlow, "glow"},
+               {o->effectDepthOfField, "depth of field"},
+               {o->effectSoftening, "screen softening"},
+               {o->effectMotionBlur, "motion blur"},
+               {o->effectFog, "fog"},
+               {o->effectCinematicBars, "cinematic bars"}};
+
+    static int s_said = -1;
+    char text[128] = "";
+    int off = 0;
+
+    for (int i = 0; i < 6; i++) {
+        if (!fx[i].on) {
+            snprintf(text + strlen(text), sizeof(text) - strlen(text), "%s%s", off ? ", " : "",
+                     fx[i].name);
+            off |= 1 << i;
+        }
+    }
+    if (off != s_said) {
+        s_said = off;
+        fprintf(stderr, "video: effects switched off: %s\n", off ? text : "none");
+    }
+}
+
 static void read_config(void)
 {
     IcoVideoOptions o;
@@ -750,6 +782,7 @@ static void read_config(void)
            is not the game's own is named here too */
         fprintf(stderr, "video: Original preset, motion blur %s\n", ico_video_motion_blur_name(&o));
     }
+    note_effects_off(&o);
 }
 
 void ico_video_get(IcoVideoOptions *o)
@@ -766,6 +799,7 @@ void ico_video_set(const IcoVideoOptions *o)
     sanitize(&s_opt);
     s_read = 1;
     s_serial++;
+    note_effects_off(&s_opt);
 }
 
 unsigned ico_video_serial(void)

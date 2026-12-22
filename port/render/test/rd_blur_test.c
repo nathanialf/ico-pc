@@ -163,7 +163,9 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_glow_source.h"
 #include "rd_lamps.h"
+#include "rd_mesh.h"
 #include "shader_consts.h"
 #include "vk/rhi_vk.h"
 /* the game's side */
@@ -4096,6 +4098,7 @@ static void checkPipelines(void)
 #include "rd_blur_aura_box_test.inc"
 #include "rd_blur_glow_fold_test.inc"
 #include "rd_blur_glow_light_test.inc"
+#include "rd_blur_glow_off_test.inc"
 
 /* the weights are each case's seconds in a whole run (255 s at -j2 on 4 cores); the
    aura case (600 frames, each fed by the one before) is the shortest a shard can be */
@@ -4127,6 +4130,7 @@ static const IcoShardCase k_cases[] = {
     {"aura_box", 30},
     {"glow_fold", 40},
     {"glow_light", 20},
+    {"glow_off", 6},
 };
 
 int main(int argc, char **argv)
@@ -4317,6 +4321,9 @@ int main(int argc, char **argv)
     }
     if (ico_shard_take("glow_light")) {
         checkGlowLight(); /* re-initialises rd (1x, 2x, 2364x1080; rd_blur_glow_light_test.inc) */
+    }
+    if (ico_shard_take("glow_off")) {
+        checkGlowOff(); /* re-initialises rd (1x, 2x, 2364x1080; rd_blur_glow_off_test.inc) */
     }
     if (ico_shard_finish() != 0) {
         return 1;

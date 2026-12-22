@@ -9,7 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../core/region.h" /* ico_region: the June 2001 demo draws its own VU programs */
-#include "rd_later.h"       /* the merge builds compiled after the start (OpenGL) */
+#include "rd_glow_source.h"
+#include "rd_later.h" /* the merge builds compiled after the start (OpenGL) */
 #include "rd_internal.h"
 #include "rd_arena_guard.h"
 #include "rd_why_fake.h"
@@ -2085,6 +2086,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
                         count / 3u);
             /* the premultiplied passes the lean entries leave (rd_vu_pm.h) */
             rd__vpm_pass(&keys[i], &pipes[i], &cb[i], nativeDrawn && (vcbAt.rec[3] & 4u) != 0u);
+            rd__glow_source_pass(&keys[i], &pipes[i], &cb[i]); /* rd_glow_source.c */
             rd__replay_dst_pass_mode(r, &keys[i]); /* a storage pass ends first (its run drawn) */
         }
         if (vuRunTake(r, mp, keys, pipes, g1, g2, cb, vcb, bonesOff, ix, first, count)) {
@@ -2173,6 +2175,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
             rd__vl_pass(&key, &p, &cb, nativeDrawn && (vcbAt.rec[3] & 4u) != 0u, trisAsked);
             rd__vpm_pass(&key, &p, &cb, nativeDrawn && (vcbAt.rec[3] & 4u) != 0u); /* rd_vu_pm.h */
         }
+        rd__glow_source_pass(&key, &p, &cb); /* rd_glow_source.c */
         /* PC port: through the 2D draws' content cache, so equal DrawCBs
          * (across draws and passes) share one ring copy and one b1 offset */
         const uint64_t dOff = rd__draw_cb_offset(&cb);

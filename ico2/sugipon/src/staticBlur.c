@@ -1776,7 +1776,9 @@ static void dispFeedInfo(void)
  * frame and reads its alpha nowhere in its colour, and the latched postMode
  * keeps FullScreenEffectAfter in step with this frame's Before.  What the
  * frame's alpha holds afterwards (read by the aura's feedback mode 3
- * through DATE) is then the scene's own, as in a stage without the flare. */
+ * through DATE) is then the scene's own, as in a stage without the flare.
+ * The surfaces the room marks as light sources (list 7) keep their own
+ * light: sbSourceBefore, at the file's end. */
 static int sbEffectMode(int m)
 {
     if (!ico_video_effect_glow()) {
@@ -1797,6 +1799,13 @@ static int sbEffectMode(int m)
     }
     return m;
 }
+
+#ifdef ICO_RD
+
+static void sbSourceBefore(void); /* port name */
+static void sbSourceAfter(void);  /* port name */
+
+#endif
 
 void FullScreenEffectBefore(void)
 {
@@ -1898,6 +1907,9 @@ void FullScreenEffectBefore(void)
     case 8:
         break;
     }
+#ifdef ICO_RD
+    sbSourceBefore();
+#endif
 
     if (feedMode) {
         auraInspireBefore();
@@ -1910,6 +1922,9 @@ void FullScreenEffectAfter(void)
         return;
     }
 
+#ifdef ICO_RD
+    rd_glow_source_close(); /* before the depth of field */
+#endif
     switch (postMode) {
     case 1:
         if (flareOn) {
@@ -1962,6 +1977,9 @@ void FullScreenEffectAfter(void)
     case 8:
         break;
     }
+#ifdef ICO_RD
+    sbSourceAfter();
+#endif
 
     if (feedMode) {
         auraInspireAfter(feedMode);
@@ -2037,3 +2055,65 @@ void _initStaticBlur(void)
 }
 
 void SetAuraEffect(void) {}
+
+#ifdef ICO_RD
+
+/* PC port: the light sources with Options > Effects > Glow off
+ * (port/render/rd_glow_source.c; docs/port/RENDER_POST.md, "The light sources
+ * with the glow off").  At the file's end: these functions name file statics,
+ * whose order in the game's data follows their first use.
+ *
+ * A mesh whose texture has SHINE 1 goes to list 7 and, with the glow, into
+ * work buffer 2 under the scene's depth, never into the picture.  The chain
+ * then multiplies the light of a flat source by (139, 136, 132) / 128 ten
+ * times (blur) and by 150 / 128 (eyeBlur) and adds it (pasteFullScreenFlare):
+ * each step truncated and clamped at 255.  With the glow off the same meshes
+ * are drawn into the picture under the same state, each pixel added with
+ * that whole weight: (168, 136, 101) / 128 * 249 / 128.  The sun (dispSun)
+ * is no surface: its two discs exist for the chain alone, and stay out with
+ * it. */
+
+/* the light the switch leaves without its chain: a room with a flare, the
+   Glow row off */
+static int sbSourceOn(void) /* port name */
+{
+    const int m = GlobalStageSetting.postEffect;
+
+    return !ico_video_effect_glow() && flareOn && m != 2 && 1 <= m && m <= 7;
+}
+
+static void sbSourceBefore(void) /* port name */
+{
+    if (!sbSourceOn()) {
+        return;
+    }
+    SB_KIND(RD_POST_FLARE);
+    gif_StartPacketPri(7);
+    rd_glow_source_begin();
+    gif_SetGsReg(8, 5);
+    gif_SetDrawEnviroment(0x800, 0, gsFrame.w, ScreenHeight, 0, 0);
+    /* the state makeMaskPatternToWork2 leaves the meshes */
+    gif_SetGsReg(0x14, 0x60);
+    gif_SetAlpha(0, 4, 0);
+    gif_SetGsReg(0x47, 0x5000D);
+    rd_glow_source_ready();
+    gif_EndPacket();
+}
+
+static void sbSourceAfter(void) /* port name */
+{
+    if (!rd_glow_source_end()) {
+        return;
+    }
+    SB_KIND(RD_POST_FLARE);
+    gif_StartPacketPri(7);
+    rd_color_mask(0);
+    /* the state pasteFullScreenFlare leaves */
+    gif_SetGsReg(8, 5);
+    gif_SetGsReg(0x14, 0x60);
+    gif_SetZWrite(1);
+    gif_SetGsReg(0x47, 0x5000D);
+    gif_EndPacket();
+}
+
+#endif

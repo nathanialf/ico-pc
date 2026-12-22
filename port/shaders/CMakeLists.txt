@@ -495,6 +495,21 @@ ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_N
 # passes under GS state as shader data: a 24- or 16-bit texture under AEM)
 ico_add_shader(vu_texa_np_ps vu_prelit.hlsl vu_texa_ps fragment DEFINES ICO_VU_NO_PLANES=1
                ICO_DST_READ=2 SUFFIX _dstatt)
+# the light sources with the glow off drawn into the picture by the glow's weight (ICO_VU_SOURCE;
+# port/render/rd_glow_source.c): vu_source_ps any state's, vu_source_lean_ps the state every marked
+# surface of the disc has (textured, MODULATE with TCC, an RGBA32 texel, no alpha test, no GS
+# levels; the factor FIX, or As under PABE for its cut triangles), its depth tested before the
+# shader; no planes and no destination read in either
+ico_add_shader(vu_source_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_SOURCE=1)
+ico_add_shader(vu_source_ps vu_prelit.hlsl vu_ps fragment DEFINES ICO_VU_NO_PLANES=1 ICO_VU_SOURCE=1
+               ICO_NO_DUAL=1 SUFFIX _nodual)
+ico_add_shader(vu_source_lean_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_SOURCE=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=1
+               ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=2 ICO_VU_LEAN_LOD=0 ICO_VU_EARLY=1)
+ico_add_shader(vu_source_lean_ps vu_prelit.hlsl vu_ps fragment
+               DEFINES ICO_VU_NO_PLANES=1 ICO_VU_SOURCE=1 ICO_VU_LEAN=1 ICO_VU_LEAN_FORM=1
+               ICO_VU_LEAN_FBA=0 ICO_VU_LEAN_PM=2 ICO_VU_LEAN_LOD=0 ICO_VU_EARLY=1 ICO_NO_DUAL=1
+               SUFFIX _nodual)
 # vu_np_ps's lean entries for list 0's world (ICO_VU_LEAN: textured, MODULATE with TCC, an RGBA32
 # texel, no GS levels, nearest, DATE, clip plane, Full pixel crop, PABE, FIX factor or premultiplied
 # form; port/render/rd_vu_lean.c, behind its start-up self-test against vu_np_ps), one module a

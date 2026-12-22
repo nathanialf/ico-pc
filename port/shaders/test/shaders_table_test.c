@@ -105,6 +105,10 @@ static const char *const expectedTiler[] = {"date_clear_ps",    "date_stencil_ps
  * (reduce_float.hlsl; port/render/rd_reduce_float.c), and the rc bench's vertex fetch rows
  * (vfetch_probe.hlsl; port/render/rd_vfetch_rows.c) */
 static const char *const expectedDiet[] = {"vu_np_ps",
+                                           "vu_source_ps",
+                                           "vu_source_ps_nodual",
+                                           "vu_source_lean_ps",
+                                           "vu_source_lean_ps_nodual",
                                            "vu_np_ps_nodual",
                                            "vu_texa_np_ps",
                                            "vu_texa_np_ps_nodual",

@@ -633,6 +633,8 @@ bool rd__fs_has_no_dual(uint8_t fs)
     case RD_FS_SPRITE_STQ_PLANES:
     case RD_FS_VU_NP:
     case RD_FS_VU_TEXA_NP:
+    case RD_FS_VU_SOURCE:
+    case RD_FS_VU_SOURCE_LEAN:
         return true;
     default:
         return false;

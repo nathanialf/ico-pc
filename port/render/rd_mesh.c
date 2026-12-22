@@ -34,6 +34,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../core/region.h" /* ico_region: which disc's VU programs */
+#include "rd_glow_source.h"
 #include "rd_internal.h"
 #include "rd_arena_guard.h" /* the retired spans' counts and the tests' in-place word */
 #include "rd_bench_pipes.h" /* the lamps' 4-sample keys; the rc bench's mesh places */
@@ -3488,6 +3489,13 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
         for (size_t b = 0; b < sizeof(kRgbOnlyBlends) / sizeof(kRgbOnlyBlends[0]); b++) {
             n = addVuPlan(out, max, n, VU_TEST_AT_GT64_RGBONLY, 1, kRgbOnlyBlends[b], progList[v],
                           vsList[v]);
+        }
+    }
+    /* the light sources with the glow off (rd_glow_source.c), through every
+       vertex shader above but the particles' */
+    for (uint32_t v = 0; v < nv; v++) {
+        if (progList[v] != RD_PROG_PARTICLE) {
+            n = rd__glow_source_keys(out, max, n, progList[v], vsList[v]);
         }
     }
     /* the native draw's keys (rd_native.h; review M2): derived from the

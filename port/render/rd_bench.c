@@ -135,7 +135,7 @@ static uint32_t srcOfTex(uint32_t texId, void *user)
 
 /* list 0's mesh draw's screen box under its VU matrix (rd_vis.c
    cmdVerdict's bound of the whole stream, rd_vis_hiz.c's area of it) */
-static double areaOf(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, void *user)
+static double benchAreaOf(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, void *user)
 {
     (void)user;
     if (c->type != RDC_MESH || !f->payload) {
@@ -166,10 +166,10 @@ static double areaOf(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, v
     return target > 0.0 ? area / target : -1.0;
 }
 
-/* rd_try_rows.c's L2_LARGEST: areaOf as the measure rd__tr_plan is handed */
+/* rd_try_rows.c's L2_LARGEST: benchAreaOf as the measure rd__tr_plan is handed */
 static double trArea(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
 {
-    return f && c && st ? areaOf(f, c, st, NULL) : -1.0;
+    return f && c && st ? benchAreaOf(f, c, st, NULL) : -1.0;
 }
 
 static uint32_t tid(RdTargetId t)
@@ -307,7 +307,7 @@ void rd_bench_classify(const RdFrame *f, RdBenchSrcFn src, RdBenchAreaFn area, v
         src = srcOfTex;
     }
     if (!area) {
-        area = areaOf;
+        area = benchAreaOf;
     }
     RdStateBlock st = f->startState;
     int post = -1, targetEffect = -1;

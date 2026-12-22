@@ -60,3 +60,5 @@
 - On a computer that draws with its processor (some Chromebooks), choosing OpenGL in Options > Graphics, or starting on it, no longer slows the game itself down to the few pictures a second the computer can draw: the game keeps its speed and shows as many pictures as it can, as on Vulkan. Not yet tried on a Chromebook.
 - On a Chromebook, the game now says that the folder with the bug-report files is hidden, and which keys show it in the Files app. Not yet tried on a Chromebook.
 - On Linux and on a Chromebook, when you chose the Graphics API yourself and the processor draws the game, the game now says so and tells you how to let it look for the graphics chip.
+- With Glow off, the sky behind the windows of the East Reflector is bright again instead of flat dark grey, and so are other
+  skies and windows the game lights the same way.

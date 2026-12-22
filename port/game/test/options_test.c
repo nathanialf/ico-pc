@@ -1920,7 +1920,7 @@ static void test_video_effects(const char *dir)
         {
             const char *dir = getenv("TMPDIR");
             char glowLog[512], line[256];
-            int saved, fd, notUnderstood = 0;
+            int saved, fd, notUnderstood = 0, three = 0, one = 0;
             FILE *lf;
 
             snprintf(glowLog, sizeof(glowLog), "%s/ico_glow_off_%d.log", dir != NULL ? dir : "/tmp",
@@ -1935,6 +1935,14 @@ static void test_video_effects(const char *dir)
                 ico_config_reset(path, "/nonexistent/options_test.ini");
                 ico_video_reload();
                 ico_video_get(&o);
+                /* the line that names every effect that is off: on a change
+                   of the set only */
+                o.effectDepthOfField = o.effectFog = 0;
+                ico_video_set(&o);
+                ico_video_set(&o);
+                o.effectDepthOfField = o.effectFog = 1;
+                ico_video_set(&o);
+                ico_video_get(&o);
                 fflush(stderr);
                 dup2(saved, 2);
                 close(saved);
@@ -1942,12 +1950,16 @@ static void test_video_effects(const char *dir)
             lf = fopen(glowLog, "rb");
             while (lf != NULL && fgets(line, sizeof(line), lf) != NULL) {
                 notUnderstood += strstr(line, "effect_glow_mode not understood") != NULL;
+                three +=
+                    strcmp(line, "video: effects switched off: glow, depth of field, fog\n") == 0;
+                one += strcmp(line, "video: effects switched off: glow\n") == 0;
             }
             if (lf != NULL) {
                 fclose(lf);
             }
             remove(glowLog);
             CHECK(notUnderstood == 0);
+            CHECK(three == 1 && one >= 1);
         }
         CHECK(o.effectGlow == 0 && o.effectGlowSmooth == 1 &&
               ico_video_preset_rows(&o) == ICO_VIDEO_ENHANCED &&

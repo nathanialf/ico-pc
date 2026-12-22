@@ -96,7 +96,7 @@
  *   RD_TR_V125_L2_LARGEST list 2's largest blended draw not drawn: the one
  *                    mesh command of list 2 with blending on whose screen
  *                    box is the largest share of its target (the bench's
- *                    list 0 large-draw measure, rd_bench.c areaOf: the
+ *                    list 0 large-draw measure, rd_bench.c benchAreaOf: the
  *                    mesh's bounding box through the command's matrix, no
  *                    readback), the most vertices where no such command's
  *                    box can be measured (a clip mode without the region
