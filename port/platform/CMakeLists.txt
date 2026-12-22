@@ -543,10 +543,12 @@ endif()
 # decision (card_route_host.c) to its words; no child process and no display
 # (Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    add_executable(window_soft_test test/window_soft_test.c window_soft.c card_route_host.c
+    add_executable(window_soft_test test/window_soft_test.c test/window_switch_fakes.c window_soft.c
+                                    window_switch.c gl_switch_rule.c card_route_host.c
                                     card_route.c gpu_reach.c ../ui/soft_notice.c
                                     ../ui/strings_en.c)
-    target_include_directories(window_soft_test PRIVATE ../config ../rhi ../ui ../diagnose)
+    target_include_directories(window_soft_test PRIVATE test/fake_sdl ../config ../rhi ../ui ../diagnose
+                                                        ../input ../render ../game ../audio)
     target_compile_definitions(window_soft_test
         PRIVATE "CARD_ROUTE_DRI=\"window_soft_root/dev/dri\"")
     target_compile_options(window_soft_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

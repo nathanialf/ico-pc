@@ -2214,8 +2214,8 @@ making the Linux user with a fixed group list without `render` (Chromium
 `chrome/browser/ash/crostini/crostini_manager.cc`, `SetUpBaguetteUser`); for the first the notice
 gives the player the steps (the Chrome setting, then the Chromebook turned off and on again), for
 the second there is no step: the game takes its own way to the device, and when that is not in
-use the notice says that Linux has the graphics chip, that the game could not use it, that no
-setting of the player's fixes it, and asks for `ico-pc.log` at the issues address (a request for
+use the notice says that Linux has the graphics chip, that the game could not use it, that the
+game found no setting that fixes it, and asks for `ico-pc.log` at the issues address (a request for
 a report, not a cure). The notices do not send the player to the flags
 page's Restart button or to ChromeOS's menus for Linux: that button restarts Chrome inside the
 user's session (`FlagsUIHandler::HandleRestartBrowser`,
@@ -2258,22 +2258,31 @@ socket answers (when it does not, the window service's check and its own bridge 
 before), no video driver other than Wayland is asked for by name, and the Graphics API is
 Automatic (OpenGL ES is checked first, then OpenGL: ChromeOS's side of the virtual device is
 OpenGL ES, and the backend's own requirement checks decide whether it will do), OpenGL or OpenGL
-ES. A chosen Vulkan is left alone. When the choice is the one reason (`card_route_choice_alone`,
-the session's answer and this Linux's kept verdict asked as well), a second line says
-`window: route: the Graphics API chosen is the one reason: ...` and the notice that the processor
-draws is `UI_SOFT_CHOSEN` (`card_route_by_hand`, `window_soft_case`): set the Graphics API to
-Automatic, then start the game again. Where Automatic would not try the route either, the line is
-`window: route: Graphics API Automatic would not try it either: <why>` and the notice is the one
-for the device's access.
+ES. A chosen Vulkan is left alone. OpenGL or OpenGL ES chosen by
+hand is checked alone.
 
-OpenGL or OpenGL ES chosen by hand is tried alone. When it did not serve and the processor draws,
-`card_route_by_hand` asks (once a start, `other_left`) whether Automatic would still check the other
-API by the verdict now kept: `window: route: tried with OpenGL alone, the Graphics API chosen, and
-it did not serve: Automatic would also try OpenGL ES ...` and the notice `UI_SOFT_CHOSEN_OTHER`,
-else `window: route: Graphics API Automatic would try nothing more than ...` and the notice for the
-device's access. For that the kept verdict adds up over starts (`declined_for`): the two APIs
-declined one after the other are both declined, and a bridge program that does not serve is
-declined for both, since the other API would meet the same program.
+**The notice and the Graphics API chosen** (`card_route_by_hand`, asked by `window_soft_case` each
+time the notice is shown while the processor draws). The answer goes by what is known then: the
+setting as it is now, the renderer up now, this start, and with ChromeOS's render node closed the
+kept file. No notice promises what a later start will find. The first row that fits:
+
+| known | answer | notice (`soft_notice.h`) |
+|---|---|---|
+| no render node on ChromeOS's Linux | no step | `UI_SOFT_NO_NODE` |
+| node closed: a start on Automatic looked at all it had and the processor drew (kept until a start has the chip) | no step | the device's access: `UI_SOFT_NO_GROUP` (`UI_SOFT_UNKNOWN` where the open is refused for another reason) |
+| node closed: the bridge program did not serve when it was last asked (kept until it does) | no step | the same |
+| node closed: nothing for Automatic to try beyond what this start tried (`route_next`: no program, session or primary node, each API declined) | no step | the same |
+| node openable, or not ChromeOS's: Automatic looked in this run, or the build has no other API | no step | `UI_SOFT_UNKNOWN`, `UI_SOFT_GENERIC` |
+| Automatic is set, and the renderer up is not what it started, or an API failed in use and the other is still to be tried | the next start may use another API | `UI_SOFT_NEXT` |
+| an API is set that is not up, and nothing says it has no way to the chip | the same | `UI_SOFT_NEXT` |
+| an API is set by hand | Automatic would check others | `UI_SOFT_CHOSEN` |
+
+A start is needed for each step: Apply to Automatic does not look, it starts Vulkan or what
+Automatic started in this run. With a node that opens, and outside ChromeOS's Linux, nothing is
+kept between runs: there a choice by hand after Automatic found no chip shows `UI_SOFT_CHOSEN`
+again at the next run, whose words say that Automatic may find none.
+
+The choice and the config are never changed by any of it.
 
 **The bridge** (`card_bridge_start`): `<program> --client-fd=<n> --force-drm-device=<node>
 --enable-linux-dmabuf --stable-scaling`, the form the session's own bridge starts for each client,
@@ -2307,7 +2316,7 @@ carry them and through a virtual device a call can be an exchange with the other
 the OpenGL ES backend). The rate card's pixel figures are not used: they come from the device's
 own timer, which Mesa's drivers do not agree on (in the replica llvmpipe gave a textured pixel
 1.45 ns under OpenGL ES and 22.7 ns under OpenGL for the same draw, and virgl's OpenGL gave
-none). The verdict is kept in `logs/card-route.txt` under a key of the kernel's boot id, the
+none). A verdict for each API is kept in `logs/card-route.txt` under a key of the kernel's boot id, the
 game's version, the bridge program's file (path, size, time) and the node, so later starts in
 the same Linux neither check again nor show the check's window.
 
@@ -2322,12 +2331,28 @@ SDL keeps it across a change of the Graphics API and a window made again, and bo
 OpenGL ES go through the device on it. On a later start in the same Linux, where no check runs,
 SDL's video start is first made through a bridge of that start in a process of its own
 (`ICO_GFX_CHECK_VIDEO`, under 50 ms in the replica, no window): SDL's Wayland start faults inside
-SDL when its bridge leaves it, and the game's own start must not meet that; a look that does not
-end well gives the route up for this Linux and the start goes on as without it. The kept verdict
+SDL when its bridge leaves it, and the game's own start must not meet that; a look that ran and
+did not end well declines that API for this Linux, and the start goes on as without the route. The kept verdict
 carries a mark: `starting` from the
 route's choice until a renderer is up (`card_route_renderer_up`, from `window_soft_start`), then
 `up`. Two starts in a row that end with the mark still `starting` (`CARD_ROUTE_STARTS_MAX`, the
-start guard's own count) and the route is left alone until Linux starts anew.
+start guard's own count) and that API is not used on the route again until Linux starts anew; the
+other one still has its own check.
+
+**What is kept.** One verdict for each API (`CardRouteKeptApi`), accepted and declined side by
+side, so neither replaces the other's and an API declined once in this Linux is not checked
+again. Declined is what the API itself showed: a check that ran and did not pass, SDL's start
+through the bridge failing in a process that ran, SDL not coming up on Wayland, a renderer that
+turned out to be the processor's. A check whose process or bridge program did not start or
+answer, and a bridge of the game's own connection that did not come up or ended before SDL's
+start, say nothing about the chip: the start goes on without the route, no verdict is written or
+changed, and the next start tries again. A bridge
+program that did not serve is counted beside the verdicts (`CardRouteKept.bridge`): after two
+starts in a row (`CARD_ROUTE_BRIDGE_MAX`) it is not asked again until Linux starts anew, or the
+game or the program changes, so one that never answers costs its wait
+(`CARD_ROUTE_BRIDGE_READY_MS`) twice in a Linux; a bridge that served sets the count back to 0. The
+file also keeps whether a start on Automatic looked at all it had and ended on the processor
+(`looked`, for the notice above).
 
 **The log** (every line begins `window: route:`):
 

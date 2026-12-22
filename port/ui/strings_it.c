@@ -520,11 +520,11 @@ const char *const
                 [UI_STR_SOFT_NO_NODE] = "ChromeOS non dà il chip grafico a Linux.\n1. Scrivi chrome://flags#crostini-gpu-support nella\nbarra degli indirizzi di Chrome, scegli Enabled.\n2. Non premere Restart nella pagina: non applica\nla modifica e le app Linux possono restare senza\nfinestra.\n3. Spegni il Chromebook, riaccendilo e riavvia\nil gioco.",
                 [UI_STR_GRAPHICS_SOFT_WHY] = "Perché il gioco è lento?",
                 [UI_STR_GRAPHICS_SOFT_WHY_NOTE] = "Mostra di nuovo l'avviso dell'avvio: perché il chip grafico non è in uso e cosa fare.",
-                [UI_STR_SOFT_NO_GROUP] = "Il Linux di questo Chromebook ha il chip grafico,\nma il gioco non è riuscito a usarlo: sarà molto lento.\nNessuna tua impostazione lo risolve. Invia\nico-pc.log dalla cartella logs a\ngithub.com/nathanialf/ico-pc/issues",
+                [UI_STR_SOFT_NO_GROUP] = "Il Linux di questo Chromebook ha il chip grafico,\nma il gioco non è riuscito a usarlo: sarà molto lento.\nIl gioco non ha trovato impostazioni che lo\nrisolvano. Invia ico-pc.log dalla cartella logs a\ngithub.com/nathanialf/ico-pc/issues",
     [UI_STR_SOFT_CHOSEN] =
-        "Hai scelto tu l'API grafica, quindi il gioco non ha\nprovato la propria via al chip grafico di questo\nChromebook e sarà molto lento. Imposta Opzioni >\nGrafica > API grafica su Automatico, poi riavvia\nil gioco.",
-    [UI_STR_SOFT_CHOSEN_OTHER] =
-        "Il gioco ha provato il chip grafico di questo\nChromebook con l'API grafica scelta, senza successo,\ne sarà molto lento. Automatico ne prova anche\nun'altra: imposta Opzioni > Grafica > API grafica\nsu Automatico, poi riavvia il gioco.",
+        "Il processore disegna ogni immagine, quindi il gioco\nè molto lento. Hai scelto tu l'API grafica. Con\nAutomatico il gioco controlla le altre all'avvio e\navvisa se nessuna usa il chip grafico. Imposta\nOpzioni > Grafica > API grafica su Automatico,\npoi riavvia il gioco.",
+    [UI_STR_SOFT_NEXT] =
+        "Il processore disegna ogni immagine, quindi il gioco\nè molto lento. Il prossimo avvio può usare un'altra\nAPI grafica, e forse quella usa il chip grafico.\nRiavvia il gioco per provare.",
     [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",

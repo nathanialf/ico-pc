@@ -816,42 +816,48 @@ static void testSoftware(void)
     ui_soft_notice_body(UI_SOFT_NO_GROUP, body, sizeof body);
     CHECK(strstr(body, "has the graphics chip") != NULL &&
               strstr(body, "could not use it") != NULL &&
-              strstr(body, "No setting of yours fixes this") != NULL &&
+              strstr(body, "The game found no setting that fixes this") != NULL &&
               strstr(body, "ico-pc.log") != NULL &&
               strstr(body, "github.com/nathanialf/ico-pc/issues") != NULL &&
               strstr(body, "sudo") == NULL && strstr(body, "usermod") == NULL &&
               strstr(body, "Terminal") == NULL && strstr(body, "%") == NULL,
           "no group: %s", body);
-    /* the way not tried for the API chosen by hand: the one step, and not
-       a word that no setting helps */
+    /* the API chosen by hand: the one step, and what the game says when it
+       does not help; no promise */
     ui_soft_notice_body(UI_SOFT_CHOSEN, body, sizeof body);
     CHECK(strstr(body, "You chose the Graphics API yourself") != NULL &&
-              strstr(body, "Set Options > Graphics >\nGraphics API to Automatic") != NULL &&
-              strstr(body, "start\nthe game again") != NULL && strstr(body, "No setting") == NULL &&
-              strstr(body, "ico-pc.log") == NULL,
+              strstr(body, "checks the others when it\nstarts and says so if none uses") != NULL &&
+              strstr(body, "Set Options > Graphics > Graphics API to Automatic") != NULL &&
+              strstr(body, "then start the game again") != NULL &&
+              strstr(body, "Chromebook") == NULL && strstr(body, "ico-pc.log") == NULL,
           "chosen: %s", body);
-    ui_soft_notice_body(UI_SOFT_CHOSEN_OTHER, body, sizeof body);
-    CHECK(strstr(body, "the Graphics API you chose. It did not work") != NULL &&
-              strstr(body, "Automatic also tries another") != NULL &&
-              strstr(body, "set Options > Graphics > Graphics API to\nAutomatic") != NULL &&
-              strstr(body, "No setting") == NULL && strstr(body, "ico-pc.log") == NULL,
-          "chosen, the other left: %s", body);
+    ui_soft_notice_body(UI_SOFT_NEXT, body, sizeof body);
+    CHECK(strstr(body, "may use another Graphics\nAPI") != NULL &&
+              strstr(body, "may use the graphics\nchip") != NULL &&
+              strstr(body, "Start the game again") != NULL && strstr(body, "Options") == NULL &&
+              strstr(body, "Chromebook") == NULL && strstr(body, "ico-pc.log") == NULL,
+          "the next start: %s", body);
     ui_soft_notice_body(UI_SOFT_UNKNOWN, body, sizeof body);
     CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",
           body);
     /* every body fits a popup (UI_POPUP_TEXT with room for the wide
        languages' line breaks) and every language translates the words */
-    static const UiStrId kIds[] = {
-        UI_STR_VAL_GRAPHICS_SOFTWARE, UI_STR_GRAPHICS_API_SOFT_NOTE, UI_STR_SOFT_TITLE,
-        UI_STR_SOFT_GENERIC,          UI_STR_SOFT_NO_NODE,           UI_STR_SOFT_NO_GROUP,
-        UI_STR_SOFT_CHOSEN,           UI_STR_SOFT_CHOSEN_OTHER,      UI_STR_SOFT_UNKNOWN,
-        UI_STR_GRAPHICS_SOFT_WHY,     UI_STR_GRAPHICS_SOFT_WHY_NOTE};
-    /* what the four ChromeOS notices never say, in any language: ChromeOS's
+    static const UiStrId kIds[] = {UI_STR_VAL_GRAPHICS_SOFTWARE,
+                                   UI_STR_GRAPHICS_API_SOFT_NOTE,
+                                   UI_STR_SOFT_TITLE,
+                                   UI_STR_SOFT_GENERIC,
+                                   UI_STR_SOFT_NO_NODE,
+                                   UI_STR_SOFT_NO_GROUP,
+                                   UI_STR_SOFT_CHOSEN,
+                                   UI_STR_SOFT_NEXT,
+                                   UI_STR_SOFT_UNKNOWN,
+                                   UI_STR_GRAPHICS_SOFT_WHY,
+                                   UI_STR_GRAPHICS_SOFT_WHY_NOTE};
+    /* what the two ChromeOS notices never say, in any language: ChromeOS's
        menu word for stopping Linux (each language's, as the notices had
        them; the phrase broke over a line in some, so the word alone), the
        Terminal icon's menu, a restart line to type, an administrator's command */
-    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP, UI_STR_SOFT_CHOSEN,
-                                    UI_STR_SOFT_CHOSEN_OTHER};
+    static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP};
     static const char *const kNever[] = {"Shut down", "herunterfahren", "Apagar", "Arrêter",
                                          "Arresta",   "シャットダウン", "종료",   "關閉",
                                          "systemctl", "right-click",    "sudo",   "usermod"};
@@ -866,6 +872,9 @@ static void testSoftware(void)
         }
         for (size_t i = 0; i < sizeof kIds / sizeof kIds[0]; i++) {
             const char *tr = ui_str_in((UiLang)l, kIds[i]);
+            for (size_t k = 0; k < sizeof kNever / sizeof kNever[0]; k++)
+                CHECK(strstr(tr, kNever[k]) == NULL, "language %d, string %d says \"%s\"", l,
+                      (int)kIds[i], kNever[k]);
             CHECK(strlen(tr) + 24 < UI_POPUP_TEXT, "language %d, string %d: %u bytes", l,
                   (int)kIds[i], (unsigned)strlen(tr));
             CHECK(l == 0 || (tr[0] != '\0' && strcmp(tr, ui_str_in(UI_LANG_EN, kIds[i])) != 0),
@@ -877,12 +886,10 @@ static void testSoftware(void)
                   strchr(grp, '%') == NULL && strchr(grp, '$') == NULL,
               "language %d: the log and where it goes, nothing to type", l);
         const char *own = ui_str_in((UiLang)l, UI_STR_SOFT_CHOSEN);
-        const char *other = ui_str_in((UiLang)l, UI_STR_SOFT_CHOSEN_OTHER);
         static const UiStrId kWay[] = {UI_STR_SETTINGS, UI_STR_SECTION_GRAPHICS,
                                        UI_STR_OPT_GRAPHICS_API, UI_STR_VAL_GRAPHICS_AUTOMATIC};
         for (size_t k = 0; k < sizeof kWay / sizeof kWay[0]; k++)
-            CHECK(strstr(own, ui_str_in((UiLang)l, kWay[k])) != NULL &&
-                      strstr(other, ui_str_in((UiLang)l, kWay[k])) != NULL,
+            CHECK(strstr(own, ui_str_in((UiLang)l, kWay[k])) != NULL,
                   "language %d: the step names \"%s\" as the page does", l,
                   ui_str_in((UiLang)l, kWay[k]));
         const char *node = ui_str_in((UiLang)l, UI_STR_SOFT_NO_NODE);
@@ -1160,6 +1167,8 @@ static void testPopupsFit(void)
         {UI_STR_DESKTOP_FAILED, UI_STR_DESKTOP_FAILED_BODY},
         {UI_STR_SOFT_TITLE, UI_STR_SOFT_NO_NODE},
         {UI_STR_SOFT_TITLE, UI_STR_SOFT_NO_GROUP},
+        {UI_STR_SOFT_TITLE, UI_STR_SOFT_CHOSEN},
+        {UI_STR_SOFT_TITLE, UI_STR_SOFT_NEXT},
         {UI_STR_SOFT_TITLE, UI_STR_SOFT_UNKNOWN},
         {UI_STR_SOFT_TITLE, UI_STR_SOFT_GENERIC},
         {UI_STR_POPUP_TEST_TITLE, UI_STR_POPUP_TEST_BODY},
