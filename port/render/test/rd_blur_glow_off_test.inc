@@ -121,6 +121,9 @@ static void goDrawQuad(const GoQuad *g, int slot)
     rd_blend_func(RD_BLEND_LERP_AS, 128);
     rd_texture(s_goTex, RD_TEXFN_MODULATE, RD_TCC_RGBA);
     rd_abe(g->abe);
+    /* the disc's marked surfaces' own test (GREATER 0x60, AFAIL FB_ONLY),
+       which the lean shader takes; the blended one under the opening's */
+    rd_test_gs(g->abe ? 0x5000D : 0x5160D);
     rd_gouraud(1);
     rd_draw_vu_mesh(s_goMesh[slot], &d, RD_KEY(s_goMesh, slot, 0));
 }
@@ -137,7 +140,8 @@ static void goFrame(int post, int glow, const GoQuad *g, int feed)
     putImageAt(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), gsFrame.w, ScreenHeight,
                ScreenHeight / 3, ScreenHeight, Q_Z_FACE, 1);
     FullScreenEffectBefore();
-    if (post == 8 && g) {
+    const bool unmarked = post == 8 || post == 2;
+    if (unmarked && g) {
         /* the unmarked room's state for list 7: the test and the depth
            write the flare's opening leaves */
         dl_SetDLPriority(7);
@@ -150,7 +154,7 @@ static void goFrame(int post, int glow, const GoQuad *g, int feed)
             goDrawQuad(&g[i], i);
         }
     }
-    if (post == 8 && g) {
+    if (unmarked && g) {
         rd_pabe(0);
     }
     FullScreenEffectAfter();
@@ -291,8 +295,9 @@ static void goCheckDof(const char *cfg, const char *name, const GoQuad g[2], int
     bool ok = goRead(3, RD_TARGET_SCENE, &w[3], &h[3]);
     goFrame(8, 1, g, 0);
     ok = goRead(2, RD_TARGET_SCENE, &w[2], &h[2]) && ok;
-    goFrame(2, 1, NULL, 0);
+    goFrame(2, 1, g, 0); /* the same meshes unmarked: the passes alone */
     const uint32_t passes = s_goPasses;
+    goFrame(2, 1, NULL, 0);
     ok = goRead(0, RD_TARGET_SCENE, &w[0], &h[0]) && ok;
     goFrame(3, 0, g, 0);
     const uint32_t with = s_goPasses;
@@ -304,7 +309,7 @@ static void goCheckDof(const char *cfg, const char *name, const GoQuad g[2], int
     if (!ok) {
         return;
     }
-    CHECK(layered ? with >= passes : with == passes, "%s: %u render passes, %u without a source",
+    CHECK(layered ? with >= passes : with == passes, "%s: %u render passes, %u in an unmarked room",
           what, with, passes);
     size_t own = 0, bad = 0, blurred = 0;
     for (size_t i = 0; i < (size_t)w[0] * h[0]; i++) {
@@ -322,7 +327,7 @@ static void goCheckDof(const char *cfg, const char *name, const GoQuad g[2], int
           "%s: %zu channels are not the room's plus the light; %zu own texels, %zu the depth of "
           "field changes",
           what, bad, own, blurred);
-    printf("  %s: %zu own texels, %u passes (%u without a source)\n", what, own, with, passes);
+    printf("  %s: %zu own texels, %u passes (%u unmarked)\n", what, own, with, passes);
 }
 
 /* which triangles share a pixel: rays (x, y, w), x and y 1 at the picture's
