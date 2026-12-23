@@ -1303,7 +1303,7 @@ static void hang_child(const char *mode, const char *log)
    "slowdriver": a run that makes its pipelines as it goes stands inside one
    call past the hang limit of 1 s; the child waits for the loss noted in the
    activity file, then the call comes back, and the child waits for the note
-   to be taken back out of the file, writing notes of its own all the while
+   to be taken back out of the file, which nothing else writes meanwhile
    ("slowlost": the backend gave the device up instead, and the note stays);
    "blockeddraw": a pipeline's first draw never returns in the start, before
    any limit is set (ico_diag_start not called). */
@@ -1348,15 +1348,11 @@ static int patience_lost_fake(void)
 static char *read_file(const char *path);
 
 /* waits up to a minute for the activity file to hold what (or not to) */
-static int act_wait(const char *path, const char *what, int there, int notes)
+static int act_wait(const char *path, const char *what, int there)
 {
     for (int i = 0; i < 600; i++) {
         if ((strstr(read_file(path), what) != NULL) == there) {
             return 1;
-        }
-        if (notes) {
-            ico_diag_set_activity("creating pipeline %d", i);
-            ico_diag_clear_activity();
         }
         pause_ms(100);
     }
@@ -1389,15 +1385,15 @@ static void driver_child(const char *mode, const char *log)
     ico_diag_startup_activity_record(ICO_DIAG_ACTIVITY_LAZY);
     ico_diag_start(0, 600);
     beat_open = 1;
-    ico_diag_log("test: noted %d", act_wait(path, noted, 1, 0));
+    ico_diag_log("test: noted %d", act_wait(path, noted, 1));
     driver_lost = strcmp(mode, "slowlost") == 0;
     beat_returns++;
     if (driver_lost) {
         pause_ms(1500);
-        ico_diag_log("test: still noted %d", act_wait(path, noted, 1, 0));
+        ico_diag_log("test: still noted %d", act_wait(path, noted, 1));
     } else {
-        ico_diag_log("test: taken back %d", act_wait(path, noted, 0, 1));
-        ico_diag_log("test: lazy %d", act_wait(path, "running with the pipelines created", 1, 0));
+        ico_diag_log("test: taken back %d", act_wait(path, noted, 0));
+        ico_diag_log("test: lazy %d", act_wait(path, "running with the pipelines created", 1));
     }
     _exit(0);
 }
