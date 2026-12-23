@@ -16,6 +16,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <sound.h>
+
 #include "audio_lock.h"
 #include "diag_host.h"
 #include "iop_ram.h"
@@ -65,6 +67,101 @@ static struct {
     int n;
     int page_full;
 } C;
+
+/* --- Keyed voices ---------------------------------------------------------- */
+
+/* The sequencer frees a voice's slot at the first tick that reads an
+   envelope under 2 once two ticks have passed since the key-on
+   (sce/libsndn2/sound.c _SgSeqSeRrEnd).  On a PS2 the chip has run two
+   vsyncs by then.  Here the ticks and the SPU2's clock can part: the
+   device's thread renders, the output is held back behind a game that
+   stalled (out_sdl.c, the bound), and a game that catches up ticks several
+   times between two renders.  The envelope of a voice whose key-on has not
+   been rendered reads 0, and a sound keyed on once (a room's wind or
+   water) would lose its slot while it starts to sound.  So the reply
+   reports a keyed voice as sounding until the SPU2's clock is two vsyncs
+   past its key-on; from there the envelope read is the reply, as on a PS2.
+   Two vsyncs of a 60 Hz game (the shorter): with the SPU2 rendered by the
+   vsync the tick that looks always reads the real envelope. */
+#define KEYED_FRAMES (2u * 800u)
+#define ENV_SOUNDING 2u /* the least envelope the sequencer takes as sounding */
+
+/* Not in a save state: ico_sndn2_host_loaded makes it again from the
+   restored SPU2. */
+static struct {
+    uint64_t at[SNDN2_SLOTS]; /* the SPU2's time at the slot's key-on */
+    uint8_t on[SNDN2_SLOTS];
+} K;
+
+/* the masks of a key-on (0x0A, on 1) or key-off (0x0B) packet.  A key-off
+   ends the wait: the voice's own envelope says when it is over. */
+static void keyed_note(uint32_t m0, uint32_t m1, int on)
+{
+    const uint64_t now = spu2_time();
+    int slot;
+
+    for (slot = 0; slot < SNDN2_SLOTS; slot++) {
+        if (((slot < 24 ? m0 : m1) >> (slot % 24) & 1u) != 0) {
+            K.at[slot] = now;
+            K.on[slot] = (uint8_t)on;
+        }
+    }
+}
+
+static uint32_t keyed_env(int slot, uint32_t envx)
+{
+    if (K.on[slot] && spu2_time() - K.at[slot] >= KEYED_FRAMES) {
+        K.on[slot] = 0;
+    }
+    return K.on[slot] && envx < ENV_SOUNDING ? ENV_SOUNDING : envx;
+}
+
+void ico_sndn2_host_loaded(void)
+{
+    ico_audio_lock();
+    memset(&K, 0, sizeof K);
+    keyed_note(spu2_voices_starting(0), spu2_voices_starting(1), 1);
+    ico_audio_unlock();
+}
+
+/* A voice that sounds while the sequencer's slot for it is free: nothing
+   can stop it but the next sound to take the slot.  The sequencer frees a
+   slot only once its voice is silent, so none is expected; the first after
+   UNOWNED_TICKS in a stage is logged. */
+#define UNOWNED_TICKS 120
+
+static struct {
+    int ticks[SNDN2_SLOTS];
+    int stage;
+    int said;
+} U;
+
+void ico_sndn2_host_set_stage(int stage)
+{
+    if (stage != U.stage) {
+        U.stage = stage;
+        U.said = 0;
+    }
+}
+
+static void unowned_note(int slot, uint32_t envx)
+{
+    if (envx < ENV_SOUNDING || SgGetSlotStatus(0, slot) != 0) {
+        U.ticks[slot] = 0;
+        return;
+    }
+    if (U.ticks[slot] < UNOWNED_TICKS) {
+        U.ticks[slot]++;
+        return;
+    }
+    if (!U.said) {
+        U.said = 1;
+        sw_log("sndn2: voice %d sounds with no sound owning it (stage %d): sample at 0x%06X, "
+               "envelope %04x, for %d ticks; it plays until another sound takes the voice",
+               slot, U.stage, (unsigned)spu2_sd_get_addr(vsel((uint32_t)slot, SPU2_SD_VADDR_SSA)),
+               (unsigned)envx, UNOWNED_TICKS);
+    }
+}
 
 int sndn2_host_state_register(void)
 {
@@ -298,9 +395,11 @@ static void dispatch(const uint8_t *pk)
         break;
     case 0x0A:
         set_masks(SPU2_SD_SWITCH_KON, SPU2_SD_SWITCH_KON, w2, w3);
+        keyed_note(w2, w3, 1);
         break;
     case 0x0B: /* the EE's id is ignored (SgQuit) */
         set_masks(SPU2_SD_SWITCH_KOFF, SPU2_SD_SWITCH_KOFF, w2, w3);
+        keyed_note(w2, w3, 0);
         break;
     case 0x0C:
         spu2_sd_set_switch(SPU2_SD_SWITCH_VMIXEL | 0, w2);
@@ -339,6 +438,7 @@ static void dispatch(const uint8_t *pk)
         break;
     case 0x1E: /* 0x1100 */
         spu2_sd_init((int)(id & 1));
+        memset(&K, 0, sizeof K);
         ico_audio_gain_forget(); /* the init's volumes are not the game's */
         spu2_sd_set_switch(SPU2_SD_SWITCH_VMIXEL | 0, 0);
         spu2_sd_set_switch(SPU2_SD_SWITCH_VMIXER | 0, 0);
@@ -508,9 +608,11 @@ static uint8_t *fill_page(void)
     H.page_counter++;
     page = H.pages[H.page_counter & 1];
     for (slot = 0; slot < SNDN2_SLOTS; slot++) {
-        uint16_t envx = spu2_sd_get_param(vsel((uint32_t)slot, SPU2_SD_VPARAM_ENVX));
+        const uint32_t envx =
+            spu2_sd_get_param(vsel((uint32_t)slot, SPU2_SD_VPARAM_ENVX)) & 0x7FFFu;
 
-        wr32(page + ICO_SNDN2_REPLY_ENVX + 4 * slot, envx & 0x7FFFu);
+        wr32(page + ICO_SNDN2_REPLY_ENVX + 4 * slot, keyed_env(slot, envx));
+        unowned_note(slot, envx);
         wr32(page + ICO_SNDN2_REPLY_STREAM + 4 * slot, st_adpcm_read_off(slot));
     }
     for (ch = 0; ch < SNDN2_PCM_CHANNELS; ch++) {
@@ -597,6 +699,8 @@ void ico_sndn2_host_reset(void)
     spu2_reset();
     ico_libsd_apply(NULL); /* the idle block too, like the presets */
     memset(&H, 0, sizeof(H));
+    memset(&K, 0, sizeof K);
+    memset(&U, 0, sizeof U);
     st_adpcm_reset();
     ico_audio_gain_forget();
     ico_audio_stream_watch_reset();

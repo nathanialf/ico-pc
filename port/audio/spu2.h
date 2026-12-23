@@ -204,6 +204,11 @@ void spu2_apply_pending(void);
    read live state. */
 uint16_t spu2_read_reg(int core, unsigned reg);
 
+/* The voices (bit v) of a core on their way up: a key-on queued and not
+   applied yet (and no key-off queued after it), or the attack still
+   running. */
+uint32_t spu2_voices_starting(int core);
+
 /* Render `frames` stereo frames into out (L, R interleaved). */
 void spu2_render(int16_t *out, int frames);
 

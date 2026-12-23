@@ -44,6 +44,15 @@ void ico_sndn2_host_reset(void);
 /* The server function itself (ico_sif_register_server's IcoSifServerFn). */
 void *ico_sndn2_host_serve(unsigned int rpc_number, void *send, int ssize, int rsize);
 
+/* After a save state's blocks are put back: the sequencer's voices still
+   starting in the restored SPU2 count as just keyed on (sndn2_host.c,
+   Keyed voices).  Takes the audio lock. */
+void ico_sndn2_host_loaded(void);
+
+/* The stage being played (audio_host.c ico_audio_host_set_stage): a new one
+   lets the line on a voice no sound owns be written once more. */
+void ico_sndn2_host_set_stage(int stage);
+
 /* The page the last tick returned (tests). */
 const uint8_t *ico_sndn2_host_last_reply(void);
 

@@ -183,7 +183,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and a stateless manifest's text, with no cost and no replay steps; with the pad recording
   off, `no inputs` and no replay steps on a phone and a desktop; the manifest's cost before
   the symbols record is built and after, new buffers and the held ones; the held buffers (the
-  same buffer and capacity while large enough, a new one for a larger section); the anchor a
+  same buffer and capacity while large enough, a new one for a larger section) and their making at
+  the start (`ico_capsule_reserve`); the anchor a
   report describes (`IcoCapsuleSlot`): a newer anchor's copy running or failed leaves the anchor
   before described (its set, cause, stage, tick and its own state words), only a finished copy
   moves the report to the new set, and a new anchor goes into the set not described; a report's

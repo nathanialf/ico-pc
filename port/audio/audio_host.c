@@ -121,6 +121,7 @@ int ico_audio_host_frames(int hz, unsigned int i)
 void ico_audio_host_set_stage(int stage)
 {
     stage_now = stage;
+    ico_sndn2_host_set_stage(stage);
 }
 
 void ico_audio_host_set_mirror(int on)

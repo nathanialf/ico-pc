@@ -97,7 +97,10 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # when the lock is held; the 10 s line and the mode choice
     add_executable(audio_pull_test test/audio_pull_test.c)
     target_compile_options(audio_pull_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-    target_link_libraries(audio_pull_test PRIVATE ico_audio SDL3::SDL3)
+    target_include_directories(audio_pull_test PRIVATE "${CMAKE_SOURCE_DIR}/sce/libsndn2"
+                               "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
+    # ico_sndn2's out_sdl object is never pulled: the test includes out_sdl.c
+    target_link_libraries(audio_pull_test PRIVATE ico_sndn2 SDL3::SDL3)
     ico_copy_sdl3_dll(audio_pull_test)
     # audio_open_test: the start's device open on its own thread (out_sdl.c
     # and audio_host.c included, their waits shortened; the device open

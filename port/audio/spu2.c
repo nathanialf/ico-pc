@@ -1182,6 +1182,32 @@ void spu2_apply_pending(void)
     ev_run_due(UINT64_MAX);
 }
 
+uint32_t spu2_voices_starting(int core_idx)
+{
+    const core *c = &S.c[core_idx & 1];
+    uint32_t on = 0;
+    int i;
+
+    for (i = 0; i < SPU2_VOICES; i++) {
+        on |= c->v[i].phase == ENV_ATTACK ? 1u << i : 0u;
+    }
+    for (i = S.ev_head; i < S.ev_head + S.ev_count; i++) {
+        const event *e = &S.ev[i];
+        const unsigned reg = e->reg & ~1u;
+        const uint32_t bits = reg & 2 ? (uint32_t)(e->value & 0xFF) << 16 : e->value;
+
+        if (e->kind != EV_REG || e->core != (core_idx & 1)) {
+            continue;
+        }
+        if (reg == SPU2_R_KON || reg == SPU2_R_KON + 2) {
+            on |= bits;
+        } else if (reg == SPU2_R_KOFF || reg == SPU2_R_KOFF + 2) {
+            on &= ~bits;
+        }
+    }
+    return on;
+}
+
 uint16_t spu2_read_reg(int core_idx, unsigned reg)
 {
     core *c = &S.c[core_idx & 1];
