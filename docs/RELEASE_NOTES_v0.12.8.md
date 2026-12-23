@@ -3,6 +3,7 @@
 ## New
 
 - In Developer mode, Options > Developer > Keep stage settings between areas keeps the values you change in the debug menu's Stage Setting tools (light, shadows, fog, film noise and the other settings) when the next area loads. Off by default.
+- On a Chromebook, Options > Graphics tells you when the graphics chip is drawing the game.
 
 ## Fixed
 
@@ -17,3 +18,7 @@
 - Shadows no longer go missing for a moment when the picture's shape changes.
 - On a Chromebook that draws with its graphics chip, the game no longer closes with "The graphics card stopped responding" while ChromeOS is still preparing the game's graphics, or after a change of the preset or the aspect ratio. The first start may take a few minutes. Not yet tried on a Chromebook.
 - On a Chromebook that draws with its graphics chip, the faster way of drawing the 3D scenes now works. It was always switched off there. Not yet tried on a Chromebook.
+- On a Chromebook, when the processor draws the game, its window has its title bar again, so you can drag it. When the graphics chip draws the game, the window still has no title bar for now. Not yet tried on a Chromebook.
+- Switching the Graphics API to OpenGL or OpenGL ES no longer flashes the whole window in one colour.
+- On a Chromebook, choosing OpenGL while playing now tells you that the graphics chip is only used after you start the game again.
+- Switching the Graphics API several times no longer uses more and more memory on computers that draw with the processor.
