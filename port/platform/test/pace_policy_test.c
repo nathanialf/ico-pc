@@ -1386,8 +1386,8 @@ static unsigned pacedSteps(PaceBudget *b, unsigned steps, unsigned want, unsigne
    present arms it, a second late step while armed (within PACE_ALLOW_HOLD
    steps) drops it to one below that step's presents and holds it
    PACE_ALLOW_HOLD steps; PACE_ALLOW_CLIMB_STEP steps on time after the
-   hold it goes straight back to max (the lock's probe: the GPU gate is the
-   timer path's, testBudgetUnbound), armed PACE_ALLOW_CLIMB_STEP steps,
+   hold it goes straight back to max (the lock's probe; the timer path's:
+   testBudgetTimerProbe), armed PACE_ALLOW_CLIMB_STEP steps,
    which on time leave the probe's wait at PACE_PROBE_WAIT; half a period
    is late; the display's own wait less
    than a refresh late is excused; late steps of new frames only arm
@@ -1425,7 +1425,7 @@ static void testBudgetRule(void)
     CHECK(budgetSteps(&b, 59, 1, true, 0, 0, 0) == 0 && b.allow == 1 && b.hold == 0);
     CHECK(budgetSteps(&b, PACE_ALLOW_CLIMB_STEP - 1, 1, true, 0, 0, 0) == 0 && b.allow == 1);
     CHECK(budgetSteps(&b, 1, 1, true, 0, 0, 0) == 1 && b.allow == PACE_ALLOW_MAX && b.climbs == 1);
-    CHECK(b.gateK == PACE_ALLOW_MAX && b.sinceDrop == PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP);
+    CHECK(!b.climbPaced && b.sinceDrop == PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP);
     /* the probe: armed PACE_ALLOW_CLIMB_STEP steps; on time through them it
        held (the wait stays PACE_PROBE_WAIT), nothing armed after */
     CHECK(b.arm == PACE_ALLOW_CLIMB_STEP && b.probeLeft == PACE_ALLOW_CLIMB_STEP);
@@ -1475,7 +1475,7 @@ static void testBudgetRule(void)
     /* never above max: the lock's n = 2 back to 2 (a probe that holds) and
        no further */
     CHECK(budgetSteps(&b, 2000, 1, true, 0, 0, 0) == 1 && b.allow == 2 && b.max == 2);
-    CHECK(b.climbs == 1 && b.climbRefusals == 0);
+    CHECK(b.climbs == 1);
     /* pace_display_wait: the acquire and the present, or with the fence
        waits where they hold the display's wait (OpenGL); never above the
        present's time */
@@ -1499,12 +1499,9 @@ static void testBudgetRule(void)
 /* The timer path's allowance (pace_budget_reset_unbound): unbound at the
    start, so 15 presents a step (a new frame and 14 in-betweens) with no late
    step are never refused and nothing changes; two late steps of 15 drop it
-   to max (8), not 14, and the climb after the hold makes it unbound again
-   (no GPU time: the climb probes, max + 1 presents' worth asked); two late
-   steps of 2 with 4 ms a picture go straight back to unbound; a drop from a
-   late step of 5 to 1 with 3 ms a picture climbs one at a time to 4 (5 * 3
-   + 3 is not under 16.68) and is refused there, and unbound once the GPU
-   takes 1 ms. */
+   to max (8), not 14, and the probe after the hold makes it unbound again
+   (no GPU time); two late steps of 2, and a late step of 5 and one of 2, go
+   straight back to unbound too, at 4 and at 26 ms a picture. */
 static void testBudgetUnbound(void)
 {
     PaceBudget b;
@@ -1530,28 +1527,25 @@ static void testBudgetUnbound(void)
     CHECK(budgetSteps(&b, PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP - 1, 1, true, 0, 0, 0) == 0);
     CHECK(b.allow == PACE_ALLOW_MAX);
     CHECK(budgetSteps(&b, 1, 1, true, 0, 0, 0) == 1 && b.allow == PACE_ALLOW_NONE);
-    CHECK(b.climbs == 1 && b.gateK == PACE_ALLOW_MAX + 1 && b.dropMost == 0);
+    CHECK(b.climbs == 1 && !b.climbPaced && b.dropMost == 0);
     /* unbound: no climb counted on time */
     CHECK(budgetSteps(&b, 1000, 1, true, 0, 0, 0) == 0 && b.climbs == 1);
-    /* two late steps of 2 and 4 ms a picture (2 * 4 + 3 < 16.68): 1, then
-       straight back to unbound */
-    CHECK(budgetSteps(&b, 2, 2, true, 10 * MS, 0, 4 * MS) == 1 && b.allow == 1);
-    CHECK(budgetSteps(&b, PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP - 1, 1, true, 0, 0, 4 * MS) == 0);
-    CHECK(b.allow == 1);
-    CHECK(budgetSteps(&b, 1, 1, true, 0, 0, 4 * MS) == 1 && b.allow == PACE_ALLOW_NONE);
-    CHECK(b.gateK == 2 && b.climbs == 2);
-    /* a late step of 5, then one of 2: 1, the most presents 5; at 3 ms a
-       picture one at a time to 4, then refused (5 * 3 + 3 > 16.68) */
-    CHECK(budgetSteps(&b, 1, 5, true, 10 * MS, 0, 3 * MS) == 0 && b.arm == PACE_ALLOW_HOLD);
-    CHECK(budgetSteps(&b, 1, 2, true, 10 * MS, 0, 3 * MS) == 1 && b.allow == 1 && b.dropMost == 5);
-    CHECK(budgetSteps(&b, PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP, 1, true, 0, 0, 3 * MS) == 1);
-    CHECK(b.allow == 2 && b.gateK == 2);
-    CHECK(budgetSteps(&b, 2 * PACE_ALLOW_CLIMB_STEP, 1, true, 0, 0, 3 * MS) == 2 && b.allow == 4);
-    CHECK(budgetSteps(&b, PACE_ALLOW_CLIMB_STEP, 1, true, 0, 0, 3 * MS) == 0 && b.allow == 4);
-    CHECK(b.climbRefusals == 1 && b.gateK == 5);
-    /* the GPU at 1 ms (5 * 1 + 3 < 16.68): unbound */
-    CHECK(budgetSteps(&b, PACE_ALLOW_CLIMB_STEP, 1, true, 0, 0, 1 * MS) == 1);
-    CHECK(b.allow == PACE_ALLOW_NONE && b.gateK == 5 && b.dropMost == 0);
+    /* two late steps of 2 at 4 ms a picture, a late step of 5 then one of 2
+       at 26 ms (one more picture is not under a period): 1, and
+       PACE_PROBE_WAIT steps on time later straight back to unbound */
+    for (unsigned g = 0; g < 2; g++) {
+        const uint64_t gpu = g ? 26 * MS : 4 * MS;
+
+        CHECK(budgetSteps(&b, 1, g ? 5 : 2, true, 10 * MS, 0, gpu) == 0);
+        CHECK(budgetSteps(&b, 1, 2, true, 10 * MS, 0, gpu) == 1 && b.allow == 1);
+        CHECK(b.dropMost == (g ? 5u : 2u));
+        CHECK(budgetSteps(&b, PACE_PROBE_WAIT - 1, 1, true, 0, 0, gpu) == 0 && b.allow == 1);
+        CHECK(budgetSteps(&b, 1, 1, true, 0, 0, gpu) == 1 && b.allow == PACE_ALLOW_NONE);
+        CHECK(b.climbs == 2 + g && b.dropMost == 0);
+        /* the probe holds */
+        CHECK(budgetSteps(&b, PACE_ALLOW_CLIMB_STEP, 1, true, 0, 0, gpu) == 0);
+        CHECK(b.probeLeft == 0 && b.probeWait == PACE_PROBE_WAIT);
+    }
     /* the block's lowest from an unbound allowance: unbound */
     pace_budget_block(&b);
     CHECK(b.lowest == PACE_ALLOW_NONE);
@@ -1607,16 +1601,16 @@ static void seqClimbLine(const char *who, const BudgetSeq *q)
     const PaceBudget *b = &q->b;
 
     if (b->allow == PACE_ALLOW_NONE) {
-        printf("pace_policy_test: %s: presents back to not held after %u steps (GPU span %.1f ms x "
-               "%u + step %.1f ms under the period %.1f ms)\n",
-               who, b->sinceDrop, (double)q->gpuNs / 1e6, b->gateK, (double)q->stepNs / 1e6,
+        printf("pace_policy_test: %s: presents back to not held after %u steps (GPU span %.1f ms "
+               "a replay, step %.1f ms, period %.1f ms)\n",
+               who, b->sinceDrop, (double)q->gpuNs / 1e6, (double)q->stepNs / 1e6,
                (double)q->periodNs / 1e6);
     } else {
         printf(
             "pace_policy_test: %s: presents at %u a step, %u steps since the drop (GPU span %.1f "
-            "ms x %u + step %.1f ms against the period %.1f ms; %u climbs, %u refused)\n",
-            who, b->allow, b->sinceDrop, (double)q->gpuNs / 1e6, b->gateK, (double)q->stepNs / 1e6,
-            (double)q->periodNs / 1e6, b->climbs, b->climbRefusals);
+            "ms a replay, step %.1f ms, period %.1f ms; %u climbs)\n",
+            who, b->allow, b->sinceDrop, (double)q->gpuNs / 1e6, (double)q->stepNs / 1e6,
+            (double)q->periodNs / 1e6, b->climbs);
     }
 }
 
@@ -1628,9 +1622,9 @@ static void seqClimbLine(const char *who, const BudgetSeq *q)
    climbs of 180 steps (28 s on time) to be unbound again.  Now: one such
    step only arms (600 steps of 6 presents either side, nothing refused,
    unbound); two within 60 steps drop to 1, and 120 steps on time later it
-   is unbound again (2 * 1.2 + 0.5 < 16.68), nothing refused after; with
-   the GPU at 9 ms (2 * 9 + 0.5 > 16.68) it stays at 1, a refused climb
-   every 60 steps. */
+   is unbound again, nothing refused after, with the GPU at 9 ms (two
+   pictures over a period) as at 1.2: no step is late, so nothing holds
+   it. */
 static void testBudgetHitch130(void)
 {
     const uint64_t refresh360 = 2777778ull, wait = 100000ull, gpu = 1200000ull;
@@ -1670,21 +1664,17 @@ static void testBudgetHitch130(void)
         seqClimbLine(g ? "issue 130, GPU 9 ms" : "issue 130", &q);
         refused = q.refused;
         seqSteps(&q, 600, 6, 2, 0, 0, wait);
-        if (!g) {
-            CHECK(q.b.allow == PACE_ALLOW_NONE && q.b.climbs == 1 && q.b.gateK == 2);
-            CHECK(q.b.climbRefusals == 0 && q.refused == refused && q.b.drops == 1);
-        } else {
-            CHECK(q.b.allow == 1 && q.b.climbs == 0 && q.b.gateK == 2);
-            CHECK(q.b.climbRefusals == 11 && q.refused == refused + 5 * 600);
-        }
+        CHECK(q.b.allow == PACE_ALLOW_NONE && q.b.climbs == 1);
+        CHECK(q.refused == refused && q.b.drops == 1);
     }
 }
 
 /* Lateness that lasts is still held.  The issue-130 item-3 case (v0.8.6:
    cap 120, two presents a step empty the audio's lead): every step that
    makes two presents ends 9 ms late, the GPU 9 ms a picture: held to 1 at
-   the second step and kept there (2 * 9 + 0.5 > 16.68: a refused climb
-   every 60 steps), one drop in all.  Issue 139 (evidence/139: Frame rate
+   the second step; the probes 120 and 240 steps on time after a drop each
+   fail at their second late step (3 drops, 4 presents over one a step in
+   600 steps, the next probe 480 on).  Issue 139 (evidence/139: Frame rate
    60, 4x supersampling on an RTX 2000 Ada, the vsync lock n = 1): the GPU
    19 ms a picture and a 2 ms step, every step with a present 10 ms late:
    armed at the first in-between's step, held to 0 at the next late step
@@ -1692,7 +1682,7 @@ static void testBudgetHitch130(void)
    again 120 steps after the drop and 240 after the first failed probe;
    each fails at its first late step (the in-between's at step 123, the new
    frame's at 364) and the next waits 480: 302 presents in 600 steps, the
-   game's own 30 a second and two pictures more, no climb refused. */
+   game's own 30 a second and two pictures more. */
 static void testBudgetSustained(void)
 {
     const uint64_t lockPeriod = 16667ull * 1000;
@@ -1701,15 +1691,16 @@ static void testBudgetSustained(void)
     pace_budget_reset_unbound(&q.b, PACE_ALLOW_MAX);
     seqSteps(&q, 600, 2, 2, 9 * MS, 2, 0);
     seqClimbLine("item 3, cap 120", &q);
-    CHECK(q.b.allow == 1 && q.b.drops == 1 && q.b.lowest == 1 && q.b.dropAgo == 1);
-    CHECK(q.b.climbs == 0 && q.b.climbRefusals == 8 && q.b.gateK == 2 && q.refused == 598);
+    CHECK(q.b.allow == 1 && q.b.drops == 3 && q.b.lowest == 1 && q.b.dropAgo == 1);
+    CHECK(q.b.climbs == 2 && q.b.probeFailed == 2 && q.b.probeWait == 4 * PACE_PROBE_WAIT);
+    CHECK(q.refused == 594 && q.presents == 606);
     q = (BudgetSeq){
         .periodNs = lockPeriod, .refreshNs = lockPeriod, .gpuNs = 19 * MS, .stepNs = 2 * MS};
     pace_budget_reset(&q.b, 1);
     seqSteps(&q, 600, 1, 2, 10 * MS, 1, 0);
     seqClimbLine("issue 139, the lock at 1", &q);
     CHECK(q.b.allow == 0 && q.b.drops == 3 && q.b.lowest == 0 && q.b.dropAgo == 1);
-    CHECK(q.b.climbs == 2 && q.b.climbRefusals == 0 && q.b.gateK == 1 && q.refused == 298);
+    CHECK(q.b.climbs == 2 && !q.b.climbPaced && q.refused == 298);
     CHECK(q.b.probeWait == 4 * PACE_PROBE_WAIT && q.b.probeFailed == 1 && q.presents == 302);
 }
 
@@ -1721,11 +1712,11 @@ static void testBudgetSustained(void)
    step less than a refresh late): two such steps two apart are excused,
    nothing armed, the lock's 1 kept.  The same numbers from Vulkan, whose
    fence waits are the GPU's (0.1 ms the display's), drop to 0 at the
-   second, and 120 steps on time later back to 1 (1 * 3.6 + 2 < 16.67).
+   second, and 120 steps on time later back to 1.
    The GPU-bound OpenGL blocks (line 343, GPU 22 ms; line 429's step 22.0
    ms late, the fence 14.6 ms, the swap 1.6 ms) are a refresh or more late,
    not excused: held to 0, the game's own 30, and the lock's probes fail
-   as testBudgetSustained's (3 drops, 2 climbs, none refused). */
+   as testBudgetSustained's (3 drops, 2 climbs). */
 static void testBudgetGlWait126(void)
 {
     const uint64_t lockPeriod = 16667ull * 1000;
@@ -1753,7 +1744,7 @@ static void testBudgetGlWait126(void)
             CHECK(q.b.allow == 0 && q.refused == 60);
             seqSteps(&q, 1, 1, 2, 0, 0, 0);
             seqClimbLine("issue 126 on Vulkan", &q);
-            CHECK(q.b.allow == 1 && q.b.climbs == 1 && q.b.gateK == 1);
+            CHECK(q.b.allow == 1 && q.b.climbs == 1);
         }
     }
     {
@@ -1765,14 +1756,14 @@ static void testBudgetGlWait126(void)
         seqSteps(&q, 600, 1, 2, 22 * MS, 1, wait);
         seqClimbLine("issue 126, GPU-bound on OpenGL", &q);
         CHECK(wait == 16200000ull && q.b.allow == 0 && q.b.drops == 3);
-        CHECK(q.b.climbs == 2 && q.b.climbRefusals == 0 && q.refused == 298);
+        CHECK(q.b.climbs == 2 && q.refused == 298);
     }
 }
 
 /* The window's lines (pace_budget_event_text, pace_budget_block_text,
    pace_lock_timing_text) word for word on the reporters' sequences: issue
-   130's drop at its second late step, its climb back to unbound at 1.2 ms
-   of GPU and its refused climb at 9 ms; issue 126's GPU-bound OpenGL drop
+   130's drop at its second late step, its probe back to unbound at 1.2 and
+   at 9 ms of GPU, and the probe's failure; issue 126's GPU-bound OpenGL drop
    naming the fence waits; issue 139's 10 s line; the lock's clock part. */
 static bool textIs(const char *got, const char *want)
 {
@@ -1805,19 +1796,27 @@ static void testBudgetLines(void)
         CHECK(textIs(t, "presents held to 1 a step: the step ended 12.6 ms late after 2 presents, "
                         "31 steps after one 8.7 ms late after 2 (the last present 22.0 ms, waited "
                         "21.5 ms for the GPU and 0.1 ms for the display; GPU span 1.0 ms a "
-                        "replay); back to not held after 120 steps on time if the GPU allows"));
+                        "replay); back to not held after 120 steps on time: a probe"));
         seqSteps(&q, PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP, 6, 2, 0, 0, wait);
         w.gpuNs = q.gpuNs;
-        if (!g) {
-            pace_budget_event_text(&q.b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
-            CHECK(textIs(t, "presents back to not held (where they started) after 120 steps (GPU "
-                            "span 1.2 ms x 2 + step 0.5 ms under the period 16.7 ms)"));
-        } else {
-            pace_budget_event_text(&q.b, PACE_BUDGET_TEXT_STAY, &w, t, sizeof(t));
-            CHECK(textIs(t, "presents stay at 1 a step: GPU span 9.0 ms x 2 + step 0.5 ms is not "
-                            "under the period 16.7 ms (120 steps since the drop; back to not held "
-                            "when it is)"));
-        }
+        pace_budget_event_text(&q.b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
+        CHECK(textIs(t, g ? "presents back to not held (where they started) after 120 steps: a "
+                            "probe (GPU span 9.0 ms a replay, step 0.5 ms, period 16.7 ms)"
+                          : "presents back to not held (where they started) after 120 steps: a "
+                            "probe (GPU span 1.2 ms a replay, step 0.5 ms, period 16.7 ms)"));
+        /* the probe fails at its second late step: at 9 ms the next may come
+           sooner by the GPU's figure; at 1.2 the figure was wrong */
+        seqSteps(&q, 2, 2, 0, 9 * MS, 2, wait);
+        pace_budget_event_text(&q.b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
+        CHECK(textIs(t, g ? "presents held to 1 a step: the step ended 9.0 ms late after 2 "
+                            "presents, the probe failed after 2 steps (the last present 22.0 ms, "
+                            "waited 21.5 ms for the GPU and 0.1 ms for the display; GPU span 9.0 "
+                            "ms a replay); next probe after 240 steps, sooner if the GPU has the "
+                            "time"
+                          : "presents held to 1 a step: the step ended 9.0 ms late after 2 "
+                            "presents, the probe failed after 2 steps (the last present 22.0 ms, "
+                            "waited 21.5 ms for the GPU and 0.1 ms for the display; GPU span 1.2 "
+                            "ms a replay); next probe after 240 steps"));
     }
     {
         BudgetSeq q = {
@@ -1840,28 +1839,26 @@ static void testBudgetLines(void)
 
         pace_budget_reset(&q.b, 1);
         seqSteps(&q, 600, 1, 2, 10 * MS, 1, 0);
-        pace_budget_block_text(&q.b, 0, 0, 0, 0, q.gpuNs, true, "no GPU timestamps", t, sizeof(t));
-        CHECK(textIs(
-            t, "; presents held to 0 a step (lowest 0, 298 refused, 3 drops, 2 climbs, "
-               "climbs refused 0); GPU span 19.0 ms (the median of the last 8 timed replays)"));
+        pace_budget_block_text(&q.b, 0, 0, 0, q.gpuNs, true, "no GPU timestamps", t, sizeof(t));
+        CHECK(textIs(t, "; presents held to 0 a step (lowest 0, 298 refused, 3 drops, 2 climbs); "
+                        "GPU span 19.0 ms (the median of the last 8 timed replays)"));
         pace_budget_block(&q.b);
-        pace_budget_block_text(&q.b, q.b.refused, q.b.drops, q.b.climbs, q.b.climbRefusals, 0, true,
+        pace_budget_block_text(&q.b, q.b.refused, q.b.drops, q.b.climbs, 0, true,
                                "no GPU timestamps", t, sizeof(t));
-        CHECK(textIs(t, "; presents held to 0 a step (lowest 0, 0 refused, 0 drops, 0 climbs, "
-                        "climbs refused 0); no GPU timestamps"));
+        CHECK(textIs(t, "; presents held to 0 a step (lowest 0, 0 refused, 0 drops, 0 climbs); "
+                        "no GPU timestamps"));
     }
     {
         PaceBudget b;
 
         pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
-        pace_budget_block_text(&b, 0, 0, 0, 0, 0, true, "GPU not timed yet", t, sizeof(t));
-        CHECK(textIs(t, "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
-                        "climbs refused 0); GPU not timed yet"));
+        pace_budget_block_text(&b, 0, 0, 0, 0, true, "GPU not timed yet", t, sizeof(t));
+        CHECK(textIs(t, "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs); "
+                        "GPU not timed yet"));
         /* a busy time (gpuIsSpan false) is named so */
-        pace_budget_block_text(&b, 0, 0, 0, 0, 3 * MS, false, "GPU not timed yet", t, sizeof(t));
-        CHECK(textIs(
-            t, "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
-               "climbs refused 0); GPU busy 3.0 ms (the median of the last 8 timed replays)"));
+        pace_budget_block_text(&b, 0, 0, 0, 3 * MS, false, "GPU not timed yet", t, sizeof(t));
+        CHECK(textIs(t, "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs); "
+                        "GPU busy 3.0 ms (the median of the last 8 timed replays)"));
     }
     {
         /* paced by the GPU (12 ms a picture: 1.4 a step): the budget's
@@ -1875,11 +1872,11 @@ static void testBudgetLines(void)
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_PACED, &w, t, sizeof(t));
         CHECK(textIs(t, "presents paced by the GPU: 1.4 a step (GPU span 12.0 ms a picture, "
                         "period 16.7 ms)"));
-        pace_budget_block_text(&b, 0, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
+        pace_budget_block_text(&b, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
             t,
             "; presents paced to 1.4 a step (lowest not held, 120 refused, 0 drops, 0 "
-            "climbs, climbs refused 0; the balance halved by 0 steps late, 0 steps past their due "
+            "climbs; the balance halved by 0 steps late, 0 steps past their due "
             "time by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: "
             "0 of 16 sleeps measured); charged 1.99 s for 166 presents, their own 0.00 s (0 timed), "
             "0.00 s lost at its ceiling in 0 steps (0.00 s where the step rule held, 0.00 s of it backed off)); GPU span 12.0 ms (the median of the last 8 "
@@ -1895,11 +1892,11 @@ static void testBudgetLines(void)
                         "1 steps after one 10.0 ms late after 2 (the last present 22.0 ms, waited "
                         "21.5 ms for the GPU and 0.1 ms for the display; GPU span 12.0 ms a "
                         "replay); back to paced by the GPU after 60 steps on time"));
-        pace_budget_block_text(&b, 120, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
+        pace_budget_block_text(&b, 120, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
             t,
-            "; presents held to 1 a step (lowest 1, 0 refused, 1 drops, 0 climbs, "
-            "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
+            "; presents held to 1 a step (lowest 1, 0 refused, 1 drops, 0 climbs; "
+            "the balance halved by 0 steps late, 0 steps past their due time "
             "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
             "16 sleeps measured); charged 2.04 s for 170 presents, their own 0.00 s (0 timed), 0.00 "
             "s lost at its ceiling in 0 steps (0.00 s where the step rule held, 0.00 s of it backed off)); GPU span 12.0 ms (the median of the last 8 "
@@ -1914,11 +1911,11 @@ static void testBudgetLines(void)
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_PACED, &w, t, sizeof(t));
         CHECK(textIs(t, "presents paced by the GPU: not held (GPU span 1.0 ms a picture, period "
                         "16.7 ms)"));
-        pace_budget_block_text(&b, 0, 0, 0, 0, 1 * MS, true, "GPU not timed yet", t, sizeof(t));
+        pace_budget_block_text(&b, 0, 0, 0, 1 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
             t,
-            "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, "
-            "climbs refused 0; the balance halved by 0 steps late, 0 steps past their due time "
+            "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs; "
+            "the balance halved by 0 steps late, 0 steps past their due time "
             "by the wake alone (at most 0.00 ms), the wake allowance 0.50 ms (the start value: 0 of "
             "16 sleeps measured); charged 0.08 s for 80 presents, their own 0.00 s (0 timed), 0.07 "
             "s lost at its ceiling in 9 steps (0.00 s where the step rule held, 0.00 s of it backed off)); GPU span 1.0 ms (the median of the last 8 "
@@ -1990,9 +1987,9 @@ static void testBudgetProbe126(void)
                     "ms for the GPU and 3.8 ms for the display; GPU span 15.0 ms a replay); back "
                     "to 1 a step after 120 steps on time: a probe"));
     seqSteps(&q, PACE_PROBE_WAIT - 1, 1, 2, 0, 0, 0);
-    CHECK(q.b.allow == 0 && q.b.climbs == 0 && q.b.climbRefusals == 0);
+    CHECK(q.b.allow == 0 && q.b.climbs == 0);
     seqSteps(&q, 1, 1, 2, 0, 0, 0);
-    CHECK(q.b.allow == 1 && q.b.climbs == 1 && q.b.climbRefusals == 0);
+    CHECK(q.b.allow == 1 && q.b.climbs == 1);
     CHECK(q.b.sinceDrop == PACE_PROBE_WAIT && q.b.probeLeft == PACE_ALLOW_CLIMB_STEP);
     pace_budget_event_text(&q.b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
     CHECK(textIs(t, "presents back to 1 a step (where they started) after 120 steps: a probe "
@@ -2076,7 +2073,69 @@ static void testBudgetProbeWait(void)
     CHECK(q.b.allow == 1 && q.b.sinceDrop == PACE_PROBE_WAIT);
     seqSteps(&q, 1, 1, 0, 20 * MS, 1, 0);
     CHECK(q.b.allow == 0 && q.b.probeFailed == 1 && q.b.probeWait == 2 * PACE_PROBE_WAIT);
-    CHECK(q.b.climbRefusals == 0 && q.b.drops == 7 && q.b.climbs == 6);
+    CHECK(q.b.drops == 7 && q.b.climbs == 6);
+}
+
+/* The timer path's probe (no mailbox: OpenGL, Direct3D, FIFO), a rate a
+   picture time each.  At 26.6 ms of GPU, one in-between a step wanted, two
+   late steps drop it to 0; 120 steps on time later the presents are what
+   they were, one late step in every 100 (a hitch) costing nothing.  Late
+   steps that last (two in every 50 steps with an in-between): the probes
+   fail and wait 240, 480, 960 and 960 steps, at most two late steps a
+   probe.  A late step at a probe's 59th step and one 40 steps after it are
+   the probe's failure, not a probe held and a new drop.  A scene that
+   becomes light after three failures (4 ms) is probed 120 steps after the
+   drop, not 960; a light scene whose probe failed is not probed sooner. */
+static void testBudgetTimerProbe(void)
+{
+    const uint64_t heavy = 26600000ull;
+    static const unsigned waits[] = {240, 480, 960, 960};
+    BudgetSeq q = {
+        .periodNs = PERIOD, .refreshNs = 11111111ull, .gpuNs = heavy, .stepNs = 3700000ull};
+    unsigned made;
+
+    pace_budget_reset_unbound(&q.b, PACE_ALLOW_MAX);
+    seqSteps(&q, 2, 1, 0, 12 * MS, 1, 0);
+    CHECK(q.b.allow == 0 && q.b.drops == 1);
+    seqSteps(&q, PACE_PROBE_WAIT, 1, 0, 0, 0, 0);
+    CHECK(q.b.allow == PACE_ALLOW_NONE && q.b.climbs == 1);
+    made = q.presents;
+    for (unsigned i = 0; i < 10; i++) {
+        seqSteps(&q, 99, 1, 0, 0, 0, 0);
+        seqSteps(&q, 1, 1, 0, 12 * MS, 1, 0);
+    }
+    CHECK(q.presents - made == 1000 && q.b.drops == 1);
+    /* the lateness lasts: every probe fails, the waits double */
+    pace_budget_reset_unbound(&q.b, PACE_ALLOW_MAX);
+    seqSteps(&q, 2, 1, 0, 12 * MS, 1, 0);
+    for (unsigned i = 0; i < sizeof waits / sizeof waits[0]; i++) {
+        const unsigned before = i == 0 ? PACE_PROBE_WAIT : waits[i - 1];
+
+        made = q.presents;
+        seqSteps(&q, before - 1, 1, 0, 12 * MS, 1, 0);
+        CHECK(q.b.allow == 0 && q.presents == made && q.b.climbs == i);
+        seqSteps(&q, 3, 1, 0, 12 * MS, 1, 0);
+        CHECK(q.b.allow == 0 && q.presents == made + 2 && q.b.climbs == i + 1);
+        CHECK(q.b.probeFailed == 2 && q.b.probeWait == waits[i]);
+    }
+    /* the scene becomes light: 120 steps after the drop */
+    q.gpuNs = 4 * MS;
+    seqSteps(&q, PACE_PROBE_WAIT, 1, 0, 0, 0, 0);
+    CHECK(q.b.allow == PACE_ALLOW_NONE && q.b.climbs == 5);
+    /* that probe fails too: the figure was wrong, the next waits in full */
+    seqSteps(&q, 2, 1, 0, 12 * MS, 1, 0);
+    CHECK(q.b.allow == 0 && q.b.probeWait == PACE_PROBE_WAIT_MAX);
+    seqSteps(&q, PACE_PROBE_WAIT_MAX - 1, 1, 0, 0, 0, 0);
+    CHECK(q.b.allow == 0 && q.b.climbs == 5);
+    seqSteps(&q, 1, 1, 0, 0, 0, 0);
+    CHECK(q.b.allow == PACE_ALLOW_NONE && q.b.climbs == 6);
+    /* late at the probe's 59th step, on time 39, late: failed */
+    seqSteps(&q, 58, 1, 0, 0, 0, 0);
+    seqSteps(&q, 1, 1, 0, 12 * MS, 1, 0);
+    CHECK(q.b.allow == PACE_ALLOW_NONE && q.b.probeLeft == PACE_ALLOW_CLIMB_STEP);
+    seqSteps(&q, 39, 1, 0, 0, 0, 0);
+    seqSteps(&q, 1, 1, 0, 12 * MS, 1, 0);
+    CHECK(q.b.allow == 0 && q.b.probeFailed == 99 && q.b.probeWait == PACE_PROBE_WAIT_MAX);
 }
 
 /* window_host.c pace's timer path with the present allowance under a fake
@@ -2097,6 +2156,7 @@ static void testBudgetProbeWait(void)
    at the next vblank of that grid (the display's wait, excused as it is). */
 typedef struct BudgetRun {
     unsigned frames, presents, shown, refused, resyncs, drops, climbs, allow, lowest, arms;
+    unsigned halfLate; /* the steps half a period late or more after the first second */
     uint64_t lateMax;  /* the latest step after the first second */
     uint64_t queueMax; /* the most GPU time a present waited behind, after it */
 } BudgetRun;
@@ -2192,6 +2252,7 @@ static BudgetRun budgetLoopAt(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bo
             if (k >= 60 && late > r.lateMax) {
                 r.lateMax = late;
             }
+            r.halfLate += k >= 60 && late >= PERIOD / 2 ? 1u : 0u;
             if (budget) {
                 (void)pace_budget_step(&b, late, PERIOD, refreshNs, waitAsGpu ? 0 : waitNs, gpuNs,
                                        stepNs, 0);
@@ -2221,9 +2282,11 @@ static BudgetRun budgetLoop(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bool
    picture: the steps never end half a period late, nothing binds, the
    presents are the rule before's to the one (at 12 ms the GPU's own pace
    holds them to 1.4 a step, the steps at most 3.5 ms late in this model).
-   20 ms a picture: the rule before ends steps more than half a period late
-   (11.6 ms); the allowance drops the in-betweens to one a step and the
-   steps end under half a period late, every frame presented, no resync.
+   20 ms a picture: the rule before ends 34 of the 600 steps half a period late
+   or more (up to 11.6 ms), as long as it lasts; the allowance drops the in-betweens
+   to one a step and only its probes' own steps are late, two a probe, the
+   next probe after twice the steps, every frame presented, no resync, the
+   presents within one in a hundred of the rule before's.
    FIFO returns 10 ms past the deadline: the display's own wait, excused,
    nothing dropped; the same wait counted as the GPU's drops them. */
 static void testBudgetTimerLoop(void)
@@ -2258,14 +2321,16 @@ static void testBudgetTimerLoop(void)
         const BudgetRun r = budgetLoop(600, 20 * MS, gap, true, 0, false, false);
 
         printf("pace_policy_test: a GPU of 20 ms a picture at 120 a second: the rule before %u "
-               "presents, latest step %.1f ms; the allowance %u presents, latest step %.1f ms, "
-               "held to %u (%u drops, %u refused), %u resyncs\n",
-               old.presents, (double)old.lateMax / 1e6, r.presents, (double)r.lateMax / 1e6,
-               r.allow, r.drops, r.refused, r.resyncs);
-        CHECK(old.lateMax >= PERIOD / 2);
-        CHECK(r.lateMax < PERIOD / 2);
+               "presents, %u steps half a period late, the latest %.1f ms; the allowance %u "
+               "presents, %u steps, %.1f ms (%u drops, %u probes, %u refused), %u resyncs\n",
+               old.presents, old.halfLate, (double)old.lateMax / 1e6, r.presents, r.halfLate,
+               (double)r.lateMax / 1e6, r.drops, r.climbs, r.refused, r.resyncs);
+        CHECK(old.halfLate >= 30);
+        CHECK(r.halfLate <= 2 * r.climbs && r.climbs <= 3 && r.lateMax < PERIOD);
+        CHECK(r.halfLate * 5 <= old.halfLate);
         CHECK(r.resyncs == 0 && r.shown == r.frames);
-        CHECK(r.drops >= 1 && r.allow <= 1 && r.refused > 0);
+        CHECK(r.drops >= 1 && r.refused > 0);
+        CHECK(r.presents * 100 >= old.presents * 99);
         CHECK(r.presents <= 600 && r.presents >= r.frames);
     }
     {
@@ -2309,7 +2374,7 @@ static void testBudgetTimerLoop(void)
    again).  The safety net: a step 10 ms late leaves the balance at 0 and
    arms; a second late step drops to 1 held 60 steps (no in-between at 1
    whatever the balance) and the 60th is straight back (the budget the
-   gate, gateK 0), then two at once from a period in hand; a step past its
+   gate, climbPaced), then two at once from a period in hand; a step past its
    due time by less than half a period halves a balance in hand.  Paced
    with vsync off or mailbox (a present never waits for the display), not
    under FIFO. */
@@ -2379,7 +2444,7 @@ static void testBudgetPaced(void)
     CHECK(budgetSteps(&b, PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP - 1, 1, true, 0, 0, 0) == 0);
     CHECK(b.allow == PACE_ALLOW_MAX);
     CHECK(budgetSteps(&b, 1, 1, true, 0, 0, 0) == 1 && b.allow == PACE_ALLOW_NONE);
-    CHECK(b.climbs == 1 && b.gateK == PACE_ALLOW_MAX + 1);
+    CHECK(b.climbs == 1 && !b.climbPaced);
 
     /* the safety net at 12 ms a picture */
     pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
@@ -2395,8 +2460,8 @@ static void testBudgetPaced(void)
     CHECK(pacedSteps(&b, PACE_ALLOW_HOLD - 1, 8, 1, 12 * MS, step, 0, NULL) == PACE_ALLOW_HOLD - 1);
     CHECK(b.allow == 1 && b.hold == 1 && b.balanceNs == (int64_t)PERIOD && b.climbs == 0);
     CHECK(pacedSteps(&b, 1, 8, 1, 12 * MS, step, 0, NULL) == 1);
-    CHECK(b.allow == PACE_ALLOW_NONE && b.climbs == 1 && b.gateK == 0);
-    CHECK(b.sinceDrop == PACE_ALLOW_HOLD && b.dropMost == 0 && b.climbRefusals == 0);
+    CHECK(b.allow == PACE_ALLOW_NONE && b.climbs == 1 && b.climbPaced);
+    CHECK(b.sinceDrop == PACE_ALLOW_HOLD && b.dropMost == 0);
     /* back home with a period in hand: two at once */
     CHECK(pacedSteps(&b, 1, 8, 1, 12 * MS, step, 0, NULL) == 2);
     /* past its due time by less than half a period: half the balance in hand */
@@ -2428,7 +2493,7 @@ static void testBudgetPaced(void)
         CHECK(w.balanceNs == b.balanceNs && x.balanceNs == b.balanceNs / 2);
         CHECK(w.wakeOnly == 1 && w.wakeMaxNs == PACE_WAKE_START_NS && w.halved == 0);
         CHECK(x.wakeOnly == 0 && x.halved == 1 && w.arms == 0 && x.arms == 0);
-        pace_budget_block_text(&w, 0, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
+        pace_budget_block_text(&w, 0, 0, 0, 12 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(strstr(t, "; the balance halved by 0 steps late, 1 steps past their due time by "
                         "the wake alone (at most 0.50 ms), the wake allowance 0.50 ms (the start "
                         "value: 0 of 16 sleeps measured); charged") != NULL);
@@ -2450,10 +2515,10 @@ static void testBudgetPaced(void)
             (void)pacedSteps(&z, 1, 1, 1, 12 * MS, step, 60000ull, NULL);
             CHECK(pace_wake_ns(&slow) == 1600000ull && pace_wake_ns(&quick) == PACE_WAKE_FLOOR_NS);
             CHECK(y.wakeOnly == 1 && y.halved == 0 && z.wakeOnly == 0 && z.halved == 1);
-            pace_budget_block_text(&y, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
+            pace_budget_block_text(&y, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
             CHECK(strstr(t, "(at most 1.50 ms), the wake allowance 1.60 ms (the second latest of "
                             "the last 64 sleeps' wakes); charged") != NULL);
-            pace_budget_block_text(&z, 0, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
+            pace_budget_block_text(&z, 0, 0, 0, 12 * MS, true, "-", t, sizeof(t));
             CHECK(
                 strstr(t, "the wake allowance 0.05 ms (the floor: the sleeps' 0.04 ms); charged") !=
                 NULL);
@@ -3297,17 +3362,16 @@ static void testStepRule(void)
 
         pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
         b.asMade = 2;
-        pace_budget_block_text(&b, 0, 0, 0, 0, 0, true, "GPU not timed yet", t, sizeof(t));
+        pace_budget_block_text(&b, 0, 0, 0, 0, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(t, "; vsync off, uncapped: pictures as made (2 in flight at most) (lowest "
-                        "not held, 0 refused, 0 drops, 0 climbs, climbs refused 0); GPU not timed "
+                        "not held, 0 refused, 0 drops, 0 climbs); GPU not timed "
                         "yet"));
         b.pacedTenths = 7;
-        pace_budget_block_text(&b, 0, 0, 0, 0, 24 * MS, true, "GPU not timed yet", t, sizeof(t));
+        pace_budget_block_text(&b, 0, 0, 0, 24 * MS, true, "GPU not timed yet", t, sizeof(t));
         CHECK(textIs(
-            t,
-            "; vsync off, uncapped: pictures as made (2 in flight at most, the GPU's "
-            "time would pace them to 0.7 a step) (lowest not held, 0 refused, 0 "
-            "drops, 0 climbs, climbs refused 0); GPU span 24.0 ms (the median of the last 8 timed replays)"));
+            t, "; vsync off, uncapped: pictures as made (2 in flight at most, the GPU's "
+               "time would pace them to 0.7 a step) (lowest not held, 0 refused, 0 "
+               "drops, 0 climbs); GPU span 24.0 ms (the median of the last 8 timed replays)"));
     }
 }
 
@@ -4309,6 +4373,7 @@ int main(void)
     testBudgetLines();
     testBudgetProbe126();
     testBudgetProbeWait();
+    testBudgetTimerProbe();
     testBudgetTimerLoop();
     testBudgetPaced();
     testBudgetPacedLoop();

@@ -348,8 +348,9 @@ R_REPLAYS = re.compile(r"^window: (\d+) replays: CPU ([\d.]+) ms \(max ([\d.]+)\
 R_REPL_GPU = re.compile(r"; GPU ([\d.]+) ms \(max ([\d.]+)\)")
 R_INFORCE = re.compile(r"of the ([\d.]+) a second in force")
 # the presents line's allowance part (pace_budget_block_text): the in-betweens it refused, and
-# while paced the balance's halvings and the steps late by the pacer's wake alone (on time)
-R_BUDGET_REFUSED = re.compile(r", (\d+) refused, \d+ drops, \d+ climbs, climbs refused \d+[;)]")
+# while paced the balance's halvings and the steps late by the pacer's wake alone (on time);
+# "climbs refused" in older logs
+R_BUDGET_REFUSED = re.compile(r", (\d+) refused, \d+ drops, \d+ climbs(?:, climbs refused \d+)?[;)]")
 R_BUDGET_HALVED = re.compile(r"; the balance halved by (\d+) steps late, (\d+) steps past their "
                              r"due time by the wake alone \(at most ([\d.]+) ms\)"
                              r"(?:, the wake allowance ([\d.]+) ms \(([^()]*)\))?\)")

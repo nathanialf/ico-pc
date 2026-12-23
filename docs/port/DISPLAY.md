@@ -252,15 +252,14 @@ DXT-48 phone's log, below):
 
 - **The present allowance and the GPU times** ([the present allowance](#the-present-allowance)):
   the timer path's allowance starts unbound again, a lock starts again, and the GPU time the timer
-  path's climb gate reads (the median of the last 8 replays) is emptied; the `display changed` line ends
+  path's allowance reads (the median of the last 8 replays) is emptied; the `display changed` line ends
   `; the present allowance (held to N a step|not held) and GPU times start again`
   (`video_log_changes`). The phone: at Custom 2x its GPU (24-29 ms a picture) held the presents to
   0 a step; after the switch to Original the hold stayed, every replay a tick's first (the glow's
   chain drawn at each, 22 passes, none pasted between ticks), the GPU at 19.5-21 ms a presented
   replay (each pass 1.2 to 1.7 times its time in a fresh start at Original on the same menu, the
   same draws: the GPU's clock under the lighter load is the likely reason, not proven from the
-  log) against the gate's period of 16.7 ms, every climb refused (`climbs refused 10` in each
-  10 s block), 30 pictures a second where a fresh start at Original showed 67-88. The renderer's own counts were the fresh start's (939 against 940 draws a
+  log), every climb refused by the GPU gate of the time (now [a probe](#the-present-allowance)), 30 pictures a second where a fresh start at Original showed 67-88. The renderer's own counts were the fresh start's (939 against 940 draws a
   replay, the same alpha plan, no no-planes pass; the glow and fx plan counts higher by the chain
   drawn at every replay).
 - **The renderer's state** (`rd_begin_frame`, `port/render/rd_core.c` (`logDerived`)): the scene
@@ -1149,12 +1148,12 @@ The model (`pace_rate_test` `testPhoneGl`: no submit thread, the 90 Hz display a
 the closing step 6.5 ms, G 20 to 30 ms, C 12 and 17 ms, the swap returning at once and at the
 picture before's GPU end, the pipe carried 50 s ahead and not) shows at least 0.95 of the lower of
 60, `1000 / G` and `(2P - S) / C` a frame in every cell (38 a second at G 25), the game's rate kept;
-before, every carried cell showed 30.0, and with the swap's wait read as the presents behind 5 of
-the 8 cells with the blocking swap fall under (33.2 a second at G 25, C 12). `testPhoneEsPlay`
+before, every carried cell showed 30.0, and with the swap's wait read as the presents behind 2 of
+the 8 cells with the blocking swap fall under (35.0 a second at G 25, C 17). `testPhoneEsPlay`
 runs the phone's own first-room play times (G 21.9 ms, C 14.6 and 15.6 ms, the closing step 6.6
-ms, the swap returning at the picture before's GPU end): at least 0.95 of 45.7 a second (44.9 and
-44.7), and the rule the phone ran (the swap's wait as the presents behind) under it (38.2 and
-40.8; the phone showed 36.6 to 39.4). The swap's wait reading is an assumption about the driver
+ms, the swap returning at the picture before's GPU end): at least 0.95 of 45.7 a second (45.6 and
+45.5); the rule the phone ran (the swap's wait as the presents behind) shows 44.3 and 43.7
+(the phone showed 36.6 to 39.4: the model has not all of its loss). The swap's wait reading is an assumption about the driver
 (the model's); the phone's play-throughs with both rules showed the first room in play at 43.3
 to 44.7 a second (GPU 21.7 to 21.9 ms a picture), against 29.7 before either rule.
 `testOtherBackends` runs `testPhoneGl`'s cells on a
@@ -1247,28 +1246,29 @@ alpha stays the grid's.
   waits for it), and then the drop is to one below the arming step's presents, when that lowers the
   allowance. One hitch (issue 130: an uncapped RTX 4090 held at one present a step, 60 a second, after a single
   late step) only arms and expires; a machine late every step drops at its second late step.
-- **Climb on the timer path**: after the hold, every `PACE_ALLOW_CLIMB_STEP` (60) steps on time,
-  straight back to unbound when the GPU gate lets that many presents (`K * G + step < period`: K
-  the most presents a late step of this drop made, no more than the ceiling + 1), else up by one
-  when the gate lets one more (`(allow + 1) * G + step < period`), else the climb is refused and
-  counted. G is the median of the last 8 presented replays' GPU time (`perf_drain`,
-  `pace_hist_add`; two replays late) and step the simulation step's own time; with no GPU time
-  (no timestamps) the gate passes: the climb probes, and a second late step drops it again. The
-  ceiling is `PACE_ALLOW_MAX` (8), where one more climb makes the allowance unbound again. From a
-  drop to unbound again takes 120 steps (2 s) when the GPU has the time.
-- **Climb under the lock: a probe** (issue 126). `PACE_PROBE_WAIT` (120) steps on time
-  after a drop (the 60-step hold among them) the allowance goes straight back to n whatever the GPU
-  figure says, and is armed for the next 60 steps: a late step in them drops it again at once (a
-  failed probe) and doubles the wait before the next probe (240, 480, then `PACE_PROBE_WAIT_MAX`,
-  960 steps, 16 s at 60); a probe that lasts the 60 steps sets the wait back to 120. The figure
-  decides nothing here because it overstates the cost: it is the timed replay's stamp span, which
-  holds the GPU's idle waits for the CPU's submissions. The reporter of issue 126 (GTX 750 Ti,
-  D3D11, Frame rate 60 with vsync) presented 601 pictures in a 10 s block at a 12.4 ms span with
-  598 of them waiting for the display, yet after one late step the gate (`1 x 14 + 5` over the
-  16.7 ms period) held the same rooms at 30 for 660 to 3600 steps, 32 blocks of a flat 30 in a
-  3 h playthrough. A machine that truly cannot keep up pays one late step per probe, at most one
-  every 16 s, and stays at the game's own 30 between them. The ceiling is n, which the allowance
-  never passes.
+- **The climb is a probe** wherever the presents are not paced by the GPU (below): under the lock
+  and on the timer path without a mailbox (OpenGL and OpenGL ES, Direct3D 11 and 12, Vulkan's
+  FIFO). `PACE_PROBE_WAIT` (120) steps on time after a drop (the 60-step hold among them) the
+  allowance goes straight back to where it started (n under the lock, unbound on the timer path)
+  whatever the GPU figure says, and is watched for 60 steps. A drop in them (a failed probe)
+  doubles the wait before the next (240, 480, then `PACE_PROBE_WAIT_MAX`, 960 steps, 16 s at 60);
+  a probe that holds sets it back to 120. Under the lock the probe starts armed: one late step
+  fails it. On the timer path it takes the usual two, and a late step starts the 60 watched steps
+  again.
+- **The GPU figure decides no climb.** It overstates the cost (the timed replay's stamp span holds
+  the GPU's idle waits for the CPU), and a picture need not fit in one step: the GPU draws while
+  the game steps. A gate on it (`K x G + step < period`) held issue 126's GTX 750 Ti (12 to 15 ms,
+  598 of 601 presents waiting for the display) at 30 under the lock, and the Pixel 4 XL under
+  OpenGL ES on the timer path: two late steps at the logo, then exactly 30.0 a second in every
+  scene of 17.7 to 26.6 ms, where starts without the hitch ran 52 to 36 (`pace_rate_test`
+  `testFifoHitch`: at least 0.95 of the rate without the hitch from 4 s after it).
+  The figure only brings the timer path's probe forward, to every 60 steps on time while the wait
+  is doubled, when the most presents a late step of the drop made fit the period by it (a scene
+  that became light), until such a probe fails.
+- A machine that truly cannot keep up pays its few late steps a probe, at most one probe every
+  16 s, and stays at the game's own 30 between them (`testFifoOverload`: presents that block 28 ms,
+  9 of 3596 steps half a period late, about 1000 without the allowance). The ceiling of a drop is
+  n, or `PACE_ALLOW_MAX` (8) on the timer path.
 - A resync does not reset it; a new lock, a frame rate change, leaving the lock, the pace reset
   (back from the background) and a display change (the GPU times with it:
   [run-time changes](#video-options-and-presets)) do.
@@ -1296,8 +1296,8 @@ alpha stays the grid's.
   nothing. A new frame the GPU cannot keep up with is still made; the balance stops at a period
   owed, so a lighter scene gets its in-betweens back within a few steps. The arm, drop and hold
   stay as the safety net (the held allowance binds as well as the budget); the climb after the
-  hold is straight home at its last step (no 60-step probe: the budget is the gate). With no GPU
-  time (no timestamps, or not timed yet) the whole-number rule and its probing climb are as above.
+  hold is straight home at its last step (no probe: the budget is the gate). With no GPU
+  time (no timestamps, or not timed yet) the whole-number rule and its probe are as above.
 - **A step late by the pacer's wake alone is on time.** The window ends a step by sleeping to its
   due time (`SDL_DelayPrecise`) and reads the clock after it (`window_present_pace`'s
   `pace_budget_step` call), so a step whose presents held nothing still ends a little past its due
@@ -1522,17 +1522,16 @@ picture, the rule before ends steps up to 20 ms late with the skip guard droppin
 in three; the allowance holds the in-betweens to one a step, its probes failing back to one with
 no step a period late (`pace_loop_test` (`test120Budget`), which prints both). On the timer path at 120 a second the rule
 before keeps up to about 16 ms of GPU a picture in that model (the cost guard holds the presents to
-the GPU's pace); at 20 ms its steps end 11.6 ms late and the allowance keeps them under half a
-period. A GPU-bound phone (20 ms a picture at 60 Hz, n = 1) presents about its new frames only, 30 a
+the GPU's pace); at 20 ms 34 of 600 steps end up to 11.6 ms late, and with the allowance the probes' own 4 do. A GPU-bound phone (20 ms a picture at 60 Hz, n = 1) presents about its new frames only, 30 a
 second and under 33 with the probes' pictures, where the rule before presented 50 a second with steps up to 32 ms late; the
 allowance may reach 0 under the n = 1 lock. The reporters' sequences are replayed in
 `pace_policy_test`: issue 130's one late step among 6 presents a step leaves it unbound, two within
-60 steps hold it to 1 and 120 steps later it is unbound again with 1.2 ms of GPU, at 1 with 9 ms
+60 steps hold it to 1 and 120 steps later it is unbound again
 (`testBudgetHitch130`); the item-3 case (cap 120, two presents a step 9 ms late) at 1 and issue
 139's GPU-bound lock (19 ms of GPU, 4x supersampling) at 0, the game's own 30 with two failed
 probes in 600 steps (`testBudgetSustained`); issue 126's OpenGL wait excused where Vulkan's same
 numbers drop and come back, and its GPU-bound OpenGL blocks at 0 (`testBudgetGlWait126`); the
-drop, climb, refused climb and 10 s words on those sequences (`testBudgetLines`, with the lock's
+drop, probe, failed probe and 10 s words on those sequences (`testBudgetLines`, with the lock's
 clock part, `pace_lock_timing_text`, and the paced words). The lock's probe as rates: issue 126's
 D3D11 sequence (a step 21.2 ms late, the next 20.6 ms, a 15 ms span and a 3 ms step that the old
 gate refused) back at 1 a step 120 steps after the drop and 600 presents in the next 600 steps,
@@ -1549,9 +1548,8 @@ time, at least `600 x period / G - 5` presents in 600 steps and never more GPU t
 was, 29 ms too; 1 ms the rule before's presents to the one).
 
 Limits: D3D12 has no mailbox and may lack timestamps (as may OpenGL without `ARB_timer_query` and
-Direct3D 11 where its timestamp queries cannot be made), so the timer path's climb
-probes on time alone there: two steps a little late every 2 s while the GPU stays too slow (under
-the lock the climb is a probe on every backend, the wait doubling up to 16 s). The Steam
+Direct3D 11 where its timestamp queries cannot be made): no figure brings a probe forward there.
+The Steam
 Deck at a cap of 90 is the FIFO timer path with `pace_fifo_hold`; its present that returns on a
 vblank up to a refresh past the deadline is the display's wait and is excused.
 

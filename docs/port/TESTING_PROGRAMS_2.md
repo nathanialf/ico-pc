@@ -801,9 +801,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `min(60, 1000 / G, (2P - S) / C a frame)` with the swap's wait read as the GPU's
   (`PaceRtAsk.presentGpu`), the swap returning at once and at the picture before's GPU end, the
   pipe carried 50 s ahead and not, and the phone's own first-room play times (G 21.9 ms, C 14.6
-  and 15.6 ms, S 6.6 ms: 44.9 and 44.7 a second of 45.7); the swap's wait read as the presents
-  behind falls under (the sabotage; 38.2 and 40.8 a second at the phone's times, where the phone
-  showed 36.6 to 39.4). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
+  and 15.6 ms, S 6.6 ms: 45.6 and 45.5 a second of 45.7); the swap's wait read as the presents
+  behind shows less (the sabotage; under 0.95 in 2 of 8 cells, 44.3 and 43.7 a second at the
+  phone's times, where the phone showed 36.6 to 39.4). Every cell runs the allowance its API runs
+  (`pace_budget_paced_mode`: paced with vsync off or a mailbox, OpenGL and Direct3D 11 neither).
+  The hitch at the logo on a display queue (`testFifoHitch`: two late steps as the phone's logs
+  have them, then G 17.7, 19.5, 24.6 and 26.6 ms): from 4 s after it 0.95 of the rate without it,
+  and the hold still there (`testFifoOverload`: in-between presents that block 28 ms make under 1
+  step in 100 half a period late, a third without the allowance). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
   OpenGL, Direct3D 11, Vulkan with the submit thread off; `PaceRtAsk.backendGles` and `presentGpu`
   false), the same
   32 cells: the pipe's GPU ends after every idle ask and post mixed into one sum, the presents,

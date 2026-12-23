@@ -180,7 +180,7 @@ typedef struct WindowPres {
     /* the 10 s line's allowance counts at the block's start, and the
        allowance they are of (the timer path's or the lock's) */
     const PaceBudget *budgetAtOf;
-    unsigned budgetRefusedAt, budgetDropsAt, budgetClimbsAt, budgetClimbRefusalsAt;
+    unsigned budgetRefusedAt, budgetDropsAt, budgetClimbsAt;
     /* the step-deadline rule (pace_policy.h pace_rt_further_ask): the step's
        own time and its back-off, the render thread's pipeline as predicted
        from the presents handed over, rd_thread_read_wait_ns at the last

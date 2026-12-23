@@ -1563,76 +1563,54 @@ void pace_budget_present(PaceBudget *b, bool newFrame)
     }
 }
 
-/* whether k presents a step leave the GPU the time (no GPU time known:
-   yes, the climb probes) */
-static bool budget_gate(uint64_t k, uint64_t gpuNs, uint64_t stepNs, uint64_t periodNs)
+/* whether the presents this drop's late steps made at most leave the GPU
+   the time by its figure (the timer path; past max is unbound, max + 1
+   presents' worth at most; no GPU time known: no) */
+static bool budget_gpu_has_time(const PaceBudget *b, uint64_t gpuNs, uint64_t stepNs,
+                                uint64_t periodNs)
 {
-    return gpuNs == 0 || k * gpuNs + stepNs < periodNs;
+    const unsigned k = b->dropMost == 0 || b->dropMost > b->max ? b->max + 1 : b->dropMost;
+
+    return b->unbind && gpuNs > 0 && k * gpuNs + stepNs < periodNs;
 }
 
-/* the climb under the lock is a probe (pace_policy.h PaceBudget): not
-   unbound (pace_budget_reset), not paced */
-static bool budget_probes(const PaceBudget *b)
+/* a step on time after the hold: whether the probe is due (pace_policy.h
+   PaceBudget), the steps on time the probe's wait less the hold; on the
+   timer path every PACE_ALLOW_CLIMB_STEP of them when the GPU has the time
+   by a figure no failed probe has shown wrong */
+static bool budget_probe_due(const PaceBudget *b, bool gpuHasTime)
 {
-    return !b->unbind && !b->paced;
-}
-
-/* the steps on time after the hold before the climb: under the lock the
-   probe's wait less the hold, else PACE_ALLOW_CLIMB_STEP */
-static unsigned budget_climb_after(const PaceBudget *b)
-{
-    if (!budget_probes(b) || b->probeWait < PACE_PROBE_WAIT) {
-        return PACE_ALLOW_CLIMB_STEP;
+    if (b->onTime >= PACE_ALLOW_CLIMB_STEP && b->onTime + PACE_ALLOW_HOLD >= b->probeWait) {
+        return true;
     }
-    return b->probeWait - PACE_ALLOW_HOLD;
+    return gpuHasTime && !b->figureWrong && b->onTime % PACE_ALLOW_CLIMB_STEP == 0;
 }
 
-/* the lock's probe: straight back to max whatever the GPU's time, armed
-   for PACE_ALLOW_CLIMB_STEP steps (a late step in them fails it) */
-static void budget_probe(PaceBudget *b)
+/* the probe: straight back to where the allowance started whatever the
+   GPU's time, watched for PACE_ALLOW_CLIMB_STEP steps.  Under the lock it
+   starts armed (one late step in them fails it); on the timer path two
+   late steps do, as any drop's, one alone being a hitch */
+static void budget_probe(PaceBudget *b, bool gpuHasTime)
 {
-    b->allow = b->max;
-    b->gateK = b->max;
+    b->allow = b->unbind ? PACE_ALLOW_NONE : b->max;
     b->climbs++;
+    b->climbPaced = false;
     b->dropMost = 0;
-    b->arm = PACE_ALLOW_CLIMB_STEP;
+    if (!b->unbind) {
+        b->arm = PACE_ALLOW_CLIMB_STEP;
+    }
     b->probeLeft = PACE_ALLOW_CLIMB_STEP;
-}
-
-/* a climb after the hold on the timer path (pace_policy.h PaceBudget):
-   straight back to where the allowance started when the GPU has the time
-   for it, else one more, else refused */
-static void budget_climb(PaceBudget *b, uint64_t periodNs, uint64_t gpuNs, uint64_t stepNs)
-{
-    const unsigned home = b->unbind ? PACE_ALLOW_NONE : b->max;
-    unsigned k = b->unbind ? b->dropMost : b->max;
-
-    if (b->unbind && (k == 0 || k > b->max + 1)) {
-        k = b->max + 1; /* past max is unbound: max + 1 presents' worth at most */
-    }
-    if (budget_gate(k, gpuNs, stepNs, periodNs)) {
-        b->allow = home;
-        b->gateK = k;
-        b->climbs++;
-    } else if (budget_gate((uint64_t)b->allow + 1, gpuNs, stepNs, periodNs)) {
-        b->allow = b->allow < b->max ? b->allow + 1 : PACE_ALLOW_NONE;
-        b->gateK = b->allow == PACE_ALLOW_NONE ? b->max + 1 : b->allow;
-        b->climbs++;
-    } else {
-        b->gateK = b->allow + 1;
-        b->climbRefusals++;
-    }
-    if (b->allow == home) {
-        b->dropMost = 0; /* back where it started: the next drop starts afresh */
-    }
+    b->probeSteps = 0;
+    b->probeFigure = gpuHasTime;
+    b->onTime = 0;
 }
 
 /* paced with the GPU's time known (pace_policy.h): the climb is straight
-   home, the budget its gate (gateK 0) */
+   home, the budget its gate */
 static void budget_paced_home(PaceBudget *b)
 {
     b->allow = PACE_ALLOW_NONE;
-    b->gateK = 0;
+    b->climbPaced = true;
     b->climbs++;
     b->dropMost = 0;
     b->onTime = 0;
@@ -1676,6 +1654,9 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     if (b->sinceDrop < UINT_MAX) {
         b->sinceDrop++;
     }
+    if (b->probeLeft > 0) {
+        b->probeSteps++;
+    }
     if (late && b->arm > 0 && lowers) {
         /* the second late step while armed: the lateness lasts.  One below
            this step's presents, or with new frames only in it the arming
@@ -1699,8 +1680,9 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         }
         if (b->probeLeft > 0) {
             /* a failed probe: the next one waits twice as long */
-            b->probeFailed = PACE_ALLOW_CLIMB_STEP - b->probeLeft + 1;
+            b->probeFailed = b->probeSteps;
             b->probeLeft = 0;
+            b->figureWrong = b->figureWrong || b->probeFigure;
             b->probeWait =
                 b->probeWait * 2 > PACE_PROBE_WAIT_MAX ? PACE_PROBE_WAIT_MAX : b->probeWait * 2;
         } else {
@@ -1729,12 +1711,18 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         b->armPresents = b->presents;
         b->arms++;
         b->onTime = 0;
+        if (b->probeLeft > 0) {
+            /* a probe holds only once no late step is left to confirm */
+            b->probeLeft = PACE_ALLOW_CLIMB_STEP;
+        }
     } else {
         if (b->arm > 0) {
             b->arm--;
         }
         if (b->probeLeft > 0 && --b->probeLeft == 0) {
-            b->probeWait = PACE_PROBE_WAIT; /* the probe held */
+            /* the probe held */
+            b->probeWait = PACE_PROBE_WAIT;
+            b->figureWrong = false;
         }
         if (b->hold > 0) {
             b->hold--;
@@ -1746,14 +1734,13 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         } else if (pacedGpu && b->allow != PACE_ALLOW_NONE) {
             /* the hold ended while the GPU's time was not known */
             budget_paced_home(b);
-        } else if (b->allow != PACE_ALLOW_NONE && (b->allow < b->max || b->unbind) &&
-                   ++b->onTime >= budget_climb_after(b)) {
-            if (budget_probes(b)) {
-                budget_probe(b);
-            } else {
-                budget_climb(b, periodNs, gpuNs, stepNs);
+        } else if (b->allow != PACE_ALLOW_NONE && (b->allow < b->max || b->unbind)) {
+            const bool hasTime = budget_gpu_has_time(b, gpuNs, stepNs, periodNs);
+
+            b->onTime++;
+            if (budget_probe_due(b, hasTime)) {
+                budget_probe(b, hasTime);
             }
-            b->onTime = 0;
         }
     }
     if (pacedGpu) {
@@ -1895,23 +1882,20 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
                  ms_of(w->costNs), ms_of(w->fenceNs), ms_of(w->displayNs),
                  w->fenceHoldsDisplay ? ", the fence waits included: OpenGL" : "", gpu,
                  ms_of(w->gpuNs), disc);
-        if (budget_probes(b) && b->probeFailed > 0) {
+        if (pacedGpu) {
+            snprintf(after, sizeof(after), "back to paced by the GPU after %u steps on time",
+                     PACE_ALLOW_HOLD);
+        } else if (b->probeFailed > 0) {
             return snprintf(out, size,
                             "presents held to %u a step: the step ended %.1f ms late after %u "
                             "presents, the probe failed after %u steps %s; next probe after %u "
-                            "steps",
+                            "steps%s",
                             b->allow, ms_of(b->dropLateNs), b->dropPresents, b->probeFailed, waits,
-                            b->probeWait);
-        }
-        if (budget_probes(b)) {
+                            b->probeWait,
+                            b->unbind && !b->figureWrong ? ", sooner if the GPU has the time" : "");
+        } else {
             snprintf(after, sizeof(after), "back to %s after %u steps on time: a probe", home,
                      b->probeWait);
-        } else if (pacedGpu) {
-            snprintf(after, sizeof(after), "back to paced by the GPU after %u steps on time",
-                     PACE_ALLOW_HOLD);
-        } else {
-            snprintf(after, sizeof(after), "back to %s after %u steps on time if the GPU allows",
-                     home, PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP);
         }
         return snprintf(out, size,
                         "presents held to %u a step: the step ended %.1f ms late after %u "
@@ -1919,43 +1903,22 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
                         b->allow, ms_of(b->dropLateNs), b->dropPresents, b->dropAgo,
                         ms_of(b->dropPrevLateNs), b->dropPrevPresents, waits, after);
     }
-    if (kind == PACE_BUDGET_TEXT_CLIMB && b->allow == PACE_ALLOW_NONE && b->gateK == 0) {
+    if (b->climbPaced) {
         return snprintf(out, size,
                         "presents back to paced by the GPU (where they started) after %u steps (%s "
                         "%.1f ms a picture, step %.1f ms, period %.1f ms)",
                         b->sinceDrop, gpu, ms_of(w->gpuNs), ms_of(w->stepNs), ms_of(w->periodNs));
     }
-    if (kind == PACE_BUDGET_TEXT_CLIMB && budget_probes(b)) {
-        /* the lock's probe: the GPU's time reported, not judged */
-        return snprintf(out, size,
-                        "presents back to %u a step (where they started) after %u steps: a probe "
-                        "(%s %.1f ms a replay, step %.1f ms, period %.1f ms)",
-                        b->allow, b->sinceDrop, gpu, ms_of(w->gpuNs), ms_of(w->stepNs),
-                        ms_of(w->periodNs));
-    }
-    if (kind == PACE_BUDGET_TEXT_CLIMB) {
-        if (b->allow == PACE_ALLOW_NONE) {
-            snprintf(to, sizeof(to), "not held");
-        } else {
-            snprintf(to, sizeof(to), "%u a step", b->allow);
-        }
-        return snprintf(
-            out, size,
-            "presents back to %s%s after %u steps (%s %.1f ms x %u + step %.1f ms "
-            "under the period %.1f ms)",
-            to, b->allow == (b->unbind ? PACE_ALLOW_NONE : b->max) ? " (where they started)" : "",
-            b->sinceDrop, gpu, ms_of(w->gpuNs), b->gateK, ms_of(w->stepNs), ms_of(w->periodNs));
-    }
+    /* the probe: the GPU's time reported, not judged */
     return snprintf(out, size,
-                    "presents stay at %u a step: %s %.1f ms x %u + step %.1f ms is not under the "
-                    "period %.1f ms (%u steps since the drop; back to %s when it is)",
-                    b->allow, gpu, ms_of(w->gpuNs), b->gateK, ms_of(w->stepNs), ms_of(w->periodNs),
-                    b->sinceDrop, home);
+                    "presents back to %s (where they started) after %u steps: a probe (%s %.1f ms "
+                    "a replay, step %.1f ms, period %.1f ms)",
+                    home, b->sinceDrop, gpu, ms_of(w->gpuNs), ms_of(w->stepNs), ms_of(w->periodNs));
 }
 
 int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dropsAt,
-                           unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
-                           bool gpuIsSpan, const char *noGpu, char *out, unsigned size)
+                           unsigned climbsAt, uint64_t gpuNs, bool gpuIsSpan, const char *noGpu,
+                           char *out, unsigned size)
 {
     char held[144], lowest[24], gpu[72], wake[512], from[96];
 
@@ -2012,10 +1975,9 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
     } else {
         wake[0] = '\0';
     }
-    return snprintf(out, size,
-                    "; %s (lowest %s, %u refused, %u drops, %u climbs, climbs refused %u%s); %s",
-                    held, lowest, b->refused - refusedAt, b->drops - dropsAt, b->climbs - climbsAt,
-                    b->climbRefusals - climbRefusalsAt, wake, gpu);
+    return snprintf(out, size, "; %s (lowest %s, %u refused, %u drops, %u climbs%s); %s", held,
+                    lowest, b->refused - refusedAt, b->drops - dropsAt, b->climbs - climbsAt, wake,
+                    gpu);
 }
 
 int pace_lock_timing_text(const PaceLock *L, const char *output, unsigned seenAt, double nudgeAt,

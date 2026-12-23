@@ -213,7 +213,6 @@ void window_timer_budget_reset(void)
     pace_budget_reset_paced(&s_pres.budget, PACE_ALLOW_MAX);
     if (s_pres.budgetAtOf == &s_pres.budget) {
         s_pres.budgetRefusedAt = s_pres.budgetDropsAt = s_pres.budgetClimbsAt = 0;
-        s_pres.budgetClimbRefusalsAt = 0;
     }
 }
 
@@ -5114,27 +5113,22 @@ void window_pace_log(Uint64 now)
     }
     /* the present allowance (pace_policy.h PaceBudget) of the path in use:
        where it holds the in-between presents, its lowest this block, the
-       presents it refused, its drops and climbs, and the GPU time its climb
-       is gated on */
+       presents it refused, its drops and climbs, and the GPU's time */
     char budget[768]; /* 256 cut the paced part short (the GPU figure lost) */
     {
         PaceBudget *b = s_pres.lockN > 0 ? &s_pres.lock.budget : &s_pres.budget;
         if (s_pres.budgetAtOf != b || b->refused < s_pres.budgetRefusedAt ||
-            b->drops < s_pres.budgetDropsAt || b->climbs < s_pres.budgetClimbsAt ||
-            b->climbRefusals < s_pres.budgetClimbRefusalsAt) {
+            b->drops < s_pres.budgetDropsAt || b->climbs < s_pres.budgetClimbsAt) {
             s_pres.budgetAtOf = b;
             s_pres.budgetRefusedAt = s_pres.budgetDropsAt = s_pres.budgetClimbsAt = 0;
-            s_pres.budgetClimbRefusalsAt = 0;
         }
         pace_budget_block_text(
-            b, s_pres.budgetRefusedAt, s_pres.budgetDropsAt, s_pres.budgetClimbsAt,
-            s_pres.budgetClimbRefusalsAt, s_pres.gpuNs, true,
-            rhi_timestamps_supported() ? "GPU not timed yet" : "no GPU timestamps", budget,
+            b, s_pres.budgetRefusedAt, s_pres.budgetDropsAt, s_pres.budgetClimbsAt, s_pres.gpuNs,
+            true, rhi_timestamps_supported() ? "GPU not timed yet" : "no GPU timestamps", budget,
             sizeof(budget));
         s_pres.budgetRefusedAt = b->refused;
         s_pres.budgetDropsAt = b->drops;
         s_pres.budgetClimbsAt = b->climbs;
-        s_pres.budgetClimbRefusalsAt = b->climbRefusals;
         pace_budget_block(b); /* a new block: its lowest from now */
         window_disc_block(b);
     }
