@@ -262,6 +262,19 @@ static float rowFitSize(const ExtRow *r, const char *text, float bw)
     return size;
 }
 
+float lt_ext_row_width_of(int index, const char *utf8)
+{
+    const ExtRow *r = rowOf(index);
+    if (!r || r->kind != ROW_TEXT) {
+        return 0.0f;
+    }
+    const int wasTitle = ui_menu_text_set_title(r->titleSheet);
+    const float bw = (float)s_props[r - s_rows].dispW;
+    const float w = ui_measure_menu_text(rowFitSize(r, utf8, bw), utf8);
+    ui_menu_text_set_title(wasTitle);
+    return w;
+}
+
 int lt_ext_row_text_lines(int index, float *capTop, float *bottom)
 {
     ExtRow *r = rowOf(index);

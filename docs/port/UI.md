@@ -1714,8 +1714,12 @@ Every list has the window's two marks, as the Options pages have (issue 255: the
 so Remap controls gave no sign of the rows under its eighth): `ui_list_build` adds a ▲ and a ▼
 (`UI_LIST_MARK_W` 20 wide, dim, not selectable, the pointer roles `LT_POINTER_UP` and
 `LT_POINTER_DOWN`) `UI_LIST_MARK_GAP` 8 right of the columns' right edge, or left of the labels
-where that would pass the menu's 640 (Achievements and Music at x 608, Remap controls at 618, the
-model viewer's animation list at 384), and `ui_list_refresh` shows the up mark beside the first
+where that would pass the menu's 640 (Achievements and Music at x 608, the model viewer's animation
+list at 384). Beside a right column set to the left (Remap controls' gamepad names) they stand the
+gap after its widest text instead: `markPlace` measures the heading (`UiListStyle.head`) and every
+item, in view or not, at each refresh, so they stay put while the list scrolls or a capture shows
+its dots (`UiListSlot.standIn`); text wider than the box sends them left of the labels.
+`ui_list_refresh` shows the up mark beside the first
 slot while items above are out of view and the down mark beside the last shown slot while items
 below are. A list of eight items or fewer shows neither. `ui_list_marks` gives the two properties;
 a Settings list page reports them through `ui_settings_page_marks` like any page, and

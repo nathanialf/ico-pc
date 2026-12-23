@@ -118,6 +118,7 @@ int ui__kb2_fill(const IcoBindings *b, int *d, UiListSlot *out, const UiRemapCap
         out->label = lab;
         if (cap->active && cap->target == UI__KB2_TARGET(row)) {
             out->colA = out->colB = "\xE2\x80\xA6"; /* ... */
+            out->standIn = 1;
         } else {
             rowText(b, row, 0, colA, sizeof(colA));
             rowText(b, row, 1, colB, sizeof(colB));

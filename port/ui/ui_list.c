@@ -6,9 +6,11 @@
  */
 #include "ui_list.h"
 
+#include <math.h>
 #include <string.h>
 
 #include "font.h"
+#include "strings.h"
 
 /* layout_action.c: the menus' sound */
 extern void CUR_SE(void);
@@ -65,13 +67,25 @@ void ui_list_build(UiList *l, const UiListDef *def, void *user, const UiListStyl
     P(l->status)->centerX = 1;
     /* the window's marks (ui_list.h): right of the columns where a mark's
        box fits before the grid's right edge (640), else left of them */
+    const UiListCol *cols[2] = {&st->colA, &st->colB};
     int x0 = st->label.x, x1 = st->label.x + st->label.w;
-    x0 = st->colA.w > 0 && st->colA.x < x0 ? st->colA.x : x0;
-    x1 = st->colA.w > 0 && st->colA.x + st->colA.w > x1 ? st->colA.x + st->colA.w : x1;
-    x0 = second && st->colB.x < x0 ? st->colB.x : x0;
-    x1 = second && st->colB.x + st->colB.w > x1 ? st->colB.x + st->colB.w : x1;
-    const int mx =
-        x1 + UI_LIST_MARK_GAP + UI_LIST_MARK_W <= 640 ? x1 + UI_LIST_MARK_GAP : x0 - UI_LIST_MARK_W;
+    for (int c = 0; c < 2; c++) {
+        const int right = cols[c]->x + cols[c]->w;
+        if (cols[c]->w <= 0) {
+            continue;
+        }
+        x0 = cols[c]->x < x0 ? cols[c]->x : x0;
+        if (right >= x1) {
+            x1 = right;
+            l->markCol = cols[c]->align == UI_ALIGN_LEFT ? c + 1 : 0;
+        }
+    }
+    l->head = st->head;
+    l->markMaxX = x1 + UI_LIST_MARK_GAP;
+    l->markLeftX = x0 - UI_LIST_MARK_W;
+    const int fits = l->markMaxX + UI_LIST_MARK_W <= 640;
+    const int mx = fits ? l->markMaxX : l->markLeftX;
+    l->markCol = fits ? l->markCol : 0;
     l->markUp = addMark(mx, st->y0, "\xE2\x96\xB2", LT_POINTER_UP);
     l->markDown =
         addMark(mx, st->y0 + st->pitch * (UI_LIST_SLOTS - 1), "\xE2\x96\xBC", LT_POINTER_DOWN);
@@ -98,6 +112,41 @@ static void markShow(int mark, int on, int beside)
         lt_mask_property(mark, !on);
         P(mark)->dispY = P(beside)->dispY;
     }
+}
+
+/* Sets the marks beside the text of a left-aligned right column: after the
+   widest of its heading and every item, in view or not, so they stand still
+   while the list scrolls (a mark is a click target: it must not slide away
+   from the pointer).  Not left of the labels, though that is nearer: before
+   a button's name the triangle reads as the button's picture.  From the
+   items as they are now, so a changed binding or language moves them. */
+static void markPlace(UiList *l, int n)
+{
+    if (l->markCol == 0 || l->markUp < 0 || l->markDown < 0) {
+        return;
+    }
+    const int row = l->markCol == 1 ? l->colA[0] : l->colB[0];
+    float widest = l->head > 0 ? lt_ext_row_width_of(l->head, lt_ext_row_text(l->head)) : 0.0f;
+    for (int d = 0; d < n; d++) {
+        UiListSlot out;
+        memset(&out, 0, sizeof(out));
+        l->def->fill(l->user, d, &out);
+        if (out.standIn) {
+            return;
+        }
+        const char *text = l->markCol == 1 ? out.colA : out.colB;
+        const int id = l->markCol == 1 ? out.colAStr : out.colBStr;
+        text = text != NULL ? text : id != 0 ? ui_str((UiStrId)id) : "";
+        const float w = text[0] != '\0' ? lt_ext_row_width_of(row, text) : 0.0f;
+        widest = w > widest ? w : widest;
+    }
+    int x = P(row)->dispX + (int)ceilf(widest) + UI_LIST_MARK_GAP;
+    if (widest > (float)P(row)->dispW + 1.0f) {
+        x = l->markLeftX; /* the text runs out of its box */
+    } else if (x > l->markMaxX) {
+        x = l->markMaxX;
+    }
+    P(l->markUp)->dispX = P(l->markDown)->dispX = x;
 }
 
 void ui_list_reset(UiList *l)
@@ -188,6 +237,9 @@ void ui_list_refresh(UiList *l, int cursorRow)
         int up = 0, down = 0;
         const int shown = ui_list_shown(l);
         (void)ui_list_marks(l, &up, &down);
+        if (up || down) {
+            markPlace(l, n);
+        }
         markShow(l->markUp, up, l->label[0]);
         markShow(l->markDown, down, l->label[shown > 0 ? shown - 1 : 0]);
     }
