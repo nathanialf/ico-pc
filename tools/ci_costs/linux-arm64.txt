@@ -1235,6 +1235,7 @@ rd_subpass_probe_plain 46.72
 rd_subpass_probe_refused 42.34
 rd_subpass_probe_rule 0.00
 rd_subpass_probe_selftest 37.88
+rd_switch_mem 8  # estimate: 2.8 s on a build PC with 20 threads (linux-x64, gcc)
 rd_tail_depth 0.01
 rd_tail_depth_ab 141.59
 rd_tail_depth_sabotage 66.68
@@ -1955,7 +1956,9 @@ weapon_kinds_disc_jpn 0.00
 weapon_kinds_disc_jun26 0.00
 weapon_kinds_disc_kor 0.00
 weapon_kinds_disc_ntsc 0.00
+win_frame 0.7  # estimate: a run on a build PC (linux-x64, gcc), its short limits
 wind_field 0.01  # estimate: a local time on the build host (linux-x64, gcc): table look-ups, no child process
+window_own 0.2  # estimate: a run on a build PC (linux-x64, gcc)
 window_scene 0.00
 window_soft 0.05  # estimate: a local time on the build host (linux-x64, gcc): made-up facts, no child process
 window_video 0.01

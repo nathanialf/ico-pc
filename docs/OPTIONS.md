@@ -366,8 +366,10 @@ slow?**, whenever the processor is drawing the game instead of a graphics chip.
   graphics chip is in use (the Graphics API row then shows **(processor)** too). The game says so
   in a box when it starts, with the cause it found and what to do; this row shows that box again,
   for about 20 seconds, as often as you like. Choose it with Cross, Enter, a click or a tap. On a
-  Chromebook the box holds every step to take; why those steps are needed is explained in
-  [Playing on a Chromebook](CHROMEOS.md#graphics).
+  Chromebook the box holds every step to take, and says whether this start tried the graphics
+  chip; why those steps are needed is explained in
+  [Playing on a Chromebook](CHROMEOS.md#graphics). When the graphics chip does draw on a
+  Chromebook, the line under Graphics API says so.
 - **Apply** shows under them when a choice is not what the game draws with now. Automatic
   counts as what it picked this time: for Graphics API, Vulkan, or the one the game moved on to
   when Vulkan did not start, and for Graphics card, the card Automatic picks; Apply is not

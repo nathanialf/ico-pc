@@ -164,7 +164,8 @@ Graphics** and choose **Why is the game slow?**. It shows the same box
 again, for the cause found on your Chromebook. The row is only there
 while the processor is drawing. On the same page, **Graphics API** shows
 **(processor)** after the way of drawing, for example
-`Automatic (processor)`.
+`Automatic (processor)`. When the graphics chip draws the game, the line
+under that row says so.
 
 ### Why the Chromebook has to be turned off and on
 
@@ -242,11 +243,17 @@ that choice can keep the game from the graphics chip:
 - If you change to one that the processor draws while the game is
   running, the game gets slow from that moment.
 
-The box then says that you chose it yourself. Set **Graphics API** to
-**Automatic** and start the game again: it looks for the graphics chip
-when it starts, and the box says so if it cannot use it. If the box says
-that the next start may use the graphics chip, start the game again to
-try it. The game never changes your choice itself.
+The game looks for the graphics chip only when it starts. A game that
+started with Vulkan stays on the processor, also after you change the
+**Graphics API** to OpenGL, OpenGL ES or Automatic and choose **Apply**:
+the box then says that this start did not try the chip and that the next
+one will. Close the game and start it again.
+
+If the box says that you chose the Graphics API yourself, set it to
+**Automatic** and start the game again; the box says so if the game
+cannot use the chip. If the box says that the next start may use the
+graphics chip, start the game again to try it. The game never changes
+your choice itself.
 
 If the box says the cause is not known, send us the log as well.
 
