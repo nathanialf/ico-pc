@@ -358,7 +358,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         # rd_gles_ab_upload: the same with the texture uploads' measured
         # form from the first picture (ICO_GL_FAKE_UPLOAD_TRIAL=0: eight
         # uploads alternate between the upload buffer and its bytes as
-        # client memory, gl_cmd.c gl_es_upload_client): the same bytes as
+        # client memory, port/rhi/gl/gl_upload.c): the same bytes as
         # desktop OpenGL, and the trial's line in every OpenGL ES run
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_upload")
         add_test(NAME rd_gles_ab_upload

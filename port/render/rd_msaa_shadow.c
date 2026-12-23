@@ -318,7 +318,11 @@ void rd__msaa_shadow_done(Replay *r, RdTargetRec *tc)
  * after the change (the targets made again) its texels are not SCENE's, so
  * every shadow command of the frame was skipped.  Such a temporary is made
  * again here at the scale in force (its contents are the count's own: the
- * reset, the volumes and the resolve write what is read), with a line. */
+ * reset, the volumes and the resolve write what is read), with a line.  A
+ * change of the picture's shape changes the frame's GS width too: the count
+ * is then made at the scene depth's GS size, where the old frame's volumes
+ * land as its scene draws do (both from the frame's own width, at the
+ * targets' left edge). */
 bool rd__shadow_size_agree(RdTargetRec *tc, const RdTargetRec *td)
 {
     static uint32_t s_remade, s_refused;
@@ -326,6 +330,10 @@ bool rd__shadow_size_agree(RdTargetRec *tc, const RdTargetRec *td)
         return true;
     }
     RdTargetRec want = *tc;
+    if (!tc->named && !tc->block) {
+        want.w = td->w;
+        want.h = td->h;
+    }
     rd__target_scale_of(&want, -1);
     const bool fits =
         !tc->named && tc->live && !tc->withDepth && want.tw == td->tw && want.th == td->th;
@@ -342,6 +350,8 @@ bool rd__shadow_size_agree(RdTargetRec *tc, const RdTargetRec *td)
     }
     const uint32_t ow = tc->tw, oh = tc->th;
     rd__target_destroy_gpu(tc);
+    tc->w = want.w;
+    tc->h = want.h;
     tc->sx = want.sx;
     tc->sy = want.sy;
     tc->tw = want.tw;
@@ -351,8 +361,8 @@ bool rd__shadow_size_agree(RdTargetRec *tc, const RdTargetRec *td)
     tc->clearPending = 1;
     s_remade++;
     if (s_remade <= 8u || s_remade % 100u == 0u) {
-        rd__log("shadow count: the count target made at %ux%u texels before the scale changed "
-                "is made again at the scene's %ux%u (a frame recorded before the change, "
+        rd__log("shadow count: the count target made at %ux%u texels before the picture "
+                "changed is made again at the scene's %ux%u (a frame recorded before the change, "
                 "replayed after it)%s (the first 8, then every 100th: %u so far)",
                 ow, oh, tc->tw, tc->th, made ? "" : ": it could not be made, the count skipped",
                 s_remade);

@@ -1660,6 +1660,8 @@ size_t rd__gs_chain_bytes(uint32_t w, uint32_t h, uint32_t levels)
     return n;
 }
 
+bool g_rdLevelsNoMemory; /* rd_internal.h: a test's */
+
 void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
 {
     rd__texlock_wait();
@@ -1688,8 +1690,11 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
     if (t->gsChain && t->gsLevels == levels && memcmp(t->gsChain, chain, bytes) == 0) {
         return; /* the same levels again: nothing to upload */
     }
-    uint8_t *copy = malloc(bytes);
+    uint8_t *copy = g_rdLevelsNoMemory ? NULL : malloc(bytes);
     if (!copy) {
+        /* no memory: the base alone, never the levels of an earlier picture
+           under this one's base */
+        rd__tex_set_levels(tex, NULL, 0);
         return;
     }
     memcpy(copy, chain, bytes);

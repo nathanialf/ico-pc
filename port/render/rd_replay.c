@@ -1930,7 +1930,7 @@ int rd__mip_boost(const RdTexRec *t, uint8_t *ref)
  * rises). */
 static void noteMipUse(RdTexRec *t, const RdDrawState *d)
 {
-    if (t->mipLevels < 2 || t->replacement || t->gsLevels > 1 || d->tcc != RD_TCC_RGBA) {
+    if (t->replacement || t->gsLevels > 1 || d->tcc != RD_TCC_RGBA || rd__tex_chain_levels(t) < 2) {
         return; /* GS levels are uploaded as they are: no coverage to keep */
     }
     uint8_t use = t->mipUse, ref = t->mipRef;
@@ -1953,8 +1953,8 @@ static void noteMipUse(RdTexRec *t, const RdDrawState *d)
     t->mipRef = ref;
     uint8_t want;
     const int boost = rd__mip_boost(t, &want);
-    if (boost == t->mipBuiltBoost && (!boost || want == t->mipBuiltRef)) {
-        return;
+    if (t->mipLevels < 2 || (boost == t->mipBuiltBoost && (!boost || want == t->mipBuiltRef))) {
+        return; /* no levels made yet (rd_upload.c texLevels), or made so */
     }
     rd__hold_tex_changed(t, RD_HOLD_TEX_LEVELS); /* its levels made again (rd_hold.h) */
     if (!t->dirty) {
@@ -2348,7 +2348,7 @@ static int drawGsLevels(const Replay *r, const DrawSetup *ds)
     if (t->gsLevels < 2) {
         /* the Original preset: a texture whose TIM2 levels are reductions of
          * its base (RdTexRec.gsLevels 0) at the GS's level too, over the
-         * chain built from the base (rd_upload.c texLevels).  PCSX2 draws the title's
+         * chain built from the base (rd_upload.c rd__tex_levels_scan).  PCSX2 draws the title's
          * castle (TEX1 MXL 1 to 3, K -10.3 to -11.9) at levels 1 to 3, where
          * level 0 had every brick sharp */
         return g_rd.settings.preset == RD_PRESET_ORIGINAL && rd_tex1_mipmapped(r->st.tex1Lod)
@@ -4076,6 +4076,8 @@ static struct {
     uint32_t replay;
     const RdFrame *f;
     uint32_t lutOffset;
+    bool have; /* s_fogLut holds table, uploaded once a change */
+    uint8_t table[256 * 4];
 } s_fogLutHeld;
 
 static bool fogLutMake(void)
@@ -4084,24 +4086,34 @@ static bool fogLutMake(void)
         s_fogLut = rhi_create_texture(&(RhiTextureDesc){
             256, 1, 1, RHI_FMT_RGBA8_UNORM, RHI_TEX_SAMPLED | RHI_TEX_COPY_DST, "rd fog lut", 0});
         s_fogLutState = RHI_STATE_UNDEFINED;
+        s_fogLutHeld.have = false;
     }
     return s_fogLut.id != 0;
 }
 
-/* the LUT at payload offset lutOffset of f into s_fogLut (outside a pass) */
+/* the LUT at payload offset lutOffset of f into s_fogLut (outside a pass),
+ * uploaded only when it is not the one the texture holds */
 static bool fogLutCopy(const RdFrame *f, uint32_t lutOffset)
 {
-    const uint32_t pitchA = rhi_limits()->copyRowPitchAlign;
-    const uint32_t lutPitch = (256 * 4 + pitchA - 1) / pitchA * pitchA;
-    const uint64_t lOff = rd__ring_alloc(lutPitch, rhi_limits()->copyOffsetAlign);
-    if (lOff == ~0ull || !fogLutMake()) {
+    const uint8_t *lut = f->payload + lutOffset;
+    if (!fogLutMake()) {
         return false;
     }
-    memcpy(g_rd.ringMap[s_slot] + lOff, f->payload + lutOffset, 256 * 4);
-    rd__transition(s_cl, s_fogLut, &s_fogLutState, RHI_STATE_COPY_DST);
-    rhi_cmd_copy_buffer_to_texture(s_cl, g_rd.ring[s_slot], lOff, lutPitch, s_fogLut, 0,
-                                   (RhiRect){0, 0, 256, 1});
-    rd__transition(s_cl, s_fogLut, &s_fogLutState, RHI_STATE_SHADER_READ);
+    if (!s_fogLutHeld.have || memcmp(s_fogLutHeld.table, lut, sizeof(s_fogLutHeld.table)) != 0) {
+        const uint32_t pitchA = rhi_limits()->copyRowPitchAlign;
+        const uint32_t lutPitch = (256 * 4 + pitchA - 1) / pitchA * pitchA;
+        const uint64_t lOff = rd__ring_alloc(lutPitch, rhi_limits()->copyOffsetAlign);
+        if (lOff == ~0ull) {
+            return false;
+        }
+        memcpy(g_rd.ringMap[s_slot] + lOff, lut, 256 * 4);
+        rd__transition(s_cl, s_fogLut, &s_fogLutState, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_buffer_to_texture(s_cl, g_rd.ring[s_slot], lOff, lutPitch, s_fogLut, 0,
+                                       (RhiRect){0, 0, 256, 1});
+        rd__transition(s_cl, s_fogLut, &s_fogLutState, RHI_STATE_SHADER_READ);
+        memcpy(s_fogLutHeld.table, lut, sizeof(s_fogLutHeld.table));
+        s_fogLutHeld.have = true;
+    }
     s_fogLutHeld.replay = g_rd.replayCounter;
     s_fogLutHeld.f = f;
     s_fogLutHeld.lutOffset = lutOffset;
@@ -5375,6 +5387,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     rd__diag_frame(NULL, 0);
     rd_cpu_start();                       /* the upload's phases (rd_cpu_phase.c) */
     f = rd__hold_frame(f, keep, present); /* the paused scene's hold (rd_hold.c) */
+    rd__tex_levels_scan(f, keep);         /* the levels its draws reach (rd_upload.c) */
     f = rd__vis_frame(f, keep);           /* the scene draws off the target: NOPs (rd_vis.c) */
     f = rd__f2b_frame(f, keep);           /* list 0's opaque runs front to back (rd_f2b.c) */
     rd_cpu_mark(RD_CPU_U_CULL);
