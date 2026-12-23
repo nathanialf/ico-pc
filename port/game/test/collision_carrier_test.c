@@ -30,7 +30,7 @@
  *     standing    an object put on the carrier's floor as the motion code
  *                 puts a character (DObj.c LinkParentOfDObj, through
  *                 geometryManager.c): its turn read back is its own, and a
- *                 looping effect set with that turn, as the landing dust is
+ *                 looping effect set with that turn, as a motion's effect is
  *                 (frameDependSequence.c playEff), stays by its feet over 30
  *                 steps of the wind.  With the collision attached after the
  *                 create the turn is made of the block header's text: the

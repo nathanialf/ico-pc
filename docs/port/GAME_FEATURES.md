@@ -1842,8 +1842,11 @@ has.
   floor, which is linked to the carrier and takes its place from node 0's matrix and its turn from
   node 0's quaternion (`LinkParentOfDObj`; `GetRootQuaternionByDObj`,
   `ico2/sugipon/src/geometryManager.c`). Without the quaternion that turn is the next block header's
-  text, about 10^38: the dust of a landing leaves the room at that speed, and on x86-64 an
-  unguarded wind look-up (`windField.c`) reads 8 GB before its table and stops the game (issue 263;
+  text, up to about 10^38. The first effect it spoils on the European disc is package 53,
+  `BOX_LAND`: one motion plays it, 1144, a box's landing (`initLanding`, `ico2/sugipon/src/box.c`),
+  and in the room it started with both its place and its turn out there (seen in a run without the
+  quaternion). On x86-64 an unguarded wind look-up (`windField.c`) then reads 8 GB before its table
+  and stops the game, 7 ticks after the room is up (issue 263;
   [DIVERGENCES.md](DIVERGENCES.md) FP-4). DATA.DF holds exactly one model with no
   parts on each disc that has `STG8TEST.DF` and none on the June 2001 demo (ctest
   `collision_carrier_disc` and its per-disc rows read every model member of every pack), so no other

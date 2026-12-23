@@ -423,8 +423,8 @@ static void initPolygonState(Sub15C *d, SObjSimpleSetting *lay)
        holds, the layout's (allocMatrixArrays' copy), and its quaternion:
        whatever stands on the floor is linked to the carrier and turned by
        node 0's quaternion (geometryManager.c GetRootQuaternionByDObj), which
-       in a 0-byte block is again a header's text, a turn of 1e38 that threw
-       a landing's dust out of every room (issue 263).  nodeNum stays 0, so
+       in a 0-byte block is again a header's text: a box's landing effect
+       (BOX_LAND) then started out of every room (issue 263).  nodeNum stays 0, so
        only the code that ignores it reads the two. */
     if (p->partCount == 0 && d->nodeNum == 0 && d->colData != 0) {
         static unsigned int notes;
