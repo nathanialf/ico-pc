@@ -448,9 +448,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
   cuts every function they hash. The compiler-private objects (`ico_legacy_locals`): the newest
-  table's `locals.z` gives 488 in address order, `pac_MakePacket`'s two switch tables at
-  0x408048 and 0x408060 among them; the table before it, built without one, gives none and
-  loads; a `locals.z` cut short is refused, naming the file.
+  table's `locals.z` gives 561 in address order, `pac_MakePacket`'s two switch tables at
+  0x41cad0 and 0x41cae8 and `file_LoadFile`'s jump tables at 0x41c4cc among them; the table
+  before it, which keeps none, gives none and loads; a `jumps.z` row the test adds beside it is
+  merged in address order; either file cut short is refused, naming it.
 - `state_name_test.c`, its later cases (`state_name`): a legacy table kept at rules 2 is read
   (its record says rules 2) and B loads the state; a table of rules 1 is not read
   (`test_legacy`). A format 3 record of rules 2 whose functions hash apart from B's under those

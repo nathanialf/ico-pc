@@ -356,7 +356,7 @@ endif()
 # (their code hashes alone) too; the index's
 # lookup (a release, an rc, another platform, an unknown commit, no index), a
 # missing and a cut file; the merged strings lines and the compiler-private
-# objects (locals.z: v0.12.6's 488, none in an older table, a cut one
+# objects (locals.z: v0.12.7's 561, none in an older table, a cut one
 # refused); the source tree's folder, no game
 add_executable(state_legacy_test test/state_legacy_test.c)
 target_include_directories(state_legacy_test PRIVATE "${ICO_COMPAT_DIR}")
