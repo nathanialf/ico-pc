@@ -1095,7 +1095,7 @@ static void lc_pace_reset(void *u)
     s_pres.paceEndCpuNs = 0;
     memset(&s_pres.paceHist, 0, sizeof(s_pres.paceHist));
     s_pres.paceSlow = false;
-    s_pres.skipOpen = false;
+    s_pres.skipRun.open = false;
     s_pres.cost = 0;
     s_pres.lockN = 0; /* the lock starts again from now */
     s_pres.lastReturn = 0;

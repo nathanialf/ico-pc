@@ -787,7 +787,7 @@ static void run(const char *where)
         s_pres.paceEndCpuNs = 0;
         memset(&s_pres.paceHist, 0, sizeof(s_pres.paceHist));
         s_pres.paceSlow = false;
-        s_pres.skipOpen = false;
+        s_pres.skipRun.open = false;
         s_pres.cost = 0;
         s_pres.lastReturn = 0;
         window_timer_budget_reset();
@@ -928,7 +928,7 @@ int window_bench_diag_run(const RdBenchKept *kept, int n, const WindowBenchDiag 
         s_pres.paceEndCpuNs = 0;
         memset(&s_pres.paceHist, 0, sizeof(s_pres.paceHist));
         s_pres.paceSlow = false;
-        s_pres.skipOpen = false;
+        s_pres.skipRun.open = false;
         s_pres.cost = 0;
         s_pres.lastReturn = 0;
         window_timer_budget_reset();

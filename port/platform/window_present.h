@@ -34,10 +34,7 @@ typedef struct WindowPres {
     Uint64 cost;             /* how long the last rd_present took */
     PaceHist paceHist;       /* the last presents' costs (pace_policy.h) */
     bool paceSlow;           /* pace_slow_present after the last present */
-    /* a frame pace left unpresented since the last present (pace_late_skip)
-       and its number */
-    bool skipOpen;
-    uint32_t skipFrame;
+    PaceSkipRun skipRun;     /* the frames pace left unpresented since the last present */
     /* the rate log */
     Uint64 statAt;
     unsigned statPresents, statFrames;
