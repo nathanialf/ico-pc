@@ -1,5 +1,9 @@
 # ICO PC v0.12.8
 
+## New
+
+- In Developer mode, Options > Developer > Keep stage settings between areas keeps the values you change in the debug menu's Stage Setting tools (light, shadows, fog, film noise and the other settings) when the next area loads. Off by default.
+
 ## Fixed
 
 - Android save states made with v0.12.7 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
