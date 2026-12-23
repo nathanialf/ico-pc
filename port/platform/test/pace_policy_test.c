@@ -905,8 +905,9 @@ static SkipRun skipLoop(unsigned steps, unsigned every, uint64_t stepNs, uint64_
     PaceHist h = {0};
     SkipRun r = {0};
     uint64_t t = 0, deadline = 0, next = 0;
-    uint32_t frame = 0, presented = 0, skipFrame = 0;
-    bool skipOpen = false, slow = false;
+    uint32_t frame = 0, presented = 0;
+    PaceSkipRun skip = {0};
+    bool slow = false;
 
     for (unsigned k = 0; k < steps; k++) {
         t += stepNs;
@@ -918,14 +919,13 @@ static SkipRun skipLoop(unsigned steps, unsigned every, uint64_t stepNs, uint64_
         for (;;) {
             const bool newFrame = presented != frame;
             const bool last = rule == SKIP_RULE_ONE_STEP
-                                  ? skipOpen
-                                  : pace_skipped_last(skipOpen, skipFrame, frame);
+                                  ? skip.open
+                                  : pace_skip_stops(&skip, frame, t, deadline, PERIOD);
             const PaceSkip why = pace_late_skip(newFrame, last, slow, t, deadline,
                                                 rule == SKIP_RULE_NO_LATE ? 0 : PERIOD);
 
             if (why != PACE_SKIP_NONE) {
-                skipOpen = true;
-                skipFrame = frame;
+                pace_skip_note(&skip, frame, t, deadline);
                 r.late += why == PACE_SKIP_LATE;
                 r.slow += why == PACE_SKIP_SLOW;
                 break;
@@ -951,7 +951,7 @@ static SkipRun skipLoop(unsigned steps, unsigned every, uint64_t stepNs, uint64_
                     r.unshownRun = frame - presented - 1;
                 }
                 presented = frame;
-                skipOpen = false;
+                skip.open = false;
                 r.presents++;
                 next = pace_next_present(next, start, gap);
             }
@@ -2161,8 +2161,9 @@ static BudgetRun budgetLoopAt(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bo
     uint64_t t = 0, deadline = 0, next = 0, cost = 0, waitNs = 0;
     uint64_t ready[4] = {0, 0, 0, 0};
     unsigned made = 0;
-    uint32_t frame = 0, presented = 0, skipFrame = 0;
-    bool skipOpen = false, slow = false;
+    uint32_t frame = 0, presented = 0;
+    PaceSkipRun skip = {0};
+    bool slow = false;
 
     if (paced) {
         pace_budget_reset_paced(&b, PACE_ALLOW_MAX); /* as window_host.c timer_budget_reset */
@@ -2179,10 +2180,9 @@ static BudgetRun budgetLoopAt(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bo
         for (;;) {
             const bool newFrame = presented != frame;
 
-            if (pace_late_skip(newFrame, pace_skipped_last(skipOpen, skipFrame, frame), slow, t,
-                               deadline, PERIOD) != PACE_SKIP_NONE) {
-                skipOpen = true;
-                skipFrame = frame;
+            if (pace_late_skip(newFrame, pace_skip_stops(&skip, frame, t, deadline, PERIOD), slow,
+                               t, deadline, PERIOD) != PACE_SKIP_NONE) {
+                pace_skip_note(&skip, frame, t, deadline);
                 break;
             }
             if (!newFrame) {
@@ -2229,7 +2229,7 @@ static BudgetRun budgetLoopAt(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bo
                 slow = pace_slow_present(&h, cost, refreshNs, PERIOD, false);
                 r.shown += newFrame ? 1u : 0u;
                 presented = frame;
-                skipOpen = false;
+                skip.open = false;
                 r.presents++;
                 pace_budget_present(&b, newFrame);
                 next = gapNs != 0 ? pace_next_present(next, start, gapNs) : 0;

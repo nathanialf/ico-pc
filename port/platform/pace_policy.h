@@ -663,8 +663,8 @@ typedef struct PaceIntervals {
  * full) and is counted (waited, waitedMaxNs).  The late-present skip
  * (pace_late_skip, as on the timer path): a new frame not presented yet
  * while the next step is a whole period or more late is left unpresented
- * (skippedLate), never two frames in a row, the same frame again while it
- * holds, so a renderer slower than the frames (a GPU-bound phone) drops
+ * (skippedLate), and the frames after it while the steps run the lag off
+ * (pace_skip_stops), so a renderer slower than the frames (a GPU-bound phone) drops
  * pictures instead of the game falling behind until the lag is dropped.
  * The skip guard: a step
  * that ends past the next step's due time skips the rest of its presents
@@ -678,7 +678,9 @@ typedef struct PaceIntervals {
  * show a frame already shown is refused (budget.refused) once the step has
  * made as many presents as the allowance; at 120 Hz with a GPU that needs
  * 12 ms a picture the second slot's present is dropped before the steps run
- * late (and a probe tries it again, 2 to 16 s apart: PaceBudget).  Judged only when the window says how long a present waited for the
+ * late (and a probe tries it again, 2 to 16 s apart: PaceBudget).  It is
+ * refused as well while a picture's typical reads (readTypNs) are longer
+ * than a game frame.  Judged only when the window says how long a present waited for the
  * display (PaceLockIo.displayWaited).
  *
  * Off the screen (PaceLockIo.visible false: minimised, hidden, occluded):
@@ -750,7 +752,9 @@ enum {
  * reads.  A wait far over them (a pipeline made inside the walk, a
  * stage's textures, the first pictures after a switch) is a stall, not a
  * picture: owed nothing, its lag dropped as before.  The owed lag never
- * exceeds the lag itself (a step on time owes nothing), and a resync
+ * exceeds the lag itself (a step on time owes nothing) nor one picture's
+ * reads (the longer of this wait and the typical), so the lag kept is
+ * bounded by the limit and one picture; and a resync
  * clears it.  True: drop the lag (lateNs over limitNs and the owed lag
  * together); a pace over the limit kept by the owed lag counts in
  * o->kept and its lag past the limit in o->keptMaxNs (the longest; the
@@ -763,6 +767,19 @@ typedef struct PaceOwed {
 
 bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
                       uint64_t limitNs);
+
+/* The frames the late skip left unpresented since the last present
+ * (pace_late_skip, pace_skip_note, pace_skip_stops): zero with a present
+ * (open false). */
+typedef struct PaceSkipRun {
+    bool open;       /* a frame was left unpresented and none presented since */
+    uint32_t frame;  /* the last one's number */
+    uint64_t lateNs; /* how far the next step was past its due time at the first */
+    unsigned steps;  /* the steps that skipped, the first among them */
+} PaceSkipRun;
+
+/* A skipping step pays when it runs off this part of a period or more */
+#define PACE_SKIP_PAY_DIV 8u
 
 /* Zero-initialise, then pace_lock_reset. */
 typedef struct PaceLock {
@@ -782,11 +799,10 @@ typedef struct PaceLock {
     bool framePresented; /* the last frame that closed was presented */
     bool frameHeld;      /* cleared at each close; not read (no pace_fifo_hold under the lock) */
     bool lastBlocked;    /* the last present waited a quarter of a slot or more (.waited) */
-    /* the late-present skip (pace_late_skip): the closes since the reset, a
-       frame left unpresented and none presented since, its close's number */
+    /* the late-present skip (pace_late_skip): the closes since the reset, the
+       frames left unpresented since the last present by their closes */
     uint32_t frames;
-    bool skipOpen;
-    uint32_t skipFrame;
+    PaceSkipRun skipRun;
     /* the display clock */
     int clockKind; /* PACE_CLOCK_KIND_* offered */
     int clock;     /* PACE_CLOCK_*: its state */
@@ -984,8 +1000,8 @@ typedef enum PaceSkip {
  * the game in slow motion with a jump at every resync.  Not PACE_SKIP_NONE
  * only when all hold: the next step's due time has passed (nowNs >=
  * deadlineNs), the frame is not presented yet (newFrame), the frame before
- * it was presented (skippedLast false, pace_skipped_last: never two frames
- * in a row, so the picture keeps at least every other frame), and either
+ * it was presented or the frames skipped since still pay (skippedLast
+ * false, pace_skip_stops), and either
  * the simulation is a whole step period or more
  * behind (nowNs - deadlineNs >= periodNs: PACE_SKIP_LATE, the debt the
  * window's "step late" figure measures at the step's start) or presents are
@@ -1009,6 +1025,25 @@ PaceSkip pace_late_skip(bool newFrame, bool skippedLast, bool paceSlow, uint64_t
  * than the one now newest (skippedFrame != frame).  The same frame skipped
  * again is not "two in a row". */
 bool pace_skipped_last(bool skipOpen, uint32_t skippedFrame, uint32_t frame);
+
+/* pace_late_skip's skippedLast as the window passes it: whether a newer
+ * frame than the one last left unpresented is presented although the step
+ * is still late.  A picture that holds the game step for longer than two
+ * game frames (issue 243: 130 to 150 ms on llvmpipe) needs more than one
+ * frame skipped to run its lag off: with every second frame presented each
+ * bought 67 ms of game time, 13.3 game fps at Frame rate 60 on OpenGL, the
+ * lag kept growing to seconds and then dropped or run off at once.  So the
+ * frames are left out until the step is less than a period behind, as
+ * Frame rate Original's gate does, while that pays: the lag since the first
+ * of them fell by at least 1 / PACE_SKIP_PAY_DIV of a period a step.  Where
+ * the steps themselves take the time (a game step as long as its period)
+ * skipping pictures brings nothing back and every second frame is
+ * presented as before. */
+bool pace_skip_stops(const PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs,
+                     uint64_t periodNs);
+
+/* A step left frame unpresented (once a step). */
+void pace_skip_note(PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs);
 
 /* Frame rate Original (no interpolation): rd_end_frame makes each game
  * frame's one picture.  The rule, a rate requirement: the game steps at the
@@ -1045,8 +1080,8 @@ bool pace_skipped_last(bool skipOpen, uint32_t skippedFrame, uint32_t frame);
  * picture fit the period, while the steps keep their rate.  The lag behind
  * real time stays under a period plus one picture: the audio's lead (two
  * device periods, held back at 120 ms, out_sdl.c) is not reached for a
- * picture up to about 70 ms.  Unlike pace_late_skip there is no "never two
- * in a row": a skipped frame is never shown later (the next one is), and a
+ * picture up to about 70 ms.  There is no test that skipping pays
+ * (pace_skip_stops): a skipped frame is never shown later (the next one is), and a
  * picture longer than two periods needs two skips to a present to keep the
  * rate.  dueNs 0 (the pacer not started): presented. */
 typedef enum PaceOrig { PACE_ORIG_PRESENT = 0, PACE_ORIG_LATE, PACE_ORIG_BUSY } PaceOrig;
