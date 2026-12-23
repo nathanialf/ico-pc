@@ -27,6 +27,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/photo_mode.h`, `photo_mode.c` | photo mode's state: the free and orbit cameras, the controls, the `[photo]` keys |
 | `port/game/photo_view.h`, `photo_view.c` | photo mode's camera put into the game's own matrices |
 | `port/game/eye_trail.h`, `eye_trail.c` | the shadows' eye trails in the world, redrawn from photo mode's camera |
+| `port/game/particle_watch.h`, `particle_watch.c` | a log line, one for a stage until a different stage logs one, for a particle outside every room (1000000 on an axis, or not a number): its effect's slot, package and emitter |
 | `port/game/model_viewer.h`, `model_viewer.c` | Extras > Models and the game side of Extras > Characters |
 | `port/game/model_viewer_table.c` | the viewer's models and the motion-kind blocks |
 | `port/game/model_viewer_motion.c` | which motions of a block the loaded stage can play (`ico_mv_motion_playable`) |
@@ -1819,8 +1820,10 @@ has.
   15 and 7,238; `p3` 8 and 7,796 against 17 and 5,836; `p4` 1 and 2,349 against 17 and 6,568) with
   their own texture set (`8test/texture/`); its layout has 32 rows against 78, with no shadow
   generators (kind 4), no kind 12, 19, 22, 26 or 28 rows (the shipped room's doors, switches and
-  fittings), one save couch (kind 16) against three, and fifteen rows of kind 266, which no table of
-  the shipped game names, laid along the walkways. The disc carries no date or version for it.
+  fittings), one save couch (kind 16) against three, and fifteen torches (kind 10, `TORCH`, with
+  light 1: the row's kind and light are one byte each at 0x46 and 0x47, `GenGeo` in
+  `ico2/common/include/typedef.h`), all lit at the start (`initArg` 1), laid along the walkways; the
+  shipped room has none. The disc carries no date or version for it.
 - The climbing room's floors and walls: its collision, `object/sdf/8test/collis/st08a.cl`, belongs
   to model 1140 (European; 1105 North American, 1136 Japanese, Korean and Asian, 1100 August
   2001), whose model file `object/sdf/8test/model/st08a_p1.p2o` in `STG8TEST.DF` is an empty
@@ -1833,9 +1836,18 @@ has.
   through the world (the phone's log: `no floor below` at every tick line, his root from y 788 to
   90003 in 10 s, no camera zone with a floor under its centre). The code and the stub are the same
   on every disc that has the pack, so on the original the room has no floor either. The port gives
-  such a carrier the one matrix a one-part model's node 0 holds, the layout's
-  (`initPolygonState`, `ico2/common/src/DObj.c`), and keeps its `nodeNum` 0, so only the collision
-  passes, which read node 0 whatever the count, see it. DATA.DF holds exactly one model with no
+  such a carrier the one matrix and the one quaternion a one-part model's node 0 holds, the layout's
+  (`initPolygonState`, `ico2/common/src/DObj.c`), and keeps its `nodeNum` 0, so only the code that
+  reads node 0 whatever the count sees them: the collision passes, and every object standing on the
+  floor, which is linked to the carrier and takes its place from node 0's matrix and its turn from
+  node 0's quaternion (`LinkParentOfDObj`; `GetRootQuaternionByDObj`,
+  `ico2/sugipon/src/geometryManager.c`). Without the quaternion that turn is the next block header's
+  text, up to about 10^38. The first effect it spoils on the European disc is package 53,
+  `BOX_LAND`: one motion plays it, 1144, a box's landing (`initLanding`, `ico2/sugipon/src/box.c`),
+  and in the room it started with both its place and its turn out there (seen in a run without the
+  quaternion). On x86-64 an unguarded wind look-up (`windField.c`) then reads 8 GB before its table
+  and stops the game, 7 ticks after the room is up (issue 263;
+  [DIVERGENCES.md](DIVERGENCES.md) FP-4). DATA.DF holds exactly one model with no
   parts on each disc that has `STG8TEST.DF` and none on the June 2001 demo (ctest
   `collision_carrier_disc` and its per-disc rows read every model member of every pack), so no other
   object changes ([DIVERGENCES.md](DIVERGENCES.md) GL-18). The diagnosis with its file and line

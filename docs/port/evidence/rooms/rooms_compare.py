@@ -22,7 +22,7 @@ def stage(i):
 def rows(lt, le):
     out = []
     for i in range(lt, le):
-        g = rd(OL + i * 0x4C, 0x4C); kind = struct.unpack_from("<H", g, 0x46)[0]
+        g = rd(OL + i * 0x4C, 0x4C); kind = g[0x46]
         mdl = struct.unpack_from("<i", g, 0x2C)[0]
         out.append((i, kind, mdl, rd(MD + mdl * 0x8C + 48, 64).split(b"\0")[0].decode()))
     return out

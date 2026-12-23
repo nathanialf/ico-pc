@@ -65,7 +65,7 @@ for slug, (iso, boot, OL, nOL, EX, nEX, SD, nSD, MD) in T.items():
         rows = []
         for i in range(lt, le):
             g = rd(OL+i*0x4C, 0x4C)
-            rows.append((i, struct.unpack_from("<H", g, 0x46)[0], struct.unpack_from("<i", g, 0x2C)[0], tuple(round(x,1) for x in struct.unpack_from("<3f", g, 0x18)), tuple(round(x,1) for x in struct.unpack_from("<3f", g, 12))))
+            rows.append((i, g[0x46], struct.unpack_from("<i", g, 0x2C)[0], tuple(round(x,1) for x in struct.unpack_from("<3f", g, 0x18)), tuple(round(x,1) for x in struct.unpack_from("<3f", g, 12))))
         mdls = sorted(set(r[2] for r in rows if r[1] == 7))
         colls = []
         for m in mdls:

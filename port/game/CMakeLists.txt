@@ -277,11 +277,15 @@ endif()
 # the field collision (fumi/src/fieldCollision.c) and the matrix stack and
 # tables (sugipon/src/matrixDrive.c, quaternion.c, tableSin.c) compiled in,
 # the character files, the motion set-up and the object table stubbed.
-# `synth`: the carrier gets one 64-byte node matrix holding the layout's
-# (identity; a moved and turned row's) and its `dobj:` line, and a floor probe
-# hits its floor; the same object with its collision attached after the create
-# (the original) reads a block header's tag as its matrix and finds no floor;
-# a one-part model with a collision, a 0-part model without one and a 0-part
+# `synth`: the carrier gets one 64-byte node matrix and one 16-byte node
+# quaternion holding the layout's (identity; a moved and turned row's) and its
+# `dobj:` line, and a floor probe hits its floor; a character linked to it
+# (sugipon/src/geometryManager.c) keeps its turn, and an effect set with that
+# turn (particleEffect.c, windField.c) stays in the room; the same object with
+# its collision attached after the create (the original) reads a block header's
+# tag as its matrix and finds no floor, and an effect set with the turn read
+# there goes past every room, is logged once (particle_watch.c) and still has a
+# wind; a one-part model with a collision, a 0-part model without one and a 0-part
 # model with a skeleton keep their allocations.  `disc`: DATA.DF holds exactly
 # one model without parts (STG8TEST.DF's st08a_p1.p2o; none on the June 2001
 # demo) and the room's st08a.cl on its carrier finds the floor at the origin
@@ -294,7 +298,11 @@ add_executable(collision_carrier_test test/collision_carrier_test.c
     "${CMAKE_SOURCE_DIR}/ico2/fumi/src/fieldCollision.c"
     "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/matrixDrive.c"
     "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/quaternion.c"
-    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c")
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/geometryManager.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/particleEffect.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/windField.c"
+    particle_watch.c)
 target_include_directories(collision_carrier_test PRIVATE ${_ico_carrier_incs}
                            "${CMAKE_SOURCE_DIR}/port/include" "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_definitions(collision_carrier_test PRIVATE ${ICO_GAME_DEFINITIONS})
@@ -326,6 +334,26 @@ if(ICO_RUN_TESTS)
         set_tests_properties(collision_carrier_disc_${_slug} PROPERTIES SKIP_RETURN_CODE 77
                              TIMEOUT 600)
     endforeach()
+endif()
+
+# wind_field_test: the wind table's index (ico2/sugipon/src/windField.c, linked
+# whole, the fan's drawing stubbed) for positions at, near and past the end of
+# the table and for the bit patterns only the PS2 reads as numbers: the index
+# saturates as the EE's conversion does, in the parallel and the radial field.
+# CPU only.
+add_executable(wind_field_test test/wind_field_test.c
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/windField.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/matrixDrive.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c")
+ico_include_dirs(sugipon _ico_wind_field_incs)
+target_include_directories(wind_field_test PRIVATE ${_ico_wind_field_incs}
+                           "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_definitions(wind_field_test PRIVATE ${ICO_GAME_DEFINITIONS})
+target_compile_options(wind_field_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
+                       ${ICO_GAME_WARNINGS})
+target_link_libraries(wind_field_test PRIVATE ico_region ico_math ico_platform)
+if(ICO_RUN_TESTS)
+    add_test(NAME wind_field COMMAND wind_field_test)
 endif()
 
 # motion_viewer_test: the Debug menu's Motion Viewer
@@ -984,6 +1012,13 @@ if(TARGET ico_pc)
                            ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes
                            -iquote "${CMAKE_SOURCE_DIR}/port/ui")
     target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_unused_live>)
+    # the particle integrator's line for a position outside every room
+    add_library(ico_particle_watch OBJECT particle_watch.c)
+    target_include_directories(ico_particle_watch PRIVATE ${_ico_gs_game_incs})
+    target_compile_definitions(ico_particle_watch PRIVATE ${ICO_GAME_DEFINITIONS})
+    target_compile_options(ico_particle_watch PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                           ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
+    target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_particle_watch>)
     # the Debug menu's lists checked against DATA.DF's directory (debug.c's
     # ADPCM TEST and Stage Select): the game's tables and port/data df_pack.h;
     # its tools held while an area loads (debug_menu_gate.c)

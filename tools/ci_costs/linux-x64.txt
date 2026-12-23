@@ -1945,6 +1945,7 @@ weapon_kinds_disc_jpn 0.00
 weapon_kinds_disc_jun26 0.00
 weapon_kinds_disc_kor 0.00
 weapon_kinds_disc_ntsc 0.00
+wind_field 0.01  # estimate: a local time on the build host (linux-x64, gcc): table look-ups, no child process
 window_scene 0.01
 window_soft 0.05  # estimate: a local time on the build host (linux-x64, gcc): made-up facts, no child process
 window_video 0.01

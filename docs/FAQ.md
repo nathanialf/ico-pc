@@ -111,8 +111,8 @@ is not the finished room, though: it has about one floor in seven in
 common with the shipped one, its structure is built from far fewer and
 rougher pieces with its own set of textures, it stops at the floor where
 the shipped room goes on below, and it has none of the shadows, doors or
-switches. Fifteen marker objects of a kind the finished game does not
-know lie along its walkways. The disc holds no date or version for it, so
+switches. Fifteen lit torches stand along its walkways; the finished room
+has none. The disc holds no date or version for it, so
 how early it is cannot be told. Its main model was emptied at some point
 while its floor data stayed attached to it, which is why the room had no
 floor until the port gave it one.
