@@ -10,7 +10,7 @@
 #                        buffer, B client memory (port/rhi/gl/gl_upload.c), the
 #                        start's times given (ICO_GL_FAKE_UPLOAD_MS)
 #   rd_upload_form_storage_ab  the same with buffer storage: the mapping read
-# REGEX_A, REGEX_B: a line each run must print.  FEWER: over the fixtures B
+# REGEX_A, REGEX_B: a line each run must print (ONCE: one run of the list).  FEWER: over the fixtures B
 # makes fewer copies than A (the stats lines).  A device missing in A: SKIP.
 # -DTOOL -DOUT -DLIST -DFIXTURE_TOOL -DFIXTURES -DFIXTURE_HELPERS
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -45,7 +45,10 @@ foreach(name IN LISTS fxNames)
       if(NOT rc EQUAL 0)
         message(FATAL_ERROR "${name} ${v}: exit ${rc}:\n${text}")
       endif()
-      if(REGEX_${v} AND NOT text MATCHES "${REGEX_${v}}")
+      if(ONCE AND REGEX_${v} AND text MATCHES "${REGEX_${v}}")
+        set(seen_${v} TRUE)
+      endif()
+      if(NOT ONCE AND REGEX_${v} AND NOT text MATCHES "${REGEX_${v}}")
         message(SEND_ERROR "${name} ${v}: no line matching ${REGEX_${v}}:\n${err}")
         math(EXPR failures "${failures} + 1")
       endif()
@@ -79,6 +82,12 @@ message(STATUS "rd_upload_ab: ${compared} targets compared; copies ${copies_A} a
 if(compared EQUAL 0)
   message(FATAL_ERROR "rd_upload_ab: nothing compared")
 endif()
+foreach(v A B)
+  if(ONCE AND REGEX_${v} AND NOT seen_${v})
+    message(SEND_ERROR "rd_upload_ab: no run ${v} with a line matching ${REGEX_${v}}")
+    math(EXPR failures "${failures} + 1")
+  endif()
+endforeach()
 if(FEWER AND NOT copies_B LESS copies_A)
   message(SEND_ERROR "rd_upload_ab: ${copies_B} copies, not fewer than ${copies_A}")
   math(EXPR failures "${failures} + 1")

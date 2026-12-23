@@ -928,13 +928,14 @@ vertices and indices, not for `glTexSubImage2D`, which has read the bytes when i
 `port/rhi/gl/gl_upload.c` chooses by timing, never by a device's name.
 
 Through a virtual graphics device (Mesa's virgl, ChromeOS's Linux environment) an upload from the
-unpack buffer is an exchange with the other side at every call: 8.8 ms a call in the measuring
-against 0.6 ms from client memory in the project's replica of that environment on OpenGL ES (a
-Direct3D 12 host, RTX 3090), and 12 to 68 ms before any was measured, whatever the size. On a
-two-core Chromebook on desktop OpenGL 4.3 a call took about 6 to 14 ms: 17 uploads a picture left
-the title at 4.8 pictures a second in the Original preset, and a preset change took 12 to 15.7 s. The
-window route's fill test, whose 16 uploads of 64x64 texels come from client memory, took 2.69 ms for
-them on that machine and API, 0.17 ms a call.
+unpack buffer waits for the work queued before it on the other side. On a two-core Chromebook on
+desktop OpenGL 4.3 a call took about 6 to 14 ms: 17 uploads a picture left the title at 4.8 pictures
+a second in the Original preset, and a preset change took 12 to 15.7 s. The window route's fill
+test, whose 16 uploads of 64x64 texels come from client memory, took 2.69 ms for them on that machine
+and API, 0.17 ms a call. In the project's replica of that environment (OpenGL 4.3, a software host)
+the title's two textures took 24 ms a picture from the unpack buffer and 2.3 ms from client memory,
+an area change of 85 textures 460 and 60 ms; with nothing queued the two forms cost the same there
+(0.005 and 0.004 ms a call), so only the pictures the game draws tell them apart.
 
 - Desktop OpenGL, at the device's start (`gl_upload_start`): a 32x32 texture is uploaded five times
   in each form out of a 4 MB buffer (the size of the renderer's first upload ring, so a driver that
@@ -943,9 +944,30 @@ them on that machine and API, 0.17 ms a call.
   counted call of each form decides: a driver that waits at every call has no short one, and a call
   held up by something else says nothing. Client memory is kept where the unpack buffer's figure is
   1 ms or more and client memory's under half of it (`gl_upload.h` `gl_upload_start_client`);
-  elsewhere nothing changes. The line: `rhi_gl: texture uploads on OpenGL: at the start, from the
+  elsewhere nothing changes. That finds a driver that waits at every call, not one that waits for
+  queued work. The line: `rhi_gl: texture uploads on OpenGL: at the start, from the
   upload buffer M ms, from client memory N ms a call (the least of 4 of each, 32x32 texels): client
-  memory kept (this driver waits at each upload from the buffer)`, or `...: the upload buffer kept`.
+  memory kept (this driver waits at each upload from the buffer)`, or `...: the upload buffer kept`,
+  with `; watched in play` where the next point applies.
+- Desktop OpenGL in play, where there is no buffer storage (`gl_upload.h` `GlUploadWatch`; the CPU
+  may then read the upload buffers whatever was chosen): the uploads are timed all through the run
+  in the form kept. A sample is one picture's calls, or 8 of them where a picture makes many, and its
+  figure the mean call. Two samples in a row worth 1 ms a picture or more, and dearer a call than
+  the other form was last seen to be, open a trial: the forms take turns inside each picture, size by
+  size, and which one begins alternates from picture to picture. After 7 samples the other form is
+  kept if 6 of them say so: a picture's uploads worth 1 ms or more in the kept form, and under half
+  of that in the other. Else the kept form stays and the watch goes on.
+  - The mean, not the least or the middle call: the first call of a picture pays for the ones after
+    it. A call held up by something else spoils one sample, one vote of seven.
+  - A wait the first upload of a picture has in either form (a texture still in use) falls on each
+    form in turn, so at most about half the samples speak for one.
+  - A driver whose pictures upload for under 1 ms never begins a trial, and an area change of 60 to
+    120 textures is enough to decide by itself.
+  - The lines, for the first 4 trials and every 100th, and for every change of form (the first 32):
+    `rhi_gl: texture uploads on OpenGL: a picture's uploads from F cost M ms a call at present P,
+    twice in a row over 1 ms a picture: the two forms are measured` and `...: in play, from the upload
+    buffer M ms, from client memory N ms a call (the middle of 7 samples, J and K calls, V samples
+    for a change, presents P to Q, trial T): ... kept`.
 - Client memory needs an upload buffer the CPU may read: the copy in memory where there is no
   buffer storage, whose texture bytes are then not sent to the GPU's buffer either; with
   buffer storage the upload buffers are mapped readable too (`GL_MAP_READ_BIT`), only where the
@@ -958,17 +980,17 @@ them on that machine and API, 0.17 ms a call.
   uploads took 81 ms of render-thread time a picture, both forms measured near 0.1 ms a call: there
   the wait was another ([OpenGL ES](#opengl-es), the uploads into a texture an unfinished picture
   reads).
-- Where the buffers keep copies (no buffer storage) one upload from the unpack buffer over 5 ms
-  starts the measuring at once: `... one from the upload buffer took M ms at present P (a call that
-  waits, over 5 ms), so the two forms are measured from here`. On desktop OpenGL that is the only
-  way into a trial, for a driver that showed no wait at the start. Its trial times like against
-  like: uploads of one size take turns between the forms, the least call of each form a size counts,
-  and the start's rule decides (`gl_upload_trial_add`): `rhi_gl: texture uploads on OpenGL: in play,
-  from the upload buffer M ms, from client memory N ms a call (the least of each size; ...): ...
-  kept`.
+- On OpenGL ES where the buffers keep copies one upload from the unpack buffer over 5 ms starts the
+  trial at once: `... one from the upload buffer took M ms at present P (a call that waits, over 5
+  ms), so the two forms are measured from here, not from the 120th present`.
 - Tests: `rhi_gl_upload` (the rules on made-up times), `rd_upload_form_ab` and
   `rd_upload_form_storage_ab` (the same pictures from both forms, `ICO_GL_FAKE_UPLOAD_MS`),
-  `rd_upload_trial_ab` and `rd_gles_ab_upload` (the trials). Desktop OpenGL's choice has not run on a virtual device yet.
+  `rd_upload_trial_ab` and `rd_gles_ab_upload` (the trials), `rd_upload_queue_gl` (a buffer upload
+  made to wait for what was drawn before it: the watch moves to client memory) and
+  `rd_upload_queue_none_gl` (no wait: no trial). In the replica the game chose for itself: the start showed no wait and the
+  trials in the start's checks changed nothing, the first pictures of play did (3.358 against 0.020
+  ms a call, 7 of 7 samples, by present 117), and from there the title's uploads took 2.2 ms a
+  picture and the 122 textures after a movie 37 ms. It has not run on a Chromebook.
 
 ## OpenGL 4.3 without buffer storage
 

@@ -331,6 +331,40 @@ static int grow(const char *path)
     return s_fail ? 1 : 0;
 }
 
+/* --queue: pictures that rewrite six textures of one size, as an area or the
+ * title does, on OpenGL with ICO_GL_FAKE_UPLOAD_QUEUE_MS: an upload from the
+ * unpack buffer waits for the picture drawn before it, once.  The log says
+ * which form was kept (rd_upload_queue_gl) */
+static int queue(void)
+{
+    static uint8_t px[SIDE * SIDE * 4];
+    static const uint8_t bg[4] = {16, 24, 32, 0x80};
+    const RdTarget scene = rd_target(RD_TARGET_SCENE);
+    RdTex t[6];
+    for (uint32_t i = 0; i < 6; i++) {
+        texels(px, SIDE, i);
+        t[i] = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "queue");
+    }
+    for (uint32_t f = 1; f <= 40; f++) {
+        for (uint32_t i = 0; i < 6; i++) {
+            texels(px, SIDE, f * 6u + i);
+            rd_update_texture(t[i], px);
+        }
+        rd_begin_frame();
+        rd_select_list(0);
+        rd_set_target(scene, scene, W, H, RD_TARGET_OFFSET);
+        rd_clear_target(scene, bg, 1, 0);
+        rd_test_gs(0x30000);
+        rd_abe(0);
+        for (int i = 0; i < 6; i++) {
+            sprite(t[i], TEX1_PLAIN, i);
+        }
+        rd_end_frame(0);
+    }
+    rd_shutdown();
+    return s_fail ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t px[SIDE * SIDE * 4];
@@ -347,6 +381,9 @@ int main(int argc, char **argv)
     }
     if (argc > 2 && strcmp(argv[1], "--grow") == 0) {
         return grow(argv[2]);
+    }
+    if (argc > 1 && strcmp(argv[1], "--queue") == 0) {
+        return queue();
     }
     for (uint32_t i = 0; i < 256; i++) {
         s_lut[i * 4] = (uint8_t)i;
