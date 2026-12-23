@@ -3432,8 +3432,8 @@ static void buildListPage(int id, int header, const UiListDef *def, int parent)
         /* the column heads */
         ui_settings_add_row(230, 32, 180, 30, 0, -1, UI_STR_REMAP_KEYBOARD, NULL, NOTE_SIZE,
                             UI_ALIGN_LEFT);
-        ui_settings_add_row(420, 32, 190, 30, 0, -1, UI_STR_REMAP_GAMEPAD, NULL, NOTE_SIZE,
-                            UI_ALIGN_LEFT);
+        st.head = ui_settings_add_row(420, 32, 190, 30, 0, -1, UI_STR_REMAP_GAMEPAD, NULL,
+                                      NOTE_SIZE, UI_ALIGN_LEFT);
         st.y0 = 50;
         st.label = (UiListCol){40, 180, 24.0f, UI_ALIGN_LEFT};
         st.colA = (UiListCol){230, 180, 21.0f, UI_ALIGN_LEFT};
@@ -5410,6 +5410,7 @@ static void remapFill(void *user, int d, UiListSlot *out)
         out->label = lab;
         if (s_capture.active && s_capture.target == t) {
             out->colA = out->colB = "\xE2\x80\xA6"; /* ... */
+            out->standIn = 1;
         } else {
             IcoBindings *b = liveBindings();
             ui__remap_sources_text(b, t, 0, colA, sizeof(colA));

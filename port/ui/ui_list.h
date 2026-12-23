@@ -18,7 +18,12 @@
  * The window's marks: every list has an up mark and a down mark (the glyphs
  * U+25B2 and U+25BC the Options pages' windows show, settings.c), beside
  * its first slot and its last slot in use, right of its columns (left of
- * them where the columns reach the grid's right edge).  ui_list_refresh
+ * them where the columns reach the grid's right edge).  A right column whose
+ * text is set to the left (Remap controls' gamepad names) has them a gap
+ * after its widest text, the heading and the items out of view counted, so
+ * they stand beside the words and still while the list scrolls; text that
+ * runs out of the column's box sends them left of the columns too.
+ * ui_list_refresh
  * shows the up mark while items are above the window and the down mark
  * while items are below it, so no list can hold rows out of view without
  * saying so (issue 255: Remap controls' rows past the eighth looked absent).
@@ -57,6 +62,8 @@ typedef struct UiListSlot {
     int colAStr;
     const char *colB; /* ignored on a list built without a second column */
     int colBStr;
+    int standIn; /* the columns hold a stand-in for a moment (a capture's
+                    dots): the marks keep their place meanwhile */
 } UiListSlot;
 
 typedef struct UiListDef {
@@ -79,6 +86,7 @@ typedef struct UiListStyle {
     int pitch; /* one slot to the next */
     UiListCol label, colA;
     UiListCol colB; /* w 0: no second column */
+    int head;       /* the right column's heading: its row, 0 for none */
     int statusY;    /* the status line's y */
 } UiListStyle;
 
@@ -90,6 +98,9 @@ typedef struct UiList {
     int colB[UI_LIST_SLOTS]; /* -1 without a second column */
     int status;              /* the status line's row */
     int markUp, markDown;    /* the window's marks' rows */
+    int markCol;             /* 1 or 2: the marks follow column A's or B's text; 0: fixed */
+    int head;                /* its heading's row, 0 for none */
+    int markMaxX, markLeftX; /* right of the columns' boxes, left of them */
     int offset;              /* the item shown in slot 0 */
     int lastDir;             /* +1 / -1: the last vertical press */
 } UiList;

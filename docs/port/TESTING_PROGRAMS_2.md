@@ -998,7 +998,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
 - `settings_marks_test.c` (`settings_marks`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`):
   the window marks (issue 255), CPU only over the shared fixture: the list component at 0 to 20
-  items in its three column styles, then every Settings page walked down and up from the title,
+  items in its three column styles, then Remap controls in every language, as shipped and with two
+  bindings a row (the marks a gap after the widest gamepad name, clear of every text, still while
+  the list scrolls and in a capture), then every Settings page walked down and up from the title,
   the pause menu and with Keyboard for player 2 on; a row out of view without its mark fails, and
   so does a page left out of the walk that is not in the table of pages without a window
   ([UI.md](UI.md#lists)).
