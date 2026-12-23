@@ -68,6 +68,7 @@
 #include "video_start.h" /* SDL's video with a second try (issue 244) */
 #include "start_guard.h" /* starts that end before their first picture (issue 243) */
 #include "window_host.h"
+#include "mem_give_back.h"
 #include "log_cost.h" /* LOG_COST_DRAIN */
 #include "mem_watch.h"
 #include "window_lines.h"
@@ -2978,6 +2979,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         /* the old backend's driver libraries, unloaded with its last
            window, out of the crash report's table (diag_libs.h) */
         ico_diag_libs_refresh();
+        ico_mem_give_back("the old renderer ended"); /* issue 243 */
     }
     if (!rhi_create_backend(backend)) {
         return 0; /* rhi said why */
@@ -3086,7 +3088,8 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     fprintf(stderr, "window: %dx%d pixels, %s on %s, present mode %s\n", w, h,
             rhi_backend_kind_name(rhi_backend()), rhi_adapter_name(), rhi_present_mode_name());
     ico_diag_step("window: switch to %s: starting the render thread", backend);
-    (void)ico_render_thread_start(); /* the new backend's (render_thread.h) */
+    (void)ico_render_thread_start();             /* the new backend's (render_thread.h) */
+    ico_mem_give_back("the new renderer is up"); /* its compiles' own */
     s_pres.pausePendingNs += SDL_GetTicksNS() - t0;
     ico_diag_step("window: switch to %s: up in %.1f s", backend,
                   (double)(SDL_GetTicksNS() - t0) / 1e9);

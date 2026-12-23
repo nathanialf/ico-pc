@@ -89,6 +89,7 @@ target_sources(ico_platform PRIVATE
     vmstat_read.c
     vsync_hooks.c
     win_bridge.c
+    mem_give_back.c
     window_lifecycle.c
     window_scene.c)
 # diag_host.c's heartbeat and watchdog thread (pthreads on POSIX).
