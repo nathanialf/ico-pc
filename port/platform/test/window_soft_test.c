@@ -443,6 +443,9 @@ void switch_fake_reopened(const char *api)
 static int s_passedOver;
 /* the start ends before its renderer is up */
 static int s_cut;
+/* the start ends after its renderer is up and s_cutLate - 1 pipelines are
+   made; negative: it loses the device there */
+static int s_cutLate;
 
 /* a whole start with [video] backend chosen, up to its renderer; 1 with
    the chip.  Automatic off the route walks as window_host.c does: the
@@ -488,6 +491,16 @@ static int run(const char *chosen)
     switch_fake_reopened(b);
     switch_fake_world(b, s_noGles);
     card_route_renderer_up(b, s_renderer);
+    if (s_cutLate) {
+        for (int i = 1; i < (s_cutLate < 0 ? -s_cutLate : s_cutLate); i++) {
+            card_route_pipeline_made();
+        }
+        if (s_cutLate < 0) {
+            card_route_start_lost();
+        }
+        return 0; /* closed or lost before the start was over */
+    }
+    card_route_start_over();
     return !rhi_soft_device();
 }
 
@@ -747,6 +760,34 @@ static void testCut(void)
     const int es = s_asked[0];
     CHECK(run("") == 1 && strcmp(switch_fake_running(), "opengl") == 0 && s_asked[0] == es,
           "the third start leaves OpenGL ES alone and takes OpenGL (%s)", switch_fake_running());
+    /* the same where the renderer came up and the start did not get through */
+    forget();
+    s_cutLate = 1;
+    for (int i = 1; i <= CARD_ROUTE_STARTS_MAX; i++) {
+        (void)run("");
+        char want[80];
+        snprintf(want, sizeof want, "opengles mark starting\nopengles starts %d\n", i);
+        HAS(kept(t, sizeof t), want);
+    }
+    /* ... but not where each finished a pipeline more than the one before */
+    forget();
+    for (int i = 1; i <= 4; i++) {
+        s_cutLate = i + 1;
+        (void)run("");
+        CHECK(strcmp(switch_fake_running(), "opengles") == 0, "start %d stays on OpenGL ES (%s)", i,
+              switch_fake_running());
+        HAS(kept(t, sizeof t), "opengles mark starting\nopengles starts 1\n");
+    }
+    LACKS(s_log, "warning: the last start");
+    /* the same place twice: a warning; lost at a further one: left alone */
+    s_cutLate = 5;
+    (void)run("");
+    s_cutLate = -9;
+    s_cut = 0;
+    (void)run("");
+    HAS(s_log, "warning: the last start on OpenGL ES through it ended early");
+    s_cutLate = 0;
+    CHECK(run("") == 1 && strcmp(switch_fake_running(), "opengl") == 0, "then OpenGL");
     /* one alone is forgotten once a start comes up */
     forget();
     s_cut = 1;

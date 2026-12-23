@@ -326,6 +326,10 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
     const char *file = fileName();
     char wb[160];
     const char *lr = getenv("ICO_LOSS_ROW");
+    if (g_rd.hasDevice && rhi_device_lost()) {
+        rd__log("%s: its self-test's result is not recorded: the graphics device was lost", unit);
+        return;
+    }
     if (file == NULL || !g_rd.hasDevice || wordSet(wordNames, wb, sizeof wb) != NULL ||
         (lr != NULL && strtol(lr, NULL, 10) > 0)) {
         return;

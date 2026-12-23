@@ -819,6 +819,46 @@ line, the report's `the graphics driver stopped responding (the render thread's 
 finished after a W s wait)`, the box) is the GPU hang's (`port/platform/diag_host.c`
 (`watchdog_loop`, `watchdog_fire`, `render_hang`)).
 
+**A driver known to be slow and alive** (issue 243, OpenGL and OpenGL ES). The rule
+(`port/platform/diag_patience.c`, on the watchdog's thread; the evidence is
+`port/rhi/rhi_patience.h`'s, [RHI.md](RHI.md#opengl)):
+
+- Without evidence, which is every phone and PC as it starts, one picture has the hang limit, whether
+  the driver's calls come back meanwhile or not: a phone whose every call takes a second or two is
+  told as soon as ever.
+- With it (the device compiles a program at its first draw, or a wait past the hang limit came back a
+  short while ago) one picture has a total: four times the hang limit, or the time the driver has for
+  one call where that is longer. Calls that come back do not move the total; a change of the preset
+  that sent 190 textures one by one took 15.7 s on a two-core Chromebook, and passes. The evidence of
+  a long wait goes at the end of the start and of a change of the graphics, and after 300 quick
+  pictures.
+- With it, a driver that lets no call come back for the hang limit's time is said to stand
+  (`ico_pc: watchdog: the graphics driver has been inside one call of picture N for 15 s; ...`), and
+  the loss is noted in the start-up activity file and the end's words there and then, so a player who
+  closes the standing game leaves it for the next start. The note alone: the pass ring and the loss
+  dump are written at the verdict, when nothing runs on. When the call comes back a line says how long
+  it took and the note is taken back out of the file at once, unless it came back because the backend
+  gave the device up: then the note stays. That time counts towards neither of the watchdog's limits,
+  which are at least the picture's plus the hang limit while such a picture is in progress. A note does
+  not outlast the picture: a change of the graphics or the end of the render thread's count takes it
+  back.
+
+The activity file has three writers then (the main and the render thread's notes, the watchdog's):
+one at a time (`act_lock`), waited for at most a second.
+
+A pipeline's first draw is counted by itself, from its beginning, in every phase: past the driver's
+time plus the hang limit (its own fence wait gives up before) the run ends with `WATCHDOG: the graphics
+driver: a pipeline's first draw has not returned after N s` and the GPU hang's dump, count and box;
+the watchdog's thread therefore runs from the renderer's start on such a device, and the switch's
+watch leaves such a call to this one. Each pipeline made there is progress for the limits. An end
+inside one takes no step for the pipelines at the next start (its note begins `first draw: `). While
+the first draw itself runs the note names its two programs (`first draw: of <vertex>, <fragment>`);
+the third start in a row that ended inside the same one leaves that first draw out, for as long as the
+version lasts (`<activity file>-first-draw.txt`, `ICO_GL_FIRST_DRAW_SKIP` to the backend); another
+pipeline, or an end elsewhere, begins the count again. Tests: `diag_patience` (the rule, on a clock of
+its own), `diag` (`slowdriver`, `slowlost`, `blockeddraw`, `actfirstdraw`), `rhi_gl_sync_wait`,
+`rhi_gl_first_draw`. The counts of ends in a row are `port/platform/diag_ends.c`.
+
 **The pipeline limit (Android).** A pipeline creation that does not return (issue 161: the
 Retroid Pocket 6's Adreno 740 stayed in one for 18 s while the device's memory fell) ends the run
 in order, with the GPU hang limit on: while the activity note names a creation in progress and

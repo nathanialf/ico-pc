@@ -1149,6 +1149,11 @@ typedef struct RhiLimits {
      * where the backend gives none (port/render/rd_vu_record.c then names
      * the backend) */
     const char *vertexStoresOff;
+    /* the driver compiles a program at its first draw, on the other side of
+     * a virtual graphics device: the backend makes that draw when a pipeline
+     * is made (gl/gl_warm.c), so a pipeline may take seconds on the thread
+     * that asks for it, with the batch's wait function called between two */
+    bool firstDrawCompiles;
 } RhiLimits;
 
 /* The window's part in a driver call that may take long (rhi_set_wait_hooks):

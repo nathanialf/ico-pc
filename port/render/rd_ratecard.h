@@ -17,7 +17,9 @@
  * of <date>"); a start after a run that ended while measuring skips it
  * ("blocked", until the key changes).  ICO_RD_RATECARD=1 (the tests) runs
  * it without a file; ICO_RD_RATECARD_SABOTAGE=end (the tests) ends the
- * process inside it, as a hang would.
+ * process inside it, as a hang would; =lost: the device is taken as lost
+ * inside it.  Nothing is measured or kept on a lost device: the file stays
+ * at "measuring" when the loss came inside.
  */
 #ifndef RD_RATECARD_H
 #define RD_RATECARD_H

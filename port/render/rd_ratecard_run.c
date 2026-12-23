@@ -855,6 +855,11 @@ void rd_rate_card(void)
     /* not on a start after a bad end or a device loss (REV4R N3): a card
        measured then is not this device's steady state, and a second bad end
        inside it would be charged to it again */
+    if (rhi_device_lost()) {
+        rd__log("rate card: not measured (the graphics device was lost before it: tried again at "
+                "the next start)");
+        return;
+    }
     const char *skipWhy = getenv("ICO_RATECARD_SKIP");
     const char *row = getenv("ICO_LOSS_ROW");
     const long lost = row != NULL ? strtol(row, NULL, 10) : 0;
@@ -919,6 +924,10 @@ void rd_rate_card(void)
         fflush(stderr);
         _exit(RC_EXIT_END);
     }
+    if (sab && strcmp(sab, "lost") == 0) {
+        rd__log("rate card: ICO_RD_RATECARD_SABOTAGE=lost: the device taken as lost inside it");
+        rhi__test_lost_fake(true);
+    }
     const double t0 = rd__now_ms();
     RdRateCard c;
     memset(&c, 0, sizeof(c));
@@ -931,6 +940,12 @@ void rd_rate_card(void)
     /* the tests' switch lifts the budget (lavapipe draws on the CPU) */
     measure(&c, t, forced ? 60000.0 : RC_BUDGET_MS);
     c.totalMs = rd__now_ms() - t0;
+    if (rhi_device_lost()) {
+        /* no card of this device: the file keeps "measuring", an end inside
+           it (the next start does not measure again) */
+        rd__log("rate card: the graphics device was lost inside it: nothing of it is kept");
+        return;
+    }
     c.have = true;
     static char block[4096];
     (void)rd_rc_text(&c, block, sizeof(block));

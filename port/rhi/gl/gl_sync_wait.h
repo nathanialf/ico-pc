@@ -4,10 +4,11 @@
  *
  * The wait is cut into slices (glClientWaitSync's timeout): after each
  * slice that did not signal, the time held so far is checked against the
- * limit, a line is due once past 2 s, and the pump runs (the window takes
- * its events when the waiting thread is its own).  A limit of 0 waits as
- * long as it takes (the tests and tools, where no limit is set: the
- * rhi_gl suites under llvmpipe). */
+ * limit, a line is due once past 2 s and again at every againNs, and the
+ * pump runs (the window takes its events when the waiting thread is its
+ * own).  A limit of 0 waits as long as it takes (the
+ * tests and tools, where no limit is set: the rhi_gl suites under
+ * llvmpipe). */
 #ifndef PORT_RHI_GL_GL_SYNC_WAIT_H
 #define PORT_RHI_GL_GL_SYNC_WAIT_H
 
@@ -36,8 +37,9 @@ typedef struct GlswOps {
     uint64_t (*now)(void *user);
     /* after a slice that timed out (may be NULL) */
     void (*pump)(void *user, uint64_t heldNs);
-    /* once, when the wait has held 2 s (may be NULL) */
+    /* when the wait has held 2 s, then each againNs (may be NULL) */
     void (*slow)(void *user, uint64_t heldNs);
+    uint64_t againNs; /* 0: slow is called once */
 } GlswOps;
 
 /* Waits in slices of sliceNs until the fence signals, the wait fails, or

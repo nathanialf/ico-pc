@@ -38,6 +38,8 @@
 #include "fiber.h"
 #include "diag_libs.h" /* a library's name, offset and build ID (issue 233) */
 #include "gpu_hang.h"
+#include "diag_patience.h"
+#include "diag_ends.h"
 #include "pipeline_skip.h"
 #include "memory_floor.h"
 #include "host_fs.h"
@@ -227,6 +229,8 @@ static volatile int render_hang;
 static volatile int reset_stop;
 static unsigned long long render_hang_seq;
 static double render_hang_s;
+/* a call of the backend's that did not return (diag_patience_call), its seconds */
+static double call_hang_s;
 static void (*exit_hook)(const char *reason);
 
 #ifndef _WIN32
@@ -1605,7 +1609,7 @@ static char act_prev_low_memory_line[sizeof act_low_memory];
 static int act_floor_retried;
 static const char act_loss_none[] = "graphics device lost, no loss dump";
 /* a GPU hang's loss (watchdog_fire, loss_hang set): its own line, counted
-   as a loss (loss_count_prev) and its dump attached to a report, but never
+   as a loss (diag_loss_count_prev) and its dump attached to a report, but never
    replayed by the next start's bisect (a replay of the frame the driver
    hung on can hang the same way, before the watchdog runs) */
 static const char act_loss_hang_prefix[] = "loss dump (the driver hung): ";
@@ -1733,9 +1737,52 @@ static volatile int act_system_waiting;
    (ico_diag_startup_activity_batch): the next write syncs it */
 static int act_unsynced;
 
+/* The activity file's writers: the render or the main thread with its notes,
+   and the watchdog with a loss it notes or takes back while the run goes on.
+   One at a time, the same thread again included; a holder that stands (the
+   disc, a stopped thread) is waited for at most ACT_LOCK_MS, then the write
+   goes on without it: a verdict must not hang on it.  act_lock's answer goes
+   to act_unlock */
+#define ACT_LOCK_MS 1000
+static const char *volatile act_owner;
+static int act_depth;
+static _Thread_local char act_me;
+
+static void act_ms(void)
+{
+#ifdef _WIN32
+    Sleep(1);
+#else
+    const struct timespec ts = {0, 1000000};
+    nanosleep(&ts, NULL);
+#endif
+}
+
+static int act_lock(void)
+{
+    for (int i = 0; i <= ACT_LOCK_MS; i++) {
+        const char *free_ = NULL;
+        if (__atomic_load_n(&act_owner, __ATOMIC_ACQUIRE) == &act_me ||
+            __atomic_compare_exchange_n(&act_owner, &free_, &act_me, 0, __ATOMIC_ACQ_REL,
+                                        __ATOMIC_ACQUIRE)) {
+            act_depth++;
+            return 1;
+        }
+        act_ms();
+    }
+    return 0;
+}
+
+static void act_unlock(int locked)
+{
+    if (locked && --act_depth == 0) {
+        __atomic_store_n(&act_owner, NULL, __ATOMIC_RELEASE);
+    }
+}
+
 /* sync: the note goes to the disc (act_sync_note), or the write is a
    batch's line (0: it goes with the next note's sync, one sync a batch) */
-static void act_write_sync(const char *note, int sync)
+static void act_write_held(const char *note, int sync)
 {
     /* the version's line, then the note, then the careful set's line
        while it records, then the low-memory stop's line while it records,
@@ -1809,6 +1856,13 @@ static void act_write_sync(const char *note, int sync)
     }
 }
 
+static void act_write_sync(const char *note, int sync)
+{
+    const int locked = act_lock();
+    act_write_held(note, sync);
+    act_unlock(locked);
+}
+
 static void act_write(const char *note)
 {
     act_write_sync(note, 1);
@@ -1830,10 +1884,6 @@ static const char act_lazy_exit_once[] =
     "exited with the pipelines created as the frames needed them for that start only";
 /* this start's lazy run is for this start only */
 static int act_once;
-/* this run built a pipeline or batch of the VU vertex pre-pass or the
-   record path (startup_retry_note_has_vu_pre; its note while recording):
-   its clean end clears the count of ends inside one (ends_clean) */
-static int act_saw_vu_pre;
 
 static const char *act_between_note(void)
 {
@@ -1858,6 +1908,7 @@ static volatile unsigned int activity_seq;
 void ico_diag_set_activity(const char *fmt, ...)
 {
     va_list ap;
+    const int locked = act_lock();
     va_start(ap, fmt);
     vsnprintf(activity, sizeof activity, fmt, ap);
     va_end(ap);
@@ -1871,13 +1922,15 @@ void ico_diag_set_activity(const char *fmt, ...)
          strncmp(activity, "creating the start-up pipelines", 31) != 0)) {
         act_write(activity);
     }
-    if (act_mode != 0 && !act_saw_vu_pre && startup_retry_note_has_vu_pre(activity)) {
-        act_saw_vu_pre = 1;
+    act_unlock(locked);
+    if (act_mode != 0 && !diag_saw_vu_pre && startup_retry_note_has_vu_pre(activity)) {
+        diag_saw_vu_pre = 1;
     }
 }
 
 void ico_diag_clear_activity(void)
 {
+    const int locked = act_lock();
     activity[0] = '\0';
     activity_seq++;
     last_run_set_note("");
@@ -1887,6 +1940,7 @@ void ico_diag_clear_activity(void)
     if (act_mode == ICO_DIAG_ACTIVITY_LAZY) {
         act_write(act_between_note());
     }
+    act_unlock(locked);
 }
 
 const char *ico_diag_activity(void)
@@ -1926,7 +1980,6 @@ static volatile unsigned int pipes_made;
    loss has not been followed by the next); "-background.txt" is the mark of a run in the
    background while it records (ico_diag_startup_activity_background), with
    the system's signals that came there. Both read as untrusted. */
-static char act_ends_path[1024 + 16];
 static char act_bg_path[1024 + 16];
 /* "-stall.txt": the mark of a run ended by the pipeline creation limit
    (pipe_stall_step; review finding 2): the version that ended, then the
@@ -1946,8 +1999,6 @@ static int act_prev_probe;
 static char act_prev_probe_line[200];
 static volatile int act_probe_on;
 static char act_prev_stall_note[sizeof activity];
-/* the previous run's mark (ico_diag_startup_activity_begin) */
-static int act_prev_background;
 static char act_prev_bg_line[200];
 /* the mark of this run: set, and its text (version, the line, then the
    system's lines), under the log's lock (any thread) */
@@ -1963,337 +2014,6 @@ static void act_sibling(char *out, size_t size, const char *suffix)
         n -= 4;
     }
     snprintf(out, size, "%.*s%s", (int)n, act_path, suffix);
-}
-
-#define ACT_END_KINDS 3
-/* the counts file's slots: the kinds (ICO_DIAG_END_*), then the mark of a
-   start that ran with robust access on for a loss
-   (ico_diag_startup_end_persist), which the next start's loss_count_prev
-   reads and clears, then the lost starts in a row of the desktop's loss
-   order (its relaunched runs, which count nothing in the loss slot: the
-   loss ladder's count there, loss_count_prev) */
-#define ACT_END_ROBUST_ONCE 3
-#define ACT_END_LOSS_CHAIN 4
-/* the loss ladder's row: the starts in a row that lost the device, each
-   one, fresh or a restart of the desktop's loss order (loss_count_prev);
-   the loss slot is the robust step's count, which a start that ran robust
-   without a loss keeps */
-#define ACT_END_LOSS_ROW 5
-#define ACT_END_SLOTS 6
-
-/* the counts by kind (ICO_DIAG_END_*), 0 when none or unreadable; an
-   older version's "vu_ext <n>" (the retired extended VU kind) is dropped */
-static void ends_read(unsigned int n[ACT_END_SLOTS])
-{
-    char line[64];
-    FILE *f;
-    memset(n, 0, sizeof(unsigned int) * ACT_END_SLOTS);
-    if (act_ends_path[0] == '\0' || (f = ico_fopen(act_ends_path, "rb")) == NULL) {
-        return;
-    }
-    while (fgets(line, sizeof line, f) != NULL) {
-        unsigned int v;
-        if (sscanf(line, "pipelines %u", &v) == 1) {
-            n[ICO_DIAG_END_PIPELINES] = v > 9 ? 9 : v;
-        } else if (sscanf(line, "vu_pre %u", &v) == 1) {
-            n[ICO_DIAG_END_VU_PRE] = v > 9 ? 9 : v;
-        } else if (sscanf(line, "loss_chain %u", &v) == 1) {
-            n[ACT_END_LOSS_CHAIN] = v > 9 ? 9 : v;
-        } else if (sscanf(line, "loss_row %u", &v) == 1) {
-            n[ACT_END_LOSS_ROW] = v > 9 ? 9 : v;
-        } else if (sscanf(line, "loss_robust %u", &v) == 1) {
-            n[ACT_END_ROBUST_ONCE] = v != 0;
-        } else if (sscanf(line, "loss %u", &v) == 1) {
-            n[ICO_DIAG_END_LOSS] = v > 9 ? 9 : v;
-        }
-    }
-    fclose(f);
-}
-
-/* the counts written (all 0: the file deleted); a write that fails is
-   logged once a run */
-static void ends_write(const unsigned int n[ACT_END_SLOTS])
-{
-    static int logged;
-    FILE *f;
-    int ok;
-    if (act_ends_path[0] == '\0') {
-        return;
-    }
-    if (n[0] == 0 && n[1] == 0 && n[2] == 0 && n[3] == 0 && n[4] == 0 && n[5] == 0) {
-        (void)ico_remove(act_ends_path);
-        return;
-    }
-    f = ico_fopen(act_ends_path, "wb");
-    /* loss_chain and loss_row only when set (a file an older version reads
-       the same) */
-    ok = f != NULL &&
-         fprintf(f, "pipelines %u\nvu_pre %u\nloss %u\nloss_robust %u\n", n[ICO_DIAG_END_PIPELINES],
-                 n[ICO_DIAG_END_VU_PRE], n[ICO_DIAG_END_LOSS], n[ACT_END_ROBUST_ONCE]) > 0 &&
-         (n[ACT_END_LOSS_CHAIN] == 0 || fprintf(f, "loss_chain %u\n", n[ACT_END_LOSS_CHAIN]) > 0) &&
-         (n[ACT_END_LOSS_ROW] == 0 || fprintf(f, "loss_row %u\n", n[ACT_END_LOSS_ROW]) > 0);
-    if (f != NULL && fclose(f) != 0) {
-        ok = 0;
-    }
-    if (!ok && !logged) {
-        logged = 1;
-        ico_diag_log("ico_pc: the count of starts that ended while preparing the graphics could "
-                     "not be written to %s (pipelines %u, vertex pre-pass %u, device losses %u)",
-                     act_ends_path, n[ICO_DIAG_END_PIPELINES], n[ICO_DIAG_END_VU_PRE],
-                     n[ICO_DIAG_END_LOSS]);
-    }
-}
-
-/* one kind's count set to 0 in the file (its setting was written, or the
-   device table already rules it) */
-static void ends_clear_kind(int kind)
-{
-    unsigned int n[ACT_END_SLOTS];
-    ends_read(n);
-    if (n[kind] != 0) {
-        n[kind] = 0;
-        ends_write(n);
-    }
-}
-
-/* one slot set to v in the file */
-static void ends_set_slot(int slot, unsigned int v)
-{
-    unsigned int n[ACT_END_SLOTS];
-    ends_read(n);
-    if (n[slot] != v) {
-        n[slot] = v;
-        ends_write(n);
-    }
-}
-
-/* Whether a note names a pipeline being made: one ("creating pipeline
-   ..."), a batch of the start-up set ("creating pipelines ...") or the set
-   between two ("creating the start-up pipelines") */
-static int note_is_pipelines(const char *note)
-{
-    return note != NULL && (strncmp(note, "creating pipeline", 17) == 0 ||
-                            strncmp(note, "creating the start-up pipelines", 31) == 0);
-}
-
-/* the count the previous run's end reached, by kind (0: that kind's end
-   was not counted), set once by ico_diag_startup_activity_begin */
-static unsigned int act_end_n[ACT_END_KINDS];
-
-static const char *end_kind_name(int kind)
-{
-    return kind == ICO_DIAG_END_VU_PRE ? "the vertex pre-pass" : "the pipelines";
-}
-
-/* ico_diag_startup_activity_begin: the previous run's end into the counts
-   (its note prev, read whatever its version). An end of a kind in the
-   foreground counts one more; the second in a row is due, and the count
-   stays until ico_diag_startup_end_persist writes the setting (or finds
-   the device table rules it) and sets it to 0, so a start that fails
-   before the device is made leaves it for the next end. An end of a kind
-   in the background breaks the row of that kind. Any other note (the run ended outside a creation)
-   breaks the row of ends while making the pipelines; the row of ends
-   inside the vertex pre-pass stays across the runs that build none of its
-   pipelines (the run without it its first end gives), and is cleared by a
-   run that built one and finished (ends_clean). A restart after a crash
-   report counts nothing: its own step decides. The losses are
-   loss_count_prev's. */
-static void ends_count_prev(const char *prev, int relaunched)
-{
-    unsigned int n[ACT_END_SLOTS], was[ACT_END_SLOTS];
-    int kind = -1;
-    act_end_n[ICO_DIAG_END_PIPELINES] = act_end_n[ICO_DIAG_END_VU_PRE] = 0;
-    if (relaunched || act_ends_path[0] == '\0' || prev[0] == '\0') {
-        return;
-    }
-    /* a pipeline of the vertex pre-pass or the record path first (the
-       next start draws without them), then any other; the skin check's
-       start-up probe is neither (the next start runs without the check,
-       window_host.c): it breaks the row */
-    if (startup_retry_note_has_skin_probe(prev)) {
-        kind = -1;
-    } else if (startup_retry_note_has_vu_pre(prev)) {
-        kind = ICO_DIAG_END_VU_PRE;
-    } else if (note_is_pipelines(prev)) {
-        kind = ICO_DIAG_END_PIPELINES;
-    }
-    ends_read(n);
-    memcpy(was, n, sizeof was);
-    if (kind < 0) {
-        n[ICO_DIAG_END_PIPELINES] = 0;
-    } else if (act_prev_background) {
-        n[kind] = 0;
-    } else {
-        n[kind]++;
-        act_end_n[kind] = n[kind];
-        ico_diag_log("ico_pc: starts in a row that ended while preparing the graphics (%s): %u",
-                     end_kind_name(kind), n[kind]);
-    }
-    if (memcmp(n, was, sizeof was) != 0) {
-        ends_write(n);
-    }
-}
-
-int ico_diag_startup_end_count(int kind)
-{
-    if (kind < 0 || kind >= ACT_END_KINDS) {
-        return 0;
-    }
-    return act_end_n[kind] > 2 ? 2 : (int)act_end_n[kind];
-}
-
-/* a clean end of this run (the start-up set finished, a lazy run's normal
-   exit): the row of ends while making the pipelines is broken, and the row
-   of ends inside the vertex pre-pass's when this run built one of its */
-static void ends_clean(void)
-{
-    unsigned int n[ACT_END_SLOTS];
-    ends_read(n);
-    if (n[ICO_DIAG_END_PIPELINES] != 0 || (act_saw_vu_pre && n[ICO_DIAG_END_VU_PRE] != 0)) {
-        n[ICO_DIAG_END_PIPELINES] = 0;
-        if (act_saw_vu_pre) {
-            n[ICO_DIAG_END_VU_PRE] = 0;
-        }
-        ends_write(n);
-    }
-}
-
-/* The loss ladder (port/rhi/rhi_tile_rule.h, issues 179 and 211): the lost
-   starts in a row before this one, on every device, whatever robust access
-   is (a hand-set gpu_robust no longer clears the row,
-   ico_diag_startup_end_persist): Android's and a fresh start's from the
-   loss slot, a run of the desktop's loss order (relaunched) from the chain
-   slot.  Handed to the graphics backend as ICO_LOSS_ROW (unset when 0):
-   after one, the v0.11.2 barrier scopes, after two the single submission
-   wait too; the backend's lines say which ran.  Nothing is written to the settings. */
-static unsigned int act_loss_row;
-
-/* the ladder line's words for a phone (Android, iOS: every GPU there is a
-   tile-based phone GPU to rhi_tile_rule.h); ICO_TEST_LADDER_PHONE gives
-   them to diag_test on a desktop */
-static int ladder_phone(void)
-{
-#if defined(__ANDROID__) || defined(ICO_IOS)
-    return 1;
-#else
-    const char *t = getenv("ICO_TEST_LADDER_PHONE");
-    return t != NULL && t[0] == '1';
-#endif
-}
-
-static void loss_ladder_export(int relaunched)
-{
-    char v[16];
-    if (act_loss_row == 0) {
-#ifdef _WIN32
-        _putenv_s("ICO_LOSS_ROW", "");
-#else
-        unsetenv("ICO_LOSS_ROW");
-#endif
-        return;
-    }
-    snprintf(v, sizeof v, "%u", act_loss_row);
-#ifdef _WIN32
-    _putenv_s("ICO_LOSS_ROW", v);
-#else
-    setenv("ICO_LOSS_ROW", v, 1);
-#endif
-    if (ladder_phone()) {
-        /* a tile-based phone GPU (rhi_tile_rule.h): its scopes and wait are
-           the wide and single ones already, the rung is the pre-pass */
-        ico_diag_log("ico_pc: loss ladder: %u start%s in a row lost the graphics device before "
-                     "this one: on Vulkan every attempt is off this start%s (a tile-based phone "
-                     "GPU; the backend's VU pre-pass line says what ran; OpenGL ES changes "
-                     "nothing); nothing is written to the settings",
-                     act_loss_row, act_loss_row == 1 ? "" : "s",
-                     act_loss_row >= 2 ? ", the VU pre-pass too" : ", the VU pre-pass kept");
-        return;
-    }
-    ico_diag_log("ico_pc: loss ladder: %u start%s in a row lost the graphics device before this "
-                 "one%s: on Vulkan this start runs the wide barrier scopes%s (the graphics "
-                 "backend's barriers%s line says what ran; Direct3D and OpenGL change nothing); "
-                 "nothing is written to the settings",
-                 act_loss_row, act_loss_row == 1 ? "" : "s",
-                 relaunched ? " (this game's restarts after a loss)" : "",
-                 act_loss_row >= 2 ? " and the single submission wait" : "",
-                 act_loss_row >= 2 ? " and submission wait" : "");
-}
-
-unsigned int ico_diag_startup_loss_row(void)
-{
-    return act_loss_row;
-}
-
-/* ico_diag_startup_activity_begin: the previous run's device loss
-   (prev_loss: its file's loss line) into the row of starts that lost it.
-   A loss counts one more, whatever the version or the note; a start
-   without one breaks the row, except the start that ran with robust access
-   on because of the row (its mark, ACT_END_ROBUST_ONCE, set by
-   ico_diag_startup_end_persist), which leaves it: the start after that
-   one, with robust access off again, losing the device is the second in a
-   row. A restart after a crash report or a loss (relaunched: the desktop's
-   loss order took its own step) counts nothing. */
-static void loss_count_prev(int prev_loss, int relaunched)
-{
-    unsigned int n[ACT_END_SLOTS], was[ACT_END_SLOTS];
-    act_end_n[ICO_DIAG_END_LOSS] = 0;
-    act_loss_row = 0;
-    if (act_ends_path[0] == '\0') {
-        loss_ladder_export(relaunched);
-        return;
-    }
-    ends_read(n);
-    memcpy(was, n, sizeof was);
-    if (relaunched) {
-        /* the desktop's loss order: the chain of its restarts (the loss
-           slot is a fresh start's, as before) */
-        n[ACT_END_LOSS_CHAIN] =
-            prev_loss ? (n[ACT_END_LOSS_CHAIN] < 9 ? n[ACT_END_LOSS_CHAIN] + 1 : 9) : 0;
-        /* the row: the fresh start's own row (the losses before it) and the
-           chain's losses since */
-        act_loss_row = n[ACT_END_LOSS_CHAIN] == 0 ? 0u
-                       : n[ACT_END_LOSS_ROW] + n[ACT_END_LOSS_CHAIN] > 9u
-                           ? 9u
-                           : n[ACT_END_LOSS_ROW] + n[ACT_END_LOSS_CHAIN];
-        if (memcmp(n, was, sizeof was) != 0) {
-            ends_write(n);
-        }
-        loss_ladder_export(relaunched);
-        return;
-    }
-    /* the ladder's row (its own slot: the loss slot is the robust step's
-       count, kept across a start that ran robust without a loss, which is
-       no row): a loss after a restart chain of the desktop's loss order
-       counts the chain's losses too (1 + chain), so the ladder does not fall
-       back to its first rung when the loss order runs out */
-    const unsigned int chain = n[ACT_END_LOSS_CHAIN];
-    n[ACT_END_LOSS_CHAIN] = 0;
-    unsigned int row = 0;
-    if (prev_loss) {
-        const unsigned int sum = n[ACT_END_LOSS_ROW] + 1u + chain;
-        row = sum > 9u ? 9u : sum;
-        n[ICO_DIAG_END_LOSS]++;
-        act_end_n[ICO_DIAG_END_LOSS] = n[ICO_DIAG_END_LOSS];
-        if (row != n[ICO_DIAG_END_LOSS]) {
-            ico_diag_log("ico_pc: starts in a row that lost the graphics device: %u (%u counted "
-                         "for robust access)",
-                         row, n[ICO_DIAG_END_LOSS]);
-        } else {
-            ico_diag_log("ico_pc: starts in a row that lost the graphics device: %u", row);
-        }
-    } else if (!n[ACT_END_ROBUST_ONCE]) {
-        n[ICO_DIAG_END_LOSS] = 0;
-    }
-    n[ACT_END_LOSS_ROW] = row;
-    n[ACT_END_ROBUST_ONCE] = 0;
-    if (memcmp(n, was, sizeof was) != 0) {
-        ends_write(n);
-    }
-    /* the ladder: the losses in a row before this start (a start that ran
-       robust because of the row and did not lose it ends the ladder's row,
-       and is not a loss: 0 here) */
-    act_loss_row = row;
-    loss_ladder_export(relaunched);
 }
 
 /* the mark's file written whole from act_bg_text (under the lock) */
@@ -2982,6 +2702,16 @@ static void last_run_log(const char *line)
     ico_diag_log("ico_pc: %s", line);
 }
 
+/* the previous run's end inside a pipeline's first draw (diag_ends.h) */
+static void first_draw_prev(const char *prev, int relaunched)
+{
+    static char path[sizeof diag_ends_path];
+    if (!relaunched) {
+        act_sibling(path, sizeof path, "-first-draw.txt");
+        diag_first_draw_count_prev(path, act_version, prev);
+    }
+}
+
 int ico_diag_startup_activity_begin(const char *path, int relaunched)
 {
     static char buf[sizeof act_version + 1 + sizeof activity + 1 + sizeof act_set_careful + 1 +
@@ -3008,13 +2738,13 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     act_prev_low_memory = 0;
     act_prev_low_memory_line[0] = '\0';
     act_floor_retried = 0;
-    act_saw_vu_pre = 0;
+    diag_saw_vu_pre = 0;
     act_unsynced = 0;
-    act_end_n[0] = act_end_n[1] = act_end_n[2] = 0;
-    act_loss_row = 0;
-    act_prev_background = 0;
+    diag_end_n[0] = diag_end_n[1] = diag_end_n[2] = 0;
+    diag_loss_row = 0;
+    diag_prev_background = 0;
     act_prev_bg_line[0] = '\0';
-    act_ends_path[0] = '\0';
+    diag_ends_path[0] = '\0';
     act_bg_path[0] = '\0';
     act_stall_path[0] = '\0';
     act_prev_stall = 0;
@@ -3037,7 +2767,7 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     (void)onepass_mark_begin(act_path, act_version, last_run_log);   /* the one-pass blend's */
     (void)comp_mark_begin(act_path, act_version, last_run_log);      /* the composites' entry */
     ratecard_env_begin(act_path, act_version); /* the rate card's file (ratecard_env.h) */
-    act_sibling(act_ends_path, sizeof act_ends_path, "-ends.txt");
+    act_sibling(diag_ends_path, sizeof diag_ends_path, "-ends.txt");
     act_sibling(act_bg_path, sizeof act_bg_path, "-background.txt");
     act_sibling(act_stall_path, sizeof act_stall_path, "-stall.txt");
     stall_read();
@@ -3059,7 +2789,7 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
             const char *b = strstr(bgbuf, "\nbackground: ");
             if (b != NULL) {
                 b += 1 + sizeof act_bg_prefix - 1;
-                act_prev_background = 1;
+                diag_prev_background = 1;
                 snprintf(act_prev_bg_line, sizeof act_prev_bg_line, "%.*s", (int)strcspn(b, "\r\n"),
                          b);
             }
@@ -3075,7 +2805,8 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     f = ico_fopen(act_path, "rb");
     if (f == NULL) {
         /* no file: the previous run lost no device (a loss keeps it) */
-        loss_count_prev(0, relaunched);
+        diag_loss_count_prev(0, relaunched);
+        first_draw_prev("", relaunched);
         return 0;
     }
     n = fread(buf, 1, sizeof buf - 1, f);
@@ -3145,7 +2876,7 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     }
     /* the mark's system lines the activity file did not get (the main
        thread was held in the background) */
-    for (const char *l = bgbuf; act_prev_background && *l != '\0';) {
+    for (const char *l = bgbuf; diag_prev_background && *l != '\0';) {
         const size_t len = strcspn(l, "\r\n");
         if (strncmp(l, act_system_prefix, sizeof act_system_prefix - 1) == 0) {
             ico_diag_log("ico_pc: the previous run was told by the system in the background: %.*s",
@@ -3157,15 +2888,17 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     }
     snprintf(act_prev, sizeof act_prev, "%.*s", (int)(sizeof act_prev - 1), prev);
     act_remove();
-    ends_count_prev(prev, relaunched);
+    diag_ends_count_prev(prev, relaunched);
+    first_draw_prev(prev, relaunched);
     /* a loss inside a probe is the probe's (ico_diag_set_probe): no step */
-    loss_count_prev(!act_prev_probe && loss != NULL &&
-                        (strcmp(loss, act_loss_none) == 0 ||
-                         strncmp(loss, act_loss_prefix, sizeof act_loss_prefix - 1) == 0 ||
-                         strcmp(loss, act_loss_hang_none) == 0 ||
-                         strncmp(loss, act_loss_hang_prefix, sizeof act_loss_hang_prefix - 1) == 0),
-                    relaunched);
-    if (act_prev_background && (relaunched || !note_is_pipelines(prev))) {
+    diag_loss_count_prev(
+        !act_prev_probe && loss != NULL &&
+            (strcmp(loss, act_loss_none) == 0 ||
+             strncmp(loss, act_loss_prefix, sizeof act_loss_prefix - 1) == 0 ||
+             strcmp(loss, act_loss_hang_none) == 0 ||
+             strncmp(loss, act_loss_hang_prefix, sizeof act_loss_hang_prefix - 1) == 0),
+        relaunched);
+    if (diag_prev_background && (relaunched || !diag_note_is_pipelines(prev))) {
         /* the mark of a run that ended in the background outside a
            creation (a lazy run between two, a bisect): said, nothing
            decided by it (an end inside one is logged below) */
@@ -3247,7 +2980,19 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
                      prev);
         return 0;
     }
-    if (act_prev_background && !relaunched && note_is_pipelines(prev)) {
+    if (ico_note_first_draw(prev)) {
+        /* issue 243: the start-up set's compiles take minutes on such a device
+           and the screen stands still in each: closed by the player, most
+           likely; a careful set or none would only move them into play.  The
+           same pipeline three starts in a row is left out of the first draws
+           (diag_ends.c diag_first_draw_count_prev, counted above) */
+        ico_diag_log("ico_pc: the previous run ended while: %s; this device compiles a program at "
+                     "its first draw, which can stand still for long, so an end there is not "
+                     "counted against the graphics: the start-up set as usual",
+                     prev);
+        return 0;
+    }
+    if (diag_prev_background && !relaunched && diag_note_is_pipelines(prev)) {
         /* the system ends apps in the background (memory, a swipe from
            the recent apps): not an end the graphics caused */
         ico_diag_log("ico_pc: the previous run ended while: %s, in the background (%s); the "
@@ -3265,7 +3010,7 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
                 "keeps that version's graphics cache when both have the same shaders, else "
                 "this start prepares the graphics from nothing)",
                 ver[0] != '\0' ? ver : "unknown", act_version);
-        } else if (act_end_n[ICO_DIAG_END_PIPELINES] != 0) {
+        } else if (diag_end_n[ICO_DIAG_END_PIPELINES] != 0) {
             /* an end while making the pipelines counts whatever the
                version (the setting outlives it): the policy's line says
                what this start does (ico_diag_startup_end_persist) */
@@ -3327,8 +3072,8 @@ int ico_diag_startup_pipeline_set(int relaunched, int file_lazy, const char *set
     if (setting != NULL && strcmp(setting, "lazy") == 0) {
         /* the setting already rules: no count kept towards it (a deleted
            setting starts the count again) */
-        if (act_end_n[ICO_DIAG_END_PIPELINES] != 0) {
-            ends_clear_kind(ICO_DIAG_END_PIPELINES);
+        if (diag_end_n[ICO_DIAG_END_PIPELINES] != 0) {
+            diag_ends_clear_kind(ICO_DIAG_END_PIPELINES);
         }
         return ICO_DIAG_PIPESET_LAZY_SETTING;
     }
@@ -3342,7 +3087,7 @@ int ico_diag_startup_pipeline_set(int relaunched, int file_lazy, const char *set
     }
     /* a restart after a crash report takes its own step (startup_retry.h);
        an end in the background is not counted (begin said so) */
-    if (relaunched || act_end_n[ICO_DIAG_END_PIPELINES] == 0) {
+    if (relaunched || diag_end_n[ICO_DIAG_END_PIPELINES] == 0) {
         if (file_lazy && act_prev_low_memory && !relaunched) {
             /* issue 128: the previous start's set stopped at the system's
                low-memory signal; this start's file keeps the line, so an
@@ -3355,7 +3100,7 @@ int ico_diag_startup_pipeline_set(int relaunched, int file_lazy, const char *set
                : careful ? ICO_DIAG_PIPESET_CAREFUL_SETTING
                          : ICO_DIAG_PIPESET_FULL;
     }
-    if (act_end_n[ICO_DIAG_END_PIPELINES] >= 2) {
+    if (diag_end_n[ICO_DIAG_END_PIPELINES] >= 2) {
         /* the second in a row, whatever the ended start's set: written
            after the device is made (ico_diag_startup_end_persist) */
         return ICO_DIAG_PIPESET_LAZY_NOW;
@@ -3431,13 +3176,13 @@ int ico_diag_startup_prev_floor_retried(void)
 
 int ico_diag_startup_vu_prepass(void)
 {
-    const unsigned int n = act_end_n[ICO_DIAG_END_VU_PRE];
+    const unsigned int n = diag_end_n[ICO_DIAG_END_VU_PRE];
     return n > 2 ? 2 : (int)n;
 }
 
 int ico_diag_startup_vu_store(void)
 {
-    return act_end_n[ICO_DIAG_END_VU_PRE] != 0 && startup_retry_note_has_vu_store(act_prev);
+    return diag_end_n[ICO_DIAG_END_VU_PRE] != 0 && startup_retry_note_has_vu_store(act_prev);
 }
 
 int ico_diag_startup_end_persist(int kind, const char *table, int (*persist)(void),
@@ -3456,7 +3201,7 @@ int ico_diag_startup_end_persist(int kind, const char *table, int (*persist)(voi
                            : "the device table already makes the pipelines as the game needs "
                              "them on this device";
     int saved;
-    if (kind < 0 || kind >= ACT_END_KINDS || act_end_n[kind] == 0) {
+    if (kind < 0 || kind >= ACT_END_KINDS || diag_end_n[kind] == 0) {
         return 0;
     }
     if (table != NULL) {
@@ -3469,7 +3214,7 @@ int ico_diag_startup_end_persist(int kind, const char *table, int (*persist)(voi
            back to 0 every start, so "starts in a row that lost the
            graphics device: 1" was all such a log could say) */
         if (!loss) {
-            ends_clear_kind(kind);
+            diag_ends_clear_kind(kind);
         }
         if (kind == ICO_DIAG_END_PIPELINES) {
             act_once = 0;
@@ -3477,8 +3222,8 @@ int ico_diag_startup_end_persist(int kind, const char *table, int (*persist)(voi
         if (loss) {
             ico_diag_log("ico_pc: the previous start lost the graphics device (%u in a row); "
                          "nothing is written to %s: robust access is as the settings say (%s)",
-                         act_loss_row, cfg, table);
-        } else if (act_end_n[kind] >= 2) {
+                         diag_loss_row, cfg, table);
+        } else if (diag_end_n[kind] >= 2) {
             ico_diag_log("ico_pc: the second start in a row ended while preparing the graphics "
                          "(%s); %s is not written to %s: %s (%s)",
                          act_prev, setting, cfg, rule, table);
@@ -3489,11 +3234,11 @@ int ico_diag_startup_end_persist(int kind, const char *table, int (*persist)(voi
         }
         return 0;
     }
-    if (act_end_n[kind] == 1) {
+    if (diag_end_n[kind] == 1) {
         if (loss) {
             /* this start runs with robust access on: its end without a
-               loss leaves the row (loss_count_prev) */
-            ends_set_slot(ACT_END_ROBUST_ONCE, 1);
+               loss leaves the row (diag_loss_count_prev) */
+            diag_ends_set_slot(ACT_END_ROBUST_ONCE, 1);
             ico_diag_log("ico_pc: the previous start lost the graphics device; this start only "
                          "checks the bounds of every buffer and image read (robust access; "
                          "nothing is written to %s); if a start loses it again before one runs "
@@ -3537,7 +3282,7 @@ int ico_diag_startup_end_persist(int kind, const char *table, int (*persist)(voi
            start that wrote [dev] gpu_robust, and the next said "1 in a
            row") */
         if (!loss) {
-            ends_clear_kind(kind);
+            diag_ends_clear_kind(kind);
         }
     } else if (kind == ICO_DIAG_END_PIPELINES) {
         /* not written: this start only, so its lazy run's notes say so
@@ -3547,7 +3292,7 @@ int ico_diag_startup_end_persist(int kind, const char *table, int (*persist)(voi
     } else if (loss) {
         /* not written: robust access for this start only, as at the first
            (the count stays) */
-        ends_set_slot(ACT_END_ROBUST_ONCE, 1);
+        diag_ends_set_slot(ACT_END_ROBUST_ONCE, 1);
     }
     if (loss) {
         ico_diag_log("ico_pc: the graphics device was lost in two starts in a row; this start and "
@@ -3591,7 +3336,7 @@ void ico_diag_startup_activity_exit(void)
         if (act_bg) {
             (void)bg_remove();
         }
-        ends_clean();
+        diag_ends_clean();
         return;
     }
     ico_diag_startup_activity_record(0);
@@ -3599,6 +3344,7 @@ void ico_diag_startup_activity_exit(void)
 
 void ico_diag_startup_activity_record(int mode)
 {
+    const int locked = act_lock();
     const int was = act_mode;
     act_mode = mode;
     if (mode == 0) {
@@ -3609,7 +3355,7 @@ void ico_diag_startup_activity_record(int mode)
             (void)bg_remove();
         }
         if (was == ICO_DIAG_ACTIVITY_STARTUP) {
-            ends_clean();
+            diag_ends_clean();
         }
     }
     if (mode == 0 && act_loss[0] != '\0') {
@@ -3623,6 +3369,7 @@ void ico_diag_startup_activity_record(int mode)
     } else {
         act_write(activity[0] != '\0' ? activity : "creating the start-up pipelines");
     }
+    act_unlock(locked);
     /* the app went to the background before the recording began */
     if (mode != 0 && was == 0 && act_in_bg) {
         bg_mark(1);
@@ -3645,7 +3392,7 @@ void ico_diag_startup_activity_budget_stop(void)
     /* the set ended as it should (stopped by its policy): its row is
        broken as at its finish; the rest of the run is a lazy run's, for
        this start only (the careful line kept) */
-    ends_clean();
+    diag_ends_clean();
     if (low_memory_stopped && floor_why[0] != '\0' && !floor_stop_persists() &&
         __atomic_load_n(&low_memory_stop_level, __ATOMIC_ACQUIRE) == 0) {
         /* the free-memory floor on another driver than Qualcomm's own: the
@@ -3688,6 +3435,7 @@ void ico_diag_startup_activity_budget_stop(void)
 void ico_diag_note_device_loss(const char *dump_zip)
 {
     const int hang = loss_hang;
+    const int locked = act_lock();
     if (dump_zip != NULL && dump_zip[0] != '\0') {
         snprintf(act_loss, sizeof act_loss, "%s%s", hang ? act_loss_hang_prefix : act_loss_prefix,
                  dump_zip);
@@ -3705,6 +3453,7 @@ void ico_diag_note_device_loss(const char *dump_zip)
     } else {
         act_write("");
     }
+    act_unlock(locked);
     log_sync_ask(); /* issue 215: the loss's lines on the disc */
 }
 
@@ -5558,6 +5307,31 @@ static double pipe_stall_step(double now, int counted, const IcoDiagGpu *g, doub
 }
 #endif
 
+/* no call has come back for the hang limit's time, but one may
+   (diag_patience.h): the loss noted now, so a player who closes the standing
+   game leaves it for the next start (on 1), and taken back when the driver
+   comes back (on 0).  The note alone: the dump is written at the verdict,
+   when nothing runs on */
+static void loss_provisional(int on)
+{
+    if (on) {
+        ico_diag_log("ico_pc: watchdog: the loss is noted now, in case the game is closed before "
+                     "the driver answers");
+        loss_hang = 1;
+        if (act_loss[0] == '\0') {
+            ico_diag_note_device_loss(NULL);
+        }
+        return;
+    }
+    const int locked = act_lock();
+    loss_hang = 0;
+    act_loss[0] = '\0';
+    act_write(act_mode != 0 ? act_current() : "");
+    act_unlock(locked);
+    last_run_end_words("");
+    ico_diag_log("ico_pc: watchdog: the loss noted meanwhile is taken back");
+}
+
 static void watchdog_fire(const char *reason)
 {
     char where[96];
@@ -5575,7 +5349,7 @@ static void watchdog_fire(const char *reason)
     /* a GPU hang (diag_host.h ico_diag_set_gpu_hang): the main thread waits
        for work the GPU has not finished; the end is a device loss's */
     tracked = gpu_state(&gpu);
-    hang = (tracked && gpu_hung(&gpu)) || render_hang;
+    hang = (tracked && gpu_hung(&gpu)) || render_hang || call_hang_s > 0.0;
     flog("ico_pc: ======================================================================");
     flog("ico_pc: WATCHDOG: %s", reason);
     if (reset_stop) {
@@ -5603,6 +5377,11 @@ static void watchdog_fire(const char *reason)
                  gpu.waiting_for != 0 ? "a wait for one in progress"
                                       : "no wait for it in progress");
         }
+    } else if (call_hang_s > 0.0) {
+        flog("ico_pc: the graphics driver has been inside one call for %.0f s (a pipeline's first "
+             "draw, where this device compiles its program); this end counts as a device loss "
+             "(the loss dump; the next start counts the loss and does not replay the frame)",
+             call_hang_s);
     } else if (hang) {
         flog("ico_pc: the graphics driver did not finish the picture (submission %llu has not "
              "finished after a %.0f s wait)",
@@ -5707,6 +5486,11 @@ static void watchdog_fire(const char *reason)
                      "the graphics driver stopped responding (the render thread's picture %llu "
                      "has not finished after a %.0f s wait)",
                      render_hang_seq, render_hang_s);
+        } else if (call_hang_s > 0.0) {
+            snprintf(what, sizeof what,
+                     "the graphics driver stopped responding (a pipeline's first draw has not "
+                     "returned after %.0f s)",
+                     call_hang_s);
         } else if (hang) {
             snprintf(what, sizeof what,
                      "the graphics driver stopped responding (submission %llu has not finished "
@@ -5862,7 +5646,7 @@ static void watchdog_loop(void)
        render thread's picture it counts the same way */
     IcoGpuHangWatch hang_watch;
     IcoGpuResetWatch reset_watch;
-    IcoRenderHangWatch render_watch;
+    DiagPatience patience; /* an OpenGL driver that is slow and alive */
     /* the switch's watch (ico_diag_watchdog_switch): on, the progress and
        pipeline counts last seen, when either last moved */
     int sw_on = 0;
@@ -5871,7 +5655,7 @@ static void watchdog_loop(void)
     double sw_alive = start;
     memset(&hang_watch, 0, sizeof hang_watch);
     memset(&reset_watch, 0, sizeof reset_watch);
-    memset(&render_watch, 0, sizeof render_watch);
+    memset(&patience, 0, sizeof patience);
     for (;;) {
         double now;
         unsigned int ticks;
@@ -5972,7 +5756,30 @@ static void watchdog_loop(void)
             last_beat = now;
             continue;
         }
+        {
+            /* a call the backend expects to block (diag_patience.h), in every
+               phase: the start and a switch have no other limit for it */
+            int inside = 0;
+            const double s = diag_patience_call(&patience, (double)gpu_hang_limit_ms / 1000.0,
+                                                poll_dt, poll_dt <= SUSPEND_GAP_S, &inside);
+            if (s > 0.0) {
+                call_hang_s = s;
+                snprintf(reason, sizeof reason,
+                         "the graphics driver: a pipeline's first draw has not returned after %.0f "
+                         "s",
+                         s);
+                watchdog_fire(reason);
+                continue;
+            }
+            if (inside) {
+                sw_alive = now; /* the switch's watch leaves the call to the above */
+            }
+        }
         if (sw_on) {
+            /* no picture is in progress under it: a loss noted for one goes */
+            const DiagPicturePoll none = {
+                (double)gpu_hang_limit_ms / 1000.0, 0, 0, activity_seq, 0, 0.0, 0};
+            (void)diag_patience_picture(&patience, &none, loss_provisional);
             /* Options > Graphics > Apply's switch (ico_diag_watchdog_switch):
                neither of the game's limits counts (the device's start is not
                a hang of the game), but the switch's own does: no step, no
@@ -6036,6 +5843,8 @@ static void watchdog_loop(void)
             last_ticks = ticks;
             last_progress = prog;
             last_alive = now;
+            /* pipelines made on such a device before the first Main tick */
+            start = diag_patience_start(&patience, start, now, 1);
             pres_alive = pres;
             os_alive = os;
         }
@@ -6091,6 +5900,7 @@ static void watchdog_loop(void)
            while a limit is in force, like the bound below. One end: this
            thread runs either, once (fatal_once). */
         hang_ms = gpu_hang_limit_ms;
+        patience.open = 0;
         if (hang_ms != 0 && (first_s != 0 || later_s != 0)) {
             IcoDiagGpu g;
             /* the reset stop (gpu_hang.h, issue 215): the same wait with
@@ -6134,16 +5944,31 @@ static void watchdog_loop(void)
             int (*beat)(unsigned long long *, unsigned long long *) = render_beat_fn;
             unsigned long long rseq = 0, rdone = 0;
             const int creating = ico_pipe_note_creating(activity, g.bg_pipes_left);
-            if (beat != NULL && !effects_program && beat(&rseq, &rdone) &&
-                ico_render_hang_step(&render_watch, (double)hang_ms / 1000.0, rseq, rdone,
-                                     activity_seq, creating, poll_dt, poll_counted)) {
+            const int beats = beat != NULL && !effects_program && beat(&rseq, &rdone);
+            const DiagPicturePoll poll = {(double)hang_ms / 1000.0,
+                                          beats ? rseq : 0,
+                                          rdone,
+                                          activity_seq,
+                                          creating,
+                                          poll_dt,
+                                          poll_counted};
+            const DiagPictureSays pic = diag_patience_picture(&patience, &poll, loss_provisional);
+            if (pic.alive) {
+                last_alive = now; /* the picture the main thread waits for goes on */
+            }
+            if (pic.back_s > 0.0) {
+                /* the driver's time, not the game's: neither limit counts it */
+                start = start + pic.back_s < now ? start + pic.back_s : now;
+                last_alive = last_alive + pic.back_s < now ? last_alive + pic.back_s : now;
+            }
+            if (pic.hung) {
                 render_hang_seq = rseq;
-                render_hang_s = render_watch.w.counted_s;
+                render_hang_s = pic.counted_s;
                 render_hang = 1;
                 snprintf(reason, sizeof reason,
                          "the render thread: picture %llu has not finished its submit and present "
                          "after %.0f s (limit %.0f s); the last finished %llu",
-                         rseq, render_watch.w.counted_s, (double)hang_ms / 1000.0, rdone);
+                         rseq, pic.counted_s, pic.limit_s, rdone);
                 watchdog_fire(reason);
                 continue;
             }
@@ -6189,6 +6014,10 @@ static void watchdog_loop(void)
             }
         }
 #endif
+        /* under a picture that an OpenGL driver holds, its own limit judges
+           first (gpu_hang.h) */
+        const double first_lim = diag_patience_tick_limit(&patience, first_s);
+        const double later_lim = diag_patience_tick_limit(&patience, later_s);
         /* the bound only while a limit is in force: with the watchdog off
            ([dev] watchdog = 0), and on Android before the game starts
            (ico_diag_start_reporter, the start-up set's progress pump), a
@@ -6201,21 +6030,21 @@ static void watchdog_loop(void)
                      os_wait_name(), os_wait_limit_s);
             watchdog_fire(reason);
         } else if (first_s != 0 && ticks == 0 &&
-                   now - start - (pres - pres_start) - (os - os_start) >= first_s) {
-            snprintf(reason, sizeof reason, "no Main tick %u s after boot started (watchdog=%u)",
-                     first_s, first_s);
+                   now - start - (pres - pres_start) - (os - os_start) >= first_lim) {
+            snprintf(reason, sizeof reason, "no Main tick %.0f s after boot started (watchdog=%u)",
+                     first_lim, first_s);
             watchdog_fire(reason);
         } else if (later_s != 0 && ticks > 0 &&
-                   now - last_alive - (pres - pres_alive) - (os - os_alive) >= later_s) {
+                   now - last_alive - (pres - pres_alive) - (os - os_alive) >= later_lim) {
             if (movie_playing) {
                 snprintf(reason, sizeof reason,
-                         "a movie was playing and showed no new picture for %u s (the last "
+                         "a movie was playing and showed no new picture for %.0f s (the last "
                          "was tick %u, progress %u)",
-                         later_s, ticks, prog);
+                         later_lim, ticks, prog);
             } else {
                 snprintf(reason, sizeof reason,
-                         "no new Main tick for %u s (the last was tick %u, progress %u)", later_s,
-                         ticks, prog);
+                         "no new Main tick for %.0f s (the last was tick %u, progress %u)",
+                         later_lim, ticks, prog);
             }
             watchdog_fire(reason);
         }

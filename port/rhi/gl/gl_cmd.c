@@ -20,6 +20,7 @@
  * and texture reads itself; only a texture leaving or entering
  * RHI_STATE_STORAGE (image loads and stores) takes a glMemoryBarrier. */
 #include "gl_internal.h"
+#include "../rhi_patience.h"
 #include "gl_price.h" /* a release candidate's depth-stencil store price */
 #include "../rhi_bind_cache.h"
 #include "gl_es_pixels.h"
@@ -308,6 +309,55 @@ static void gl_apply_raster(const GlRaster *w)
     }
     *h = *w;
     s.rasterValid = true;
+}
+
+/* Mesa's virtual graphics device (virgl, g_gl.warm) with a dual-source blend
+ * function: the other side sets the blend functions only with blending on and
+ * just disables it otherwise (virglrenderer's vrend_hw_emit_blend), so the
+ * function of the last blended draw stays there.  A draw with more colour
+ * targets than the driver blends from two sources (one) and such a function
+ * set is GL_INVALID_OPERATION, blending on or not (GL_ARB_blend_func_extended;
+ * Mesa's draw_validate.c): the other side refuses the draw, and this side is
+ * told nothing.  The VU pre-pass's draws into its three integer targets
+ * drew nothing that way behind the first glyph, and its self-test turned it
+ * off on every such device (issue 243).  So a draw that blends by the
+ * second source is noted, and before a pass of several targets a point is
+ * drawn into a target of the backend's own with a plain function
+ * (gl_warm_plain_draw).  The tests' ICO_GL_FAKE_DUAL_KEPT=1: this side
+ * refuses such a draw as the other would. */
+static struct {
+    bool dualLeft, said, fakeRead, fake;
+} s_hb;
+
+static bool gl_host_blend(const GlRaster *w, uint32_t colourCount)
+{
+    if (!s_hb.fakeRead) {
+        const char *v = getenv("ICO_GL_FAKE_DUAL_KEPT");
+        s_hb.fake = v && v[0] == '1';
+        s_hb.fakeRead = true;
+    }
+    for (uint32_t i = 0; i < RHI_MAX_COLOR_TARGETS && i < colourCount; i++) {
+        const GLenum f[4] = {w->src[i], w->dst[i], w->srcA[i], w->dstA[i]};
+        for (int k = 0; w->blend[i] && k < 4; k++) {
+            s_hb.dualLeft |= f[k] == GL_SRC1_COLOR || f[k] == GL_ONE_MINUS_SRC1_COLOR ||
+                             f[k] == GL_SRC1_ALPHA || f[k] == GL_ONE_MINUS_SRC1_ALPHA;
+        }
+    }
+    return !(s_hb.fake && s_hb.dualLeft && colourCount > 1u);
+}
+
+static void gl_host_blend_reset(void)
+{
+    if (!s_hb.dualLeft || !gl_warm_plain_draw()) {
+        return;
+    }
+    s_hb.dualLeft = false;
+    if (!s_hb.said) {
+        s_hb.said = true;
+        GL_LOG("a virtual graphics device keeps the blend function of the last blended draw, and "
+               "refuses a draw into several targets under a dual-source one: a point is drawn "
+               "with a plain function before such a pass (the first here)");
+    }
 }
 
 /* OpenGL's defaults: no blending, every channel, no depth or stencil test */
@@ -1057,6 +1107,7 @@ static void gl_cmd_activate(GlCmdList *c)
  * recording. */
 static GlCmdList *gl_cmd(RhiCommandList cl)
 {
+    rhi_patience_returned(); /* the call before this one came back */
     GlCmdList *c = gl_get_cmd(cl);
     if (!c || !c->recording) {
         return NULL;
@@ -1207,6 +1258,9 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
         GL_LOG("rhi_cmd_begin_render_pass inside a render pass");
     }
     gl_tex_due_all(); /* the uploads' levels still owed, outside any pass (gl_tex_rename) */
+    if (g_gl.warm && pass->colorCount > 1u) {
+        gl_host_blend_reset();
+    }
     c->inPass = true;
     c->passBad = true; /* until the framebuffer is bound */
     c->passFbo = 0;
@@ -1891,6 +1945,9 @@ static const GlPipeline *gl_flush(GlCmdList *c, bool indexed)
     }
     GlRaster w;
     gl_want_raster(c, p, &w);
+    if (g_gl.warm && !gl_host_blend(&w, p->colorCount)) {
+        return NULL; /* the tests' fake: refused on the other side, unseen here */
+    }
     if (s_guard.ever && c->guardCount && !c->passDual && gl_raster_dual(&w)) {
         /* the second-source guard (rhi.h): the pass counted, and from level 3
            given its scratch depth here where it has none yet */
@@ -2340,6 +2397,67 @@ void gl_cmd_backend_draw(void)
         s.active->viewportSet = s.active->scissorSet = false;
         s.active->vbVao = 0; /* the buffers are bound into the pipeline's VAO again */
     }
+}
+
+bool gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, GLuint zeros,
+                      GLuint sink, uint32_t bytes)
+{
+    const GlPipeline *p = d3dp_pool_get(&g_gl.pipelines, pipelineId);
+    if (!p || !fbo) {
+        glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        gl_forget_bindings(); /* what the caller bound: an open list binds its own again */
+        return false;
+    }
+    const RhiStats counts = g_gl.counts; /* no draw of a picture: not counted */
+    if (p->colorCount > 1u) {
+        gl_host_blend_reset();
+    }
+    GlCmdList c;
+    memset(&c, 0, sizeof(c));
+    c.recording = c.inPass = true;
+    c.passFbo = fbo;
+    c.pipeline = pipelineId;
+    c.vbDirty = 0xFFFFFFFFu;
+    if (p->colorCount) {
+        c.blendWant = gl_blend_dyn(&p->blend[0], p->colorFormats[0]);
+    }
+    c.depthWant = gl_depth_dyn(p->depthStencil.depthTest, p->depthStencil.depthWrite,
+                               p->depthStencil.depthCompare);
+    for (uint32_t b = 0; b < RHI_MAX_VERTEX_ATTRS; b++) {
+        c.vbName[b] = zeros;
+    }
+    gl_forget_bindings();
+    glf.BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    const RhiViewport vp = {0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
+    const RhiRect sc = {0, 0, w, h};
+    gl_apply_viewport(&vp);
+    gl_apply_scissor(&sc);
+    const uint32_t written = gl_bind_point(RHI_BIND_STORAGE_BUFFER_RW, 6u); /* the record */
+    for (uint32_t i = 0; i < GL_UNIT_STORAGE_BASE; i++) {
+        glf.BindBufferRange(GL_UNIFORM_BUFFER, i, zeros, 0, (GLsizeiptr)bytes);
+    }
+    for (uint32_t i = 0; i < 7u; i++) {
+        const uint32_t pt = gl_bind_point(RHI_BIND_STORAGE_BUFFER, i);
+        if (pt != GL_BIND_POINT_NONE && pt != written) {
+            glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, pt, zeros, 0, (GLsizeiptr)bytes);
+        }
+    }
+    if (written != GL_BIND_POINT_NONE) {
+        glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, written, sink, 0, (GLsizeiptr)bytes);
+    }
+    const bool drawn = gl_flush(&c, false) != NULL;
+    if (drawn) {
+        glf.DrawArrays(p->mode, 0, 3);
+    }
+    if (s.discard) {
+        glf.Disable(GL_RASTERIZER_DISCARD);
+        s.discard = false;
+    }
+    /* the open list's own bindings come back at its next command */
+    glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl_forget_bindings();
+    g_gl.counts = counts;
+    return drawn;
 }
 
 /* A BGRA8 upload on OpenGL ES (stored as RGBA8): the rows from the upload
@@ -4181,7 +4299,8 @@ static void gl_read_order(const GlTexture *src, const char *what)
 {
     if (s_ro.on < 0) {
         const char *r = (const char *)glf.GetString(GL_RENDERER);
-        s_ro.on = r && strstr(r, "llvmpipe") != NULL;
+        /* behind a virtual device too: "virgl (LLVMPIPE (...))" */
+        s_ro.on = r && SDL_strcasestr(r, "llvmpipe") != NULL;
         GL_LOG("read order: %s", s_ro.on ? "a copy out of a texture drawn since the last wait "
                                            "waits for the driver's queue first (glFinish): "
                                            "Mesa's llvmpipe can start it before the draws "

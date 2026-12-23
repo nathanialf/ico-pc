@@ -102,8 +102,8 @@ const char *rd_ckr_rerun(const char *word, const char *skip, long lossRow, char 
 int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *inputs, char *date,
                    size_t dateCap, char *detail, size_t detailCap);
 /* The verdict of a test that ran, written under the same key (nothing where
- * the record is not taken for the tests' word or the loss ladder, or there
- * is no file) */
+ * the record is not taken for the tests' word or the loss ladder, there is
+ * no file, or the device was lost by now, which is no verdict: logged) */
 void rd__ckr_store(const char *unit, const char *const *wordNames, const char *inputs, bool pass,
                    const char *detail);
 /* the version words the key holds, for the log ("?" when not given) */
