@@ -667,6 +667,16 @@ a picture over without waiting for the render thread to be idle, so the allowanc
 two pictures' lag on the game at once ([the allowance](DISPLAY_ALLOWANCE.md#slow-pictures-under-the-lock)
 stands still meanwhile).
 
+The unbounded lag was a fast-forward as well (issue 243, a Chromebook's own chip on desktop OpenGL,
+Uncapped on the timer path, pictures of 50 to 85 ms of reads): the game ran at 36 to 58 steps a
+second for as long as the pictures were dear, up to 84 s of lag was kept, and when they became cheap
+it was run off at once, whole 10 s blocks at up to 151 steps a second. With the bound the same
+stretches run at 59.5 to 60.5 steps a second in every block with at most 117 ms of lag, and what is
+run off is one picture's, in a few steps before the next picture is shown (`testPlayLog`). The
+sound followed the lag: it is held back while the game is late and never catches up with a game that
+runs ahead ([AUDIO.md](AUDIO.md#the-outputs-clock)), so a cutscene's stream ended seconds behind its
+picture. With reads past about 100 ms it still falls behind by what each picture holds back.
+
 `pace_rate_test` holds the rule: `testSlowPictures` (60 and 120 under the lock, 60, 120, 144, 240 and
 Uncapped on the timer path, pictures of 20 to 400 ms, OpenGL's order, where the driver draws inside
 the walk, and Vulkan's, where the reads wait for the picture before), `testSlowUneven`,

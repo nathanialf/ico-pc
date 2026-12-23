@@ -245,7 +245,39 @@ typedef struct Slow {
     bool noGap, skipOnce, owedOld;
     double betweenMs;
     Cost cost;
+    const struct Play *play; /* a stretch of play (testPlayLog); NULL: none */
 } Slow;
+
+/* A stretch of play as a log's 10 s blocks gave it (testPlayLog): each part
+   secs long with its pictures' reads, the rest of the render thread's job
+   (the submit, the swap) and the game's own time a step; the model's game
+   speed a part, the most of any second and the longest lag come back. */
+#define PLAY_PARTS 16u
+
+typedef struct PlayPart {
+    double secs, readsMs, tailMs, stepMs;
+    double logHz; /* the steps a second the log says (0: part of the next) */
+} PlayPart;
+
+typedef struct Play {
+    const PlayPart *part;
+    unsigned n;
+    double *hz;           /* n: the steps a second of each part */
+    double *most, *lagMs; /* the most steps in any one second; the longest lag */
+} Play;
+
+static const PlayPart *play_at(const Play *p, uint64_t t)
+{
+    double s = (double)t / 1e9;
+
+    for (unsigned i = 0; i + 1u < p->n; i++) {
+        if (s < p->part[i].secs) {
+            return &p->part[i];
+        }
+        s -= p->part[i].secs;
+    }
+    return &p->part[p->n - 1u];
+}
 
 /* pace_owed_resync as it was before issue 243's bound (issue 248's rule) */
 static bool owed_old(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
@@ -510,6 +542,8 @@ static Run run_timer(const Load *L)
     const unsigned steps = (unsigned)(L->seconds * 1e9 / (double)P);
     const unsigned warm = (unsigned)((L->warmS > 0.0 ? L->warmS : 10.0) * 1e9 / (double)P);
     const uint64_t hand = 200000ull, sub = 700000ull;
+    unsigned playSteps[PLAY_PARTS] = {0}, playSecond = 0;
+    uint64_t playSecondAt = 0;
     PaceStepEst se;
     PaceHist gpuHist, presHist;
     PaceRtPipe pipe;
@@ -572,8 +606,21 @@ static Run run_timer(const Load *L)
             waited = s_pic[(made - 1) % NPIC].readsEnd - t;
             t += waited;
         }
+        const PlayPart *const pl0 = sl != NULL && sl->play != NULL ? play_at(sl->play, t) : NULL;
+
+        if (pl0 != NULL) {
+            const unsigned at = (unsigned)(pl0 - sl->play->part);
+            const double lagMs = t > D ? (double)(t - D) / 1e6 : 0.0;
+
+            playSteps[at]++;
+            playSecond = t / 1000000000ull != playSecondAt ? 1u : playSecond + 1u;
+            playSecondAt = t / 1000000000ull;
+            *sl->play->most = fmax(*sl->play->most, (double)playSecond);
+            *sl->play->lagMs = fmax(*sl->play->lagMs, lagMs);
+        }
         const uint64_t own =
-            hitchStep ? (uint64_t)(L->hitchStepMs * 1e6)
+            pl0 != NULL ? spread(closes ? 2.0 * pl0->stepMs - 0.4 : 0.4, 0.2)
+            : hitchStep ? (uint64_t)(L->hitchStepMs * 1e6)
             : !closes ? (sl != NULL && sl->betweenMs > 0.0 ? spread(sl->betweenMs, 0.2) : 200000ull)
             : L->hitchMs > 0.0 && L->hitchEvery != 0u && (frame + 1u) % L->hitchEvery == 0u
                 ? (uint64_t)(L->hitchMs * 1e6)
@@ -787,8 +834,12 @@ static Run run_timer(const Load *L)
             p->post = t;
             /* slow pictures: in OpenGL's order (gl) the reads are 0.8 of one */
             const double own = sl != NULL && sl->cost.ms > 0.0 ? cost_ms(&sl->cost, made, t) : 0.0;
+            const PlayPart *const pp = sl != NULL && sl->play != NULL ? play_at(sl->play, t) : NULL;
 
-            p->cpu = spread(own > 0.0 && L->gl ? 0.8 * own : L->readsMs, L->readsJ);
+            p->cpu = spread(pp != NULL           ? pp->readsMs
+                            : own > 0.0 && L->gl ? 0.8 * own
+                                                 : L->readsMs,
+                            L->readsJ);
             if (L->spikeShare > 0.0 && urand() < L->spikeShare) {
                 p->cpu += (uint64_t)(L->spikeMs * 1e6);
             }
@@ -827,7 +878,7 @@ static Run run_timer(const Load *L)
                    GPU end, woken by it */
                 p->subStart = gpuFree + 200000ull;
             }
-            p->subEnd = p->subStart + sub;
+            p->subEnd = p->subStart + (pp != NULL ? spread(pp->tailMs, 0.2) : sub);
             if ((L->slotsOne || (L->gl && L->glSwap == 1u)) && gpuFree > p->subEnd) {
                 /* the present returns at the picture before's GPU end */
                 p->subEnd = gpuFree;
@@ -966,6 +1017,9 @@ static Run run_timer(const Load *L)
             r.droppedMs += (double)lateNow / 1e6;
             shift += t - deadline;
         }
+    }
+    for (unsigned i = 0; sl != NULL && sl->play != NULL && i < sl->play->n; i++) {
+        sl->play->hz[i] = playSteps[i] / sl->play->part[i].secs;
     }
     const double secs = (double)(t - tWarm) / 1e9;
     r.drops = bud.drops;
@@ -1697,7 +1751,7 @@ static SlowRun slow_lock(const Cost *cost, bool vk, unsigned n, double stepMs, b
 static SlowRun slow_timer(const Cost *cost, bool vk, unsigned cap, double stepMs, bool skipOnce,
                           bool owedOld)
 {
-    const Slow S = {cap, cap == 0 && !vk, skipOnce, owedOld, stepMs, *cost};
+    const Slow S = {cap, cap == 0 && !vk, skipOnce, owedOld, stepMs, *cost, NULL};
     Load L;
     Run t;
     SlowRun r;
@@ -1936,6 +1990,110 @@ static void testSlowRules(void)
         pace_budget_present(&b, true);
         pace_budget_present(&b, false);
         CHECK(pace_budget_step(&b, 5 * NTSC, NTSC, NTSC, 0, 0, 5 * MS, 0) && b.drops == 1);
+    }
+}
+
+/* Play on a Chromebook's own chip (issue 243: desktop OpenGL, no mailbox,
+   Uncapped with vsync on: the timer path), 10 s blocks of its log one after
+   another.  Pictures of 40 to 85 ms of reads bought four steps each, so the
+   game ran at 36 to 58 steps a second and the lag was kept (16.5 s at the
+   most in the first stretch); then the pictures became cheap and it was run
+   off at once: a block of 151, 125 and 115 steps a second, the game up to 2.5
+   times too fast for 10 s.  A block in which the pictures change is two
+   parts: the reads of the block before and of the block after, each for the
+   time its share of the block's pictures took. */
+static void testPlayLog(void)
+{
+    static const PlayPart a[] = {
+        {10, 56.7, 2.6, 5.0, 51.5}, {10, 65.3, 2.2, 5.6, 45.1},  {10, 55.6, 2.1, 4.9, 52.2},
+        {10, 34.0, 1.0, 3.8, 79.5}, {10, 71.9, 3.0, 5.9, 41.3},  {10, 84.5, 3.0, 6.2, 36.3},
+        {10, 63.2, 3.0, 5.5, 46.5}, {10, 53.2, 2.8, 6.1, 50.9},  {10, 44.5, 0.8, 4.1, 64.8},
+        {6.3, 44.5, 8.7, 2.4, 0},   {3.7, 5.0, 8.7, 2.4, 151.4}, {10, 4.9, 5.1, 2.5, 59.3}};
+    static const PlayPart b[] = {
+        {10, 53.2, 1.9, 5.3, 42.0}, {10, 67.3, 4.6, 5.7, 43.9},  {10, 59.7, 2.5, 5.1, 49.8},
+        {10, 68.3, 4.1, 6.2, 42.5}, {10, 50.7, 3.2, 4.9, 56.4},  {10, 50.7, 2.3, 4.4, 58.1},
+        {3.9, 50.7, 5.4, 2.3, 0},   {6.1, 3.9, 5.4, 2.3, 125.3}, {10, 3.9, 0.5, 2.1, 59.9}};
+    static const PlayPart c[] = {{10, 39.1, 3.1, 4.2, 62.0},   {10, 50.8, 2.6, 4.1, 41.6},
+                                 {10, 73.7, 2.4, 3.9, 44.1},   {10, 58.8, 1.6, 3.6, 54.1},
+                                 {10, 81.9, 1.4, 3.8, 40.9},   {1.8, 81.9, 11.7, 2.5, 0},
+                                 {8.2, 6.9, 11.7, 2.5, 115.1}, {10, 6.9, 4.3, 2.1, 59.9}};
+
+    static const struct {
+        const PlayPart *part;
+        unsigned n;
+        double readsMs; /* the longest reads */
+    } runs[] = {{a, sizeof a / sizeof a[0], 84.5},
+                {b, sizeof b / sizeof b[0], 68.3},
+                {c, sizeof c / sizeof c[0], 81.9}};
+
+    for (unsigned i = 0; i < sizeof runs / sizeof runs[0]; i++) {
+        double hz[2][PLAY_PARTS], most[2] = {0.0, 0.0}, lagMs[2] = {0.0, 0.0}, fps[2], game[2];
+        double steps[2] = {0.0, 0.0}, secs = 0.0, fastest = 0.0;
+
+        for (unsigned old = 0; old < 2; old++) {
+            const Play P = {runs[i].part, runs[i].n, hz[old], &most[old], &lagMs[old]};
+            Slow S;
+            Load L;
+            Run r;
+
+            memset(&S, 0, sizeof S);
+            memset(&L, 0, sizeof L);
+            S.noGap = true;
+            S.skipOnce = S.owedOld = old != 0;
+            S.play = &P;
+            L.readsJ = 0.2;
+            L.gpuMs = 1.0;
+            L.period = NTSC;
+            L.warmS = 0.5;
+            L.wakeMs = 0.25;
+            L.gl = true;
+            L.otherBackend = true;
+            L.slow = &S;
+            for (unsigned k = 0; k < runs[i].n; k++) {
+                L.seconds += runs[i].part[k].secs;
+            }
+            secs = L.seconds;
+            s_rng = 243u;
+            s_wake = 2025u;
+            r = run_timer(&L);
+            fps[old] = r.fps;
+            game[old] = r.gameFps;
+        }
+        for (unsigned k = 0; k < runs[i].n; k++) {
+            const PlayPart *p = &runs[i].part[k];
+            double h[2] = {hz[0][k], hz[1][k]};
+            char name[96];
+
+            for (unsigned o = 0; o < 2; o++) {
+                steps[o] += hz[o][k] * p->secs;
+                if (p->logHz > 0.0 && k > 0 && runs[i].part[k - 1].logHz == 0.0) {
+                    /* the block's two parts together */
+                    h[o] = (hz[o][k] * p->secs + hz[o][k - 1] * runs[i].part[k - 1].secs) / 10.0;
+                }
+            }
+            if (p->logHz == 0.0) {
+                continue;
+            }
+            fastest = fmax(fastest, h[1]);
+            printf(
+                "play %u, block %u, reads of %.1f ms: %5.1f steps a second (the rule before %5.1f, "
+                "the log %5.1f)\n",
+                i + 1, k + 1, p->readsMs, h[0], h[1], p->logHz);
+            snprintf(name, sizeof name, "play %u, block %u", i + 1, k + 1);
+            /* a block may take over or leave the lag's bound */
+            cell(fabs(h[0] - 59.94) <= 59.94 * (lagMs[0] / 1000.0) / 10.0 + 0.3, "the game's speed",
+                 name);
+        }
+        printf(
+            "play %u: the lag at most %.0f ms, the most steps in one second %.0f, %.1f pictures a "
+            "second, the game %.2f (the rule before %.0f ms, %.0f, %.1f, %.2f)\n",
+            i + 1, lagMs[0], most[0], fps[0], game[0], lagMs[1], most[1], fps[1], game[1]);
+        cell(fabs(steps[0] / secs - 59.94) < 59.94 * 0.005, "the game's rate", "the play's log");
+        cell(lagMs[0] <= 1.25 * runs[i].readsMs + 2.0 * (double)NTSC / 1e6, "the lag bounded",
+             "the play's log");
+        cell(most[0] <= 60.0 + lagMs[0] * 0.06 + 1.0, "no second run ahead", "the play's log");
+        cell(fastest > 1.4 * 59.94 && lagMs[1] > 5000.0, "the rule before runs ahead (sabotage)",
+             "the play's log");
     }
 }
 
@@ -3304,6 +3462,7 @@ int main(void)
     testSlowUneven();
     testSlowSteps();
     testSlowRules();
+    testPlayLog();
     testFastUnchanged();
     testHitch();
     if (fails) {
