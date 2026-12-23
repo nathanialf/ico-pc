@@ -625,5 +625,22 @@ held the sound back with it). `pace_rate_test`
 the game at its rate within 0.5 % with no lag dropped and the pictures at least 0.9 of `1000 /
 (walk + present + a frame)`; the rule before held the game under 0.6 of its rate from 139 ms
 (11.2 of 29.97 at NTSC), and a single 3 s stall is still dropped.
+
+What the step waits for there (issue 243: 2 cores, the title menu on OpenGL at Frame rate Original):
+the read wait is the walk, block by block (133 to 191 ms each against a walk of 133 to 190), and 1.1
+to 3.4 s of a 10 s block are silent; in play the walk is 95 to 115 ms and 0 to 0.9 s are. Vulkan's
+walk of 6 to 8 ms leaves an 8 ms read wait and no silence at 155 to 240 ms a picture, since lavapipe
+draws on its queue's thread. Where an OpenGL walk's time goes was measured on llvmpipe (Mesa 25.0.7,
+two cores, a committed fixture of 222 draws and 21 passes, about 160 ms a picture): 90 to 110 ms
+inside the draw calls and 25 to 40 in the clears, of which the thread's own CPU time is 57 ms (the
+vertices and the binning run on the calling thread, the rest is the driver waiting inside the call
+for its rasterizer), and 13 to 16 ms in the two `glFinish` of the read order (`gl_read_order`).
+Leaving those two out saves nothing: the copy after them waits as long in `glReadPixels`. Mesa's own
+command thread (`mesa_glthread=true`) changed none of it. So the wait is not for something the step
+could do without in the walk's order: the walk reads the renderer's state between draws that block.
+Ending it needs the OpenGL backend's commands recorded in the walk and issued after the state is
+given back, as Vulkan's are, with every upload and buffer the calls read kept until then. A longer
+lead would only delay the sound effects.
+
 The pacing it changes is [DISPLAY.md](DISPLAY.md#pacing)'s (Frame rate Original, item 1; the timer
 path; the vsync lock's resync).
