@@ -17,6 +17,9 @@ int win_frame_on_wayland(const WinFrameFacts *f)
 
 int win_frame_x11_first(const WinFrameFacts *f)
 {
+    if (f->chipRoute == 2) {
+        return 1;
+    }
     if (!f->cros || f->asked || f->chipRoute || win_frame_on_wayland(f)) {
         return 0;
     }
@@ -46,7 +49,9 @@ size_t win_frame_line(const WinFrameFacts *f, int x11First, char *out, size_t si
         snprintf(list, sizeof list, "the session's Wayland socket %s",
                  win_bridge_sock_words(f->wayland));
     }
-    if (f->asked) {
+    if (f->chipRoute == 2) {
+        end = "the window on the way to the graphics chip is an X11 one: the system draws it";
+    } else if (f->asked) {
         end = "the video driver is asked for by name: left as it is";
     } else if (x11First > 0) {
         end = "Wayland would give the window no title bar, on X11 the system draws it: X11 first";

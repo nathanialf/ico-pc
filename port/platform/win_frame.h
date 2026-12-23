@@ -34,10 +34,10 @@
  * Debian's image for ChromeOS has no libdecor.
  *
  * So on ChromeOS X11 is asked first when the session's Wayland offers no
- * frame of either kind and the X server answers.  Not for a start on the
- * game's own way to the graphics chip (card_route.h), which is a Wayland
- * connection: X11 has no way to the chip there (docs/port/BACKENDS.md, "The
- * window's frame on ChromeOS").
+ * frame of either kind and the X server answers.  A start on the game's own
+ * way to the graphics chip (card_route.h) has its own X server for that
+ * (card_bridge_x.h) and keeps a Wayland window, without a title bar, only
+ * where that does not come up.
  *
  * The pure parts and the socket's reader are tested over made-up sessions
  * (win_frame_test).
@@ -58,7 +58,8 @@ typedef enum WinFrameLibdecor {
 typedef struct WinFrameFacts {
     int cros;       /* ChromeOS's Linux environment */
     int asked;      /* SDL_VIDEODRIVER or SDL_VIDEO_DRIVER names a driver */
-    int chipRoute;  /* this start's window goes through the game's own bridge to the chip */
+    int chipRoute;  /* this start's window goes through the game's own bridge to the chip: 1 a
+                       Wayland one, 2 an X11 one */
     WbSock wayland; /* the session's Wayland socket */
     int globals;    /* how many globals it named */
     int decoration; /* zxdg_decoration_manager_v1 is one */

@@ -976,7 +976,7 @@ bool start_guard_video_start(void)
     end_watch_sdl_before();
     start_guard_session_line();
 #if START_GUARD_LINUX
-    frame_check(card_route_in_use() == 1);
+    frame_check(card_route_in_use());
 #endif
 #if START_GUARD_LINUX && defined(__x86_64__)
     const char *order = start_guard_video_order();

@@ -177,6 +177,11 @@ int main(int argc, char **argv)
     f.chipRoute = 1;
     CHECK(win_frame_x11_first(&f) == 0, "the way to the chip is Wayland's");
     SAYS(&f, "the chip is kept, the window has no title bar");
+    f.chipRoute = 2;
+    f.x = WB_SOCK_MISSING; /* the session's own X server has no part in it */
+    CHECK(win_frame_x11_first(&f) == 1, "the way to the chip in an X11 window");
+    SAYS(&f, "is an X11 one: the system draws it");
+    f.x = WB_SOCK_ANSWERS;
     f.chipRoute = 0;
     CHECK(win_frame_x11_first(&f) == 1, "the way fell away: X11 first");
     f.asked = 1;
