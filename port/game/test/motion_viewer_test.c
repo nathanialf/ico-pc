@@ -58,6 +58,7 @@
 #include "motionViewer.h"
 #include "StageManager.h"
 
+#include "../stage_tool_keep.h"
 #include "../../test/ico_check.h"
 #include "../../core/region.h"
 #include "arena.h"
@@ -161,6 +162,9 @@ const char *debug_MenuRowLabel(int row)
     (void)row;
     return "Motion Viewer";
 }
+
+/* the gate's call for a Stage Setting tick, which this menu never opens */
+void ico_stage_tool_before(void) {}
 
 void CameraSetMode(int mode)
 {

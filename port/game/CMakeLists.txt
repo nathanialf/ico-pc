@@ -51,7 +51,8 @@ endif()
 # yorda_safe hook, and pit_time's ratio and its four hooks in enemy_act.c (a text scan),
 # and shadow_speed's hook in act-game.c, its three pushes in commonact.c and its record key in
 # main_host.c (text scans), and yorda_trips' four hooks in girl_act.c (this disc's mail
-# among them), its two in icoMisc.c and its simulation key (text scans), and shadows_together's
+# among them), its two in icoMisc.c with the Stage Setting tools' two after them and its
+# simulation key (text scans), and shadows_together's
 # answer, count and log lines, its hook and eleven callers in enemy_act.c and its simulation key
 # (text scans), and zoom_type's key and the camera's four R2 tests, two resets and the June
 # 2001 look-around's test in camera-root.c and camera-ico2.c (text scans), and
@@ -596,6 +597,35 @@ if(ICO_RUN_TESTS)
     add_test(NAME zoom_toggle COMMAND zoom_toggle_test)
 endif()
 
+# Keep stage settings between areas (stage_tool_keep.h): the module and the
+# Debug menu's gate whole over the game's Fog Tool and fog table (ZFog.c) and
+# matrices, area loads as InitIcoMisc makes them, on each of the seven discs in
+# one run; the tools' tables (text scans) against the module's fields. CPU only.
+add_executable(stage_tool_keep_test test/stage_tool_keep_test.c stage_tool_keep.c debug_menu_gate.c
+    ../platform/host_config.c "${CMAKE_SOURCE_DIR}/ico2/seki/src/ZFog.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c")
+ico_include_dirs(seki _ico_stage_keep_incs)
+target_include_directories(stage_tool_keep_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/port/platform" "${CMAKE_SOURCE_DIR}/port/render"
+    "${CMAKE_SOURCE_DIR}/port/shaders" "${CMAKE_SOURCE_DIR}/port/math"
+    "${CMAKE_SOURCE_DIR}/port/rhi" ${_ico_stage_keep_incs})
+target_compile_definitions(stage_tool_keep_test PRIVATE ICO_HOST=1 ICO_RD=1
+    ICO_GSBASE_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/GsBase.c"
+    ICO_SHADOW_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/Shadow.c"
+    ICO_ZFOG_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/ZFog.c"
+    ICO_LIGHT_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/Light.c"
+    ICO_MODEL_VIEWER_SRC="${CMAKE_SOURCE_DIR}/port/game/model_viewer.c"
+    ICO_STATE_HOST_SRC="${CMAKE_SOURCE_DIR}/port/game/state_host.c")
+target_compile_options(stage_tool_keep_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                       ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_GAME_WARNINGS} -Wno-strict-prototypes)
+target_link_libraries(stage_tool_keep_test PRIVATE ico_options ico_region ico_math)
+if(NOT WIN32)
+    target_link_libraries(stage_tool_keep_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME stage_tool_keep COMMAND stage_tool_keep_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
 # Camera reset (camera_reset.h): off passes the stick through tick for tick over
 # pseudo-random input; a press resets once, a held press does not repeat; a
 # stick held at the press is muted until its dead zone; no reset while the
@@ -1021,8 +1051,9 @@ if(TARGET ico_pc)
     target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_particle_watch>)
     # the Debug menu's lists checked against DATA.DF's directory (debug.c's
     # ADPCM TEST and Stage Select): the game's tables and port/data df_pack.h;
-    # its tools held while an area loads (debug_menu_gate.c)
-    add_library(ico_debug_menu_live OBJECT debug_menu_live.c debug_menu_gate.c)
+    # its tools held while an area loads (debug_menu_gate.c); the Stage
+    # Setting tools' values kept between areas (stage_tool_keep.c)
+    add_library(ico_debug_menu_live OBJECT debug_menu_live.c debug_menu_gate.c stage_tool_keep.c)
     target_include_directories(ico_debug_menu_live PRIVATE "${_ico_gs_include}"
                                "${CMAKE_CURRENT_SOURCE_DIR}" ${_ico_gs_game_incs}
                                $<TARGET_PROPERTY:ico_port_data,INTERFACE_INCLUDE_DIRECTORIES>)

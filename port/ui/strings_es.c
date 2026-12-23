@@ -983,5 +983,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             ("Música mientras el juego se prepara. Toca el altavoz de arriba a la derecha o pulsa un botón o M para apagarla o encenderla."),
     [UI_STR_START_GUARD_TITLE] = "El juego usa otros gráficos",
     [UI_STR_START_GUARD_BODY] = "%s no se inició las dos últimas veces,\nasí que este inicio usa %s.\nPuedes cambiarlo en las opciones.",
+    [UI_STR_OPT_STAGE_KEEP] = "Mantener los ajustes entre zonas",
+    [UI_STR_OPT_STAGE_KEEP_NOTE] =
+        "Los valores que cambias en Stage Setting (menú de depuración) siguen al cargar la zona siguiente. Al desactivarlo se olvidan.",
 };
 /* clang-format on */

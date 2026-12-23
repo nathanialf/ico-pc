@@ -693,6 +693,8 @@ static void test_first_run(void)
           strstr(text, "no_cutscene_look = false") != NULL);
     /* Developer > Free movement, off */
     CHECK(ico_config_get_bool("developer.free_movement", 1) == 0);
+    CHECK(ico_config_get_bool("developer.keep_stage_settings", 1) == 0);
+    CHECK(text != NULL && strstr(text, "keep_stage_settings = false") != NULL);
     CHECK(text != NULL && strstr(text, "\n[developer]\n") != NULL &&
           strstr(text, "free_movement = false") != NULL);
     CHECK_STR(ico_config_get_string("paths.iso", "?"), "");

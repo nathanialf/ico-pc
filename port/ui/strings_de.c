@@ -1004,4 +1004,7 @@ const char *const
             [UI_STR_START_GUARD_TITLE] = "Das Spiel nutzt eine andere Grafik",
             [UI_STR_START_GUARD_BODY] =
                 "%s ist die letzten zwei Male nicht gestartet,\ndaher nutzt dieser Start %s.\nDu kannst das in den Optionen ändern.",
+            [UI_STR_OPT_STAGE_KEEP] = "Stage-Werte in neuen Gebieten behalten",
+            [UI_STR_OPT_STAGE_KEEP_NOTE] =
+                "Im Debug-Menü unter Stage Setting geänderte Werte bleiben, wenn das nächste Gebiet lädt. Ausschalten vergisst sie.",
 };

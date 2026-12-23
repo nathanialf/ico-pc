@@ -1761,6 +1761,7 @@ spirv_check 0.84
 spu2 0.82
 spu2_render_crc 38.59
 stage_disp 0.01
+stage_tool_keep 0.05  # estimate: a local time on the build host (linux-x64, gcc): CPU only, no device
 stall_coincide 0.03
 start_box 0.01
 start_guard 0.01  # estimate: unmeasured, a new test of pure functions

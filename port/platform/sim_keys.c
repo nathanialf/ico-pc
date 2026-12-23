@@ -43,6 +43,9 @@ const char *const ICO_SIM_KEYS[] = {
     /* Gameplay > Cutscenes > Keep zoom between shots: the zoom at a shot
        change (zoom_toggle.h ico_zoom_cut) */
     "gameplay.zoom_keep_on_cut",
+    /* Developer > Keep stage settings between areas: the areas' camera limits
+       and zoom among them (stage_tool_keep.h) */
+    "developer.keep_stage_settings",
     NULL,
 };
 
@@ -110,6 +113,7 @@ static const char *const kDefaults[] = {
     "off",      /* gameplay.camera_reset */
     "off",      /* gameplay.yorda_look */
     "false",    /* gameplay.zoom_keep_on_cut */
+    "false",    /* developer.keep_stage_settings */
     NULL,
 };
 
@@ -180,6 +184,10 @@ static const IcoSimKeyCarry kCarry[] = {
     ICO_SIM_CARRY_HARMLESS,
     /* gameplay.zoom_keep_on_cut: read at each shot change (zoom_toggle.c
        ico_zoom_cut); a state carries nothing of it */
+    ICO_SIM_CARRY_HARMLESS,
+    /* developer.keep_stage_settings: the kept values are this run's, not the
+       state's; the loaded area shows the state's own, the next area takes
+       this run's (stage_tool_keep.c ico_stage_tool_state_loaded) */
     ICO_SIM_CARRY_HARMLESS,
 };
 

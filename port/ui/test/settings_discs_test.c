@@ -348,10 +348,15 @@ static void checkTitleRows(const Expect *e)
        boy control loops carry the game's debug move) */
     CHECK(ui_settings_opt_shown(UI_OPT_FREE_MOVEMENT),
           "%s: the Free movement row with Developer mode", e->slug);
+    /* Keep stage settings between areas: every disc has Stage Setting's tools */
+    CHECK(ui_settings_opt_shown(UI_OPT_STAGE_KEEP),
+          "%s: the Keep stage settings row with Developer mode", e->slug);
     ico_opt_set_developer_mode(0);
     CHECK(!ui_settings_opt_shown(UI_OPT_VAR_DEBUG_MENU) &&
-              !ui_settings_opt_shown(UI_OPT_FREE_MOVEMENT),
-          "%s: no Debug menu or Free movement row without Developer mode", e->slug);
+              !ui_settings_opt_shown(UI_OPT_FREE_MOVEMENT) &&
+              !ui_settings_opt_shown(UI_OPT_STAGE_KEEP),
+          "%s: no Debug menu, Keep stage settings or Free movement row without Developer mode",
+          e->slug);
 }
 
 /* Controls > Remap controls: the right stick's last direction, the

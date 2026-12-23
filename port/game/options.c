@@ -954,6 +954,27 @@ void ico_opt_set_zoom_keep_on_cut(int on)
     s_zoom_keep_on_cut = on != 0;
 }
 
+/* [developer] keep_stage_settings (options.h): -1 not read yet, else 0 or 1 */
+static int s_stage_tool_keep = -1;
+
+int ico_opt_stage_tool_keep(void)
+{
+    /* the value last logged */
+    static int logged = -1;
+
+    (void)get(&s_stage_tool_keep, "developer.keep_stage_settings");
+    if (s_stage_tool_keep != logged) {
+        logged = s_stage_tool_keep;
+        fprintf(stderr, "options: stage settings kept between areas %s\n", logged ? "on" : "off");
+    }
+    return s_stage_tool_keep;
+}
+
+void ico_opt_set_stage_tool_keep(int on)
+{
+    s_stage_tool_keep = on != 0;
+}
+
 /* [gameplay] camera_reset (options.h): -1 not read yet, else 0 or 1 */
 static int s_camera_reset = -1;
 
@@ -1092,6 +1113,7 @@ void ico_opt_reload(void)
     s_hold_choice = -1;
     s_zoom_type = -1;
     s_zoom_keep_on_cut = -1;
+    s_stage_tool_keep = -1;
     s_camera_reset = -1;
     s_yorda_look = -1;
     s_button_pictures = -2;

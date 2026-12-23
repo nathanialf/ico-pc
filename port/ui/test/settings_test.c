@@ -105,11 +105,16 @@ static void testBuild(void)
                                   UI_STR_OPT_TEXTURE_PACK,
                                   UI_STR_OPT_MODEL_PACK,
                                   UI_STR_BACK};
-    static const int devOpts[] = {UI_OPT_DEVELOPER,      UI_OPT_DUMP_TEXTURES, UI_OPT_DUMP_MODELS,
-                                  UI_OPT_VAR_DEBUG_MENU, UI_OPT_FREE_MOVEMENT, UI_OPT_BACK};
-    static const int devStrs[] = {UI_STR_OPT_DEVELOPER_MODE, UI_STR_OPT_DUMP_TEXTURES,
-                                  UI_STR_OPT_DUMP_MODELS,    UI_STR_OPT_VAR_DEBUG_MENU,
-                                  UI_STR_OPT_FREE_MOVEMENT,  UI_STR_BACK};
+    static const int devOpts[] = {
+        UI_OPT_DEVELOPER,  UI_OPT_DUMP_TEXTURES, UI_OPT_DUMP_MODELS, UI_OPT_VAR_DEBUG_MENU,
+        UI_OPT_STAGE_KEEP, UI_OPT_FREE_MOVEMENT, UI_OPT_BACK};
+    static const int devStrs[] = {UI_STR_OPT_DEVELOPER_MODE,
+                                  UI_STR_OPT_DUMP_TEXTURES,
+                                  UI_STR_OPT_DUMP_MODELS,
+                                  UI_STR_OPT_VAR_DEBUG_MENU,
+                                  UI_STR_OPT_STAGE_KEEP,
+                                  UI_STR_OPT_FREE_MOVEMENT,
+                                  UI_STR_BACK};
     static const int mainStrs[] = {UI_STR_SECTION_DISPLAY,
                                    UI_STR_SECTION_PICTURE,
                                    UI_STR_SECTION_EFFECTS,
@@ -262,7 +267,7 @@ static void testBuild(void)
     CHECK(labelsAre(UI_PAGE_GRAPHICS, apiOpts, apiStrs, 7), "Graphics page rows");
     CHECK(labelsAre(UI_PAGE_EFFECTS, fxOpts, fxStrs, 9), "effects rows");
     CHECK(labelsAre(UI_PAGE_PICTURE, picOpts, picStrs, 18), "picture rows");
-    CHECK(labelsAre(UI_PAGE_DEVELOPER, devOpts, devStrs, 6), "developer rows");
+    CHECK(labelsAre(UI_PAGE_DEVELOPER, devOpts, devStrs, 7), "developer rows");
     {
         /* the Characters and Unused content links, then Add to Steam,
            Export textures, Back up your data and Restore from a backup
@@ -4243,13 +4248,16 @@ static void testTexturePack(void)
               back->dispY);
         CHECK(back->dispY + back->dispH <= 226, "Back's box ends at %d", back->dispY + back->dispH);
         checkPageFits(UI_PAGE_MAIN, "Main (title, developer mode)");
-        /* the Developer page: its five rows and Back, on every disc */
+        /* the Developer page: its six rows and Back, on every disc */
         openPage(mainL, -1, UI_PAGE_DEVELOPER);
-        CHECK(winShownCount(UI_PAGE_DEVELOPER) == 6,
-              "Developer: Developer mode, the two dumps, the Debug menu, Free movement, Back (%d)",
+        CHECK(winShownCount(UI_PAGE_DEVELOPER) == 7,
+              "Developer: Developer mode, the two dumps, the Debug menu, Keep stage settings, "
+              "Free movement, Back (%d)",
               winShownCount(UI_PAGE_DEVELOPER));
         CHECK(rowShown(UI_PAGE_DEVELOPER, UI_OPT_FREE_MOVEMENT),
               "Developer: the Free movement row in developer mode, on every disc");
+        CHECK(rowShown(UI_PAGE_DEVELOPER, UI_OPT_STAGE_KEEP),
+              "Developer: the Keep stage settings row in developer mode, on every disc");
         CHECK(rowShown(UI_PAGE_DEVELOPER, UI_OPT_VAR_DEBUG_MENU),
               "Developer: the Debug menu row in developer mode");
         checkPageFits(UI_PAGE_DEVELOPER, "Developer (title, developer mode)");
@@ -4261,7 +4269,8 @@ static void testTexturePack(void)
         frame(0); /* the page refreshes */
     }
     CHECK(!rowShown(UI_PAGE_DEVELOPER, UI_OPT_DUMP_TEXTURES) &&
-              !rowShown(UI_PAGE_DEVELOPER, UI_OPT_FREE_MOVEMENT),
+              !rowShown(UI_PAGE_DEVELOPER, UI_OPT_FREE_MOVEMENT) &&
+              !rowShown(UI_PAGE_DEVELOPER, UI_OPT_STAGE_KEEP),
           "hidden again");
     openPage(mainL, -1, UI_PAGE_DEVELOPER);
     CHECK(winShownCount(UI_PAGE_DEVELOPER) == 2 &&
@@ -4980,6 +4989,61 @@ static void testFreeMovement(void)
     ico_opt_reload();
 }
 
+/* Settings > Developer > Keep stage settings between areas ([developer]
+   keep_stage_settings, port/game/stage_tool_keep.h): right after the Debug
+   menu, shown with Developer mode, Off by default; Right turns it on and sets
+   the key, which the save writes; its note under the cursor; Left turns it
+   off */
+static void testStageKeep(void)
+{
+    char p[1100];
+
+    stage_no = 11;
+    useConfig("version = 1\n");
+    ico_opt_reload();
+    ico_opt_set_developer_mode(1);
+    const int mainL = enterMain(0);
+    ico_opt_set_developer_mode(1);
+    const int devL = openPage(mainL, -1, UI_PAGE_DEVELOPER);
+    for (int k = 0; k < 4; k++) {
+        frame(0); /* the page refreshes */
+    }
+    const int row = ui_settings_row_of(UI_PAGE_DEVELOPER, UI_OPT_STAGE_KEEP);
+    CHECK(row >= 0 && ui_settings_row_shown(row) &&
+              strcmp(lt_ext_row_text(row), "Keep stage settings between areas") == 0,
+          "Developer: the Keep stage settings row");
+    CHECK(row == ui_settings_row_of(UI_PAGE_DEVELOPER, UI_OPT_VAR_DEBUG_MENU) + 1,
+          "Developer: right after the Debug menu");
+    CHECK(ico_opt_stage_tool_keep() == 0 &&
+              strcmp(ui_settings_value_text(UI_OPT_STAGE_KEEP), "Off") == 0,
+          "Keep stage settings: Off by default");
+    lt_ext_layout(devL)->curItem = row;
+    press(0x2000);
+    CHECK(ico_opt_stage_tool_keep() == 1 &&
+              strcmp(ui_settings_value_text(UI_OPT_STAGE_KEEP), "On") == 0 &&
+              ico_config_get_bool("developer.keep_stage_settings", 0) == 1,
+          "Right: Keep stage settings On, the key set");
+    CHECK(noteStarting(UI_PAGE_DEVELOPER, "Values you change in the Debug menu's") >= 0,
+          "its note on the cursor");
+    CHECK(ui_settings_save() == 0, "save");
+    path(p, sizeof(p), "settings_test.toml");
+    IcoToml *t = ico_toml_load(p);
+    CHECK(t != NULL && ico_toml_get_bool(t, "developer.keep_stage_settings", 0) == 1,
+          "saved: developer.keep_stage_settings = true");
+    if (t != NULL) {
+        ico_toml_free(t);
+    }
+    press(0x8000);
+    CHECK(ico_opt_stage_tool_keep() == 0 &&
+              ico_config_get_bool("developer.keep_stage_settings", 1) == 0,
+          "Left: Off again");
+    press(0x10);
+    CHECK(settle(mainL, 60), "Developer: back");
+    ico_opt_set_developer_mode(0);
+    useConfig("version = 1\n");
+    ico_opt_reload();
+}
+
 /* Remap controls' shortcut rows (settings_remap.c ui__remap_item): the
    order with the "Shortcuts" heading (never a stop for the cursor or the
    pointer) before the four rows and Ask Yorda for a hint last on the discs
@@ -5138,6 +5202,7 @@ int main(int argc, char **argv)
     testNotesFit();
     testUpscaleFsr3();
     testFreeMovement();
+    testStageKeep();
     testPreset();
     testCapture();
     testBootSkip();

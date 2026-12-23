@@ -1001,5 +1001,8 @@ const char *const
                     ("Musica mentre il gioco si prepara. Tocca l’altoparlante in alto a destra o premi un tasto o M per spegnerla o riaccenderla."),
     [UI_STR_START_GUARD_TITLE] = "Il gioco usa un'altra grafica",
     [UI_STR_START_GUARD_BODY] = "%s non si è avviato le ultime due volte,\nquindi questo avvio usa %s.\nPuoi cambiarlo nelle Opzioni.",
+    [UI_STR_OPT_STAGE_KEEP] = "Mantieni i valori tra le aree",
+    [UI_STR_OPT_STAGE_KEEP_NOTE] =
+        "I valori cambiati in Stage Setting (menu di debug) restano quando si carica l'area successiva. Disattivando l'opzione si perdono.",
 };
 /* clang-format on */

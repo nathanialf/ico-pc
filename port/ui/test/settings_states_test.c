@@ -296,7 +296,7 @@ static void idle(int frames)
 /* ------------------------------------------------------------- tests */
 
 /* the pause menu's lower bar (the OK and Back glyphs) starts on this line on
-   every disc; the journey's lines on its right from x 300 (pauseStats) */
+   every disc; the journey's lines on its right from x 300 (settings_journey.c) */
 #define PAUSE_BAR_Y 200
 #define PAUSE_LINES_X 300
 

@@ -98,8 +98,8 @@ const IcoRegionInfo ico_region_info_jun26 = {
                                  lt_mask_property(n + 98) */
     /* _la_set_preview_info maps no stage on this disc (the `n == 61 -> 38`
        of the other arm is not in it): END keeps its own number, outside
-       3 .. 55, and the save screen shows no name for it; the port's areaName
-       (settings.c) does the same with END as END */
+       3 .. 55, and the save screen shows no name for it; the port's ui__settings_area_name
+       does the same with END as END */
     .area_name_end_as = 61,
     .start_stage_max = 102,
 

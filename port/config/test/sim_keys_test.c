@@ -113,6 +113,10 @@ static void test_list(void)
        cutscene's shot change: false, the game's own */
     CHECK(listed("gameplay.zoom_keep_on_cut") &&
           strcmp(ico_sim_key_default("gameplay.zoom_keep_on_cut"), "false") == 0);
+    /* Developer > Keep stage settings between areas carries an area's camera
+       limits and zoom into the next: false, the game's own */
+    CHECK(listed("developer.keep_stage_settings") &&
+          strcmp(ico_sim_key_default("developer.keep_stage_settings"), "false") == 0);
     CHECK(listed("video.video_mode"));
 }
 
@@ -322,6 +326,15 @@ static void test_defaults(const char *dir)
     CHECK(k != NULL && strcmp(k, "gameplay.zoom_keep_on_cut") == 0 &&
           strcmp(out, "gameplay.zoom_keep_on_cut=(absent) (now true)") == 0);
     CHECK(ico_config_set_string("gameplay.zoom_keep_on_cut", "") == 0);
+    /* and before developer.keep_stage_settings */
+    drop_line(t, "developer.keep_stage_settings", older, sizeof older);
+    CHECK(strstr(older, "developer.keep_stage_settings=") == NULL && strlen(older) < strlen(t));
+    CHECK(ico_sim_keys_first_diff(older, out, sizeof out) == NULL);
+    CHECK(ico_config_set_bool("developer.keep_stage_settings", 1) == 0);
+    k = ico_sim_keys_first_diff(older, out, sizeof out);
+    CHECK(k != NULL && strcmp(k, "developer.keep_stage_settings") == 0 &&
+          strcmp(out, "developer.keep_stage_settings=(absent) (now true)") == 0);
+    CHECK(ico_config_set_string("developer.keep_stage_settings", "") == 0);
     /* a key without one fixed default, absent, set now: differs */
     drop_line(t, "dev.start_stage", older, sizeof older);
     CHECK(ico_sim_keys_first_diff(older, out, sizeof out) == NULL);
@@ -527,7 +540,7 @@ static void test_unset_is_default(void)
         }
         CHECK(ico_config_set_string(ICO_SIM_KEYS[i], "") == 0);
     }
-    CHECK(n_fixed == 20); /* the list's 22 keys less the two without one text */
+    CHECK(n_fixed == 21); /* the list's 23 keys less the two without one text */
 
     /* a key without one default text: unset is the disc's own choice, so
        unset and a value still differ */
@@ -594,7 +607,8 @@ static void test_carry(void)
     CHECK(ico_sim_key_carry("gameplay.zoom_type") == ICO_SIM_CARRY_HARMLESS &&
           ico_sim_key_carry("gameplay.camera_reset") == ICO_SIM_CARRY_HARMLESS &&
           ico_sim_key_carry("gameplay.yorda_look") == ICO_SIM_CARRY_HARMLESS &&
-          ico_sim_key_carry("gameplay.zoom_keep_on_cut") == ICO_SIM_CARRY_HARMLESS);
+          ico_sim_key_carry("gameplay.zoom_keep_on_cut") == ICO_SIM_CARRY_HARMLESS &&
+          ico_sim_key_carry("developer.keep_stage_settings") == ICO_SIM_CARRY_HARMLESS);
     CHECK(ico_sim_key_carry("gameplay.pit_time") == -1); /* retired */
     CHECK(ico_sim_key_carry("no.such") == -1 && ico_sim_key_carry(NULL) == -1);
     CHECK(strcmp(ico_sim_key_carry_name(ICO_SIM_CARRY_FIXUP), "fix-up") == 0 &&
