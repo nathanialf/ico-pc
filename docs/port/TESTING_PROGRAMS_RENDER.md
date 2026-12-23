@@ -1558,8 +1558,8 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   a live switch to 4x supersampling with the renderer's own thread (every replay after it draws
   its count) and across between-tick presents; the shadow commands' size rule
   (`rd__shadow_size_agree`): a scene-sized temporary made at 2x and kept across the switch is made
-  again at SCENE's texels (the rule before skipped the shadow commands on it), so is one 512 wide of
-  a frame recorded at another picture shape, a named target of another size is refused; no
+  again at SCENE's texels (the rule before skipped the shadow commands on it), so is one of
+  a frame recorded at another width (512 to 688, 688 to 512, and to a cropped SCENE), a named target of another size is refused; no
   validation error.
 - `rd_msaa_test.c`: the anti-aliasing's MSAA against the frame without it (`rd_msaa`); with
   `msaa_resolve_ps` or `depth_resolve_ps` cleared for one call (a backend that cannot make one)

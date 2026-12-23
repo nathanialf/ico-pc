@@ -876,6 +876,7 @@ static RdTex store(uint32_t id, uint32_t gen, int texa, const RdTexImage *ims, u
     e->gen = gen;
     if (smp) {
         e->smp = *smp;
+        rd__tex_levels_hint(rd__tex_rec(e->tex.id), smp->tex1Lod);
     }
     /* the job */
     j->texId = e->tex.id;

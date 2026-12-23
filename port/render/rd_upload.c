@@ -64,8 +64,8 @@ uint8_t rd__tex_chain_levels(const RdTexRec *t)
 /* The levels it gets: those a draw can sample.  Under the original filter
  * only the Original preset's draws whose TEX1 mipmaps read past level 0, at
  * most level MXL (rd_replay.c drawGsLevels, gsLodWord), so the chain there
- * ends at the furthest MXL a picture bound the texture with
- * (RdTexRec.gsNeed, rd__tex_levels_scan), and most textures have level 0
+ * ends at the furthest MXL the texture was stored with or a picture drew it
+ * with (RdTexRec.gsNeed, rd__tex_levels_hint, rd__tex_levels_scan), and most textures have level 0
  * alone: each level is an upload of its own. */
 static uint8_t texLevels(const RdTexRec *t)
 {
@@ -101,6 +101,14 @@ static bool texNext(const RdTexRec *t, TexNext *x)
     return t->dirty || x->remake;
 }
 
+void rd__tex_levels_hint(RdTexRec *t, uint32_t tex1Lod)
+{
+    const uint8_t need = rd_tex1_mipmapped(tex1Lod) ? (uint8_t)(RD_TEX1_MXL(tex1Lod) + 1u) : 0u;
+    if (t && need > t->gsNeed) {
+        t->gsNeed = need;
+    }
+}
+
 /* a texture bound under a TEX1: the levels its draws can reach */
 static void levelsNeed(uint32_t id, uint32_t tex1Lod)
 {
@@ -108,10 +116,7 @@ static void levelsNeed(uint32_t id, uint32_t tex1Lod)
     if (!t || t->kind != RD_TEXKIND_IMAGE || t->replacement) {
         return;
     }
-    const uint8_t need = (uint8_t)(RD_TEX1_MXL(tex1Lod) + 1u);
-    if (need > t->gsNeed) {
-        t->gsNeed = need;
-    }
+    rd__tex_levels_hint(t, tex1Lod);
     if (!t->dirty && t->rhi.id && t->mipLevels < texLevels(t)) {
         /* its levels made before this picture's draws */
         rd__hold_tex_changed(t, RD_HOLD_TEX_LEVELS);
@@ -128,22 +133,26 @@ void rd__tex_levels_scan(const RdFrame *f, int keep)
     if (g_rd.settings.preset != RD_PRESET_ORIGINAL || g_rd.filterUpgrade) {
         return; /* no draw at the GS's level, or every chain whole */
     }
-    /* the texture bound with TEX1, whatever draws between (texturing off
-       counts too: a few levels too many, never one too few) */
+    /* the texture and the TEX1 in force at each command that is no state
+       (texturing off counts too: never a level too few).  Not at the state
+       commands: a bind writes TEX1 before the texture, and the texture of the
+       bind before would take the next one's levels */
     uint32_t tex = f->startState.tex, lod = f->startState.tex1Lod;
-    levelsNeed(tex, lod);
+    bool changed = true;
     for (int l = rd__first_list(keep); l < RD_LIST_COUNT; l++) {
         const RdCmdList *cl = &f->lists[l];
         for (uint32_t i = 0; i < cl->count; i++) {
             const RdCmd *c = &cl->cmds[i];
             if (c->type == RDC_TEXTURE) {
                 tex = c->u[0];
+                changed = true;
             } else if (c->type == RDC_FILTER) {
                 lod = c->u[0];
-            } else {
-                continue;
+                changed = true;
+            } else if (changed && !rd__cmd_is_state(c->type) && c->type != RDC_NOP) {
+                levelsNeed(tex, lod);
+                changed = false;
             }
-            levelsNeed(tex, lod);
         }
     }
 }

@@ -4266,9 +4266,15 @@ bool rd__ensure_ring(uint64_t need);
 #define RD_RING_SHRINK_FLOOR (16ull << 20)
 void rd__upload_dirty_textures(void);
 /* rd_upload.c: before the ring is sized, the image textures a frame's lists
- * bind with TEX1 mipmapping in the Original preset: the levels they need
+ * draw with TEX1 mipmapping in the Original preset: the levels they need
  * noted, and a texture that misses one uploaded again with this replay's */
 void rd__tex_levels_scan(const RdFrame *f, int keep);
+/* the same from the TEX1 a texture is stored with (rd_tex.c store: the
+ * record's own, which its bind writes), so a texture decoded at an area's
+ * load has its levels in that load's uploads and not again at its first draw */
+void rd__tex_levels_hint(RdTexRec *t, uint32_t tex1Lod);
+/* a test's refusal of the memory for a texture's GS levels (rd_core.c) */
+extern bool g_rdLevelsNoMemory;
 /* the levels a texture can take in the settings in force, made or not */
 uint8_t rd__tex_chain_levels(const RdTexRec *t);
 void rd__upload_meshes(const RdFrame *f, int keep);

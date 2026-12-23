@@ -14,6 +14,12 @@
  *   Custom with the original filter and back to Original, and an aspect
  *     change alone: no texture uploaded again but the two whose texels change;
  *     a texture whose draws reach a level keeps it through the changes
+ *   a texture stored under the TEX1 its draws use has its levels with the
+ *     store's upload, none at its first draw
+ *   levels that find no memory: none, not the ones before
+ *
+ * --grow FILE: the pictures as a texture's levels grow from frame to frame
+ * (test/rd_upload_grow.cmake).
  *
  * Any backend (its OpenGL twin counts the driver's calls); 77 without a
  * device. */
@@ -196,7 +202,136 @@ static void authored(void)
     CHECK(changed == 1, "authored: another level stored: %u uploads, 1 wanted", changed);
 }
 
-int main(void)
+/* TEX1 at level k alone (LCM 1), up to MXL mxl, MMIN 4 */
+static uint64_t tex1At(uint32_t mxl, uint32_t k)
+{
+    return 1ull | ((uint64_t)mxl << 2) | 0x20ull | (4ull << 6) | ((uint64_t)(k * 16u) << 32);
+}
+
+/* a texture stored under its own TEX1 (an area's load) and drawn later */
+static void storedLevels(void)
+{
+    static uint8_t px[SIDE * SIDE * 4];
+    texels(px, SIDE, 400);
+    RdTexImage im;
+    memset(&im, 0, sizeof(im));
+    im.w = im.h = SIDE;
+    im.psm = RDTEX_PSMCT32;
+    im.pixels = px;
+    RdTexSampler smp;
+    memset(&smp, 0, sizeof(smp));
+    smp.tex1Lod = rd_tex1_lod(tex1At(2, 1));
+    const RdTex t = rdtex_store(78, 1, RDTEX_TEXA_REPLAY, &im, &smp, "stored");
+    rdtex_settle();
+    uint32_t n = uploads(2);
+    CHECK(n == 1, "stored under MXL 2, not drawn: %u uploads, 1 wanted", n);
+    const RdTex was = s_mip;
+    s_mip = t; /* drawn under MXL 3: one level more than stored for */
+    n = uploads(2);
+    CHECK(n == 1, "drawn past its stored MXL: %u uploads, 1 wanted", n);
+    const RdTexRec *r = rd__tex_rec(t.id);
+    CHECK(r && r->mipLevels == 4, "drawn past its stored MXL: %u levels", r ? r->mipLevels : 0);
+    smp.tex1Lod = rd_tex1_lod(TEX1_MIPS);
+    const RdTex u = rdtex_store(79, 1, RDTEX_TEXA_REPLAY, &im, &smp, "stored as drawn");
+    rdtex_settle();
+    n = uploads(2);
+    CHECK(n == 1, "stored under the TEX1 of its draws: %u uploads, 1 wanted", n);
+    s_mip = u;
+    n = uploads(2);
+    CHECK(n == 0, "its first draw after the load: %u uploads, 0 wanted", n);
+    s_mip = was;
+}
+
+/* no memory for the levels stored: none, never the picture's before */
+static void noMemory(void)
+{
+    static uint8_t chain[SIDE / 2 * SIDE / 2 * 4];
+    static uint8_t px[SIDE * SIDE * 4];
+    const RdTex t = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "no memory");
+    memset(chain, 1, sizeof(chain));
+    rd__tex_set_levels(t, chain, 2);
+    g_rdLevelsNoMemory = true;
+    chain[0] = 2;
+    rd__tex_set_levels(t, chain, 2);
+    g_rdLevelsNoMemory = false;
+    const RdTexRec *r = rd__tex_rec(t.id);
+    CHECK(r && r->gsLevels == 0 && !r->gsChain, "no memory for new levels: the old ones kept");
+    rd_destroy_texture(t);
+}
+
+/* --grow FILE: SCENE after each of these frames, one after the other, into
+ * FILE (rd_upload_grow.cmake runs it with every chain whole and compares).
+ * Each draws its textures small, at the level its TEX1 names: */
+static int grow(const char *path)
+{
+    static const struct {
+        const char *what;
+        uint64_t tex1[3]; /* of three draws; the third's texture is the first's */
+        bool rewrite;     /* the first texture's texels changed before it */
+    } k[] = {
+        {"plain", {TEX1_PLAIN, TEX1_PLAIN, TEX1_PLAIN}, false},
+        {"the first under MXL 1", {0, TEX1_PLAIN, TEX1_PLAIN}, false},
+        {"the first under MXL 3", {0, TEX1_PLAIN, TEX1_PLAIN}, false},
+        {"plain again", {TEX1_PLAIN, TEX1_PLAIN, TEX1_PLAIN}, false},
+        {"the second, then the first under two MXL", {0, 0, 0}, false},
+        {"the first rewritten, under two MXL", {0, 0, 0}, true},
+    };
+
+    static uint8_t px[SIDE * SIDE * 4], got[W * H * 4], last[W * H * 4];
+    static const uint8_t bg[4] = {16, 24, 32, 0x80};
+    const RdTarget scene = rd_target(RD_TARGET_SCENE);
+    RdTex t[2];
+    for (uint32_t i = 0; i < 2; i++) {
+        texels(px, SIDE, 7 + i);
+        t[i] = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "grow");
+    }
+    FILE *f = fopen(path, "wb");
+    CHECK(f, "%s not made", path);
+    for (uint32_t i = 0; f && i < sizeof k / sizeof k[0]; i++) {
+        uint64_t x[3];
+        memcpy(x, k[i].tex1, sizeof(x));
+        if (i == 1) {
+            x[0] = tex1At(1, 1);
+        } else if (i == 2) {
+            x[0] = tex1At(3, 3);
+        } else if (i >= 4) {
+            x[0] = tex1At(1, 1);
+            x[1] = tex1At(2, 2);
+            x[2] = tex1At(3, 3);
+        }
+        if (k[i].rewrite) {
+            texels(px, SIDE, 90);
+            rd_update_texture(t[0], px);
+        }
+        rd_begin_frame();
+        rd_select_list(0);
+        rd_set_target(scene, scene, W, H, RD_TARGET_OFFSET);
+        rd_clear_target(scene, bg, 1, 0);
+        rd_test_gs(0x30000);
+        rd_abe(0);
+        sprite(t[0], x[0], 0);
+        sprite(t[1], x[1], 1);
+        sprite(t[0], x[2], 2);
+        rd_end_frame(0);
+        uint32_t w = 0, h = 0;
+        CHECK(rd__read_target(scene, got, sizeof(got), &w, &h) && w == W && h == H,
+              "%s: SCENE not read", k[i].what);
+        CHECK(i == 0 || memcmp(got, last, sizeof(got)) != 0,
+              "%s: the picture before's: its levels were not drawn", k[i].what);
+        memcpy(last, got, sizeof(got));
+        CHECK(fwrite(got, 1, sizeof(got), f) == sizeof(got), "%s: not written", k[i].what);
+        printf("%s: levels %u and %u\n", k[i].what, rd__tex_rec(t[0].id)->mipLevels,
+               rd__tex_rec(t[1].id)->mipLevels);
+    }
+    if (f) {
+        fclose(f);
+    }
+    rd_shutdown();
+    printf("rd_upload_count_test --grow: %d failure(s)\n", s_fail);
+    return s_fail ? 1 : 0;
+}
+
+int main(int argc, char **argv)
 {
     static uint8_t px[SIDE * SIDE * 4];
     RdSettings st;
@@ -209,6 +344,9 @@ int main(void)
     if (!rd_init(W, H, &st, NULL)) {
         printf("rd_upload_count_test: SKIP: no device\n");
         return 77;
+    }
+    if (argc > 2 && strcmp(argv[1], "--grow") == 0) {
+        return grow(argv[2]);
     }
     for (uint32_t i = 0; i < 256; i++) {
         s_lut[i * 4] = (uint8_t)i;
@@ -247,6 +385,9 @@ int main(void)
     /* a texture's levels only as far as its draws reach */
     const RdTexRec *mip = rd__tex_rec(s_mip.id);
     CHECK(mip && mip->mipLevels == 4, "MXL 3: %u levels made, 4 wanted", mip ? mip->mipLevels : 0);
+    const RdTexRec *before = rd__tex_rec(s_still[STILL - 1].id); /* bound as MXL 3 was written */
+    CHECK(before && before->mipLevels == 1, "the texture bound before it: %u levels, 1 wanted",
+          before ? before->mipLevels : 0);
 
     /* settings, two textures rewritten beside each change as the title does
        every picture (the texture table is walked only then): those two alone */
@@ -274,6 +415,8 @@ int main(void)
     CHECK(c == rest2 + 8, "two rewritten textures of 4 levels: %llu uploads, 8 wanted",
           (unsigned long long)(c - rest2));
     authored();
+    storedLevels();
+    noMemory();
 
     rd_shutdown();
     printf("rd_upload_count_test: %d failure(s)\n", s_fail);

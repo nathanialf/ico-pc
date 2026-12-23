@@ -165,11 +165,20 @@ the start-up screen as the renderer draws it, and three entries the first page h
   mipmapping, four each under a TEX1 of MXL 3; the same bytes given again: none, also as a store of
   the same authored GS levels, and one for another level; the fog's table: one when it changes, none
   while it does not; another aspect, Original to Custom and back, two textures rewritten beside each
-  change: those two alone. No device: 77.
-- `rd_upload_ab.cmake` (`rd_upload_levels_ab`, `rd_upload_form_ab`, `rd_upload_form_storage_ab`;
+  change: those two alone; a texture stored under the TEX1 of its draws: nothing at its first draw;
+  a texture bound before a mipmapped one keeps one level; levels that find no memory are none. No
+  device: 77.
+- `rd_upload_grow.cmake` (`rd_upload_grow`, `rd_upload_grow_gl`; `rd_upload.cmake`):
+  `rd_upload_count_test --grow`, a texture drawn plain, then at MXL 1, at MXL 3, plain, at two MXL in
+  one frame and rewritten, against the same with every chain made whole at once
+  (`ICO_RD_FAKE_ALL_LEVELS=1`): SCENE after every frame the same bytes, each frame unlike the one
+  before (its level was drawn), and the levels made growing 1, 2, 4. No device: SKIP.
+- `rd_upload_ab.cmake` (`rd_upload_levels_ab`, `rd_upload_form_ab`, `rd_upload_form_storage_ab`,
+  `rd_upload_trial_ab`;
   `rd_upload.cmake`): the fixtures of `test/fixtures/lists/upload.txt` in the Original preset twice,
   every PNG of the pass dump the same bytes: every mip chain whole (`ICO_RD_FAKE_ALL_LEVELS=1`)
   against the levels the draws reach, at the picture that uploads every texture and at the one after
   it, with fewer copies; the pixel unpack buffer against client memory on llvmpipe's OpenGL
   (`ICO_GL_FAKE_UPLOAD_MS`), without buffer storage (a 4.3 context) and with it, each run's line
-  naming the form kept. No device: SKIP.
+  naming the form kept; `rd_upload_trial_ab` the same without buffer storage with desktop OpenGL's
+  trial from the first upload (`ICO_GL_FAKE_UPLOAD_TRIAL=0`) and its line. No device: SKIP.

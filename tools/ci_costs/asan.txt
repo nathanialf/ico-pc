@@ -1247,7 +1247,10 @@ rd_upload_count 5.7  # estimate: 0.95 s on a 20-thread PC (linux-x64, gcc) x 6 f
 rd_upload_count_gl 10.2  # estimate: 1.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_form_ab 79.2  # estimate: 13.2 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_form_storage_ab 57.6  # estimate: 9.6 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_grow 4.2  # estimate: 0.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_grow_gl 9.0  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_levels_ab 53.4  # estimate: 8.9 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_trial_ab 34.2  # estimate: 5.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upscale 17.25
 rd_upscale_gl 35.33
 rd_upscale_layer_tiler 23.59

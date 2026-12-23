@@ -318,6 +318,40 @@ static void sizeAgree(void)
     rd__temp_target_free(nid);
 }
 
+/* the rule for a frame recorded at one GS width and shown at another: the
+ * count target it holds (from wide) made again as SCENE's */
+static void widthAgree(const char *what, uint32_t from, bool crop)
+{
+    const uint32_t id = rd__temp_target_alloc(from, GH, 0, 1);
+    RdTargetRec *tc = rd__target_rec(id), *ts = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
+    const bool agree = tc && ts && rd__shadow_size_agree(tc, ts);
+    printf("  size rule: %s: %u wide against SCENE %u wide, %ux%u texels, %.2f cropped a side: %s, "
+           "now %ux%u\n",
+           what, from, ts->w, ts->tw, ts->th, (double)ts->ox, agree ? "made again" : "skipped",
+           tc->tw, tc->th);
+    CHECK(!crop || ts->ox > 0.0f, "size rule: %s: SCENE is not cropped", what);
+    CHECK(agree && tc->w == ts->w && tc->h == ts->h && tc->tw == ts->tw && tc->th == ts->th &&
+              tc->ox == ts->ox && tc->color.id,
+          "size rule: %s: not made again as SCENE", what);
+    rd__temp_target_free(id);
+}
+
+static void widths(void)
+{
+    /* the window's own size: SCENE holds the exact visible width alone */
+    RdSettings s;
+    settings(2.0f, 16.0f / 9.0f, RD_AA_OFF);
+    s = *rd_get_settings();
+    s.sceneScale = 0.0f;
+    rd_set_settings(&s);
+    frame();
+    widthAgree("4:3 to a cropped 16:9", 512, true);
+    settings(2.0f, 4.0f / 3.0f, RD_AA_OFF);
+    frame();
+    rd_reset_scene(512, GH);
+    widthAgree("16:9 to 4:3", GW, false);
+}
+
 int main(void)
 {
     RdSettings s;
@@ -341,6 +375,7 @@ int main(void)
     liveSwitch();
     interpSwitch();
     sizeAgree();
+    widths();
     CHECK(rhi_vk_validation_error_count() == 0, "%u validation errors",
           rhi_vk_validation_error_count());
     rd_shutdown();
