@@ -4,6 +4,6 @@
 # the title at frame 300: no texture bound under a mipmapping TEX1 (level 0
 # alone where the preset gave whole chains)
 fx-title-0300
-# the opening under the sun: 36 textures whose draws reach level 1 to 3, one of
+# the opening under the sun: 23 of its 34 textures drawn at level 1 to 3, one of
 # them with authored GS levels
 fx-opening-sun
