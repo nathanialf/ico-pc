@@ -40,7 +40,13 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
    SDL's video start; 2 when it does as an X11 one (card_bridge_x.h) */
 int card_route_in_use(void);
 int card_route_before_video(void);
-void card_route_after_video(const char *driver);
+/* 1: SDL did not come up on the route's X11 form and the Wayland form's
+   bridge is up in its place: SDL's video ended if it is up on another
+   driver, then card_route_before_video and the start once more */
+int card_route_after_video(const char *driver);
+/* window_x_lost.h: the words for the log's line, and the X11 form left alone
+   from the next start on */
+void card_route_x11_ended(char *out, size_t size);
 void card_route_renderer_up(const char *backend, const char *renderer);
 const char *card_route_words(char *buf, size_t n);
 

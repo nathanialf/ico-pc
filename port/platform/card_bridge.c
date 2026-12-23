@@ -214,6 +214,23 @@ int card_bridge_client_inherit(const CardBridge *b, int on)
     return fcntl(b->clientFd, F_SETFD, on ? 0 : FD_CLOEXEC);
 }
 
+int card_bridge_running(long pid)
+{
+    char path[64], line[256] = "";
+    snprintf(path, sizeof path, "/proc/%ld/stat", pid);
+    FILE *f = pid > 0 ? fopen(path, "r") : NULL;
+    if (f == NULL) {
+        return 0;
+    }
+    if (fgets(line, sizeof line, f) == NULL) {
+        line[0] = '\0';
+    }
+    fclose(f);
+    /* "<pid> (<name>) <state> ..." */
+    const char *end = strrchr(line, ')');
+    return end != NULL && end[1] == ' ' && end[2] != 'Z' && end[2] != 'X';
+}
+
 int card_bridge_alive(CardBridge *b, char *how, size_t size)
 {
     int status = 0;
@@ -384,6 +401,12 @@ int card_bridge_client_inherit(const CardBridge *b, int on)
     (void)b;
     (void)on;
     return -1;
+}
+
+int card_bridge_running(long pid)
+{
+    (void)pid;
+    return 0;
 }
 
 int card_bridge_alive(CardBridge *b, char *how, size_t size)

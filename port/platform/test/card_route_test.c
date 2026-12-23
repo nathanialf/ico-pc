@@ -67,6 +67,7 @@
 #include <signal.h>
 #include <stdint.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -810,6 +811,83 @@ static void write_text(const char *path, const char *text)
 
 /* the bridge program with an X server (card_bridge_x.h): two files stand for
    the device's two nodes */
+/* the X server's child whose bridge program has ended, whoever its parent is
+   by then: it does not become the X server */
+static void test_x_orphan(const char *card, const char *render)
+{
+    int ws[2], p[2], st = 0;
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, ws) == 0 && pipe(p) == 0, "sockets");
+    for (int left = 0; left < 2; left++) {
+        const pid_t pid = fork();
+        if (pid == 0) {
+            char v[300];
+            close(ws[1]);
+            snprintf(v, sizeof v, "%d %.120s %.120s", p[1], card, render);
+            (void)setenv(CARD_BRIDGE_X_ENV, v, 1);
+            snprintf(v, sizeof v, "%d", ws[0]);
+            (void)setenv("WAYLAND_SOCKET", v, 1);
+            execl(s_self, s_self, "/bin/true", (char *)NULL);
+            _exit(99);
+        }
+        if (left == 0) {
+            (void)waitpid(pid, &st, 0);
+            CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "its bridge there: %x", (unsigned)st);
+            close(ws[1]); /* the bridge program's end, gone for the next */
+            ws[1] = dup(p[0]);
+        } else {
+            (void)waitpid(pid, &st, 0);
+            CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 125, "its bridge gone: %x", (unsigned)st);
+        }
+    }
+    close(ws[0]);
+    close(ws[1]);
+    close(p[0]);
+    close(p[1]);
+}
+
+/* the files of a killed run's X server, by its marker; a live run's and a
+   display's whose lock is held stay */
+static void test_x_sweep(void)
+{
+    char rt[1100], path[1300];
+    const char *was = getenv("XDG_RUNTIME_DIR");
+    char old[1100];
+    int st = 0;
+    snprintf(old, sizeof old, "%s", was != NULL ? was : "");
+    snprintf(rt, sizeof rt, "%s/rt", s_dir);
+    (void)mkdir(rt, 0700);
+    (void)setenv("XDG_RUNTIME_DIR", rt, 1);
+    const pid_t dead = fork();
+    if (dead == 0) {
+        _exit(0);
+    }
+    (void)waitpid(dead, &st, 0);
+    static const char *const kFiles[] = {"DISPLAY-:41-wl", "DISPLAY-:41-wl.lock", "DISPLAY-:0-wl",
+                                         "DISPLAY-:0-wl.lock"};
+    for (size_t i = 0; i < 4; i++) {
+        snprintf(path, sizeof path, "%s/%s", rt, kFiles[i]);
+        write_text(path, "");
+    }
+    snprintf(path, sizeof path, "%s/" CARD_BRIDGE_X_MARK "%ld", rt, (long)dead);
+    write_text(path, ":41");
+    snprintf(path, sizeof path, "%s/" CARD_BRIDGE_X_MARK "%ld", rt, (long)getppid());
+    write_text(path, ":0");
+    CHECK(card_bridge_x_sweep() == 1, "one killed run's");
+    for (size_t i = 0; i < 4; i++) {
+        snprintf(path, sizeof path, "%s/%s", rt, kFiles[i]);
+        CHECK((access(path, F_OK) == 0) == (i >= 2), "%s", kFiles[i]);
+        (void)unlink(path);
+    }
+    snprintf(path, sizeof path, "%s/" CARD_BRIDGE_X_MARK "%ld", rt, (long)getppid());
+    CHECK(access(path, F_OK) == 0, "a live run's marker stays");
+    (void)unlink(path);
+    if (old[0] != '\0') {
+        (void)setenv("XDG_RUNTIME_DIR", old, 1);
+    } else {
+        (void)unsetenv("XDG_RUNTIME_DIR");
+    }
+}
+
 static void test_bridge_x(void)
 {
     char log[1200], card[1100], render[1100], why[300], how[160], text[1200], display[24];
@@ -831,6 +909,7 @@ static void test_bridge_x(void)
               strcmp(display, ":9") == 0 && b.clientFd == -1,
           "display \"%s\", \"%s\"", display, how);
     CHECK(card_bridge_alive(&b, how, sizeof how) == 1, "it stays");
+    CHECK(b.xPid > 0 && b.xPid != b.pid, "the X server's process (%ld)", b.xPid);
     card_bridge_stop(&b, 0, how, sizeof how);
     CHECK(strcmp(how, "at the game's SIGTERM") == 0 && b.pid == -1, "\"%s\"", how);
     log_text(log, text, sizeof text);
@@ -869,6 +948,8 @@ static void test_bridge_x(void)
     CHECK(card_bridge_x_start(fake("xup"), "a\"b", card, render, log, &b, why, sizeof why) == -1 &&
               b.pid == -1 && b.clientFd == -1,
           "a program file that cannot be named to it");
+    test_x_orphan(card, render);
+    test_x_sweep();
 }
 
 /* the game's end without collecting its bridge: the kernel ends it */

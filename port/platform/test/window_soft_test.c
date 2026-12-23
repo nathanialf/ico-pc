@@ -180,6 +180,17 @@ void card_bridge_x_files(const char *display)
     (void)display;
 }
 
+int card_bridge_x_sweep(void)
+{
+    return 0;
+}
+
+int card_bridge_running(long pid)
+{
+    (void)pid;
+    return 0;
+}
+
 int card_bridge_x_ready(CardBridge *b, int limitMs, char *display, size_t displaySize, char *how,
                         size_t size)
 {
@@ -475,6 +486,7 @@ static const char *pretty(const char *api) /* the config's other spellings */
                                       : api;
 }
 
+static int s_xSoft;      /* the X server hands on no device: the processor draws there */
 static int s_onX, s_noX; /* the window is on the bridge's X server; SDL does not come up on it */
 static int s_route, s_tries; /* the window is on the route; the APIs the start looked at */
 static const char *s_auto;   /* the renderer Automatic started, NULL by hand */
@@ -483,7 +495,8 @@ static const char *s_auto;   /* the renderer Automatic started, NULL by hand */
 void switch_fake_reopened(const char *api)
 {
     const int onIt = s_route && strcmp(api, "vulkan") != 0;
-    const int chip = onIt ? s_passes[esOrGl(api)] : (s_usual & bitOf(api)) != 0;
+    const int chip =
+        onIt ? s_passes[esOrGl(api)] && !(s_onX && s_xSoft) : (s_usual & bitOf(api)) != 0;
     snprintf(s_renderer, sizeof s_renderer, "%s",
              !chip  ? "llvmpipe (LLVM 19.1.7, 128 bits)"
              : onIt ? "virgl (Mesa Intel(R) UHD Graphics (JSL))"
@@ -509,15 +522,25 @@ static int run(const char *chosen)
     const int asked = s_asked[0] + s_asked[1], bridges = s_bridges;
     b = card_route_begin(b, haveAll);
     CHECK(hand[0] == '\0' || strcmp(b, hand) == 0, "the choice %s stays (%s)", hand, b);
+    /* as start_guard_host.c start_guard_video_start */
     s_route = card_route_before_video();
-    s_onX = s_route == 2;
-    if (s_route == 1 && !s_noWayland) {
-        (void)unsetenv("WAYLAND_SOCKET"); /* SDL took it */
+    while (s_route) {
+        s_onX = s_route == 2;
+        if (s_route == 1 && !s_noWayland) {
+            (void)unsetenv("WAYLAND_SOCKET"); /* SDL took it */
+        }
+        if (!card_route_after_video(s_onX         ? (s_noX ? NULL : "x11")
+                                    : s_noWayland ? "x11"
+                                                  : "wayland")) {
+            break;
+        }
+        CHECK(s_onX, "a second try after a Wayland one");
+        s_route = card_route_before_video();
     }
-    card_route_after_video(s_onX                     ? (s_noX ? "wayland" : "x11")
-                           : s_route && !s_noWayland ? "wayland"
-                                                     : "x11");
-    s_route = s_route && !(s_onX && s_noX);
+    s_onX = s_route == 2;
+    if (!s_route) {
+        (void)card_route_after_video("x11");
+    }
     (void)unsetenv("WAYLAND_SOCKET");
     (void)unsetenv("WAYLAND_DISPLAY");
     s_route = s_route && !s_noWayland;
@@ -612,7 +635,7 @@ static void world(int es, int gl, int serves)
     s_slow[0] = s_slow[1] = 0;
     s_serves = serves;
     s_norun = s_leaves = s_noWayland = s_usual = s_silent = s_passedOver = s_cut = 0;
-    s_frameless = s_xServer = s_xPasses = s_noX = 0;
+    s_frameless = s_xServer = s_xPasses = s_noX = s_xSoft = 0;
 }
 
 /* what keeps a start from looking: the bridge program; the check's process */
@@ -926,6 +949,9 @@ static void testSwitch(void)
 static void testFrame(void)
 {
     char t[4096];
+    if (!CARD_ROUTE_X11_WINDOW) {
+        return; /* held out: the switch in card_route.h */
+    }
     (void)setenv("DISPLAY", ":0", 1);
     for (int again = 0; again < 2; again++) {
         forget();
@@ -938,27 +964,73 @@ static void testFrame(void)
         HAS(kept(t, sizeof t), "opengl window x11");
         CHECK(set("opengles", 1) == 1, "a switch stays on it");
         /* the next start: no check, its look on X11 */
-        (void)setenv("DISPLAY", ":0", 1);
         const int asked = s_asked[1];
         CHECK(run("opengl") == 1 && s_onX && s_asked[1] == asked + 1, "the next start, X11 again");
-        /* what stops it later costs the X11 window and not the chip */
-        (void)setenv("DISPLAY", ":0", 1);
-        if (again == 0) {
-            s_xServer = 0;
-            CHECK(run("opengl") == 1 && !s_onX, "no X server: a Wayland window on the chip");
-            HAS(s_log, "a Wayland window is used, without a title bar");
-        } else {
-            s_noX = 1;
-            CHECK(run("opengl") == 0, "SDL not up on it: this start without the chip");
-            CHECK(strcmp(getenv("DISPLAY"), ":0") == 0, "the session's DISPLAY is back");
-            s_noX = 0;
-        }
+        CHECK(strcmp(getenv("DISPLAY"), ":7") == 0, "DISPLAY %s", getenv("DISPLAY"));
+        /* what stops it later costs the X11 window and not the chip, in the
+           same start */
+        s_noX = again;
+        s_xServer = again;
+        CHECK(run("opengl") == 1 && !s_onX, "the chip in a Wayland window, the same start");
+        HAS(s_log, "goes on in a Wayland window, without a title bar");
+        CHECK(strcmp(getenv("DISPLAY"), ":0") == 0, "the session's DISPLAY is back (%s)",
+              getenv("DISPLAY"));
+        HAS(kept(t, sizeof t), "opengl mark up\nopengl starts 0");
+        s_noX = 0;
         HAS(kept(t, sizeof t), "opengl verdict use");
         HAS(t, "opengl window wayland");
         s_xServer = 1;
         const int starts = s_xStarts;
         CHECK(run("opengl") == 1 && !s_onX && s_xStarts == starts, "X11 is not asked for again");
     }
+    /* starts on it that end before the renderer is up: the first costs the
+       X11 window; the Wayland form has its own whole count */
+    forget();
+    world(1, 1, 1);
+    s_frameless = s_xServer = s_xPasses = 1;
+    CHECK(run("opengl") == 1 && s_onX, "on X11");
+    s_cut = 1;
+    (void)run("opengl");
+    CHECK(s_onX, "the start that ends is on X11");
+    HAS(kept(t, sizeof t), "opengl mark starting");
+    (void)run("opengl");
+    CHECK(!s_onX, "the one after it is not");
+    HAS(s_log, "ended before its renderer was up: OpenGL goes on in a Wayland window");
+    HAS(kept(t, sizeof t), "opengl mark starting\nopengl starts 1\nopengl window wayland");
+    s_cut = 0;
+    CHECK(run("opengl") == 1 && !s_onX, "and the next has the chip");
+    /* the processor draws on it: that start says to start again, and the next
+       one has the chip, whichever way it was chosen */
+    for (int by = 0; by < 2; by++) {
+        const char *chosen = by ? "" : "opengl";
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        CHECK(run(chosen) == 1 && s_onX, "on X11");
+        s_xSoft = 1;
+        CHECK(run(chosen) == 0 && s_onX, "the X server without the device");
+        BOX(UI_STR_SOFT_NEXT, "start again");
+        LACKS(kept(t, sizeof t), "verdict not");
+        CHECK(run(chosen) == 1 && !s_onX, "the chip in a Wayland window");
+    }
+    /* Wayland asked for by name is kept to, checked first or accepted before */
+    for (int before = 0; before < 2; before++) {
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        if (before) {
+            CHECK(run("opengl") == 1 && s_onX, "on X11");
+        }
+        const int x = s_xStarts;
+        (void)setenv("SDL_VIDEODRIVER", "wayland", 1);
+        CHECK(run("opengl") == 1 && !s_onX && s_xStarts == x, "Wayland by name: the chip there");
+        (void)unsetenv("SDL_VIDEODRIVER");
+    }
+    /* a renderer whose name says nothing is not called the chip */
+    CHECK(run("opengl") == 1 && card_route_chip_draws() == 1, "the chip");
+    card_route_renderer_up("opengl", "");
+    CHECK(card_route_chip_draws() == 0,
+          "a renderer without a name is not called the graphics chip");
     /* the check on X11 fails, or no X server comes up there: Wayland at once */
     for (int i = 0; i < 2; i++) {
         forget();
@@ -975,9 +1047,11 @@ static void testFrame(void)
     s_xServer = s_xPasses = 1;
     const int starts = s_xStarts;
     CHECK(run("opengl") == 1 && !s_onX && s_xStarts == starts, "Wayland as before");
-    (void)unsetenv("DISPLAY");
     forget();
     world(0, 0, 0);
+    (void)run("opengl"); /* collects the last one's */
+    (void)unsetenv("DISPLAY");
+    forget();
 }
 
 /* a Linux that is not ChromeOS's: the box speaks of the renderer that is up,

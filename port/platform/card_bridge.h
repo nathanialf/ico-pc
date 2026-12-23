@@ -29,6 +29,7 @@
 typedef struct CardBridge {
     long pid;     /* the bridge process (-1 none) */
     int clientFd; /* the client's end of the pair (-1 none, or handed on) */
+    long xPid;    /* card_bridge_x.h: the X server's process (0 none known) */
 } CardBridge;
 
 /* Starts it: 0 with b filled, -1 with why.  logPath: the file its standard
@@ -44,6 +45,9 @@ int card_bridge_client_inherit(const CardBridge *b, int on);
    b->pid set, or -1 with why.  Linux only. */
 int card_bridge_spawn(const char *program, char *const argv[], const char *const *set,
                       const char *logPath, int keepFd, CardBridge *b, char *why, size_t size);
+/* Whether process pid runs (one that ended and was not collected yet does
+   not); nothing is collected */
+int card_bridge_running(long pid);
 /* Whether it is still running; when not, it is collected, b->pid is -1 and
    how says how it ended. */
 int card_bridge_alive(CardBridge *b, char *how, size_t size);

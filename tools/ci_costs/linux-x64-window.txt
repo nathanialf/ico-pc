@@ -1773,6 +1773,7 @@ stage_tool_keep 0.05  # estimate: a local time on the build host (linux-x64, gcc
 stall_coincide 0.00
 start_box 0.00
 start_guard 0.01  # estimate: unmeasured, a new test of pure functions
+start_order 0.1  # estimate: a run on a build PC (linux-x64, gcc)
 win_bridge 6.1  # estimate: a local time on the build host (linux-x64, gcc), its waits at their limits
 start_lettering 0.08
 start_letters 0.01

@@ -60,6 +60,11 @@ int card_bridge_x_ready(CardBridge *b, int limitMs, char *display, size_t displa
    display once it was stopped (a socket for input methods and its lock,
    sommelier.cc sl_handle_display_ready_event) */
 void card_bridge_x_files(const char *display);
+/* a file of this name and the game's process number holds its display while
+   the X server runs */
+#define CARD_BRIDGE_X_MARK "ico-pc-x-"
+/* The same for runs that ended without that (killed): the count */
+int card_bridge_x_sweep(void);
 /* The bridge's own children (CARD_BRIDGE_X_ENV is set): does not return as
    the X server; else the exit status */
 int card_bridge_x_child_main(int argc, char **argv);

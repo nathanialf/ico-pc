@@ -11,12 +11,14 @@
 
 #if defined(__linux__) && !defined(__ANDROID__)
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/sched.h> /* <sched.h> is the game's own scheduler on this build's path */
 #include <poll.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <sys/file.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
@@ -31,6 +33,7 @@ int card_bridge_x_start(const char *program, const char *self, const char *card,
 
     b->pid = -1;
     b->clientFd = -1;
+    b->xPid = 0;
     if (size > 0) {
         why[0] = '\0';
     }
@@ -74,6 +77,94 @@ int card_bridge_x_start(const char *program, const char *self, const char *card,
     return 0;
 }
 
+/* the bridge program's files for display in the runtime folder (its socket
+   for input methods and the lock it holds while it runs): removed when no
+   process holds the lock */
+static void files_gone(const char *rt, const char *display)
+{
+    char path[600];
+    int fd;
+    snprintf(path, sizeof path, "%.500s/DISPLAY-%.20s-wl.lock", rt, display);
+    fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd >= 0) {
+        if (flock(fd, LOCK_EX | LOCK_NB) != 0) {
+            close(fd);
+            return; /* a bridge program of another display server's has it now */
+        }
+        (void)unlink(path);
+        path[strlen(path) - 5] = '\0';
+        (void)unlink(path);
+        close(fd);
+    }
+}
+
+/* a file with the display's name, so a start after a killed run knows which
+   of those files were the game's */
+static void marker(const char *display, int put)
+{
+    const char *rt = getenv("XDG_RUNTIME_DIR");
+    char path[600];
+    if (rt == NULL || rt[0] == '\0') {
+        return;
+    }
+    snprintf(path, sizeof path, "%.500s/" CARD_BRIDGE_X_MARK "%ld", rt, (long)getpid());
+    if (!put) {
+        (void)unlink(path);
+        return;
+    }
+    const int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd >= 0) {
+        (void)!write(fd, display, strlen(display));
+        close(fd);
+    }
+}
+
+void card_bridge_x_files(const char *display)
+{
+    const char *rt = getenv("XDG_RUNTIME_DIR");
+    if (rt == NULL || rt[0] == '\0' || display == NULL || display[0] != ':') {
+        return;
+    }
+    files_gone(rt, display);
+    marker(display, 0);
+}
+
+int card_bridge_x_sweep(void)
+{
+    const char *rt = getenv("XDG_RUNTIME_DIR");
+    const size_t head = strlen(CARD_BRIDGE_X_MARK);
+    struct dirent *e;
+    int n = 0;
+    DIR *d = rt != NULL && rt[0] != '\0' ? opendir(rt) : NULL;
+    while (d != NULL && (e = readdir(d)) != NULL) {
+        char path[800], display[24] = "", *end = NULL;
+        if (strncmp(e->d_name, CARD_BRIDGE_X_MARK, head) != 0) {
+            continue;
+        }
+        const long pid = strtol(e->d_name + head, &end, 10);
+        if (pid <= 0 || *end != '\0' || pid == (long)getpid() || card_bridge_running(pid)) {
+            continue;
+        }
+        snprintf(path, sizeof path, "%.500s/%.250s", rt, e->d_name);
+        FILE *f = fopen(path, "r");
+        if (f != NULL) {
+            if (fgets(display, sizeof display, f) == NULL) {
+                display[0] = '\0';
+            }
+            fclose(f);
+        }
+        if (display[0] == ':') {
+            files_gone(rt, display);
+        }
+        (void)unlink(path);
+        n++;
+    }
+    if (d != NULL) {
+        closedir(d);
+    }
+    return n;
+}
+
 static double now_ms(void)
 {
     struct timespec t;
@@ -109,9 +200,15 @@ int card_bridge_x_ready(CardBridge *b, int limitMs, char *display, size_t displa
             if (n > 0) {
                 have += (size_t)n;
                 line[have] = '\0';
-                char *end = strchr(line, '\n');
-                if (end != NULL) {
+                /* two lines: the X server's process, then the display */
+                for (char *end; (end = strchr(line, '\n')) != NULL;) {
                     *end = '\0';
+                    if (strncmp(line, "x ", 2) == 0) {
+                        b->xPid = strtol(line + 2, NULL, 10);
+                        have -= (size_t)(end + 1 - line);
+                        memmove(line, end + 1, have + 1);
+                        continue;
+                    }
                     if (line[0] != ':' || (size_t)(end - line) >= displaySize) {
                         snprintf(how, size, "it named no display (\"%.20s\")", line);
                         return 0;
@@ -119,6 +216,7 @@ int card_bridge_x_ready(CardBridge *b, int limitMs, char *display, size_t displa
                     memcpy(display, line, (size_t)(end - line) + 1);
                     close(b->clientFd);
                     b->clientFd = -1;
+                    marker(display, 1);
                     return 1;
                 }
                 if (have < sizeof line - 1) {
@@ -135,19 +233,6 @@ int card_bridge_x_ready(CardBridge *b, int limitMs, char *display, size_t displa
             return 0;
         }
     }
-}
-
-void card_bridge_x_files(const char *display)
-{
-    const char *rt = getenv("XDG_RUNTIME_DIR");
-    char path[600];
-    if (rt == NULL || rt[0] == '\0' || display == NULL || display[0] != ':') {
-        return;
-    }
-    snprintf(path, sizeof path, "%.500s/DISPLAY-%.20s-wl", rt, display);
-    (void)unlink(path);
-    snprintf(path, sizeof path, "%.500s/DISPLAY-%.20s-wl.lock", rt, display);
-    (void)unlink(path);
 }
 
 static int put_file(const char *path, const char *text)
@@ -189,6 +274,16 @@ static int own_view(const char *card, const char *render, const char **at)
     return 0;
 }
 
+/* The bridge program's end of the X server's Wayland connection is closed:
+   it has ended.  (Its process alone does not tell: an orphan's parent is
+   whichever process collects for the session, not always process 1.) */
+static int bridge_left(void)
+{
+    const char *v = getenv("WAYLAND_SOCKET");
+    struct pollfd p = {v != NULL ? atoi(v) : -1, POLLIN, 0};
+    return p.fd >= 0 && poll(&p, 1, 0) == 1 && (p.revents & (POLLHUP | POLLERR | POLLNVAL)) != 0;
+}
+
 int card_bridge_x_child_main(int argc, char **argv)
 {
     const char *told = getenv(CARD_BRIDGE_X_ENV), *at = "";
@@ -204,6 +299,12 @@ int card_bridge_x_child_main(int argc, char **argv)
         const int n = snprintf(line, sizeof line, "%.40s\n", d != NULL ? d : "");
         return write(fd, line, (size_t)n) == (ssize_t)n ? 0 : 2;
     }
+    {
+        char line[32];
+        const int n = snprintf(line, sizeof line, "x %ld\n", (long)getpid());
+        (void)!write(fd, line, (size_t)n); /* the process stays through the exec */
+    }
+    const pid_t bridge = getppid();
     close(fd);
     (void)unsetenv(CARD_BRIDGE_X_ENV);
     if (own_view(card, render, &at) != 0) {
@@ -217,8 +318,8 @@ int card_bridge_x_child_main(int argc, char **argv)
        session's own Wayland and stay for good (seen in the replica); set
        after the namespace, whose rights clear it. */
     (void)prctl(PR_SET_PDEATHSIG, SIGTERM);
-    if (getppid() == 1) {
-        return 125; /* the bridge program ended meanwhile */
+    if (getppid() != bridge || bridge_left()) {
+        return 125; /* the bridge program ended before that took hold */
     }
     (void)setenv("WAYLAND_DISPLAY", ".", 1); /* no socket's name: WAYLAND_SOCKET is its way */
     execvp(argv[1], argv + 1);
@@ -255,6 +356,11 @@ int card_bridge_x_ready(CardBridge *b, int limitMs, char *display, size_t displa
 void card_bridge_x_files(const char *display)
 {
     (void)display;
+}
+
+int card_bridge_x_sweep(void)
+{
+    return 0;
 }
 
 int card_bridge_x_child_main(int argc, char **argv)

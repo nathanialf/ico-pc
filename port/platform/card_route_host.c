@@ -16,6 +16,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -67,9 +68,11 @@ static struct {
     int x11;             /* the game's window goes on the bridge's X server */
     int frameless;       /* a Wayland window of this session has no title bar (win_frame.h) */
     char display[24];    /* that server's DISPLAY */
-    char wasDisplay[64]; /* the session's own, put back when the route is given up */
+    char wasDisplay[64]; /* the session's own, put back when that server goes */
+    int displaySet;      /* DISPLAY names that server now */
+    int x11Lost; /* a renderer on the X11 form was the processor's: the next start is Wayland's */
     int atexitSet;
-} s = {.bridge = {-1, -1}};
+} s = {.bridge = {-1, -1, 0}};
 
 static void say(const char *line)
 {
@@ -277,7 +280,7 @@ static void run_check(const char *api, const char *card, int videoOnly, int x11,
                        NULL,
                        NULL,
                        NULL};
-    CardBridge b = {-1, -1};
+    CardBridge b = {-1, -1, 0};
     DgChildSpec spec;
     DgChildResult res;
     int n = 0;
@@ -430,10 +433,26 @@ static void run_check(const char *api, const char *card, int videoOnly, int x11,
 
 /* --- the start's calls ------------------------------------------------------ */
 
+/* DISPLAY as the session has it: nothing after the bridge's X server may
+   look for a display that is gone */
+static void display_back(void)
+{
+    if (!s.displaySet) {
+        return;
+    }
+    s.displaySet = 0;
+    if (s.wasDisplay[0] != '\0') {
+        (void)setenv("DISPLAY", s.wasDisplay, 1);
+    } else {
+        (void)unsetenv("DISPLAY");
+    }
+}
+
 static void route_stop(void)
 {
     char how[96];
     const long pid = s.bridge.pid;
+    display_back();
     if (pid <= 0 && s.bridge.clientFd < 0) {
         return;
     }
@@ -478,17 +497,24 @@ static void route_drop(const char *why, int shown)
     s.use = 0;
 }
 
-/* The X11 form is left alone in this Linux; the Wayland form of the same
-   API stays accepted */
-static void x11_forget(const char *why)
+/* The X11 form of api is left alone in this Linux; its Wayland form stays
+   accepted, and a start counted on the X11 one is not held against it */
+static void x11_unkeep(const char *api, const char *why)
 {
-    CardRouteKeptApi *a = card_route_kept_api(&s.kept, s.api);
-    s.x11 = 0;
+    CardRouteKeptApi *a = card_route_kept_api(&s.kept, api);
     if (a != NULL && a->x11) {
         a->x11 = 0;
         kept_write();
     }
-    ico_diag_log("window: route: %s: a Wayland window is used, without a title bar", why);
+    ico_diag_log("window: route: %s: %s goes on in a Wayland window, without a title bar", why,
+                 card_route_api_pretty(api));
+}
+
+/* the same, and this start's bridge is the Wayland form's from here */
+static void x11_forget(const char *why)
+{
+    s.x11 = 0;
+    x11_unkeep(s.api, why);
 }
 
 static int bridge_up_x11(const char *bridgeLog)
@@ -594,6 +620,17 @@ static void kept_load(const CardRouteFacts *f)
         memset(&s.kept, 0, sizeof s.kept);
         snprintf(s.kept.key, sizeof s.kept.key, "%s", key);
     }
+    /* the last start on an X11 window ended before its renderer was up: that
+       says nothing of the Wayland form, which starts with a clean count */
+    for (int i = 0; i < 2; i++) {
+        static const char *const kApi[] = {"opengles", "opengl"};
+        CardRouteKeptApi *a = card_route_kept_api(&s.kept, kApi[i]);
+        if (a->x11 && a->mark == CARD_ROUTE_MARK_STARTING) {
+            a->mark = CARD_ROUTE_MARK_CHECKED;
+            a->starts = 0;
+            x11_unkeep(kApi[i], "the last start in an X11 window ended before its renderer was up");
+        }
+    }
 }
 
 static void missed_words(char *why, size_t size)
@@ -668,15 +705,17 @@ static CardRouteHand hand_now(const char *now, char *say1, size_t size)
        in a run that began on an API without a way: the way is looked for at
        a start alone, so the next one looks */
     const int up = strcmp(now, s.up) == 0;
-    if ((!up || s.choiceAlone) && !(strcmp(now, s.startChosen) == 0 && s.first < 0) &&
+    if ((!up || s.choiceAlone || s.x11Lost) &&
+        !(strcmp(now, s.startChosen) == 0 && s.first < 0 && !s.x11Lost) &&
         !(closed &&
           (card_route_kept_api(&s.kept, now) == NULL || card_route_kept_closed(&s.kept, now)))) {
         snprintf(say1, size,
                  "the next start may use the graphics chip: %s is set and %s, the "
                  "processor draws with %s",
                  card_route_api_pretty(now),
-                 up ? "in use, applied after a start that looked for no way to the chip"
-                    : "not in use",
+                 !up         ? "not in use"
+                 : s.x11Lost ? "in use, in an X11 window that missed the chip"
+                             : "in use, applied after a start that looked for no way to the chip",
                  card_route_api_pretty(s.up));
         return CARD_ROUTE_HAND_NEXT;
     }
@@ -715,7 +754,8 @@ static void try_x11(const CardRouteCheck *route, const CardRouteCheck *base)
 {
     static CardRouteCheck x;
     char why[900], line[1600];
-    if (!s.frameless) {
+    /* a driver asked for by name (Wayland: the plan has no other) is kept to */
+    if (!CARD_ROUTE_X11_WINDOW || !s.frameless || s.facts.videoAsked[0] != '\0') {
         return;
     }
     run_check(route->api, s.card, 0, 1, &x);
@@ -743,7 +783,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
 
     /* a start of its own: nothing of an earlier one in this process */
     route_stop();
-    s.use = s.onRoute = s.upSeen = s.markedUp = s.x11 = s.frameless = 0;
+    s.use = s.onRoute = s.upSeen = s.markedUp = s.x11 = s.x11Lost = s.frameless = 0;
     s.now[0] = '\0';
     memset(&f, 0, sizeof f);
     memset(&s.kept, 0, sizeof s.kept);
@@ -766,6 +806,13 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
         find_card(f.card, sizeof f.card, f.cardWhy, sizeof f.cardWhy);
     }
     f.program = win_bridge_program_find(NULL, s.prog, sizeof s.prog);
+    {
+        const int swept = card_bridge_x_sweep();
+        if (swept > 0) {
+            ico_diag_log("window: route: the files of %d earlier run(s)' own X server removed",
+                         swept);
+        }
+    }
     snprintf(f.videoAsked, sizeof f.videoAsked, "%s",
              sdlNew != NULL && sdlNew[0] != '\0'   ? sdlNew
              : sdlOld != NULL && sdlOld[0] != '\0' ? sdlOld
@@ -818,7 +865,8 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                survive a bridge that leaves it (it faults inside SDL), and
                the game's own start must never meet that */
             static CardRouteCheck look;
-            s.x11 = card_route_kept_api(&s.kept, api)->x11;
+            s.x11 = CARD_ROUTE_X11_WINDOW && f.videoAsked[0] == '\0' &&
+                    card_route_kept_api(&s.kept, api)->x11;
             ico_diag_watchdog_pause(1);
             run_check(api, s.card, 1, s.x11, &look);
             if (s.x11 &&
@@ -963,6 +1011,7 @@ int card_route_before_video(void)
     if (s.x11) {
         const char *was = getenv("DISPLAY");
         snprintf(s.wasDisplay, sizeof s.wasDisplay, "%s", was != NULL ? was : "");
+        s.displaySet = 1;
         (void)setenv("DISPLAY", s.display, 1);
         ico_diag_log("window: route: SDL's video starts on X11 through the game's own bridge "
                      "program (process %ld, display %s)",
@@ -982,36 +1031,28 @@ int card_route_before_video(void)
     return 1;
 }
 
-void card_route_after_video(const char *driver)
+int card_route_after_video(const char *driver)
 {
     const int taken = getenv("WAYLAND_SOCKET") == NULL;
     if (!s.use) {
-        return;
+        return 0;
     }
     if (s.x11) {
         if (driver != NULL && strcmp(driver, "x11") == 0) {
             s.onRoute = 1;
             kept_looked();
-            return;
+            return 0;
         }
-        /* this start goes on without the chip's way; the next one takes the
-           Wayland form */
-        if (s.wasDisplay[0] != '\0') {
-            (void)setenv("DISPLAY", s.wasDisplay, 1);
-        } else {
-            (void)unsetenv("DISPLAY");
-        }
+        /* the chip is kept: the same start goes on through a Wayland window */
         route_stop();
-        x11_forget("SDL's video did not come up on the bridge program's X server; the next "
-                   "start goes through a Wayland window");
-        s.use = 0;
-        return;
+        x11_forget("SDL's video did not come up on the bridge program's X server");
+        return bridge_up();
     }
     if (driver != NULL && strcmp(driver, "wayland") == 0 && taken) {
         s.onRoute = 1;
         s.bridge.clientFd = -1; /* SDL's now */
         kept_looked();
-        return;
+        return 0;
     }
     {
         char w[300];
@@ -1025,6 +1066,7 @@ void card_route_after_video(const char *driver)
         }
         route_drop(w, 1);
     }
+    return 0;
 }
 
 static void route_renderer_up(const char *b, const char *renderer, int reach)
@@ -1055,6 +1097,19 @@ static void route_renderer_up(const char *b, const char *renderer, int reach)
                                                     : "not known",
                  was[0] != '\0' ? "; at the check it was " : "", was,
                  alive ? "" : "; the bridge program has ended ", alive ? "" : how);
+    s.x11Lost = s.x11 && !ico_gpu_reach_reached(reach);
+    if (s.x11Lost) {
+        /* the bridge's X server handed Mesa no device this time: nothing is
+           known by that of the API in a Wayland window */
+        CardRouteKeptApi *a = card_route_kept_api(&s.kept, b);
+        if (a != NULL && a->mark == CARD_ROUTE_MARK_STARTING) {
+            a->mark = CARD_ROUTE_MARK_CHECKED;
+            a->starts = 0;
+        }
+        kept_write();
+        x11_unkeep(b, "the processor draws in the X11 window; the next start");
+        return;
+    }
     if (!ico_gpu_reach_reached(reach)) {
         kept_verdict(b, CARD_ROUTE_API_NOT, renderer != NULL ? renderer : "",
                      "a start on it drew with the processor: Mesa did not take the node");
@@ -1096,6 +1151,19 @@ const char *card_route_words(char *buf, size_t n)
         }
     }
     return buf;
+}
+
+/* the X server's connection broke under the game (window_x_lost.c; any
+   thread, once): what is left of it, and the next start is Wayland's */
+void card_route_x11_ended(char *out, size_t size)
+{
+    const long server = s.bridge.xPid, bridge = s.bridge.pid;
+    snprintf(out, size, "the X server (process %ld) is %s, the bridge program (process %ld) is %s",
+             server, server > 0 && kill((pid_t)server, 0) == 0 ? "still there" : "gone", bridge,
+             bridge > 0 && card_bridge_running(bridge) ? "still there" : "gone");
+    if (s.x11) {
+        x11_unkeep(s.api, "the X server ended under the game; the next start");
+    }
 }
 
 int card_route_check_child_main(void)
@@ -1149,9 +1217,17 @@ int card_route_before_video(void)
     return 0;
 }
 
-void card_route_after_video(const char *driver)
+int card_route_after_video(const char *driver)
 {
     (void)driver;
+    return 0;
+}
+
+void card_route_x11_ended(char *out, size_t size)
+{
+    if (size > 0) {
+        out[0] = '\0';
+    }
 }
 
 void card_route_renderer_up(const char *backend, const char *renderer)

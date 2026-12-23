@@ -224,13 +224,20 @@ int main(int argc, char **argv)
     {
         const IcoGpuAccessFacts *f = ico_gpu_access_current();
         const char *usual = start_guard_base_order(f != NULL && f->cros);
-        up = ico_video_start_orders("card_route_live",
-                                    onRoute == 2 ? "x11"
-                                    : onRoute    ? "wayland"
-                                                 : usual,
-                                    NULL);
-        card_route_after_video(up ? SDL_GetCurrentVideoDriver() : NULL);
-        if (!up && onRoute) {
+        up = false;
+        while (onRoute) {
+            up = ico_video_start_orders("card_route_live", onRoute == 2 ? "x11" : "wayland",
+                                        onRoute == 2 ? "x11" : NULL);
+            if (!card_route_after_video(up ? SDL_GetCurrentVideoDriver() : NULL)) {
+                break;
+            }
+            if (up) {
+                SDL_QuitSubSystem(SDL_INIT_VIDEO);
+                up = false;
+            }
+            onRoute = card_route_before_video();
+        }
+        if (!up) {
             up = ico_video_start_orders("card_route_live", usual, NULL);
         }
     }

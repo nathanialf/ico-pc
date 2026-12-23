@@ -103,6 +103,7 @@
 #include "window_sweep.h"
 #include "window_lifecycle.h"
 #include "window_own.h"
+#include "window_x_lost.h"
 #include "window_pump_win.h"
 #include "window_pump.h"
 #include "window_pictures.h"
@@ -1894,6 +1895,7 @@ static void window_attach(int mode)
     if (mode == ICO_WINDOW_FULLSCREEN) {
         ico_window_video_desktop_mode(s_window);
     }
+    window_x_lost_watch(s_window);
 #endif
     /* No screensaver, screen lock or idle sleep while the game runs: a
        controller is not a desktop input device, so nothing else resets the

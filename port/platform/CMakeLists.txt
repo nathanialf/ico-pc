@@ -1403,6 +1403,27 @@ function(_ico_window_own_test)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_own_test)
 
+# The order of the window systems a ChromeOS start asks, over a faked way to
+# the graphics chip and a faked SDL video start (start_guard_host.c itself,
+# issue 243); Linux x86-64, whose starts have the order's rules.
+function(_ico_start_order_test)
+    if(NOT TARGET SDL3::SDL3-shared OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID
+       OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    add_executable(start_order_test "${_dir}/test/start_order_test.c" "${_dir}/start_guard.c"
+                                    "${_dir}/win_frame.c" "${_dir}/win_bridge.c")
+    target_include_directories(start_order_test PRIVATE "${_dir}" "${CMAKE_SOURCE_DIR}/port/ui"
+                                                        "${CMAKE_SOURCE_DIR}/port/config")
+    target_compile_options(start_order_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(start_order_test PRIVATE SDL3::SDL3-shared ${CMAKE_DL_LIBS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME start_order COMMAND start_order_test)
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_start_order_test)
+
 # SDL's video start with its second try (video_start.c, issue 244): a video
 # driver asked for by name that does not start (SDL_VIDEODRIVER, SDL_VIDEO_DRIVER
 # or the hint naming a driver the library does not hold) does not end the
