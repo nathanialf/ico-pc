@@ -244,7 +244,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   rule (`port/rhi/rhi_patience.c`, the hang limit 15 s): the hang limit without evidence of a slow and
   alive driver, 60 s on a device that compiles at a first draw (a fence signalling after 25 s is no
   loss, one that never does ends at 60 s), longer after a longer wait came back, and that evidence gone
-  after 300 quick pictures, the start and the device; the numbers of the calls the watchdog counts
+  after 300 quick pictures, the start and the device; the numbers of the calls the watchdog counts;
+  a 3 ms and a 5 ms wait reported as such while the limit's clock moves in 15.6 ms steps, a sleep that
+  only the reporting clock counts no hang; a dead fence moves the switch's watch only with that evidence
   (`rhi_gl_sync_wait`).
 - `rhi_gl_first_draw_test.c`: a pipeline's first draw made when the pipeline is
   (`port/rhi/gl/gl_warm.c`) on llvmpipe, headless, each first draw held past the GPU hang limit

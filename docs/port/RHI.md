@@ -725,7 +725,7 @@ frequency and every slot got its heap and buffer; otherwise the device log says 
 them off for a test of the fallback.
 
 **Occlusion queries.** `RHI_MAX_OCCLUSION` (8192) a frame slot, a count of their own beside the
-timestamps', for the replay tool's hidden-draw measurement ([RENDER.md](RENDER_PERF.md#culling);
+timestamps', for the replay tool's hidden-draw measurement ([CULLING.md](CULLING.md#culling);
 `port/render/rd_occlusion.c`). `rhi_cmd_begin_occlusion(cl, i)` and `rhi_cmd_end_occlusion(cl, i)`
 around draws inside one render pass count the samples that passed the depth and stencil tests;
 one query is open at a time, each index once a slot; a begin outside a pass, a second begin of an
@@ -1358,7 +1358,8 @@ when the call passed `limitNs` and the backend gave up on it, `made(ctx)`, which
 calls after every `rhi_create_shader` and `rhi_create_pipeline` on every backend, and `moved(ctx)`
 (the struct's last field), which OpenGL calls between two slices of a compile's wait when its
 compile thread used the CPU in a window since the last call (the progress rule `limitNs` is judged
-by, `gl_cpu_clock.h`). Only OpenGL waits
+by, `gl_cpu_clock.h`), and between two slices of a fence's on a driver known to be slow and alive.
+Only OpenGL waits
 this way: its shader compiles and its fence waits ([OpenGL](#opengl)); the Vulkan and Direct3D
 backends read nothing of it. The window sets them once before its first `rd_init`
 (`port/platform/window_switch.c` (`ico_window_switch_wait_hooks`)): the pump takes the window's
@@ -1520,7 +1521,7 @@ transfer features (`vkr_choose_depth_stencil`).
 | `ICO_VK_SUBPASS_VERDICT` | tests only: the subpass read's verdict file (the game's is `ico-subpass-read.txt` beside its pipeline cache file; without either the read is off): `rhi_vk_subpass_verdict`, `rd_subpass_probe_*` |
 | `ICO_VK_STORAGE_BARRIERS` | 1 puts the by-region barrier before a destination-read draw that only the validation layer needs |
 | `ICO_VK_GLOBAL_BARRIERS` | 1 records a global barrier before every render pass and copy (`vk_cmd.c`) |
-| `ICO_VK_DEPTH_ALWAYS` | 1 makes every depth test compare `ALWAYS`, static and dynamic (`vk_pipeline.c`, `rhi_cmd_set_depth_state`), with the line `ICO_VK_DEPTH_ALWAYS: every depth test passes (...)`: the occlusion measurement's run without the depth ([RENDER.md](RENDER_PERF.md#culling)); the picture is not the game's |
+| `ICO_VK_DEPTH_ALWAYS` | 1 makes every depth test compare `ALWAYS`, static and dynamic (`vk_pipeline.c`, `rhi_cmd_set_depth_state`), with the line `ICO_VK_DEPTH_ALWAYS: every depth test passes (...)`: the occlusion measurement's run without the depth ([CULLING.md](CULLING.md#culling)); the picture is not the game's |
 | `ICO_VK_PRESENT_WAIT` | 1 uses `VK_KHR_present_id` and `VK_KHR_present_wait` where offered (off otherwise) |
 | `ICO_VK_FIFO_LATEST_READY` | 1 uses `VK_PRESENT_MODE_FIFO_LATEST_READY_EXT` where FIFO would be taken, when offered |
 | `ICO_VK_POLL_SURFACE` | 1 polls the surface size after presents, as Android always does (`vk_swapchain.c`) |
@@ -2041,6 +2042,13 @@ here and the watchdog's count of the render thread's picture
 driver to report a reset of the device (`glGetGraphicsResetStatus` answers only a context made with
 `GL_LOSE_CONTEXT_ON_RESET`, under which a reset that the driver recovers from ends the context), so
 the time decides alone.
+
+The limit's clock on Windows leaves out the time the system slept (`QueryUnbiasedInterruptTime`) and
+moves in steps of up to 15.6 ms, so `fenceWaitNs` is measured on the backend's own clock
+(`GlswOps.fine`): the window holds it against a quarter of a refresh
+([DISPLAY_ALLOWANCE.md](DISPLAY_ALLOWANCE.md)). Inside a Graphics API switch a fence waited for moves
+the switch's watch (`RhiWaitHooks.moved`) only with the evidence above (`rhi_patience_alive`), so the
+wait is left to its stretched limit; on every other device the watch counts through it.
 
 **The busy clock** (`rhi_read_timestamps_busy`, `gl_device.c` `gl_collect_busy`). A list executes
 while it is recorded, so when the walk is slower than the GPU the GPU idles between the commands

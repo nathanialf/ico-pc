@@ -7,8 +7,10 @@
 #define GLSW_SLOW_NS 2000000000ull
 
 GlswResult gl_sync_wait_limited(const GlswOps *ops, uint64_t limitNs, uint64_t sliceNs,
-                                uint64_t *heldNs, uint32_t *slices)
+                                uint64_t *heldNs, uint64_t *waitedNs, uint32_t *slices)
 {
+    uint64_t (*const fine)(void *) = ops->fine != NULL ? ops->fine : ops->now;
+    const uint64_t f0 = fine(ops->user);
     const uint64_t t0 = ops->now(ops->user);
     uint64_t held = 0;
     uint32_t n = 0;
@@ -44,9 +46,15 @@ GlswResult gl_sync_wait_limited(const GlswOps *ops, uint64_t limitNs, uint64_t s
         if (ops->pump != NULL) {
             ops->pump(ops->user, held);
         }
+        if (ops->alive && ops->moved != NULL) {
+            ops->moved(ops->user);
+        }
     }
     if (heldNs != NULL) {
         *heldNs = held;
+    }
+    if (waitedNs != NULL) {
+        *waitedNs = fine(ops->user) - f0;
     }
     if (slices != NULL) {
         *slices = n;

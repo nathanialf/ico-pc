@@ -686,17 +686,27 @@ static GlswSlice gl_sync_slice(void *user, uint64_t timeoutNs)
                                    : GLSW_SLICE_SIGNALED;
 }
 
+/* the limit's clock */
 static uint64_t gl_sync_now(void *user)
 {
     (void)user;
 #if defined(_WIN32)
     /* without the time the system slept, which the other systems' clock
-       leaves out by itself: a sleep is no wait for the driver */
+       leaves out by itself: a sleep is no wait for the driver.  It moves in
+       steps of up to 15.6 ms, so no wait is reported on it (gl_sync_fine) */
     ULONGLONG t = 0;
     if (QueryUnbiasedInterruptTime(&t)) {
         return (uint64_t)t * 100u;
     }
 #endif
+    return gl_now_ns();
+}
+
+/* the clock of RhiStats.fenceWaitNs, which the window holds against a
+ * quarter of a refresh (window_present.c) */
+static uint64_t gl_sync_fine(void *user)
+{
+    (void)user;
     return gl_now_ns();
 }
 
@@ -706,9 +716,15 @@ static void gl_sync_pump(void *user, uint64_t heldNs)
     if (g_gl.hasWaits && g_gl.waits.pump) {
         g_gl.waits.pump(g_gl.waits.ctx, w->what, heldNs);
     }
+}
+
+/* on a driver known to be slow and alive the wait's own limit, which may be
+ * longer than the switch's watch, ends a dead fence: the watch leaves it to it.
+ * On every other device a fence is no progress, and the watch counts on. */
+static void gl_sync_moved(void *user)
+{
+    (void)user;
     if (g_gl.hasWaits && g_gl.waits.moved) {
-        /* this wait ends by itself, at the fence or at its limit: the
-           switch's watch leaves it to it */
         g_gl.waits.moved(g_gl.waits.ctx);
     }
 }
@@ -769,11 +785,20 @@ static uint64_t gl_wait_sync(GLsync s, const char *what, uint64_t holdNs)
         const uint64_t hang = gl_hang_limit_ns();
         const uint64_t limit = rhi_patience_ns(hang);
         GlFenceWait fw = {s, what, limit, holdNs ? gl_now_ns() + holdNs : 0u};
-        const GlswOps ops = {&fw, gl_sync_slice, gl_sync_now, gl_sync_pump, gl_sync_slow, hang};
+        const GlswOps ops = {.user = &fw,
+                             .wait = gl_sync_slice,
+                             .now = gl_sync_now,
+                             .fine = gl_sync_fine,
+                             .pump = gl_sync_pump,
+                             .moved = gl_sync_moved,
+                             .alive = rhi_patience_alive(hang),
+                             .slow = gl_sync_slow,
+                             .againNs = hang};
+        uint64_t waited = 0;
         const GlswResult w = gl_sync_wait_limited(
             &ops, limit, g_gl.hasWaits && g_gl.waits.pump ? 50000000ull : 1000000000ull, &held,
-            NULL);
-        g_gl.fenceWaitNs += held;
+            &waited, NULL);
+        g_gl.fenceWaitNs += waited;
         g_gl.fenceWaits++;
         if (w == GLSW_LIMIT) {
             g_gl.lost = true;
