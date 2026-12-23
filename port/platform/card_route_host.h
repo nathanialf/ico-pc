@@ -20,7 +20,17 @@
  *   card_route_after_video   after it, with the driver that came up (NULL:
  *                            none): the route stands only on Wayland
  *   card_route_renderer_up   once a renderer is up (window_soft.c): the
- *                            line with its name, the kept mark "up"
+ *                            line with its name
+ *   card_route_start_over    the renderer on the route's API is up with its
+ *                            checks and set done, at the start or after a
+ *                            switch to it: the kept mark "up"
+ *   card_route_pipeline_made a pipeline finished: how far this start got
+ *   card_route_start_lost    this start lost the device or hung the driver
+ *                            (the watchdog's thread too).  A start that ends
+ *                            before it is over counts against the route when
+ *                            it was lost or got no further than the ones
+ *                            before (card_route_kept_counts); two that count
+ *                            in a row and the route is left alone
  *   card_route_words         ", route: OpenGL ES through the game's own
  *                            window bridge on /dev/dri/card0" for the
  *                            summary line; "" off the route
@@ -48,6 +58,9 @@ int card_route_after_video(const char *driver);
    from the next start on */
 void card_route_x11_ended(char *out, size_t size);
 void card_route_renderer_up(const char *backend, const char *renderer);
+void card_route_start_over(void);
+void card_route_start_lost(void);
+void card_route_pipeline_made(void);
 const char *card_route_words(char *buf, size_t n);
 
 /* Asked when the renderer up draws with the processor: the step the player

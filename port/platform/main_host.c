@@ -2529,7 +2529,8 @@ static void set_gpu_hang_limit(const IcoIni *ini)
 #endif
     fprintf(stderr,
             "ico_pc: GPU hang limit %s s (half the watchdog's %lu s, at least %.0f s; 0 = off): "
-            "one wait for the GPU this long ends the run as a GPU hang\n",
+            "one wait for the GPU this long ends the run as a GPU hang (a graphics device known to "
+            "be slow and alive gets longer: its own line says so)\n",
             text, watchdog, ICO_GPU_HANG_MIN_S);
 }
 

@@ -663,7 +663,14 @@ jitter to this mapping's centre offset ([Jitter](#jitter)).
 **Uploads.** Before the first pass the replay uploads pending textures and their levels through
 the frame's upload ring, and the static meshes the frame draws into the device arena (once, and
 again only after a morph rewrote them); the interpolation's scratch meshes stay on the ring
-(`port/render/rd_upload.c` (`rd__upload_dirty_textures`, `rd__upload_meshes`)). The order (issue
+(`port/render/rd_upload.c` (`rd__upload_dirty_textures`, `rd__upload_meshes`)). What is uploaded (issue 243):
+a texture whose texels changed, with the levels a draw can sample. Under the Enhanced filter that is
+the whole chain; in the Original preset with the original filter it is level 0, and further levels
+only for a texture stored or drawn under a TEX1 that mipmaps, up to the furthest MXL seen
+(`rd__tex_levels_hint`, the record's own TEX1 as an area's load decodes it, so its levels go up with
+the load; `rd__tex_levels_scan`, each picture's draws, before the ring is sized). Levels the setting in force does not sample stay while the
+texels do, so a preset change uploads the textures that miss a level and no other, and an aspect
+change none. The fog's table is uploaded when it differs from the one the texture holds. The order (issue
 179; `port/render/rd_upload_late.h`): the mesh uploads, the new targets' clears and the VU
 pre-pass first (the dummy texture's one upload still before them), then the texture uploads and the fog's table
 (`rd__upload_late`), then list 0; with the wide barrier scopes (`RhiLimits.wideBarriers`: every

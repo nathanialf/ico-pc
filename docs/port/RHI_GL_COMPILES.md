@@ -159,6 +159,50 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   another thread holds a core) and `_others` (a start-up compile held asleep while the other
   compile thread works) use it under Xvfb ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).
 
+- **A driver that compiles at the first draw** (`port/rhi/gl/gl_warm.c`, issue 243). Mesa's virgl
+  hands a shader to the other side of the machine and calls the program linked: the link status is
+  the guest's own, `GL_COMPLETION_STATUS_KHR` is always true (the extension is listed, the driver has
+  no completion call behind it), and the graphics driver on the other side (Mesa's iris compiles on
+  threads of its own after its link) is waited for by the first draw that names the program, the
+  whole virtual device standing still. On such a device (the renderer's name begins with `virgl`;
+  `RhiLimits.firstDrawCompiles`) every pipeline with a program of 64 KB of text or more (`GL_WARM_TEXT`: the
+  3D programs, 300 KB each, took seconds there; the 200 small ones a moment each at their first use and
+  minutes together at the start) is drawn with once when it is made: three vertices in
+  its own state into a 4x4 target of its own formats, everything the shaders read zeros, then a fence
+  waited for as a frame's is. The compile is then the pipeline's creation, as on the other graphics
+  APIs: the start-up set and the self-tests count it (the screen moves from one pipeline to the
+  next; it cannot while the device stands still), and play finds its programs ready. A pipeline made
+  inside an open pass leaves the pass's state as it was (`gl_cmd.c` `gl_cmd_warm_draw`). While one
+  is waited for, the compile threads wait behind it without using the CPU, so there a compile too is
+  given the longer time ([RHI.md](RHI.md#opengl)) and not the hang limit. The watchdog counts each
+  such creation as a call of its own (`rhi_patience_call`): one that does not return at all ends the
+  run as a graphics hang, in the start, in a change of the graphics and in play. A careful start-up
+  set is not stopped by a slow batch there, and a start closed inside one takes no step the next time
+  (its note begins `first draw: `; the same pipeline three starts in a row is left out of the first
+  draws, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)). Lines: `rhi_gl:
+  first draws: this is a virtual graphics device: ...` at the start; `rhi_gl: pipeline <name>'s first
+  draw (<vertex>, <fragment>) took N s: the driver compiled it there (first draws so far: ...)` from
+  0.5 s; `rhi_gl: first draws: N pipelines drawn with when made, N s in all, the longest N s (...),
+  ...` at the end. `ICO_GL_FAKE_LATE_COMPILE_MS=<ms>` (the tests) takes any driver as such a one and
+  holds each program pair's first draw for the time; `ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS=<ms>` makes the
+  draw's call itself take it. Tests: `rhi_gl_first_draw`,
+  `rd_first_draw_{layout,tex,fog,selftest}`. Not covered: a state set after the pipeline (a dynamic
+  blend, a texture's view) that makes the other side compile again; that is waited out in play.
+- **A dual-source blend function that stays** (`gl_host_blend`, `port/rhi/gl/gl_cmd.c`). virgl sets
+  the blend functions on the other side only with blending on, so the function of the last blended draw
+  stays there; and a draw into more than one colour target under a dual-source function is
+  `GL_INVALID_OPERATION`, blending on or not (`GL_ARB_blend_func_extended`). The other side refuses
+  the draw and this side is told nothing: the VU pre-pass's draws into its three targets drew nothing
+  behind the first glyph, its self-test read a black picture, and the pre-pass was off on every such
+  device. Before a pass of several targets a point is now drawn into a small target of the
+  backend's own with a plain function (`gl_warm_plain_draw`), only where a dual-source draw came
+  since the last one. virglrenderer's log on the other side names a refused draw (`context error
+  reported ... Unknown 1282`). Test: `rhi_gl_first_draw` with `ICO_GL_FAKE_DUAL_KEPT=1`, under which
+  the backend refuses such a draw as the other side would.
+- **The pre-pass's self-test there** compares two programs that virgl translated apart, without GLSL's
+  `precise`: up to one byte in a thousand may be one level off (35 of 98304 on virgl over llvmpipe),
+  and the log says how many. A failed test's next line says how far the pictures differ and how much
+  of the first replay's record is 0 (all of it: the draws into the record were refused).
 - **Between runs** the backend keeps the programs it links in a file of its own, the program cache
   (`port/rhi/gl/gl_binprog.c`; the file and its rules `gl_bincache.c`, `gl_bincache.h`). The
   driver hands a linked program back as bytes (`glGetProgramBinary`, core in OpenGL 4.1 and OpenGL

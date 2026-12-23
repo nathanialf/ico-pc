@@ -1455,7 +1455,7 @@ cell), each cell its ink rounded up to whole texels
 with two transparent texels around it; a request of a `pixelH` lettering is drawn from the first of
 16, 24, 32, 48, 64, 96, 128, 192 and 256 at or above it (`pad_glyphs_bucket`). Each row is as tall
 as its tallest cell, and an atlas whose height would be a power of two gets one more row, so the
-texture filter gives it no mip chain to average cells together (`rd_upload.c` `texLevels`). The
+texture filter gives it no mip chain to average cells together (`rd_upload.c` `rd__tex_chain_levels`). The
 texel rectangle a caller gets is the ink's own (its right and bottom edges are not whole texels).
 A stick press (L3, R3) that does not rasterise at an atlas's height is left out of that atlas
 alone: its cell is cleared, `pad_glyphs_texture` gives no texture for it there (the caller draws

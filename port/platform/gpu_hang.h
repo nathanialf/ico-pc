@@ -91,6 +91,44 @@ int ico_render_hang_step(IcoRenderHangWatch *r, double limit_s, unsigned long lo
                          unsigned long long done, unsigned mark, int creating, double dt_s,
                          int count);
 
+/* The render thread's watch where an OpenGL driver is known to be slow and
+   alive (issue 243, port/rhi/rhi_patience.h): a picture's call may block
+   there for as long as the driver compiles a program at its first draw (22 s
+   in one call on a two-core Chromebook, the driver then going on), so its
+   limit is longer than the GPU hang limit, and what is said and learnt meanwhile is this
+   step's: counted_s the watch's count (IcoRenderHangWatch.w.counted_s) after
+   its step, say_s the time between two lines.  *back_s gets the length of a
+   wait that came back after ICO_PATIENCE_SLOW_S or more (the record's, and
+   its line's), 0 otherwise.  Returns 1 when a "still waiting" line is due
+   (at each say_s of one wait).  Zero-initialise. */
+#define ICO_PATIENCE_SLOW_S 2.0
+
+/* The note of a pipeline made on a device that compiles at its first draw
+   begins with this: the creation is a call the watchdog counts (it is not
+   ico_pipe_note_creating's), and an end inside it is the player's or the
+   system's as likely as the driver's, so the next start takes no step for it
+   (diag_ends.c). */
+#define ICO_FIRST_DRAW_NOTE "first draw: "
+/* ... and while the first draw itself runs the note names its two programs
+   after this, for the count of ends inside the same one (diag_ends.c) */
+#define ICO_FIRST_DRAW_PAIR "of "
+int ico_note_first_draw(const char *note);
+
+typedef struct IcoPatienceWatch {
+    double last_s; /* the count at the last poll */
+    int said;      /* the lines of this wait */
+} IcoPatienceWatch;
+
+int ico_patience_step(IcoPatienceWatch *p, double counted_s, double say_s, double *back_s);
+
+/* The time without a Main tick that ends the run, where the driver is given
+   patience_s for one picture (0: the backend's waits are the hang limit's)
+   and the render thread is inside one: longer than that time by the hang
+   limit, so the picture's own watch judges first; limit_s otherwise, and
+   never less than it. */
+double ico_patience_tick_limit_s(double limit_s, double patience_s, double hang_s,
+                                 int picture_in_progress);
+
 /* The watchdog's pipeline limit (diag_host.c, issue 161): whether the
    crash report's note says a pipeline creation is in progress now.  Every
    creation's note starts "creating pipeline"; the background finisher's

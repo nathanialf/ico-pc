@@ -150,6 +150,7 @@ static int window_run(const char *api, int pictures, double holdS)
     renderer = (const char *)getString(0x1F01 /* GL_RENDERER */);
     /* window_host.c: window_soft_start once the renderer is up */
     card_route_renderer_up(api, renderer);
+    card_route_start_over();
     printf("live: window up on %s, video driver %s, renderer %s%s\n", api,
            SDL_GetCurrentVideoDriver(), renderer != NULL ? renderer : "(none)",
            card_route_words(words, sizeof words));

@@ -174,11 +174,29 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_es_needs COMMAND rhi_gl_es_needs_test)
 endif()
 
+# --- How long an OpenGL driver's call may take ---------------------------------
+# rhi_patience.c: the time from the GPU hang limit and the run's longest wait
+# that came back, one record for the backend's waits and the window's watchdog
+# (gl/gl_device.c, port/platform/window_patience.c)
+add_library(ico_rhi_patience STATIC rhi_patience.c)
+target_include_directories(ico_rhi_patience PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(ico_rhi_patience PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+# --- The form of the OpenGL backend's texture uploads (CPU only, every target) --
+# gl/gl_upload.h: when the timed uploads move from the unpack buffer to client
+# memory, on made-up times (test/rhi_gl_upload_test.c)
+add_executable(rhi_gl_upload_test test/rhi_gl_upload_test.c)
+target_include_directories(rhi_gl_upload_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_upload_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_upload COMMAND rhi_gl_upload_test)
+endif()
+
 # --- The OpenGL backend's fence wait with a limit (CPU only, every target) -----
 # gl/gl_sync_wait.c: gl_device.c's gl_wait_sync held to the GPU hang limit
 # in slices with the window's pump between them, on a stub fence and a fake
 # clock (rhi_gl_sync_wait_test.c).
 add_executable(rhi_gl_sync_wait_test test/rhi_gl_sync_wait_test.c gl/gl_sync_wait.c)
+target_link_libraries(rhi_gl_sync_wait_test PRIVATE ico_rhi_patience)
 target_include_directories(rhi_gl_sync_wait_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(rhi_gl_sync_wait_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
@@ -669,6 +687,8 @@ if(_ico_have_gl_lib)
         gl/gl_start_screen.c
         gl/gl_swapchain.c
         gl/gl_sync_wait.c
+        gl/gl_warm.c
+        gl/gl_upload.c
         rhi_cache_seal.c
         d3d12/d3d12_plan.c)
     add_library(ico_rhi_opengl STATIC ${_ico_gl_sources})
@@ -692,6 +712,7 @@ if(_ico_have_gl_lib)
     target_compile_options(ico_rhi_opengl PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
     target_link_libraries(ico_rhi_opengl PUBLIC SDL3::SDL3 PRIVATE ico_miniz)
     target_link_libraries(ico_rhi_opengl PUBLIC ico_device_table) # the start-up lines
+    target_link_libraries(ico_rhi_opengl PUBLIC ico_rhi_patience) # its waits' time
     # the start-up screen's layout and bar its shaderless screen draws
     # (gl/gl_start_screen.c, port/platform/start_screen.h)
     target_link_libraries(ico_rhi_opengl PUBLIC ico_start_screen)
@@ -707,6 +728,7 @@ endif()
 add_library(ico_rhi STATIC rhi_backend.c rhi_traffic.c rhi_ledger.c rhi_fold.c)
 target_include_directories(ico_rhi PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ico_rhi PUBLIC ico_device_table) # the renderer's reads
+target_link_libraries(ico_rhi PUBLIC ico_rhi_patience) # the window's watchdog
 target_compile_options(ico_rhi PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(_ico_have_vk)
     target_compile_definitions(ico_rhi PRIVATE ICO_RHI_HAVE_VK=1)
@@ -1294,6 +1316,12 @@ if(_ico_have_gl)
                                                             ${ICO_PORT_WARNINGS})
     target_link_libraries(rhi_gl_compile_hold_test PRIVATE ico_rhi SDL3::SDL3)
     ico_copy_sdl3_dll(rhi_gl_compile_hold_test)
+    # a pipeline's first draw made with it (rhi_gl_first_draw below)
+    add_executable(rhi_gl_first_draw_test test/rhi_gl_first_draw_test.c)
+    target_compile_options(rhi_gl_first_draw_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                          ${ICO_PORT_WARNINGS})
+    target_link_libraries(rhi_gl_first_draw_test PRIVATE ico_rhi SDL3::SDL3)
+    ico_copy_sdl3_dll(rhi_gl_first_draw_test)
     # the program cache's run test (rhi_gl_bincache_run, rhi_gles_bincache_run below)
     add_executable(rhi_gl_bincache_run_test test/rhi_gl_bincache_run_test.c)
     target_compile_options(rhi_gl_bincache_run_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
@@ -1390,6 +1418,13 @@ if(_ico_have_gl)
                  COMMAND rhi_gl_bincache_run_test "${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_bincache_run")
         set_tests_properties(rhi_gl_bincache_run PROPERTIES SKIP_RETURN_CODE 77 ENVIRONMENT
                              "${_ico_gl_bincache_env}" LABELS "rhi;gl" TIMEOUT 120)
+        # rhi_gl_first_draw (issue 243, test/rhi_gl_first_draw_test.c): on
+        # llvmpipe taken as a virtual device, each first draw held past the GPU
+        # hang limit: no loss, the batch's progress a pipeline, the open
+        # pass's state kept, a driver that never signals found in bounded time
+        add_test(NAME rhi_gl_first_draw COMMAND rhi_gl_first_draw_test)
+        set_tests_properties(rhi_gl_first_draw PROPERTIES SKIP_RETURN_CODE 77 LABELS "rhi;gl"
+                             ENVIRONMENT "${_ico_gl_test_env}" TIMEOUT 120)
         # rhi_gl_compile_hold_busy, rhi_gl_compile_hold_blocked (issue 233):
         # the compile thread on a real window with the wait hooks set and
         # ICO_GL_COMPILE_TEST_HOLD holding one compile past the 3 s limit

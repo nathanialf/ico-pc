@@ -391,11 +391,12 @@ size_t card_route_kept_format(const CardRouteKept *k, char *out, size_t size)
         one_line(a->renderer);
         one_line(a->why);
         n += put(out + n, size - n,
-                 "%s verdict %s\n%s mark %s\n%s starts %d\n%s window %s\n%s renderer %s\n%s why "
-                 "%s\n",
+                 "%s verdict %s\n%s mark %s\n%s starts %d\n%s window %s\n%s made %d\n%s best %d\n"
+                 "%s lost %d\n%s renderer %s\n%s why %s\n",
                  name, k_verdicts[a->verdict <= CARD_ROUTE_API_NOT ? a->verdict : 0], name,
                  k_marks[a->mark <= CARD_ROUTE_MARK_UP ? a->mark : 0], name, a->starts, name,
-                 a->x11 ? "x11" : "wayland", name, a->renderer, name, a->why);
+                 a->x11 ? "x11" : "wayland", name, a->made, name, a->best, name, a->lost, name,
+                 a->renderer, name, a->why);
     }
     one_line(c.missedWhy);
     n += put(out + n, size - n, "missed %d\nmissed-why %s\n", c.missed, c.missedWhy);
@@ -461,6 +462,14 @@ int card_route_kept_parse(const char *text, CardRouteKept *k)
         }
         snprintf(name, sizeof name, "%s window", k_kept[i]);
         a->x11 = field(text, name, v, sizeof v) && strcmp(v, "x11") == 0;
+        int *const counts[3] = {&a->made, &a->best, &a->lost}; /* 0 in an older version's */
+        static const char *const count_names[3] = {"made", "best", "lost"};
+        for (int c = 0; c < 3; c++) {
+            snprintf(name, sizeof name, "%s %s", k_kept[i], count_names[c]);
+            if (field(text, name, v, sizeof v)) {
+                *counts[c] = atoi(v);
+            }
+        }
         snprintf(name, sizeof name, "%s renderer", k_kept[i]);
         (void)field(text, name, a->renderer, sizeof a->renderer);
         snprintf(name, sizeof name, "%s why", k_kept[i]);
@@ -483,7 +492,41 @@ CardRouteKeptApi *card_route_kept_api(CardRouteKept *k, const char *api)
 static int stuck(const CardRouteKeptApi *a)
 {
     return a->verdict == CARD_ROUTE_API_USE && a->mark == CARD_ROUTE_MARK_STARTING &&
-           a->starts >= CARD_ROUTE_STARTS_MAX;
+           a->starts >= CARD_ROUTE_STARTS_MAX && card_route_kept_counts(a);
+}
+
+int card_route_kept_counts(const CardRouteKeptApi *a)
+{
+    return a->mark == CARD_ROUTE_MARK_STARTING && (a->lost || a->made <= a->best);
+}
+
+void card_route_kept_x11_ended(CardRouteKeptApi *a)
+{
+    a->x11 = 0;
+    if (a->mark == CARD_ROUTE_MARK_STARTING) {
+        a->mark = CARD_ROUTE_MARK_CHECKED;
+        a->starts = a->made = a->best = a->lost = 0;
+    }
+}
+
+int card_route_kept_begin(CardRouteKeptApi *a)
+{
+    if (a->mark != CARD_ROUTE_MARK_STARTING) {
+        a->best = 0;
+        a->starts = 1;
+    } else {
+        a->starts = card_route_kept_counts(a) ? a->starts + 1 : 1;
+        a->best = a->made > a->best ? a->made : a->best;
+    }
+    a->made = a->lost = 0;
+    a->mark = CARD_ROUTE_MARK_STARTING;
+    return a->starts;
+}
+
+void card_route_kept_up(CardRouteKeptApi *a)
+{
+    a->mark = CARD_ROUTE_MARK_UP;
+    a->starts = a->made = a->best = a->lost = 0;
 }
 
 int card_route_kept_closed(const CardRouteKept *k, const char *api)
@@ -539,7 +582,8 @@ CardRouteKeptUse card_route_kept_use(const CardRouteKept *k, const char *key,
         const char *sep = i > 0 ? "; " : "";
         if (stuck(a)) {
             at += put(why + at, size - at,
-                      "%s%s: the last %d starts on it never came up; the check had accepted it: "
+                      "%s%s: the last %d starts on it lost the graphics device or got no "
+                      "further than the one before; the check had accepted it: "
                       "%.*s",
                       sep, card_route_api_pretty(apis[i]), a->starts, room > 60 ? room - 60 : 0,
                       a->why);

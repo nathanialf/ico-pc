@@ -2009,14 +2009,17 @@ shaderless start-up screen (`gl_start_screen.c`, [PLATFORM.md](PLATFORM.md#the-s
 **Frames** (`gl_device.c`). Command lists execute while they are recorded; `rhi_submit` places the
 slot's fence (`gl_frame_fence`: `glFenceSync`, then `glFlush`). `rhi_wait_frame` moves to the next
 slot, waits for its fence (`glClientWaitSync`, counted into `fenceWaits` and `fenceWaitNs` when it
-blocks; after 2 s it logs `rhi_gl: a frame's fence has not signalled after 2.0 s; still waiting`).
-The wait is held to the hooks' `limitNs`, else `ICO_GPU_HANG_LIMIT`'s seconds where set, else none
-(the tests), in 50 ms slices with the pump between them where the hooks are set (1 s slices
-otherwise; `gl_sync_wait_limited`); past the limit the device counts as lost (`rhi_device_lost`,
+blocks; after 2 s, then at each GPU hang limit's time, it logs `rhi_gl: a frame's fence has not
+signalled after 2.0 s; still waiting (until 15 s; the game does not ask the driver to report a reset
+of the device)`).
+The wait is held to the time an OpenGL driver is given (`port/rhi/rhi_patience.h`, below), none
+without a hang limit (the tests), in 50 ms slices with the pump between them where the hooks are
+set (1 s slices otherwise; `gl_sync_wait_limited`); past it the device counts as lost (`rhi_device_lost`,
 the window's loss path, or an OpenGL switch going back when it happens during its start), no wait
 is made again and `rhi_wait_idle`'s and `rhi_shutdown`'s `glFinish` are skipped: `rhi_gl: a frame's
-fence has not signalled after N s (the limit N s, the GPU hang limit): the GPU or its driver
-stopped; the device counts as lost from now on (replay R, frame F)`. Then it runs the slot's deletes, resets its bind group arena and reads its timestamps. A
+fence has not signalled after N s (the limit N s; the GPU hang limit N s): the GPU or its driver
+stopped; the device counts as lost from now on (replay R, frame F)`. A wait of 2 s or more that came
+back is said too (`... signalled after N s: the driver was slow and went on (...)`). Then it runs the slot's deletes, resets its bind group arena and reads its timestamps. A
 `glFenceSync` that fails (`rhi_gl: glFenceSync failed (N so far): the frame slot waits with
 glFinish`) leaves the slot without a fence; unless a later submit of the slot places one, its
 recycle waits with `glFinish` (`GlFrame.needFinish`). GPU timestamps
@@ -2024,6 +2027,20 @@ are `glQueryCounter(GL_TIMESTAMP)` on a query object per index and slot, made at
 read once the fence has passed (`rhi_gl: GPU timestamps: on (glQueryCounter, 256 per frame slot;
 in the replays timed pass by pass each stamp's issue time is read ...)`). `rhi_wait_idle` is
 `glFinish`.
+
+**The time an OpenGL driver is given** (`port/rhi/rhi_patience.h`, issue 243). It is the GPU hang
+limit (15 s by default; a fence on OpenGL ES at least a minute, `ICO_GLES_COMPILE_WALL_S`), stretched
+only with evidence of a driver that is slow and alive: a device that compiles a program at its first
+draw ([RHI_GL_COMPILES.md](RHI_GL_COMPILES.md): four times the hang limit), or a wait longer than the
+hang limit that came back a short while ago (four times that wait), the larger, at most 600 s. The
+second kind of evidence goes with the device, when the start is over and after 300 pictures in a row
+that each took under a second. So a phone or a PC whose driver hangs is told as soon as ever, and a
+two-core Chromebook whose one call took 22 s and came back is not taken for one. The fence waits
+here and the watchdog's count of the render thread's picture
+([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)) read the one record. The game does not ask the
+driver to report a reset of the device (`glGetGraphicsResetStatus` answers only a context made with
+`GL_LOSE_CONTEXT_ON_RESET`, under which a reset that the driver recovers from ends the context), so
+the time decides alone.
 
 **The busy clock** (`rhi_read_timestamps_busy`, `gl_device.c` `gl_collect_busy`). A list executes
 while it is recorded, so when the walk is slower than the GPU the GPU idles between the commands
@@ -2237,7 +2254,8 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_GL_FAKE_VERSION_STRICT` | OpenGL ES: 1 validates every pipeline at its first draw (the release candidates' pipeline check) and refuses every draw of a pipeline whose stages' `#version` lines differ with `GL_INVALID_OPERATION`, as the Adreno 640's driver does (`rd_vuprepass_gles_stores_strict`) |
 | `ICO_GL_FAKE_STORE_DRAW_DROP` | OpenGL: 1 leaves every draw of a pipeline without rasterization (the VU record's store draws) out and raises `GL_INVALID_OPERATION` (a program pipeline name never made bound), for the store draw check and the stores' self-test failure (`rd_vuprepass_gles_stores_dropped`) |
 | `ICO_GL_FAKE_NO_VERTEX_STORES` | OpenGL ES: 1 reports no vertex stores (`RhiLimits.vertexStores` false, `vertexStoresOff` naming the fake): the VU record drawn into render targets (`rd_vuprepass_gles_no_stores`) |
-| `ICO_GL_FAKE_UPLOAD_TRIAL` | OpenGL ES: the texture uploads' measured form from this present on, over 8 uploads in place of 64 (`rd_gles_ab_upload`) |
+| `ICO_GL_FAKE_UPLOAD_TRIAL` | OpenGL ES, and OpenGL without buffer storage: the texture uploads' measured form from this present on, over 8 uploads in place of 64 (`rd_gles_ab_upload`, `rd_upload_trial_ab`) |
+| `ICO_GL_FAKE_UPLOAD_MS` | OpenGL: `<buffer>,<client>`, the start's two upload times in ms in place of the timed ones, so the tests choose the form (`rd_upload_form_ab`, [BACKENDS.md](BACKENDS.md#the-texture-uploads-form)) |
 | `ICO_GL_FAKE_INVALIDATE=clear-loads` | OpenGL ES and OpenGL: a pass's DONT_CARE loads cleared to values no picture holds instead of invalidated, as a tile-based GPU leaves the pixels no draw writes |
 | `ICO_GL_FAKE_RECORD_STALE` | OpenGL ES: 1 leaves out one picture's copies in the record copy self-test's arm without a barrier, so it reads an older picture's values and the run takes the barrier (`rhi_gles_record_copy_stale`) |
 | `ICO_GL_FAKE_READ_COPY_BAD` | OpenGL ES: 1 flips the lowest bit of every word the read copy's compute dispatch writes, so its start-up self-test finds the bytes wrong and the copies into read-back buffers keep `glReadPixels` (`rhi_gles_read_copy_bad`, [BACKENDS.md](BACKENDS.md)); `depth` does that to the depth copies' dispatch alone, whose own self-test then keeps the depth's draw (`rhi_gles_read_copy_depth_bad`) |

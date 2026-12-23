@@ -508,6 +508,9 @@ void switch_fake_reopened(const char *api)
 static int s_passedOver;
 /* the start ends before its renderer is up */
 static int s_cut;
+/* the start ends after its renderer is up and s_cutLate - 1 pipelines are
+   made; negative: it loses the device there */
+static int s_cutLate;
 
 /* a whole start with [video] backend chosen, up to its renderer; 1 with
    the chip.  Automatic off the route walks as window_host.c does: the
@@ -567,6 +570,16 @@ static int run(const char *chosen)
     switch_fake_reopened(b);
     switch_fake_world(b, s_noGles);
     card_route_renderer_up(b, s_renderer);
+    if (s_cutLate) {
+        for (int i = 1; i < (s_cutLate < 0 ? -s_cutLate : s_cutLate); i++) {
+            card_route_pipeline_made();
+        }
+        if (s_cutLate < 0) {
+            card_route_start_lost();
+        }
+        return 0; /* closed or lost before the start was over */
+    }
+    card_route_start_over();
     return !rhi_soft_device();
 }
 
@@ -827,6 +840,34 @@ static void testCut(void)
     const int es = s_asked[0];
     CHECK(run("") == 1 && strcmp(switch_fake_running(), "opengl") == 0 && s_asked[0] == es,
           "the third start leaves OpenGL ES alone and takes OpenGL (%s)", switch_fake_running());
+    /* the same where the renderer came up and the start did not get through */
+    forget();
+    s_cutLate = 1;
+    for (int i = 1; i <= CARD_ROUTE_STARTS_MAX; i++) {
+        (void)run("");
+        char want[80];
+        snprintf(want, sizeof want, "opengles mark starting\nopengles starts %d\n", i);
+        HAS(kept(t, sizeof t), want);
+    }
+    /* ... but not where each finished a pipeline more than the one before */
+    forget();
+    for (int i = 1; i <= 4; i++) {
+        s_cutLate = i + 1;
+        (void)run("");
+        CHECK(strcmp(switch_fake_running(), "opengles") == 0, "start %d stays on OpenGL ES (%s)", i,
+              switch_fake_running());
+        HAS(kept(t, sizeof t), "opengles mark starting\nopengles starts 1\n");
+    }
+    LACKS(s_log, "warning: the last start");
+    /* the same place twice: a warning; lost at a further one: left alone */
+    s_cutLate = 5;
+    (void)run("");
+    s_cutLate = -9;
+    s_cut = 0;
+    (void)run("");
+    HAS(s_log, "warning: the last start on OpenGL ES through it ended early");
+    s_cutLate = 0;
+    CHECK(run("") == 1 && strcmp(switch_fake_running(), "opengl") == 0, "then OpenGL");
     /* one alone is forgotten once a start comes up */
     forget();
     s_cut = 1;
@@ -995,10 +1036,66 @@ static void testFrame(void)
     HAS(kept(t, sizeof t), "opengl mark starting");
     (void)run("opengl");
     CHECK(!s_onX, "the one after it is not");
-    HAS(s_log, "ended before its renderer was up: OpenGL goes on in a Wayland window");
+    HAS(s_log, "the last start in an X11 window ended early: OpenGL goes on in a Wayland window");
     HAS(kept(t, sizeof t), "opengl mark starting\nopengl starts 1\nopengl window wayland");
     s_cut = 0;
     CHECK(run("opengl") == 1 && !s_onX, "and the next has the chip");
+    /* the renderer up and the start not over: one that got further than the
+       ones before keeps the X11 window and begins the row again, as in a
+       Wayland one; one that did not, or that lost the device, costs it, and
+       the Wayland form has two starts of its own after it */
+    for (int lost = 0; lost < 2; lost++) {
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        for (int i = 1; i <= 4; i++) {
+            s_cutLate = i + 1;
+            (void)run("opengl");
+            CHECK(s_onX, "start %d got further: X11 still", i);
+            HAS(kept(t, sizeof t), "opengl mark starting\nopengl starts 1\nopengl window x11");
+            LACKS(s_log, "warning: the last start");
+        }
+        s_cutLate = lost ? -9 : 5;
+        (void)run("opengl");
+        CHECK(s_onX, "the start that ends early is on X11");
+        for (int i = 1; i <= CARD_ROUTE_STARTS_MAX; i++) {
+            s_cutLate = lost ? -9 : 1;
+            CHECK(run("opengl") == 0 && s_route == 1, "Wayland start %d is on the route", i);
+            char want[90];
+            snprintf(want, sizeof want,
+                     "opengl mark starting\nopengl starts %d\nopengl window wayland", i);
+            HAS(kept(t, sizeof t), want);
+        }
+        s_cutLate = 0;
+        CHECK(run("opengl") == 0 && s_route == 0, "two of its own that count close it");
+    }
+    /* an X11 form that falls away inside a start that then ends early: that
+       start is the Wayland form's first, not its second */
+    forget();
+    world(1, 1, 1);
+    s_frameless = s_xServer = s_xPasses = 1;
+    CHECK(run("opengl") == 1 && s_onX, "on X11");
+    s_noX = 1;
+    s_cutLate = 1;
+    (void)run("opengl");
+    HAS(kept(t, sizeof t), "opengl mark starting\nopengl starts 1\nopengl window wayland");
+    s_noX = s_cutLate = 0;
+    CHECK(run("opengl") == 1 && !s_onX, "the chip after it");
+    /* the X server ends while the start is under way */
+    forget();
+    world(1, 1, 1);
+    s_frameless = s_xServer = s_xPasses = 1;
+    s_cutLate = 1;
+    (void)run("opengl");
+    {
+        char words[200];
+        CHECK(s_onX, "on X11");
+        card_route_x11_ended(words, sizeof words);
+        card_route_start_lost();
+    }
+    HAS(kept(t, sizeof t), "opengl mark checked\nopengl starts 0\nopengl window wayland");
+    s_cutLate = 0;
+    CHECK(run("opengl") == 1 && !s_onX, "not held against the Wayland form");
     /* the processor draws on it: that start says to start again, and the next
        one has the chip, whichever way it was chosen */
     for (int by = 0; by < 2; by++) {
@@ -1011,6 +1108,7 @@ static void testFrame(void)
         CHECK(run(chosen) == 0 && s_onX, "the X server without the device");
         BOX(UI_STR_SOFT_NEXT, "start again");
         LACKS(kept(t, sizeof t), "verdict not");
+        HAS(t, by ? "opengles mark checked" : "opengl mark checked");
         CHECK(run(chosen) == 1 && !s_onX, "the chip in a Wayland window");
     }
     /* Wayland asked for by name is kept to, checked first or accepted before */

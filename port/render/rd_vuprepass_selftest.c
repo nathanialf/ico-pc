@@ -557,7 +557,10 @@ static bool readBlocks(uint8_t *px, size_t size)
  * line's words inside its parentheses after "on (" or "off (self-test: " */
 typedef struct Verdict {
     bool on, pass;
-    char text[512]; /* the index compaction's words (runSelftest's cmpWords) included */
+    int most;           /* a difference's largest, in levels */
+    size_t clear;       /* the pixels it left at the clear's colour */
+    uint32_t nearBytes; /* the bytes a level apart that nearVirtual let pass */
+    char text[512];     /* the index compaction's words (runSelftest's cmpWords) included */
 } Verdict;
 
 static void readSabotage(void)
@@ -595,6 +598,18 @@ typedef struct PreRun {
 } PreRun;
 
 /* the verdict of the four replays against their references */
+/* On a virtual graphics device (RhiLimits.firstDrawCompiles) the two sides
+ * are two programs the device's guest side translated for the other side,
+ * which loses GLSL's `precise`: the same corners then interpolate a level
+ * apart at a few texels (10 of 98304 bytes on virgl over llvmpipe).  Up to a
+ * level at up to one byte in a thousand passes there, and the line says how
+ * many; everywhere else the bytes are the same or the test fails */
+static bool nearVirtual(size_t diff, size_t size, int most)
+{
+    const RhiLimits *l = rhi_limits();
+    return l != NULL && l->firstDrawCompiles && most <= 1 && diff <= size / 1000u;
+}
+
 static void judge(Verdict *v, const PreRun *run, const uint8_t *ref, const uint8_t *pre,
                   size_t size, uint32_t wantDraws, bool ticks, const char *cmp)
 {
@@ -614,11 +629,21 @@ static void judge(Verdict *v, const PreRun *run, const uint8_t *ref, const uint8
     size_t drawn = 0;
     for (int k = 0; k < ST_REPLAYS; k++) {
         const uint8_t *a0 = ref + (size_t)k * size, *p0 = pre + (size_t)k * size;
-        size_t diff = 0, first = 0;
+        size_t diff = 0, first = 0, clear = 0;
+        int most = 0;
         for (size_t i = 0; i < size; i++) {
             if (a0[i] != p0[i] && diff++ == 0) {
                 first = i / 4u;
             }
+            const int d1 = abs((int)a0[i] - (int)p0[i]);
+            most = d1 > most ? d1 : most;
+        }
+        if (diff && nearVirtual(diff, size, most)) {
+            v->nearBytes += (uint32_t)diff;
+            diff = 0;
+        }
+        for (size_t i = 0; diff && i < size / 4u; i++) {
+            clear += memcmp(&p0[i * 4u], kClear, 4) == 0 && memcmp(&a0[i * 4u], kClear, 4) != 0;
         }
         size_t d = 0;
         for (size_t i = 0; i < size / 4u; i++) {
@@ -630,9 +655,12 @@ static void judge(Verdict *v, const PreRun *run, const uint8_t *ref, const uint8
                texel: a stale record differs from the second replay on */
             const uint8_t *a = &p0[first * 4u], *b = &a0[first * 4u];
             v->on = false;
+            v->most = most;
+            v->clear = clear;
             snprintf(v->text, sizeof v->text,
                      "the pictures differ: in replay %d of %d (frame slot %u), %zu of %zu "
-                     "bytes, the first at texel %u,%u: %u,%u,%u,%u want %u,%u,%u,%u",
+                     "bytes, the first at "
+                     "texel %u,%u: %u,%u,%u,%u want %u,%u,%u,%u",
                      k + 1, ST_REPLAYS, run[k].slot, diff, size,
                      (unsigned)(s_vt.rect.x + (int32_t)(first % s_vt.rect.w)),
                      (unsigned)(s_vt.rect.y + (int32_t)(first / s_vt.rect.w)), a[0], a[1], a[2],
@@ -666,6 +694,9 @@ static bool targetsAtPlaySize(void);
 /* the first pre-pass replay's record: kept under the stores, compared
    with the render targets' after a fall back (the file's end) */
 static void recSnapAfter(void);
+/* The first pre-pass replay's record on a virtual graphics device, for the
+ * line of a failed test: whether the record was drawn at all */
+static char s_recWords[160];
 typedef struct RecSnap RecSnap;
 
 /* defined here, before its first object: clang refuses a tentative
@@ -686,6 +717,9 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
 {
     v->on = true;
     v->pass = false;
+    v->nearBytes = 0;
+    v->most = 0;
+    v->clear = 0;
     const bool cmpCopy = cullCopy(); /* the frames' copy past the edge (buildFrame) */
     /* the index compaction's run as play draws it (issue 179: it passed at
        16 rows and 60 vertices while the Mali-G52's play came back black):
@@ -805,8 +839,11 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
         g_rd.msaaBlocked = wasBlocked;
         if (!refOk || !preOk) {
             v->on = false;
-            snprintf(v->text, sizeof v->text, "the device failed in the replays %s the pre-pass",
-                     refOk ? "with" : "without");
+            snprintf(v->text, sizeof v->text, "the device failed in the replays %s the pre-pass%s",
+                     refOk ? "with" : "without",
+                     rhi_device_lost() ? ": the graphics device was lost, so this is not the "
+                                         "pre-pass's verdict: tried again at the next start"
+                                       : "");
         } else {
             char cmpWords[200];
             snprintf(cmpWords, sizeof cmpWords,
@@ -999,7 +1036,7 @@ bool rd_vuprepass_selftest(void)
     const size_t failed0 = strlen(g_rdRec.failed); /* rungs given up before (a build) */
     const bool cmpTried = rd__vu_compact_active(); /* the index compaction in the replays */
     runSelftest(t, &v);
-    if (!v.on && cmpTried) {
+    if (!v.on && cmpTried && !rhi_device_lost()) {
         /* the index compaction judged with the record (rd_vu_compact.h): a
          * failure with it is run again without it before the record's own
          * rungs; a pass then refuses it for the run */
@@ -1009,7 +1046,7 @@ bool rd_vuprepass_selftest(void)
         rd__vu_compact_refuse(v.text);
         runSelftest(t, &v);
     }
-    while (!v.on && rd__vu_record_buffered()) {
+    while (!v.on && rd__vu_record_buffered() && !rhi_device_lost()) {
         const bool compute = rd__vu_record_compute();
         rd__log("VU pre-pass: the record %s failed the self-test (%s) in %.1f ms: the "
                 "self-test again one rung down",
@@ -1019,6 +1056,17 @@ bool rd_vuprepass_selftest(void)
             break;
         }
         runSelftest(t, &v);
+    }
+    if (rhi_limits()->firstDrawCompiles) {
+        if (!v.on) {
+            rd__log("VU pre-pass: the failed test: up to %d levels, %zu pixels left at the clear's "
+                    "colour; %s",
+                    v.most, v.clear, s_recWords);
+        } else if (v.nearBytes) {
+            rd__log("VU pre-pass: %u bytes of the test's pictures a level apart (a virtual "
+                    "graphics device: its translation loses the exact order of the arithmetic)",
+                    v.nearBytes);
+        }
     }
     rsFree(&s_rsStores); /* the stores passed, or were compared */
     if (v.on) {
@@ -1085,6 +1133,10 @@ bool rd_vuprepass_selftest(void)
         /* the fast pixel build's (rd_fastps_selftest.c), after them */
         attemptTest(RD_CHECK_FASTPS, "the fast pixel build's", rd__fps_selftest,
                     rd__fps_selftest_skip, t);
+    } else if (rhi_device_lost()) {
+        rd__vu_zero_selftest_skip(kLostBefore);
+        rd__nd_selftest_skip(kLostBefore);
+        rd__fps_selftest_skip(kLostBefore);
     } else {
         rd__vu_zero_selftest_skip("the VU pre-pass failed its self-test");
         rd__nd_selftest_skip("the VU pre-pass failed its self-test");
@@ -1320,8 +1372,31 @@ static void rsCompare(const RecSnap *st, const RecSnap *tg)
     rd__log("VU pre-pass: the stores' record against the render targets': %s", classes);
 }
 
+static void recWordsAfter(void)
+{
+    const RhiLimits *l = rhi_limits();
+    RecSnap r;
+    s_recWords[0] = '\0';
+    if (l == NULL || !l->firstDrawCompiles || rd__vu_record_buffered()) {
+        return;
+    }
+    if (!rsTake(&r)) {
+        snprintf(s_recWords, sizeof s_recWords, "its first replay's record could not be read");
+    } else {
+        uint64_t zero = 0;
+        for (uint64_t i = 0; i < r.count; i++) {
+            zero += r.words[i] == 0u;
+        }
+        snprintf(s_recWords, sizeof s_recWords,
+                 "its first replay's record: %u entries, %llu of %llu words 0", r.n,
+                 (unsigned long long)zero, (unsigned long long)r.count);
+    }
+    rsFree(&r);
+}
+
 static void recSnapAfter(void)
 {
+    recWordsAfter();
     /* OpenGL ES alone (the Adreno 640's failure it was made for): elsewhere
        the snapshot cost every start a read-back and a wait, and on Vulkan
        the record buffer has no transfer-source use unless the compaction or

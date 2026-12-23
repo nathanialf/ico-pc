@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "card_route.h"
 
@@ -57,6 +58,8 @@ static struct {
     int first;            /* the start's own renderer: 0 not up, 1 the chip, -1 the processor */
     int said;             /* the last answer logged, plus one */
     int markedUp;         /* the kept mark is "up" */
+    int counting;         /* this start is in the kept row (card_route_kept_begin) */
+    double madeWritten;   /* the pipelines finished, last written (seconds_now) */
     char api[12];         /* the API accepted */
     char now[12];         /* the API of the renderer up now ("" none through the node) */
     int upSeen;           /* a renderer came up on the route's connection */
@@ -503,7 +506,7 @@ static void x11_unkeep(const char *api, const char *why)
 {
     CardRouteKeptApi *a = card_route_kept_api(&s.kept, api);
     if (a != NULL && a->x11) {
-        a->x11 = 0;
+        card_route_kept_x11_ended(a);
         kept_write();
     }
     ico_diag_log("window: route: %s: %s goes on in a Wayland window, without a title bar", why,
@@ -513,8 +516,14 @@ static void x11_unkeep(const char *api, const char *why)
 /* the same, and this start's bridge is the Wayland form's from here */
 static void x11_forget(const char *why)
 {
+    CardRouteKeptApi *a = card_route_kept_api(&s.kept, s.api);
+    const int counted = s.counting && a != NULL && a->mark == CARD_ROUTE_MARK_STARTING;
     s.x11 = 0;
     x11_unkeep(s.api, why);
+    if (counted) { /* it goes on as the Wayland form's first */
+        (void)card_route_kept_begin(a);
+        kept_write();
+    }
 }
 
 static int bridge_up_x11(const char *bridgeLog)
@@ -620,15 +629,16 @@ static void kept_load(const CardRouteFacts *f)
         memset(&s.kept, 0, sizeof s.kept);
         snprintf(s.kept.key, sizeof s.kept.key, "%s", key);
     }
-    /* the last start on an X11 window ended before its renderer was up: that
-       says nothing of the Wayland form, which starts with a clean count */
+    /* The last start in an X11 window was not over and counts (it lost the
+       device or got no further than the ones before): that is trouble of the
+       X11 form, and the Wayland form has a row of its own.  One that got
+       further, closed by the player or not, keeps its window and begins the
+       row again as any other does (card_route_kept_begin) */
     for (int i = 0; i < 2; i++) {
         static const char *const kApi[] = {"opengles", "opengl"};
         CardRouteKeptApi *a = card_route_kept_api(&s.kept, kApi[i]);
-        if (a->x11 && a->mark == CARD_ROUTE_MARK_STARTING) {
-            a->mark = CARD_ROUTE_MARK_CHECKED;
-            a->starts = 0;
-            x11_unkeep(kApi[i], "the last start in an X11 window ended before its renderer was up");
+        if (a->x11 && card_route_kept_counts(a)) {
+            x11_unkeep(kApi[i], "the last start in an X11 window ended early");
         }
     }
 }
@@ -783,7 +793,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
 
     /* a start of its own: nothing of an earlier one in this process */
     route_stop();
-    s.use = s.onRoute = s.upSeen = s.markedUp = s.x11 = s.x11Lost = s.frameless = 0;
+    s.use = s.onRoute = s.upSeen = s.markedUp = s.counting = s.x11 = s.x11Lost = s.frameless = 0;
     s.now[0] = '\0';
     memset(&f, 0, sizeof f);
     memset(&s.kept, 0, sizeof s.kept);
@@ -965,8 +975,13 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     }
     {
         CardRouteKeptApi *a = card_route_kept_api(&s.kept, s.api);
-        a->starts = a->mark == CARD_ROUTE_MARK_STARTING ? a->starts + 1 : 1;
-        a->mark = CARD_ROUTE_MARK_STARTING;
+        s.counting = 1;
+        if (card_route_kept_begin(a) >= CARD_ROUTE_STARTS_MAX) {
+            ico_diag_log("window: route: warning: the last start on %s through it ended early "
+                         "without getting further than the one before; if this one does too, the "
+                         "route is left alone until Linux starts anew",
+                         card_route_api_pretty(s.api));
+        }
         kept_write();
     }
     if (f.chosen[0] == '\0' && strcmp(backend, s.api) != 0) {
@@ -1101,12 +1116,6 @@ static void route_renderer_up(const char *b, const char *renderer, int reach)
     if (s.x11Lost) {
         /* the bridge's X server handed Mesa no device this time: nothing is
            known by that of the API in a Wayland window */
-        CardRouteKeptApi *a = card_route_kept_api(&s.kept, b);
-        if (a != NULL && a->mark == CARD_ROUTE_MARK_STARTING) {
-            a->mark = CARD_ROUTE_MARK_CHECKED;
-            a->starts = 0;
-        }
-        kept_write();
         x11_unkeep(b, "the processor draws in the X11 window; the next start");
         return;
     }
@@ -1115,11 +1124,53 @@ static void route_renderer_up(const char *b, const char *renderer, int reach)
                      "a start on it drew with the processor: Mesa did not take the node");
         return;
     }
-    if (!s.markedUp && strcmp(b, s.api) == 0) {
-        CardRouteKeptApi *a = card_route_kept_api(&s.kept, b);
-        s.markedUp = 1;
-        a->mark = CARD_ROUTE_MARK_UP;
-        a->starts = 0;
+}
+
+void card_route_start_over(void)
+{
+    if (!s.onRoute || s.markedUp || s.x11Lost || s.now[0] == '\0' || strcmp(s.now, s.api) != 0) {
+        return; /* the renderer that got there is not the route's */
+    }
+    s.markedUp = 1;
+    card_route_kept_up(card_route_kept_api(&s.kept, s.api));
+    kept_write();
+}
+
+static double seconds_now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+/* the kept part of a start on the route that is under way, else NULL */
+static CardRouteKeptApi *kept_starting(void)
+{
+    CardRouteKeptApi *a = s.use && !s.markedUp ? card_route_kept_api(&s.kept, s.api) : NULL;
+    return a != NULL && a->mark == CARD_ROUTE_MARK_STARTING ? a : NULL;
+}
+
+void card_route_start_lost(void)
+{
+    CardRouteKeptApi *a = kept_starting();
+    if (a != NULL && s.onRoute && strcmp(s.now, s.api) == 0 && !a->lost) {
+        a->lost = 1;
+        kept_write();
+    }
+}
+
+void card_route_pipeline_made(void)
+{
+    CardRouteKeptApi *a = kept_starting();
+    if (a == NULL || !s.onRoute || strcmp(s.now, s.api) != 0) {
+        return;
+    }
+    a->made++;
+    /* written when this start gets further than the ones before it, then
+       every 2 s at most */
+    const double now = seconds_now();
+    if (a->made == a->best + 1 || now - s.madeWritten >= 2.0) {
+        s.madeWritten = now;
         kept_write();
     }
 }
@@ -1229,6 +1280,12 @@ void card_route_x11_ended(char *out, size_t size)
         out[0] = '\0';
     }
 }
+
+void card_route_start_over(void) {}
+
+void card_route_start_lost(void) {}
+
+void card_route_pipeline_made(void) {}
 
 void card_route_renderer_up(const char *backend, const char *renderer)
 {

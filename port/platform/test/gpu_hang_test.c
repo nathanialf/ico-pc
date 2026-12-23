@@ -53,6 +53,10 @@
  *            at 20 s plus the limit; a new creation (the note changed)
  *            starts its own hold; the limit off never fires; no hold
  *            without a creation, without growth, or with memory low.
+ *   patience issue 243, an OpenGL driver's time for a picture (60 s): a
+ *            draw of 22 s that comes back fires nothing, has one line at
+ *            the hang limit and is told; one that never does fires at 60 s;
+ *            the limit without a Main tick stands back while it lasts.
  */
 #include <stdio.h>
 #include <string.h>
@@ -462,8 +466,58 @@ static void testMemCap(void)
     }
 }
 
+/* the render thread's picture on OpenGL, polled every 250 ms: the longest
+   wait's length told when it comes back, a line at each hang limit */
+static int blockFor(IcoRenderHangWatch *r, IcoPatienceWatch *p, double limit,
+                    unsigned long long seq, double s, int *lines, double *back)
+{
+    int fired = 0;
+    for (int i = 0; i <= (int)(s * 4.0 + 0.5); i++) {
+        double b;
+        fired += ico_render_hang_step(r, limit, seq, seq != 0 ? seq - 1 : 135, 7, 0, 0.25, 1);
+        *lines += ico_patience_step(p, r->w.counted_s, 15.0, &b);
+        if (b > 0.0) {
+            *back = b;
+        }
+    }
+    return fired;
+}
+
+static void testPatience(void)
+{
+    const double limit = 60.0; /* rhi_patience.h, the hang limit 15 s */
+    IcoRenderHangWatch r;
+    IcoPatienceWatch p;
+    double back = 0.0;
+    int lines = 0;
+    /* issue 243's second start: one draw of 22 s, then the driver goes on */
+    memset(&r, 0, sizeof r);
+    memset(&p, 0, sizeof p);
+    CHECK(blockFor(&r, &p, limit, 135, 22.0, &lines, &back) == 0);
+    CHECK(lines == 1 && back == 0.0);
+    CHECK(blockFor(&r, &p, limit, 0, 1.0, &lines, &back) == 0);
+    CHECK(back > 21.5 && back < 22.5 && lines == 1);
+    /* quick pictures tell nothing */
+    back = 0.0;
+    CHECK(blockFor(&r, &p, limit, 136, 1.0, &lines, &back) == 0);
+    CHECK(blockFor(&r, &p, limit, 137, 1.0, &lines, &back) == 0);
+    CHECK(back == 0.0 && lines == 1);
+    /* a driver that never returns: at the limit, once */
+    CHECK(blockFor(&r, &p, limit, 138, 59.0, &lines, &back) == 0);
+    CHECK(blockFor(&r, &p, limit, 138, 5.0, &lines, &back) == 1);
+    /* the time without a Main tick waits for the picture's own judgement,
+       and only while one is in progress on a backend with such a time */
+    CHECK(ico_patience_tick_limit_s(60.0, 60.0, 15.0, 1) == 75.0);
+    CHECK(ico_patience_tick_limit_s(30.0, 60.0, 15.0, 1) == 75.0);
+    CHECK(ico_patience_tick_limit_s(60.0, 60.0, 15.0, 0) == 60.0);
+    CHECK(ico_patience_tick_limit_s(60.0, 0.0, 15.0, 1) == 60.0);
+    CHECK(ico_patience_tick_limit_s(0.0, 60.0, 15.0, 1) == 0.0);
+    CHECK(ico_patience_tick_limit_s(200.0, 60.0, 15.0, 1) == 200.0);
+}
+
 int main(void)
 {
+    testPatience();
     testLimit();
     testStep();
     testFinished();

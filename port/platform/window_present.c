@@ -707,7 +707,7 @@ static bool lock_io_present(void *u, float a)
     }
     /* the timer path's late skip closes with any present (pace_late_skip):
        back on it after the lock, its next frame may be skipped again */
-    s_pres.skipOpen = false;
+    s_pres.skipRun.open = false;
     window_disp_present(c->refresh); /* the display line's counts */
     return true;
 }
@@ -1334,6 +1334,9 @@ void window_present_pace(int hz)
        the pacer's wake alone (pace_wake_note) */
     bool slept = false;
     TimerIo tio = {refresh, period, tick, asMade};
+    /* a picture's typical reads (pace_skip_stops) */
+    IcoRtPlan rtPlan;
+    const uint64_t readsTypNs = ico_render_thread_plan(&rtPlan) ? rtPlan.readsNs : 0;
     const PaceTimerIo io = {&tio, timer_plan, timer_further, timer_allows, timer_even};
 
     for (;;) {
@@ -1345,8 +1348,9 @@ void window_present_pace(int hz)
            present shows the newer frame) when the next step is already a
            whole period late (the step debt: now against its due time,
            s_deadline, as "step late" measures it) or presents are slow;
-           never two frames in a row (pace_skipped_last), the same frame
-           again while it holds; with or without sound.  The vsync lock has
+           never two frames in a row, the same frame again while it holds,
+           but where a picture's reads are longer than a game frame
+           (pace_skip_stops); with or without sound.  The vsync lock has
            the late arm too (pace_lock_vsync).  No step or audio is dropped,
            only presents.
            Under FIFO with a cap that is not a whole multiple of the
@@ -1393,7 +1397,8 @@ void window_present_pace(int hz)
             .periodNs = period,
             .refreshNs = refresh,
             .newFrame = s_pres.presentedFrame != s_pres.frame,
-            .skippedLast = pace_skipped_last(s_pres.skipOpen, s_pres.skipFrame, s_pres.frame),
+            .skippedLast = pace_skip_stops(&s_pres.skipRun, s_pres.frame, now, s_deadline, period,
+                                           s_pres.frameSteps * period, readsTypNs),
             .slow = s_pres.paceSlow != 0,
             .offScreen = s_pres.offScreen != 0,
             .fill = k_fill,
@@ -1436,8 +1441,7 @@ void window_present_pace(int hz)
             switch (st.why) {
             case PACE_TIMER_LATE_SKIP:
             case PACE_TIMER_SLOW_SKIP:
-                s_pres.skipOpen = true;
-                s_pres.skipFrame = s_pres.frame;
+                pace_skip_note(&s_pres.skipRun, s_pres.frame, now, s_deadline);
                 if (st.why == PACE_TIMER_LATE_SKIP) {
                     s_pres.statSkipLate++;
                     picWhy = PIC_RULE_LATE_SKIP;
@@ -1495,7 +1499,7 @@ void window_present_pace(int hz)
         const int ok = present_once(a, refresh, period);
         now = SDL_GetTicksNS();
         if (ok) {
-            s_pres.skipOpen = false;
+            s_pres.skipRun.open = false;
             pace_budget_present(&s_pres.budget, fresh);
             rt_pipe_posted(now, refresh, period);
             picShown++;

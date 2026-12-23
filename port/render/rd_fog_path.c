@@ -1548,6 +1548,13 @@ bool rd_fog_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice) {
         return false;
     }
+    if (rhi_device_lost()) {
+        /* the run ends (window_host.c device_lost_quit): what the checks
+           would read of such a device is no result of theirs */
+        rd__log("start-up checks: the fog self-test and the checks after it not run: the graphics "
+                "device was lost before them (tried again at the next start)");
+        return false;
+    }
     /* DATE's self-test once a renderer (rd_init clears it), before the
        fog's first; each named before it runs (issue 215: logs/last-run.txt
        said "the fog self-test" for all of them; seventeen names, each one

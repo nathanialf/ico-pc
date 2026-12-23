@@ -165,3 +165,34 @@ the start-up screen as the renderer draws it, and three entries the first page h
   switch's own calls (`rhi_create_backend`, `rd_resume`, `rd_suspend`, `ico_mem_give_back`). After
   each end the allocator has no more in use than after the first (3 MB of room), and the anonymous
   resident memory is under a third of what it was with the renderer up. 77 without a software device.
+- `rd_start_lost_test.c` (`rd_first_draw.cmake`): a graphics device lost in the start-up checks
+  leaves nothing behind: the pre-pass's self-test on a device taken as lost, then the fog's and the
+  checks after it, the rate card and the start-up set write neither results file and make no
+  pipeline (`rd_start_lost_lost`); a loss inside the rate card leaves its file at `measuring`
+  (`rd_start_lost_inside`); on a sound device both files hold results (`rd_start_lost_sound`).
+- `rd_first_draw_layout`, `_tex`, `_fog`, `_selftest` (`rd_first_draw.cmake`): the renderer's own
+  checks on llvmpipe taken as a virtual device whose driver compiles at a program's first draw, at
+  OpenGL 4.3 without buffer storage: every pipeline drawn with when made, none left out, no GL error.
+- `rd_upload_count_test.c` (`rd_upload_count`, `rd_upload_count_gl`; `rd_upload.cmake`): the texture
+  uploads a picture makes, counted as the device's copies between settled pictures (issue 243). Two
+  128x128 textures rewritten each picture in the Original preset: one upload each without
+  mipmapping, four each under a TEX1 of MXL 3; the same bytes given again: none, also as a store of
+  the same authored GS levels, and one for another level; the fog's table: one when it changes, none
+  while it does not; another aspect, Original to Custom and back, two textures rewritten beside each
+  change: those two alone; a texture stored under the TEX1 of its draws: nothing at its first draw;
+  a texture bound before a mipmapped one keeps one level; levels that find no memory are none. No
+  device: 77.
+- `rd_upload_grow.cmake` (`rd_upload_grow`, `rd_upload_grow_gl`; `rd_upload.cmake`):
+  `rd_upload_count_test --grow`, a texture drawn plain, then at MXL 1, at MXL 3, plain, at two MXL in
+  one frame and rewritten, against the same with every chain made whole at once
+  (`ICO_RD_FAKE_ALL_LEVELS=1`): SCENE after every frame the same bytes, each frame unlike the one
+  before (its level was drawn), and the levels made growing 1, 2, 4. No device: SKIP.
+- `rd_upload_ab.cmake` (`rd_upload_levels_ab`, `rd_upload_form_ab`, `rd_upload_form_storage_ab`,
+  `rd_upload_trial_ab`;
+  `rd_upload.cmake`): the fixtures of `test/fixtures/lists/upload.txt` in the Original preset twice,
+  every PNG of the pass dump the same bytes: every mip chain whole (`ICO_RD_FAKE_ALL_LEVELS=1`)
+  against the levels the draws reach, at the picture that uploads every texture and at the one after
+  it, with fewer copies; the pixel unpack buffer against client memory on llvmpipe's OpenGL
+  (`ICO_GL_FAKE_UPLOAD_MS`), without buffer storage (a 4.3 context) and with it, each run's line
+  naming the form kept; `rd_upload_trial_ab` the same without buffer storage with desktop OpenGL's
+  trial from the first upload (`ICO_GL_FAKE_UPLOAD_TRIAL=0`) and its line. No device: SKIP.

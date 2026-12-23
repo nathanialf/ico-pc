@@ -1841,8 +1841,8 @@ log's last line. The switch
    `window_size_recheck`. The time goes into `pausePendingNs`, a pause of the host as a
    swapchain rebuild's is.
 4. The new backend did not start (no window, or `rd_resume` failed; on OpenGL also a shader
-   compile past the GPU hang limit, which fails `rd_init`, or a fence past it during the
-   self-tests, `reopen_lost`, which takes the renderer down again): `ico_window_reopen` on the
+   compile past the GPU hang limit, which fails `rd_init`, or a fence past its limit
+   during the self-tests, `reopen_lost`, which takes the renderer down again): `ico_window_reopen` on the
    backend that ran with the card asked for before (`rhi_set_adapter_wanted` back to it), `-1`.
    When the driver stalled in a compile (`RhiWaitHooks.stalled`) a box says so after the switch
    back, the watchdog paused while it is open: "OpenGL could not start: the graphics driver
@@ -2358,7 +2358,7 @@ It never costs the chip:
 | --- | --- |
 | its X server does not come up, or SDL's look at it fails | the same start, a Wayland window on the chip |
 | SDL's video does not come up on it in the game | the same start: `card_route_after_video` brings the Wayland form's bridge up and SDL's video is started once more |
-| the start ends before its renderer is up | the next start is the Wayland form's, with a clean count of starts (`kept_load`) |
+| the start ends early and counts (it lost the device, or finished no pipeline more than the ones before it) | the next start is the Wayland form's, with a clean count of starts (`kept_load`); a start that got further keeps the X11 window and begins the row again, as in a Wayland one |
 | the renderer up on it is the processor's | the box says to start again; the next start is the Wayland form's, the verdict stays |
 | its X server ends under the game | the game closes as for a closed window, its settings saved (`window_x_lost.h`); the next start is the Wayland form's |
 
@@ -2382,10 +2382,14 @@ SDL's video start is first made through a bridge of that start in a process of i
 SDL when its bridge leaves it, and the game's own start must not meet that; a look that ran and
 did not end well declines that API for this Linux, and the start goes on as without the route. The kept verdict
 carries a mark: `starting` from the
-route's choice until a renderer is up (`card_route_renderer_up`, from `window_soft_start`), then
-`up`. Two starts in a row that end with the mark still `starting` (`CARD_ROUTE_STARTS_MAX`, the
-start guard's own count) and that API is not used on the route again until Linux starts anew; the
-other one still has its own check.
+route's choice until the start is over (`card_route_start_over`: the self-tests, the start-up set and
+the checks done, at the start or after a switch to that API), then `up`. A start that ends before it
+counts against the route when it lost the device or hung the driver, or when it finished no pipeline
+that an earlier start in the row had not (`card_route_kept_counts`; the file keeps how far each got). One
+that got further, whoever closed it, begins the row again: ChromeOS's side keeps what it compiled. The
+second that counts in a row is followed by a warning in the log, and if that start counts too
+(`CARD_ROUTE_STARTS_MAX`) the API is not used on the route again until Linux starts anew; the other one
+still has its own check.
 
 **What is kept.** One verdict for each API (`CardRouteKeptApi`), accepted and declined side by
 side, so neither replaces the other's and an API declined once in this Linux is not checked

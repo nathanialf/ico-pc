@@ -360,6 +360,8 @@ typedef struct PaceBudget {
     unsigned asMade;             /* the window's: vsync off and uncapped, pictures as made
                               (pace_rt_as_made): the allowance gates nothing, a
                               measurement; the pictures in flight at most (0: not) */
+    bool idle;                   /* the lock's: no in-between allowed, a picture's reads longer
+                                    than a game frame (pace_reads_slow): the step is not judged */
 } PaceBudget;
 
 /* allow = max, the counts cleared (the lock: max n). */
@@ -663,8 +665,8 @@ typedef struct PaceIntervals {
  * full) and is counted (waited, waitedMaxNs).  The late-present skip
  * (pace_late_skip, as on the timer path): a new frame not presented yet
  * while the next step is a whole period or more late is left unpresented
- * (skippedLate), never two frames in a row, the same frame again while it
- * holds, so a renderer slower than the frames (a GPU-bound phone) drops
+ * (skippedLate), never two frames in a row unless a picture's reads are
+ * longer than a game frame (pace_skip_stops), so a renderer slower than the frames (a GPU-bound phone) drops
  * pictures instead of the game falling behind until the lag is dropped.
  * The skip guard: a step
  * that ends past the next step's due time skips the rest of its presents
@@ -678,7 +680,9 @@ typedef struct PaceIntervals {
  * show a frame already shown is refused (budget.refused) once the step has
  * made as many presents as the allowance; at 120 Hz with a GPU that needs
  * 12 ms a picture the second slot's present is dropped before the steps run
- * late (and a probe tries it again, 2 to 16 s apart: PaceBudget).  Judged only when the window says how long a present waited for the
+ * late (and a probe tries it again, 2 to 16 s apart: PaceBudget).  It is
+ * refused as well while a picture's typical reads (readTypNs) are longer
+ * than a game frame.  Judged only when the window says how long a present waited for the
  * display (PaceLockIo.displayWaited).
  *
  * Off the screen (PaceLockIo.visible false: minimised, hidden, occluded):
@@ -750,19 +754,36 @@ enum {
  * reads.  A wait far over them (a pipeline made inside the walk, a
  * stage's textures, the first pictures after a switch) is a stall, not a
  * picture: owed nothing, its lag dropped as before.  The owed lag never
- * exceeds the lag itself (a step on time owes nothing), and a resync
+ * exceeds the lag itself (a step on time owes nothing) nor one picture's
+ * reads (the longer of the typical and of the waits since the lag was last
+ * within the limit, o->pictureNs), so the lag kept is
+ * bounded by the limit and one picture; and a resync
  * clears it.  True: drop the lag (lateNs over limitNs and the owed lag
  * together); a pace over the limit kept by the owed lag counts in
  * o->kept and its lag past the limit in o->keptMaxNs (the longest; the
  * caller clears it when read), for the 10 s line. */
 typedef struct PaceOwed {
     uint64_t owedNs;    /* the lag the reads' waits left, still to run off */
+    uint64_t pictureNs; /* the longest owed wait since the lag was within the limit */
     unsigned kept;      /* paces over the limit not dropped because of it */
     uint64_t keptMaxNs; /* the longest lag over the limit among them */
 } PaceOwed;
 
 bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
                       uint64_t limitNs);
+
+/* The frames the late skip left unpresented since the last present
+ * (pace_late_skip, pace_skip_note, pace_skip_stops): zero with a present
+ * (open false). */
+typedef struct PaceSkipRun {
+    bool open;       /* a frame was left unpresented and none presented since */
+    uint32_t frame;  /* the last one's number */
+    uint64_t lateNs; /* how far the next step was past its due time at the first */
+    uint64_t fromNs; /* when the first was left out */
+} PaceSkipRun;
+
+/* The longest run without a picture, in a picture's typical reads */
+#define PACE_SKIP_RUN_READS 3u
 
 /* Zero-initialise, then pace_lock_reset. */
 typedef struct PaceLock {
@@ -782,11 +803,10 @@ typedef struct PaceLock {
     bool framePresented; /* the last frame that closed was presented */
     bool frameHeld;      /* cleared at each close; not read (no pace_fifo_hold under the lock) */
     bool lastBlocked;    /* the last present waited a quarter of a slot or more (.waited) */
-    /* the late-present skip (pace_late_skip): the closes since the reset, a
-       frame left unpresented and none presented since, its close's number */
+    /* the late-present skip (pace_late_skip): the closes since the reset, the
+       frames left unpresented since the last present by their closes */
     uint32_t frames;
-    bool skipOpen;
-    uint32_t skipFrame;
+    PaceSkipRun skipRun;
     /* the display clock */
     int clockKind; /* PACE_CLOCK_KIND_* offered */
     int clock;     /* PACE_CLOCK_*: its state */
@@ -984,8 +1004,9 @@ typedef enum PaceSkip {
  * the game in slow motion with a jump at every resync.  Not PACE_SKIP_NONE
  * only when all hold: the next step's due time has passed (nowNs >=
  * deadlineNs), the frame is not presented yet (newFrame), the frame before
- * it was presented (skippedLast false, pace_skipped_last: never two frames
- * in a row, so the picture keeps at least every other frame), and either
+ * it was presented (skippedLast false: never two frames in a row, so the
+ * picture keeps at least every other frame, but where pictures are longer
+ * than that, pace_skip_stops), and either
  * the simulation is a whole step period or more
  * behind (nowNs - deadlineNs >= periodNs: PACE_SKIP_LATE, the debt the
  * window's "step late" figure measures at the step's start) or presents are
@@ -1009,6 +1030,33 @@ PaceSkip pace_late_skip(bool newFrame, bool skippedLast, bool paceSlow, uint64_t
  * than the one now newest (skippedFrame != frame).  The same frame skipped
  * again is not "two in a row". */
 bool pace_skipped_last(bool skipOpen, uint32_t skippedFrame, uint32_t frame);
+
+/* A picture's typical reads (0: not known) are longer than a game frame
+ * (0: not known): the pictures hold the game thread for longer than the
+ * game has between two of them (issue 243: the processor draws). */
+bool pace_reads_slow(uint64_t readsNs, uint64_t frameNs);
+
+/* pace_late_skip's skippedLast as the window passes it: whether a newer
+ * frame than the one last left unpresented is presented although the step
+ * is still late.  True always (every second frame at least is presented,
+ * pace_skipped_last) but where the pictures are slow (pace_reads_slow) and
+ * the lag as the run began (r->lateNs) is more than a game frame, the most
+ * one skipped frame could run off.  A picture of 130 to 150 ms there bought
+ * four steps, 67 ms of game time: 13.3 game fps at Frame rate 60 on OpenGL,
+ * the lag growing to seconds, then dropped or run off at once.  So there the
+ * frames are left out until the step is less than a period behind, as Frame
+ * rate Original's gate does, but for PACE_SKIP_RUN_READS typical reads at
+ * most: the game's steps then have three quarters of the game thread's time
+ * at least, enough for the game's speed while a step takes under 3/4 of
+ * its period, and where they need more the game slows rather than the
+ * pictures stop (a gap of about four pictures' reads at most).  That also
+ * ends a run no present closes (the render thread not idle, off the
+ * screen). */
+bool pace_skip_stops(const PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs,
+                     uint64_t periodNs, uint64_t frameNs, uint64_t readsNs);
+
+/* A step left frame unpresented. */
+void pace_skip_note(PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs);
 
 /* Frame rate Original (no interpolation): rd_end_frame makes each game
  * frame's one picture.  The rule, a rate requirement: the game steps at the
@@ -2179,7 +2227,7 @@ typedef enum PaceTimerWhy {
 typedef struct PaceTimerIn {
     uint64_t nowNs, deadlineNs, periodNs, refreshNs;
     bool newFrame;    /* the newest frame not presented yet */
-    bool skippedLast; /* pace_skipped_last of the frame */
+    bool skippedLast; /* pace_skip_stops of the frame */
     bool slow, offScreen;
     bool fill;             /* the idle ask (PACE_FILL_DEFAULT) */
     bool fifoLock;         /* the FIFO cap lock: a blocking present */

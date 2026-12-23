@@ -73,6 +73,8 @@
 #include "mem_watch.h"
 #include "window_lines.h"
 #include "window_loss.h"
+#include "window_patience.h" /* an OpenGL driver's time for one call (issue 243) */
+#include "card_route_host.h"
 #include "window_pipeline_skip.h"
 #include "window_bones.h"
 #include "window_robust.h"
@@ -1098,7 +1100,7 @@ static void lc_pace_reset(void *u)
     s_pres.paceEndCpuNs = 0;
     memset(&s_pres.paceHist, 0, sizeof(s_pres.paceHist));
     s_pres.paceSlow = false;
-    s_pres.skipOpen = false;
+    s_pres.skipRun.open = false;
     s_pres.cost = 0;
     s_pres.lockN = 0; /* the lock starts again from now */
     s_pres.lastReturn = 0;
@@ -1243,6 +1245,7 @@ static bool SDLCALL lifecycle_watch(void *userdata, SDL_Event *event)
    progress_present_notes names its own static.  window_loss.c reaches them
    through the forwards at this file's end. */
 static int pipeline_progress(void *ctx, uint32_t done, uint32_t total);
+static int device_lost_quit(void);
 static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
                                   const char *note0, const char *note1);
 
@@ -1320,6 +1323,18 @@ static void start_pulse(const char *next)
     }
 }
 
+/* the self-tests' own pipelines on a device whose driver compiles at a
+   program's first draw (RhiLimits.firstDrawCompiles, issue 243: seconds each,
+   made one after another here): the screen drawn between two of them, its
+   self-test segment moving with their count */
+static int selftests_progress(void *ctx, uint32_t done, uint32_t total)
+{
+    (void)ctx;
+    window_start_segment(START_SEG_SELFTESTS, total + done, 2u * total);
+    start_pulse(NULL);
+    return s_quitLatched;
+}
+
 static void selftests_screen(int drawNow, int setWillRun)
 {
     s_selftests.startNs = SDL_GetTicksNS();
@@ -1331,6 +1346,9 @@ static void selftests_screen(int drawNow, int setWillRun)
     rd_set_start_pulse_fn(start_pulse); /* to the start's end (or the switch's) */
     if (drawNow) {
         selftests_draw();
+    }
+    if (rhi_limits() != NULL && rhi_limits()->firstDrawCompiles) {
+        rd_set_pipeline_progress(selftests_progress, NULL);
     }
     ico_diag_set_selftest(1);
 }
@@ -1346,6 +1364,9 @@ static void selftests_between(void)
 static void selftests_done(void)
 {
     ico_diag_set_selftest(0);
+    if (rhi_limits() != NULL && rhi_limits()->firstDrawCompiles) {
+        rd_set_pipeline_progress(NULL, NULL);
+    }
     window_start_segment(START_SEG_SELFTESTS, 2, 2);
     window_start_end_segment(START_SEG_SELFTESTS);
     fprintf(stderr,
@@ -1354,6 +1375,11 @@ static void selftests_done(void)
             (double)(SDL_GetTicksNS() - s_selftests.startNs) / 1e6,
             s_selftests.drawn ? "drawn" : "not drawn (no draw due in them)");
     s_selftests.pending = 0;
+    if (!s_open) {
+        /* a loss in them ends the start here: what follows reads the device
+           (a switch asks reopen_lost) */
+        (void)device_lost_quit();
+    }
 }
 
 #ifdef __ANDROID__
@@ -2013,6 +2039,17 @@ static void window_sdl_end(int audioLeft)
     }
 }
 
+/* the renderer is up and its checks and set are done, at a start's or a
+   switch's end: the long waits so far are no evidence for play, and
+   ChromeOS's route is marked when the API it was accepted with got here */
+static void start_over_marks(void)
+{
+    window_patience_start_over();
+    if (!rhi_device_lost()) {
+        card_route_start_over();
+    }
+}
+
 int ico_window_open(unsigned int gsH)
 {
     RdSettings rs;
@@ -2505,6 +2542,7 @@ open_window:
         const int tracked = rhi_gpu_progress(&gp);
 
         ico_diag_set_gpu_hang(window_gpu_progress, window_gpu_hang);
+        window_patience_start();
         if (!s_hangSaid) {
             s_hangSaid = 1;
             fprintf(stderr, "%s",
@@ -2772,6 +2810,7 @@ open_window:
     window_perf_hint_open(); /* Android's performance hints (window_perf_hint.h) */
     s_deadline = SDL_GetTicksNS();
     s_open = 1;
+    start_over_marks();
     /* the port's runtime text and popups (port/ui) */
     ui_host_init();
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -2895,7 +2934,7 @@ open_window:
 }
 
 /* an OpenGL device lost inside its start in the switch (a fence past the
-   GPU hang limit: port/rhi/gl/gl_device.c gl_wait_sync): the renderer is
+   driver's time: port/rhi/gl/gl_device.c gl_wait_sync): the renderer is
    taken down again and the switch fails as a device that did not start
    (it goes back); 1 when that happened. The other backends' losses keep
    their path (the pump's loss box) */
@@ -3089,6 +3128,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     window_size_recheck("after the renderer was switched");
     fprintf(stderr, "window: %dx%d pixels, %s on %s, present mode %s\n", w, h,
             rhi_backend_kind_name(rhi_backend()), rhi_adapter_name(), rhi_present_mode_name());
+    start_over_marks();
     ico_diag_step("window: switch to %s: starting the render thread", backend);
     (void)ico_render_thread_start();             /* the new backend's (render_thread.h) */
     ico_mem_give_back("the new renderer is up"); /* its compiles' own */
@@ -3284,6 +3324,7 @@ static void window_gpu_hang(void)
     ico_host_log_flush();
     window_loss_dump(dumpName, sizeof(dumpName));
     ico_host_log_flush();
+    card_route_start_lost(); /* ChromeOS's Linux: this start hung the driver */
 }
 
 /* The renderer's device was removed, reset or hung (the driver
@@ -3312,6 +3353,7 @@ static int device_lost_quit(void)
     if (!s_shown) {
         s_shown = 1;
         fprintf(stderr, "window: the graphics device was lost; quitting\n");
+        card_route_start_lost(); /* ChromeOS's Linux: counted when the start was not over */
 #ifdef __ANDROID__
         ico_gpu_driver_android_device_lost(); /* a package's first 30 s count as a crash in it */
 #endif

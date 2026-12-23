@@ -505,6 +505,32 @@ static void test_kept(void)
     es->mark = CARD_ROUTE_MARK_CHECKED;
     CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_USE,
           "checked, no start yet");
+    /* a start that ended before it was over counts when it was lost or got no
+       further than the ones before: the third after two that count leaves
+       the route alone.  One that finished a pipeline no earlier one had
+       begins the row again, whoever closed it; one that got through ends it */
+    CHECK(card_route_kept_begin(es) == 1 && es->mark == CARD_ROUTE_MARK_STARTING, "a first start");
+    CHECK(!card_route_kept_closed(&k, "opengles"), "one that finished nothing: once more");
+    CHECK(card_route_kept_begin(es) == CARD_ROUTE_STARTS_MAX, "the second in a row");
+    CHECK(card_route_kept_closed(&k, "opengles"), "two that finished nothing: left alone");
+    es->made = 4;
+    CHECK(!card_route_kept_closed(&k, "opengles") && card_route_kept_begin(es) == 1,
+          "the second closed after its fourth pipeline: a new row");
+    es->made = 9;
+    CHECK(card_route_kept_begin(es) == 1 && es->best == 9, "further again: a new row");
+    es->made = 9;
+    CHECK(card_route_kept_begin(es) == 2, "stopped at the same pipeline: counted");
+    es->made = 12;
+    es->lost = 1;
+    CHECK(card_route_kept_closed(&k, "opengles"), "further, but lost: counted");
+    CHECK(card_route_kept_format(&k, text, sizeof text) < sizeof text &&
+              card_route_kept_parse(text, &back) == 0 && back.api[0].made == 12 &&
+              back.api[0].best == 9 && back.api[0].lost == 1,
+          "kept: %s", text);
+    card_route_kept_up(es);
+    CHECK(es->starts == 0 && !card_route_kept_closed(&k, "opengles") &&
+              card_route_kept_begin(es) == 1 && es->best == 0 && !es->lost,
+          "one that got through ends the row");
     /* one start that ended before its renderer was up (the window closed
        during the first shader compile): used once more; two in a row: not */
     es->mark = CARD_ROUTE_MARK_STARTING;
@@ -524,10 +550,11 @@ static void test_kept(void)
               card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) ==
                   CARD_ROUTE_KEPT_CHECK &&
               api == NULL,
-          "its last starts never came up: the other is checked");
+          "its last starts all count: the other is checked");
     CHECK(card_route_kept_use(&k, key, both, 1, &api, why, sizeof why) == CARD_ROUTE_KEPT_NOT,
           "and that one alone is not used again");
-    HAS(why, "OpenGL ES: the last 2 starts on it never came up");
+    HAS(why,
+        "OpenGL ES: the last 2 starts on it lost the graphics device or got no further than the one before");
     /* declined */
     memset(es, 0, sizeof *es);
     es->verdict = gl1->verdict = CARD_ROUTE_API_NOT;
