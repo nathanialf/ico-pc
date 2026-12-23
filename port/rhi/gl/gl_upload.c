@@ -27,12 +27,14 @@
  * OpenGL ES, and at once after an upload that waited (GL_UP_WAITED_NS) where
  * the buffers keep copies, GL_UP_TRIAL uploads that can take either form (no
  * block format; OpenGL ES's BGRA8 has its own) alternate between the two,
- * each timed; client memory is kept for the run where its mean is under half
- * the other's.  The lines:
- *   texture uploads on OpenGL[ ES]: at the start, from the upload buffer M
+ * each timed.  OpenGL ES keeps client memory where its mean is under half
+ * the other's; desktop OpenGL times uploads of one size against each other
+ * and decides by the start's rule (gl_upload_trial_add).  The lines:
+ *   texture uploads on OpenGL: at the start, from the upload buffer M
  *   ms, from client memory N ms a call (...): ... kept
- *   texture uploads on OpenGL[ ES]: from the upload buffer M ms, from client
+ *   texture uploads on OpenGL ES: from the upload buffer M ms, from client
  *   memory N ms a call (K of each, from present P): ... kept
+ *   texture uploads on OpenGL: in play, from the upload buffer M ms, ...
  * The tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present> (the trial from there, over
  * 8 uploads) and ICO_GL_FAKE_UPLOAD_MS=<buffer>,<client> (the start's
  * figures in place of the timed ones). */
@@ -47,12 +49,9 @@
 /* the start's test: uploads of SIDE x SIDE RGBA8 texels (a mip level's
  * bytes) out of a buffer of the renderer's first upload ring's size (a
  * driver that maps or reads back the whole buffer at each call is then
- * timed doing so); of ROUNDS a form the first is not counted, and no round
- * begins after BUDGET */
+ * timed doing so); the rounds: gl_upload_start_more */
 #define GL_UP_START_SIDE 32u
 #define GL_UP_START_BUFFER (4u << 20)
-#define GL_UP_START_ROUNDS 5u
-#define GL_UP_START_BUDGET_NS 250000000u
 
 static struct {
     uint32_t n[2];
@@ -62,8 +61,9 @@ static struct {
     bool started; /* the trial's first upload was made */
     bool waited;  /* an upload that waited: the trial at once */
     bool trialSet;
-    uint64_t trial; /* the trial's first present */
-} s_up = {{0, 0}, {0, 0}, -1, 0, false, false, false, GL_UP_TRIAL_FROM};
+    uint64_t trial;     /* the trial's first present */
+    GlUploadTrial desk; /* desktop OpenGL's trial (n, ns: OpenGL ES's) */
+} s_up = {.chosen = -1, .trial = GL_UP_TRIAL_FROM};
 
 static const char *up_api(void)
 {
@@ -88,15 +88,16 @@ static bool up_fake(uint64_t ns[2])
     return true;
 }
 
-/* both forms timed; the counted rounds of each, 0 when nothing was */
-static uint32_t up_time(uint64_t mean[2])
+/* both forms timed: each one's least call; the counted rounds, 0 when
+ * nothing was */
+static uint32_t up_time(uint64_t least[2])
 {
     const GLsizei side = (GLsizei)GL_UP_START_SIDE;
     const size_t bytes = (size_t)GL_UP_START_SIDE * GL_UP_START_SIDE * 4u;
     uint8_t *px = malloc(bytes);
     GLuint tex = 0, buf = 0;
-    uint64_t sum[2] = {0, 0};
-    uint32_t counted = 0;
+    uint64_t ns[2][GL_UP_START_ROUNDS] = {{0}};
+    uint32_t r = 0;
     if (!px) {
         return 0;
     }
@@ -108,7 +109,7 @@ static uint32_t up_time(uint64_t mean[2])
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, buf);
     glf.BufferData(GL_PIXEL_UNPACK_BUFFER, (GLsizeiptr)GL_UP_START_BUFFER, NULL, GL_DYNAMIC_DRAW);
     const uint64_t t0 = gl_now_ns();
-    for (uint32_t r = 0; r < GL_UP_START_ROUNDS && gl_now_ns() - t0 < GL_UP_START_BUDGET_NS; r++) {
+    for (; gl_upload_start_more(r, gl_now_ns() - t0); r++) {
         /* bytes the driver has not seen, sent as the renderer's are */
         const GLintptr at = (GLintptr)(r * bytes);
         memset(px, (int)(r * 37u + 1u), bytes);
@@ -122,23 +123,19 @@ static uint32_t up_time(uint64_t mean[2])
         const uint64_t c = gl_now_ns();
         glf.TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, side, side, GL_RGBA, GL_UNSIGNED_BYTE, px);
         const uint64_t d = gl_now_ns();
-        if (r > 0) {
-            sum[0] += b - a;
-            sum[1] += d - c;
-            counted++;
-        }
+        ns[0][r] = b - a;
+        ns[1][r] = d - c;
     }
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
     glf.BindTexture(GL_TEXTURE_2D, 0);
     glf.DeleteBuffers(1, &buf);
     glf.DeleteTextures(1, &tex);
     free(px);
-    if (!gl_check("the texture uploads' test") || !counted) {
+    if (!gl_check("the texture uploads' test")) {
         return 0;
     }
-    mean[0] = sum[0] / counted;
-    mean[1] = sum[1] / counted;
-    return counted;
+    gl_upload_start_least(ns, r, least);
+    return r - 1u;
 }
 
 void gl_upload_start(void)
@@ -151,25 +148,25 @@ void gl_upload_start(void)
     if (gl_profile_es()) {
         return; /* the trial in play */
     }
-    uint64_t mean[2] = {0, 0};
-    const bool faked = up_fake(mean);
-    const uint32_t n = faked ? 0u : up_time(mean);
+    uint64_t least[2] = {0, 0};
+    const bool faked = up_fake(least);
+    const uint32_t n = faked ? 0u : up_time(least);
     if (!faked && !n) {
         GL_LOG("texture uploads on OpenGL: not timed at the start: the upload buffer kept");
         return;
     }
-    const bool client = gl_upload_start_client(mean[0], mean[1]);
+    const bool client = gl_upload_start_client(least[0], least[1]);
     s_up.chosen = client ? 1 : up_copies() ? -1 : 0;
     char how[96];
     if (faked) {
         snprintf(how, sizeof how, "ICO_GL_FAKE_UPLOAD_MS");
     } else {
-        snprintf(how, sizeof how, "%u of each, %ux%u texels", n, GL_UP_START_SIDE,
+        snprintf(how, sizeof how, "the least of %u of each, %ux%u texels", n, GL_UP_START_SIDE,
                  GL_UP_START_SIDE);
     }
     GL_LOG("texture uploads on OpenGL: at the start, from the upload buffer %.3f ms, from client "
            "memory %.3f ms a call (%s): %s kept%s",
-           (double)mean[0] / 1e6, (double)mean[1] / 1e6, how,
+           (double)least[0] / 1e6, (double)least[1] / 1e6, how,
            client ? "client memory" : "the upload buffer",
            client ? " (this driver waits at each upload from the buffer)" : "");
 }
@@ -203,25 +200,30 @@ static uint64_t up_first(void)
     return s_up.waited ? 0u : gl_profile_es() ? s_up.trial : UINT64_MAX;
 }
 
-int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch)
+int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch, uint64_t bytes)
 {
-    if (s_up.chosen == 0 || !up_readable(sb)) {
+    const bool plain = !fm->block && rowPitch % fm->texelBytes == 0;
+    if (s_up.chosen == 0 || !up_readable(sb) || !gl_upload_may_move(gl_profile_es(), plain)) {
         return GL_UPLOAD_BUFFER;
     }
     if (s_up.chosen == 1) {
         return GL_UPLOAD_CLIENT;
     }
-    if (fm->block || rowPitch % fm->texelBytes != 0 || g_gl.presents < up_first()) {
+    if (!plain || g_gl.presents < up_first()) {
+        return GL_UPLOAD_BUFFER;
+    }
+    int k = (int)((s_up.n[0] + s_up.n[1]) & 1u);
+    if (!gl_profile_es() && (k = gl_upload_trial_next(&s_up.desk, bytes)) < 0) {
         return GL_UPLOAD_BUFFER;
     }
     if (!s_up.started) {
         s_up.started = true;
         s_up.from = g_gl.presents;
     }
-    return ((s_up.n[0] + s_up.n[1]) & 1u) ? GL_UPLOAD_TRIAL_CLIENT : GL_UPLOAD_TRIAL_BUFFER;
+    return k ? GL_UPLOAD_TRIAL_CLIENT : GL_UPLOAD_TRIAL_BUFFER;
 }
 
-void gl_upload_done(int form, uint64_t ns, const GlFormat *fm)
+void gl_upload_done(int form, uint64_t ns, const GlFormat *fm, uint64_t bytes)
 {
     if (form == GL_UPLOAD_CLIENT) {
         return;
@@ -244,13 +246,28 @@ void gl_upload_done(int form, uint64_t ns, const GlFormat *fm)
     const int k = form == GL_UPLOAD_TRIAL_CLIENT;
     s_up.n[k]++;
     s_up.ns[k] += ns;
-    if (s_up.n[0] + s_up.n[1] < (s_up.trialSet ? 8u : GL_UP_TRIAL)) {
+    const uint32_t want = s_up.trialSet ? 8u : GL_UP_TRIAL;
+    uint64_t m[2];
+    if (!gl_profile_es()) {
+        if (!gl_upload_trial_add(&s_up.desk, bytes, k, ns, want, m)) {
+            return;
+        }
+        s_up.chosen = gl_upload_start_client(m[0], m[1]) ? 1 : 0;
+        GL_LOG("texture uploads on OpenGL: in play, from the upload buffer %.3f ms, from client "
+               "memory %.3f ms a call (the least of each size; %u and %u calls of %u sizes, from "
+               "present %llu): %s kept",
+               (double)m[0] / 1e6, (double)m[1] / 1e6, s_up.n[0], s_up.n[1], s_up.desk.sizes,
+               (unsigned long long)s_up.from, s_up.chosen ? "client memory" : "the upload buffer");
         return;
     }
-    const uint64_t m0 = s_up.ns[0] / s_up.n[0], m1 = s_up.ns[1] / s_up.n[1];
-    s_up.chosen = gl_upload_half(m0, m1) ? 1 : 0;
-    GL_LOG("texture uploads on %s: from the upload buffer %.3f ms, from client memory %.3f ms a "
-           "call (%u of each, from present %llu): %s kept",
-           up_api(), (double)m0 / 1e6, (double)m1 / 1e6, s_up.n[0], (unsigned long long)s_up.from,
+    if (s_up.n[0] + s_up.n[1] < want) {
+        return;
+    }
+    m[0] = s_up.ns[0] / s_up.n[0];
+    m[1] = s_up.ns[1] / s_up.n[1];
+    s_up.chosen = gl_upload_half(m[0], m[1]) ? 1 : 0;
+    GL_LOG("texture uploads on OpenGL ES: from the upload buffer %.3f ms, from client memory %.3f "
+           "ms a call (%u of each, from present %llu): %s kept",
+           (double)m[0] / 1e6, (double)m[1] / 1e6, s_up.n[0], (unsigned long long)s_up.from,
            s_up.chosen ? "client memory (under half the other)" : "the upload buffer");
 }

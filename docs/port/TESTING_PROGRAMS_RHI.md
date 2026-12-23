@@ -233,7 +233,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
 - `rhi_gl_upload_test.c`: when the OpenGL backend's texture uploads move from the unpack buffer to
   client memory (`port/rhi/gl/gl_upload.h`), on made-up times: a driver that waits 6 to 68 ms at each
   call moves; one whose two forms both wait, or that does not wait however quick client memory is,
-  stays (`rhi_gl_upload`).
+  stays; the start's rounds with a 20 ms outlier in either form and with a 300 ms first round;
+  desktop OpenGL's trial in play, each size against itself, and more sizes than its table holds;
+  OpenGL ES's block formats kept on the unpack buffer (`rhi_gl_upload`).
 - `rhi_gl_sync_wait_test.c`: the OpenGL backend's fence wait with a limit on the CPU
   (`port/rhi/gl/gl_sync_wait.c`, `gl_device.c` `gl_wait_sync`) over a stub fence and a fake clock: one
   that never signals ends at the 15 s limit in 300 slices of 50 ms, the pump between them, the 2 s

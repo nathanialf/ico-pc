@@ -2065,7 +2065,7 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
         return;
     }
     /* the unpack buffer, or its bytes as client memory (gl_upload.c) */
-    const int form = gl_upload_form(sb, fm, rowPitch);
+    const int form = gl_upload_form(sb, fm, rowPitch, rowBytes * rows);
     const bool client = form == GL_UPLOAD_CLIENT || form == GL_UPLOAD_TRIAL_CLIENT;
     if (!client && g_gl.esFall) {
         /* without buffer storage: the rows' new bytes sent */
@@ -2097,7 +2097,7 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
         glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
                           (GLsizei)region.h, fm->format, fm->type, (const void *)from);
         glf.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        gl_upload_done(form, gl_now_ns() - t0, fm);
+        gl_upload_done(form, gl_now_ns() - t0, fm, rowBytes * rows);
     } else {
         for (uint32_t r = 0; r < region.h; r++) {
             glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y + (GLint)r,

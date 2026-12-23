@@ -939,29 +939,36 @@ them on that machine and API, 0.17 ms a call.
 - Desktop OpenGL, at the device's start (`gl_upload_start`): a 32x32 texture is uploaded five times
   in each form out of a 4 MB buffer (the size of the renderer's first upload ring, so a driver that
   reads back or maps the whole buffer at each call is timed doing so), fresh bytes sent before each,
-  the first of each not counted, no round begun after 250 ms. Client memory is kept where the unpack
-  buffer's mean is 1 ms or more and client memory's under half of it (`gl_upload.h`
-  `gl_upload_start_client`); elsewhere nothing changes. The line: `rhi_gl: texture uploads on
-  OpenGL: at the start, from the upload buffer M ms, from client memory N ms a call (4 of each,
-  32x32 texels): client memory kept (this driver waits at each upload from the buffer)`, or `...:
-  the upload buffer kept`.
+  the first of each not counted. Three are always counted, the fourth only within 250 ms. The least
+  counted call of each form decides: a driver that waits at every call has no short one, and a call
+  held up by something else says nothing. Client memory is kept where the unpack buffer's figure is
+  1 ms or more and client memory's under half of it (`gl_upload.h` `gl_upload_start_client`);
+  elsewhere nothing changes. The line: `rhi_gl: texture uploads on OpenGL: at the start, from the
+  upload buffer M ms, from client memory N ms a call (the least of 4 of each, 32x32 texels): client
+  memory kept (this driver waits at each upload from the buffer)`, or `...: the upload buffer kept`.
 - Client memory needs an upload buffer the CPU may read: the copy in memory where there is no
   buffer storage, whose texture bytes are then not sent to the GPU's buffer either; with
   buffer storage the upload buffers are mapped readable too (`GL_MAP_READ_BIT`), only where the
   start chose client memory.
-- The trial in play: OpenGL ES, and desktop OpenGL without buffer storage where the start saw no
-  wait. 64 uploads that can take either form (no block format) alternate between the two, each
-  timed, and client memory is kept where its mean is under half the other's: `rhi_gl: texture
-  uploads on OpenGL ES: from the upload buffer M ms, from client memory N ms a call (K of each,
-  from present P): ... kept`. It begins at the 120th present on OpenGL ES, and at once, on both,
-  after one upload from the unpack buffer over 5 ms where the buffers keep copies: `... one from
-  the upload buffer took M ms at present P (a call that waits, over 5 ms), so the two forms are
-  measured from here`. On an Adreno 640, whose title's uploads took 81 ms of render-thread time a
-  picture, both forms measured near 0.1 ms a call: there the wait was another
-  ([OpenGL ES](#opengl-es), the uploads into a texture an unfinished picture reads).
-- Tests: `rhi_gl_upload` (the rule on made-up times), `rd_upload_form_ab` and
+- The trial in play on OpenGL ES, from the 120th present: 64 uploads that can take either form
+  (whole texels in one call, no block format) alternate between the two, each timed, and client
+  memory is kept where its mean is under half the other's: `rhi_gl: texture uploads on OpenGL ES:
+  from the upload buffer M ms, from client memory N ms a call (K of each, from present P): ... kept`.
+  Block formats and odd row pitches keep the unpack buffer there. On an Adreno 640, whose title's
+  uploads took 81 ms of render-thread time a picture, both forms measured near 0.1 ms a call: there
+  the wait was another ([OpenGL ES](#opengl-es), the uploads into a texture an unfinished picture
+  reads).
+- Where the buffers keep copies (no buffer storage) one upload from the unpack buffer over 5 ms
+  starts the measuring at once: `... one from the upload buffer took M ms at present P (a call that
+  waits, over 5 ms), so the two forms are measured from here`. On desktop OpenGL that is the only
+  way into a trial, for a driver that showed no wait at the start. Its trial times like against
+  like: uploads of one size take turns between the forms, the least call of each form a size counts,
+  and the start's rule decides (`gl_upload_trial_add`): `rhi_gl: texture uploads on OpenGL: in play,
+  from the upload buffer M ms, from client memory N ms a call (the least of each size; ...): ...
+  kept`.
+- Tests: `rhi_gl_upload` (the rules on made-up times), `rd_upload_form_ab` and
   `rd_upload_form_storage_ab` (the same pictures from both forms, `ICO_GL_FAKE_UPLOAD_MS`),
-  `rd_gles_ab_upload` (the trial). Desktop OpenGL's choice has not run on a virtual device yet.
+  `rd_upload_trial_ab` and `rd_gles_ab_upload` (the trials). Desktop OpenGL's choice has not run on a virtual device yet.
 
 ## OpenGL 4.3 without buffer storage
 
