@@ -624,25 +624,8 @@ instead of `RHI_BACKEND_OPENGL`.
   VAO holds them): the same programs and layout, so the same pictures. On the build host's
   `fx-gate` at the phone's OpenGL ES path, 90 of 92 pipelines share a VAO and a replay binds 15
   VAOs for 47 pipeline changes.
-- The texture uploads' form (`gl_cmd.c` `gl_es_upload_client`), measured on the device. On an
-  Adreno 640 the title's uploads into textures took 81 ms of render-thread time a picture, and the
-  slowest was a 32x32 region at 95 ms: a GL call waiting for the GPU. From the 120th present, 64
-  uploads that can take either form alternate between two forms: the upload buffer bound as the
-  pixel unpack buffer, and its mapped bytes handed over as client memory. Each is timed. The form
-  whose mean is under half the other's is kept for the run, else the unpack buffer, logged as
-  `rhi_gl: texture uploads on OpenGL ES: from the upload buffer M ms, from client memory N ms a
-  call (K of each, from present P): ... kept`. Both forms measured near 0.1 ms a call there, so
-  the form was not the wait. A driver without `GL_EXT_buffer_storage` (the buffers keep copies in
-  memory, `GL_ES_FALL_BUFFER_COPIES`) takes part as well, the client memory being the buffer's
-  copy; and there one upload from the unpack buffer that takes over 5 ms (`gl_es_upload_waited`)
-  starts the measuring at once, logged as `rhi_gl: texture uploads on OpenGL ES: one from the
-  upload buffer took M ms at present P (a call that waits, over 5 ms), so the two forms are
-  measured from here, not from the 120th present`. Through Mesa's virgl in the project's replica
-  of ChromeOS's Linux (a Direct3D 12 host, RTX 3090) each upload from the unpack buffer was an
-  exchange with the other side: 8.8 ms a call in the measuring against 0.6 ms from client memory,
-  and before this the logo's 23 uploads a picture took 1566 ms, the game drawing 0.6 pictures a
-  second with the 120th present minutes away; with client memory kept the same scene ran at 33
-  to 38 pictures a second.
+- The texture uploads' form (`gl_upload.c`), measured on the device
+  ([The texture uploads' form](#the-texture-uploads-form)): on OpenGL ES by the trial in play.
 - Uploads into a texture an unfinished picture reads (`gl_cmd.c` `gl_tex_rename`). On the Adreno
   640's title the render thread spent about 61 ms a picture in 3 uploads into game textures that
   an earlier picture still sampled, 20.4 ms each, against 0.036 ms for the other 14:
@@ -935,6 +918,50 @@ its extension)`, each one, the first 8), and the version check still runs to nam
 `ICO_GL_EXPECT_CONTEXT=4.2` (tests only, [TESTING.md](TESTING.md)) ends the process with exit
 code 3 unless the context made is OpenGL 4.2 reached after the 4.3 request was refused (`=4.3`:
 a 4.3 context at the first request), so a test held to a 4.2 driver fails instead of skipping.
+
+## The texture uploads' form
+
+An upload into a texture (`rhi_cmd_copy_buffer_to_texture`) takes its bytes in one of two forms
+that give the same texels: the upload buffer bound as the pixel unpack buffer, or the buffer's bytes
+handed over as client memory with no unpack buffer bound (the core profile forbids client memory for
+vertices and indices, not for `glTexSubImage2D`, which has read the bytes when it returns).
+`port/rhi/gl/gl_upload.c` chooses by timing, never by a device's name.
+
+Through a virtual graphics device (Mesa's virgl, ChromeOS's Linux environment) an upload from the
+unpack buffer is an exchange with the other side at every call: 8.8 ms a call in the measuring
+against 0.6 ms from client memory in the project's replica of that environment on OpenGL ES (a
+Direct3D 12 host, RTX 3090), and 12 to 68 ms before any was measured, whatever the size. On a
+two-core Chromebook on desktop OpenGL 4.3 a call took about 6 to 14 ms: 17 uploads a picture left
+the title at 4.8 pictures a second in the Original preset, and a preset change took 12 to 15.7 s. The
+window route's fill test, whose 16 uploads of 64x64 texels come from client memory, took 2.69 ms for
+them on that machine and API, 0.17 ms a call.
+
+- Desktop OpenGL, at the device's start (`gl_upload_start`): a 32x32 texture is uploaded five times
+  in each form out of a 4 MB buffer (the size of the renderer's first upload ring, so a driver that
+  reads back or maps the whole buffer at each call is timed doing so), fresh bytes sent before each,
+  the first of each not counted, no round begun after 250 ms. Client memory is kept where the unpack
+  buffer's mean is 1 ms or more and client memory's under half of it (`gl_upload.h`
+  `gl_upload_start_client`); elsewhere nothing changes. The line: `rhi_gl: texture uploads on
+  OpenGL: at the start, from the upload buffer M ms, from client memory N ms a call (4 of each,
+  32x32 texels): client memory kept (this driver waits at each upload from the buffer)`, or `...:
+  the upload buffer kept`.
+- Client memory needs an upload buffer the CPU may read: the copy in memory where there is no
+  buffer storage, whose texture bytes are then not sent to the GPU's buffer either; with
+  buffer storage the upload buffers are mapped readable too (`GL_MAP_READ_BIT`), only where the
+  start chose client memory.
+- The trial in play: OpenGL ES, and desktop OpenGL without buffer storage where the start saw no
+  wait. 64 uploads that can take either form (no block format) alternate between the two, each
+  timed, and client memory is kept where its mean is under half the other's: `rhi_gl: texture
+  uploads on OpenGL ES: from the upload buffer M ms, from client memory N ms a call (K of each,
+  from present P): ... kept`. It begins at the 120th present on OpenGL ES, and at once, on both,
+  after one upload from the unpack buffer over 5 ms where the buffers keep copies: `... one from
+  the upload buffer took M ms at present P (a call that waits, over 5 ms), so the two forms are
+  measured from here`. On an Adreno 640, whose title's uploads took 81 ms of render-thread time a
+  picture, both forms measured near 0.1 ms a call: there the wait was another
+  ([OpenGL ES](#opengl-es), the uploads into a texture an unfinished picture reads).
+- Tests: `rhi_gl_upload` (the rule on made-up times), `rd_upload_form_ab` and
+  `rd_upload_form_storage_ab` (the same pictures from both forms, `ICO_GL_FAKE_UPLOAD_MS`),
+  `rd_gles_ab_upload` (the trial). Desktop OpenGL's choice has not run on a virtual device yet.
 
 ## OpenGL 4.3 without buffer storage
 

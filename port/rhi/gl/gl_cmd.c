@@ -32,15 +32,13 @@
  * use.  The draw clock's, the store draw drop's, the version check's and
  * the record stores' barrier's are read once already, where they are used. */
 typedef struct GlCmdEnv {
-    int invalidate;       /* ICO_GL_FAKE_INVALIDATE: 0 unset, 1 clear, 2 clear-loads */
-    uint64_t callsNs;     /* ICO_GL_FAKE_CALLS_MS in ns (the GL calls' line's period), 10 s */
-    uint64_t uploadTrial; /* ICO_GL_FAKE_UPLOAD_TRIAL: the uploads' trial's first present, 120 */
-    bool texBusy;         /* ICO_GL_FAKE_TEX_BUSY=1: every texture of the frames in flight busy */
-    bool renameOff;       /* ICO_RHI_GL_TEX_RENAME=0: busy uploads kept in place */
-    bool busyWait;        /* ICO_GL_FAKE_BUSY_WAIT_MS set: an in-place busy upload waits */
-    uint32_t busyWaitMs;  /* its ms */
-    bool drawClockEvery;  /* ICO_GL_FAKE_DRAW_CLOCK=1: the draw clock at every slot's turn */
-    bool uploadTrialSet;  /* ICO_GL_FAKE_UPLOAD_TRIAL set: 8 uploads in the trial, not 64 */
+    int invalidate;      /* ICO_GL_FAKE_INVALIDATE: 0 unset, 1 clear, 2 clear-loads */
+    uint64_t callsNs;    /* ICO_GL_FAKE_CALLS_MS in ns (the GL calls' line's period), 10 s */
+    bool texBusy;        /* ICO_GL_FAKE_TEX_BUSY=1: every texture of the frames in flight busy */
+    bool renameOff;      /* ICO_RHI_GL_TEX_RENAME=0: busy uploads kept in place */
+    bool busyWait;       /* ICO_GL_FAKE_BUSY_WAIT_MS set: an in-place busy upload waits */
+    uint32_t busyWaitMs; /* its ms */
+    bool drawClockEvery; /* ICO_GL_FAKE_DRAW_CLOCK=1: the draw clock at every slot's turn */
 } GlCmdEnv;
 
 static const GlCmdEnv *gl_env(void);
@@ -92,10 +90,6 @@ static void gl_passes_gone(uint32_t invalidated);
 static void gl_passes_line(double pics);
 static void gl_calls_upload_name(RhiTexture dst, uint64_t t0);
 static void gl_calls_names_line(double pics);
-static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t rowPitch,
-                                const GlTexture *t, const GlFormat *fm, uint32_t mip,
-                                RhiRect region);
-static void gl_es_upload_waited(uint64_t ns, const GlFormat *fm);
 static bool gl_load_poison(const RhiRenderPassDesc *pass, GlTexture *const *colour,
                            const GlTexture *dt, bool readOnlyDepth);
 
@@ -1007,6 +1001,7 @@ void gl_cmd_init(void)
     gl_forget_bindings();
     /* program pipeline objects draw only with no program current */
     glf.UseProgram(0);
+    gl_upload_start(); /* before the renderer's first upload buffer (gl_upload.c) */
 }
 
 void gl_cmd_shutdown(void)
@@ -2030,9 +2025,10 @@ static void gl_copy_buffer_body(RhiCommandList cl, RhiBuffer src, uint64_t srcOf
     g_gl.counts.copies++;
 }
 
-/* From the buffer bound as GL_PIXEL_UNPACK_BUFFER, rows rowPitch bytes
- * apart (GL_UNPACK_ROW_LENGTH; row by row when the pitch is no whole number
- * of texels); block formats as whole block rows. */
+/* From the buffer bound as GL_PIXEL_UNPACK_BUFFER, or its bytes as client
+ * memory (gl_upload.c), rows rowPitch bytes apart (GL_UNPACK_ROW_LENGTH; row
+ * by row when the pitch is no whole number of texels); block formats as
+ * whole block rows. */
 static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
                                            uint32_t rowPitch, RhiTexture dst, uint32_t mip,
                                            RhiRect region)
@@ -2068,46 +2064,45 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
         gl_es_upload_bgra(what, sb, srcOffset, rowPitch, t, mip, region);
         return;
     }
-    if (g_gl.esFall) {
-        /* OpenGL ES without buffer storage: the rows' new bytes sent */
+    /* the unpack buffer, or its bytes as client memory (gl_upload.c) */
+    const int form = gl_upload_form(sb, fm, rowPitch);
+    const bool client = form == GL_UPLOAD_CLIENT || form == GL_UPLOAD_TRIAL_CLIENT;
+    if (!client && g_gl.esFall) {
+        /* without buffer storage: the rows' new bytes sent */
         gl_es_fall_read(c, sb, srcOffset, srcOffset + (uint64_t)rowPitch * (rows - 1u) + rowBytes);
     }
-    if (gl_es_upload_client(sb, srcOffset, rowPitch, t, fm, mip, region)) {
-        g_gl.counts.copies++;
-        return;
-    }
-    glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sb->name);
+    const uintptr_t from = (client ? (uintptr_t)sb->mapped : 0u) + (uintptr_t)srcOffset;
+    const uint64_t t0 = gl_now_ns();
+    glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, client ? 0u : sb->name);
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
     glf.BindTexture(GL_TEXTURE_2D, t->name);
     if (fm->block) {
         if (rowPitch == rowBytes) {
-            glf.CompressedTexSubImage2D(
-                GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w, (GLsizei)region.h,
-                fm->internal, (GLsizei)(rowBytes * rows), (const void *)(uintptr_t)srcOffset);
+            glf.CompressedTexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y,
+                                        (GLsizei)region.w, (GLsizei)region.h, fm->internal,
+                                        (GLsizei)(rowBytes * rows), (const void *)from);
         } else {
             /* one row of blocks at a time: 4 texel rows, the last reaching
              * the region's edge */
             for (uint32_t r = 0; r < rows; r++) {
                 const uint32_t h = region.h - r * 4u < 4u ? region.h - r * 4u : 4u;
-                glf.CompressedTexSubImage2D(
-                    GL_TEXTURE_2D, (GLint)mip, region.x, region.y + (GLint)(r * 4u),
-                    (GLsizei)region.w, (GLsizei)h, fm->internal, (GLsizei)rowBytes,
-                    (const void *)(uintptr_t)(srcOffset + (uint64_t)r * rowPitch));
+                glf.CompressedTexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x,
+                                            region.y + (GLint)(r * 4u), (GLsizei)region.w,
+                                            (GLsizei)h, fm->internal, (GLsizei)rowBytes,
+                                            (const void *)(from + (uintptr_t)r * rowPitch));
             }
         }
     } else if (rowPitch % fm->texelBytes == 0) {
-        const uint64_t t0 = gl_now_ns();
         glf.PixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)(rowPitch / fm->texelBytes));
         glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
-                          (GLsizei)region.h, fm->format, fm->type,
-                          (const void *)(uintptr_t)srcOffset);
+                          (GLsizei)region.h, fm->format, fm->type, (const void *)from);
         glf.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        gl_es_upload_waited(gl_now_ns() - t0, fm);
+        gl_upload_done(form, gl_now_ns() - t0, fm);
     } else {
         for (uint32_t r = 0; r < region.h; r++) {
             glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y + (GLint)r,
                               (GLsizei)region.w, 1, fm->format, fm->type,
-                              (const void *)(uintptr_t)(srcOffset + (uint64_t)r * rowPitch));
+                              (const void *)(from + (uintptr_t)r * rowPitch));
         }
     }
     glf.BindTexture(GL_TEXTURE_2D, 0);
@@ -3014,112 +3009,6 @@ static void gl_calls_names_line(double pics)
         at += (size_t)w;
     }
     GL_LOG("GL calls' uploads into textures by name, a picture's mean: %s", at ? text : "none");
-}
-
-/* OpenGL ES's uploads into textures, the form measured on the device (the
- * Adreno 640's title: 17 uploads a picture of 172 KB took 81 ms on the
- * render thread, the slowest a 32x32 region at 95 ms: a GL call that
- * waits for the GPU).  From the 120th present, GL_UP_TRIAL uploads that
- * can take either form (the source mapped, no block format; BGRA8 has its
- * own) alternate between the upload buffer as the pixel unpack buffer (the
- * form so far) and its mapped bytes handed over as client memory, each
- * timed (the tests' ICO_GL_FAKE_UPLOAD_TRIAL: the first present, and 8
- * uploads); then the form whose mean is under half the other's is kept for
- * the run, else the unpack buffer, and the line says which:
- *   texture uploads on OpenGL ES: from the upload buffer M ms, from client
- *   memory N ms a call (K of each, from present P): ... kept
- * True when this upload was made from client memory */
-#define GL_UP_TRIAL 64u
-
-/* An upload from the upload buffer that waited: the trial does not wait for
- * the 120th present.  Through a virtual graphics device (Mesa's virgl, on
- * the project's replica of ChromeOS's Linux with a Direct3D 12 host) each
- * glTexSubImage2D from a pixel unpack buffer was an exchange with the other
- * side, 12 to 68 ms a call whatever its size (4x4 texels: 26 ms), where the
- * same call from client memory took 0.14 ms: the logo's 23 uploads a
- * picture took 1566 ms and the game drew 0.6 pictures a second, so the
- * 120th present was minutes away.  GL_UP_WAITED_NS is far above a call that
- * only hands its bytes over (0.036 ms on the Adreno 640) and under every
- * wait seen. */
-#define GL_UP_WAITED_NS 5000000u
-static bool s_upWaited;
-
-static void gl_es_upload_waited(uint64_t ns, const GlFormat *fm)
-{
-    /* only where the buffers keep copies (no GL_EXT_buffer_storage, as on
-       that device): the devices whose trial has always begun at the 120th
-       present keep it there */
-    if (s_upWaited || ns < GL_UP_WAITED_NS || !gl_profile_es() || fm->block ||
-        !(g_gl.esFall & GL_ES_FALL_BUFFER_COPIES)) {
-        return;
-    }
-    s_upWaited = true;
-    GL_LOG("texture uploads on OpenGL ES: one from the upload buffer took %.1f ms at present "
-           "%llu (a call that waits, over %.0f ms), so the two forms are measured from here, "
-           "not from the 120th present",
-           (double)ns / 1e6, (unsigned long long)g_gl.presents, (double)GL_UP_WAITED_NS / 1e6);
-}
-
-static bool gl_es_upload_client(const GlBuffer *sb, uint64_t srcOffset, uint32_t rowPitch,
-                                const GlTexture *t, const GlFormat *fm, uint32_t mip,
-                                RhiRect region)
-{
-    static struct {
-        uint32_t n[2];
-        uint64_t ns[2];
-        int chosen; /* -1 measuring, 0 unpack buffer, 1 client memory */
-        uint64_t from;
-    } u = {{0, 0}, {0, 0}, -1, 0};
-
-    /* the tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present>: the trial's first
-       present (120 without it; at once after an upload that waited,
-       gl_es_upload_waited) */
-    const uint64_t first = s_upWaited && !gl_env()->uploadTrialSet ? 0u : gl_env()->uploadTrial;
-    if (!gl_profile_es() || !sb->mapped || fm->block ||
-        /* GL_ES_FALL_BUFFER_COPIES: the mapped bytes are the buffer's copy in
-           memory, the bytes the unpack buffer was just sent */
-        (g_gl.esFall &
-         ~(unsigned)(GL_ES_FALL_BUFFER_TEX | GL_ES_FALL_RECORD_TEX | GL_ES_FALL_BUFFER_COPIES)) ||
-        g_gl.presents < first || rowPitch % fm->texelBytes != 0 || u.chosen == 0) {
-        return false;
-    }
-    int form = 1;
-    if (u.chosen < 0) {
-        u.from = u.from ? u.from : g_gl.presents;
-        form = (int)((u.n[0] + u.n[1]) & 1u);
-    }
-    const uint64_t t0 = gl_now_ns();
-    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
-    glf.BindTexture(GL_TEXTURE_2D, t->name);
-    glf.PixelStorei(GL_UNPACK_ROW_LENGTH, (GLint)(rowPitch / fm->texelBytes));
-    if (form) {
-        glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-        glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
-                          (GLsizei)region.h, fm->format, fm->type,
-                          (const uint8_t *)sb->mapped + srcOffset);
-    } else {
-        glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, sb->name);
-        glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
-                          (GLsizei)region.h, fm->format, fm->type,
-                          (const void *)(uintptr_t)srcOffset);
-        glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
-    }
-    glf.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glf.BindTexture(GL_TEXTURE_2D, 0);
-    if (u.chosen < 0) {
-        u.n[form]++;
-        u.ns[form] += gl_now_ns() - t0;
-        if (u.n[0] + u.n[1] >= (gl_env()->uploadTrialSet ? 8u : GL_UP_TRIAL)) {
-            const double m0 = (double)u.ns[0] / 1e6 / (double)u.n[0];
-            const double m1 = (double)u.ns[1] / 1e6 / (double)u.n[1];
-            u.chosen = m1 * 2.0 < m0 ? 1 : 0;
-            GL_LOG("texture uploads on OpenGL ES: from the upload buffer %.3f ms, from client "
-                   "memory %.3f ms a call (%u of each, from present %llu): %s kept",
-                   m0, m1, u.n[0], (unsigned long long)u.from,
-                   u.chosen ? "client memory (under half the other)" : "the upload buffer");
-        }
-    }
-    return true;
 }
 
 /* ------------------------------------------------- the store draws' check
@@ -4325,9 +4214,6 @@ static void gl_env_read(void)
     e->invalidate = !v ? 0 : strcmp(v, "clear") == 0 ? 1 : strcmp(v, "clear-loads") == 0 ? 2 : 0;
     v = getenv("ICO_GL_FAKE_CALLS_MS");
     e->callsNs = v && v[0] && atoi(v) >= 0 ? (uint64_t)atoi(v) * 1000000ull : 10000000000ull;
-    v = getenv("ICO_GL_FAKE_UPLOAD_TRIAL");
-    e->uploadTrialSet = v && v[0];
-    e->uploadTrial = e->uploadTrialSet ? (uint64_t)strtoull(v, NULL, 10) : 120u;
     v = getenv("ICO_GL_FAKE_TEX_BUSY");
     e->texBusy = v && v[0] == '1';
     v = getenv("ICO_RHI_GL_TEX_RENAME");

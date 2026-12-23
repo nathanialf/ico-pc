@@ -154,6 +154,9 @@ static RhiBuffer createBuffer(const RhiBufferDesc *desc)
     GLbitfield flags = 0;
     if (desc->memory == RHI_MEM_UPLOAD) {
         flags = GL_MAP_WRITE_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+        if (gl_upload_map_read()) {
+            flags |= GL_MAP_READ_BIT; /* the texture uploads' client memory (gl_upload.c) */
+        }
     } else if (desc->memory == RHI_MEM_READBACK) {
         flags = GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
     }
