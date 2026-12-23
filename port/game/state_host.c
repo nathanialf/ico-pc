@@ -62,6 +62,7 @@
 #include "../audio/audio_host.h"
 #include "../audio/audio_lock.h"
 #include "../audio/mix_gain.h"
+#include "../audio/sndn2_host.h"
 #include "../core/region.h"
 #include "../data/cdvd_host.h"
 #include "../include/ico_credits.h"
@@ -79,6 +80,7 @@
 #include "difficulty.h"
 #include "door_grace.h"
 #include "options.h"
+#include "stage_tool_keep.h"
 #include "state_checkpoint_live.h"
 #include "variants.h"
 #include "video_options.h"
@@ -1426,12 +1428,15 @@ void ico_state_anchor_low_memory(void)
 
 static void anchor_release(const char *why)
 {
-    if (!s_anchor.slot.held || s_anchor.slot.writing) {
+    /* held, or only made at the start (anchor_reserve) and no anchor yet */
+    if ((!s_anchor.slot.held && s_anchor.cap[SEC_ARENA] == 0) || s_anchor.slot.writing) {
         return;
     }
     copy_free(&s_anchor.copy);
     memset(s_anchor.cap, 0, sizeof s_anchor.cap);
-    ico_capsule_slot_released(&s_anchor.slot);
+    if (s_anchor.slot.held) {
+        ico_capsule_slot_released(&s_anchor.slot);
+    }
     s_anchor.syms_built = 0;
     fprintf(stderr, "capsule: the anchor's %.1f MB in memory released (%s)\n",
             (double)s_anchor.bytes / (1024.0 * 1024.0), why);
@@ -1532,6 +1537,35 @@ static void anchor_write_start(void)
     s_anchor.slot.writing = 1;
 }
 
+/* At the first poll, before the game's first room: the held copy's buffers,
+   which the first anchor would else make at the first stage change, where
+   the pause (120 to 324 ms in players' logs, 17 to 34 ms for a later one)
+   falls just as the room's sounds start.  The threads' stacks and the
+   small sections are left to the first copy.  The memory is what every run
+   held from its first room on. */
+static void anchor_reserve(void)
+{
+    const void *src[SEC_COUNT] = {NULL};
+    size_t n[SEC_COUNT] = {0};
+    const double t0 = ico_thread_now_ms();
+    uint64_t bytes;
+
+    src[SEC_ARENA] = ico_arena_base();
+    n[SEC_ARENA] = ico_arena_size();
+    src[SEC_GDATA] = (const void *)s_gdata[ICO_GAME_DATA].lo;
+    n[SEC_GDATA] = (size_t)(s_gdata[ICO_GAME_DATA].hi - s_gdata[ICO_GAME_DATA].lo);
+    src[SEC_GBSS] = (const void *)s_gdata[ICO_GAME_BSS].lo;
+    n[SEC_GBSS] = (size_t)(s_gdata[ICO_GAME_BSS].hi - s_gdata[ICO_GAME_BSS].lo);
+    n[SEC_REG] = reg_bytes(0);
+    n[SEC_AUDIO] = reg_bytes(1);
+    bytes = ico_capsule_reserve(s_anchor.copy.p, s_anchor.cap, src, n, SEC_COUNT);
+    s_anchor.bytes = bytes; /* the release's line, until the first copy */
+    fprintf(stderr,
+            "capsule: the anchor's buffers made at the start: %llu bytes, %.1f ms on the "
+            "host loop's thread\n",
+            (unsigned long long)bytes, ico_thread_now_ms() - t0);
+}
+
 /* the new anchor described: its set's files made, then the switch */
 static void anchor_switch(IcoCapsuleWhy why, unsigned tick, int keeps_state);
 
@@ -1568,7 +1602,7 @@ static void perform_anchor(IcoCapsuleWhy why)
     /* one copy in memory at a time: the anchor before's buffers take the
        new copy in place (its pages already touched), so it is no longer
        held from here on */
-    s_anchor.reused = s_anchor.slot.held;
+    s_anchor.reused = s_anchor.cap[SEC_ARENA] >= ico_arena_size();
     ico_capsule_slot_replacing(&s_anchor.slot); /* the anchor before is still described */
     s_anchor.syms_built = 0;
     s_anchor.syms_ms = 0.0;
@@ -1704,6 +1738,13 @@ static void anchor_poll(void)
         }
         __atomic_store_n(&s_anchor_req, 0, __ATOMIC_RELEASE);
         __atomic_store_n(&s_anchor_low, 0, __ATOMIC_RELEASE);
+    } else {
+        static int reserved;
+
+        if (!reserved) {
+            reserved = 1;
+            anchor_reserve();
+        }
     }
     if (__atomic_exchange_n(&s_anchor_low, 0, __ATOMIC_ACQ_REL) != 0) {
         if (s_anchor.slot.writing) {
@@ -4192,7 +4233,8 @@ static int keep_code_numbers(int slot, const IcoStateHeader *saved, const Copy *
    restore put back of the saving run's settings is set to this run's again,
    each part logging what it changed: the global variants' debug switches,
    the doorway fix's grace, the hold type, the game's language, the Debug
-   menu and a toggled Look at Yorda.  The 50/60 Hz mode is the one setting a state keeps: its own runs
+   menu and a toggled Look at Yorda; and the Stage Setting tools' kept values
+   (stage_tool_keep.h) take the state's area as it is.  The 50/60 Hz mode is the one setting a state keeps: its own runs
    until the next start, config.toml untouched. */
 static void settings_loaded(int slot, const char *saved_keys)
 {
@@ -4202,6 +4244,7 @@ static void settings_loaded(int slot, const char *saved_keys)
     (void)ico_door_grace_state_loaded();
     (void)ui_settings_reapply_after_state_load(saved_keys);
     ico_yorda_look_state_loaded();
+    ico_stage_tool_state_loaded();
     if ((systemStatus[0] != 0) != (boot_pal != 0)) {
         fprintf(stderr,
                 "state: slot %d runs at %d Hz as it was saved; the video mode set (%d Hz) applies "
@@ -4577,6 +4620,7 @@ static void perform_load(int slot)
     ico_audio_unlock();
     ico_audio_host_flush();
     (void)ico_audio_gain_loaded();
+    ico_sndn2_host_loaded();
     /* the cut: the presenter does not blend the old picture into the
        restored one (now and at the next poll, when the first restored frame
        is the one being recorded) */

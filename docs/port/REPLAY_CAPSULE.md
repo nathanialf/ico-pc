@@ -74,8 +74,11 @@ the repository:
 
 Phones take no anchor state (above), so only the desktop figures apply to anchors.
 
-**The held buffers.** The first anchor of a run copies into new buffers. Every later anchor
-copies into the buffers the one before held, in place (`ico_capsule_buf` in `capsule.h`): no
+**The held buffers.** The buffers are made once, at the first poll of a run, before the game's
+first room (`anchor_reserve`: the arena, the game's data and bss and the registered blocks, their
+pages touched), so that pause does not fall at the first stage change, just as a room's sounds
+start. Players' logs showed 120 to 324 ms for a first copy that made its own buffers. Every anchor
+then copies into the buffers held, in place (`ico_capsule_buf` in `capsule.h`): no
 allocation and no first-touch page faults, which are most of a fresh copy's time. On an Intel
 Core i7-7700 desktop, copying the anchor's 52 MB of sections took 17 to 21 ms into new buffers
 and 4 to 5 ms into held ones (a standalone `malloc` and `memcpy` measurement, six rounds). The
@@ -86,11 +89,12 @@ over) is not built when the anchor is taken. It is built from the held copy only
 writes the state, on the host loop's thread just before the write starts, and the write's line
 names its time. A stage change pays only the copy.
 
-**Memory.** The copy stays in memory: one anchor, whose buffers take the next one. That is
-the save's raw sections, about 54 MB (the arena's 40 MB, the game's data and bss about 6 MB, the
+**Memory.** The copy stays in memory: one anchor, whose buffers are held from the first poll on
+and take the next one. That is the save's raw sections, about 54 MB (the arena's 40 MB, the game's data and bss about 6 MB, the
 registry 2 MB, the audio blocks 3 MB, the threads' stacks under 1 MB). On Android the system's
 low-memory signal (`SDL_EVENT_LOW_MEMORY`, the lifecycle's low-memory step in `window_host.c`)
-releases it at the next poll. The next stage change takes a new one.
+releases it at the next poll, the buffers made at the start too when no anchor was taken yet. The
+next stage change takes a new one.
 
 **Disk.** No state file is written during play. Only the manifest (a few KB) and the inputs
 (8 to 15 KB a minute) are written as play goes.
@@ -100,6 +104,7 @@ block adds one line for the anchors in it, so a long picture at a stage change c
 it:
 
 ```
+capsule: the anchor's buffers made at the start: <bytes> bytes, <ms> ms on the host loop's thread
 capsule: anchor N kept in memory at a <stage change|card save> (stage S, Main tick T, vsync V): copy <ms> ms on the host loop's thread <into new buffers|into the held buffers>, <bytes> bytes held, the symbols record built only when a report writes the state; its inputs and manifest in capsule-<a|b>
 window: capsule: N anchors in the block, <ms> ms on the host loop's thread (the longest <ms> ms at stage S), <MB> MB held in memory
 capsule: the anchor's <MB> MB in memory released (the system is low on memory)

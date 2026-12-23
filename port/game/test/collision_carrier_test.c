@@ -6,18 +6,20 @@
  * DObj.c, the game's allocator (fumi/ios/memory.c, over the EE RAM arena)
  * and the field collision (fumi/src/fieldCollision.c) compiled in, with the
  * game's matrix stack and tables (sugipon/src/matrixDrive.c, quaternion.c,
- * tableSin.c); the character files, the motion set-up, the object table and
- * the debug layer stubbed below.  The objects are made as
- * CreateLayoutedGObj makes them: the GObj first, then CSVSYSTEM_InitDObj.
+ * tableSin.c), the root geometry (geometryManager.c), the particle effects
+ * and the wind (particleEffect.c, windField.c); the character files, the
+ * motion set-up, the object table and the debug layer stubbed below.  The
+ * objects are made as CreateLayoutedGObj makes them: the GObj first, then
+ * CSVSYSTEM_InitDObj.
  *
  *   synth <slug>   (every disc's arms of CSVSYSTEM_InitDObj; nothing read)
  *     carrier     a 0-part model with a one-floor collision (a floor at
  *                 local y 0 across the 32 x 32 block grid): nodeNum 0, a
- *                 64-byte node matrix block holding the layout's matrix
- *                 (identity for the row at the origin; for a row moved and
- *                 turned about y, the row's), the one `dobj:` line with the
- *                 model, the layout row and the collision path; a floor
- *                 probe (the 10000-long ray down GetLowerPlaneCollision
+ *                 64-byte node matrix block and a 16-byte node quaternion
+ *                 block holding the layout's (identity for the row at the
+ *                 origin; for a row moved and turned about y, the row's),
+ *                 the one `dobj:` line with the model, the layout row and
+ *                 the collision path; a floor probe (the 10000-long ray down GetLowerPlaneCollision
  *                 casts, motionManager2.c) hits y 0, and for the moved row
  *                 the row's y
  *     shipped     the same object with its collision attached after the
@@ -25,12 +27,21 @@
  *                 its node matrices are a 0-byte block whose first 16 bytes
  *                 are the allocator's next block header's tag, and no probe
  *                 finds the floor
+ *     standing    an object put on the carrier's floor as the motion code
+ *                 puts a character (DObj.c LinkParentOfDObj, through
+ *                 geometryManager.c): its turn read back is its own, and a
+ *                 looping effect set with that turn, as a motion's effect is
+ *                 (frameDependSequence.c playEff), stays by its feet over 30
+ *                 steps of the wind.  With the collision attached after the
+ *                 create the turn is made of the block header's text: the
+ *                 effect leaves every room, one line names it a stage, and
+ *                 its wind is the table's last entry
  *     unchanged   a one-part model with a collision, a 0-part model without
  *                 one and a 0-part model with a skeleton and a collision:
  *                 the allocated blocks of both partitions after the create
  *                 (sizes, in order) are the ones made with the collision
  *                 attached after the create, and no line; the carrier's are
- *                 those plus one 64-byte block
+ *                 those plus one 64-byte and one 16-byte block
  *     row         an object made while the newest object already has its
  *                 display object (not a layout row's create): the line says
  *                 layout row -1
@@ -68,11 +79,19 @@
 #include "sceneManager.h"
 #include "DObj.h"
 #include "tableSin.h"
+#include "DisplayList.h"
+#include "DmaPacket.h"
+#include "Primitive.h"
+#include "geometryManager.h"
+#include "particleEffect.h"
+#include "quaternion.h"
+#include "windField.h"
 
 #include "../../test/ico_check.h"
 #include "../../core/region.h"
 #include "arena.h"
 #include "df_pack.h"
+#include "fpenv.h"
 #include "vfs.h"
 
 /* matrixDrive.c: the stack, the sine tables and the quaternion drive */
@@ -199,27 +218,83 @@ void _ApplyRyGV(float *vec, float ang)
     (void)ang;
 }
 
-void GetInitialSkeltonMatrixByDObj(struct Sub15C *mdl)
+/* geometryManager.c's: the height fit and the look-up of a character's
+   motion, and the cylinder test of its wall clip */
+int AdjustMotionHeightToNearestField(GObj *self)
 {
-    (void)mdl;
+    (void)self;
+    return 0;
 }
 
-void GetInitialInverseMatrixByDObj(char *mat, struct Sub15C *mdl)
+int GetSkeltonFocusNode(GObj *self, int focus)
 {
-    (void)mat;
-    (void)mdl;
+    (void)self;
+    (void)focus;
+    return 0;
 }
 
-void LocalizeGeometry(struct GObj *gobj, struct ObjNode *link)
+int isMustCheckCylinder(GObj *self, GObj *other)
 {
-    (void)gobj;
-    (void)link;
+    (void)self;
+    (void)other;
+    return 0;
 }
 
-void GlobalizeGeometry(struct GObj *gobj)
+/* particleEffect.c's: the primitive (its two vertex buffers and no packet),
+   the display list and the camera (every matrix 0: an effect's origin is
+   then at the screen window's corner, inside it) */
+int stage_no = 91;
+int systemStatus[16] = {0, 2}; /* 60 Hz, a tick every two fields */
+int debug_skel_flag;
+struct IosMemPart *ios_partition_oomori;
+char ico_scratchpad[16 * 1024] __attribute__((aligned(16)));
+const ParticleEffectFile particleEffectFile[61];
+DpkCtl PacketBufferStruct;
+static float s_camera[0x200 / 4] __attribute__((aligned(16)));
+char *matrixptr = (char *)s_camera;
+
+PrimParticle *prim_InitParticleByPartition(int num, float x, float y, float z, int a1, char *name,
+                                           int a3, void *heap)
 {
-    (void)gobj;
+    static PrimParticle prim;
+    static float vtx[2][80][8] __attribute__((aligned(16)));
+
+    (void)x, (void)y, (void)z, (void)a1, (void)name, (void)a3, (void)heap;
+    CHECK(num <= 80, "the effect's %d particles", num);
+    prim.vtx = vtx[0];
+    prim.vtxNext = vtx[1];
+    return &prim;
 }
+
+PrimParticle *prim_InitParticle(int num, float x, float y, float z, int a1, char *name, int a3)
+{
+    return prim_InitParticleByPartition(num, x, y, z, a1, name, a3, 0);
+}
+
+void prim_DeleteParticle(PrimParticle *p)
+{
+    (void)p;
+}
+
+void prim_DispParticle(PrimParticle *p, void *mtx)
+{
+    (void)p;
+    (void)mtx;
+}
+
+void dl_SetDLPriority(int pri)
+{
+    (void)pri;
+}
+
+void dl_OpenDma(int id, const void *addr, int qwc)
+{
+    (void)id;
+    (void)addr;
+    (void)qwc;
+}
+
+void dl_CloseDma(void) {}
 
 /* --------------------------------------------------- the character files */
 static struct {
@@ -337,7 +412,8 @@ static void heapInit(void)
     s_root = iosMallocInitPartition(ico_arena_ee_addr(0x760000), ico_arena_ee_addr(0x1FEFFF0));
     ios_partition_seki = iosMallocSetPartition(s_root, 4 << 20, 16);
     ios_partition_sugipon = iosMallocSetPartition(s_root, 1 << 20, 16);
-    if (ios_partition_seki == 0 || ios_partition_sugipon == 0) {
+    ios_partition_oomori = iosMallocSetPartition(s_root, 1 << 20, 16);
+    if (ios_partition_seki == 0 || ios_partition_sugipon == 0 || ios_partition_oomori == 0) {
         fprintf(stderr, "FAIL: no partitions\n");
         exit(1);
     }
@@ -347,6 +423,7 @@ static void heapReset(void)
 {
     iosMallocResetPartition(ios_partition_seki);
     iosMallocResetPartition(ios_partition_sugipon);
+    iosMallocResetPartition(ios_partition_oomori);
 }
 
 /* the allocated blocks of both partitions, in order: their sizes in
@@ -378,19 +455,19 @@ static int sameBlocks(const Blocks *a, const Blocks *b)
     return a->n == b->n && memcmp(a->size, b->size, sizeof(int) * (size_t)a->n) == 0;
 }
 
-/* a is b with one more block of `qw` quadwords somewhere */
-static int oneMoreBlock(const Blocks *a, const Blocks *b, int qw)
+/* a is b with a 64-byte block and then a 16-byte one more, together */
+static int matrixAndQuatMore(const Blocks *a, const Blocks *b)
 {
     int i = 0;
 
-    if (a->n != b->n + 1) {
+    if (a->n != b->n + 2) {
         return 0;
     }
     while (i < b->n && a->size[i] == b->size[i]) {
         i++;
     }
-    return a->size[i] == qw &&
-           memcmp(&a->size[i + 1], &b->size[i], sizeof(int) * (size_t)(b->n - i)) == 0;
+    return a->size[i] == 4 && a->size[i + 1] == 1 &&
+           memcmp(&a->size[i + 2], &b->size[i], sizeof(int) * (size_t)(b->n - i)) == 0;
 }
 
 /* the block header in front of an allocation */
@@ -423,9 +500,13 @@ static void modelsInit(void)
     s_skel[0].mirror = 0;
     s_skel[0].pos[1] = 72.0f;
     s_skel[0].parent = -1;
+    s_skel[0].child = 1;
+    s_skel[0].sibling = -1;
     s_skel[1].mirror = 1;
     s_skel[1].kind = 1;
     s_skel[1].parent = 0;
+    s_skel[1].child = -1;
+    s_skel[1].sibling = -1;
     s_skel[2].mirror = -1;
     s_skel[2].kind = 0;
 }
@@ -636,6 +717,10 @@ static void testCarrier(void)
     CHECK(m != 0 && headerOf(m)->size == 4, "the node matrix block is 64 bytes (%d qw)",
           m ? headerOf(m)->size : -1);
     CHECK(m != 0 && memcmp(m, d->matrix, 64) == 0, "node 0's matrix is the layout's");
+    CHECK(headerOf((void *)d->nodeQuat)->size == 1 &&
+              memcmp((void *)d->nodeQuat, d->quat, sizeof(d->quat)) == 0,
+          "node 0's quaternion is the layout's, in 16 bytes (%d qw)",
+          headerOf((void *)d->nodeQuat)->size);
     for (int i = 0; i < 16; i++) {
         CHECK(d->matrix[i / 4][i % 4] == (i % 5 == 0 ? 1.0f : 0.0f), "identity [%d] %g", i,
               (double)d->matrix[i / 4][i % 4]);
@@ -656,6 +741,8 @@ static void testCarrier(void)
     m = (const float *)d->nodeMtx;
     CHECK(d->nodeNum == 0, "moved: nodeNum %d", d->nodeNum);
     CHECK(m != 0 && memcmp(m, d->matrix, 64) == 0, "moved: node 0's matrix is the layout's");
+    CHECK(memcmp((void *)d->nodeQuat, d->quat, sizeof(d->quat)) == 0,
+          "moved: node 0's quaternion is the layout's");
     CHECK(near(d->matrix[3][0], 300.0f, 0.01f) && near(d->matrix[3][1], -200.0f, 0.01f) &&
               near(d->matrix[3][2], 500.0f, 0.01f),
           "moved: the translation (%g, %g, %g)", (double)d->matrix[3][0], (double)d->matrix[3][1],
@@ -692,6 +779,95 @@ static void testShipped(void)
     CHECK(!hit, "shipped: a probe beside finds no floor (hit %d y %g)", hit, (double)fy);
 }
 
+/* a step of every live effect in the simulation's float mode; how far the
+   effect's particles get from `at` on any axis (a non-number: Fmax) */
+static float stepEffect(int id, const float *at)
+{
+    float far = 0.0f;
+
+    ico_fpenv_sim_enter();
+    ExecParticleEffect(id);
+    ico_fpenv_host_enter();
+    const PEGeo *g = GetParticleEffectData(id);
+    for (int i = 0; i < g->n; i++) {
+        for (int k = 0; k < 3; k++) {
+            const float off = fabsf(g->parts[i].pos[k] - at[k]);
+            far = off <= FLT_MAX ? (off > far ? off : far) : FLT_MAX;
+        }
+    }
+    return far;
+}
+
+/* An object standing on the carrier at `at` (world), turned by `ry` about y:
+   linked as the motion code links a character to the object its floor belongs
+   to, its turn read as an effect's (playEff), and the effect run. */
+static void testStanding(int shipped)
+{
+    static const float at[4] = {120.0f, 0.0f, -80.0f, 1.0f};
+    static Sub15C standing;
+    static GObj stander;
+    float centre[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    float dir[4] = {0.0f, 0.0f, 1.0f, 0.0f};
+    int version = 11; /* a file with its version alone: the default package, which loops */
+    SObjSimpleSetting lay;
+    float own[4], q[4], pos[4];
+    float far = 0.0f, power = -1.0f;
+    const char *what = shipped ? "shipped" : "carrier";
+
+    heapReset();
+    layout(&lay, 300.0f, -200.0f, 500.0f, 0.7f);
+    Sub15C *d = create(1140, &lay, &s_model0, 0, floorSet(0.0f), !shipped, 0);
+    memset(&standing, 0, sizeof(standing));
+    memset(&stander, 0, sizeof(stander));
+    stander.dobj = &standing;
+    SetIdentityQuaternion(own);
+    RotQuaternionY(own, 5000);
+    memcpy(standing.root.quat, own, sizeof(own));
+    memcpy(standing.root.pos, at, sizeof(at));
+    memcpy(standing.root.last, at, sizeof(at));
+    standing.ctrl.dir[2] = 1.0f;
+    ObjNode link = {s_obj[0].self, 0};
+    CHECK(link.obj->dobj == d, "%s: linked to the carrier", what);
+
+    logStart();
+    ico_fpenv_sim_enter();
+    LinkParentOfDObj(&stander, &link);
+    GetRootQuaternion(q, &stander);
+    GetRootPosition(pos, &stander);
+    InitParticleEffects();
+    SetParticleEffectPackage(2, &version, (int)sizeof(version));
+    InitWindField(1, 2.0f, centre, dir);
+    const int id = SetParticleEffect(2, (void *)at, q);
+    ico_fpenv_host_enter();
+    CHECK(id == 0, "%s: the effect is made (%d)", what, id);
+    for (int t = 0; t < 30 && id >= 0; t++) {
+        const float f = stepEffect(id, at);
+        far = f > far ? f : far;
+    }
+    (void)GetWindVector(&power, id >= 0 ? GetParticleEffectData(id)->parts[0].pos : pos);
+    logEnd();
+
+    if (!shipped) {
+        for (int k = 0; k < 4; k++) {
+            CHECK(near(q[k], own[k], 0.001f), "carrier: the turn [%d] %g, its own %g", k,
+                  (double)q[k], (double)own[k]);
+        }
+        CHECK(near(pos[0], at[0], 0.1f) && near(pos[1], at[1], 0.1f) && near(pos[2], at[2], 0.1f),
+              "carrier: the place (%g, %g, %g)", (double)pos[0], (double)pos[1], (double)pos[2]);
+        CHECK(far > 1.0f && far < 1000.0f, "carrier: the effect moves %g away", (double)far);
+        CHECK_STR(s_log, "");
+    } else {
+        const char *line = "particleEffect: stage 91: a particle is outside every room, at (";
+        CHECK(far > 1000000.0f, "shipped: the effect goes %g away", (double)far);
+        CHECK(
+            strncmp(s_log, line, strlen(line)) == 0 &&
+                strstr(s_log, "effect slot 0, package 2, its emitter at (120, 0, -80) turned (") &&
+                strchr(s_log, '\n') == s_log + strlen(s_log) - 1,
+            "shipped: one line names the effect: \"%s\"", s_log);
+        CHECK(power == 4.0f, "shipped: its wind is the table's (%g)", (double)power);
+    }
+}
+
 static void testUnchanged(void)
 {
     SObjSimpleSetting lay;
@@ -702,15 +878,16 @@ static void testUnchanged(void)
 
     layout(&lay, 10.0f, 20.0f, 30.0f, 0.3f);
 
-    /* the carrier: one more 64-byte block than without the collision */
+    /* the carrier: the matrix's and the quaternion's block more than without
+       the collision */
     heapReset();
     d = create(1140, &lay, &s_model0, 0, floorSet(0.0f), 1, 0);
     snapshot(&a);
     heapReset();
     d = create(1140, &lay, &s_model0, 0, floorSet(0.0f), 0, 0);
     snapshot(&b);
-    CHECK(oneMoreBlock(&a, &b, 4), "the carrier: one more 64-byte block (%d and %d blocks)", a.n,
-          b.n);
+    CHECK(matrixAndQuatMore(&a, &b),
+          "the carrier: a 64-byte and a 16-byte block more (%d and %d blocks)", a.n, b.n);
 
     /* a 0-part model without a collision: the blocks of the shipped create */
     heapReset();
@@ -973,6 +1150,8 @@ int main(int argc, char **argv)
     if (strcmp(mode, "synth") == 0) {
         testCarrier();
         testShipped();
+        testStanding(0);
+        testStanding(1);
         testUnchanged();
         testRow();
     } else if (strcmp(mode, "disc") == 0) {

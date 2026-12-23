@@ -183,7 +183,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and a stateless manifest's text, with no cost and no replay steps; with the pad recording
   off, `no inputs` and no replay steps on a phone and a desktop; the manifest's cost before
   the symbols record is built and after, new buffers and the held ones; the held buffers (the
-  same buffer and capacity while large enough, a new one for a larger section); the anchor a
+  same buffer and capacity while large enough, a new one for a larger section) and their making at
+  the start (`ico_capsule_reserve`); the anchor a
   report describes (`IcoCapsuleSlot`): a newer anchor's copy running or failed leaves the anchor
   before described (its set, cause, stage, tick and its own state words), only a finished copy
   moves the report to the new set, and a new anchor goes into the set not described; a report's
@@ -235,6 +236,25 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `options_test.c`, added: `camera_reset`'s default, words, setter and reload; a text scan of
   `camera-ico2.c` (four `ico_cam_reset(` hooks, each right before the arm's own look-around test)
   and the simulation key (`options` and its six disc runs).
+- `stage_tool_keep_test.c`: Keep stage settings between areas (`port/game/stage_tool_keep.h`,
+  [GAME_FEATURES.md](GAME_FEATURES.md#keep-stage-settings)), the module, the Debug menu's gate, `ZFog.c`
+  and the matrices whole, on each of the seven discs in one run: the row or Developer mode off (the
+  area's record bit for bit, nothing made again); each field alone over two area loads, the rest the
+  area's own, and on the 2001 discs nothing past 0x130; the lights and the filter word made again only
+  for their words; a room's writes outside the tool's stretch not kept, a kept value written over by a
+  room back in the next; a value put back let go (float steps up and down, a direction rewritten
+  without a turn); a state's load, the Light Tool open there with nothing pressed; Load Settings (a
+  whole record in one tick); the title, the model viewer and a film left alone; one log line when a
+  value becomes kept and one when it is let go; the row and Developer mode off forgetting; another tool's pass; the
+  real Fog Tool moved with the pad and the next area's fog table; every word the tools' tables name in
+  `GsBase.c`, `Shadow.c` and `ZFog.c`, and Light Tool's vectors, a field of the module, and the calls
+  in `model_viewer.c` and `state_host.c` (text scans) (`stage_tool_keep`). CPU only, under a second.
+- `options_test.c`, added: both `InitIcoMisc` copies call `ico_stage_tool_stage_loaded` right after
+  its pack and `ico_yorda_trip_stage_loaded` and before `fog_MakeFogClut` (a text scan); `config_test.c` and
+  `sim_keys_test.c`: `developer.keep_stage_settings`, `false`, its carry harmless.
+- `settings_test.c`, `settings_discs_test.c`, added: Developer > Keep stage settings between areas
+  right after the Debug menu, on every disc, with Developer mode only; Off by default, Right On with
+  its key set and saved, its note on the cursor, Left Off (`testStageKeep`).
 - `zoom_toggle_test.c`: Zoom type's latch (`port/game/zoom_toggle.h`,
   [GAME_FEATURES.md](GAME_FEATURES.md#zoom-type)), CPU only: Hold returns the game's R2 test over
   2000 pseudo-random ticks of the bit, a script's zoom, the source's liveness, the source and the
@@ -448,9 +468,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
   cuts every function they hash. The compiler-private objects (`ico_legacy_locals`): the newest
-  table's `locals.z` gives 488 in address order, `pac_MakePacket`'s two switch tables at
-  0x408048 and 0x408060 among them; the table before it, built without one, gives none and
-  loads; a `locals.z` cut short is refused, naming the file.
+  table's `locals.z` gives 561 in address order, `pac_MakePacket`'s two switch tables at
+  0x41cad0 and 0x41cae8 and `file_LoadFile`'s jump tables at 0x41c4cc among them; the table
+  before it, which keeps none, gives none and loads; a `jumps.z` row the test adds beside it is
+  merged in address order; either file cut short is refused, naming it.
 - `state_name_test.c`, its later cases (`state_name`): a legacy table kept at rules 2 is read
   (its record says rules 2) and B loads the state; a table of rules 1 is not read
   (`test_legacy`). A format 3 record of rules 2 whose functions hash apart from B's under those
@@ -787,7 +808,22 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   20, 60, 90, 139, 200 and 300 ms with a 20 ms present, PAL and NTSC: the game's rate within 0.5 %
   and no lag dropped, the pictures at least 0.9 of `1000 / (walk + present + a frame)`; the rule
   before (nothing owed) under 0.6 of the game's rate from 139 ms (the sabotage); 20 ms owes nothing;
-  one 3 s stall is still dropped; the rule's arms one by one. The step rule's
+  one 3 s stall is still dropped; the rule's arms one by one. Original's
+  uneven pictures (`testOriginalUneven`: 100 to 150 ms with long ones of 260 to 340 among them, a rise
+  from 30 to 200, 400 throughout): no more lag dropped and no fewer pictures than with the owed lag
+  unbounded. Pictures the processor draws at every other frame rate (issue 243), `pace_lock_vsync` at
+  60 and 120 and the timer path at 60, 120, 144, 240 and Uncapped, in OpenGL's order and Vulkan's:
+  `testSlowPictures` (20 to 400 ms: the game's rate within 0.5 %, no lag dropped, the lag at most 1.1
+  pictures and four steps, the pictures at least 0.95 of `min(1000 / D, (1 - S / P) / W)`; at 130 and
+  150 ms the skip before under 0.65 of the game's rate, on the lock's own code too), `testSlowUneven`,
+  `testSlowSteps` (steps of 8 to 18 ms: the speed attainable, the longest gap, the pictures' floor),
+  `testPlayLog` (three stretches of play by their blocks' own reads, submits and step times: every
+  block at the game's speed but for the lag's bound, no second more than that ahead; the rule before
+  reaches over 1.4 times the speed in a block, as the log did),
+  `testSlowRules` (the skip's, the owed lag's and the allowance's arms one by one) and
+  `testFastUnchanged` (reads of 12 to 30 ms: the run with the skip before, picture for picture).
+  Only these judge the lag by `pace_owed_resync` on the timer path; the other cells count any lag
+  over 100 ms as dropped. The step rule's
   pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`, `pace_rt_plan_since`, a hold
   step by step that the frame planned whole passes, the trace's and the 10 s line's words.
   Two cells reach the decisions the others do not: a 50 ms closing step every other frame (the
@@ -801,9 +837,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `min(60, 1000 / G, (2P - S) / C a frame)` with the swap's wait read as the GPU's
   (`PaceRtAsk.presentGpu`), the swap returning at once and at the picture before's GPU end, the
   pipe carried 50 s ahead and not, and the phone's own first-room play times (G 21.9 ms, C 14.6
-  and 15.6 ms, S 6.6 ms: 44.9 and 44.7 a second of 45.7); the swap's wait read as the presents
-  behind falls under (the sabotage; 38.2 and 40.8 a second at the phone's times, where the phone
-  showed 36.6 to 39.4). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
+  and 15.6 ms, S 6.6 ms: 45.6 and 45.5 a second of 45.7); the swap's wait read as the presents
+  behind falls under (the sabotage; under 0.95 in 2 of 8 cells, and at the phone's times 44.3 and
+  43.7 a second under that cell's bound, 0.98, where the phone showed 36.6 to 39.4). Every cell runs the allowance its API runs
+  (`pace_budget_paced_mode`: paced with vsync off or a mailbox, OpenGL and Direct3D 11 neither).
+  Hitches on a display queue (`testFifoHitch`: two late steps as the phone's logs have them, one
+  hitch, three, and a load's run of 45; G 8 to 26.6 ms): from 3 s after the last 0.95 of the rate
+  without them. The hold still there (`testFifoOverload`: in-between presents that block 28 ms
+  make under 1 step in 100 half a period late, a third without the allowance, beside long steps of
+  the game's own too, `testFifoOverloadLong`;
+  `testFifoSlowOverrun`: 0.05 to 0.3 ms too slow a step, the rate changing once in 16 s at most)
+  and let go again (`testFifoHeldHitches`: held at one a step, a hitch every 5 s;
+  `testLockHitches`: the lock at two a step, too slow and light, with hitches). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
   OpenGL, Direct3D 11, Vulkan with the submit thread off; `PaceRtAsk.backendGles` and `presentGpu`
   false), the same
   32 cells: the pipe's GPU ends after every idle ask and post mixed into one sum, the presents,
@@ -998,7 +1043,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`settings_kb2`, `_jpn`, `_kor`, `_cn`; [UI.md](UI.md#remap-controls)).
 - `settings_marks_test.c` (`settings_marks`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`, `_jun26`):
   the window marks (issue 255), CPU only over the shared fixture: the list component at 0 to 20
-  items in its three column styles, then every Settings page walked down and up from the title,
+  items in its three column styles, then Remap controls in every language, as shipped and with two
+  bindings a row (the marks a gap after the widest gamepad name, clear of every text, still while
+  the list scrolls and in a capture), then every Settings page walked down and up from the title,
   the pause menu and with Keyboard for player 2 on; a row out of view without its mark fails, and
   so does a page left out of the walk that is not in the table of pages without a window
   ([UI.md](UI.md#lists)).
@@ -1159,8 +1206,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `settings_test.c`'s `testFreeMovement`: Options > Developer > Free movement after the Debug
   menu, shown with Developer mode, Off by default, Right turning it on (`ico_free_movement`, the
   key set and saved), its note on the cursor, Developer mode off leaving the row's value and
-  switching the movement off, Left turning it off; `settings_test.c`'s Developer page now lists six
-  rows (five on the demo); `settings_discs_test.c` shows the row on every disc with Developer mode
+  switching the movement off, Left turning it off; `settings_test.c`'s Developer page lists seven
+  rows, Back included; `settings_discs_test.c` shows the row on every disc with Developer mode
   and walks Remap controls to its end: after the right stick's Right the Shortcuts heading passed
   and its four rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
   defaults straight after Achievements page on ntsc, aug6 and jun26 (`settings_discs`,

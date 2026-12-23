@@ -55,6 +55,7 @@
 #include "typedef.h"
 #include "main.h"         /* graphics_ready, lock_execIcoMisc, systemStatus, stage_no */
 #include "StageManager.h" /* stageManagerFreeResourceFlag, mpegPlay */
+#include "stage_tool_keep.h"
 
 /* debug.c: a row's label on this disc */
 const char *debug_MenuRowLabel(int row);
@@ -95,10 +96,9 @@ int ico_debug_motion_viewer_area_changed(void)
     return r;
 }
 
-int ico_debug_tool_gate(int row, int first)
+/* 1 the tool waits, -1 it goes back to the list, 0 it runs this tick */
+static int toolGate(const char *label, int first)
 {
-    const char *label = debug_MenuRowLabel(row);
-
     if (label == NULL || runsWhileLoading(label)) {
         return 0;
     }
@@ -131,6 +131,19 @@ int ico_debug_tool_gate(int row, int first)
                 stage_no, passTick());
     }
     return 0;
+}
+
+int ico_debug_tool_gate(int row, int first)
+{
+    const char *label = debug_MenuRowLabel(row);
+    const int r = toolGate(label, first);
+
+    if (r == 0 && label != NULL && strcmp(label, "Stage Setting") == 0) {
+        /* the tool runs now: its own changes from here to the pass's
+           ico_mv_tick (stage_tool_keep.h) */
+        ico_stage_tool_before();
+    }
+    return r;
 }
 
 /* The Camera Editor's leave (camera-editor.c debug_CameraEditor).  The

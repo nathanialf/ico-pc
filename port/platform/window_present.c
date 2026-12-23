@@ -422,6 +422,7 @@ static void step_note(Uint64 period, bool closed)
 
     s_pres.readWaitAt = waits;
     s_pres.stepEndAt = now;
+    s_pres.stepReadsNs = waited;
     if (s_pres.paceEnd == 0) {
         return; /* no step measured yet */
     }
@@ -706,7 +707,7 @@ static bool lock_io_present(void *u, float a)
     }
     /* the timer path's late skip closes with any present (pace_late_skip):
        back on it after the lock, its next frame may be skipped again */
-    s_pres.skipOpen = false;
+    s_pres.skipRun.open = false;
     window_disp_present(c->refresh); /* the display line's counts */
     return true;
 }
@@ -730,10 +731,10 @@ static uint64_t lock_io_display_waited(void *u, uint64_t costNs)
 }
 
 /* The present allowance's events after a pace_budget_step (its counts
-   before given): the drop, climb, refused-climb and GPU budget lines
+   before given): the drop, climb and GPU budget lines
    (pace_budget_event_text), the first 8 then every 100th */
-static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, unsigned refusals,
-                         unsigned paced, Uint64 period)
+static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, unsigned paced,
+                         Uint64 period)
 {
     const PaceBudgetWaits w = {s_pres.cost,
                                s_pres.fenceWaitNs,
@@ -748,15 +749,16 @@ static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, u
 
     if (b->drops != drops) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
-        ico_log_limited("window: presents held", "window: %s", t);
+        /* the failed probes counted apart from the first drops */
+        if (b->probeFailed != 0) {
+            ico_log_limited("window: presents probe failed", "window: %s", t);
+        } else {
+            ico_log_limited("window: presents held", "window: %s", t);
+        }
     }
     if (b->climbs != climbs) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
         ico_log_limited("window: presents back", "window: %s", t);
-    }
-    if (b->climbRefusals != refusals) {
-        pace_budget_event_text(b, PACE_BUDGET_TEXT_STAY, &w, t, sizeof(t));
-        ico_log_limited("window: presents stay", "window: %s", t);
     }
     if (b->pacedChanges != paced) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_PACED, &w, t, sizeof(t));
@@ -911,7 +913,6 @@ static void pace_locked(unsigned n, Uint64 period)
         if (s_pres.budgetAtOf == &s_pres.lock.budget) {
             /* the lock's allowance started again (pace_lock_reset) */
             s_pres.budgetRefusedAt = s_pres.budgetDropsAt = s_pres.budgetClimbsAt = 0;
-            s_pres.budgetClimbRefusalsAt = 0;
         }
         s_pres.lockWaitNs = 0;
         s_pres.nextPresent = 0;
@@ -954,7 +955,7 @@ static void pace_locked(unsigned n, Uint64 period)
     const int newFrame = frame_seen(s_deadline);
 
     window_disp_vsync(ctx.refresh); /* the display clock's vblanks since the last vsync */
-    /* the present allowance's GPU gate (pace_policy.h PaceBudget) */
+    /* the present allowance's GPU figure (pace_policy.h PaceBudget) */
     s_pres.lock.gpuNs = s_pres.gpuNs;
     s_pres.lock.stepNs = s_pres.stepNs;
     s_pres.lock.discWaitNs = window_disc_wait_ns();
@@ -962,7 +963,6 @@ static void pace_locked(unsigned n, Uint64 period)
     reads_owed_in(&s_pres.lock.readWaitNs, &s_pres.lock.readTypNs);
     const unsigned keptAt = s_pres.lock.owed.kept;
     const unsigned drops = s_pres.lock.budget.drops, climbs = s_pres.lock.budget.climbs;
-    const unsigned refusals = s_pres.lock.budget.climbRefusals;
 
     /* the per-picture table: a row a slot the lock left without a present,
        by its counts' growth (pace_policy.h PaceLock; a slot whose present
@@ -975,8 +975,8 @@ static void pace_locked(unsigned n, Uint64 period)
     lock_rows(false, PIC_RULE_LOCK_ALLOWANCE, s_pres.lock.budget.refused, refusedAt);
     lock_rows(false, PIC_RULE_LOCK_BEHIND, s_pres.lock.skipped, behindAt);
     lock_rows(false, PIC_RULE_LOCK_OFF_SCREEN, s_pres.lock.unshown, offAt);
-    /* the gate's period: the lock's step (pace_lock_vsync) */
-    budget_lines(&s_pres.lock.budget, drops, climbs, refusals, s_pres.lock.budget.pacedChanges,
+    /* the lock's step (pace_lock_vsync) */
+    budget_lines(&s_pres.lock.budget, drops, climbs, s_pres.lock.budget.pacedChanges,
                  (Uint64)(s_pres.lock.slotNs * (double)s_pres.lock.n));
     /* the lag the lock dropped, as the resync lines count it */
     s_pres.statResyncs += s_pres.lock.resyncs - s_pres.lockResyncs;
@@ -1334,6 +1334,9 @@ void window_present_pace(int hz)
        the pacer's wake alone (pace_wake_note) */
     bool slept = false;
     TimerIo tio = {refresh, period, tick, asMade};
+    /* a picture's typical reads (pace_skip_stops) */
+    IcoRtPlan rtPlan;
+    const uint64_t readsTypNs = ico_render_thread_plan(&rtPlan) ? rtPlan.readsNs : 0;
     const PaceTimerIo io = {&tio, timer_plan, timer_further, timer_allows, timer_even};
 
     for (;;) {
@@ -1345,8 +1348,9 @@ void window_present_pace(int hz)
            present shows the newer frame) when the next step is already a
            whole period late (the step debt: now against its due time,
            s_deadline, as "step late" measures it) or presents are slow;
-           never two frames in a row (pace_skipped_last), the same frame
-           again while it holds; with or without sound.  The vsync lock has
+           never two frames in a row, the same frame again while it holds,
+           but where a picture's reads are longer than a game frame
+           (pace_skip_stops); with or without sound.  The vsync lock has
            the late arm too (pace_lock_vsync).  No step or audio is dropped,
            only presents.
            Under FIFO with a cap that is not a whole multiple of the
@@ -1393,7 +1397,8 @@ void window_present_pace(int hz)
             .periodNs = period,
             .refreshNs = refresh,
             .newFrame = s_pres.presentedFrame != s_pres.frame,
-            .skippedLast = pace_skipped_last(s_pres.skipOpen, s_pres.skipFrame, s_pres.frame),
+            .skippedLast = pace_skip_stops(&s_pres.skipRun, s_pres.frame, now, s_deadline, period,
+                                           s_pres.frameSteps * period, readsTypNs),
             .slow = s_pres.paceSlow != 0,
             .offScreen = s_pres.offScreen != 0,
             .fill = k_fill,
@@ -1436,8 +1441,7 @@ void window_present_pace(int hz)
             switch (st.why) {
             case PACE_TIMER_LATE_SKIP:
             case PACE_TIMER_SLOW_SKIP:
-                s_pres.skipOpen = true;
-                s_pres.skipFrame = s_pres.frame;
+                pace_skip_note(&s_pres.skipRun, s_pres.frame, now, s_deadline);
                 if (st.why == PACE_TIMER_LATE_SKIP) {
                     s_pres.statSkipLate++;
                     picWhy = PIC_RULE_LATE_SKIP;
@@ -1495,7 +1499,7 @@ void window_present_pace(int hz)
         const int ok = present_once(a, refresh, period);
         now = SDL_GetTicksNS();
         if (ok) {
-            s_pres.skipOpen = false;
+            s_pres.skipRun.open = false;
             pace_budget_present(&s_pres.budget, fresh);
             rt_pipe_posted(now, refresh, period);
             picShown++;
@@ -1522,20 +1526,20 @@ void window_present_pace(int hz)
     {
         /* the present allowance: the step ends now (a resync keeps it) */
         const unsigned drops = s_pres.budget.drops, climbs = s_pres.budget.climbs;
-        const unsigned refusals = s_pres.budget.climbRefusals;
         const unsigned paced = s_pres.budget.pacedChanges;
 
         if (slept) {
             /* the device's wake, measured (pace_policy.h pace_wake_note) */
             pace_wake_note(&s_pres.wake, now > s_deadline ? now - s_deadline : 0);
         }
+        s_pres.budget.readsNs = s_pres.stepReadsNs;
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
                                refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
                                window_disc_wait_ns());
         if (!asMade) {
             /* as made the allowance holds nothing: its drop, climb and
                pace lines would say it did (its 10 s part says what it measured) */
-            budget_lines(&s_pres.budget, drops, climbs, refusals, paced, period);
+            budget_lines(&s_pres.budget, drops, climbs, paced, period);
         }
     }
     window_pace_log(now);

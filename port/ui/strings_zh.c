@@ -934,4 +934,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
         ("遊戲啟動時播放音樂。點按右上角的圖示，或按任一按鈕或 M 鍵，即可開啟或關閉。"),
     [UI_STR_START_GUARD_TITLE] = "已改用其他圖形方式",
     [UI_STR_START_GUARD_BODY] = "%s 最近兩次都沒能啟動，\n這次改用 %s。\n可以在選項中更改。",
+    [UI_STR_OPT_STAGE_KEEP] = "換區域時保留場景設定",
+    [UI_STR_OPT_STAGE_KEEP_NOTE] =
+        "在除錯選單的 Stage Setting 中改過的數值，載入下一個區域後仍會保留。關閉後，下一個區域會使用原本的數值。",
 };

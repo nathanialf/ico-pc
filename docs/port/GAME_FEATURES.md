@@ -17,6 +17,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/camera_reset.h`, `camera_reset.c` | Camera reset's press, its stick mute and its save-state block ([Camera reset](#camera-reset)) |
 | `port/game/yorda_look.h`, `yorda_look.c`, `yorda_look_live.c` | Look at Yorda's press, toggle, end rules and save-state block; its game side ([Look at Yorda](#look-at-yorda)) |
 | `port/game/no_shadows.h`, `no_shadows.c` | No Shadows' counters and log lines for its game-side hooks ([No Shadows](#no-shadows)) |
+| `port/game/stage_tool_keep.h`, `stage_tool_keep.c` | Developer > Keep stage settings between areas: the Stage Setting tools' changed values, written over the next areas' own ([Keep stage settings](#keep-stage-settings)) |
 | `port/game/ico_rows.h`, `ico_rows.c` | Developer > Free movement and the Ask Yorda for a hint binding: the row's value (Developer mode ANDed in), the hint button's press latch |
 | `port/game/yorda_trip.h`, `yorda_trip.c`, `yorda_trip_live.c`, `yorda_trip_source.c` | Yorda trips: the rule (the main gate scene's 3 s count), the game's side (the stage load's motions, the run-pulled tick), her fall's motions read from the disc |
 | `port/game/pit_time.h` | Time to rescue Yorda: the length of each disc's pull-in (the five SINK motions), header-only so the disc test checks the numbers the option reads |
@@ -27,6 +28,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/photo_mode.h`, `photo_mode.c` | photo mode's state: the free and orbit cameras, the controls, the `[photo]` keys |
 | `port/game/photo_view.h`, `photo_view.c` | photo mode's camera put into the game's own matrices |
 | `port/game/eye_trail.h`, `eye_trail.c` | the shadows' eye trails in the world, redrawn from photo mode's camera |
+| `port/game/particle_watch.h`, `particle_watch.c` | a log line, one for a stage until a different stage logs one, for a particle outside every room (1000000 on an axis, or not a number): its effect's slot, package and emitter |
 | `port/game/model_viewer.h`, `model_viewer.c` | Extras > Models and the game side of Extras > Characters |
 | `port/game/model_viewer_table.c` | the viewer's models and the motion-kind blocks |
 | `port/game/model_viewer_motion.c` | which motions of a block the loaded stage can play (`ico_mv_motion_playable`) |
@@ -80,6 +82,7 @@ defaults are [CONFIG.md](CONFIG.md#gameplay)'s; the differences from the PS2 are
 | `[variants] *` (Gameplay, Gameplay > Chains, Gameplay > Cutscenes, the Debug menu; the ten difficulty rows are the journey's record, read through `variants.c`) | `port/game/variants.c`; the game hooks in `debug.c`, `enemy.c`, `enemy_act.c`, `queen.c`, `lws_kyomi.c`, `girl.c`, `commonact.c`, `boyact.c`, `weapon.c` ([Game variants](#game-variants)); `settings.c` (the Debug menu row); `gamestate.c` (the achievements rule) |
 | `[gameplay] mirror` | `pad_host.c`, `audio_host.c`, rd, `photo_ui.c` |
 | `[developer] free_movement` | `boyact.c` (the four boy control loops), `gamestate.c` |
+| `[developer] keep_stage_settings` | `stage_tool_keep.c`, from `icoMisc.c`, `debug_menu_gate.c` and `model_viewer.c` |
 | `[input] kb.hint`, `mouse.hint`, `pad.hint` | `lws_kyomi.c` (`LwsKyomiGeo`), through `ico_hint_ask` |
 | `[gameplay] developer_mode` | `main.c`, `debug.c`, the port |
 | `[game] circle_back` | `layout_action.c`, `layout_texture.c` |
@@ -993,6 +996,53 @@ light sword); using original` at a load; `settings: no Light sword colour row on
 has no light sword)` once per disc; the `variants: applied` line carries `sword_colour=`,
 `weapon=` and `(net kind K)`.
 
+### Keep stage settings
+
+Options > Developer, `[developer] keep_stage_settings`, default false; it needs Developer mode, where
+the Debug menu is (`port/game/stage_tool_keep.h`). The Stage Setting tools (Light Tool, Shadow Tool,
+Fog Tool, Film Noise 1 to 4, Other Settings, Load Settings) edit one record, `GlobalStageSetting`,
+which every `InitIcoMisc` writes again: `InitStageLight` (`sceneManager.c`), then the `.ssb` of the
+area's pack (`ReadStageSettingFile`). The module keeps the player's values in the port's own words, so
+the game's data and the save states are as they were.
+
+**What is kept.** `kFields` names each word the tools' tables edit by its member of `StageSetting`
+(`offsetof`, `sizeof`), a light's direction as one field of three floats; the background colour (no
+tool edits it), the vectors' fourth words and the padding are not there. The 2001 discs' record ends at
+0x130, so their fields end there. `ico_debug_tool_gate` copies the record before a Stage Setting tick
+(`ico_stage_tool_before`) and `ico_mv_tick`, which Main calls after `debug_Menu` with only the port's
+own ticks between, compares it (`ico_stage_tool_after`): a field that changed there is the player's.
+What a room's script writes meanwhile (`SetStaticBlur`, `SetDepthFadeParam`, `e3.c`'s view scale)
+falls outside and becomes the area's own value, against which a field put back is let go (floats
+within 1/1024: the tools add and multiply them). A float that moved by less than 1e-5 of itself in a
+tick was not touched: the Light Tool's VEC page writes its direction again at every tick through a
+matrix (`light_Tool`), which turns -0.0 into 0.0.
+
+**An area load.** Both `InitIcoMisc` copies call `ico_stage_tool_stage_loaded` after the area's pack:
+it notes the area's own record, writes the kept fields and, for a light's word, calls
+`light_AddLight(0, 0, 0)` and for the sample mode `tex_RemakeRegistersSampleMin(0)`, as
+`ReadStageSettingFile` does. The rest reads the record later in the load (`fog_MakeFogClut`; the hand
+camera's limits and the cutscene zoom, `InitCamera`) or at each picture. The title's stage
+(`stage_title`) and the model viewer's (`ico_mv_active`) keep their own record; the test rooms of
+Extras take the kept values. The title left alone plays a film (`op.c` mode 2, stage 57 or 58), not
+play recorded from a pad: with `mpegPlay` set, `start_stage_Load_thread` never starts `InitIcoMisc`,
+so nothing there reads the record (the hook asks `mpegPlay` all the same). A pad recording's header
+has the key.
+
+**Save states.** The words are in no state. After an exact load (`state_host.c` `settings_loaded`) the
+area is the state's and its record becomes the area's own; the kept values go on from the next area. A
+state that loads its checkpoint goes through the area load. The key is a simulation key
+(`sim_keys.c`): some of the words change play (the view scale, the hand camera's limits), so a pad
+recording made with it says so.
+
+Log: `stage settings: stage N takes the K kept values:` with a line for each (`fogFar 77 (the area's
+own 206)`), `stage settings: stage N is <the title screen|the model viewer|a film> and stays its own;
+the K kept values go on from the next area`, `stage settings: kept from now on: fogFar 77 (the area's
+own 205)` when a value becomes kept, `stage settings: let go: fogFar 206 was put back (the
+area's own 205)` when it is let go (the value is the last one kept before), none for the steps
+between, `stage settings: K kept values forgotten (...)` when the row or Developer mode goes off,
+and `stage settings: the loaded state's area shows its own; the K kept values go on from the next
+area`. `stage_tool_keep` holds all of it, the tools' tables read from the sources included.
+
 ### Free movement and Ask Yorda for a hint
 
 Two rows built on code the discs carry and no retail path reaches (`port/game/ico_rows.h`).
@@ -1076,6 +1126,7 @@ hold the rest.
 | Audio: Sound output | W | W | W | W | W | W | W | `soundOutputModeSet` on every disc; `options_<slug>` |
 | Developer: Developer mode | W | W | W | W | W | W | W | `achievements_<slug>` (the suspension) |
 | Developer: Debug menu | W | W | W | W | W | W | W | `settings_discs`, `settings_extra_<slug>`; the menu's rows per disc: [Developer mode](#developer-mode) |
+| Developer: Keep stage settings between areas | W | W | W | W | W | W | W | the 2001 discs' record is 0x130 bytes, without Film Noise and the last four words of Other Settings; `stage_tool_keep` (all seven), `settings_discs` |
 | Developer: Free movement | W | W | W | W | W | W | W | the four `subBoyControl` copies carry the game's debug move on every disc (`ACTDebugMove_jun26` on `jun26`); `settings_discs`, `ico_rows` |
 | Controls: Ask Yorda for a hint (Remap controls) | W | W | W | H | H | H | W | `ICO_NTSCAUG6JUN26` (no hint objects: `LwsKyomiGeo_ntscaug6jun26`); `settings_discs` |
 | Customize > Shadows: Shadow toughness American | W | W | W | W | W | N | W | `ico_variant_offered`; `variants_<slug>`, `settings_extra_<slug>` |
@@ -1369,7 +1420,7 @@ row's source beside it); every other address is refused (`ico_gs_peek`).
 
 ### How the pause menu's stats are counted
 
-The panel's lines (`port/ui/settings.c` `pauseStats`) read the run's counters (`ico_gs_run_*`),
+The panel's lines (`port/ui/settings_journey.c` `ui__journey_show`) read the run's counters (`ico_gs_run_*`),
 each fed by one path (issue 162):
 
 - Yorda captured: the `YORDA_GRABBED` hook counts the capture the moment the shadow sets `carrier`
@@ -1819,8 +1870,10 @@ has.
   15 and 7,238; `p3` 8 and 7,796 against 17 and 5,836; `p4` 1 and 2,349 against 17 and 6,568) with
   their own texture set (`8test/texture/`); its layout has 32 rows against 78, with no shadow
   generators (kind 4), no kind 12, 19, 22, 26 or 28 rows (the shipped room's doors, switches and
-  fittings), one save couch (kind 16) against three, and fifteen rows of kind 266, which no table of
-  the shipped game names, laid along the walkways. The disc carries no date or version for it.
+  fittings), one save couch (kind 16) against three, and fifteen torches (kind 10, `TORCH`, with
+  light 1: the row's kind and light are one byte each at 0x46 and 0x47, `GenGeo` in
+  `ico2/common/include/typedef.h`), all lit at the start (`initArg` 1), laid along the walkways; the
+  shipped room has none. The disc carries no date or version for it.
 - The climbing room's floors and walls: its collision, `object/sdf/8test/collis/st08a.cl`, belongs
   to model 1140 (European; 1105 North American, 1136 Japanese, Korean and Asian, 1100 August
   2001), whose model file `object/sdf/8test/model/st08a_p1.p2o` in `STG8TEST.DF` is an empty
@@ -1833,9 +1886,18 @@ has.
   through the world (the phone's log: `no floor below` at every tick line, his root from y 788 to
   90003 in 10 s, no camera zone with a floor under its centre). The code and the stub are the same
   on every disc that has the pack, so on the original the room has no floor either. The port gives
-  such a carrier the one matrix a one-part model's node 0 holds, the layout's
-  (`initPolygonState`, `ico2/common/src/DObj.c`), and keeps its `nodeNum` 0, so only the collision
-  passes, which read node 0 whatever the count, see it. DATA.DF holds exactly one model with no
+  such a carrier the one matrix and the one quaternion a one-part model's node 0 holds, the layout's
+  (`initPolygonState`, `ico2/common/src/DObj.c`), and keeps its `nodeNum` 0, so only the code that
+  reads node 0 whatever the count sees them: the collision passes, and every object standing on the
+  floor, which is linked to the carrier and takes its place from node 0's matrix and its turn from
+  node 0's quaternion (`LinkParentOfDObj`; `GetRootQuaternionByDObj`,
+  `ico2/sugipon/src/geometryManager.c`). Without the quaternion that turn is the next block header's
+  text, up to about 10^38. The first effect it spoils on the European disc is package 53,
+  `BOX_LAND`: one motion plays it, 1144, a box's landing (`initLanding`, `ico2/sugipon/src/box.c`),
+  and in the room it started with both its place and its turn out there (seen in a run without the
+  quaternion). On x86-64 an unguarded wind look-up (`windField.c`) then reads 8 GB before its table
+  and stops the game, 7 ticks after the room is up (issue 263;
+  [DIVERGENCES.md](DIVERGENCES.md) FP-4). DATA.DF holds exactly one model with no
   parts on each disc that has `STG8TEST.DF` and none on the June 2001 demo (ctest
   `collision_carrier_disc` and its per-disc rows read every model member of every pack), so no other
   object changes ([DIVERGENCES.md](DIVERGENCES.md) GL-18). The diagnosis with its file and line

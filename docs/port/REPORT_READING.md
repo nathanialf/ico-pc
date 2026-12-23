@@ -83,7 +83,7 @@ read from this input (...)` while the others still run.
      halved the allowance's balance and the steps late by the pacer's wake alone, taken as on
      time, and the wake allowance the device measured with where it came from (a log before the
      measure: `wake W (at most M ms)`)
-     ([the wake](DISPLAY.md#the-present-allowance)); `-` where the log has none of them. A block
+     ([the wake](DISPLAY_ALLOWANCE.md#the-rule)); `-` where the log has none of them. A block
      marked `<0.9` with many refusals and halvings is the allowance holding pictures the times
      allow.
 5. **The slowest stages**, by their lowest block's shown rate over the rate in force: the blocks,

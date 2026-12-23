@@ -530,8 +530,8 @@ typedef struct UiStateSlotInfo {
     int loadable;             /* it would load now */
     int refusal_str;          /* UI_STR_* naming why not (when !loadable), or what a load
                                  will do (loadable: it continues from its checkpoint); 0 none */
-    unsigned int play_frames; /* for playTimeText */
-    int stage_no;             /* for areaName */
+    unsigned int play_frames; /* for ui__settings_play_time */
+    int stage_no;             /* for ui__settings_area_name */
     long long saved_at;       /* time(NULL) */
     char png_path[260];       /* "" when none */
 } UiStateSlotInfo;
@@ -1038,6 +1038,10 @@ typedef enum UiSettingsOpt {
     /* Developer's Free movement: [developer] free_movement, shown while
        Developer mode is on (port/game/ico_rows.h) */
     UI_OPT_FREE_MOVEMENT,
+    /* Developer's Keep stage settings between areas: [developer]
+       keep_stage_settings, shown while Developer mode is on
+       (port/game/stage_tool_keep.h) */
+    UI_OPT_STAGE_KEEP,
     /* Customize's new rows of the New Game draft (port/game/difficulty.h):
        No Shadows (Shadows), Knock-down limit (Off, 1..9), Knock-downs count
        (Each room, Whole journey) and Permadeath (Rules).  The draft's other

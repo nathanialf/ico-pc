@@ -252,6 +252,50 @@ static void test_buf(void)
     free(p);
 }
 
+/* AddressSanitizer ends the program at a size malloc refuses */
+#if defined(__SANITIZE_ADDRESS__)
+#define TEST_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TEST_ASAN 1
+#endif
+#endif
+
+/* The buffers made at the start: the first copy finds them, a section with
+   no size is left alone, and one that memory runs out for stays empty with
+   the sections after it still made. */
+static void test_reserve(void)
+{
+    static const unsigned char from[4096] = {1, 2, 3};
+    const void *src[3] = {from, NULL, NULL};
+    const size_t n[3] = {sizeof from, 8192, 0};
+    void *p[3] = {NULL, NULL, NULL};
+    uint64_t cap[3] = {0, 0, 0};
+    void *first;
+    int i;
+
+    CHECK(ico_capsule_reserve(p, cap, src, n, 3) == 4096 + 8192);
+    CHECK(p[0] != NULL && memcmp(p[0], from, sizeof from) == 0);
+    CHECK(p[1] != NULL && ((unsigned char *)p[1])[8191] == 0);
+    CHECK(p[2] == NULL && cap[2] == 0);
+    first = p[0];
+    CHECK(ico_capsule_buf(&p[0], &cap[0], 4096) == first); /* the first copy: no new buffer */
+    for (i = 0; i < 3; i++) {
+        free(p[i]);
+        p[i] = NULL;
+        cap[i] = 0;
+    }
+#ifndef TEST_ASAN
+    {
+        const size_t huge[3] = {SIZE_MAX / 2, 8192, 0};
+
+        CHECK(ico_capsule_reserve(p, cap, src, huge, 3) == 8192);
+        CHECK(p[0] == NULL && cap[0] == 0 && p[1] != NULL && cap[1] == 8192);
+        free(p[1]);
+    }
+#endif
+}
+
 /* The anchor a report describes: a newer anchor's copy running (or
    failed) leaves the anchor before described, its set, cause, stage and
    tick with its own state words; only a finished copy moves the report
@@ -370,6 +414,7 @@ int main(void)
     test_manifest();
     test_cost_line();
     test_buf();
+    test_reserve();
     test_slot();
     test_slot_read();
     test_platform();

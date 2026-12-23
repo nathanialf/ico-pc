@@ -28,7 +28,8 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   and the mode choice; the bound on the SPU2's lead over the game (2 s of pulls with the
   game's frames frozen render exactly 120 ms, then a ramp and silence counted as held back; the
   game stepping releases the hold 40 ms under the bound, the trim plays the stream slower while
-  over 64 ms and stops under 32) (`audio_pull`). Its checks are counts, fences and samples, never wall
+  over 64 ms and stops under 32); a sound keyed on once after a stall keeps its voice's slot
+  (`audio_pull`). Its checks are counts, fences and samples, never wall
   time, so a loaded machine or `ctest -j` only makes it slower (the free-running part raises the
   lock's wait bound to 500 ms, the one wall-clock bound); a failing check prints its values and
   each part prints a line of its counts. It is the program to run under ThreadSanitizer, with
@@ -61,7 +62,9 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 - `pan_test.c`: mirror mode's pan swap and the per-[vsync](ARCHITECTURE.md#terms) block size
   (`audio_pan`).
 - `sndn2_test.c`: the SNDN2DRV host and the Sg sequencer against what the IRX's code does; reads
-  the disc when present; also `sw_log`'s bound (the longest page-full line arrives whole, a longer one ends in `...`), and the audio lock's sites with a counting fake lock (`sndn2`).
+  the disc when present; a sound keyed on while the SPU2 does not render keeps its slot (slow and
+  never-rising attacks, a key-off, a second key-on, a save state in that time), and a voice with no
+  slot is logged once a stage; also `sw_log`'s bound (the longest page-full line arrives whole, a longer one ends in `...`), and the audio lock's sites with a counting fake lock (`sndn2`).
 - `spu2_bench.c`: the [SPU2](ARCHITECTURE.md#terms) render's cost, and with `--check` a CRC-32 of
   five 10 s scenes (`spu2_render_crc`).
 - `spu2_test.c`: the software SPU2 and its [libsd](ARCHITECTURE.md#terms) front end: interpolation,
@@ -326,21 +329,33 @@ Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
   leaves the new area's memory alone; the allocator's line at check 598 (`motion_viewer`).
 - `collision_carrier_test.c`: a display object whose model has no parts but which carries a
   collision (`ico2/common/src/DObj.c` `initPolygonState`'s PC-port block), with DObj.c, the
-  allocator over the EE RAM arena, the field collision and the matrix stack and tables compiled in
-  and the character files, the motion set-up and the object table stubbed. `synth`: the carrier
-  gets one 64-byte node matrix holding the layout's (identity; a moved and turned row's), its
+  allocator over the EE RAM arena, the field collision, the matrix stack and tables, the root
+  geometry, the particle effects and the wind field compiled in and the character files, the motion
+  set-up and the object table stubbed. `synth`: the carrier gets one 64-byte node matrix and one
+  16-byte node quaternion holding the layout's (identity; a moved and turned row's), its
   `dobj:` line names the model, the layout row (-1 when the newest object already has a display
   object) and the collision path, and a floor probe hits its floor (y 0; the moved row's y); the
   same object with its collision attached after the create (the original's state) reads the next
-  block header's tag as its matrix and no probe finds the floor; a one-part model with a
+  block header's tag as its matrix and no probe finds the floor; an object linked to the carrier as
+  a character standing on it reads its own turn back, and an effect set with that turn stays within
+  1000 of it over 30 steps of the wind, while on the original's carrier the turn is the header's
+  text, the effect leaves every room, one `particleEffect:` line names its slot, package and emitter
+  and its wind is the table's last entry; a one-part model with a
   collision, a 0-part model without one and a 0-part model with a skeleton allocate the same
-  blocks as without the collision, the carrier those plus one of 64 bytes (`collision_carrier`,
+  blocks as without the collision, the carrier those plus one of 64 and one of 16 bytes
+  (`collision_carrier`,
   `collision_carrier_ntsc`, `collision_carrier_jun26`). `disc`: DATA.DF holds exactly one model
   with no parts, `STG8TEST.DF`'s `st08a_p1.p2o` with the disc's model id (none on the June 2001
   demo), and the room's `st08a.cl` on its carrier finds y 0 at the origin and y -1323.67 from camera
   zone 20's box top, neither with the collision attached after the create; skipped (77) without
   the image (`collision_carrier_disc`, `collision_carrier_disc_jpn`, `_kor`, `_cn`, `_ntsc`,
   `_aug6`, `_jun26`).
+- `wind_field_test.c`: the wind table's index (`ico2/sugipon/src/windField.c`, linked whole, the
+  fan's drawing stubbed) in the simulation's float mode, for 0, 150, +-5000, +-6000, 4e10, -1e12,
+  +-Fmax, +-NaN, +-Inf and `0xFFFFFFFF`: along the wind the entry by distance, the last one past
+  the table's end; across it the entry of the other coordinate (a product by zero); in the radial
+  field the first or last cell by the sign, a finite wind in every cell with the centre on a cell,
+  and the last entry with the centre out of the conversion's range (`wind_field`).
 - `difficulty_test.c`: each journey's difficulty record (`port/game/difficulty.h`) on the CPU,
   one run per disc: the presets row by row (Hard's Shadow toughness per disc), each classified as
   itself and one changed row Custom (the disc's own barrier and seconds equal to Normal's; the
@@ -1326,7 +1341,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   of a 30 frames a second game keep real time, never two frames in a row unpresented), and the
   present allowance with the fence (`test120Budget`: at 120 Hz and 12 ms of GPU a picture about
   one present a step after the first second, the lock's probes failing back to one with no step a
-  period late, no climb refused, the alphas on the grid; a GPU-bound phone at 60 Hz presents its
+  period late, the alphas on the grid; a GPU-bound phone at 60 Hz presents its
   new frames and under 33 a second with the probes and keeps real time; both print the rule
   before's numbers beside), the disc's excuse (`testDiscWait126`: every 150th step 100 ms
   long waiting for the disc drops nothing, each counted in `discExcused`), and the render thread's
@@ -1737,27 +1752,31 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   steps, the hold, the lock's climb a probe straight back to the ceiling that holds through its 60
   steps, the display's wait excused, `pace_display_wait` with and without OpenGL's fence
   waits, never above the ceiling), the timer path's unbound start (`testBudgetUnbound`: 15
-  presents a step on time never refused, a drop held to the ceiling of 8, the climb unbound again,
-  straight back to unbound at 4 ms of GPU, one at a time and then refused at 3 ms by the GPU gate,
+  presents a step on time never refused, a drop held to the ceiling of 8, the probe unbound again
+  at 4 and at 26 ms of GPU,
   the lock's allowance never unbound), the reporters' sequences replayed from their logs
   (`testBudgetHitch130`: issue 130's one late step leaves an uncapped 6 presents a step unbound
   with nothing refused, two within 60 steps hold it to 1 and 120 steps later it is unbound again
-  at 1.2 ms of GPU, at 1 with a refused climb every 60 steps at 9 ms; `testBudgetSustained`: the
-  item-3 case held to 1, issue 139's GPU-bound lock held to 0 with two failed probes (302
+  at 1.2 and at 9 ms of GPU; `testBudgetSustained`: the
+  item-3 case held to 1 with two failed probes, issue 139's GPU-bound lock held to 0 with two failed probes (302
   presents in 600 steps); `testBudgetGlWait126`: issue 126's OpenGL display wait excused, the
   same numbers on Vulkan dropping to 0 and back to 1 after 120 steps, the GPU-bound OpenGL blocks
   at 0; `testBudgetDiscWait126`: the disc's excuse, 100 ms late with 100 ms of disc wait drops
   nothing, with none or 20 ms it drops to 0, late by the wait and half a refresh is excused and a
   nanosecond more is not, the timer path paced by the GPU keeps its balance, the drop line's
-  `disc wait`; `testBudgetLines`: the drop, climb, refused-climb and 10 s words of those sequences (the
+  `disc wait`; `testBudgetLines`: the drop, probe, failed-probe and 10 s words of those sequences (the
   GPU figure named `GPU span`, `GPU busy` for a busy time) and the lock's clock part, compared
   word for word), the lock's probe as rates (`testBudgetProbe126`: issue 126's D3D11 drop with a
   15 ms span the old gate refused, back at 1 a step 120 steps later and 600 presents in the next
   600 steps, 60 a second; `testBudgetProbeWait`: failed probes doubling the wait to 240, 480,
   960 and 960 steps with the new frames only between, a probe failed at its 60th step, one that
-  holds setting the wait back to 120), and the timer path with a GPU queue
+  holds setting the wait back to 120), the timer path's probe (`testBudgetTimerProbe`: bounds
+  over minutes: the presents back in full at 26.6 ms of GPU with a hitch every 100 steps, under 1
+  step in 200 late where every in-between is, a light scene back within 2.5 s), the GPU's backlog under a blocking hand-over
+  (`testBudgetBacklog`: 30 to 33 ms a picture), a probe's watch over late steps (`testBudgetWatchLate`),
+  and the timer path with a GPU queue
   (`testBudgetTimerLoop`: nothing binds at 4 or 12 ms of GPU a picture nor on back-to-back 1 ms
-  presents, the in-betweens held at 20 ms so no step ends half a period late, FIFO's return past
+  presents, at 20 ms only the probes' steps half a period late, FIFO's return past
   the deadline excused), the FIFO fallback at 120 Hz (`testBudgetFifo120`: vsync off, a 28 ms GPU,
   every present waiting for the next vblank: 30 presents a second, nothing armed or dropped); the
   clamp of a cap above the refresh in mailbox mode (`testPresentGap`, `testCapEqualsRefresh`),

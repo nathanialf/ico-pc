@@ -99,6 +99,11 @@
  *                                 controller pressed last), "playstation"
  *                                 or a set's word ("xbox" .. "xbox_one",
  *                                 ICO_BUTTON_PICTURES_* below)
+ *   [developer] keep_stage_settings
+ *                          false  true, with developer mode: the values
+ *                                 changed in the Stage Setting tools stay
+ *                                 when the next area loads
+ *                                 (stage_tool_keep.h); a pad-recording key
  *   [dev] debug_option     0      with developer mode: non-zero loads the
  *                                 debug option table the Debug Mode page saves
  *
@@ -474,6 +479,15 @@ const char *ico_opt_zoom_type_name(int type);
 int ico_opt_zoom_keep_on_cut(void);
 /* sets it for this run (non-zero: on) */
 void ico_opt_set_zoom_keep_on_cut(int on);
+/* [developer] keep_stage_settings: false (the default: every area starts with
+   its own light, shadows, fog and picture settings) or true (with developer
+   mode, the values changed in the Debug menu's Stage Setting tools go on in
+   the next areas: port/game/stage_tool_keep.h).  The value in force is logged
+   when it changes ("options: stage settings kept between areas <off|on>").
+   1 when on, developer mode or not. */
+int ico_opt_stage_tool_keep(void);
+/* sets it for this run (non-zero: on) */
+void ico_opt_set_stage_tool_keep(int on);
 /* [gameplay] camera_reset: "off" (the default on every disc: the game as
    shipped) or "on" (camera_reset.h: R3 puts the look-around back on the
    boy at once).  Another word reads as off, logged once; the value in force

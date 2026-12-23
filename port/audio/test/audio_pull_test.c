@@ -43,7 +43,11 @@
  *     that, the steady lead releases it; a lock miss at the bound's edge
  *     latches no hold, the next callback renders up to the bound.
  *     Elsewhere the game is stepped ahead of every pull (pull, the
- *     free-running part's stepper), so the bound never holds there.
+ *     free-running part's stepper), so the bound never holds there, but for
+ *     the next part;
+ *   - a looping sound keyed on once by the real sequencer and driver after
+ *     a stall of the game (0 to 330 ms), in simulated time: it keeps its slot
+ *     while the lag is caught up and while the output is held back.
  *
  * Every check is a count, a fence or a sample, never a wall-clock time, so
  * scheduler delays (a loaded machine, ctest -j) change how long the test
@@ -55,7 +59,12 @@
 
 #include "../../test/ico_check.h"
 #include "../adpcm.h"
+#include "../sndn2_host.h"
 #include "../spu2.h"
+#include "../spu2_sd.h"
+#include "se_fixture.h"
+#include "sif_host.h"
+#include "sound.h"
 
 #define PULL_FRAMES 480
 #define SCENE_FRAMES 96000 /* 2 s */
@@ -870,6 +879,100 @@ static void test_hold_film(void)
     pull_frozen(dev);
 }
 
+/* --- a sound keyed on after a stall ------------------------------------------------------ */
+
+/* The game's clock against the device's, in microseconds of simulated time
+   (nothing here reads the machine's clock): the device takes 480 frames
+   every 10 ms, the game steps a 59.94 Hz vsync and ticks the driver. */
+#define DEV_US 10000
+#define VSYNC_US 16683
+#define RESYNC_US 100000 /* the pacer drops a longer lag (window_present.h RESYNC_NS) */
+
+typedef struct Stalled {
+    int slot; /* SgGetSlotStatus of the voice's slot half a second later */
+    int env;  /* and the voice's envelope */
+} Stalled;
+
+/* Steady play, a stall of the game's thread of `stall_us`, then a looping
+   sound keyed on once, at the tick `key_tick` (0 the first) after it; the lag of
+   a stall up to RESYNC_US is caught up by steps of `step_us`, a longer one
+   dropped.  phase_us: where the device's takes fall in the game's vsyncs. */
+static Stalled play_after_stall(int stall_us, int step_us, int phase_us, int key_tick)
+{
+    static uint8_t hd[SE_FX_HD_BYTES] __attribute__((aligned(16)));
+    const long stall_at = 12L * VSYNC_US;
+    long dev_at = phase_us, due = 0, now = 0;
+    int vab, tick;
+    Stalled r;
+
+    ico_sif_host_reset();
+    ico_sndn2_host_reset();
+    CHECK(SgSndn2RemoteInit() == 0, "the driver's bind");
+    SgInit();
+    se_fx_hd(hd);
+    se_fx_loop();
+    vab = SgVabOpenFakeBody((int *)hd, SE_FX_BODY);
+    restart();
+    for (tick = 0; tick < 48; tick++) {
+        if (due == stall_at) {
+            now = due + stall_us;
+            if (stall_us > RESYNC_US) {
+                due = now;
+            }
+        } else {
+            now = now + step_us > due ? now + step_us : due;
+        }
+        for (; dev_at <= now; dev_at += DEV_US) {
+            pull_frozen(dev);
+        }
+        ico_audio_sdl_game_step(tick % 5 == 4 ? 801 : 800);
+        if (tick == 12 + key_tick) {
+            CHECK(SgSePlay(vab, 0, 0) == 0, "the sound is not played");
+        }
+        SgCalledTickProc();
+        due += VSYNC_US;
+    }
+    r.slot = SgGetSlotStatus(0, 0);
+    r.env = spu2_sd_get_param(SPU2_SD_VPARAM_ENVX | SPU2_SD_VOICE(0, 0));
+    ico_audio_sdl_game_step(RATE); /* level again, the trim off */
+    pull_frozen(dev);
+    ico_audio_sdl_game_step(0);
+    return r;
+}
+
+/* A key-on after a stall keeps its slot whatever the stall was: right after
+   it, while the lag is caught up (four ticks fit between two of the
+   device's takes) or while the output is held back behind the game (the
+   SPU2's clock stands still for about six vsyncs), and later. */
+static void test_key_on_after_stall(void)
+{
+    static const int stalls_ms[] = {0, 50, 80, 100, 150, 330};
+    static const int key_ticks[] = {0, 2};
+    static const int steps_us[] = {2000, 8000};
+    size_t i, j, k;
+    int phase;
+
+    for (i = 0; i < sizeof stalls_ms / sizeof stalls_ms[0]; i++) {
+        for (k = 0; k < sizeof key_ticks / sizeof key_ticks[0]; k++) {
+            int lost[2] = {0, 0}, silent = 0;
+
+            for (j = 0; j < 2; j++) {
+                for (phase = 0; phase < DEV_US; phase += 5000) {
+                    const Stalled r =
+                        play_after_stall(stalls_ms[i] * 1000, steps_us[j], phase, key_ticks[k]);
+
+                    lost[j] += r.slot != 2;
+                    silent += r.env < 0x7000;
+                }
+            }
+            CHECK(lost[0] + lost[1] == 0 && silent == 0,
+                  "a stall of %d ms, the key-on at tick %d after it: the voice lost its slot in %d "
+                  "of 2 runs caught up in steps of 2 ms, %d of 2 in steps of 8 ms; silent in %d",
+                  stalls_ms[i], key_ticks[k], lost[0], lost[1], silent);
+        }
+    }
+}
+
 int main(void)
 {
     const SDL_AudioSpec spec = {SDL_AUDIO_S16LE, CHANNELS, RATE};
@@ -893,6 +996,7 @@ int main(void)
     test_summary_and_mode();
     test_hold();
     test_hold_film();
+    test_key_on_after_stall();
 
     SDL_DestroyAudioStream(stream);
     stream = NULL;

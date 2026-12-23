@@ -34,10 +34,7 @@ typedef struct WindowPres {
     Uint64 cost;             /* how long the last rd_present took */
     PaceHist paceHist;       /* the last presents' costs (pace_policy.h) */
     bool paceSlow;           /* pace_slow_present after the last present */
-    /* a frame pace left unpresented since the last present (pace_late_skip)
-       and its number */
-    bool skipOpen;
-    uint32_t skipFrame;
+    PaceSkipRun skipRun;     /* the frames pace left unpresented since the last present */
     /* the rate log */
     Uint64 statAt;
     unsigned statPresents, statFrames;
@@ -171,6 +168,7 @@ typedef struct WindowPres {
     PaceWake wake;
     PaceHist gpuHist;
     Uint64 gpuNs, displayWaitNs, fenceWaitNs, stepNs;
+    Uint64 stepReadsNs;     /* stepNs's waits for a picture's reads (step_note) */
     bool fenceHoldsDisplay; /* RhiStats.fenceWaitsHoldDisplay (OpenGL), vsync on */
     /* a numeric cap above the refresh in mailbox mode held to one present
        a refresh (pace_cap_above_refresh): the refresh at this pace (0: not
@@ -180,7 +178,7 @@ typedef struct WindowPres {
     /* the 10 s line's allowance counts at the block's start, and the
        allowance they are of (the timer path's or the lock's) */
     const PaceBudget *budgetAtOf;
-    unsigned budgetRefusedAt, budgetDropsAt, budgetClimbsAt, budgetClimbRefusalsAt;
+    unsigned budgetRefusedAt, budgetDropsAt, budgetClimbsAt;
     /* the step-deadline rule (pace_policy.h pace_rt_further_ask): the step's
        own time and its back-off, the render thread's pipeline as predicted
        from the presents handed over, rd_thread_read_wait_ns at the last

@@ -119,6 +119,10 @@ int lt_ext_set_rim(int index, int rim);
 int lt_ext_row_rim(int index);
 /* the label as it would be drawn now (tests) */
 const char *lt_ext_row_text(int index);
+/* How wide utf8 would be drawn as text row index's label (x units: the row's
+   size, its shrink to fit its box): over the box's width only where the
+   smallest size does not fit.  0 for a row that is not a port text row. */
+float lt_ext_row_width_of(int index, const char *utf8);
 /* Where a text row's lettering stands as its row is built (its dispY, dispH
    and dispW, its text now, the shrink to fit): the top of the first line's
    capitals and the bottom of the last line's descenders, field lines of

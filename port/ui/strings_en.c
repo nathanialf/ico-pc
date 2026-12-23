@@ -1043,4 +1043,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_START_GUARD_TITLE] = "The game changed its graphics",
     [UI_STR_START_GUARD_BODY] =
         "%s did not start the last two times,\nso this start uses %s.\nYou can change it in the Options.",
+    [UI_STR_OPT_STAGE_KEEP] = "Keep stage settings between areas",
+    [UI_STR_OPT_STAGE_KEEP_NOTE] =
+        "Values you change in the Debug menu's Stage Setting stay when the next area loads. Turning this off forgets them.",
 };

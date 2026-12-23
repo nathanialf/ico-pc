@@ -201,13 +201,18 @@ void ExecWindField(float str)
                 samplePos[0] = ((float)j - 10.0f) * 100.0f;
                 sceVu0SubVector(d, samplePos, windCenter);
                 len = FSqrt(sceVu0InnerProduct(d, d));
-                n = (int)(len * 0.1f *
-                          ((float)((60 - systemStatus[0] * 10) / systemStatus[1]) / 60.0f));
-                m = n < 256 ? n : 255;
+                /* PC port: the EE's conversion saturates (getParallelWindVector) */
+                n = ps2_ftoi(len * 0.1f *
+                             ((float)((60 - systemStatus[0] * 10) / systemStatus[1]) / 60.0f));
+                m = n < 256 ? (n < 0 ? 0 : n) : 255;
                 (windCell[i] + j)->str = windStrength[m];
-                sceVu0ScaleVector(windCell[i][j].v, d,
-                                  60.0f / (float)((60 - systemStatus[0] * 10) / systemStatus[1]) *
-                                      windStrength[m] / len);
+                /* PC port: len is 0 for a centre on the cell, where the EE's div
+                   gives a number and the offset's 0 makes it 0 */
+                sceVu0ScaleVector(
+                    windCell[i][j].v, d,
+                    ps2_div(60.0f / (float)((60 - systemStatus[0] * 10) / systemStatus[1]) *
+                                windStrength[m],
+                            len));
             }
         }
     }
@@ -239,13 +244,23 @@ static float *getParallelWindVector(float *power, float *pos)
     float s;
     int i;
     int n;
+    float at[3];
 
-    d = plane_distance(pos, windPlane);
+    /* PC port: the EE has no NaN and its conversion saturates by sign: a
+       position made of such a bit pattern, or too far out for an int, takes
+       the last entry.  The host's conversion gives INT_MIN there on x86,
+       an index 8 GB before the table (issue 263).  The position is read as
+       the EE reads it before the product and the sign test, which a NaN
+       passes unchanged. */
+    for (i = 0; i < 3; i++) {
+        at[i] = ps2_operand(pos[i]);
+    }
+    d = ps2_operand(plane_distance(at, windPlane));
     if (d < 0.0f)
         d = -d;
 
-    n = (int)(d * 0.1f * ((float)((60 - systemStatus[0] * 10) / systemStatus[1]) / 60.0f));
-    i = n < 256 ? n : 255;
+    n = ps2_ftoi(d * 0.1f * ((float)((60 - systemStatus[0] * 10) / systemStatus[1]) / 60.0f));
+    i = n < 256 ? (n < 0 ? 0 : n) : 255;
     s = windStrength[i] * (60.0f / (float)((60 - systemStatus[0] * 10) / systemStatus[1]));
     if (power)
         *power = s;
@@ -258,8 +273,9 @@ static float *getRadiateWindVector(float *power, float *pos)
     int x;
     int z;
 
-    z = (int)(pos[2] * 0.01f + 10.0f);
-    x = (int)(pos[0] * 0.01f + 10.0f);
+    /* PC port: as the EE converts (getParallelWindVector) */
+    z = ps2_ftoi(ps2_operand(pos[2]) * 0.01f + 10.0f);
+    x = ps2_ftoi(ps2_operand(pos[0]) * 0.01f + 10.0f);
     z = z < 0 ? 0 : (z < 20 ? z : 19);
     x = x < 0 ? 0 : (x < 20 ? x : 19);
     if (power)

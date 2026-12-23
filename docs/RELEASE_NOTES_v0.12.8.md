@@ -1,0 +1,17 @@
+# ICO PC v0.12.8
+
+## New
+
+- In Developer mode, Options > Developer > Keep stage settings between areas keeps the values you change in the debug menu's Stage Setting tools (light, shadows, fog, film noise and the other settings) when the next area loads. Off by default.
+
+## Fixed
+
+- Android save states made with v0.12.7 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
+- On Options > Remap controls, the arrow that shows there are more rows sits closer to the list.
+- On some computers a room's wind or running water could be missing after a slow room change, with only the birds left. The sounds now always stay.
+- On phones using OpenGL ES, and on PCs using OpenGL or Direct3D with vsync on, the game could stay at 30 pictures a second for a whole session after a short hitch at start-up. It now goes back to full speed within a few seconds.
+- On computers where the processor draws the picture because no graphics chip driver works, frame rates of 60 and above no longer run the game at half speed or make it slow down and then jump ahead. It can still lose a moment right after the picture suddenly gets heavier, such as on entering a new area.
+- The climbing test room (Extras > Unused content) no longer closes the game shortly after you enter it on computers.
+- On Chromebooks that draw with their graphics chip, the title screen and the opening ran at a few pictures a second with the Original preset, and new areas took seconds to appear. The game now hands its textures to the chip in a quicker way there. Not yet tried on a Chromebook.
+- Changing the preset loads only the textures that need it. On a slow connection to the graphics chip it could take over ten seconds and end the game.
+- Shadows no longer go missing for a moment when the picture's shape changes.

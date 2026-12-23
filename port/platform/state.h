@@ -68,7 +68,7 @@ typedef struct IcoStateSlotInfo {
     int loadable;             /* 1 when it would load (build, disc, platform match) */
     IcoStateResult why_not;   /* when !loadable */
     unsigned int play_frames; /* the game's play time at the save (ico_gs_play_frames) */
-    int stage_no;             /* for the area name (settings.c areaName) */
+    int stage_no;             /* for the area name (ui__settings_area_name) */
     long long saved_at;       /* time(NULL) at the save */
     char build_commit[48];    /* text, for the refusal popup */
     char png_path[260];       /* the thumbnail's path ("" when none) */

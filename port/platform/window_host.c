@@ -215,7 +215,6 @@ void window_timer_budget_reset(void)
     pace_budget_reset_paced(&s_pres.budget, PACE_ALLOW_MAX);
     if (s_pres.budgetAtOf == &s_pres.budget) {
         s_pres.budgetRefusedAt = s_pres.budgetDropsAt = s_pres.budgetClimbsAt = 0;
-        s_pres.budgetClimbRefusalsAt = 0;
     }
 }
 
@@ -1098,7 +1097,7 @@ static void lc_pace_reset(void *u)
     s_pres.paceEndCpuNs = 0;
     memset(&s_pres.paceHist, 0, sizeof(s_pres.paceHist));
     s_pres.paceSlow = false;
-    s_pres.skipOpen = false;
+    s_pres.skipRun.open = false;
     s_pres.cost = 0;
     s_pres.lockN = 0; /* the lock starts again from now */
     s_pres.lastReturn = 0;
@@ -4380,7 +4379,7 @@ static void perf_drain(void)
         window_perf_hint_picture(&r);
         auto_res_sample(&r);
         if (r.presented && r.gpuValid) {
-            /* the present allowance's GPU gate and budget: a timed
+            /* the present allowance's GPU figure and budget: a timed
                replay's GPU span less its display wait (two replays late;
                gpuIsSpan true; rd.h rd_perf_pace_gpu_ms: the present's own
                list waits for the window's image inside the span), the
@@ -5156,27 +5155,22 @@ void window_pace_log(Uint64 now)
     }
     /* the present allowance (pace_policy.h PaceBudget) of the path in use:
        where it holds the in-between presents, its lowest this block, the
-       presents it refused, its drops and climbs, and the GPU time its climb
-       is gated on */
+       presents it refused, its drops and climbs, and the GPU's time */
     char budget[768]; /* 256 cut the paced part short (the GPU figure lost) */
     {
         PaceBudget *b = s_pres.lockN > 0 ? &s_pres.lock.budget : &s_pres.budget;
         if (s_pres.budgetAtOf != b || b->refused < s_pres.budgetRefusedAt ||
-            b->drops < s_pres.budgetDropsAt || b->climbs < s_pres.budgetClimbsAt ||
-            b->climbRefusals < s_pres.budgetClimbRefusalsAt) {
+            b->drops < s_pres.budgetDropsAt || b->climbs < s_pres.budgetClimbsAt) {
             s_pres.budgetAtOf = b;
             s_pres.budgetRefusedAt = s_pres.budgetDropsAt = s_pres.budgetClimbsAt = 0;
-            s_pres.budgetClimbRefusalsAt = 0;
         }
         pace_budget_block_text(
-            b, s_pres.budgetRefusedAt, s_pres.budgetDropsAt, s_pres.budgetClimbsAt,
-            s_pres.budgetClimbRefusalsAt, s_pres.gpuNs, true,
-            rhi_timestamps_supported() ? "GPU not timed yet" : "no GPU timestamps", budget,
+            b, s_pres.budgetRefusedAt, s_pres.budgetDropsAt, s_pres.budgetClimbsAt, s_pres.gpuNs,
+            true, rhi_timestamps_supported() ? "GPU not timed yet" : "no GPU timestamps", budget,
             sizeof(budget));
         s_pres.budgetRefusedAt = b->refused;
         s_pres.budgetDropsAt = b->drops;
         s_pres.budgetClimbsAt = b->climbs;
-        s_pres.budgetClimbRefusalsAt = b->climbRefusals;
         pace_budget_block(b); /* a new block: its lowest from now */
         window_disc_block(b);
     }
@@ -5417,7 +5411,7 @@ void ico_window_pace(int hz)
     if (s_pres.paceEnd != 0 && now > s_pres.paceEnd) {
         const double ms = (double)(now - s_pres.paceEnd) / 1e6;
 
-        s_pres.stepNs = now - s_pres.paceEnd; /* the present allowance's GPU gate */
+        s_pres.stepNs = now - s_pres.paceEnd; /* the present allowance's step time */
         s_pres.stepSumMs += ms;
         s_pres.stepMaxMs = ms > s_pres.stepMaxMs ? ms : s_pres.stepMaxMs;
         s_pres.stepCount++;

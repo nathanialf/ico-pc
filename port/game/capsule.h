@@ -168,6 +168,14 @@ const char *ico_capsule_slot_state_words(const IcoCapsuleSlot *s, int keeps_stat
    memory ran out (*p NULL, *cap 0). */
 void *ico_capsule_buf(void **p, uint64_t *cap, size_t n);
 
+/* The held copy's `count` buffers made before the first anchor needs them,
+   n[i] bytes each (0: none), their pages touched: with src[i] copied from
+   there, so the source's pages are read for the first time here too, else
+   filled with 0.  A buffer that memory runs out for stays NULL (the first
+   copy asks again).  Returns the bytes made ready. */
+uint64_t ico_capsule_reserve(void **p, uint64_t *cap, const void *const *src, const size_t *n,
+                             int count);
+
 /* The [dev] tick at which the replay loads the anchor: early in the run,
    and before the anchor's own tick (a load puts the tick back to it, and
    the inputs start there).  0 when the anchor's tick is too early. */

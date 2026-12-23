@@ -51,7 +51,8 @@ endif()
 # yorda_safe hook, and pit_time's ratio and its four hooks in enemy_act.c (a text scan),
 # and shadow_speed's hook in act-game.c, its three pushes in commonact.c and its record key in
 # main_host.c (text scans), and yorda_trips' four hooks in girl_act.c (this disc's mail
-# among them), its two in icoMisc.c and its simulation key (text scans), and shadows_together's
+# among them), its two in icoMisc.c with the Stage Setting tools' two after them and its
+# simulation key (text scans), and shadows_together's
 # answer, count and log lines, its hook and eleven callers in enemy_act.c and its simulation key
 # (text scans), and zoom_type's key and the camera's four R2 tests, two resets and the June
 # 2001 look-around's test in camera-root.c and camera-ico2.c (text scans), and
@@ -277,11 +278,15 @@ endif()
 # the field collision (fumi/src/fieldCollision.c) and the matrix stack and
 # tables (sugipon/src/matrixDrive.c, quaternion.c, tableSin.c) compiled in,
 # the character files, the motion set-up and the object table stubbed.
-# `synth`: the carrier gets one 64-byte node matrix holding the layout's
-# (identity; a moved and turned row's) and its `dobj:` line, and a floor probe
-# hits its floor; the same object with its collision attached after the create
-# (the original) reads a block header's tag as its matrix and finds no floor;
-# a one-part model with a collision, a 0-part model without one and a 0-part
+# `synth`: the carrier gets one 64-byte node matrix and one 16-byte node
+# quaternion holding the layout's (identity; a moved and turned row's) and its
+# `dobj:` line, and a floor probe hits its floor; a character linked to it
+# (sugipon/src/geometryManager.c) keeps its turn, and an effect set with that
+# turn (particleEffect.c, windField.c) stays in the room; the same object with
+# its collision attached after the create (the original) reads a block header's
+# tag as its matrix and finds no floor, and an effect set with the turn read
+# there goes past every room, is logged once (particle_watch.c) and still has a
+# wind; a one-part model with a collision, a 0-part model without one and a 0-part
 # model with a skeleton keep their allocations.  `disc`: DATA.DF holds exactly
 # one model without parts (STG8TEST.DF's st08a_p1.p2o; none on the June 2001
 # demo) and the room's st08a.cl on its carrier finds the floor at the origin
@@ -294,7 +299,11 @@ add_executable(collision_carrier_test test/collision_carrier_test.c
     "${CMAKE_SOURCE_DIR}/ico2/fumi/src/fieldCollision.c"
     "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/matrixDrive.c"
     "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/quaternion.c"
-    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c")
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/geometryManager.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/particleEffect.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/windField.c"
+    particle_watch.c)
 target_include_directories(collision_carrier_test PRIVATE ${_ico_carrier_incs}
                            "${CMAKE_SOURCE_DIR}/port/include" "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_definitions(collision_carrier_test PRIVATE ${ICO_GAME_DEFINITIONS})
@@ -326,6 +335,26 @@ if(ICO_RUN_TESTS)
         set_tests_properties(collision_carrier_disc_${_slug} PROPERTIES SKIP_RETURN_CODE 77
                              TIMEOUT 600)
     endforeach()
+endif()
+
+# wind_field_test: the wind table's index (ico2/sugipon/src/windField.c, linked
+# whole, the fan's drawing stubbed) for positions at, near and past the end of
+# the table and for the bit patterns only the PS2 reads as numbers: the index
+# saturates as the EE's conversion does, in the parallel and the radial field.
+# CPU only.
+add_executable(wind_field_test test/wind_field_test.c
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/windField.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/matrixDrive.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c")
+ico_include_dirs(sugipon _ico_wind_field_incs)
+target_include_directories(wind_field_test PRIVATE ${_ico_wind_field_incs}
+                           "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_definitions(wind_field_test PRIVATE ${ICO_GAME_DEFINITIONS})
+target_compile_options(wind_field_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
+                       ${ICO_GAME_WARNINGS})
+target_link_libraries(wind_field_test PRIVATE ico_region ico_math ico_platform)
+if(ICO_RUN_TESTS)
+    add_test(NAME wind_field COMMAND wind_field_test)
 endif()
 
 # motion_viewer_test: the Debug menu's Motion Viewer
@@ -566,6 +595,35 @@ target_compile_definitions(zoom_toggle_test PRIVATE
     ICO_CAMERA_ROOT_SRC="${CMAKE_SOURCE_DIR}/ico2/omori/src/camera-root.c")
 if(ICO_RUN_TESTS)
     add_test(NAME zoom_toggle COMMAND zoom_toggle_test)
+endif()
+
+# Keep stage settings between areas (stage_tool_keep.h): the module and the
+# Debug menu's gate whole over the game's Fog Tool and fog table (ZFog.c) and
+# matrices, area loads as InitIcoMisc makes them, on each of the seven discs in
+# one run; the tools' tables (text scans) against the module's fields. CPU only.
+add_executable(stage_tool_keep_test test/stage_tool_keep_test.c stage_tool_keep.c debug_menu_gate.c
+    ../platform/host_config.c "${CMAKE_SOURCE_DIR}/ico2/seki/src/ZFog.c"
+    "${CMAKE_SOURCE_DIR}/ico2/sugipon/src/tableSin.c")
+ico_include_dirs(seki _ico_stage_keep_incs)
+target_include_directories(stage_tool_keep_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/port/platform" "${CMAKE_SOURCE_DIR}/port/render"
+    "${CMAKE_SOURCE_DIR}/port/shaders" "${CMAKE_SOURCE_DIR}/port/math"
+    "${CMAKE_SOURCE_DIR}/port/rhi" ${_ico_stage_keep_incs})
+target_compile_definitions(stage_tool_keep_test PRIVATE ICO_HOST=1 ICO_RD=1
+    ICO_GSBASE_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/GsBase.c"
+    ICO_SHADOW_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/Shadow.c"
+    ICO_ZFOG_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/ZFog.c"
+    ICO_LIGHT_SRC="${CMAKE_SOURCE_DIR}/ico2/seki/src/Light.c"
+    ICO_MODEL_VIEWER_SRC="${CMAKE_SOURCE_DIR}/port/game/model_viewer.c"
+    ICO_STATE_HOST_SRC="${CMAKE_SOURCE_DIR}/port/game/state_host.c")
+target_compile_options(stage_tool_keep_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                       ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_GAME_WARNINGS} -Wno-strict-prototypes)
+target_link_libraries(stage_tool_keep_test PRIVATE ico_options ico_region ico_math)
+if(NOT WIN32)
+    target_link_libraries(stage_tool_keep_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME stage_tool_keep COMMAND stage_tool_keep_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
 # Camera reset (camera_reset.h): off passes the stick through tick for tick over
@@ -984,10 +1042,18 @@ if(TARGET ico_pc)
                            ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes
                            -iquote "${CMAKE_SOURCE_DIR}/port/ui")
     target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_unused_live>)
+    # the particle integrator's line for a position outside every room
+    add_library(ico_particle_watch OBJECT particle_watch.c)
+    target_include_directories(ico_particle_watch PRIVATE ${_ico_gs_game_incs})
+    target_compile_definitions(ico_particle_watch PRIVATE ${ICO_GAME_DEFINITIONS})
+    target_compile_options(ico_particle_watch PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                           ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
+    target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_particle_watch>)
     # the Debug menu's lists checked against DATA.DF's directory (debug.c's
     # ADPCM TEST and Stage Select): the game's tables and port/data df_pack.h;
-    # its tools held while an area loads (debug_menu_gate.c)
-    add_library(ico_debug_menu_live OBJECT debug_menu_live.c debug_menu_gate.c)
+    # its tools held while an area loads (debug_menu_gate.c); the Stage
+    # Setting tools' values kept between areas (stage_tool_keep.c)
+    add_library(ico_debug_menu_live OBJECT debug_menu_live.c debug_menu_gate.c stage_tool_keep.c)
     target_include_directories(ico_debug_menu_live PRIVATE "${_ico_gs_include}"
                                "${CMAKE_CURRENT_SOURCE_DIR}" ${_ico_gs_game_incs}
                                $<TARGET_PROPERTY:ico_port_data,INTERFACE_INCLUDE_DIRECTORIES>)

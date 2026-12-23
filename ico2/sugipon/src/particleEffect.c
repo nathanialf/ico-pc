@@ -22,6 +22,10 @@
 
 #endif
 
+/* PC port: port/game/particle_watch.h (a line a stage for a particle outside
+   every room, naming its effect) */
+void ico_host_particle_watch(struct PEGeo *geo, const struct PEPartRec *p);
+
 static ICO_WORD setParticleEffect(struct PEGeo *self, struct PEPackage *pkg,
                                   struct IosMemPart *part);
 
@@ -483,6 +487,7 @@ static inline int updateParticle(PEGeo *self, float *m) /* derived name */
     if (PEWORK.alive == 0) {
         return 0;
     }
+    ico_host_particle_watch(self, &PEWORK); /* PC port */
     wind = GetWindVector(0, PEWORK.pos);
     PEWORK.vel[0] = PEWORK.vel[0] + (sugiRandom() - 0.5f) * 0.2f;
     PEWORK.vel[1] = PEWORK.vel[1] + pkg->gravity;

@@ -181,6 +181,15 @@ endif()
 add_library(ico_rhi_patience STATIC rhi_patience.c)
 target_include_directories(ico_rhi_patience PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(ico_rhi_patience PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+# --- The form of the OpenGL backend's texture uploads (CPU only, every target) --
+# gl/gl_upload.h: when the timed uploads move from the unpack buffer to client
+# memory, on made-up times (test/rhi_gl_upload_test.c)
+add_executable(rhi_gl_upload_test test/rhi_gl_upload_test.c)
+target_include_directories(rhi_gl_upload_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_upload_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_upload COMMAND rhi_gl_upload_test)
+endif()
 
 # --- The OpenGL backend's fence wait with a limit (CPU only, every target) -----
 # gl/gl_sync_wait.c: gl_device.c's gl_wait_sync held to the GPU hang limit
@@ -679,6 +688,7 @@ if(_ico_have_gl_lib)
         gl/gl_swapchain.c
         gl/gl_sync_wait.c
         gl/gl_warm.c
+        gl/gl_upload.c
         rhi_cache_seal.c
         d3d12/d3d12_plan.c)
     add_library(ico_rhi_opengl STATIC ${_ico_gl_sources})

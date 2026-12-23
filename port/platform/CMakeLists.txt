@@ -302,8 +302,13 @@ endif()
 # a backend not OpenGL's (Direct3D 11, Vulkan with the submit thread off):
 # the pipe's GPU ends, presents and rates exactly as before the pull-back of
 # the newer GPU end, which applied there differs (the sabotage); the phone's own
-# first-room play times under OpenGL ES (G 21.9, C 14.6 and 15.6, S 6.6): 0.95
-# of the same, the rule the phone ran (that reading) under it
+# first-room play times under OpenGL ES (G 21.9, C 14.6 and 15.6, S 6.6): 0.98
+# of the same, the rule the phone ran (that reading) under it;
+# hitches on a display queue (OpenGL, Direct3D: no mailbox, the whole-number
+# allowance), one, three and a load's run, G 8 to 26.6: 0.95 of the rate
+# without them from 3 s after the last; held at one a step with a hitch every
+# 5 s: back within 20 s; in-betweens that block 28 ms or run 0.05 to 0.3 ms a
+# step over: the late steps and the rate's changes bounded
 # the phone in play at Frame rate 60 on 90 and 60 Hz (G 18.4 to 22.4): the
 # shown pictures' refreshes on screen and the content's speed on the glass;
 # at 90 Hz a mix of one and two refreshes and an uneven speed (the owner's
@@ -360,7 +365,7 @@ endif()
 # (their code hashes alone) too; the index's
 # lookup (a release, an rc, another platform, an unknown commit, no index), a
 # missing and a cut file; the merged strings lines and the compiler-private
-# objects (locals.z: v0.12.6's 488, none in an older table, a cut one
+# objects (locals.z: v0.12.7's 561, none in an older table, a cut one
 # refused); the source tree's folder, no game
 add_executable(state_legacy_test test/state_legacy_test.c)
 target_include_directories(state_legacy_test PRIVATE "${ICO_COMPAT_DIR}")

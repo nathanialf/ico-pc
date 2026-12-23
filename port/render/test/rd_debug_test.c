@@ -145,6 +145,11 @@ int mpegPlayReturnStage;
    StageManager.c) */
 int lock_execIcoMisc, stageManagerFreeResourceFlag, mpegPlay;
 
+/* the gate's call before a Stage Setting tick (stage_tool_keep_test holds it) */
+void ico_stage_tool_before(void);
+
+void ico_stage_tool_before(void) {}
+
 void *boyGObj, *CurrentTargetGObjSub;
 
 /* the stage record as debug.c is built here: sizeof(StgPre) on a 64-bit

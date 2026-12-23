@@ -30,7 +30,30 @@ typedef struct Dir {
     const char *cut;  /* a path the reader returns half of, or NULL */
     int apk;          /* as Android's APK: no asset ends in .gz (packaging un-gzips them) */
     int old_index;    /* every manifest.txt without its text_index line (the first format) */
+    int add_jumps;    /* every manifest.txt lists a jumps.z, the reader's own (kJumps) */
 } Dir;
+
+/* a jumps.z of one row, ahead of every object of a table (no committed table keeps one):
+   a raw deflate stream of one stored block */
+#define JUMPS_ROW "10 4 0 0 test.c:.rodata.f\n"
+
+static int ends_with(const char *s, const char *tail)
+{
+    return strlen(s) >= strlen(tail) && strcmp(s + strlen(s) - strlen(tail), tail) == 0;
+}
+
+/* `head` (n0 bytes, freed) with `tail` after it; NULL when out of memory */
+static void *joined(void *head, size_t n0, const char *tail, size_t n1)
+{
+    char *b = (char *)realloc(head, n0 + n1);
+
+    if (b == NULL) {
+        free(head);
+        return NULL;
+    }
+    memcpy(b + n0, tail, n1);
+    return b;
+}
 
 static int dir_read(void *user, const char *path, void **data, size_t *n, char *err, size_t err_n)
 {
@@ -47,6 +70,25 @@ static int dir_read(void *user, const char *path, void **data, size_t *n, char *
     if (d->apk && strlen(path) > 3 && strcmp(path + strlen(path) - 3, ".gz") == 0) {
         snprintf(err, err_n, "an APK holds no .gz asset (its packaging un-gzips and renames it)");
         return -1;
+    }
+    if (d->add_jumps && ends_with(path, "/jumps.z")) {
+        const size_t len_row = sizeof JUMPS_ROW - 1;
+        unsigned char *z = (unsigned char *)malloc(5);
+
+        if (z == NULL) {
+            return -1;
+        }
+        z[0] = 1; /* the last block, stored: its length and the length's complement */
+        z[1] = (unsigned char)len_row;
+        z[2] = 0;
+        z[3] = (unsigned char)~len_row;
+        z[4] = 0xff;
+        *data = joined(z, 5, JUMPS_ROW, len_row);
+        *n = 5 + len_row;
+        if (d->cut != NULL && strcmp(path, d->cut) == 0) {
+            *n /= 2;
+        }
+        return *data != NULL ? 0 : -1;
     }
     snprintf(full, sizeof full, "%s/%s", d->root, path);
     f = fopen(full, "rb");
@@ -69,6 +111,15 @@ static int dir_read(void *user, const char *path, void **data, size_t *n, char *
     *n = (size_t)len;
     if (d->cut != NULL && strcmp(path, d->cut) == 0) {
         *n = (size_t)len / 2;
+    }
+    if (d->add_jumps && ends_with(path, "/manifest.txt")) {
+        static const char line[] = "file jumps.z 0 0\n";
+
+        *data = joined(b, *n, line, sizeof line - 1);
+        if (*data == NULL) {
+            return -1;
+        }
+        *n += sizeof line - 1;
     }
     if (d->old_index && strlen(path) > 13 &&
         strcmp(path + strlen(path) - 13, "/manifest.txt") == 0) {
@@ -371,6 +422,7 @@ int main(int argc, char **argv)
     check_table3(&d, "v0.12.4-android", "v0.12.3-80-g9c8a8461a8");
     check_table3(&d, "v0.12.5-android", "v0.12.4-122-g0a361dc7f6");
     check_table3(&d, "v0.12.6-android", "v0.12.5-64-g2601abb634");
+    check_table3(&d, "v0.12.7-android", "v0.12.5-273-g9eb6a3864a");
     /* the merged strings (the load's literal rule): v0.12.2's table was built with its link
        map (one strings line, the release's <internal>:(.rodata.str1.1)); v0.12.1's was not */
     {
@@ -407,42 +459,47 @@ int main(int argc, char **argv)
         CHECK(n == 1 && lo[0] == 0x20f580u && hi[0] == 0x20f580u + 0x1450acu,
               "v0.12.6-android: its merged strings 0x20f580-0x35462c (%d ranges: %s)", n,
               n < 0 ? why : "");
+        /* v0.12.7's, built with its map */
+        n = ico_legacy_strings(dir_read, &d, "v0.12.7-android", lo, hi, ICO_LEGACY_STRINGS_MAX, why,
+                               sizeof why);
+        CHECK(n == 1 && lo[0] == 0x2150b0u && hi[0] == 0x2150b0u + 0x14cefcu,
+              "v0.12.7-android: its merged strings 0x2150b0-0x361fac (%d ranges: %s)", n,
+              n < 0 ? why : "");
         CHECK(ico_legacy_strings(dir_read, &d, "v0.12.1-android", lo, hi, ICO_LEGACY_STRINGS_MAX,
                                  why, sizeof why) == 0,
               "v0.12.1-android: no strings lines");
     }
-    /* the compiler-private objects (the load's object rule): v0.12.6's table records its
-       488 .rodata..L objects, pac_MakePacket's two switch tables among them (the window at
-       0x408048 its first's), and in jumps.z its 67 functions' jump tables, file_LoadFile's
-       at 0x407a8c (the window at 0x407ac0 its second table's), merged in address order;
-       v0.12.5's, built before them, none: it still loads (above) */
+    /* the compiler-private objects (the load's object rule): v0.12.7's table records its
+       494 .rodata..L objects, pac_MakePacket's two switch tables among them, and its 67
+       functions' jump tables, file_LoadFile's among them, in address order; v0.12.6's, no
+       longer the newest, none: it still loads (above) */
     {
         IcoLegacyLocals l;
         char why[200];
-        long n = ico_legacy_locals(dir_read, &d, "v0.12.6-android", &l, why, sizeof why);
+        long n = ico_legacy_locals(dir_read, &d, "v0.12.7-android", &l, why, sizeof why);
         size_t i, pac = 0, ordered = 1, jt = 0;
 
         for (i = 0; n > 0 && i < l.n; i++) {
             if (strcmp(l.row[i].key, "Packet.c:.rodata..Lswitch.table.pac_MakePacket") == 0) {
                 pac +=
-                    (l.row[i].off == 0x408048u && l.row[i].size == 24u && l.row[i].ordinal == 0u) ||
-                    (l.row[i].off == 0x408060u && l.row[i].size == 24u && l.row[i].ordinal == 1u);
+                    (l.row[i].off == 0x41cad0u && l.row[i].size == 24u && l.row[i].ordinal == 0u) ||
+                    (l.row[i].off == 0x41cae8u && l.row[i].size == 24u && l.row[i].ordinal == 1u);
             }
             jt += strcmp(l.row[i].key, "FileManager.c:.rodata.file_LoadFile") == 0 &&
-                  l.row[i].off == 0x407a8cu && l.row[i].size == 0x104u && l.row[i].ordinal == 0u;
+                  l.row[i].off == 0x41c4ccu && l.row[i].size == 0x104u && l.row[i].ordinal == 0u;
             if (i > 0) {
                 ordered &= l.row[i - 1].off + l.row[i - 1].size <= l.row[i].off;
             }
         }
-        CHECK(n == 488 + 67 && pac == 2 && jt == 1 && ordered,
-              "v0.12.6-android: 488 compiler-private objects and 67 jump tables in address order, "
-              "pac_MakePacket's two at 0x408048 and 0x408060, file_LoadFile's at 0x407a8c (%ld, "
+        CHECK(n == 494 + 67 && pac == 2 && jt == 1 && ordered,
+              "v0.12.7-android: 494 compiler-private objects and 67 jump tables in address order, "
+              "pac_MakePacket's two at 0x41cad0 and 0x41cae8, file_LoadFile's at 0x41c4cc (%ld, "
               "%zu, %zu: %s)",
               n, pac, jt, n < 0 ? why : "");
         ico_legacy_locals_free(&l);
-        CHECK(ico_legacy_locals(dir_read, &d, "v0.12.5-android", &l, why, sizeof why) == 0 &&
+        CHECK(ico_legacy_locals(dir_read, &d, "v0.12.6-android", &l, why, sizeof why) == 0 &&
                   l.n == 0,
-              "v0.12.5-android: no locals.z (a table built before them)");
+              "v0.12.6-android: no locals.z (an earlier release's table keeps none)");
     }
     {
         /* a locals.z cut short: refused, named */
@@ -450,12 +507,20 @@ int main(int argc, char **argv)
         IcoLegacyLocals l;
         char why[200];
 
-        cut.cut = "v0.12.6-android/locals.z";
-        CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.6-android", &l, why, sizeof why) == -1 &&
+        cut.cut = "v0.12.7-android/locals.z";
+        CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.7-android", &l, why, sizeof why) == -1 &&
                   strstr(why, "locals.z") != NULL && l.n == 0,
               "a locals.z cut short: refused (%s)", why);
-        cut.cut = "v0.12.6-android/jumps.z";
-        CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.6-android", &l, why, sizeof why) == -1 &&
+        /* a jumps.z beside it: its row merged ahead of the others, then cut short */
+        cut.cut = NULL;
+        cut.add_jumps = 1;
+        CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.7-android", &l, why, sizeof why) ==
+                      494 + 67 + 1 &&
+                  l.row[0].off == 0x10u && strcmp(l.row[0].key, "test.c:.rodata.f") == 0,
+              "a jumps.z beside the locals.z: its row merged in address order (%zu: %s)", l.n, why);
+        ico_legacy_locals_free(&l);
+        cut.cut = "v0.12.7-android/jumps.z";
+        CHECK(ico_legacy_locals(dir_read, &cut, "v0.12.7-android", &l, why, sizeof why) == -1 &&
                   strstr(why, "jumps.z") != NULL && l.n == 0,
               "a jumps.z cut short: refused (%s)", why);
     }

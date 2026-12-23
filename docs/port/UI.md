@@ -221,7 +221,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Effects | the six game effects (Glow between frames, `UI_OPT_EFFECT_GLOW_SMOOTH`, Original or Smooth right after Glow, `[video] effect_glow_mode`, greyed by `glowSmoothLocked` at Frame rate Original or with Glow off, its note `UI_STR_EFFECT_GLOW_SMOOTH_NOTE` swapped for `UI_STR_EFFECT_GLOW_SMOOTH_LOCKED` while greyed; Motion blur Off, Original or Smooth, `UI_OPT_EFFECT_MOTION_BLUR`, stepped round with `stepIndex` and its note `UI_STR_EFFECT_MOTION_BLUR_NOTE`; Motion blur strength right after it, `UI_OPT_EFFECT_MOTION_BLUR_STRENGTH`, 10..100 % in tens held at both ends, `[video] effect_motion_blur_strength`, hidden by `optShown` while Motion blur is Off, its note `UI_STR_EFFECT_MOTION_BLUR_STRENGTH_NOTE`) with Fog, Cinematic bars last, Back (no Water reflections row: the reflections take the scene's scale always, `[video] effect_water_sharp` is retired) |
 | Graphics | Graphics API (`UI_OPT_GRAPHICS_API`, shown with two or more renderer names: Automatic, then each name `ui_settings_set_backend_names` was given as Vulkan, OpenGL, Direct3D 12 or Direct3D 11; the shown value and the step base are the config's `video.backend`, an unlinked value shows as written and steps from Automatic; a step writes `video.backend` ("" for Automatic) and sets `s_dirtyConfig`, so the file is written on leaving; the note `UI_STR_GRAPHICS_API_NOTE` says Apply switches now and the choice is otherwise used from the next start), Graphics card (`UI_OPT_GRAPHICS_ADAPTER`, shown with two or more card names: Automatic (`UI_STR_VAL_GRAPHICS_AUTOMATIC`), then each name `ui_settings_set_adapter_names` was given, untranslated and cut to the value box by `gpuFit`; the config's `video.adapter`, a name the list lacks shows as written and steps from Automatic; a step writes it ("" for Automatic) with the line `settings: Graphics card set to <name|automatic> (used from the next start)`; note `UI_STR_GRAPHICS_ADAPTER_NOTE`), Apply (`UI_OPT_GRAPHICS_APPLY`, shown while a `UiGraphicsHost` is set, no switch under way and either the Graphics API value, Automatic counting as the host's `automatic()` (the backend Automatic started this run) or else `vulkan`, is a linked name that is not the host's `running()`, or the Graphics card value, Automatic counting as the card the names marked automatic, is a listed card that is not the host's `runningAdapter()`; note `UI_STR_GRAPHICS_APPLY_NOTE`), Keep and Revert (`UI_OPT_GRAPHICS_KEEP`, `UI_OPT_GRAPHICS_REVERT`, shown only in the countdown, which hides Graphics API, Graphics card and Back), Why is the game slow? (`UI_OPT_GRAPHICS_SOFT_WHY`, between Graphics card and Apply, issue 243: shown while the host's `software()` is 1, its `softNotice` is set and nothing is under way, `ui__gfx_soft_why_shown`; Cross, a click or a tap calls `softNotice()`, which shows the start's notice again, `gfxProc`, `ui__gfx_soft_why`, with the line `settings: Why is the game slow?: the start's notice asked for again`; writes nothing; note `UI_STR_GRAPHICS_SOFT_WHY_NOTE`), Back (the link and the page with two or more renderer names, two or more card names, or the Why is the game slow? row) |
 | Graphics driver | Driver, Add a driver, Add from the drivers folder (`UI_OPT_GPU_ADD_FILE`, stepped over `fileName(i)`, shown while `fileCount()` is above 0, Cross calls `installFileBegin`), Remove this driver, Back (Android) |
-| Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on), Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
+| Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on), Keep stage settings between areas (`UI_OPT_STAGE_KEEP`, [developer] keep_stage_settings) and Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
 | Audio | Volume, Music, Effects, Voice, Output, Device, Music while the game prepares, Back; a note under Music while the game prepares. Volume (`[audio] volume`, the Master volume) and Music are also the start-up music's volumes ([AUDIO.md](AUDIO.md#the-start-up-screens-music)) |
 | Controls | Remap (a list: the pad rows, the Shortcuts heading and its four rows, Ask Yorda for a hint last on the discs with hints: `REMAP_HINTS` in `settings.c`, `ui__remap_items` in `settings_remap.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
@@ -1455,7 +1455,7 @@ cell), each cell its ink rounded up to whole texels
 with two transparent texels around it; a request of a `pixelH` lettering is drawn from the first of
 16, 24, 32, 48, 64, 96, 128, 192 and 256 at or above it (`pad_glyphs_bucket`). Each row is as tall
 as its tallest cell, and an atlas whose height would be a power of two gets one more row, so the
-texture filter gives it no mip chain to average cells together (`rd_upload.c` `texLevels`). The
+texture filter gives it no mip chain to average cells together (`rd_upload.c` `rd__tex_chain_levels`). The
 texel rectangle a caller gets is the ink's own (its right and bottom edges are not whole texels).
 A stick press (L3, R3) that does not rasterise at an atlas's height is left out of that atlas
 alone: its cell is cleared, `pad_glyphs_texture` gives no texture for it there (the caller draws
@@ -1714,8 +1714,12 @@ Every list has the window's two marks, as the Options pages have (issue 255: the
 so Remap controls gave no sign of the rows under its eighth): `ui_list_build` adds a ▲ and a ▼
 (`UI_LIST_MARK_W` 20 wide, dim, not selectable, the pointer roles `LT_POINTER_UP` and
 `LT_POINTER_DOWN`) `UI_LIST_MARK_GAP` 8 right of the columns' right edge, or left of the labels
-where that would pass the menu's 640 (Achievements and Music at x 608, Remap controls at 618, the
-model viewer's animation list at 384), and `ui_list_refresh` shows the up mark beside the first
+where that would pass the menu's 640 (Achievements and Music at x 608, the model viewer's animation
+list at 384). Beside a right column set to the left (Remap controls' gamepad names) they stand the
+gap after its widest text instead: `markPlace` measures the heading (`UiListStyle.head`) and every
+item, in view or not, at each refresh, so they stay put while the list scrolls or a capture shows
+its dots (`UiListSlot.standIn`); text wider than the box sends them left of the labels.
+`ui_list_refresh` shows the up mark beside the first
 slot while items above are out of view and the down mark beside the last shown slot while items
 below are. A list of eight items or fewer shows neither. `ui_list_marks` gives the two properties;
 a Settings list page reports them through `ui_settings_page_marks` like any page, and
@@ -2207,7 +2211,7 @@ stepped: chosen when the journey began`).
   journey began" (`UI_STR_DIFF_LOCKED_NOTE`, `ui__diff_note`) and ignores Left and Right (No Shadows, when on, keeps its own note, which says some story moments are lost or play differently without the Shadows; `ui__diff_step`
   logs `<key> not stepped: chosen when the journey began`, the first 8 then every 100th);
   `parentLayout` sends Customize's Back to Gameplay and `leaveTo` puts the cursor on the link.
-- The pause menu's journey lines (`pauseStats`, 7 lines at most: play time, deaths, captures, saves,
+- The pause menu's journey lines (`settings_journey.c` `ui__journey_show`, 7 lines at most: play time, deaths, captures, saves,
   enemies, difficulty, area): the line `STAT_DIFFICULTY` (label `UI_STR_DIFF_LINE`) shows the mode,
   " n / N" while a knock-down limit is on (the room's count, or the journey's with the Whole journey
   count; `ui__diff_line_text`) and ", Permadeath" (`UI_STR_DIFF_WORD_PERMADEATH`). New Game+, Mirror mode, the
@@ -2277,12 +2281,16 @@ Hard's toughness, the toughness values offered, the disc's notes).
   menu's Back does (`la_host_resume_play`, then the region's `layout_play`), logging `settings:
   Options closed for the Debug menu (to the title|back to the game)`. With nothing bound it logs
   `variants: the Debug menu cannot open: the game has not bound it` and Options stays.
+- Keep stage settings between areas (`UI_OPT_STAGE_KEEP`), right after the Debug menu, is shown with
+  Developer mode on, on every disc, and steps with Left or Right (`settings_dev_rows.c`: the option set,
+  `developer.keep_stage_settings` set and saved); what it keeps is
+  [GAME_FEATURES.md](GAME_FEATURES.md#keep-stage-settings)'s.
 - Free movement (`UI_OPT_FREE_MOVEMENT`) is shown with Developer mode on, on every disc, and steps with
   Left or Right (`ico_free_movement_set`, then `developer.free_movement` set and saved); its note says
   "Switches achievements off." The movement itself needs Developer mode too (`ico_free_movement`).
 - Places: the window's ([The window](#the-window)); Gameplay's ten rows scroll in its nine slots (nine shown on
-  ntsc, aug6 and jun26 fill them); Yorda (4) and Cutscenes (4) fit with slots to spare; Developer has six rows
-  with Developer mode on (five on the June 2001 demo).
+  ntsc, aug6 and jun26 fill them); Yorda (4) and Cutscenes (4) fit with slots to spare; Developer has seven rows
+  with Developer mode on, Back included.
 - Log lines: the values once at the first read (`variants: shade_toughness=... ignore_cutscene_cameras=0`),
   each change, the achievements rule when it changes (`variants: achievements are off (one_hit ...)`,
   `... are back on`), a value that is none (`variants: [variants] <key> = "<word>" is not a value; using
@@ -2627,7 +2635,7 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   x 124 (24 em, the only stop: the page's `rows[]` are these four, `UI_OPT_STATE_SLOT`, the action
   row their value row), the action word centred between the Options pages' arrows (`STEP_X`,
   `ARROW_*`: the pointer's roles are the value rows'), the area and play time 13 lines under the
-  label (`areaName`, `playTimeText`: the save screen's own, in the note size) and the date 22
+  label (`ui__settings_area_name`, `ui__settings_play_time`: the save screen's own, in the note size) and the date 22
   lines under it (`%Y-%m-%d %H:%M`, local time). The last card's date ends on line 190; the status
   line under it is the other pages' note row (`NOTE_Y` 196, 30 high), where a text of two lines
   ends above the screen's last line (225): its capitals start on line 200 and its second line's

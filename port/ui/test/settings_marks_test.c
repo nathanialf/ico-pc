@@ -1,7 +1,7 @@
 /* settings_marks_test.c: the window's marks (the up and down arrows beside
  * a page's rows, U+25B2 and U+25BC) on every page the Settings menu builds
  * (issue 255: Remap controls showed none, so its rows past the eighth
- * looked absent), over the shared fixture (settings_fixture.h):
+ * looked absent; its marks then stood too far aside), over the shared fixture (settings_fixture.h):
  * - the list component alone (ui_list.c): no mark while every item fits,
  *   the down mark beside the last slot while items are below the window,
  *   the up mark beside the first slot while items are above it, both in
@@ -10,6 +10,13 @@
  *   right of the columns where their box fits the 640-unit grid (the
  *   Settings lists, the model list) and left of them where it does not
  *   (the model viewer's animation list); a list that grows or shrinks;
+ *   beside a left-aligned right column they follow the widest text of the
+ *   whole list, in view or not, and stand still while it scrolls;
+ * - Remap controls in every language (testRemapPlace), as shipped and with
+ *   two bindings a row: the marks a gap after the widest gamepad name or the
+ *   heading, never past the columns' boxes, clear of every item's text,
+ *   still through the scrolling and through a capture, moved by a new
+ *   binding;
  * - every page (UI_PAGE_*), from the title and from the pause menu: each is
  *   an Options page (its window: settings.c layoutPage), a list page
  *   (ui_list.c) or one of the pages named here whose rows are a fixed
@@ -46,6 +53,31 @@ static void tlFill(void *user, int item, UiListSlot *out)
     at = (at + 1) % UI_LIST_SLOTS;
     snprintf(text[at], sizeof(text[at]), "item %d", item);
     out->label = text[at];
+    out->colA = "Key";
+    /* the widest is the last of all: out of view from the top */
+    out->colB = item == s_items - 1 ? "R-stick Right" : "South";
+}
+
+/* how wide text is drawn in row's box: its size, set smaller to fit the box
+   down to 60 % (layout_ext.h, the text rows) */
+static float drawnWidth(int row, const char *text)
+{
+    const float bw = (float)lt_ext_prop(row)->dispW, size = lt_ext_row_size(row);
+    const float w = text[0] ? ui_measure_menu_text(size, text) : 0.0f;
+    const float k = w > bw ? bw / w : 1.0f;
+    return w > bw ? ui_measure_menu_text(size * (k < 0.6f ? 0.6f : k), text) : w;
+}
+
+/* where row's text stands across the grid; 0 for no text */
+static int textSpan(int row, float *x0, float *x1)
+{
+    const LtProperty *r = lt_ext_prop(row);
+    const float w = drawnWidth(row, lt_ext_row_text(row));
+    const int al = lt_ext_row_align(row);
+    const float room = (float)r->dispW - w;
+    *x0 = (float)r->dispX + (al == UI_ALIGN_RIGHT ? room : al == UI_ALIGN_CENTER ? room / 2 : 0);
+    *x1 = *x0 + w;
+    return w > 0.0f;
 }
 
 /* the marks of l against its window; where: the caller's words */
@@ -78,7 +110,7 @@ static void checkList(const UiList *l, const char *where)
         CHECK(d->dispY == lt_ext_prop(l->label[shown - 1])->dispY,
               "%s: the down mark beside the last slot in use", where);
     }
-    /* inside the grid, clear of the columns, never the cursor's */
+    /* inside the grid, clear of the columns' text, never the cursor's */
     for (int k = 0; k < 2; k++) {
         const LtProperty *m = k ? d : u;
         CHECK(m->dispX >= 0 && m->dispX + UI_LIST_MARK_W <= 640 && m->dispY >= 0 && m->dispY < 226,
@@ -87,11 +119,11 @@ static void checkList(const UiList *l, const char *where)
         for (int s = 0; s < UI_LIST_SLOTS; s++) {
             const int cols[3] = {l->label[s], l->colA[s], l->colB[s]};
             for (int c = 0; c < 3; c++) {
-                const LtProperty *r = cols[c] >= 0 ? lt_ext_prop(cols[c]) : NULL;
-                CHECK(r == NULL || m->dispX >= r->dispX + r->dispW ||
-                          m->dispX + UI_LIST_MARK_W <= r->dispX,
-                      "%s: mark %d (x %d) clear of slot %d's column %d (%d .. %d)", where, k,
-                      m->dispX, s, c, r ? r->dispX : 0, r ? r->dispX + r->dispW : 0);
+                float x0 = 0.0f, x1 = 0.0f;
+                CHECK(cols[c] < 0 || !textSpan(cols[c], &x0, &x1) || (float)m->dispX >= x1 ||
+                          (float)(m->dispX + UI_LIST_MARK_W) <= x0,
+                      "%s: mark %d (x %d) clear of slot %d's text %d (%.1f .. %.1f)", where, k,
+                      m->dispX, s, c, (double)x0, (double)x1);
             }
         }
     }
@@ -126,13 +158,13 @@ static void testList(void)
         const char *name;
         int y0, pitch;
         UiListCol label, colA, colB;
-        int wantX;
+        int wantX; /* -1: after the widest text of the last column */
     } kStyle[3] = {
         {"a Settings list",
          40,
          18,
          {40, 400, 24.0f, 0},
-         {440, 160, 21.0f, 0},
+         {440, 160, 21.0f, UI_ALIGN_RIGHT},
          {0, 0, 0.0f, 0},
          608},
         {"Remap controls",
@@ -140,13 +172,13 @@ static void testList(void)
          18,
          {40, 180, 24.0f, 0},
          {230, 180, 21.0f, 0},
-         {420, 190, 21.0f, 0},
-         618},
+         {420, 190, 21.0f, UI_ALIGN_LEFT},
+         -1},
         {"the animation list",
          30,
          15,
          {404, 216, 18.0f, 0},
-         {620, 4, 18.0f, 0},
+         {620, 4, 18.0f, UI_ALIGN_RIGHT},
          {0, 0, 0.0f, 0},
          384},
     };
@@ -172,10 +204,10 @@ static void testList(void)
         ui_list_build(&l, &def, NULL, &st);
         memset(&lay, 0, sizeof(lay));
         lay.curItem = l.label[0];
-        CHECK(lt_ext_prop(l.markUp)->dispX == kStyle[k].wantX &&
-                  lt_ext_prop(l.markDown)->dispX == kStyle[k].wantX,
-              "%s: the marks at x %d (want %d)", kStyle[k].name, lt_ext_prop(l.markUp)->dispX,
-              kStyle[k].wantX);
+        const int wantX = kStyle[k].wantX >= 0
+                              ? kStyle[k].wantX
+                              : kStyle[k].colB.x + UI_LIST_MARK_GAP +
+                                    (int)ceilf(drawnWidth(l.colB[0], "R-stick Right"));
         /* every count that fits: no mark */
         for (s_items = 0; s_items <= UI_LIST_SLOTS; s_items++) {
             ui_list_refresh(&l, lay.curItem);
@@ -197,6 +229,10 @@ static void testList(void)
                 snprintf(where, sizeof(where), "%s, %d items, step %d", kStyle[k].name, s_items,
                          step);
                 checkList(&l, where);
+                CHECK(lt_ext_prop(l.markUp)->dispX == wantX &&
+                          lt_ext_prop(l.markDown)->dispX == wantX,
+                      "%s: the marks at x %d and %d (want %d)", where, lt_ext_prop(l.markUp)->dispX,
+                      lt_ext_prop(l.markDown)->dispX, wantX);
                 const int u = !lt_ext_prop(l.markUp)->defaultMask;
                 const int d = !lt_ext_prop(l.markDown)->defaultMask;
                 ups += u;
@@ -313,6 +349,105 @@ static int checkPage(UiSettingsPage p, const char *where)
     return above + below;
 }
 
+/* ---- Remap controls' marks beside its gamepad names */
+
+/* the row with this text now on the page in front, -1 for none */
+static int rowSaying(const char *text)
+{
+    const LtProp *lay = lt_ext_layout(current_layout_id);
+    for (int i = lay->first; i < lay->last; i++) {
+        if (strcmp(lt_ext_row_text(i), text) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+/* walks the page down to its end: every step's text clear of the marks
+   (checkList), which never move.  Returns the widest gamepad text or
+   heading drawn. */
+static float walkRemap(const UiList *l, int x, const char *where)
+{
+    const int head = rowSaying(ui_str(UI_STR_REMAP_GAMEPAD));
+    CHECK(head >= 0, "%s: the Gamepad heading", where);
+    float widest = head >= 0 ? drawnWidth(head, lt_ext_row_text(head)) : 0.0f;
+    for (int step = 0; step < ui_list_count(l) - 1; step++) {
+        checkList(l, where);
+        CHECK(lt_ext_prop(l->markUp)->dispX == x && lt_ext_prop(l->markDown)->dispX == x,
+              "%s, step %d: the marks stay at %d (%d, %d)", where, step, x,
+              lt_ext_prop(l->markUp)->dispX, lt_ext_prop(l->markDown)->dispX);
+        for (int s = 0; s < UI_LIST_SLOTS; s++) {
+            const float w = drawnWidth(l->colB[s], lt_ext_row_text(l->colB[s]));
+            widest = w > widest ? w : widest;
+        }
+        press(LT_PAD_DOWN);
+    }
+    return widest;
+}
+
+static void testRemapPlace(void)
+{
+    IcoBindings *b = ico_input_live_bindings();
+    enterMain(1); /* the pages are built */
+    const UiList *l = ui_settings_page_list(UI_PAGE_REMAP);
+
+    CHECK(l != NULL, "Remap controls is a list page");
+    for (int lang = 0; l != NULL && lang < UI_LANG_TABLES; lang++) {
+        for (int twice = 0; twice < 2; twice++) {
+            char where[96];
+            snprintf(where, sizeof(where), "Remap, language %d%s", lang,
+                     twice ? ", two bindings a row" : "");
+            ico_input_reload_bindings(b);
+            for (int t = 0; twice && t < ICO_T_COUNT; t++) {
+                b->gp[t][1] = ICO_GP_RX_NEG;
+            }
+            const int mainL = enterMain(1);
+            ico_opt_set_ui_language(lang);
+            const int page = ui_settings_page_layout(UI_PAGE_REMAP);
+            lt_switch_layout(page);
+            CHECK(settle(page, 60), "%s: in front", where);
+            frame(0);
+            CHECK(ui_get_language() == (UiLang)lang, "%s: the menus' language (%d)", where,
+                  ui_get_language());
+            const int x = lt_ext_prop(l->markDown)->dispX;
+            const float widest = walkRemap(l, x, where);
+            /* the column is 190 wide: text over it (the smallest size too
+               large) sends the marks left of the labels (40) */
+            const int edge = 420 + (int)ceilf(widest) + UI_LIST_MARK_GAP;
+            const int want = widest > 191.0f ? 20 : edge < 618 ? edge : 618;
+            printf("settings_marks_test: %s: widest %.1f, the marks at %d\n", where, (double)widest,
+                   x);
+            CHECK(x == want, "%s: the marks at %d (want %d)", where, x, want);
+            lt_switch_layout(mainL);
+            settle(mainL, 60);
+        }
+    }
+    ico_opt_set_ui_language(-1);
+    ico_input_reload_bindings(b);
+    if (l == NULL) {
+        return;
+    }
+    /* a new binding moves them, a capture (its dots for the names) does not */
+    const int mainL = enterMain(1);
+    const int page = ui_settings_page_layout(UI_PAGE_REMAP);
+    lt_switch_layout(page);
+    CHECK(settle(page, 60), "Remap in front");
+    frame(0);
+    const int x = lt_ext_prop(l->markDown)->dispX;
+    b->gp[ICO_T_CROSS][1] = ICO_GP_RX_POS;
+    frame(0);
+    const int x2 = lt_ext_prop(l->markDown)->dispX;
+    CHECK(x2 > x, "a second binding on Cross moves the marks (%d, was %d)", x2, x);
+    press(lt_ext_confirm_button()); /* Circle on the Asian discs */
+    frame(0);
+    CHECK(strcmp(lt_ext_row_text(l->colB[0]), "\xE2\x80\xA6") == 0, "a capture on Cross");
+    CHECK(lt_ext_prop(l->markDown)->dispX == x2, "the marks stand still in a capture (%d, was %d)",
+          lt_ext_prop(l->markDown)->dispX, x2);
+    lt_switch_layout(mainL);
+    settle(mainL, 60);
+    ico_input_reload_bindings(b);
+}
+
 /* every page in front in turn, walked down past its end and back up;
    kb2: with the second keyboard player's row on Remap controls */
 static void testPages(int title, int kb2)
@@ -398,6 +533,7 @@ int main(int argc, char **argv)
         CHECK(ico_region_select(argv[2]) == 0, "the %s region", argv[2]);
     }
     testList();
+    testRemapPlace();
     for (int title = 1; title >= 0; title--) {
         testPages(title, 0);
     }
