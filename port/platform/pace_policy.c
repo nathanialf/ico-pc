@@ -1501,7 +1501,7 @@ void pace_budget_reset(PaceBudget *b, unsigned max)
     *b = (PaceBudget){0};
     b->allow = b->max = b->lowest = max;
     b->probeWait = PACE_PROBE_WAIT;
-    b->sinceLong = UINT_MAX;
+    b->sinceLong = b->sinceOptional = UINT_MAX;
 }
 
 void pace_budget_reset_unbound(PaceBudget *b, unsigned max)
@@ -1511,7 +1511,7 @@ void pace_budget_reset_unbound(PaceBudget *b, unsigned max)
     b->allow = b->lowest = PACE_ALLOW_NONE;
     b->unbind = true;
     b->probeWait = PACE_PROBE_WAIT;
-    b->sinceLong = UINT_MAX;
+    b->sinceLong = b->sinceOptional = UINT_MAX;
 }
 
 bool pace_budget_allows(const PaceBudget *b, bool newFrame)
@@ -1593,14 +1593,19 @@ static bool budget_probe_due(const PaceBudget *b, bool gpuHasTime)
    steps and starts armed (one late step in them fails it); on the timer
    path for PACE_PROBE_WAIT_MAX steps, so that presents a little too slow,
    whose lateness takes seconds to reach half a period, fail it too, and not
-   armed: two late steps fail it, as any drop's, one alone being a hitch */
+   armed: two late steps fail it, as any drop's, one alone being a hitch;
+   but after a failed one a late step among its first PACE_PROBE_FIRST does,
+   where presents that block show at once and a hitch hardly falls */
 static void budget_probe(PaceBudget *b, bool gpuHasTime)
 {
+    b->probeFrom = b->allow;
     b->allow = b->unbind ? PACE_ALLOW_NONE : b->max;
     b->climbs++;
     b->climbPaced = false;
     b->dropMost = 0;
-    b->arm = b->unbind ? 0 : PACE_ALLOW_CLIMB_STEP;
+    b->arm = !b->unbind                       ? PACE_ALLOW_CLIMB_STEP
+             : b->probeWait > PACE_PROBE_WAIT ? PACE_PROBE_FIRST
+                                              : 0;
     b->probeLeft = b->unbind ? PACE_PROBE_WAIT_MAX : PACE_ALLOW_CLIMB_STEP;
     b->probeSteps = 0;
     b->probeFigure = gpuHasTime;
@@ -1638,20 +1643,39 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     /* late at all, and late with an optional present (only that arms) */
     const bool lateBare = periodNs > 0 && lateNs >= periodNs / 2 && !excused;
     const bool late = lateBare && !excusedDisc;
-    const bool lateOptional = late && b->optional > 0;
-    /* a late step of new frames only confirms an armed drop when one below
-       the arming step's presents lowers the allowance */
-    const unsigned armBelow = b->armPresents > 0 ? b->armPresents - 1 : 0;
     /* the timer path with vsync off and the GPU's time known: the
        in-betweens paced by it (pace_policy.h) */
     const bool pacedGpu = b->paced && gpuNs > 0;
-    /* and never on the timer path's whole-number allowance: the lateness of
-       such a step is the game's own, or what the armed step left, one
-       hitch either way; presents too slow make the next step with an
-       in-between late */
-    const bool lowers = b->optional > 0 || ((!b->unbind || pacedGpu) &&
-                                            (b->allow == PACE_ALLOW_NONE || armBelow < b->allow));
+    /* the timer path's whole-number allowance */
+    const bool whole = b->unbind && !pacedGpu;
+    /* where the step would have ended had its presents taken no time, from
+       the lateness it began with; the step's own time, less its waits for a
+       picture's reads (readsNs, the caller's) */
+    const uint64_t begun = b->prevLateNs + stepNs;
+    const uint64_t bare = begun > periodNs ? begun - periodNs : 0;
+    const uint64_t own = stepNs > b->readsNs ? stepNs - b->readsNs : 0;
+    /* there a late step of new frames only is the in-betweens' when its own
+       present made it half a period later (it waited for the GPU, behind
+       the in-between of a moment before) and holding them lower would help;
+       else it is the game's own long step, or lateness an earlier step left,
+       one hitch either way */
+    const bool behind = whole && late && b->optional == 0 && b->presents > 0 &&
+                        lateNs >= bare + periodNs / 2 && b->sinceOptional <= PACE_ALLOW_HOLD &&
+                        (b->allow == PACE_ALLOW_NONE || b->optPresents - 1 < b->allow);
+    /* the presents a late step is held against: its own, or the in-between
+       step's it waited behind (only such a step arms) */
+    const unsigned against = b->optional > 0 ? b->presents : behind ? b->optPresents : 0;
+    const bool lateOptional = late && (b->optional > 0 || behind);
+    /* under the lock and paced a late step of new frames only confirms an
+       armed drop when one below the arming step's presents lowers the
+       allowance */
+    const unsigned armBelow = b->armPresents > 0 ? b->armPresents - 1 : 0;
+    const bool lowers = b->optional > 0 || behind ||
+                        (!whole && (b->allow == PACE_ALLOW_NONE || armBelow < b->allow));
 
+    if (pacedGpu) {
+        b->probeLeft = 0; /* no probe here: one left running from a path before is over */
+    }
     if (lateNs > b->lateMaxNs) {
         b->lateMaxNs = lateNs;
     }
@@ -1665,12 +1689,12 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         b->probeSteps++;
     }
     /* the game's own step a period or longer: late whatever the presents did */
-    b->sinceLong = stepNs >= periodNs ? 0 : b->sinceLong < UINT_MAX ? b->sinceLong + 1 : UINT_MAX;
+    b->sinceLong = own >= periodNs ? 0 : b->sinceLong < UINT_MAX ? b->sinceLong + 1 : UINT_MAX;
     if (late && b->arm > 0 && lowers) {
         /* the second late step while armed: the lateness lasts.  One below
            this step's presents, or with new frames only in it the arming
            step's; held */
-        unsigned allow = b->optional > 0 ? (b->presents > 0 ? b->presents - 1 : 0) : armBelow;
+        unsigned allow = against > 0 ? against - 1 : armBelow;
 
         if (allow > b->max) {
             allow = b->max;
@@ -1687,25 +1711,33 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         if (b->presents > b->dropMost) {
             b->dropMost = b->presents;
         }
+        b->arm = PACE_ALLOW_HOLD;
         if (b->probeLeft > 0) {
             /* a failed probe: the next one waits twice as long; not on the
-               timer path when a long step of the game's own lay among or
-               near its late steps (a load), which says nothing of the
-               presents */
+               timer path when it reads as a load: a long step of the game's
+               own among or near its late steps, and in-betweens on time
+               between the two (presents too slow make the next one late as
+               well), PACE_PROBE_EXCUSES times at most until one holds */
             b->probeFailed = b->probeSteps;
             b->probeLeft = 0;
             b->probesFailed++;
-            b->probeByGame = b->unbind && b->sinceLong < b->dropAgo + PACE_ALLOW_HOLD;
-            if (!b->probeByGame) {
+            b->probeByGame = b->unbind && b->sinceLong < b->dropAgo + PACE_ALLOW_HOLD &&
+                             b->armFine >= PACE_PROBE_FINE && b->excused < PACE_PROBE_EXCUSES;
+            if (b->probeByGame) {
+                b->excused++;
+            } else {
                 b->figureWrong = b->figureWrong || b->probeFigure;
                 b->probeWait =
                     b->probeWait * 2 > PACE_PROBE_WAIT_MAX ? PACE_PROBE_WAIT_MAX : b->probeWait * 2;
             }
+            /* back at the level held before it (or under): nothing armed,
+               one hitch there does not take a further present */
+            b->arm = b->allow <= b->probeFrom ? 0 : PACE_ALLOW_HOLD;
         } else {
             b->probeFailed = 0;
         }
         b->hold = PACE_ALLOW_HOLD;
-        b->arm = PACE_ALLOW_HOLD;
+        b->armFine = 0;
         b->onTime = 0;
         b->sinceDrop = 0;
         b->drops++;
@@ -1714,10 +1746,10 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         if (b->allow < b->lowest) {
             b->lowest = b->allow;
         }
-        if (b->optional > 0) {
+        if (against > 0) {
             /* the next drop's step before is this one */
             b->armLateNs = lateNs;
-            b->armPresents = b->presents;
+            b->armPresents = against;
         }
     } else if (lateOptional) {
         /* the first late step: armed, nothing dropped (one hitch does not
@@ -1725,9 +1757,20 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
            it: a hitch every few seconds must not keep the presents held */
         b->arm = PACE_ALLOW_HOLD;
         b->armLateNs = lateNs;
-        b->armPresents = b->presents;
+        b->armPresents = against;
+        b->armFine = 0;
         b->arms++;
+    } else if (whole && late) {
+        /* late, and not by the in-betweens: neither a step on time nor one
+           against them; the hold, the count to the probe and a probe's watch
+           wait for the steps on time */
+        if (b->arm > 0) {
+            b->arm--;
+        }
     } else {
+        if (b->optional > 0 && b->armFine < UINT_MAX) {
+            b->armFine++;
+        }
         if (b->arm > 0) {
             b->arm--;
         }
@@ -1735,6 +1778,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             /* the probe held */
             b->probeWait = PACE_PROBE_WAIT;
             b->figureWrong = false;
+            b->excused = 0;
             b->probesHeld++;
         }
         if (b->hold > 0) {
@@ -1748,7 +1792,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             /* the hold ended while the GPU's time was not known */
             budget_paced_home(b);
         } else if (b->allow != PACE_ALLOW_NONE && (b->allow < b->max || b->unbind)) {
-            const bool hasTime = budget_gpu_has_time(b, gpuNs, stepNs, periodNs);
+            const bool hasTime = budget_gpu_has_time(b, gpuNs, own, periodNs);
 
             b->onTime++;
             if (budget_probe_due(b, hasTime)) {
@@ -1816,6 +1860,14 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     } else {
         b->balanceNs = 0;
     }
+    if (b->optional > 0) {
+        b->sinceOptional = 0;
+        b->optPresents = b->presents;
+    } else if (b->sinceOptional < UINT_MAX) {
+        b->sinceOptional++;
+    }
+    b->prevLateNs = lateNs;
+    b->readsNs = 0;
     b->presents = 0;
     b->optional = 0;
     b->ruleHeld = b->backedOff = false;
@@ -1906,7 +1958,7 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
                             "steps%s",
                             b->allow, ms_of(b->dropLateNs), b->dropPresents, b->probeFailed, waits,
                             b->probeWait,
-                            b->probeByGame ? " (a long game step near it: not doubled)"
+                            b->probeByGame                 ? " (read as a load: not doubled)"
                             : b->unbind && !b->figureWrong ? ", sooner if the GPU has the time"
                                                            : "");
         } else {

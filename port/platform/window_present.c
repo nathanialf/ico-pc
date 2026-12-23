@@ -422,13 +422,11 @@ static void step_note(Uint64 period, bool closed)
 
     s_pres.readWaitAt = waits;
     s_pres.stepEndAt = now;
-    s_pres.stepOwnNs = 0;
+    s_pres.stepReadsNs = waited;
     if (s_pres.paceEnd == 0) {
         return; /* no step measured yet */
     }
     const uint64_t own = s_pres.stepNs > waited ? s_pres.stepNs - waited : 0;
-
-    s_pres.stepOwnNs = own;
     /* when it had to end: its deadline, or for a step that closed a frame
        planned whole (the step between before it waited for no picture) the
        frame's end less the step between's plan (pace_policy.h
@@ -1530,8 +1528,9 @@ void window_present_pace(int hz)
             /* the device's wake, measured (pace_policy.h pace_wake_note) */
             pace_wake_note(&s_pres.wake, now > s_deadline ? now - s_deadline : 0);
         }
+        s_pres.budget.readsNs = s_pres.stepReadsNs;
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
-                               refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepOwnNs,
+                               refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
                                window_disc_wait_ns());
         if (!asMade) {
             /* as made the allowance holds nothing: its drop, climb and

@@ -1672,9 +1672,9 @@ static void testBudgetHitch130(void)
 /* Lateness that lasts is still held.  The issue-130 item-3 case (v0.8.6:
    cap 120, two presents a step empty the audio's lead): every step that
    makes two presents ends 9 ms late, the GPU 9 ms a picture: held to 1 at
-   the second step; the probes 120 and 240 steps on time after a drop each
-   fail at their second late step (3 drops, 4 presents over one a step in
-   600 steps, the next probe 480 on).  Issue 139 (evidence/139: Frame rate
+   the second step; the probes 120 and 240 steps on time after a drop fail,
+   the first at its second late step and the one after it at its first (3
+   drops, 5 presents over one a step in 600 steps, the next probe 480 on).  Issue 139 (evidence/139: Frame rate
    60, 4x supersampling on an RTX 2000 Ada, the vsync lock n = 1): the GPU
    19 ms a picture and a 2 ms step, every step with a present 10 ms late:
    armed at the first in-between's step, held to 0 at the next late step
@@ -1691,9 +1691,9 @@ static void testBudgetSustained(void)
     pace_budget_reset_unbound(&q.b, PACE_ALLOW_MAX);
     seqSteps(&q, 600, 2, 2, 9 * MS, 2, 0);
     seqClimbLine("item 3, cap 120", &q);
-    CHECK(q.b.allow == 1 && q.b.drops == 3 && q.b.lowest == 1 && q.b.dropAgo == 1);
-    CHECK(q.b.climbs == 2 && q.b.probeFailed == 2 && q.b.probeWait == 4 * PACE_PROBE_WAIT);
-    CHECK(q.refused == 594 && q.presents == 606);
+    CHECK(q.b.allow == 1 && q.b.drops == 3 && q.b.lowest == 1);
+    CHECK(q.b.climbs == 2 && q.b.probeFailed == 1 && q.b.probeWait == 4 * PACE_PROBE_WAIT);
+    CHECK(q.refused == 595 && q.presents == 605);
     q = (BudgetSeq){
         .periodNs = lockPeriod, .refreshNs = lockPeriod, .gpuNs = 19 * MS, .stepNs = 2 * MS};
     pace_budget_reset(&q.b, 1);
@@ -2141,7 +2141,8 @@ static void testBudgetTimerProbe(void)
    the GPU time a present's picture waited behind (ready[k-1] - submit).
    budgetLoopAt also takes the display's refresh (refreshNs, REFRESH in
    budgetLoop) and vblankNs: FIFO with a free image, every present returns
-   at the next vblank of that grid (the display's wait, excused as it is). */
+   at the next vblank of that grid (the display's wait, excused as it is),
+   and deep: the picture a present waits for on the GPU, that many before. */
 typedef struct BudgetRun {
     unsigned frames, presents, shown, refused, resyncs, drops, climbs, allow, lowest, arms;
     unsigned halfLate; /* the steps half a period late or more after the first second */
@@ -2151,7 +2152,7 @@ typedef struct BudgetRun {
 
 static BudgetRun budgetLoopAt(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bool budget,
                               uint64_t fifoPastNs, bool waitAsGpu, bool paced, uint64_t refreshNs,
-                              uint64_t vblankNs)
+                              uint64_t vblankNs, unsigned deep)
 {
     const uint64_t own = 1 * MS, stepNs = 3 * MS, resyncNs = 100 * MS;
     PaceHist h = {0};
@@ -2207,7 +2208,7 @@ static BudgetRun budgetLoopAt(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bo
             }
             {
                 const uint64_t start = t;
-                const uint64_t two = made >= 2 ? ready[(made - 2) % 4] : 0;
+                const uint64_t two = made >= deep ? ready[(made - deep) % 4] : 0;
                 const uint64_t prev = made >= 1 ? ready[(made - 1) % 4] : 0;
                 const uint64_t fence = two > t ? two - t : 0;
                 const uint64_t submit = t + fence + own;
@@ -2263,7 +2264,7 @@ static BudgetRun budgetLoopAt(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bo
 static BudgetRun budgetLoop(unsigned steps, uint64_t gpuNs, uint64_t gapNs, bool budget,
                             uint64_t fifoPastNs, bool waitAsGpu, bool paced)
 {
-    return budgetLoopAt(steps, gpuNs, gapNs, budget, fifoPastNs, waitAsGpu, paced, REFRESH, 0);
+    return budgetLoopAt(steps, gpuNs, gapNs, budget, fifoPastNs, waitAsGpu, paced, REFRESH, 0, 2);
 }
 
 /* The timer path with the allowance, 10 s each.  A GPU of 4 ms or 12 ms a
@@ -2330,6 +2331,58 @@ static void testBudgetTimerLoop(void)
         CHECK(gpu.drops > 0 && gpu.presents < old.presents);
         CHECK(r.resyncs == 0 && gpu.resyncs == 0 && gpu.shown == gpu.frames);
     }
+}
+
+/* The GPU's backlog under a hand-over that blocks the game thread, 10
+   minutes: a picture a little faster than two steps (30 to 33 ms), a
+   present waiting for the picture one or two before.  The in-between
+   returns on time and the next new frame's present waits behind it, so the
+   late steps are those of new frames only, and the backlog lasts for
+   seconds.  Without the allowance 44 to 50 in 100 steps are half a period
+   late; with it under 1 in 20 at a cap of 60, under 1 in 8 at 120, no lag
+   dropped, the new frames all shown. */
+static void testBudgetBacklog(void)
+{
+    static const struct {
+        unsigned deep;
+        uint64_t gpuMs;
+    } c[] = {{1, 30}, {1, 31}, {1, 32}, {2, 30}, {2, 31}, {2, 32}, {2, 33}};
+
+    for (unsigned i = 0; i < 2 * sizeof c / sizeof c[0]; i++) {
+        const unsigned cap = i % 2 ? 120 : 60, n = i / 2;
+        const uint64_t gpu = c[n].gpuMs * MS, gap = 1000000000ull / cap;
+        const BudgetRun old =
+            budgetLoopAt(36000, gpu, gap, false, 0, false, false, REFRESH, 0, c[n].deep);
+        const BudgetRun r =
+            budgetLoopAt(36000, gpu, gap, true, 0, false, false, REFRESH, 0, c[n].deep);
+
+        printf("pace_policy_test: a GPU of %u ms a picture, a present waiting for the one %u "
+               "before, cap %u: %.1f %% of the steps half a period late (without the allowance "
+               "%.1f), %u drops, %u presents in 36000 steps, %u resyncs\n",
+               (unsigned)c[n].gpuMs, c[n].deep, cap, r.halfLate / 360.0, old.halfLate / 360.0,
+               r.drops, r.presents, r.resyncs);
+        CHECK(old.halfLate > 36000 * 4 / 10);
+        CHECK(r.halfLate < 36000u / (cap == 60 ? 20 : 8));
+        CHECK(r.resyncs == 0 && r.shown + 2 >= r.frames);
+    }
+}
+
+/* A probe's watch counts steps on time: 1000 steps that end late with new
+   frames only (what an earlier step left) are not a probe that held; the
+   960 on time after them are. */
+static void testBudgetWatchLate(void)
+{
+    PaceBudget b;
+
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    (void)budgetSteps(&b, 2, 1, false, 12 * MS, 0, 20 * MS);
+    CHECK(b.allow == 0);
+    (void)budgetSteps(&b, PACE_PROBE_WAIT, 1, true, 0, 0, 20 * MS);
+    CHECK(b.allow == PACE_ALLOW_NONE);
+    (void)budgetSteps(&b, 1000, 1, true, 12 * MS, 0, 20 * MS);
+    CHECK(b.probesHeld == 0 && b.allow == PACE_ALLOW_NONE);
+    (void)budgetSteps(&b, PACE_PROBE_WAIT_MAX, 1, true, 0, 0, 20 * MS);
+    CHECK(b.probesHeld == 1 && b.probesFailed == 0);
 }
 
 /* The timer path paced by the GPU (pace_budget_reset_paced; issue 130,
@@ -2542,7 +2595,7 @@ static void testBudgetFifo120(void)
 {
     const uint64_t refresh = 8333333ull;
     const BudgetRun r = budgetLoopAt(600, 28 * MS, 0, true, 0, false,
-                                     pace_budget_paced_mode(false, false), refresh, refresh);
+                                     pace_budget_paced_mode(false, false), refresh, refresh, 2);
     const double sec = 600.0 * (double)PERIOD / 1e9;
 
     printf("pace_policy_test: FIFO at 120 Hz, vsync off, GPU 28 ms a picture: %u presents (%.1f a "
@@ -4365,6 +4418,8 @@ int main(void)
     testBudgetProbeWait();
     testBudgetTimerProbe();
     testBudgetTimerLoop();
+    testBudgetBacklog();
+    testBudgetWatchLate();
     testBudgetPaced();
     testBudgetPacedLoop();
     testBudgetFifo120();

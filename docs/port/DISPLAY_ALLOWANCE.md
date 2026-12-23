@@ -79,14 +79,27 @@ alpha stays the grid's.
   does not start it again (a drop does)
   (`pace_rate_test` `testFifoHeldHitches`: held at one a step with the wait at 16 s and a hitch
   every 5 s, back at the scene's 120 a second within 20 s).
+- **A failed probe's drop** back to the level held before it leaves nothing armed: a hitch in the
+  second after it takes no further present (`testLockHitches`: the lock at two a step with a second
+  present too slow and a hitch every 75 to 299 steps stays at 60 a second).
 - **The lock's probe** is watched 60 steps and starts armed: one late step fails it.
 - **The timer path's probe** is watched 960 steps, because presents a little too slow need seconds
-  to end a step half a period late (0.1 ms a step: 80 steps), and takes the usual two late steps.
-  There only steps with an in-between arm and confirm, for the probe as for the first drop: a late
-  step of new frames only is the game's own long step or what the armed step left, one hitch either
-  way. A probe that fails with a step of the game's own of a period or more (its time less its
-  waits for a picture's reads) within 60 steps of its late steps, a load, is made again after the
-  same wait, and the GPU figure keeps its trust.
+  to end a step half a period late (0.1 ms a step: 80 steps), and takes the usual two late steps,
+  or one in its first 4 steps when the probe before failed.
+- **Late steps of new frames only, on the timer path**, are the in-betweens' when the step's own
+  present made it half a period later (its lateness against the step before's plus its own time
+  less a period) within 60 steps of an in-between: the new frame waited for the GPU behind it
+  (`pace_policy_test` `testBudgetBacklog`: 30 to 33 ms a picture under a hand-over that blocks the
+  game thread, 0.2 to 11 % of the steps half a period late against 44 to 50 without the
+  allowance). Then they arm and confirm as the in-between's own would. Else they are the game's
+  long step or what an earlier step left: they count neither against the presents nor as on time.
+- **A load on the timer path**: a probe that fails with a step of the game's own of a period or
+  more (its time less its waits for a picture's reads) within 60 steps of its late steps, and three
+  or more in-betweens on time between the two, is made again after the same wait, and the GPU
+  figure keeps its trust. Eight times in a row at most: then the wait doubles. Presents that block
+  beside long steps do not read so, the next in-between being late as well
+  (`testFifoOverloadLong`: every closing step 17 or 20 ms, or one of 20 ms every 45 steps, 40 rate
+  changes in ten minutes as without them).
 - **The GPU figure decides no climb.** It overstates the cost (the timed replay's stamp span holds
   the GPU's idle waits for the CPU), and a picture need not fit in one step: the GPU draws while
   the game steps. A gate on it (`K x G + step < period`) held issue 126's GTX 750 Ti (12 to 15 ms,
@@ -94,15 +107,16 @@ alpha stays the grid's.
   OpenGL ES on the timer path: two late steps at the logo, then exactly 30.0 a second in every
   scene of 17.7 to 26.6 ms, where starts without the hitch ran 52 to 36. That hitch
   drops nothing by the timer path's own rule for late steps (above), and a load's run of them
-  holds the presents until 3 s after the last at most
+  holds the presents until 3 s after the last (up to 16 s when probes had failed before it, or in
+  a load of more than about 20 s)
   (`testFifoHitch`: at least 0.95 of the rate without them and of `min(60, 1000 / G)`).
   The figure only brings the timer path's probe forward, to every 60 steps on time while the wait
   is doubled, when the most presents a late step of the drop made fit the period by it (a scene
   that became light), until such a probe fails.
 - Presents that truly do not keep up cost a few late steps a probe and, on the timer path, change
   the rate once every 16 s at most after the first waits, the game's own 30 in between
-  (`testFifoOverload`: in-betweens that block 28 ms, 18 of 3596 steps half a period late, about
-  1000 without the allowance; `testFifoSlowOverrun`: 0.05 to 0.3 ms too slow a step for ten
+  (`testFifoOverload`: in-betweens that block 28 ms, 17 of 7193 steps half a period late, about
+  2000 without the allowance; `testFifoSlowOverrun`: 0.05 to 0.3 ms too slow a step for ten
   minutes, 34 to 39 drops and under 1 step in 200 late). Under the lock a probe that holds its 60
   steps sets the wait back, so a lateness slower than that comes back sooner. The ceiling of a drop
   is n, or `PACE_ALLOW_MAX` (8) on the timer path.
