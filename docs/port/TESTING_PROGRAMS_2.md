@@ -235,6 +235,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `options_test.c`, added: `camera_reset`'s default, words, setter and reload; a text scan of
   `camera-ico2.c` (four `ico_cam_reset(` hooks, each right before the arm's own look-around test)
   and the simulation key (`options` and its six disc runs).
+- `stage_tool_keep_test.c`: Keep stage settings between areas (`port/game/stage_tool_keep.h`,
+  [GAME_FEATURES.md](GAME_FEATURES.md#keep-stage-settings)), the module, the Debug menu's gate, `ZFog.c`
+  and the matrices whole, on each of the seven discs in one run: the row or Developer mode off (the
+  area's record bit for bit, nothing made again); each field alone over two area loads, the rest the
+  area's own, and on the 2001 discs nothing past 0x130; the lights and the filter word made again only
+  for their words; a room's writes outside the tool's stretch not kept, a kept value written over by a
+  room back in the next; a value put back let go (float steps up and down, a direction rewritten
+  without a turn); a state's load; the row and Developer mode off forgetting; another tool's pass; the
+  real Fog Tool moved with the pad and the next area's fog table; every word the tools' tables name in
+  `GsBase.c`, `Shadow.c` and `ZFog.c`, and Light Tool's vectors, a field of the module, and the calls
+  in `model_viewer.c` and `state_host.c` (text scans) (`stage_tool_keep`). CPU only, under a second.
+- `options_test.c`, added: both `InitIcoMisc` copies call `ico_stage_tool_stage_loaded` right after
+  `ico_yorda_trip_stage_loaded` and before `fog_MakeFogClut` (a text scan); `config_test.c` and
+  `sim_keys_test.c`: `developer.keep_stage_settings`, `false`, its carry harmless.
+- `settings_test.c`, `settings_discs_test.c`, added: Developer > Keep stage settings between areas
+  right after the Debug menu, on every disc, with Developer mode only; Off by default, Right On with
+  its key set and saved, its note on the cursor, Left Off (`testStageKeep`).
 - `zoom_toggle_test.c`: Zoom type's latch (`port/game/zoom_toggle.h`,
   [GAME_FEATURES.md](GAME_FEATURES.md#zoom-type)), CPU only: Hold returns the game's R2 test over
   2000 pseudo-random ticks of the bit, a script's zoom, the source's liveness, the source and the
@@ -1159,8 +1176,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `settings_test.c`'s `testFreeMovement`: Options > Developer > Free movement after the Debug
   menu, shown with Developer mode, Off by default, Right turning it on (`ico_free_movement`, the
   key set and saved), its note on the cursor, Developer mode off leaving the row's value and
-  switching the movement off, Left turning it off; `settings_test.c`'s Developer page now lists six
-  rows (five on the demo); `settings_discs_test.c` shows the row on every disc with Developer mode
+  switching the movement off, Left turning it off; `settings_test.c`'s Developer page lists seven
+  rows, Back included; `settings_discs_test.c` shows the row on every disc with Developer mode
   and walks Remap controls to its end: after the right stick's Right the Shortcuts heading passed
   and its four rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
   defaults straight after Achievements page on ntsc, aug6 and jun26 (`settings_discs`,

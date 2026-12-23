@@ -1005,7 +1005,8 @@ static void test_shadows_together(const char *dir)
    actSt04aGirlSitChk): 109 on the European, Japanese, Korean and Asian
    discs, 102 on the North American, 101 on the August 2001 preview, 100 on
    the June 2001 demo; each InitIcoMisc copy calls the stage load after the
-   stage's pack; the key changes the simulation. */
+   stage's pack, the Stage Setting tools' kept values right after it
+   (stage_tool_keep.h); the key changes the simulation. */
 static void test_yorda_trips(void)
 {
     const char *slug = ico_region_cur()->slug;
@@ -1044,7 +1045,18 @@ static void test_yorda_trips(void)
         CHECK(count_of(text, "    iosCdvdLoadPackFile(pack, GetDataFileName(stage, pack), 1);\n"
                              "    /* PC port ([gameplay] yorda_trips): her fall's motions, where "
                              "the pack has none */\n"
-                             "    ico_yorda_trip_stage_loaded(stage);") == 2);
+                             "    ico_yorda_trip_stage_loaded(stage);\n"
+                             "    /* PC port ([developer] keep_stage_settings): the player's "
+                             "Stage Setting values */\n"
+                             "    ico_stage_tool_stage_loaded(stage);\n") == 2);
+        /* before the copy's fog table, which reads the record */
+        for (const char *p = text; (p = strstr(p, "    ico_stage_tool_stage_loaded(")) != NULL;
+             p++) {
+            const char *fog = strstr(p, "    fog_MakeFogClut();");
+            const char *next = strstr(p + 5, "ico_stage_tool_stage_loaded(");
+            CHECK(fog != NULL && (next == NULL || fog < next));
+        }
+        CHECK(count_of(text, "ico_stage_tool_stage_loaded(") == 2 + 1 /* the declaration */);
         free(text);
     }
     text = read_source(ICO_SIM_KEYS_SRC);

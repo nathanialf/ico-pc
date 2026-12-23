@@ -971,4 +971,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_START_GUARD_TITLE] = "グラフィックを切り替えました",
     [UI_STR_START_GUARD_BODY] =
         "%sは最近の2回、起動しませんでした。\n今回は%sを使います。\nオプションで変更できます。",
+    [UI_STR_OPT_STAGE_KEEP] = "エリア設定を次のエリアでも保持",
+    [UI_STR_OPT_STAGE_KEEP_NOTE] =
+        "デバッグメニューのStage Settingで変えた値を、次のエリアでもそのまま使います。オフにすると、次のエリアから元の値に戻ります。",
 };

@@ -987,4 +987,7 @@ const char *const
                 [UI_STR_START_GUARD_TITLE] = "그래픽 방식을 변경했습니다",
                 [UI_STR_START_GUARD_BODY] =
                     "%s(으)로 지난 두 번 시작하지 못해서\n이번에는 %s을(를) 사용합니다.\n옵션에서 바꿀 수 있습니다.",
+                [UI_STR_OPT_STAGE_KEEP] = "다음 구역에서도 스테이지 설정 유지",
+                [UI_STR_OPT_STAGE_KEEP_NOTE] =
+                    "디버그 메뉴의 Stage Setting에서 변경한 값이 다음 구역에서도 유지됩니다. 끄면 다음 구역부터 원래 값으로 돌아갑니다.",
 };

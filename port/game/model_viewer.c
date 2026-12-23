@@ -109,6 +109,7 @@
 #include "model_viewer.h"
 #include "model_viewer_cam.h"
 #include "options.h"
+#include "stage_tool_keep.h" /* the Stage Setting tools' kept values */
 #include "settings.h"
 #include "strings.h"
 #include "ui_hint.h"
@@ -1314,6 +1315,9 @@ void ico_mv_tick(void)
                                               ico_mv_characters_switch, ico_mv_characters_leave};
         ui_settings_set_characters_host(&host);
     }
+    /* the Stage Setting tools' changes of this pass: the game's debug_Menu ran
+       just before, and nothing of the game's runs between (stage_tool_keep.h) */
+    ico_stage_tool_after();
     unsigned int now = ico_host_main_ticks();
     switch (s_state) {
     case MV_OFF:

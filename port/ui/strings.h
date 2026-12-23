@@ -1259,6 +1259,11 @@ typedef enum UiStrId {
        API passed over, the one used) */
     UI_STR_START_GUARD_TITLE,
     UI_STR_START_GUARD_BODY,
+    /* issue 266: Options > Developer > Keep stage settings between areas and
+       its note (port/game/stage_tool_keep.h); Stage Setting is the Debug
+       menu's own row, English on every disc */
+    UI_STR_OPT_STAGE_KEEP,
+    UI_STR_OPT_STAGE_KEEP_NOTE,
     UI_STR_COUNT
 } UiStrId;
 

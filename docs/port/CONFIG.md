@@ -522,6 +522,7 @@ the default back.
 | key | type | default | meaning |
 | --- | --- | --- | --- |
 | `free_movement` | bool | `false` | Options > Developer > Free movement: with Developer mode on, L2 hands Ico to the game's own debug move (`ACTDebugMove`, [GAME_FEATURES.md](GAME_FEATURES.md#free-movement-and-ask-yorda-for-a-hint)); a simulation key (`port/platform/sim_keys.c`); suspends achievements (`ico_gs_achievements_suspended`) |
+| `keep_stage_settings` | bool | `false` | Options > Developer > Keep stage settings between areas: with Developer mode on, the values the player sets in the Debug menu's Stage Setting tools are written over the next areas' own ([GAME_FEATURES.md](GAME_FEATURES.md#keep-stage-settings)); a simulation key; the value in force is logged as `options: stage settings kept between areas <off\|on>` |
 
 ### [photo]
 

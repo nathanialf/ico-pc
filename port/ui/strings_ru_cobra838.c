@@ -1052,4 +1052,8 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_SOFT_CHOSEN] = NULL,
     /* "The processor is drawing every picture, so the game\nis very slow. The game chooses how it draws when it\nstarts, so the next start may use the graphics chip.\nStart the game again to try it." */
     [UI_STR_SOFT_NEXT] = NULL,
+    /* ---- new since v0.12.7: English until translated ---- */
+    [UI_STR_OPT_STAGE_KEEP] = NULL, /* "Keep stage settings between areas" */
+    /* "Values you change in the Debug menu's Stage Setting stay when the next area loads. Turning this off forgets them." */
+    [UI_STR_OPT_STAGE_KEEP_NOTE] = NULL,
 };

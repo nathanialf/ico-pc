@@ -301,6 +301,20 @@ static void testTables(void)
             }
         }
     }
+    /* Developer > Keep stage settings between areas and its note, the same */
+    for (int id = UI_STR_OPT_STAGE_KEEP; id <= UI_STR_OPT_STAGE_KEEP_NOTE; id++) {
+        for (int l = 0; l < UI_LANG_TABLES; l++) {
+            const int community = l >= UI_LANG_COMMUNITY_FIRST;
+            const char *row = kTables[l][id];
+            CHECK(community ? (row == NULL || row[0] != 0) : (row != NULL && row[0] != 0),
+                  "%s: Keep stage settings string %d %s", kNames[l], id,
+                  community ? "English (NULL) or the translator's words" : "in its own words");
+            if (l != UI_LANG_EN && !community && row != NULL) {
+                CHECK(strcmp(row, kTables[UI_LANG_EN][id]) != 0,
+                      "%s: Keep stage settings string %d is not the English text", kNames[l], id);
+            }
+        }
+    }
     /* Remap controls' shortcuts: the heading and the four rows (Save state,
        Load state, Save states page, Achievements page), the eight tables in
        their own words; the community tables English (NULL) or the

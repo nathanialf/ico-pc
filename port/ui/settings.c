@@ -25,7 +25,6 @@
 #include "gallery.h"
 #include "ico_credits.h"
 #include "ico_gamestate.h"
-#include "ico_rows.h" /* Developer > Free movement */
 #include "input.h"
 #include "layout_ext.h"
 #include "menu_text.h"
@@ -49,6 +48,7 @@
 #include "settings_unused.h"     /* Extras > Unused content's host */
 #include "settings_variants.h"   /* the game variants rows' values, notes and rule */
 #include "settings_zoom_keep.h"  /* Gameplay > Cutscenes > Keep zoom between shots */
+#include "settings_dev_rows.h"   /* Developer's two Off/On rows */
 #include "settings_stages.h"     /* Controls > Trigger stages */
 #include "settings_upscale.h"    /* the Upscaling rows: FSR 3.1, quality */
 #include "settings_pads.h"       /* Controls > Button pictures */
@@ -2065,7 +2065,8 @@ static const char *rawValue(int opt, char *buf, unsigned size)
     case UI_OPT_DEVELOPER:
         return onOff(ico_opt_developer_mode());
     case UI_OPT_FREE_MOVEMENT:
-        return onOff(ico_free_movement_row());
+    case UI_OPT_STAGE_KEEP:
+        return onOff(ui__dev_row_on(opt));
     case UI_OPT_VAR_NO_LOOK:
     case UI_OPT_VAR_IGNORE_CAMS:
     case UI_OPT_VAR_SWORD_COLOUR:
@@ -2218,7 +2219,7 @@ static int optShown(int opt, int link)
     if (opt == UI_OPT_DUMP_TEXTURES || opt == UI_OPT_DUMP_MODELS || opt == UI_OPT_FREE_MOVEMENT) {
         return ico_opt_developer_mode(); /* pack authors; Free movement */
     }
-    if (opt == UI_OPT_VAR_DEBUG_MENU) {
+    if (opt == UI_OPT_VAR_DEBUG_MENU || opt == UI_OPT_STAGE_KEEP) {
         /* the game's debug menu, on every disc (debug.c lists each disc's own
            rows and switches, the June 2001 demo's included) */
         return ico_opt_developer_mode();
@@ -2273,7 +2274,7 @@ static int steppable(int opt)
     return (opt >= UI_OPT_PRESET && opt <= UI_OPT_DEVELOPER) /* includes the Effects rows */ ||
            opt == UI_OPT_FREE_MOVEMENT || opt == UI_OPT_GPU_DRIVER || opt == UI_OPT_GPU_ADD_FILE ||
            opt == UI_OPT_GRAPHICS_API || opt == UI_OPT_GRAPHICS_ADAPTER || ui__diff_opt(opt) ||
-           opt == UI_OPT_START_MUSIC;
+           opt == UI_OPT_START_MUSIC || opt == UI_OPT_STAGE_KEEP;
 }
 
 static int resolutionLocked(void)
@@ -2871,8 +2872,8 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         girlControlMode = girlControlMode == 0;
         break;
     case UI_OPT_FREE_MOVEMENT:
-        ico_free_movement_set(!ico_free_movement_row());
-        ico_config_set_bool("developer.free_movement", ico_free_movement_row());
+    case UI_OPT_STAGE_KEEP:
+        ui__dev_row_step(opt);
         s_dirtyConfig = 1;
         break;
     case UI_OPT_DEVELOPER:
@@ -3271,6 +3272,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
         addNote(pg, UI_OPT_DUMP_TEXTURES, UI_STR_DUMP_TEXTURES_NOTE);
         addNote(pg, UI_OPT_DUMP_MODELS, UI_STR_DUMP_MODELS_NOTE);
         addNote(pg, UI_OPT_VAR_DEBUG_MENU, UI_STR_OPT_VAR_DEBUG_MENU_NOTE);
+        addNote(pg, UI_OPT_STAGE_KEEP, UI_STR_OPT_STAGE_KEEP_NOTE);
         addNote(pg, UI_OPT_FREE_MOVEMENT, UI_STR_OPT_FREE_MOVEMENT_NOTE);
         break;
     case UI_PAGE_AUDIO:
@@ -3957,11 +3959,16 @@ static void build(void)
                                   UI_STR_BACK};
     /* Developer: Developer mode, and what it unlocks: the two dumps and
        the game's Debug menu */
-    static const int devOpts[] = {UI_OPT_DEVELOPER,      UI_OPT_DUMP_TEXTURES, UI_OPT_DUMP_MODELS,
-                                  UI_OPT_VAR_DEBUG_MENU, UI_OPT_FREE_MOVEMENT, UI_OPT_BACK};
-    static const int devStrs[] = {UI_STR_OPT_DEVELOPER_MODE, UI_STR_OPT_DUMP_TEXTURES,
-                                  UI_STR_OPT_DUMP_MODELS,    UI_STR_OPT_VAR_DEBUG_MENU,
-                                  UI_STR_OPT_FREE_MOVEMENT,  UI_STR_BACK};
+    static const int devOpts[] = {
+        UI_OPT_DEVELOPER,  UI_OPT_DUMP_TEXTURES, UI_OPT_DUMP_MODELS, UI_OPT_VAR_DEBUG_MENU,
+        UI_OPT_STAGE_KEEP, UI_OPT_FREE_MOVEMENT, UI_OPT_BACK};
+    static const int devStrs[] = {UI_STR_OPT_DEVELOPER_MODE,
+                                  UI_STR_OPT_DUMP_TEXTURES,
+                                  UI_STR_OPT_DUMP_MODELS,
+                                  UI_STR_OPT_VAR_DEBUG_MENU,
+                                  UI_STR_OPT_STAGE_KEEP,
+                                  UI_STR_OPT_FREE_MOVEMENT,
+                                  UI_STR_BACK};
     /* Characters after Credits (from both entries; the other three
        from the title only), then Unused content (from the title) */
     static const int extrasOpts[] = {UI_OPT_EXTRAS_MUSIC,   UI_OPT_EXTRAS_MODELS,

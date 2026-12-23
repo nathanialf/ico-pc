@@ -1587,9 +1587,9 @@ game even after you turn it off, until you go back to the title screen. A
 game you save in that time keeps them off when you load it again, until
 you start a New Game.
 
-With Developer mode on, four more rows show up under it on the same page:
-two for people who make packs, the game's own debug menu, and a way to move
-Ico about freely:
+With Developer mode on, five more rows show up under it on the same page:
+two for people who make packs, the game's own debug menu, a switch that keeps
+the values you change there, and a way to move Ico about freely:
 
 - **Dump textures** saves every texture as a picture file when the game
   loads it. [More](TEXTURE_PACKS.md#make-a-texture-pack).
@@ -1603,6 +1603,11 @@ Ico about freely:
   loaded with it off also switches them off until you restart the game, and
   some of the menu's settings stay as the state had them until then. What
   is in the menu: [The debug menu](#the-debug-menu).
+- **Keep stage settings between areas** is Off or On. Off, every area starts
+  with its own light, shadows, fog and picture settings, as the game was made.
+  On, the values you change in the debug menu's
+  [Stage Setting](#keep-your-values-in-the-next-areas) stay when the next area
+  loads. It works on every disc, and only while Developer mode is On.
 - **Free movement** is Off or On. On, pressing L2 (Z on the keyboard) hands
   Ico to the sticks, as the people who built the game moved him about to test
   it: the left stick moves him over the ground, the right stick moves him up
@@ -1758,7 +1763,8 @@ To open it, press Down to Stage Setting and press Circle; Fog Tool is the
 third row, open it with Circle too. In every tool, Up and Down choose a row,
 Right and Left change its value (hold to keep changing it), and Cross goes
 back one step. The picture changes as you change a value, and your changes
-last until the next area loads.
+last until the next area loads, unless you
+[keep them](#keep-your-values-in-the-next-areas).
 
 - **Light Tool** and **Shadow Tool**: the area's lights and shadows. Light
   Tool is left with Select, as its header says, not Cross.
@@ -1783,6 +1789,28 @@ last until the next area loads.
 - **UnLock Quit**: loads the area's saved settings and marks the area as
   free for anyone to edit (the makers shared their settings files): it
   writes a `.lock` file for the area there.
+
+#### Keep your values in the next areas
+
+Turn on **Options > Developer > Keep stage settings between areas** before
+you change anything. From then on, every value you change in Light Tool,
+Shadow Tool, Fog Tool, Film Noise 1 to 4 and Other Settings, or bring in with
+Load Settings, is used in every area you go to.
+
+- Only the values you changed are kept. Everything else stays each area's
+  own, so if you change only the fog's colour, each area keeps its own fog
+  distance.
+- To let go of one value, set it back to what this area had. To let go of
+  all of them, turn the row Off: the area you are in keeps its look, and the
+  next one loads as the game made it. Turning Developer mode off does the
+  same.
+- Some areas change their own picture while you play (a blur in a cutscene,
+  for example). Those changes still happen, and your value is back in the
+  next area.
+- New Game keeps your values. Closing the game forgets them; the row itself
+  stays as you set it.
+- Loading a save state shows the area as it was when you saved the state.
+  Your kept values come back in the next area.
 
 ## The pause menu's journey panel
 
