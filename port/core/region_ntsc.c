@@ -82,7 +82,7 @@ const IcoRegionInfo ico_region_info_ntsc = {
     .area_name_row_base = 98, /* layout_action.c _la_set_preview_info lt_mask_property(n + 98) */
     /* _la_set_preview_info maps no stage on this disc (PAL's `n == 63 -> 38`
        is not in it): END keeps its own number, outside 3 .. 55, and the save
-       screen shows no name for it; the port's areaName (settings.c) does the
+       screen shows no name for it; the port's ui__settings_area_name does the
        same with END as END (61 is past its last named stage) */
     .area_name_end_as = 61,
     .start_stage_max = 103,

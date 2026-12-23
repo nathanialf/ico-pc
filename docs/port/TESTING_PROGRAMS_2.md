@@ -242,12 +242,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   area's own, and on the 2001 discs nothing past 0x130; the lights and the filter word made again only
   for their words; a room's writes outside the tool's stretch not kept, a kept value written over by a
   room back in the next; a value put back let go (float steps up and down, a direction rewritten
-  without a turn); a state's load; the row and Developer mode off forgetting; another tool's pass; the
+  without a turn); a state's load, the Light Tool open there with nothing pressed; Load Settings (a
+  whole record in one tick); the title, the model viewer and a film left alone; one log line when a
+  value becomes kept and one when it is let go; the row and Developer mode off forgetting; another tool's pass; the
   real Fog Tool moved with the pad and the next area's fog table; every word the tools' tables name in
   `GsBase.c`, `Shadow.c` and `ZFog.c`, and Light Tool's vectors, a field of the module, and the calls
   in `model_viewer.c` and `state_host.c` (text scans) (`stage_tool_keep`). CPU only, under a second.
 - `options_test.c`, added: both `InitIcoMisc` copies call `ico_stage_tool_stage_loaded` right after
-  `ico_yorda_trip_stage_loaded` and before `fog_MakeFogClut` (a text scan); `config_test.c` and
+  its pack and `ico_yorda_trip_stage_loaded` and before `fog_MakeFogClut` (a text scan); `config_test.c` and
   `sim_keys_test.c`: `developer.keep_stage_settings`, `false`, its carry harmless.
 - `settings_test.c`, `settings_discs_test.c`, added: Developer > Keep stage settings between areas
   right after the Debug menu, on every disc, with Developer mode only; Off by default, Right On with

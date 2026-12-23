@@ -2207,7 +2207,7 @@ stepped: chosen when the journey began`).
   journey began" (`UI_STR_DIFF_LOCKED_NOTE`, `ui__diff_note`) and ignores Left and Right (No Shadows, when on, keeps its own note, which says some story moments are lost or play differently without the Shadows; `ui__diff_step`
   logs `<key> not stepped: chosen when the journey began`, the first 8 then every 100th);
   `parentLayout` sends Customize's Back to Gameplay and `leaveTo` puts the cursor on the link.
-- The pause menu's journey lines (`pauseStats`, 7 lines at most: play time, deaths, captures, saves,
+- The pause menu's journey lines (`settings_journey.c` `ui__journey_show`, 7 lines at most: play time, deaths, captures, saves,
   enemies, difficulty, area): the line `STAT_DIFFICULTY` (label `UI_STR_DIFF_LINE`) shows the mode,
   " n / N" while a knock-down limit is on (the room's count, or the journey's with the Whole journey
   count; `ui__diff_line_text`) and ", Permadeath" (`UI_STR_DIFF_WORD_PERMADEATH`). New Game+, Mirror mode, the
@@ -2631,7 +2631,7 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   x 124 (24 em, the only stop: the page's `rows[]` are these four, `UI_OPT_STATE_SLOT`, the action
   row their value row), the action word centred between the Options pages' arrows (`STEP_X`,
   `ARROW_*`: the pointer's roles are the value rows'), the area and play time 13 lines under the
-  label (`areaName`, `playTimeText`: the save screen's own, in the note size) and the date 22
+  label (`ui__settings_area_name`, `ui__settings_play_time`: the save screen's own, in the note size) and the date 22
   lines under it (`%Y-%m-%d %H:%M`, local time). The last card's date ends on line 190; the status
   line under it is the other pages' note row (`NOTE_Y` 196, 30 high), where a text of two lines
   ends above the screen's last line (225): its capitals start on line 200 and its second line's

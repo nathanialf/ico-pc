@@ -22,7 +22,14 @@
  *                floats' steps up and down too; the Light Tool's own rewrite
  *                of a direction it does not turn keeps nothing
  *   states       after a state's load the area is the state's, its values are
- *                not kept, the kept ones go on from the next area
+ *                not kept, the kept ones go on from the next area; the Light
+ *                Tool's rewrite of a kept direction there changes nothing
+ *   load file    Load Settings, a whole record in one tick: the values that
+ *                differ from the area's own kept, a kept one that matches let go
+ *   left alone   the title, the model viewer and a film take no kept value,
+ *                one log line each, and the next area does; a test room does
+ *   log          one line when a value becomes kept and one when it is let go,
+ *                with both values, none for the steps between
  *   forgotten    by the option off and by developer mode off
  *   other tools  a pass with another tool open keeps nothing
  *   fog          the real Fog Tool moved with the pad: the next area's fog
@@ -455,6 +462,11 @@ static void colourDown(void)
     GlobalStageSetting.flatLightCol[2][1] -= 0.01f;
 }
 
+static void colourScale(void)
+{
+    GlobalStageSetting.flatLightCol[2][1] *= 1.01f;
+}
+
 static void testPutBack(const char *slug)
 {
     /* a minute of the Light Tool on its direction page, nothing pressed, below */
@@ -534,6 +546,126 @@ static void testStates(const char *slug)
     ico_stage_tool_state_loaded();
     closedPass();
     CHECK(ico_stage_tool_kept() == 1);
+}
+
+static void turnLight(void)
+{
+    _InitCurrentMatrix();
+    _RotCurrentMatrixX(1024);
+    _ApplyCurrentMatrix(GlobalStageSetting.flatLightDir[1], GlobalStageSetting.flatLightDir[1]);
+}
+
+/* the Light Tool open on its direction page in a state's area, nothing
+   pressed: the kept direction stays the player's */
+static void testStateLight(const char *slug)
+{
+    float want[3];
+
+    fresh(1, 1);
+    load(5);
+    pass(turnLight);
+    CHECK(ico_stage_tool_kept() == 1);
+    memcpy(want, GlobalStageSetting.flatLightDir[1], sizeof(want));
+    ownRecord(9, &GlobalStageSetting);
+    GlobalStageSetting.flatLightDir[1][0] = -0.0f; /* InitStageLight negates a zero */
+    ico_stage_tool_state_loaded();
+    for (int k = 0; k < 60; k++) {
+        pass(rotateByNothing);
+    }
+    load(6);
+    CHECK(memcmp(want, GlobalStageSetting.flatLightDir[1], sizeof(want)) == 0,
+          "%s: a kept direction the Light Tool only wrote again", slug);
+    /* one real turn there is the player's */
+    ico_stage_tool_state_loaded();
+    pass(turnLight);
+    memcpy(want, GlobalStageSetting.flatLightDir[1], sizeof(want));
+    load(7);
+    CHECK(memcmp(want, GlobalStageSetting.flatLightDir[1], sizeof(want)) == 0,
+          "%s: a turn in a state's area", slug);
+    /* and so is the tools' smallest step, a hundredth */
+    fresh(1, 1);
+    load(5);
+    pass(colourUp);
+    GlobalStageSetting.flatLightCol[2][1] = 0.05f;
+    ico_stage_tool_state_loaded();
+    pass(colourScale);
+    load(6);
+    CHECK(GlobalStageSetting.flatLightCol[2][1] == 0.05f * 1.01f, "%s: a step of a hundredth",
+          slug);
+}
+
+/* gsb_LoadStageSettings: the saved file's record read over the whole one */
+static StageSetting s_file;
+
+static void loadFile(void)
+{
+    memcpy(&GlobalStageSetting, &s_file, (size_t)recordBytes());
+}
+
+static void testLoadFile(const char *slug)
+{
+    const char *name;
+    int at, size, differ = 0;
+
+    fresh(1, 1);
+    load(5);
+    pass(editTwo); /* fogColA and viewScale */
+    /* the file: the area's own, but for three values and viewScale again */
+    s_file = GlobalStageSetting;
+    ownRecord(5, &s_file);
+    s_file.fogColR += 9;
+    s_file.shadowDepth += 9;
+    s_file.flatLightDir[2][1] += 0.5f;
+    s_file.viewScale = 222;
+    pass(loadFile);
+    CHECK(ico_stage_tool_kept() == 4, "%s: Load Settings: %d kept", slug, ico_stage_tool_kept());
+    load(6);
+    CHECK(GlobalStageSetting.fogColR == s_file.fogColR &&
+              GlobalStageSetting.shadowDepth == s_file.shadowDepth &&
+              GlobalStageSetting.flatLightDir[2][1] == s_file.flatLightDir[2][1] &&
+              GlobalStageSetting.viewScale == 222,
+          "%s: Load Settings: the differing values", slug);
+    ownRecord(6, &s_file); /* the file of area 6 as the disc has it: all put back */
+    pass(loadFile);
+    CHECK(ico_stage_tool_kept() == 0, "%s: the area's own file: %d kept", slug,
+          ico_stage_tool_kept());
+    /* another area's whole record: every field */
+    ownRecord(9, &s_file);
+    pass(loadFile);
+    for (int i = 0; ico_stage_tool_field(i, &name, &at, &size); i++) {
+        StageSetting own;
+
+        memset(&own, 0, sizeof(own));
+        ownRecord(6, &own);
+        differ += at < recordBytes() &&
+                  memcmp((char *)&own + at, (char *)&s_file + at, (size_t)size) != 0;
+    }
+    CHECK(differ > 20 && ico_stage_tool_kept() == differ, "%s: another area's file: %d kept of %d",
+          slug, ico_stage_tool_kept(), differ);
+}
+
+static void testLeftAlone(const char *slug)
+{
+    const int title = ico_region_cur()->stage_title;
+
+    for (int k = 0; k < 3; k++) {
+        const int stage = k == 0 ? title : 12;
+
+        fresh(1, 1);
+        load(5);
+        pass(editFog);
+        ico_mv_active = k == 1;
+        mpegPlay = k == 2;
+        load(stage);
+        CHECK(notOwn(stage, 0, 0) == 0 && s_lights == 0 && ico_stage_tool_kept() == 1,
+              "%s: %s: its own record, the value still kept", slug,
+              k == 0   ? "the title"
+              : k == 1 ? "the model viewer"
+                       : "a film");
+        ico_mv_active = mpegPlay = 0;
+        load(12);
+        CHECK(GlobalStageSetting.fogFar == 77, "%s: the area after it", slug);
+    }
 }
 
 static void testForgotten(const char *slug)
@@ -739,7 +871,49 @@ static void testSources(void)
                   "    ico_yorda_look_state_loaded();\n    ico_stage_tool_state_loaded();\n"));
 }
 
-int main(void)
+/* the log into dir/stage_tool_keep.log, read back */
+static void testLog(const char *dir)
+{
+    char path[1100];
+    char *text;
+
+    snprintf(path, sizeof(path), "%s/stage_tool_keep.log", dir);
+    CHECK(ico_region_select("pal") == 0);
+    fresh(1, 1);
+    load(5);
+    fflush(stderr);
+    CHECK(freopen(path, "w", stderr) != NULL);
+    s_at = (int)offsetof(StageSetting, fogFar);
+    s_size = 4;
+    s_step = 1;
+    for (int k = 0; k < 10; k++) {
+        pass(editField);
+    }
+    load(ico_region_cur()->stage_title);
+    load(5);
+    s_step = -1;
+    for (int k = 0; k < 10; k++) {
+        pass(editField);
+    }
+    fflush(stderr);
+    text = readSource(path);
+    if (text != NULL) {
+        const char *on = strstr(text, "kept from now on: fogFar 206 (the area's own 205)\n");
+        const char *off = strstr(text, "let go: fogFar 206 was put back (the area's own 205)\n");
+        const char *left = strstr(text, "is the title screen and stays its own; the 1 kept");
+
+        CHECK(on != NULL && left != NULL && off != NULL && on < left && left < off);
+        CHECK(on != NULL && strstr(on + 1, "kept from now on") == NULL);
+        CHECK(off != NULL && strstr(off + 1, "let go: ") == NULL);
+        CHECK(left != NULL && strstr(left + 1, "is the title screen") == NULL);
+        if (ico_check_failures > 0) {
+            printf("%s", text);
+        }
+    }
+    free(text);
+}
+
+int main(int argc, char **argv)
 {
     static const char *const kDiscs[] = {"pal", "jpn", "kor", "cn", "ntsc", "aug6", "jun26"};
 
@@ -755,10 +929,16 @@ int main(void)
         testGameWrites(kDiscs[d]);
         testPutBack(kDiscs[d]);
         testStates(kDiscs[d]);
+        testStateLight(kDiscs[d]);
+        testLoadFile(kDiscs[d]);
+        testLeftAlone(kDiscs[d]);
         testForgotten(kDiscs[d]);
         testOtherTool(kDiscs[d]);
         testFog(kDiscs[d]);
     }
     testSources();
+    if (argc > 1) {
+        testLog(argv[1]);
+    }
     return ico_check_summary("stage_tool_keep_test");
 }

@@ -530,8 +530,8 @@ typedef struct UiStateSlotInfo {
     int loadable;             /* it would load now */
     int refusal_str;          /* UI_STR_* naming why not (when !loadable), or what a load
                                  will do (loadable: it continues from its checkpoint); 0 none */
-    unsigned int play_frames; /* for playTimeText */
-    int stage_no;             /* for areaName */
+    unsigned int play_frames; /* for ui__settings_play_time */
+    int stage_no;             /* for ui__settings_area_name */
     long long saved_at;       /* time(NULL) */
     char png_path[260];       /* "" when none */
 } UiStateSlotInfo;

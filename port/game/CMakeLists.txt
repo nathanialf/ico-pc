@@ -595,7 +595,7 @@ if(NOT WIN32)
     target_link_libraries(stage_tool_keep_test PRIVATE m)
 endif()
 if(ICO_RUN_TESTS)
-    add_test(NAME stage_tool_keep COMMAND stage_tool_keep_test)
+    add_test(NAME stage_tool_keep COMMAND stage_tool_keep_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
 # Camera reset (camera_reset.h): off passes the stick through tick for tick over

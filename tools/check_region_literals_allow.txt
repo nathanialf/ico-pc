@@ -13,7 +13,7 @@ port/input/mouse_look.c  stage  s->stage != 1  --  the title is stage 1 (stage_t
 port/ui/photo_ui.c  stage  return stage_no > 1;  --  Photo mode past the title: stage_title is 1 on all seven discs
 # the save screen's area names: stages 3 .. 38 are the same rows on every disc
 # (the end stage is mapped first through stage_end/area_name_end_as)
-port/ui/settings.c  stage  if (stage < 3 || stage > 38) {  --  stageData rows 3..38 are the same stages on every disc (region.c ico_region_stage: rows 0..57 match on pal jpn kor ntsc aug6 cn; jun26 matches below 50)
+port/ui/settings_journey.c  stage  if (stage < 3 || stage > 38) {  --  stageData rows 3..38 are the same stages on every disc (region.c ico_region_stage: rows 0..57 match on pal jpn kor ntsc aug6 cn; jun26 matches below 50)
 
 # la_title_continue_or_new (the pal/jpn/kor/cn body): the switch head adds
 # PAL_JPNCN_KOR(0, 29, 35), so the cases are the European rows on each disc

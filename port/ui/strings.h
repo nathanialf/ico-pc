@@ -609,7 +609,7 @@ typedef enum UiStrId {
     UI_STR_OPT_EFFECT_MOTION_BLUR,
     UI_STR_OPT_EFFECT_FOG,
     UI_STR_EFFECTS_NOTE,
-    /* the pause menu's journey lines (settings.c pauseStats): the labels;
+    /* the pause menu's journey lines (settings_journey.c): the labels;
        New Game+, Mirror mode, Achievements and the assists' names are the
        options' own words, the values the port's figures and On / Off */
     UI_STR_STATS_PLAY_TIME,

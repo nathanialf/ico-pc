@@ -28,6 +28,12 @@
  * is kept as one value, its three numbers together; every other number is
  * kept on its own.
  *
+ * The title screen and the Extras model viewer keep their own record (the
+ * viewer lights its models itself): the kept values go on from the next area.
+ * The title's opening movie, which starts when the title is left alone, is a
+ * film, not play recorded from a pad: no area is built for it, so nothing of
+ * it reads the record.
+ *
  * The words are the port's, in no save state (a new game global would change
  * the game data's layout).  After a state's exact load the area shows the
  * state's record and the kept values go on from the next area; a state that
@@ -43,12 +49,14 @@
    written over them and the lights and the textures' filter word made again,
    as ReadStageSettingFile does after its write.  Everything else reads the
    record later in the load (the fog table, InitCamera's hand camera limits)
-   or at each picture.  Logs what it wrote. */
+   or at each picture.  Logs what it wrote, or why it wrote nothing (the title,
+   the model viewer, a film). */
 void ico_stage_tool_stage_loaded(int stage);
 /* A Stage Setting tool (or its list) runs next in this pass. */
 void ico_stage_tool_before(void);
 /* After debug_Menu, at every pass: the tool's changes are kept; with the
-   option or developer mode off, the kept values are forgotten. */
+   option or developer mode off, the kept values are forgotten.  Logs a value
+   when it becomes kept and when it is let go, not at each step. */
 void ico_stage_tool_after(void);
 /* A save state was restored (state_host.c settings_loaded): the record as it
    is becomes the area's own. */

@@ -1012,13 +1012,20 @@ tool edits it), the vectors' fourth words and the padding are not there. The 200
 own ticks between, compares it (`ico_stage_tool_after`): a field that changed there is the player's.
 What a room's script writes meanwhile (`SetStaticBlur`, `SetDepthFadeParam`, `e3.c`'s view scale)
 falls outside and becomes the area's own value, against which a field put back is let go (floats
-within 1/1024: the tools add and multiply them).
+within 1/1024: the tools add and multiply them). A float that moved by less than 1e-5 of itself in a
+tick was not touched: the Light Tool's VEC page writes its direction again at every tick through a
+matrix (`light_Tool`), which turns -0.0 into 0.0.
 
 **An area load.** Both `InitIcoMisc` copies call `ico_stage_tool_stage_loaded` after the area's pack:
 it notes the area's own record, writes the kept fields and, for a light's word, calls
 `light_AddLight(0, 0, 0)` and for the sample mode `tex_RemakeRegistersSampleMin(0)`, as
 `ReadStageSettingFile` does. The rest reads the record later in the load (`fog_MakeFogClut`; the hand
-camera's limits and the cutscene zoom, `InitCamera`) or at each picture.
+camera's limits and the cutscene zoom, `InitCamera`) or at each picture. The title's stage
+(`stage_title`) and the model viewer's (`ico_mv_active`) keep their own record; the test rooms of
+Extras take the kept values. The title left alone plays a film (`op.c` mode 2, stage 57 or 58), not
+play recorded from a pad: with `mpegPlay` set, `start_stage_Load_thread` never starts `InitIcoMisc`,
+so nothing there reads the record (the hook asks `mpegPlay` all the same). A pad recording's header
+has the key.
 
 **Save states.** The words are in no state. After an exact load (`state_host.c` `settings_loaded`) the
 area is the state's and its record becomes the area's own; the kept values go on from the next area. A
@@ -1027,7 +1034,11 @@ state that loads its checkpoint goes through the area load. The key is a simulat
 recording made with it says so.
 
 Log: `stage settings: stage N takes the K kept values:` with a line for each (`fogFar 77 (the area's
-own 206)`), `stage settings: K kept values forgotten (...)` when the row or Developer mode goes off,
+own 206)`), `stage settings: stage N is <the title screen|the model viewer|a film> and stays its own;
+the K kept values go on from the next area`, `stage settings: kept from now on: fogFar 77 (the area's
+own 205)` when a value becomes kept, `stage settings: let go: fogFar 206 was put back (the
+area's own 205)` when it is let go (the value is the last one kept before), none for the steps
+between, `stage settings: K kept values forgotten (...)` when the row or Developer mode goes off,
 and `stage settings: the loaded state's area shows its own; the K kept values go on from the next
 area`. `stage_tool_keep` holds all of it, the tools' tables read from the sources included.
 
@@ -1408,7 +1419,7 @@ row's source beside it); every other address is refused (`ico_gs_peek`).
 
 ### How the pause menu's stats are counted
 
-The panel's lines (`port/ui/settings.c` `pauseStats`) read the run's counters (`ico_gs_run_*`),
+The panel's lines (`port/ui/settings_journey.c` `ui__journey_show`) read the run's counters (`ico_gs_run_*`),
 each fed by one path (issue 162):
 
 - Yorda captured: the `YORDA_GRABBED` hook counts the capture the moment the shadow sets `carrier`

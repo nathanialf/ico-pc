@@ -1045,16 +1045,27 @@ static void test_yorda_trips(void)
         CHECK(count_of(text, "    iosCdvdLoadPackFile(pack, GetDataFileName(stage, pack), 1);\n"
                              "    /* PC port ([gameplay] yorda_trips): her fall's motions, where "
                              "the pack has none */\n"
-                             "    ico_yorda_trip_stage_loaded(stage);\n"
-                             "    /* PC port ([developer] keep_stage_settings): the player's "
-                             "Stage Setting values */\n"
-                             "    ico_stage_tool_stage_loaded(stage);\n") == 2);
-        /* before the copy's fog table, which reads the record */
+                             "    ico_yorda_trip_stage_loaded(stage);") == 2);
+        /* the Stage Setting tools' values: in each copy after the pack and
+           Yorda's motions, before the fog table, which reads the record */
         for (const char *p = text; (p = strstr(p, "    ico_stage_tool_stage_loaded(")) != NULL;
              p++) {
             const char *fog = strstr(p, "    fog_MakeFogClut();");
             const char *next = strstr(p + 5, "ico_stage_tool_stage_loaded(");
+            const char *trip = NULL;
             CHECK(fog != NULL && (next == NULL || fog < next));
+            /* the last thing before it that loads or reads the stage's data
+               is Yorda's hook of the same copy */
+            for (const char *q = text;
+                 (q = strstr(q, "    ico_yorda_trip_stage_loaded(stage);")) != NULL && q < p; q++) {
+                trip = q;
+            }
+            CHECK(trip != NULL);
+            if (trip != NULL) {
+                const char *pack = strstr(trip, "iosCdvdLoadPackFile(");
+                const char *table = strstr(trip, "    fog_MakeFogClut();");
+                CHECK((pack == NULL || pack > p) && table != NULL && table > p);
+            }
         }
         CHECK(count_of(text, "ico_stage_tool_stage_loaded(") == 2 + 1 /* the declaration */);
         free(text);

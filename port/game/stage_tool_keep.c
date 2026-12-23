@@ -10,11 +10,12 @@
 #include <string.h>
 
 #include "typedef.h"
-#include "main.h"    /* GlobalStageSetting */
-#include "Light.h"   /* light_AddLight */
-#include "Texture.h" /* tex_RemakeRegistersSampleMin */
+#include "main.h"         /* GlobalStageSetting */
+#include "StageManager.h" /* mpegPlay */
+#include "Light.h"        /* light_AddLight */
+#include "Texture.h"      /* tex_RemakeRegistersSampleMin */
 
-#include "options.h"
+#include "options.h" /* the option, developer mode, ico_mv_active */
 #include "../core/region.h"
 
 typedef union Record {
@@ -109,6 +110,14 @@ static const Field kFields[] = {
    of an 8-bit colour, a tenth of the tools' own step */
 #define NEAR_FLOAT (1.0f / 1024.0f)
 
+/* the Light Tool writes its direction again at every tick, turned or not,
+   through a matrix (Light.c light_Tool, the VEC page): -0.0 comes back as 0.0
+   and a last bit may differ.  A float that moved less than this part of itself
+   in a tick was not changed by the player, whose smallest step is a hundredth
+   of the value (Light Tool's x 1.01) */
+#define SAME_FLOAT 1e-5f
+#define SAME_FLOAT_ZERO 1e-7f
+
 static Record s_own;    /* the area's own values */
 static Record s_last;   /* the record when it was last looked at */
 static Record s_before; /* the record as the tool began */
@@ -158,6 +167,26 @@ static int backTo(const Record *a, const Record *b, int i)
     return 1;
 }
 
+/* the tool left the field alone from a to b */
+static int untouched(const Record *a, const Record *b, int i)
+{
+    const int at = kFields[i].offset / 4;
+
+    if (kFields[i].kind == INT) {
+        return sameField(a, b, i);
+    }
+    for (int w = at; w < at + kFields[i].size / 4; w++) {
+        const float was = a->f[w] < 0.0f ? -a->f[w] : a->f[w];
+        const float d = b->f[w] - a->f[w];
+        const float room = was * SAME_FLOAT + SAME_FLOAT_ZERO;
+
+        if (!(d <= room && d >= -room)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static void readRecord(Record *r)
 {
     memcpy(&r->s, &GlobalStageSetting, sizeof(r->s));
@@ -189,22 +218,44 @@ static void takeOwn(void)
     s_armed = 0;
 }
 
-static void logField(int i)
+/* field i's value in r, as the log writes it */
+static const char *valueText(const Record *r, int i, char *buf, size_t size)
 {
     const int at = kFields[i].offset / 4;
 
     if (kFields[i].size == 12) {
-        fprintf(stderr, "stage settings:   %s %g %g %g (the area's own %g %g %g)\n",
-                kFields[i].name, (double)s_kept.f[at], (double)s_kept.f[at + 1],
-                (double)s_kept.f[at + 2], (double)s_own.f[at], (double)s_own.f[at + 1],
-                (double)s_own.f[at + 2]);
+        snprintf(buf, size, "%g %g %g", (double)r->f[at], (double)r->f[at + 1],
+                 (double)r->f[at + 2]);
     } else if (kFields[i].kind == INT) {
-        fprintf(stderr, "stage settings:   %s %d (the area's own %d)\n", kFields[i].name,
-                s_kept.i[at], s_own.i[at]);
+        snprintf(buf, size, "%d", r->i[at]);
     } else {
-        fprintf(stderr, "stage settings:   %s %g (the area's own %g)\n", kFields[i].name,
-                (double)s_kept.f[at], (double)s_own.f[at]);
+        snprintf(buf, size, "%g", (double)r->f[at]);
     }
+    return buf;
+}
+
+/* one line for field i: a kept value and the area's own */
+static void logField(const char *lead, int i, const char *what)
+{
+    char kept[64], own[64];
+
+    fprintf(stderr, "stage settings: %s%s %s%s (the area's own %s)\n", lead, kFields[i].name,
+            valueText(&s_kept, i, kept, sizeof(kept)), what,
+            valueText(&s_own, i, own, sizeof(own)));
+}
+
+/* why this area takes no kept values, NULL when it does.  A film between
+   areas builds no area at all (StageManager.c start_stage_Load_thread), the
+   title's opening movie among them; the word is asked so that stays true. */
+static const char *leftAlone(int stage)
+{
+    if (ico_mv_active != 0) {
+        return "the model viewer";
+    }
+    if (stage == ico_region_cur()->stage_title) {
+        return "the title screen";
+    }
+    return mpegPlay != 0 ? "a film" : NULL;
 }
 
 void ico_stage_tool_stage_loaded(int stage)
@@ -213,6 +264,7 @@ void ico_stage_tool_stage_loaded(int stage)
     int lights = 0;
     int filter = 0;
     const int n = ico_stage_tool_kept();
+    const char *why;
 
     if (!active()) {
         forget();
@@ -222,13 +274,20 @@ void ico_stage_tool_stage_loaded(int stage)
     if (n == 0) {
         return;
     }
+    if ((why = leftAlone(stage)) != NULL) {
+        fprintf(stderr,
+                "stage settings: stage %d is %s and stays its own; the %d kept values go on from "
+                "the next area\n",
+                stage, why, n);
+        return;
+    }
     fprintf(stderr, "stage settings: stage %d takes the %d kept values:\n", stage, n);
     r = s_own;
     for (int i = 0; i < N_FIELDS; i++) {
         if (!s_on[i]) {
             continue;
         }
-        logField(i);
+        logField("  ", i, "");
         copyField(&r, &s_kept, i);
         lights |= kFields[i].kind == LIGHT;
         filter |= kFields[i].offset == (int)offsetof(StageSetting, texSampleMode);
@@ -276,14 +335,22 @@ void ico_stage_tool_after(void)
     s_armed = 0;
     readRecord(&now);
     for (int i = 0; i < N_FIELDS; i++) {
-        if (!onDisc(i) || sameField(&now, &s_before, i)) {
+        if (!onDisc(i) || untouched(&s_before, &now, i)) {
             continue;
         }
         if (!s_ownUnknown[i] && backTo(&now, &s_own, i)) {
+            if (s_on[i]) {
+                logField("let go: ", i, " was put back");
+            }
             s_on[i] = 0;
         } else {
+            const int first = !s_on[i];
+
             s_on[i] = 1;
             copyField(&s_kept, &now, i);
+            if (first) {
+                logField("kept from now on: ", i, "");
+            }
         }
     }
     s_last = now;

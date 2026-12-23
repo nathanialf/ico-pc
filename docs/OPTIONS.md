@@ -1800,17 +1800,31 @@ Load Settings, is used in every area you go to.
 - Only the values you changed are kept. Everything else stays each area's
   own, so if you change only the fog's colour, each area keeps its own fog
   distance.
-- To let go of one value, set it back to what this area had. To let go of
-  all of them, turn the row Off: the area you are in keeps its look, and the
-  next one loads as the game made it. Turning Developer mode off does the
-  same.
+- To let go of all your values, turn the row Off. This always works: the area
+  you are in keeps its look, and the next one loads as the game made it.
+  Turning Developer mode off does the same.
+- To let go of one value, set it back to the number this area has of its own.
+  In the areas after the one you changed it in, the tool shows your value, not
+  the area's; the area's own number is in the log file (`logs/ico-pc.log`), on the
+  line for that value after `the area's own`. Triangle in Other Settings and
+  Film Noise sets the makers' standard number, which is often not the area's.
+  In an area you reached by loading a save state, a value you had already kept
+  cannot be let go this way: do it in the next area, or turn the row Off.
+- A number that is the same as this area's own cannot be kept from here. Set
+  it in an area where it is different.
+- Load Settings, UnLock Quit and LOCK OTHER EDITING all read the area's saved
+  settings file, so every value in it that differs from the area's own is kept
+  too.
+- The title screen and the model viewer (Extras) keep their own look. Your
+  values are back in the next area.
 - Some areas change their own picture while you play (a blur in a cutscene,
   for example). Those changes still happen, and your value is back in the
   next area.
 - New Game keeps your values. Closing the game forgets them; the row itself
   stays as you set it.
 - Loading a save state shows the area as it was when you saved the state.
-  Your kept values come back in the next area.
+  Values you kept since you started the game come back in the next area; a
+  save state does not hold any.
 
 ## The pause menu's journey panel
 
