@@ -885,8 +885,9 @@ static Run run_timer(const Load *L)
         }
         {
             const unsigned h0 = bud.halved;
+            bud.readsNs = waited;
             (void)pace_budget_step(&bud, t > deadline ? t - deadline : 0, P, refresh, 0, gpuNsMed,
-                                   own, 0);
+                                   own + waited, 0);
             r.halved += counting && bud.halved > h0 ? 1u : 0u;
             if (hitches == 1 && (hitchStep || longStep)) {
                 r.hitchMs[longStep ? 1 : 0] = t > deadline ? (double)(t - deadline) / 1e6 : 0.0;
@@ -2274,7 +2275,10 @@ static void testOtherBackends(void)
    desktop OpenGL alone (window_present.c rt_present_gpu tested
    RHI_BACKEND_OPENGL, not rhi_backend_is_gl), and showed 37.2, 36.6 and 39.4
    a second: that rule here must fall under the same bound (the sabotage;
-   the model without a mailbox has 0.97 and 0.96, not all the phone lost) */
+   the model without a mailbox has 0.97 and 0.96, not all the phone lost).
+   The bound lies between the two rules with room on both sides: over eight
+   other seeds of the pictures' spread the right rule showed 0.993 to 1.000
+   of it and the rule before 0.951 to 0.974 */
 static void testPhoneEsPlay(void)
 {
     static const double c[] = {14.6, 15.6};
@@ -2401,6 +2405,7 @@ static void testFifoHitch(void)
                  "the hitch as late as the logs'", name);
             cell(r.fps >= 0.95 * base.fps && r.fps >= 0.95 * most, "the rate after the hitch",
                  name);
+            cell(base.drops == 0 && (m != 0 || r.drops == 0), "nothing dropped", name);
             cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
             cell(r.resyncs == 0, "no lag dropped", name);
         }
@@ -2414,32 +2419,41 @@ static void testFifoHitch(void)
    next waits twice as long, 16 s at most: under 1 in 100 steps half a
    period late, the game at its rate, no lag dropped.  At 20 ms a picture
    the GPU's figure agrees; at 4 ms it says there is time, is wrong, and
-   must not bring the probes forward (every 2 s: over 1 in 100). */
+   must not bring the probes forward (every 2 s: over 1 in 100).  A long step
+   of the game's own (20 ms) every 22 or 30 frames beside them must not
+   either: it does not read as a load (testFifoOverloadLong: every step). */
 static void testFifoOverload(void)
 {
-    static const double gs[] = {4.0, 20.0};
+    /* the GPU, and a closing step every so many frames this long (ms) */
+    static const struct {
+        double g, hitch;
+        unsigned every;
+    } c[] = {{4.0, 0.0, 0}, {20.0, 0.0, 0}, {20.0, 20.0, 22}, {20.0, 20.0, 30}};
 
-    for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
-        Load L = fifo_load(gs[i], 0);
-        char name[128];
+    for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
+        Load L = fifo_load(c[i].g, 0);
+        char name[192];
         Run r, b;
 
-        L.seconds = 70.0;
+        L.seconds = 130.0;
         L.blockMs = 28.0;
+        L.hitchMs = c[i].hitch;
+        L.hitchEvery = c[i].every;
         r = run_timer(&L);
-        L = fifo_load(gs[i], 0);
-        L.seconds = 70.0;
-        L.blockMs = 28.0;
+        s_rng = 4242u;
+        s_wake = 2025u;
         L.noAllowance = true;
         b = run_timer(&L);
         snprintf(name, sizeof name,
-                 "a display queue, in-between presents blocking 28 ms, NTSC Frame rate 60 G %.1f",
-                 gs[i]);
+                 "a display queue, in-between presents blocking 28 ms, NTSC Frame rate 60 G %.1f, "
+                 "a closing step of %.0f ms every %u frames",
+                 c[i].g, c[i].hitch, c[i].every);
         printf("%s: %u of %u steps half a period late (without the allowance %u), %u drops, "
                "presented %.1f a second, the game %.2f\n",
                name, r.halfLate, r.steps, b.halfLate, r.drops, r.fps, r.gameFps);
         cell(b.halfLate * 5u > b.steps, "the presents make the steps late (the sabotage)", name);
         cell(r.halfLate * 100u < r.steps, "the late steps bounded", name);
+        cell(r.drops <= 130 / 16 + 5, "the rate's changes bounded", name);
         cell(r.fps > 29.97 * 0.98, "the new frames presented", name);
         cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
         cell(r.resyncs == 0, "no lag dropped", name);
@@ -2456,6 +2470,12 @@ typedef struct Alone {
     double seconds, overS, overMs, presentMs, gpuMs, fromS;
     unsigned want, hitchEvery;
     double hitchMs;
+    /* the steps that close a frame take closeMs of their own instead, and a
+       present between frames blockMs (0: not); every longEvery-th step
+       longMs of its own (0: none) */
+    double closeMs, blockMs, longMs;
+    unsigned longEvery;
+    unsigned lockN; /* the vsync lock's allowance of this many a step (0: the timer path's) */
 } Alone;
 
 typedef struct AloneRun {
@@ -2473,10 +2493,17 @@ static AloneRun alone_run(const Alone *A)
     unsigned presents = 0;
     double late = 0.0;
 
-    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    if (A->lockN != 0) {
+        pace_budget_reset(&b, A->lockN);
+    } else {
+        pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    }
     for (unsigned k = 0; k < steps; k++) {
         const bool over = k * P < A->overS * 1000.0;
-        double t = late + own;
+        const double step = A->longEvery != 0 && k % A->longEvery == 0 ? A->longMs
+                            : k % 2 == 0 && A->closeMs > 0.0           ? A->closeMs
+                                                                       : own;
+        double t = late + step;
 
         for (unsigned i = 0; i < A->want; i++) {
             const bool fresh = k % 2 == 0 && i == 0;
@@ -2485,14 +2512,15 @@ static AloneRun alone_run(const Alone *A)
                 break;
             }
             pace_budget_present(&b, fresh);
-            t += over && i > 0 ? A->overMs : A->presentMs;
+            t += !fresh && A->blockMs > 0.0 ? A->blockMs : over && i > 0 ? A->overMs : A->presentMs;
             presents += k >= from ? 1u : 0u;
         }
-        t += !over && A->hitchEvery != 0 && k % A->hitchEvery == 0 ? A->hitchMs : 0.0;
+        t += (!over || A->lockN != 0) && A->hitchEvery != 0 && k % A->hitchEvery == 0 ? A->hitchMs
+                                                                                      : 0.0;
         late = t > P ? t - P : 0.0;
         r.halfLate += late >= P / 2.0 ? 1u : 0u;
         (void)pace_budget_step(&b, (uint64_t)(late * 1e6), NTSC, 11111111ull, 0,
-                               (uint64_t)(A->gpuMs * 1e6), (uint64_t)(own * 1e6), 0);
+                               (uint64_t)(A->gpuMs * 1e6), (uint64_t)(step * 1e6), 0);
     }
     r.steps = steps;
     r.drops = b.drops;
@@ -2510,7 +2538,8 @@ static void testFifoHeldHitches(void)
     static const unsigned every[] = {299, 599, 0};
 
     for (unsigned i = 0; i < sizeof every / sizeof every[0]; i++) {
-        const Alone A = {130.0, 47.0, 20.0, 4.0, 17.0, 67.0, 2, every[i], 20.0};
+        const Alone A = {130.0,    47.0, 20.0, 4.0, 17.0, 67.0, 2,
+                         every[i], 20.0, 0.0,  0.0, 0.0,  0,    0};
         const AloneRun r = alone_run(&A);
         char name[128];
 
@@ -2520,6 +2549,79 @@ static void testFifoHeldHitches(void)
         printf("%s: %.1f a second from 20 s after it, %u drops\n", name, r.fps, r.drops);
         cell(r.drops >= 3, "the slow scene held the presents", name);
         cell(r.fps >= 0.95 * 2000.0 / ((double)NTSC / 1e6), "back at the scene's rate", name);
+    }
+}
+
+/* In-between presents that block 28 ms for ten minutes beside long steps of
+   the game's own: one of 20 ms every 45 or 61 steps, or every closing step
+   17 or 20 ms (a steady heavy scene).  They must not excuse the probes'
+   failures: the rate changes once every 16 s at most after the first waits
+   and under 1 step in 100 is half a period late. */
+static void testFifoOverloadLong(void)
+{
+    static const struct {
+        double close, hitch;
+        unsigned every;
+    } c[] = {{0.0, 0.0, 0}, {0.0, 20.0, 45}, {0.0, 20.0, 61}, {17.0, 0.0, 0}, {20.0, 0.0, 0}};
+
+    for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
+        const Alone A = {600.0, 0.0, 0.0,        1.0,  20.0,       0.0,        1,
+                         0,     0.0, c[i].close, 28.0, c[i].hitch, c[i].every, 0};
+        const AloneRun r = alone_run(&A);
+        char name[160];
+
+        snprintf(name, sizeof name,
+                 "a display queue, in-betweens blocking 28 ms, the closing step %.0f ms (0: 3), a "
+                 "%.0f ms step every %u",
+                 c[i].close, c[i].hitch, c[i].every);
+        printf("%s: %u drops in 10 minutes, %u of %u steps half a period late, %.1f a second\n",
+               name, r.drops, r.halfLate, r.steps, r.fps);
+        cell(r.drops <= 600 / 16 + 4, "the rate's changes bounded", name);
+        cell(r.halfLate * 100u < r.steps, "the late steps bounded", name);
+        cell(r.fps >= 29.9, "the new frames presented", name);
+    }
+}
+
+/* A scene that reads as a load for ten minutes (a present that runs 20 ms
+   over every 25 steps, a 20 ms step of the game's own every 45): at most
+   eight probes in a row are excused, then the waits double, so the rate
+   changes no more often than eight times beyond the bound above. */
+static void testFifoLoadForever(void)
+{
+    const Alone A = {600.0, 0.0, 0.0, 4.0, 20.0, 0.0, 1, 25, 20.0, 0.0, 0.0, 20.0, 45, 0};
+    const AloneRun r = alone_run(&A);
+    const char *name = "a display queue, a load's hitches for ten minutes";
+
+    printf("%s: %u drops, %.1f a second\n", name, r.drops, r.fps);
+    cell(r.drops > 12 && r.drops <= 600 / 16 + 4 + 8, "the rate's changes bounded", name);
+}
+
+/* The vsync lock at two a step (120 Hz) with the second present too slow
+   (20 ms) and an isolated long step every 75 to 299 steps, ten minutes: one
+   a step stays, at least 59.4 a second; a hitch in the second after a failed
+   probe takes no further present.  With the second present 4 ms from the
+   100th second on, hitches 2.5 s apart or more: two a step within 20 s, 0.95
+   of the 119.9 a second. */
+static void testLockHitches(void)
+{
+    static const unsigned every[] = {75, 101, 151, 199, 299};
+
+    for (unsigned i = 0; i < sizeof every / sizeof every[0]; i++) {
+        const Alone slow = {600.0,    600.0, 20.0, 4.0, 12.0, 0.0, 2,
+                            every[i], 20.0,  0.0,  0.0, 0.0,  0,   2};
+        const Alone light = {220.0,    100.0, 20.0, 4.0, 12.0, 120.0, 2,
+                             every[i], 20.0,  0.0,  0.0, 0.0,  0,     2};
+        const AloneRun a = alone_run(&slow), b = alone_run(&light);
+        char name[128];
+
+        snprintf(name, sizeof name, "the lock at two a step, a hitch every %u steps", every[i]);
+        printf("%s: too slow %.1f a second, %u drops; light from 100 s on %.1f\n", name, a.fps,
+               a.drops, b.fps);
+        cell(a.fps >= 59.4, "one a step stays", name);
+        /* a hitch every 75 or 101 steps meets most of the probes' 60 armed
+           steps, where the lock takes one late step for a failure */
+        cell(every[i] < 151 || b.fps >= 0.95 * 2000.0 / ((double)NTSC / 1e6), "two a step are back",
+             name);
     }
 }
 
@@ -2534,7 +2636,7 @@ static void testFifoSlowOverrun(void)
 
     for (unsigned i = 0; i < sizeof over / sizeof over[0]; i++) {
         const double ms = (double)NTSC / 1e6 - 3.0 + over[i];
-        const Alone A = {600.0, 0.0, 0.0, ms, 12.0, 0.0, 1, 0, 0.0};
+        const Alone A = {600.0, 0.0, 0.0, ms, 12.0, 0.0, 1, 0, 0.0, 0.0, 0.0, 0.0, 0, 0};
         const AloneRun r = alone_run(&A);
         char name[128];
 
@@ -2621,8 +2723,11 @@ int main(void)
     testPhoneEsPlay();
     testFifoHitch();
     testFifoOverload();
+    testFifoOverloadLong();
+    testFifoLoadForever();
     testFifoHeldHitches();
     testFifoSlowOverrun();
+    testLockHitches();
     testPhoneFade();
     testPhoneBackoff();
     testPhoneKeep();

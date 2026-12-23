@@ -810,9 +810,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Hitches on a display queue (`testFifoHitch`: two late steps as the phone's logs have them, one
   hitch, three, and a load's run of 45; G 8 to 26.6 ms): from 3 s after the last 0.95 of the rate
   without them. The hold still there (`testFifoOverload`: in-between presents that block 28 ms
-  make under 1 step in 100 half a period late, a third without the allowance;
+  make under 1 step in 100 half a period late, a third without the allowance, beside long steps of
+  the game's own too, `testFifoOverloadLong`;
   `testFifoSlowOverrun`: 0.05 to 0.3 ms too slow a step, the rate changing once in 16 s at most)
-  and let go again (`testFifoHeldHitches`: held at one a step, a hitch every 5 s). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
+  and let go again (`testFifoHeldHitches`: held at one a step, a hitch every 5 s;
+  `testLockHitches`: the lock at two a step, too slow and light, with hitches). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
   OpenGL, Direct3D 11, Vulkan with the submit thread off; `PaceRtAsk.backendGles` and `presentGpu`
   false), the same
   32 cells: the pipe's GPU ends after every idle ask and post mixed into one sum, the presents,

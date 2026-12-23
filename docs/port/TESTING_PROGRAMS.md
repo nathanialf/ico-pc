@@ -1754,7 +1754,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   960 and 960 steps with the new frames only between, a probe failed at its 60th step, one that
   holds setting the wait back to 120), the timer path's probe (`testBudgetTimerProbe`: bounds
   over minutes: the presents back in full at 26.6 ms of GPU with a hitch every 100 steps, under 1
-  step in 200 late where every in-between is, a light scene back within 2.5 s),
+  step in 200 late where every in-between is, a light scene back within 2.5 s), the GPU's backlog under a blocking hand-over
+  (`testBudgetBacklog`: 30 to 33 ms a picture), a probe's watch over late steps (`testBudgetWatchLate`),
   and the timer path with a GPU queue
   (`testBudgetTimerLoop`: nothing binds at 4 or 12 ms of GPU a picture nor on back-to-back 1 ms
   presents, at 20 ms only the probes' steps half a period late, FIFO's return past

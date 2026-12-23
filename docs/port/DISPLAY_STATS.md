@@ -103,7 +103,7 @@ apart from the drops)
   below; W the [probe's wait](DISPLAY_ALLOWANCE.md#the-rule));
 - a failed probe: `window: presents held to A a step: the step ended L ms late after P
   presents, the probe failed after K steps (the last present ...; GPU span G ms a replay); next
-  probe after W steps[ (a long game step near it: not doubled)|, sooner if the GPU has the time]` (K
+  probe after W steps[ (read as a load: not doubled)|, sooner if the GPU has the time]` (K
   steps since the probe's climb, W the wait, doubled but for the first of the last words; both on
   the timer path, the second while the GPU's figure is trusted);
 - a climb: `window: presents back to H (where they started) after S steps: a probe (GPU span G ms
