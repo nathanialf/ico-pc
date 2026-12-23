@@ -1,5 +1,5 @@
 # rd_ab.cmake: the in-play A/B judge (rd_ab.c the judge, pure; rd_ab_run.c
-# the renderer's side; rd_ab.h, rd_ab_run.h; docs/port/PIPELINES.md, "The
+# the renderer's side; rd_ab.h, rd_ab_run.h; docs/port/ZERO_AREA_CULL.md, "The
 # zero-area cull timed in play"; issue 179), included at the end of
 # port/render/CMakeLists.txt after rd_vu_zero.cmake (a file of its own:
 # port/render/CMakeLists.txt is near the 256 KiB cap, tools/check_no_rom.sh).

@@ -166,7 +166,7 @@ take from either ([RENDER.md](PIPELINES.md#the-vertex-and-triangle-pre-passes)).
   test's left out), the discard-free twins: made only once they are tried, for the passes where
   none of those discards can fire, by the renderer's rule for clip mode none and, on a device
   whose start-up clipper check measured clean, for the camera rule's passes too
-  ([PIPELINES.md](PIPELINES.md#the-discard-free-twins)).
+  ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)).
   Without the define every module is the same byte for byte.
 - `_nodual_fast` (`ICO_NO_DUAL=1 ICO_VU_FAST=1`) and `_nodual_fast_nd` (with
   `ICO_VU_NODISCARD=1` too): `vu_ps` with the DrawCB words of the boat's VU passes held as

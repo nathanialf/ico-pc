@@ -1028,7 +1028,8 @@ play recorded from a pad: with `mpegPlay` set, `start_stage_Load_thread` never s
 so nothing there reads the record (the hook asks `mpegPlay` all the same). A pad recording's header
 has the key.
 
-**Save states.** The words are in no state. After an exact load (`state_host.c` `settings_loaded`) the
+**Save states.** The words are in no state, and in no report
+([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md#what-a-replay-reproduces)). After an exact load (`state_host.c` `settings_loaded`) the
 area is the state's and its record becomes the area's own; the kept values go on from the next area. A
 state that loads its checkpoint goes through the area load. The key is a simulation key
 (`sim_keys.c`): some of the words change play (the view scale, the hand camera's limits), so a pad

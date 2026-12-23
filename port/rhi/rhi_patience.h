@@ -38,6 +38,9 @@
 uint64_t rhi_patience_rule(uint64_t hangNs, bool late, uint64_t longestNs);
 /* the rule with this run's record */
 uint64_t rhi_patience_ns(uint64_t hangNs);
+/* whether this run has the evidence above: the rule stretches the limit (a
+ * device that compiles at a first draw has it with the limit off too) */
+bool rhi_patience_alive(uint64_t hangNs);
 /* an OpenGL device starts (late as above) or goes (false): the record
  * begins again */
 void rhi_patience_device(bool late);

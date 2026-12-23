@@ -1,4 +1,4 @@
-/* rd_ab.h: the in-play A/B judge (issue 179; docs/port/PIPELINES.md, "The
+/* rd_ab.h: the in-play A/B judge (issue 179; docs/port/ZERO_AREA_CULL.md, "The
  * zero-area cull timed in play").
  *
  * An attempt that is exact by construction (the same picture on both arms)

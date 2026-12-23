@@ -1,5 +1,5 @@
 # rd_vu_zero.cmake: the zero-area cull (rd_vu_zero.c, rd_vu_zero_run.c,
-# rd_vu_zero_selftest.c, rd_vu_zero.h; docs/port/PIPELINES.md, "The zero-area
+# rd_vu_zero_selftest.c, rd_vu_zero.h; docs/port/ZERO_AREA_CULL.md, "The zero-area
 # cull"; issue 179), included at the end of port/render/CMakeLists.txt (a file
 # of its own: port/render/CMakeLists.txt is near the 256 KiB cap,
 # tools/check_no_rom.sh).

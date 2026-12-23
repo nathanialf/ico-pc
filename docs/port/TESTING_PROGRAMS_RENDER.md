@@ -274,9 +274,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   every reader and condition; `rd__present_scene_settle` on recorded frames (a frame of play drops
   the debt, a keep frame and the motion blur's held copy draw DISPLAY first, a frame drawing on
   SCENE alone draws it, the still re-present's empty keep frame keeps it) (`rd_present_scene`).
-- `rd_vis_test.c`: the scene draws' visibility test ([RENDER.md](RENDER_PERF.md#culling)) on the CPU,
+- `rd_vis_test.c`: the scene draws' visibility test ([CULLING.md](CULLING.md#culling)) on the CPU,
   without a device (the discard-free twins' box proof, `checkGsProof`
-  ([PIPELINES.md](PIPELINES.md#the-discard-free-twins)): on the self-tests' screen matrix boxes in
+  ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)): on the self-tests' screen matrix boxes in
   front of the eye and past the frame's side proved, straddling the eye plane, behind it, at w = 0,
   below GS Z 0, at GS Z 0 exactly and saturating X refused, just past GS Z 0 and a large unsaturated
   X proved, code 36's pos.w range taken (a w that makes GS Z negative refused, the same box at w 1
@@ -334,7 +334,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   AFAIL FB_ONLY whose texture is not uploaded yet (record-only: dirty) hiding the box behind it when
   the texture's alpha is 0x80 throughout (`rd__vis_hiz_pending_scan`'s scan 0x80..0x80), not when
   one texel is 0x40 (`rd_vis`).
-- `rd_vis_hiz_test.c`: the occlusion test's cheaper collect ([RENDER.md](RENDER_PERF.md#culling), the
+- `rd_vis_hiz_test.c`: the occlusion test's cheaper collect ([CULLING.md](CULLING.md#culling), the
   occlusion test's cost) on the CPU, without a device (`rd__init_record_only`, 512 x 448): over
   3000 random perspective cameras and boxes (code 32, and code 36's pos.w range) every triangle of
   three random points of the box whose corners `rd__vis_hiz_vertex` accepts has an area at most
@@ -702,7 +702,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   through it and the targets that differ listed; the path ran: each fixture's declared
   `noplanes_fallback` on the run without the builds (`rd_noplanes_ab`;
   [WORK_BUFFERS.md](WORK_BUFFERS.md#without-the-sprite-planes)). SKIP as `rd_vustage_ab`.
-- `rd_occlusion_tool.cmake`: `rd_replay_tool --occlusion` ([RENDER.md](RENDER_PERF.md#culling)) on the
+- `rd_occlusion_tool.cmake`: `rd_replay_tool --occlusion` ([CULLING.md](CULLING.md#culling)) on the
   fixture of `test/fixtures/lists/occlusion_tool.txt` (`fx-scene-boot0200`, cubes behind
   `@scene place`'s sheets), at Original 4:3
   1x: the line `occlusion: hidden N of M list-0 draws, T of U triangles (index count / 3); hidden
@@ -912,7 +912,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   `rd: VU merge: off: the driver could not compile <build> (<backend>); one GPU draw a VU draw
   from here`, and its timed replays draw what `ICO_RD_VU_MERGE=0` draws, more than the merge
   (`rd_replay_vu.c` `rd__vu_merge_fallback`).
-- `rd_store_plan_test.c` to `rd_glow_light_ab.cmake` (the store plan, the pass cuts, the late pass, the lamps, the glow and shadow families, the pacing tests): [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md).
+- `rd_store_plan_test.c` to `rd_glow_light_ab.cmake` (the store plan, the lamps, the glow and shadow families, the pacing tests): [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md) and [_3](TESTING_PROGRAMS_RENDER_3.md).
 - `rd_dst_usage_test.c`: the blend policy's footprint: by default only the fixed-function blend
   exists (`g_rd.dstModes` OFF, no destination-read layout, shader twin or target usage, no
   readable pass, both exact modes refused); with `ICO_RD_BLEND=attachment` only that mode's

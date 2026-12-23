@@ -1,5 +1,5 @@
 # rd_vu_zero_ab: the zero-area cull (port/render/rd_vu_zero.c, rd_vu_zero.h;
-# docs/port/PIPELINES.md, "The zero-area cull"; issue 179): the draws culling
+# docs/port/ZERO_AREA_CULL.md, "The zero-area cull"; issue 179): the draws culling
 # the triangles that cover no sample point (ICO_RD_VU_ZERO=1: on without the
 # self-test, every entry of every replay checked against the CPU's answers)
 # against the cull off (=0), byte for byte.  The frames: every fixture of

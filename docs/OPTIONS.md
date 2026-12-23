@@ -1827,6 +1827,9 @@ Load Settings, is used in every area you go to.
 - Loading a save state shows the area as it was when you saved the state.
   Values you kept since you started the game come back in the next area; a
   save state does not hold any.
+- A bug report does not hold them either. If you send one while you use this,
+  write down the values you changed, or turn the row Off and make the problem
+  happen again first.
 
 ## The pause menu's journey panel
 

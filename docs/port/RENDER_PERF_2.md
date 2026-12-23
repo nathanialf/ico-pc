@@ -854,7 +854,7 @@ pixel: the start-up self-test draws that on the device.
 
 **Without dual-source blending** the form takes only splits without blending, which are one pass
 each there too, so the same three passes; B has no alpha test, so the discard-free twins
-([PIPELINES.md](PIPELINES.md#the-discard-free-twins)) may take it where their other conditions
+([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)) may take it where their other conditions
 hold. A blended split there is four passes (each of pass 1 and pass 2 a colour and an alpha pass,
 `rd__expand_no_dual`), which the form leaves as they are.
 
@@ -901,7 +901,7 @@ passes take it too at a fractional scale). `vu_np_ps` is one program for every D
 gives it: the GS levels' and the nearest filter's paths, TEXA, DATE, the clip plane, every alpha
 test and every blend form are branches on DrawCB words at each pixel, and its discards keep every
 pass's depth test after shading, the one-pass draws' too (the discard-free twins and the fast
-build exist only for `vu_ps_nodual`, [PIPELINES.md](PIPELINES.md#the-discard-free-twins)).
+build exist only for `vu_ps_nodual`, [ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)).
 
 **What a list 0 fragment does** (`vu_common.hlsli` `vu_pixel`, the integers of "the pixel side's
 integers"): the colour rounded (`floor(c + 0.5)`); S/Q and T/Q (one divide); one texture fetch

@@ -2,11 +2,12 @@
 
 The renderer's test programs, one entry each, continued from
 [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md) (the repo keeps every file under 256 KiB):
-the store plan, the pass cuts, the late pass, the lamps, the glow and shadow families and the pacing
-tests, from `rd_store_plan_test.c` to `rd_glow_light_ab.cmake`. The entries read as that page's do
+the store plan, the pass cuts, the late pass, the lamps, the glow and shadow families,
+from `rd_store_plan_test.c` to `rd_shadow_skip_ab.cmake`. The entries read as that page's do
 ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)). Continued in
-[TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md) (the untextured screen draws' entry's
-tests, the second-source guard, the layers word).
+[TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md) (the pacing
+tests, the store plan's to the glow's fixture runs, the untextured screen draws' entry's tests, the
+second-source guard, the layers word).
 
 - `rd_store_plan_test.c` (`rd_store_plan`, lavapipe, 77 without a device): the store plan's keep
   (`rd_store_plan.c`, [WORK_BUFFERS.md](WORK_BUFFERS.md#the-store-plan)) at Enhanced 16:9 2x: after
@@ -1291,7 +1292,7 @@ tests, the second-source guard, the layers word).
   - `rd_vu_share_gl`: the list on OpenGL (llvmpipe), at the corpus settings.
   - No device: SKIP.
 - `rd_vu_zero_test.c` (`rd_vu_zero`; `rd_vu_zero.cmake`, CPU): the zero-area cull's pure parts
-  ([PIPELINES.md](PIPELINES.md#the-zero-area-cull)): the lattice word of the run's targets (1x, 2x
+  ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull)): the lattice word of the run's targets (1x, 2x
   and 3x at 16:9, the field's half line, an odd width, the Full pixel crop at an even and an odd
   width, a smaller viewport limit) worked out by hand, and every refusal with its reason; the test
   against a brute-force rasteriser on three lattices (3,000 random small triangles each, every
@@ -1353,7 +1354,7 @@ tests, the second-source guard, the layers word).
   taken, the stage left keeping nothing, the render side reading no kept bit, the forget not
   clearing the render side, never taken or its window measured, a test's start keeping an ask).
 - `rd_vis_cost_test.c` (`rd_vis_cost`; `rd_vis_cost.cmake`, CPU): the visibility test's early
-  verdict and its render CPU line ([RENDER_PERF.md](RENDER_PERF.md#culling)):
+  verdict and its render CPU line ([CULLING.md](CULLING.md#culling)):
   - fixed draws through an orthographic block over a 512 x 448 frame: a box inside decided at its
     first corner of 8 (of 16 under code 36's w range), one 3 GS pixels left of the frame skipped
     after all 8, one straddling the left side kept at its second corner; a skin of 3 slots inside
@@ -1448,7 +1449,7 @@ tests, the second-source guard, the layers word).
   check, and with the sabotage arm (`ICO_RD_WALKKEEP_SABOTAGE=1`) refused by the start's check, its
   targets the memo-off run's. No device: SKIP.
 - `rd_occ_pay_test.c` (`rd_occ_pay`; `rd_occ_pay.cmake`, CPU): the occlusion test measured in play
-  ([RENDER_PERF.md](RENDER_PERF.md#culling)) over made-up windows of the 10 s block:
+  ([CULLING.md](CULLING.md#culling)) over made-up windows of the 10 s block:
   - the measure: cost, hidden draws, the GPU's and the walk's rate a draw and the saving from the
     window's sums; no verdict out of play, over two stages, under 30 replays with the test or under
     three quarters of the window's, without GPU times or list-0 draws timed, with the test left out;
@@ -1489,7 +1490,7 @@ tests, the second-source guard, the layers word).
   stage 22 at once and the next block logs the line with its words; a vsync change and the same
   scene size forget nothing. Removing any one of those calls fails it.
 - `rd_ab_test.c` (`rd_ab`; `rd_ab.cmake`, CPU): the in-play judge
-  ([PIPELINES.md](PIPELINES.md#the-zero-area-cull-timed-in-play)) over made-up streams of replays
+  ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull-timed-in-play)) over made-up streams of replays
   whose GPU times come back two or three replays later, each span from its arm:
   - the verdicts: 5 % cheaper with the attempt on (the early verdict line word for word), 3 %
     dearer off, no difference off at 32 pairs, 40 % of the pictures 3 to 5 times as long with a
@@ -1743,7 +1744,7 @@ tests, the second-source guard, the layers word).
   device was lost before it (not its verdict: tried again at the next start)`, none tried, none of
   their four marks written.
 - `rd_nodiscard_test.c` (`rd_nodiscard`; `rd_nodiscard.cmake`, CPU): the discard-free twins' pure
-  part ([PIPELINES.md](PIPELINES.md#the-discard-free-twins)): the eligibility of a VU pass (a vu_ps
+  part ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)): the eligibility of a VU pass (a vu_ps
   or vu_texa_ps pass through its *_nodual build given its twin; every refusal reason and the order
   they are taken in: plane by the draw's chain plane and by the pass's flag, DATE by the snapshot
   with either DATM and by the stencil bit, band at the region test and the scissor without
@@ -1779,7 +1780,7 @@ tests, the second-source guard, the layers word).
   OpenGL (llvmpipe), every fixture at 4:3 1x with `ICO_GL_FAKE_NO_DUAL=1`, above 0 over the list.
   Without the self-test no clipper check runs (`not checked`, as a device measured not clean), so
   clip mode none and the camera rule's passes the CPU proved in front of the eye take a twin there
-  ([PIPELINES.md](PIPELINES.md#the-discard-free-twins)); the run with them must have no draw of the
+  ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)); the run with them must have no draw of the
   clipper check's class, and under each Arm profile over the list draws proven in front of the eye
   through a twin and draws refused as `box` (both above 0: the proof's two outcomes), the targets
   byte for byte all the same on lavapipe, which is not clean. `rd_nodiscard_clean`: the clean verdict's path,
@@ -2379,377 +2380,3 @@ tests, the second-source guard, the layers word).
   pass still the default's bytes, and some PNG of the skip arm differs on a fixture where a tent
   took the skip, at each setting
   ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-levels-tent-the-empty-skip-and-two-passes)).
-- `rd_even_test.c` (`rd_even`, CPU): the pictures' evenness line (`rd_even.c`): ten made-up
-  presents with GPU ends at the middles of their quarter-ms bins (1, 2, 3, 5 and under half a
-  refresh of 8 ms apart, one end a bound, one present with none, a frame number that went back),
-  their content steps (one back), four handed over (the sample to the GPU's end 10, 18, 20 and 28
-  ms, the hand-over to it 9, 16, 19 and 27, drains of 1, 2, 1 and 1 ms) and five present-clock notes (clamps below 0 and above 0.999,
-  resets forward and back): the sums and the line word for word; a short buffer cut and
-  terminated; taken twice: no line; one more present with the refresh unknown, word for word; the
-  hand-over's stamps taken once; the steps over gaps not on the grid (2: mean 0.375, deviation
-  0.125) and two re-base notes (the shift, the hold, both spreads) in the line; five content notes (a step
-  equal to its gap, two repeats in a row, a step over twice its gap: 4 pairs, 2 repeats in 1 run,
-  ratios 0 to 2.125, 3 outside 0.5 to 2). Linked with `rd_pace_gpu.c` for the line's last clause
-  (left out with no picture as made).
-- `rd_pace_gpu_test.c` (`rd_pace_gpu`, CPU): each in-between picture drawn for its GPU work's
-  predicted end (`rd_pace_gpu.c`, `rd_pace_gpu_live.c`, `rd_pace_gpu.h`, with `rd_rebase.c`): the
-  share and the median; the model's edges, each figure from the code: before its windows are full
-  (0), an empty queue (q 0 and the shift 0 to the bit at every picture), one a tick with a full
-  queue (0), two a tick with the second queued (q 3, shift 3), the mean's sixteenth, the bound from
-  the latencies 24 to 33 (4.5), the ratio hold above (to twice the gap) and below (to half of it)
-  after exact ends re-anchor the chain, a bound end, the prediction's error, the four restarts and
-  a frame 8 on kept; 10 s simulations at 120 Hz (a frame every 33.37 ms; the window asks when the
-  render thread is free, a further picture held when its reads would end past the next closing
-  step; the GPU's start the later of the first submit and the end before; each end stamped where
-  the render thread's slot wait for it blocked, collected at that wait) of the cage at two a tick,
-  the brief's cage pattern (0.15-0.35 and max(0.506, that + 0.29-0.45) of a tick, the GPU 14.8-15.6
-  ms), stages 3 and 5 at two to three a tick, three a tick, a GPU-bound one to two, one a tick and
-  an idle GPU, the moments through `rd_rebase_raw` with and without the model: the same pictures
-  and hand-overs, never back, no repeat, the mean shift within 16 times q's range over the
-  pictures plus the held ones, every step's, the 2-refresh class's and the GPU's ends' deviation
-  under half of today's (the cage .210 to .040, the brief's .149 to .068, stages 3 and 5 .101 to
-  .039, three .119 to .048, one to two .170 to .066), one a tick and an idle GPU today's moments
-  to the bit; the owner's cage log's runs (lines 3846-3851, 4109-4113 and 4275-4280 of its first candidate's log) (frame, alpha and GPU ms) after
-  a warm cage: today's steps the log's alphas', the uneven two under half of today's distance from
-  the GPU's ends, every step within the two shifts' bounds; the queue capped at one picture's G
-  over unmeasured pictures; the renderer's side: paced (not applicable), 600 measurements without
-  a clock (not applicable, the clause word for word), the ring's measurements, the row off by
-  default (on under `ICO_RD_PACE_GPU=1`) with the shift drawn 0 and the model's computed, the
-  clause word for word with an exact end's error of -2 ms and one shift at the bound, the block
-  line's counts, a full ring's drop, the start line word for word and cut; the shipped defaults
-  off Android (the screen's rule and the own timer not drawn), the rules picked as `presentRebase`
-  does over 600 cage pictures, once with no display times and once with them faked on (a 120 Hz
-  grid, the latch 2.5 ms after the predicted end, the times back three pictures late: the screen's
-  rule fits and places, its row off by default with `not Android`): the hand-over rule's value to
-  the bit both times (skipped under a tests' switch or on an Android build).
-- `rd_as_made_timer_test.c` (`rd_as_made_timer`, CPU): the own timer (`rd_as_made_timer.c`): its
-  edges (the first picture on the target, a steady interval exactly, the quarter pull, a held
-  slot taken whole, an error over half a tick, the minimum step, the restarts, the decision
-  `rd_as_made_timer_decide` (on by default on Android, the hand-over rule elsewhere, the define 0,
-  the tests' switch both ways, each with its words) and the switch against it); 10 s
-  simulations with a 120 Hz mailbox display of the cage, the brief's cage pattern, stages 3 and 5,
-  three a tick, the GPU-bound opening, one a tick, two to three a tick and back, a 200 ms stall,
-  the three rules over the same pictures (every step, clamps, largest step, speed against the
-  hand-overs, the GPU's ends and the display): the timer never back, no repeat, no clamp, held in
-  its frame's tick at most 20 times in 10 s, within half a tick of the hand-over rule, evener than
-  the hand-over wherever two or more a tick; the owner's cage log's three runs.
-- `rd_glass_test.c` (`rd_glass`, CPU): the on-glass line (`rd_glass.c`): a pair per rule against the
-  display's gap, its class, the hand-overs and the GPU's ends, the shares; not steps; the join of
-  pictures and display times by id in either order with a present never shown; the line word for
-  word; the screen's rule's measure, its score (on it, late, early, further), its ring, the display's own figures; a tick that moves between two pictures (33.3667 then 33.4667 ms at frame 6000): the step in the newer picture's tick, 1.00 where each frame number times its own tick would read 19.9 (issue 123's deviations of 84 to 1040), a's tick or the default where b's is not known.
-- `rd_pace_screen_test.c` (`rd_pace_screen`, CPU): the screen's predicted refresh (`rd_pace_screen.c`): the expected time on the glass, the latch's and the grid's fits, the score; the placement's edges and fall-backs (the value drawn otherwise to the bit); 10 s simulations of the owner's phone's regimes with a display model (grid, latch lead, mailbox, late times): the four rules' speed on the glass, the holds, never back, the content's rate over the glass; the log's later regimes (kept frames in runs, the cage's slow tail, a latch or GPU time that moves) with each refinement on in turn; the even cadence (`rd_pace_even.c`): N, its band, the hold, a late hand-over, the bias, and its simulations (shown a second, deviation, N's changes); the start lines (the screen's on and off, the even
-  cadence's short off line and its full on line), the clauses, the ledger's rows (the screen's on by
-  default on Android); `rd_pace_screen_decide` (on by default on Android only, the define 0, the
-  tests' switch both ways, each with its words) and the switch against it; the even cadence off: no
-  hold, no aim, no desired time, no clause, its row never on.
-- `rd_cpu_phase_test.c` (`rd_cpu_phase`, CPU): the render thread's CPU phases (`rd_cpu_phase.c`):
-  two pictures of one frame folded (2 pictures, 1 tick, 1 hashed, 6 clock reads, the look-ups
-  folded once and `g_rdCpu` emptied, a pairing made and one kept: 1 for 2 blended pictures), taken
-  twice (empty), no line without a picture, and the line's words from a made-up window, character
-  by character.
-- `rd_hash_test.c` (`rd_hash`, CPU): the per-draw lookups' hash (`rd_hash.c` `rd__hash_words`,
-  the uniform blocks' cache and the pipeline index): seven values on a little-endian host worked
-  from its steps (no bytes under two seeds, 3, 8, 15 with a seed, a DrawCB's 144 under two seeds;
-  a big-endian host skips them), the same 144 bytes at every alignment 0..7 the same value, the
-  bytes past the length never read (lengths 0..40), two seeds two values.
-- `rd_no_volume_test.c` (`rd_no_volume`, CPU): a shadow window with no volume (`rd_no_volume.c`):
-  the scan on the corpus title frame rd-00400's list 3 (taken; the three levels and three
-  composites left undrawn, nothing else), a strip in the window (a volume), a foreign reader of
-  SHADOW1, a sprite of the chain the box scan named neither a level nor a composite, a clear of
-  SHADOW2 and a draw into the count target after the resolve, a level into a chain target twice
-  (the chain); a draw inside the window, a second window, a resolve on another target, a window
-  never resolved, a resolve with no reset, a level writing a depth (the form); a composite's DATE by
-  the snapshot (DATE); an unknown command after the resolve (unknown) and before the window (no
-  matter); SHADOW0 or the count target cleared before the window (the chain); no window; the gate
-  (the class, `ICO_RD_NO_VOLUME=0|1`, MSAA, the pass window, the exact blend, GS state as shader
-  data, DATE); the 10 s clause and the `--stats` words from made-up records.
-- `rd_no_volume_ab.cmake` (`rd_no_volume_ab`, `rd_no_volume_ab_gl`): the fixtures of
-  `lists/no_volume.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a listed fixture that is
-  absent FAILS: `fx-boot-0400`, `fx-boot-0600` and `fx-lamps-novolume`, a window with no volume
-  (declared `no_volume_kept>=1`), and `fx-boot-0200` and `fx-shadow-wide`, windows with volumes
-  (`no_volume_kept=0`)) with `ICO_RD_NO_VOLUME=0` and
-  `1`, `--pass-dump --stats`,
-  under `ICO_RD_STORE_PLAN=1`, `ICO_RD_VU_PREPASS=0`, at the PowerVR phone's profile with its late
-  passes (`ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_LATE_PASS=1`, Enhanced 2364x1080, Full height and
-  pixel), lavapipe at 1x (DATE by the snapshot: not taken), lavapipe at 1x with
-  `ICO_RD_DATE_PATH=stencil` (taken, the count target at scale 1) and the Mali-G52's
-  (`ICO_VK_FAKE_LIMITS=mali`, `ICO_VK_FAKE_NO_DST=1`: not taken); the `_gl` twin at 1x on OpenGL
-  (llvmpipe: not taken). Each pair: every PNG byte for byte; `=0` off with none kept; where nothing
-  is taken the same passes and traffic figures; where a window is taken, from the code: a pass less
-  a window at the phone setting (the count's, the three levels' and list 3's SCENE pass not begun,
-  four zero clears begun) and two at the stencil row (the reset's own stencil pass too) less one a
-  window whose composites `=0` skips as empty too (its fog reads the depth outside the pass: list
-  3's SCENE pass begun in neither run), the colour stored down by the kept pass's W x H x 4 (not
-  for those windows), the colour loaded by that and the levels' texels x 4,
-  at the phone setting the cleared up by the levels' and the depth and stencil each way down by W x
-  H x 5 (the Apple class loads and stores the stencil with the depth), each within the 0.01 MB
-  rounding of two printed figures; the path ran (`rd_fixture_require` on the `=1` run): the
-  declared `no_volume_kept` and `shadow_volume_draws` at the phone setting and the stencil row,
-  `shadow_volume_draws` at the others; a fixture no setting checked FAILS; the phone setting takes
-  at least one window. No device: SKIP.
-- `rd_stencil_selftest_test.c` (`rd_stencil_selftest`, `rd_stencil_selftest_poison`, lavapipe with
-  `ICO_RD_FOG_PATH=local` and `ICO_RD_STENCIL_PACKED=0`, the second also `ICO_RD_STORE_POISON=1`;
-  77 without a device or the local read, after its CPU cases): the stencil outside the shadow window
-  (`rd_stencil_selftest.c`): the 10 s clause and the `--stats` words from a made-up record; at a
-  640x448 Enhanced scale-2 Full pixel 16:9 scene, `rd_fog_selftest` on the local path, the stencil
-  self-test passed (its eight texels the GS arithmetic and the forced replay's), the stencil not
-  forced, the cut's replay with 2 or more stencil stores and 1 or more loads not asked (each at most
-  a SCENE of texels); the decision on the desktop class: `=1` forced, unset with the local path
-  forced (not the PowerVR class), the in-place path not, the copy and buffer paths forced, `=0` not;
-  no validation error.
-- `rd_stencil_ab.cmake` (`rd_stencil_ab`): the fixtures of `lists/stencil.txt`
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a listed fixture that is absent FAILS:
-  `fx-shadow-wide`, `fx-opening-dark`, `fx-opening-sun`, `fx-mali-frame`, `fx-maingate`, `fx-phone-4657`) with `ICO_RD_STENCIL_PACKED=1` and `0`,
-  `--pass-dump --stats`, under `ICO_RD_STORE_PLAN=1`, `ICO_RD_STORE_POISON=1`,
-  `ICO_RD_VU_PREPASS=0`, at the PowerVR phone's profile (`ICO_VK_FAKE_LIMITS=moltenvk`, Enhanced
-  2364x1080, Full height and pixel) and the Mali-G52's (`ICO_VK_FAKE_LIMITS=mali`,
-  `ICO_VK_FAKE_NO_DST=1`, 1x at 1612x720). Each pair: every PNG byte for byte, the same draws,
-  passes, colour and copy MB; `=1` with the depth and nothing not asked; `=0` inside the window
-  only; the depth and stencil MB stored and loaded fall by exactly the `=0` run's stats (MB
-  stored, MB loaded) within two hundredths, the MB cleared rise by at most its MB loaded (the
-  poisoned loads); the path ran (`rd_fixture_require` on the `=0` run, each setting): the declared
-  `shadow_volume_draws` and `stencil_window_stores`; each setting that compared a pair leaves out
-  a stencil store. No device: SKIP.
-- `rd_store_plan_ab.cmake`: the fixtures of `port/render/test/fixtures/lists/store_plan.txt` (each
-  dropping a depth store under the plan at every setting it shows) three times under
-  `ICO_RD_BLEND=fixed` and `ICO_RD_STORE_POISON=1` (a depth or stencil load the plan leaves
-  undefined clears to 0.5 and 0x5A instead: lavapipe keeps an attachment's contents whatever its
-  load and store ops say, measured on Mesa 25.0.7, so without the poison a wrong plan draws the same
-  bytes there): every depth store kept (`ICO_RD_STORE_PLAN=0`), the store plan, and every depth
-  store dropped (`ICO_RD_STORE_PLAN=all`, a wrong plan), at three settings: the phone's profile
-  (`ICO_RD_VU_PREPASS=0`, `ICO_RD_FOG_PATH=local`, `ICO_RD_DATE_PATH=stencil`, `--enhanced
-  --resolution 2x --aspect 2.189 --present 2364x1080`; a narrower dump skips it) and the record at
-  Enhanced 4:3 and 16:9 2x: with the plan every named target's PNG (and `PRESENT.png`) byte for
-  byte against every store kept, `store plan off` with nothing dropped, `on` and `all` with the same
-  passes and passes with a depth and the same colour stores dropped (the shadow count's colour,
-  poisoned to 0x5A: no named target may show it), `all` dropping every depth store, the plan dropping some over the
-  whole list, and the wrong plan changing at least one target over the whole list (the poison shows
-  a dropped store that a later pass reads), each fixture's declared `store_depth_dropped` on the
-  planned run; each run's counts printed (`rd_store_plan_ab`;
-  [WORK_BUFFERS.md](WORK_BUFFERS.md#the-store-plan)). SKIP as `rd_vustage_ab`.
-- `rd_cull_ab.cmake`: the fixtures of `test/fixtures/lists/cull.txt`
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): `fx-scene-gate102`, `fx-scene-4657`,
-  `fx-scene-boot0200`, made with `@scene place`, and `fx-issue91-1279` as every family makes it)
-  under `ICO_RD_BLEND=fixed` with `--pass-dump --stats`
-  three times, `ICO_RD_CULL=off`, `frustum` and `full`, at Original 4:3 presented at 640x480,
-  Enhanced 4:3 2x, Enhanced 2x at the frame's own aspect where `--no-device --list` says it is wider
-  than 4:3, and with `--aa msaa4` (Enhanced 4:3 2x) on the first fixture and on the list's lines
-  with the word `msaa` (issue 102's gate, whose MSAA epoch closes at list 3 by a read of SCENE):
-  the path ran: on the full run at every setting the fixture's declared `frustum_culled` and
-  `occluded` (`fx-issue91-1279`'s line: `occluded=0`) and at msaa `msaa_epoch_kept=0` (the
-  epoch closes at list 3, after the lists the test walks), every named target's PNG (and
-  `PRESENT.png`) of the frustum and the full runs byte for byte the off run's, the off run's `cull
-  off: 0 of 0`, the frustum run's `cull frustum: N of M` with N at most M, the full run's `cull
-  full: N of M (F frustum, O occluded)` with the frustum run's M, F its N and N = F + O, and draws
-  skipped and draws hidden over the list; each run's counts printed;
-  `-DMAX_DUMPS=n` takes the first n fixtures (`rd_cull_ab`, TIMEOUT 5400, and its OpenGL twin
-  `rd_cull_ab_gl`; [RENDER.md](RENDER_PERF.md#culling)). SKIP without a device.
-- `rd_vis_hiz_corpus.cmake`: the rows of `test/rd_vis_hiz_corpus.txt` (the fixtures of the
-  visibility test, `fx-scene-gate102`, `fx-scene-4657`, `fx-scene-boot0200`, at Original 4:3
-  640x480, Enhanced 4:3 2x and Enhanced 4:3 2x with `--repeat 3`, the last replay's counts, so
-  the collect cache's; expanded into the build tree) through `rd_replay_tool --cull full --stats` under `ICO_RD_BLEND=fixed`, once with
-  `ICO_RD_CULL_HIZ_FAST=0` (the plain pass) and once with the fast collect and
-  `ICO_RD_CULL_HIZ_CHECK=1`: the 26 counts of `stats: cull full:` (draws skipped, walked, frustum,
-  occluded, occluder triangles, past the budget, cells, tested, resets) and `stats: cull
-  occlusion:` (the 17 reasons) of the fast run equal to the plain run's and to the table's,
-  `stats: cull occlusion cost:`'s `check: N checked, 0 wrong`, `fast off` and `fast on` as set;
-  each row's cull, occlusion and collect ms of both runs printed, and their sums (the table made by
-  the plain pass; made again only when the culler's rules change)
-  (`rd_vis_hiz_corpus`, TIMEOUT 1800; [RENDER.md](RENDER_PERF.md#culling)). SKIP as `rd_vustage_ab`.
-- `rd_thread_ab.cmake`: the fixtures of `lists/thread.txt` (the VU family's and two phone frames)
-  through `rd_replay_tool --render-thread off`, `sync` and `on` (every replay, the interpolation
-  and the renderer's calls on a thread of the renderer's own, `port/render/rd_thread.h`), with
-  `--pass-dump --stats` at Original (640x480) and Enhanced 4:3 2x (1280x960), and for the fixture
-  whose list words name the tick before's (`fx-gate prev=fx-gate-prev`; an F12 zip in a list of
-  paths) the blended present at 0.5 between its two frames: every target's PNG of `sync` and `on`
-  byte for byte `off`'s, the threaded runs saying `render thread: sync` / `on`, and each fixture's
-  declared `prepass_vertices` on the `on` run at both settings; the blended present is
-  made three times in a row in every mode (`--repeat 3`), the `on` run handing the three over
-  back to back as the window does, and must say `submit thread: ended (N` with N at least 3
-  (their submit and present on the submit thread, `port/render/rd_submit_thread.h`) and, where
-  the device says `rhi_vk: frame slots: apart`, `submit thread: the frame slots apart` (the second
-  and third recorded while the one before is submitted, RHI.md "Frame slots and the submit
-  thread"); the last picture's PNG byte for byte `off`'s
-  (`rd_thread_ab`; [PLATFORM.md](PLATFORM.md#the-render-thread)). SKIP as `rd_vustage_ab`.
-- `rd_constant_reads_ab.cmake`: the fixtures of `lists/constant_reads.txt` (the PowerVR phone's
-  three frames marked `extra`, issue 164's Mali-G52 frame and the deja vu frame: the aura with no
-  aura object) twice, every post sprite reading
-  its source (`ICO_RD_CONSTANT_READS=0`) and a source holding only its clear drawn as its colour, at
-  four settings under `ICO_RD_BLEND=fixed`: the phone's profile (`ICO_RD_VU_PREPASS=0`) at 2x
-  (`--enhanced --resolution 2x --aspect 2.189 --present 2364x1080`) and at its Resolution Auto size
-  (`--resolution 2364x1080 --full-height --full-pixel`, the same aspect and present; a narrower dump
-  skips both), and the record at Enhanced 4:3 and 16:9 2x: every named target's PNG (and
-  `PRESENT.png`) byte for byte, `constant reads off` with none served against `on`, the same target
-  reads counted by both (served plus kept against the other's kept), every phone frame served at
-  both phone settings, and each fixture's declared `constant_reads_served` on every default run;
-  each pair's counts printed (`rd_constant_reads_ab`;
-  [WORK_BUFFERS.md](WORK_BUFFERS.md#a-cleared-source-read-as-its-colour)). SKIP as `rd_vustage_ab`.
-- `rd_fades_fold_ab.cmake`: the fixtures of `port/render/test/fixtures/lists/fades_fold.txt`
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): the PowerVR phone's F12 frame, issue 106's drained
-  room, issue 164's paused frame, a 4:3 capture; the path ran: each fixture's declared
-  `fades_folded` on every folded run), each first listed (`--list
-  --no-device`: list 11's last twelve commands in the log, so it shows which dumps end with the
-  fade, the letterbox or the brightness), then replayed with `--pass-dump --stats` with list 11's
-  last full-frame lerp sprites drawn into SCENE (`ICO_RD_FADES_FOLD=0`, the tests' way to draw
-  them as before) and with the fold (the default; its log line must name the GS's floor under the exact blend and the
-  nearest level under the fixed-function one, and a reduction that did not take a planned fold
-  fails), under
-  `ICO_RD_BLEND=attachment` and `fixed`, at Original (`--present 640x480`), Enhanced 2x
-  (`--present 1280x960`) and the phone's Resolution Auto (`--resolution 2364x1080 --full-height
-  --full-pixel --aspect 2.189`, `ICO_RD_VU_PREPASS=0`; a narrower dump skips it): `fades fold off`
-  with none folded against `on`; every target's PNG but SCENE's (which holds the picture without
-  the sprites by design) byte for byte where nothing folded and under the exact blend where the log
-  says the steps met SCENE's texels before the GS filter, elsewhere within two levels on every
-  channel (the measured bound, [DIVERGENCES.md](DIVERGENCES.md) VD-27), the channels a level apart
-  printed per target by `port/render/test/png_level_diff.py`;
-  some fixture must fold (`rd_fades_fold_ab`; [RENDER_POST.md](RENDER_POST.md#the-fades-fold),
-  [DIVERGENCES.md](DIVERGENCES.md) VD-27). SKIP as `rd_vustage_ab`.
-- `rd_present_scene_ab.cmake`: the present from SCENE against the reduction drawn: the fixtures of
-  `port/render/test/fixtures/lists/present_scene.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md):
-  a character's shadow at 21:9, the PowerVR phone's frame, the bridge capture, and the main gate
-  at 32:9, whose reduction is kept for its open border; a listed fixture that is absent fails) replayed by `--pass-dump --stats` with `ICO_RD_PRESENT_SCENE=0` and
-  `=1` at the phone's Resolution Auto under its profile fakes (`ICO_VK_FAKE_LIMITS=moltenvk
-  ICO_RD_VU_PREPASS=0`), a 16:9 window (1920 x 1080) and Enhanced 2x 4:3: every target's PNG but
-  `PRESENT.png` byte for byte (DISPLAY drawn on demand for its read), `PRESENT.png` within two
-  levels (`port/render/test/png_level_diff.py`, its counts printed), the off run `off` with none
-  skipped, a run with the reduction not drawn one pass and some colour MB stored fewer, 2x kept;
-  on the first fixture at the phone's setting the CRT filter, FSR 1.0, the test's temporal upscaler
-  and Downsampling keep the reduction with their reasons and every PNG byte for byte, and the
-  mirror takes it; the crack fill's swap as often in the on run as in the off run, and at the
-  phone's setting some fixture with the reduction not drawn and the swap taken in one replay (the
-  display layer's switch on, its default: the layer needs a temporal upscaler); the first fixture
-  presented until the run spans 10 s (`--time 30`, then 120, then 480: the line is a clock's, a
-  replay's time the machine's and its load's) prints the 10 s `present from SCENE: N a replay` line
-  with N above 0; some run must leave it undrawn; the path ran: each fixture's declared
-  `present_scene_skipped` on the `=1` run at the phone's setting
-  (`rd_present_scene_ab`). SKIP without a device.
-- `rd_present_scene_edges.cmake`: the present from SCENE against the present through DISPLAY
-  column by column at the owner's Pixel's setting of release candidate 25 (the right side of the
-  picture flashed there): the fixtures of `port/render/test/fixtures/lists/present_scene_edges.txt`
-  presented by `rd_replay_tool <dump> <png> --enhanced --resolution 2364x1080 --full-height
-  --full-pixel --aspect 2.189 --present 2364x1080 --stats` under the phone's profile fakes and
-  `ICO_VK_FAKE_TRANSFORM=90` (the pre-rotated swapchain's turn pass, its twin read back), with
-  `ICO_RD_PRESENT_SCENE=0` and `=1`, no target read before the present (so the on run's present is
-  the window's: the box blit sampling SCENE); the path ran (the on run's `1 reductions not drawn,
-  1 presents from SCENE` and `SCENE 2366x1080`, the off run's none, both turned); no column more
-  than 2 levels apart (`png_level_diff.py --columns 2`, the first and last four columns' largest
-  printed) (`rd_present_scene_edges`). SKIP without a device.
-- `rd_crack_late_ab.cmake`: the crack fill after lists 4-6 on the fixtures of
-  `port/render/test/fixtures/lists/crack_late.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a
-  fixture and its settings a line: `enh2x43`, the gate's Enhanced 2x 4:3, and `phone`, the PowerVR
-  phone's Resolution Auto, 2364x1080 at 2.189 under its profile's fakes) replayed with `--pass-dump
-  --stats` under `ICO_RD_BLEND=fixed ICO_RD_FADES_FOLD=0 ICO_RD_GLOW_LIGHT=0 ICO_RD_CRACK_SWAP=0
-  ICO_RD_CULL=off` (and `ICO_RD_SHADOW_FINE=0`, `rd_shadowres.cmake`): the stats line says `crack fill
-  on: P passes` (P 0 where the fill was the first draw of the aura's paste pass, else 1) and `1 fills
-  after lists 4-6`, the fixture's declared `crack_pixels` (the path ran); every PNG the release
-  before's picture of the fixture byte for byte (`lists/crack_late_goldens.txt`, `<fixture>
-  <setting> <png> <sha256>`, made by the release before's `rd_replay_tool` with the same environment
-  and arguments through the script's `-DMAKE_GOLDENS=FILE`; a PNG without a golden, a golden no run
-  wrote, a fixture no setting replayed: each a failure). Every run is replayed again with
-  `ICO_RD_CRACK_PLACE=7` (the fill at the start of list 7, the place before `rd__crack_fill_place`
-  moved it after the glow's `cleanUpFB` or into the aura's paste pass): every PNG that replay's
-  bytes, the run's passes no more than its, and at the phone's setting a run whose stats place the
-  fill later (`1 fills in the aura's paste pass` or `1 fills after the glow's alpha`) at least one
-  pass fewer. The fill against the fill before the fog on the game's own frames is the measurement of
-  [DIVERGENCES.md](DIVERGENCES.md) VD-20, not this test's. No device: SKIP.
-- `rd_aura_box_ab.cmake`: the fixtures of `test/fixtures/lists/aura_box.txt`
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); an absent one FAILS) replayed with `--pass-dump
-  --stats` under `ICO_RD_BLEND=fixed` with the aura's
-  read of the picture into FEED128 in one pass (`ICO_RD_AURA_BOX=0`) and in two
-  (`ICO_RD_AURA_BOX=1`, `rd_aura_box.c`), at the phone's Resolution Auto (`--enhanced --resolution
-  2364x1080 --full-height --full-pixel --aspect 2.189 --present 2364x1080`,
-  `ICO_RD_VU_PREPASS=0`; a narrower dump skips it) and at Enhanced 2x 4:3 (`--present 1280x960`):
-  every PNG (FEED128, SCENE, `PRESENT.png` and the other named targets; ROWBOX is the renderer's
-  own texture, never written) byte for byte, `aura box off: 0` against `on`, the two-pass run's
-  passes and draws the other's plus one each a read in two passes; some fixture must read in two
-  passes. The path ran: each fixture's declared `aura_box_reads` on the two-pass run of every
-  setting it shows; a fixture no setting checked fails (`rd_aura_box_ab`). No device: SKIP.
-- `rd_shadow_merge_ab.cmake`: the fixtures of `test/fixtures/lists/shadow_merge.txt`
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): the PowerVR phone's F12 frame of 2026-10-28, the
-  main gate at 32:9, the bridge capture; an absent one FAILS) replayed with `--pass-dump
-  --stats` under `ICO_RD_BLEND=fixed` and `ICO_RD_STORE_POISON=1` with the shadow volumes in a pass
-  of their own (`ICO_RD_SHADOW_MERGE=0`) and in the scene's open pass (`=1`, `rd_shadow_merge.c`),
-  at the phone's Resolution Auto under the MoltenVK fakes (a tile-based class) and at Enhanced 2x
-  4:3: every PNG byte for byte (the count targets' clears the on run leaves undrawn are drawn with
-  the poison's 0x5A there, so a reader would show), `shadow volumes in the scene's pass off: 0 of R
-  counts, 0 passes armed; 0 count targets' clears not drawn` against `on: M of R`, the same draws,
-  the on run's passes the off run's less M. The path ran: the on run of each setting shows each
-  fixture's declared `shadow_volume_draws` and `shadow_merge_counts` (a reset taken, so one pass
-  fewer); a fixture no setting checked fails (`rd_shadow_merge_ab`). No device: SKIP.
-- `rd_pass_area_ab.cmake`: the fixtures of `test/fixtures/lists/pass_area.txt`
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); the word `phone` marks the PowerVR phone's frames;
-  an absent one FAILS) replayed with `--pass-dump --stats` under `ICO_RD_BLEND=fixed` with the
-  passes' render areas off (`ICO_RD_PASS_AREA=0`) and on (`=1`, `rd_pass_area.c`, on whatever the
-  device: lavapipe clips every draw to the area, so an area that misses a texel shows), at the
-  phone's Resolution Auto (as `rd_aura_box_ab`) and at Enhanced 2x 4:3: every PNG byte for byte,
-  `pass area off: 0 passes` against `on`, the same draws, the on run's passes the off run's plus
-  at most its passes ended early; the phone's frames at the phone's setting must give some pass an
-  area or name `its draws cover the picture` among the passes kept whole (the tool's `--stats`
-  clause; the aura's paste and list 11's fades are full-frame sprites, so the stage 6 frames have
-  no area to give); over the list some pass takes an area (`fx-pass-area`, the frame
-  `rd_pass_area_frame` records: the game's frames measured take none). The path ran: each
-  fixture's declared `pass_area_passes` and `pass_area_covered` on the on run of every setting it
-  shows; a fixture no setting checked fails (`rd_pass_area_ab`). No device: SKIP.
-- `rd_pass_area_frame.c` (`rd_pass_area_frame`; `rd_pass_area.cmake`, CPU, no device): records a
-  frame without a device (`rd__init_record_only`, 512x448 GS) whose passes on SCENE take render
-  areas by `rd_pass_area.c`'s rule: SCENE's clear taken by a full-frame flat sprite, a sprite on
-  WORK0, two overlapping flat sprites on SCENE (one pass, their union's tiles), a sprite on WORK0
-  again and one more on SCENE (a second pass); no texture, no art. It writes
-  `rd_pass_area_frame.rddump` into its folder argument; `fx-pass-area` is made from that dump
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md)).
-- `rd_glow_cheap_ab.cmake`: the glow's cheaper passes ([RENDER.md](RENDER.md#the-glows-passes):
-  WORK2's fill in the mask's pass, cleanUpFB in the fog's) against the passes drawn without them:
-  the fixtures of `test/fixtures/lists/glow_cheap.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md):
-  three frames with the sun's fans, two without) replayed with `--pass-dump --stats` under
-  `ICO_RD_BLEND=fixed ICO_RD_FADES_FOLD=0` three times: a count run (`--stats` alone) with
-  `ICO_RD_FX_PLAN=0 ICO_RD_CLEAR_CARRY=0` (the post sprites' plan and the clear carry off, what the
-  two cuts ride on: cleanUpFB's sprites each a pass of their own, a pending fill flushed as one; the
-  plan's own pictures differ by a few levels on a frame with the fans, so this run gives the passes
-  only), the before run with `ICO_RD_CLEAR_CARRY=0` (the fill's pass back), and the defaults, at
-  the PowerVR phone's profile on lavapipe (`ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_PREPASS=0`,
-  2364x1080, Full height, Full pixel, the frame's own aspect, presented at 2364x1080) and at
-  Original and Enhanced 2x 4:3: every PNG of the before run the same bytes or within `-DBOUND` levels
-  (0, `png_level_diff.py`), the `glow N passes` count at least two fewer than the count run's at the
-  phone's setting (three on a frame without the fans, the fill's own pass, and one such run at least
-  over the list) and no more at the others; each run's line prints the passes before and after
-  and its largest difference. The run's own count meets the rule with the crack fill drawn (it
-  is drawn after `cleanUpFB`'s two sprites, which stay in the fog's pass: [the fill's
-  place](RENDER_POST.md#the-fills-place-after-list-7)), and at the phone's setting a run whose
-  stats say the fill was drawn says `1 fills after the glow's alpha`. Those runs hold the glow's
-  mask fold off (`ICO_RD_GLOW_FOLD=0`), and each fixture at each setting runs again with it on
-  (`ICO_RD_GLOW_FOLD=1`, into `<name>-<setting>-fold`): every PNG but `WORK2.png` (which the fold
-  leaves undrawn) the same bytes as the run without it, `PRESENT.png` too at the phone's setting;
-  a run whose stats say `glow: WORK2 fold on: 1 folded` has at least one glow pass fewer, a kept
-  one (only the lamps drawn into WORK2 after the mask may keep it: any other reason fails) as
-  many; the folds reading the sun's fans' WORK2 counted; at each setting at least
-  one run folded ([RENDER_POST.md](RENDER_POST.md#the-glows-mask-in-its-reduction)). Its runs
-  set `ICO_RD_GLOW_LIGHT=0` (the chain drawn whole, as the cuts and the fold need it; so do
-  `rd_crack_late_ab`'s). The path ran: at every setting the run at the defaults shows each
-  fixture's declared `glow_passes` and the fold's run its `glow_fold_folded` (`rd_glow_cheap_ab`;
-  SKIP without a device).
-- `rd_glow_light_ab.cmake`: the glow's light plan
-  ([RENDER_POST.md](RENDER_POST.md#the-glow-where-it-adds-light)) against the chain drawn whole
-  (`ICO_RD_GLOW_LIGHT=0`) on the fixtures of `test/fixtures/lists/glow_light.txt`
-  ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): two frames with the sun's fans, the whole plan; four
-  dark ones; two lamps rooms replayed with the cull off, the list's `nocull` word, the lamps
-  plan), each replayed
-  twice with `--pass-dump --stats` at the PowerVR phone's profile on lavapipe
-  (`ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_PREPASS=0`, 2364x1080, Full height, Full pixel,
-  presented at 2364x1080), at Original 4:3 and at Enhanced 2x 4:3 presented at 1280x960, each pair
-  with the other packages' pass-dependent switches pinned off in both runs (`ICO_RD_LATE_PASS`,
-  `ICO_RD_AURA_PASTE`, `ICO_RD_CRACK_SWAP`, `ICO_RD_PRESENT_SCENE`, `ICO_RD_SHADOW_BOX`,
-  `ICO_RD_STENCIL_PACKED` = 0: without the glow's chain another pass is open at list 11, so the late
-  pass's join, VD-31, would apply in one run and not the other), plus the phone's setting with every
-  switch at its default, where SCENE, DISPLAY and PRESENT may differ within VD-31's bound (3 levels,
-  800 pixels) and every other target's RGB not at all: every
-  PNG's RGB 0 levels apart (`png_level_diff.py --channels RGB`), the alpha 0 levels on DISPLAY,
-  PRESENT and every target but WORK1, WORK2, WORK3, WORK3_HELD and SCENE, and on those too where
-  the whole run's WORK2 holds no alpha 192 (`--count-alpha 192`: no fill the mask kept), at every
-  row (Original 4:3 at 1x, Enhanced 1x at the phone's profile, Enhanced 1x under a Mali device's
-  identity `ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_LIMITS=mali`, and an Original 1x row at the
-  defaults with the VD-31 bound, besides the phone's and Enhanced 2x); at least one dark run at
-  every row but the defaults'; under dark the stats' `N passes in the
-  chain` at most 1 (WORK1's zero draw in a fresh renderer) and `glow N passes` fewer than the
-  whole run's, one fewer under lamps, no more otherwise. The path ran: at every row the plan's run
-  shows each fixture's declared `glow_plan` (on the fixture or its list line), and each of the five
-  pinned rows has a dark, a lamps and a whole run (`rd_glow_light_ab`; SKIP without a device).

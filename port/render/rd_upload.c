@@ -73,6 +73,10 @@ static uint8_t texLevels(const RdTexRec *t)
     if (s_all < 0) {
         const char *e = getenv("ICO_RD_FAKE_ALL_LEVELS");
         s_all = e && e[0] == '1';
+        if (s_all) {
+            fprintf(stderr, "rd: every texture is uploaded with its whole mip chain "
+                            "(ICO_RD_FAKE_ALL_LEVELS, the tests)\n");
+        }
     }
     const uint8_t n = rd__tex_chain_levels(t);
     if (s_all || g_rd.filterUpgrade || t->replacement || (t->gsLevels > 1 && t->gsChain)) {

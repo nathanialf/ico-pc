@@ -1176,7 +1176,9 @@ typedef struct RhiLimits {
  *                            judged by), on the calling thread: the
  *                            switch's watchdog moves too, so one compile
  *                            longer than the watch that keeps working does
- *                            not end the run;
+ *                            not end the run; and while a fence is waited
+ *                            for on a driver known to be slow and alive
+ *                            (rhi_patience_alive), whose own limit ends it;
  *   limitNs                  how long one such call may take without
  *                            progress, 0 no limit.
  * Any pointer may be NULL.  Only OpenGL waits this way (its shader compiles

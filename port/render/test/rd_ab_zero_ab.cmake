@@ -1,5 +1,5 @@
 # rd_ab_zero_ab: the in-play judge's two arms of the zero-area cull
-# (port/render/rd_ab.h, rd_ab_run.h; docs/port/PIPELINES.md, "The zero-area
+# (port/render/rd_ab.h, rd_ab_run.h; docs/port/ZERO_AREA_CULL.md, "The zero-area
 # cull timed in play"; issue 179) give the same picture byte for byte, and
 # both arms ran.  The frames: every fixture of LIST
 # (port/render/test/fixtures/lists/vu_zero.txt, the zero-area cull's own:

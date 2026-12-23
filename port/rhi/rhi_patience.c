@@ -40,6 +40,11 @@ uint64_t rhi_patience_ns(uint64_t hangNs)
     return rhi_patience_rule(hangNs, rhi_patience_late(), rhi_patience_longest());
 }
 
+bool rhi_patience_alive(uint64_t hangNs)
+{
+    return rhi_patience_late() || (hangNs != 0 && rhi_patience_longest() > hangNs);
+}
+
 void rhi_patience_note(uint64_t ns)
 {
     uint64_t was = rhi_patience_longest();

@@ -7,7 +7,7 @@
  * what those files use, rasterised at run time at the size they are drawn
  * with stb_truetype's rasteriser (font.c ui__raster_polys), and cached as
  * one RGBA atlas of a set's pictures per height (the eight buttons, and
- * L3, R3 and Select where the set has them).  docs/port/UI.md
+ * L3, R3 and Select where the set has them).  docs/port/BUTTON_PICTURES.md
  * "Button pictures".
  *
  * Threading: every call on the thread that draws the menus (the one that

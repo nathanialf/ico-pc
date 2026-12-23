@@ -1,4 +1,4 @@
-/* rd_nodiscard.h: the discard-free twins (issue 179; docs/port/PIPELINES.md,
+/* rd_nodiscard.h: the discard-free twins (issue 179; docs/port/ZERO_AREA_CULL.md,
  * "The discard-free twins").
  *
  * Why.  On a device without dual-source blending every VU pass draws

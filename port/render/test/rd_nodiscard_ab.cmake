@@ -1,5 +1,5 @@
 # rd_nodiscard_ab: the discard-free twins (port/render/rd_nodiscard.h;
-# docs/port/PIPELINES.md, "The discard-free twins"; issue 179) give the same
+# docs/port/ZERO_AREA_CULL.md, "The discard-free twins"; issue 179) give the same
 # picture byte for byte as the *_nodual builds they stand in for, and the
 # passes drew through them.  The frames: every fixture of LIST
 # (port/render/test/fixtures/lists/nodiscard.txt: a fixture and the profiles

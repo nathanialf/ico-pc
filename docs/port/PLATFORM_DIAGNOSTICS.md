@@ -1087,7 +1087,7 @@ memory, the end, a crash's signal and the boot id) for the verdict of the next s
 
 The attempts' marks are a record of the run before, never a gate. Five attempts write one each
 beside the activity file, a stage word and the version that wrote it: the zero-area cull
-(`port/platform/vu_zero_mark.c`, `logs/vu-zero-mark.txt`; [PIPELINES.md](PIPELINES.md#the-zero-area-cull)),
+(`port/platform/vu_zero_mark.c`, `logs/vu-zero-mark.txt`; [ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull)),
 the discard-free twins (`nodiscard_mark.c`, `logs/nodiscard-mark.txt`, with a second line
 `clipper clean|not clean <v> (...)`), the fast pixel build (`fastps_mark.c`,
 `logs/fastps-mark.txt`), the index compaction's Mali-G52 form (`compact_mark.c`,
