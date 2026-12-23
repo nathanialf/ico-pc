@@ -5,7 +5,8 @@
  * (card_bridge.h, card_route.h): the same program as the bridge of an X
  * server of the game's own, so the game's window is an X11 one and ChromeOS
  * draws its frame (win_frame.h), while the graphics chip is still reached
- * through the primary node:
+ * through the primary node (held out: CARD_ROUTE_X11_WINDOW in card_route.h
+ * is 0, and no start opens it):
  *     <program> -X --glamor --force-drm-device=<card> \
  *               --enable-linux-dmabuf --stable-scaling --enable-xshape \
  *               --no-exit-with-child --xwayland-cmd-prefix=<this program> \

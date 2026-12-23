@@ -80,8 +80,12 @@
    window's title bar): 0 and no start checks it, keeps it or uses it; the
    route is a Wayland connection alone, a kept "window x11" is passed over.
    It never costs the chip: whatever goes wrong on it, the same start goes on
-   through the Wayland form where it still can, and the next start does. */
-#define CARD_ROUTE_X11_WINDOW 1
+   through the Wayland form where it still can, and the next start does.
+   0 is in force: a window on the way to the chip is a Wayland one without a
+   title bar.  window_soft_test is built with 0 and with 1. */
+#ifndef CARD_ROUTE_X11_WINDOW
+#define CARD_ROUTE_X11_WINDOW 0
+#endif
 /* the check child's mark: its value is the API ("opengl", "opengles") */
 #define CARD_ROUTE_CHECK_ENV "ICO_CARD_ROUTE_CHECK"
 /* A test fake, read by the tests and the replica's proof only

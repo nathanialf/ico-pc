@@ -1978,7 +1978,8 @@ win_frame 0.7  # estimate: a run on a build PC (linux-x64, gcc), its short limit
 wind_field 0.01  # estimate: a local time on the build host (linux-x64, gcc): table look-ups, no child process
 window_own 0.2  # estimate: a run on a build PC (linux-x64, gcc)
 window_scene 0.00
-window_soft 0.05  # estimate: a local time on the build host (linux-x64, gcc): made-up facts, no child process
+window_soft 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process
+window_soft_x11 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process
 window_video 0.01
 yorda_look 0.00
 yorda_trip 0.00

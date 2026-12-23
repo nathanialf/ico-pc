@@ -984,6 +984,42 @@ static void testSwitch(void)
     BOX(UI_STR_SOFT_CHOSEN, "OpenGL ES set, declined before");
 }
 
+/* the switch in card_route.h at 0: the same session has the chip in a
+   Wayland window, at the check's start and at the next, no X server is asked
+   for, and a kept "window x11" is passed over */
+static void testHeldOut(void)
+{
+    char t[4096];
+    for (int by = 0; by < 2; by++) {
+        const char *chosen = by ? "" : "opengl";
+        const char *api = by ? "opengles" : "opengl";
+        char want[60], path[600];
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        const int starts = s_xStarts;
+        for (int i = 0; i < 2; i++) {
+            CHECK(run(chosen) == 1 && !s_onX && s_route == 1, "start %d: the chip on Wayland", i);
+            CHECK(card_route_in_use() == 1, "start %d: a Wayland window (%d)", i,
+                  card_route_in_use());
+            snprintf(want, sizeof want, "%s window wayland", api);
+            HAS(kept(t, sizeof t), want);
+        }
+        char *at = strstr(t, want);
+        if (at != NULL) {
+            /* "x11" in its place, the rest of the file as it is */
+            char *v = at + strlen(want) - strlen("wayland");
+            memmove(v + 3, v + 7, strlen(v + 7) + 1);
+            memcpy(v, "x11", 3);
+            snprintf(path, sizeof path, "/logs/%s", CARD_ROUTE_FILE);
+            put(path, t);
+            CHECK(run(chosen) == 1 && !s_onX, "a kept X11 window is passed over");
+        }
+        CHECK(s_xStarts == starts, "no X server was asked for (%d)", s_xStarts - starts);
+    }
+    forget();
+}
+
 /* a session whose Wayland window has no title bar: the accepted way is taken
    in an X11 window where that works as well, and in a Wayland one where it
    does not, the chip either way */
@@ -991,7 +1027,8 @@ static void testFrame(void)
 {
     char t[4096];
     if (!CARD_ROUTE_X11_WINDOW) {
-        return; /* held out: the switch in card_route.h */
+        testHeldOut();
+        return;
     }
     (void)setenv("DISPLAY", ":0", 1);
     for (int again = 0; again < 2; again++) {
@@ -1557,5 +1594,5 @@ int main(int argc, char **argv)
     }
     testStates();
     CHECK(s_sets == 0, "the config was written %d times", s_sets);
-    return ico_check_summary("window_soft");
+    return ico_check_summary(CARD_ROUTE_X11_WINDOW ? "window_soft_x11" : "window_soft");
 }

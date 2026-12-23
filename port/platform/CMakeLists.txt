@@ -555,17 +555,25 @@ endif()
 # decision (card_route_host.c) to its words; no child process and no display
 # (Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    add_executable(window_soft_test test/window_soft_test.c test/window_switch_fakes.c window_soft.c
-                                    window_switch.c gl_switch_rule.c card_route_host.c
-                                    card_route.c gpu_reach.c ../ui/soft_notice.c
-                                    ../ui/strings_en.c)
-    target_include_directories(window_soft_test PRIVATE test/fake_sdl ../config ../rhi ../ui ../diagnose
-                                                        ../input ../render ../game ../audio)
-    target_compile_definitions(window_soft_test
-        PRIVATE "CARD_ROUTE_DRI=\"window_soft_root/dev/dri\"")
-    target_compile_options(window_soft_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    # window_soft_x11_test: the same with the route's X11 window, which
+    # card_route.h holds out (CARD_ROUTE_X11_WINDOW)
+    foreach(soft_test window_soft_test window_soft_x11_test)
+        add_executable(${soft_test} test/window_soft_test.c test/window_switch_fakes.c window_soft.c
+                                        window_switch.c gl_switch_rule.c card_route_host.c
+                                        card_route.c gpu_reach.c ../ui/soft_notice.c
+                                        ../ui/strings_en.c)
+        target_include_directories(${soft_test} PRIVATE test/fake_sdl ../config ../rhi ../ui ../diagnose
+                                                            ../input ../render ../game ../audio)
+        target_compile_definitions(${soft_test}
+            PRIVATE "CARD_ROUTE_DRI=\"window_soft_root/dev/dri\"")
+        target_compile_options(${soft_test} PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    endforeach()
+    target_compile_definitions(window_soft_x11_test PRIVATE CARD_ROUTE_X11_WINDOW=1)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/window_soft_x11")
     if(ICO_RUN_TESTS)
         add_test(NAME window_soft COMMAND window_soft_test "${CMAKE_CURRENT_BINARY_DIR}")
+        add_test(NAME window_soft_x11
+                 COMMAND window_soft_x11_test "${CMAKE_CURRENT_BINARY_DIR}/window_soft_x11")
     endif()
 endif()
 

@@ -2331,12 +2331,16 @@ game's version, the bridge program's file (path, size, time) and the node, so la
 the same Linux neither check again nor show the check's window.
 
 **The window's title bar** (`card_bridge_x.h`; why a Wayland window has none on ChromeOS:
-[BACKENDS.md](BACKENDS.md#the-windows-frame-on-chromeos)). Where the session's Wayland offers no
+[BACKENDS.md](BACKENDS.md#the-windows-frame-on-chromeos)). **In force: none on this way.** The window
+is a Wayland one, the chip is kept, and the log's `window: frame:` line says so. An X11 form that has
+the title bar is built and tested (ctest `window_soft_x11`) and held out by one switch,
+`CARD_ROUTE_X11_WINDOW` in `card_route.h`, which is 0: no start checks it, keeps it or uses it. The
+rest of this part is what it does at 1. Where the session's Wayland offers no
 frame and no video driver is asked for by name, an API that was accepted is checked once more in an
 X11 window, whose title bar the system draws: the same program as the bridge of an X server of the
 game's own, `<program> -X --glamor --force-drm-device=<node> --enable-linux-dmabuf
 --stable-scaling --enable-xshape --no-exit-with-child`, the form of ChromeOS's own service for X11
-programs. One switch holds the whole of it out: `CARD_ROUTE_X11_WINDOW` in `card_route.h`.
+programs.
 
 The X server (Xwayland) is told the primary node and looks for the render node of the same device,
 which it prefers (`xwl_drm_handle_device`, `get_render_node_path`). ChromeOS's version, 1.20.14,

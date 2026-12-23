@@ -38,9 +38,9 @@
  * render node does not open: the processor draws then either way.  Where it
  * opens Wayland stays first, for the chip is reached there, and whether the
  * session's X server hands it on is not known beforehand.  A start on the game's own
- * way to the graphics chip (card_route.h) has its own X server for that
- * (card_bridge_x.h) and keeps a Wayland window, without a title bar, only
- * where that does not come up.
+ * way to the graphics chip (card_route.h) opens a Wayland window and has no
+ * title bar: the form with an X server of its own, which has one
+ * (card_bridge_x.h), is held out (CARD_ROUTE_X11_WINDOW).
  *
  * The pure parts and the socket's reader are tested over made-up sessions
  * (win_frame_test).
