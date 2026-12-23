@@ -321,7 +321,11 @@ headphones with no setup. If there is none, see
 
 On a Chromebook the game opens its window through ChromeOS's own window
 system first (Wayland), and through the older X11 way only if that one
-does not open. Other Linux computers keep X11 first. If a start ever
+does not open. When the processor draws the game it is the other way
+round: there the game opens an X11 window first, because ChromeOS gives
+only that kind a title bar to drag it by. ChromeOS enlarges the picture of
+an X11 window to fit its screen, so it can look a little softer than in a
+Wayland window. Other Linux computers keep X11 first. If a start ever
 closes by itself before the game's picture shows, the next start tries
 both ways in a short test of its own and opens the game with the one
 that works; after two such starts in a row it uses the other way. You do

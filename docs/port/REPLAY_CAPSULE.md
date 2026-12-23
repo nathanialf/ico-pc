@@ -246,6 +246,13 @@ It cannot reproduce:
 - the render thread's timing;
 - a run under other settings: the load names each simulation key that differs.
 
+The kept Stage Setting values (Options > Developer > Keep stage settings between areas,
+[GAME_FEATURES.md](GAME_FEATURES.md#keep-stage-settings)) are in no save state and in no report, by
+design: they are the port's own words, not the game's. So a replay of a report made with kept values
+in force shows the anchor's area as it was, takes each later area's own values from the next area load
+on, and can part from the run there (the view scale and the hand camera's limits change play). Only a
+run with Developer mode and the row On is concerned; the report's log names each value as it is kept.
+
 When there is no state, the inputs file still says which buttons were pressed from the anchor's
 tick on. Without the game as it was at that tick, though, nothing can be put back. A replay from
 the player's own card save starts at that save's couch, not at the anchor, so the inputs do not

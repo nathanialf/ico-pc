@@ -35,7 +35,7 @@ of the first rows says.
 | VU pre-pass off line (`rd__vu_prepass_init`, `port/render/rd_replay_vu.c`) | the Apple A9/A10 rule (a tile-based GPU takes the pre-pass like any device) | on | on | on (the record stored by the vertex shaders where the vertex stage takes 3 storage blocks, `gl_es_vertex_stores`; else drawn into render targets) | on: the record copied by the backend's compute shader (`d3d11_cmd.c`, [RHI.md](RHI.md#direct3d-11)); off only by its start-up self-test (`off (self-test: ...)`, then `rd: VU pre-pass: self-test failed on Direct3D 11; its last draw: ...`) |
 | window flags (`window_flags`, `port/platform/window_host.c`) | `SDL_WINDOW_VULKAN` | none (the HWND) | `SDL_WINDOW_OPENGL` after `window_gl_attributes` | as OpenGL | none (the HWND) |
 | robust access in the summary and the profile line | `RhiLimits.robustText` (`off (the default; ...)`) | `D3D12's own` | `off (OpenGL)` (`robustText`) | `off (OpenGL ES)` (`robustText`) | `D3D11's own` |
-| occlusion queries (`rhi_occlusion_supported`; `rd_replay_tool --occlusion`, [RENDER.md](RENDER_PERF.md#culling)) | a pool a frame slot, made at the first begin or `rhi_occlusion_prepare` (its range reset a frame), precise where offered | no (an occlusion query heap would be the form) | no (`GL_SAMPLES_PASSED`) | as OpenGL | no (`D3D11_QUERY_OCCLUSION`); the tool exits 77 |
+| occlusion queries (`rhi_occlusion_supported`; `rd_replay_tool --occlusion`, [CULLING.md](CULLING.md#culling)) | a pool a frame slot, made at the first begin or `rhi_occlusion_prepare` (its range reset a frame), precise where offered | no (an occlusion query heap would be the form) | no (`GL_SAMPLES_PASSED`) | as OpenGL | no (`D3D11_QUERY_OCCLUSION`); the tool exits 77 |
 
 The swapchain format is read from `rhi_swapchain_format` wherever it matters (`rd_present.c`,
 `rd_video.c`): Direct3D 12 and Direct3D 11 report BGRA8, OpenGL RGBA8, Vulkan the surface's
@@ -1215,7 +1215,10 @@ draws a frame, the graphics device's render node does not open (the processor dr
 and the X display answers its connection setup, the order is `x11,wayland`; the rule about died
 starts goes by that order then. Where the render node opens Wayland stays first: the chip is
 reached there, and whether the session's X server hands it on is not known beforehand. An X server that has ended, the case under "Why" above,
-does not answer, and Wayland stays first. A start on the game's own way to the graphics chip opens
+does not answer, and Wayland stays first. The price of the X11 window is sharpness: ChromeOS gives an
+X11 program its screen in scaled units (1664x939 on issue 243's Chromebook) and enlarges the window's
+picture, where a Wayland window has the display's own pixels, so the picture can look a little softer.
+A start on the game's own way to the graphics chip opens
 a Wayland window, without a title bar; its X11 form is built and held out ([PLATFORM.md](PLATFORM.md#the-games-own-way-to-the-graphics-chip-on-chromeoss-linux)).
 
 **Where X11 first came from.** Rule 2's `x11,wayland` came with the build's Wayland driver (issue
