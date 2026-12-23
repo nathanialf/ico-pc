@@ -178,7 +178,8 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   such creation as a call of its own (`rhi_patience_call`): one that does not return at all ends the
   run as a graphics hang, in the start, in a change of the graphics and in play. A careful start-up
   set is not stopped by a slow batch there, and a start closed inside one takes no step the next time
-  (its note begins `first draw: `). Lines: `rhi_gl:
+  (its note begins `first draw: `; the same pipeline three starts in a row is left out of the first
+  draws, [PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)). Lines: `rhi_gl:
   first draws: this is a virtual graphics device: ...` at the start; `rhi_gl: pipeline <name>'s first
   draw (<vertex>, <fragment>) took N s: the driver compiled it there (first draws so far: ...)` from
   0.5 s; `rhi_gl: first draws: N pipelines drawn with when made, N s in all, the longest N s (...),

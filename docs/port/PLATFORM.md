@@ -2335,9 +2335,13 @@ SDL when its bridge leaves it, and the game's own start must not meet that; a lo
 did not end well declines that API for this Linux, and the start goes on as without the route. The kept verdict
 carries a mark: `starting` from the
 route's choice until the start is over (`card_route_start_over`: the self-tests, the start-up set and
-the checks done), then `up`. Two starts in a row that end with the mark still `starting`
-(`CARD_ROUTE_STARTS_MAX`, the start guard's own count) and that API is not used on the route again until Linux starts anew; the
-other one still has its own check.
+the checks done, at the start or after a switch to that API), then `up`. A start that ends before it
+counts against the route when it lost the device or hung the driver, or when it finished no pipeline
+that an earlier start in the row had not (`card_route_kept_counts`; the file keeps how far each got). One
+that got further, whoever closed it, begins the row again: ChromeOS's side keeps what it compiled. The
+second that counts in a row is followed by a warning in the log, and if that start counts too
+(`CARD_ROUTE_STARTS_MAX`) the API is not used on the route again until Linux starts anew; the other one
+still has its own check.
 
 **What is kept.** One verdict for each API (`CardRouteKeptApi`), accepted and declined side by
 side, so neither replaces the other's and an API declined once in this Linux is not checked

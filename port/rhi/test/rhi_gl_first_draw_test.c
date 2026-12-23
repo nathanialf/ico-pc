@@ -293,6 +293,21 @@ int main(void)
     keptBlend(vs);
     rhi_shutdown();
 
+    /* a pipeline left out of the first draws (three starts ended inside its
+       own): made at once, though each draw is held for ten minutes */
+    setVar("ICO_GL_FIRST_DRAW_SKIP", "first_draw_vs, first_draw_0_ps");
+    if (!up("600000", NULL)) {
+        printf("FAIL: OpenGL did not start again\n");
+        return 1;
+    }
+    rhi_wait_frame();
+    vs = shader(RHI_STAGE_VERTEX, kVs, "first_draw_vs");
+    fs[0] = colour(0);
+    d[0] = desc(vs, fs[0], names[0]);
+    CHECK(rhi_create_pipelines(d, 1, p, NULL) == 1 && !rhi_device_lost(), "a skipped first draw");
+    rhi_shutdown();
+    setVar("ICO_GL_FIRST_DRAW_SKIP", "");
+
     /* a draw whose call itself blocks: another thread sees it the whole time */
     setVar("ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS", "400");
     if (!up("1", NULL)) {

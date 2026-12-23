@@ -71,8 +71,18 @@ void rhi_patience_picture(uint64_t ns)
     }
 }
 
-void rhi_patience_call_begin(void)
+static void (*s_onCall)(const char *what);
+
+void rhi_patience_on_call(void (*fn)(const char *what))
 {
+    s_onCall = fn;
+}
+
+void rhi_patience_call_begin(const char *what)
+{
+    if (s_onCall) {
+        s_onCall(what);
+    }
     (void)__atomic_or_fetch(&s_call, 1u, __ATOMIC_ACQ_REL);
 }
 
@@ -81,6 +91,9 @@ void rhi_patience_call_end(void)
     const uint64_t c = __atomic_load_n(&s_call, __ATOMIC_ACQUIRE);
     if (c & 1u) {
         __atomic_store_n(&s_call, c + 1u, __ATOMIC_RELEASE);
+        if (s_onCall) {
+            s_onCall(0);
+        }
     }
 }
 

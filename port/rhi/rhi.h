@@ -1779,12 +1779,6 @@ void rhi_set_submit_tag(uint32_t replay, uint32_t frame);
  * backend's alone (0 elsewhere, where nothing changes).  0 at rhi_init. */
 int rhi_guard_dual_no_depth(int level);
 
-/* Every entry point called on another thread waits while a thread holds
- * them (on, then off by the same one): the watchdog reads the renderer's
- * frames for a loss dump while the driver's caller is blocked in one call,
- * and the driver may come back meanwhile. */
-void rhi_hold(bool on);
-
 /* The GPU's progress as the submitting thread last saw it, for a watchdog
  * on another thread while that thread may be blocked inside the driver
  * (port/platform/diag_host.h ico_diag_set_gpu_hang): no call into the

@@ -2036,6 +2036,17 @@ static void window_sdl_end(int audioLeft)
     }
 }
 
+/* the renderer is up and its checks and set are done, at a start's or a
+   switch's end: the long waits so far are no evidence for play, and
+   ChromeOS's route is marked when the API it was accepted with got here */
+static void start_over_marks(void)
+{
+    window_patience_start_over();
+    if (!rhi_device_lost()) {
+        card_route_start_over();
+    }
+}
+
 int ico_window_open(unsigned int gsH)
 {
     RdSettings rs;
@@ -2796,10 +2807,7 @@ open_window:
     window_perf_hint_open(); /* Android's performance hints (window_perf_hint.h) */
     s_deadline = SDL_GetTicksNS();
     s_open = 1;
-    window_patience_start_over();
-    if (!rhi_device_lost()) {
-        card_route_start_over(); /* ChromeOS's Linux: this start got there */
-    }
+    start_over_marks();
     /* the port's runtime text and popups (port/ui) */
     ui_host_init();
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -3116,6 +3124,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     window_size_recheck("after the renderer was switched");
     fprintf(stderr, "window: %dx%d pixels, %s on %s, present mode %s\n", w, h,
             rhi_backend_kind_name(rhi_backend()), rhi_adapter_name(), rhi_present_mode_name());
+    start_over_marks();
     ico_diag_step("window: switch to %s: starting the render thread", backend);
     (void)ico_render_thread_start(); /* the new backend's (render_thread.h) */
     s_pres.pausePendingNs += SDL_GetTicksNS() - t0;
@@ -3297,11 +3306,8 @@ static void window_gpu_hang(void)
     char span[256];
     char dumpName[64];
 
-    /* the driver may come back meanwhile: the threads that wait for it stand
-       at their next call into the renderer's backend until this is done */
-    rhi_hold(true);
-    fprintf(stderr, "window: the graphics driver does not answer (a GPU hang, unless it comes "
-                    "back); what was being drawn follows, as for a device loss\n");
+    fprintf(stderr, "window: the graphics driver stopped responding (a GPU hang); what was being "
+                    "drawn follows, as for a device loss\n");
 #ifdef __ANDROID__
     /* within 30 s of the first present under a driver package: counted
        against the package like a crash in it (a file write, no device call) */
@@ -3313,7 +3319,7 @@ static void window_gpu_hang(void)
     ico_host_log_flush();
     window_loss_dump(dumpName, sizeof(dumpName));
     ico_host_log_flush();
-    rhi_hold(false);
+    card_route_start_lost(); /* ChromeOS's Linux: this start hung the driver */
 }
 
 /* The renderer's device was removed, reset or hung (the driver
@@ -3342,6 +3348,7 @@ static int device_lost_quit(void)
     if (!s_shown) {
         s_shown = 1;
         fprintf(stderr, "window: the graphics device was lost; quitting\n");
+        card_route_start_lost(); /* ChromeOS's Linux: counted when the start was not over */
 #ifdef __ANDROID__
         ico_gpu_driver_android_device_lost(); /* a package's first 30 s count as a crash in it */
 #endif

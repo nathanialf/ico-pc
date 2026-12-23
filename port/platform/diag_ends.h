@@ -40,6 +40,14 @@ extern unsigned int diag_end_n[ACT_END_KINDS];
 extern unsigned int diag_loss_row;
 
 int diag_note_is_pipelines(const char *note);
+/* The starts in a row that ended inside the first draw of one pipeline
+   (ICO_FIRST_DRAW_PAIR's name in prev), counted in a file beside the
+   activity file (path, for this version): from the third the name goes to
+   the backend as ICO_GL_FIRST_DRAW_SKIP, which leaves that first draw out
+   (gl_warm.c), for as long as the version lasts.  Another pipeline is
+   progress and begins the count again; so does a start that ended elsewhere */
+#define DIAG_FIRST_DRAW_MAX 3
+void diag_first_draw_count_prev(const char *path, const char *version, const char *prev);
 void diag_ends_clear_kind(int kind);
 void diag_ends_set_slot(int slot, unsigned int v);
 void diag_ends_count_prev(const char *prev, int relaunched);

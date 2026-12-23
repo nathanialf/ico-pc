@@ -108,7 +108,8 @@ data_desc_fresh_ntsc 10.87
 data_map_selftest 0.09
 desktop_entry 0.00
 df_index_disc 0.00
-diag 78.33  # estimate: 48.33 measured, plus 30 s for the slow driver cases
+diag 63.33  # estimate: 48.33 measured, plus 15 s for the slow driver cases
+diag_patience 0.01
 diag179_fs 0.00
 diag179_plan 12.56
 diag_libs 0.01

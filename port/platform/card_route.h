@@ -221,8 +221,11 @@ typedef struct CardRouteKeptApi {
     char renderer[160]; /* its renderer at the check */
     char why[900];      /* the verdict's words */
     CardRouteMark mark;
-    int starts; /* starts on it in a row that have not come up (the mark still
-                           "starting" at the next start); 0 once one is up */
+    int starts; /* starts on it in a row that counted (card_route_kept_counts), this
+                   one included; 0 once one got through */
+    int made;   /* the pipelines this (the last) start on it finished */
+    int best;   /* the most an earlier start in the row finished */
+    int lost;   /* this (the last) start lost the graphics device or hung the driver */
 } CardRouteKeptApi;
 
 typedef struct CardRouteKept {
@@ -236,19 +239,23 @@ typedef struct CardRouteKept {
 /* the API's own part ("opengles", "opengl"); NULL for any other name */
 CardRouteKeptApi *card_route_kept_api(CardRouteKept *k, const char *api);
 /* 1 when api is not used in this Linux again: declined, or its last
-   CARD_ROUTE_STARTS_MAX starts never came up */
+   CARD_ROUTE_STARTS_MAX starts all counted against it */
 int card_route_kept_closed(const CardRouteKept *k, const char *api);
 
+/* 1 when the last start on it did not get through and counts against it: it
+   lost the device or hung, or it finished no pipeline that an earlier start
+   in the row had not.  A start that got further, closed by the player or not,
+   does not count: ChromeOS's side keeps what it compiled */
+int card_route_kept_counts(const CardRouteKeptApi *a);
 /* the kept starts of one API: a start on it begins (one more in a row where
-   the last did not get through; the count is returned), and is over (so is
-   the row) */
+   the last counts, else the first; the count is returned), and is over (so
+   is the row) */
 int card_route_kept_begin(CardRouteKeptApi *a);
 void card_route_kept_up(CardRouteKeptApi *a);
 
-/* how many starts on the route in a row may end before the renderer is up
-   (the player closing the window during the first start's shader compile is
-   one) before it is left alone for this Linux: the start guard's own count
-   for a Graphics API (start_guard.h) */
+/* how many starts on the route in a row may count against it
+   (card_route_kept_counts) before it is left alone for this Linux: the start
+   guard's own count for a Graphics API (start_guard.h) */
 #define CARD_ROUTE_STARTS_MAX 2
 /* how many starts in a row may miss (CardRouteKept.missed) before none
    looks again in this Linux */

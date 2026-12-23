@@ -109,6 +109,9 @@ int ico_render_hang_step(IcoRenderHangWatch *r, double limit_s, unsigned long lo
    system's as likely as the driver's, so the next start takes no step for it
    (diag_ends.c). */
 #define ICO_FIRST_DRAW_NOTE "first draw: "
+/* ... and while the first draw itself runs the note names its two programs
+   after this, for the count of ends inside the same one (diag_ends.c) */
+#define ICO_FIRST_DRAW_PAIR "of "
 int ico_note_first_draw(const char *note);
 
 typedef struct IcoPatienceWatch {

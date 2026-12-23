@@ -213,8 +213,18 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes)
         s_w.zeros = warm_buffer();
         s_w.sink = warm_buffer();
     }
+    char pair[96];
+    snprintf(pair, sizeof(pair), "%s, %s", p->vsName, p->fsName);
+    const char *skip = getenv("ICO_GL_FIRST_DRAW_SKIP"); /* diag_ends.c */
+    if (skip && strcmp(skip, pair) == 0) {
+        s_w.skipped++;
+        GL_LOG_DIRECT("pipeline %s (%s): not drawn with when made: three starts in a row ended "
+                      "inside its first draw; the driver compiles it at its first use",
+                      name, pair);
+        return;
+    }
     const uint64_t t0 = gl_now_ns();
-    rhi_patience_call_begin(); /* the watchdog's: any of these calls may not return */
+    rhi_patience_call_begin(pair); /* the watchdog's: any of these calls may not return */
     const GLuint fbo = s_w.zeros && s_w.sink ? warm_fbo(p) : 0u;
     if (!fbo) {
         s_w.skipped++;
@@ -231,7 +241,7 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes)
     const GLsync fence = glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glf.Flush();
     char what[160];
-    snprintf(what, sizeof(what), "pipeline %s's first draw (%s, %s)", name, p->vsName, p->fsName);
+    snprintf(what, sizeof(what), "pipeline %s's first draw (%s)", name, pair);
     const uint64_t hold = s_w.fakeMs && warm_pair_new(p->ppo) ? s_w.fakeMs * 1000000ull : 0u;
     (void)gl_wait_fence(fence, what, hold);
     if (fence) {
@@ -254,7 +264,7 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes)
     s_w.ns += ns;
     if (ns > s_w.longestNs) {
         s_w.longestNs = ns;
-        snprintf(s_w.longest, sizeof(s_w.longest), "%s, %s", p->vsName, p->fsName);
+        snprintf(s_w.longest, sizeof(s_w.longest), "%s", pair);
     }
     if (ns >= GL_WARM_LINE_NS && !g_gl.lost) {
         s_w.slow++;

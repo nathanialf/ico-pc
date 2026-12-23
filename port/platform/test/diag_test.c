@@ -145,16 +145,12 @@
  *               without one, still counted;
  *               hangnot: no wait in progress (the present call itself): a
  *               freeze as before, with the GPU's line and no loss;
- *   - slowdriver, deaddriver, firstdraws, burst, blockeddraw: issue 243, an OpenGL
- *               driver known to be slow and alive
- *               (ico_diag_set_driver_patience; scaled, driver_child says how):
- *               a picture past the hang limit that comes back goes on, its
- *               loss noted and taken back; one that does not ends at the
- *               driver's time; without such a driver the end is at the hang
- *               limit; seven first draws in one picture are progress,
- *               and so is a picture of many calls that each return; a first
- *               draw's call that never returns ends the run as a graphics
- *               hang, in the start and in a switch;
+ *   - slowdriver, slowlost, blockeddraw: issue 243, an OpenGL driver known to
+ *               be slow and alive: the loss noted while a call stands goes
+ *               into the activity file and out of it when the call comes
+ *               back, and stays when the backend gave the device up; a first
+ *               draw that never returns in the start ends the run as a
+ *               graphics hang (the rule: diag_patience_test);
  *   - early:    the reporter started before the limits (Android's start):
  *               the first limit counts from ico_diag_start, not from the
  *               thread's start;
@@ -949,12 +945,17 @@ static void activity_child(const char *mode, const char *log)
     } else if (strcmp(mode, "actvuext") == 0 || strcmp(mode, "actvuplain") == 0 ||
                strcmp(mode, "actvupre") == 0 || strcmp(mode, "actvumain") == 0 ||
                strcmp(mode, "actskinprobe") == 0 || strcmp(mode, "actvustore") == 0 ||
-               strncmp(mode, "actfirstdraw", 12) == 0) {
+               strcmp(mode, "actfirstdraw") == 0 || strcmp(mode, "actfirstdrawpre") == 0 ||
+               strcmp(mode, "actfirstdrawa") == 0 || strcmp(mode, "actfirstdrawb") == 0) {
         /* the start-up set ended without a word inside a VU batch (the
            device froze): the batch's note is in the file */
         ico_diag_startup_activity_record(ICO_DIAG_ACTIVITY_STARTUP);
         ico_diag_set_activity(BATCH_NOTE);
         ico_diag_set_activity(strcmp(mode, "actfirstdraw") == 0 ? ICO_FIRST_DRAW_NOTE BATCH_NOTE
+                              : strcmp(mode, "actfirstdrawa") == 0
+                                  ? ICO_FIRST_DRAW_NOTE ICO_FIRST_DRAW_PAIR "a_vs, a_ps"
+                              : strcmp(mode, "actfirstdrawb") == 0
+                                  ? ICO_FIRST_DRAW_NOTE ICO_FIRST_DRAW_PAIR "b_vs, b_ps"
                               : strcmp(mode, "actfirstdrawpre") == 0
                                   ? ICO_FIRST_DRAW_NOTE VU_PRE_NOTE
                               : strcmp(mode, "actvuext") == 0     ? VU_EXT_NOTE
@@ -964,6 +965,10 @@ static void activity_child(const char *mode, const char *log)
                               : strcmp(mode, "actskinprobe") == 0 ? SKIN_PROBE_NOTE
                                                                   : VU_PLAIN_NOTE);
         _exit(0);
+    } else if (strcmp(mode, "actfirstdrawnext") == 0) {
+        const char *skip = getenv("ICO_GL_FIRST_DRAW_SKIP");
+        ico_diag_log("test: skip [%s]", skip != NULL ? skip : "");
+        child_quit(0);
     } else if (strcmp(mode, "actvutimes") == 0) {
         /* the plain batches compiled (their times kept as the file's
            "compiled: " lines), then the device froze in an extended one */
@@ -1293,20 +1298,18 @@ static void hang_child(const char *mode, const char *log)
     exit(0);
 }
 
-/* An OpenGL driver known to be slow and alive (issue 243, scaled: the hang
-   limit 1 s, a new Main tick within 2 s):
-   "slowdriver": the render thread inside picture 135 for 3.2 s, the ticks
-   standing with it, the driver's time 30 s, then it comes back;
-   "deaddriver": it never does, the driver's time 4 s;
-   "firstdraws": one picture that makes seven pipelines of 0.6 s each at their
-   first use (4.2 s, the driver's time 2 s): each ended one is progress;
-   "burst": one picture of 5 s made of calls that each return within 50 ms (a
-   driver without evidence of being slow: the hang limit holds);
-   "blockeddraw": one pipeline's first draw never returns, in the start (no
-   limit set yet: ico_diag_start not called), "blockeddrawswitch" in a change
-   of the graphics whose own watch is 1 s; the driver's time 2 s. */
+/* An OpenGL driver known to be slow and alive (issue 243; the rule itself is
+   diag_patience_test's, on a clock of its own).  What needs the process:
+   "slowdriver": a run that makes its pipelines as it goes stands inside one
+   call past the hang limit of 1 s; the child waits for the loss noted in the
+   activity file, then the call comes back, and the child waits for the note
+   to be taken back out of the file, writing notes of its own all the while
+   ("slowlost": the backend gave the device up instead, and the note stays);
+   "blockeddraw": a pipeline's first draw never returns in the start, before
+   any limit is set (ico_diag_start not called). */
 static volatile int beat_open;
-static double beat_back_s, beat_give_s;
+static volatile int driver_lost;
+static double beat_give_s;
 static volatile unsigned long long beat_call, beat_returns;
 
 static int beat_fake(unsigned long long *seq, unsigned long long *done)
@@ -1324,7 +1327,7 @@ static double patience_fake(double hang_s)
 
 static void patience_back_fake(double s)
 {
-    beat_back_s = s;
+    (void)s;
 }
 
 static unsigned long long patience_call_fake(void)
@@ -1337,65 +1340,66 @@ static unsigned long long patience_returns_fake(void)
     return beat_returns;
 }
 
+static int patience_lost_fake(void)
+{
+    return driver_lost;
+}
+
+static char *read_file(const char *path);
+
+/* waits up to a minute for the activity file to hold what (or not to) */
+static int act_wait(const char *path, const char *what, int there, int notes)
+{
+    for (int i = 0; i < 600; i++) {
+        if ((strstr(read_file(path), what) != NULL) == there) {
+            return 1;
+        }
+        if (notes) {
+            ico_diag_set_activity("creating pipeline %d", i);
+            ico_diag_clear_activity();
+        }
+        pause_ms(100);
+    }
+    return 0;
+}
+
 static void driver_child(const char *mode, const char *log)
 {
-    static const IcoDiagPatience k = {patience_fake, patience_back_fake, patience_call_fake,
-                                      patience_returns_fake};
+    static const IcoDiagPatience k = {patience_fake,         patience_back_fake, patience_call_fake,
+                                      patience_returns_fake, patience_lost_fake, NULL};
+    static const char noted[] = "graphics driver hung, no loss dump";
     char path[300];
-    int i;
     act_path(path, sizeof path, log);
     ico_diag_set_version("test 1");
     (void)ico_diag_startup_activity_begin(path, 0);
     ico_diag_set_fatal_ui(loss_box, NULL);
     ico_diag_set_render_heartbeat(beat_fake);
     ico_diag_set_gpu_hang(NULL, gpu_dump_stub);
-    beat_give_s = strcmp(mode, "slowdriver") == 0   ? 30.0
-                  : strcmp(mode, "deaddriver") == 0 ? 4.0
-                                                    : 2.0;
-    if (getenv("ICO_TEST_NO_PATIENCE") == NULL) {
-        ico_diag_set_driver_patience(&k);
-    }
+    ico_diag_set_driver_patience(&k);
     ico_diag_set_gpu_hang_limit(1.0);
-    if (strncmp(mode, "blockeddraw", 11) == 0) {
+    if (strcmp(mode, "blockeddraw") == 0) {
+        beat_give_s = 2.0;
         ico_diag_start_reporter();
-        if (strcmp(mode, "blockeddrawswitch") == 0) {
-            ico_diag_start(0, 60);
-            ico_diag_watchdog_switch(1, "the test's switch");
-        }
         beat_call = 1;
-        pause_ms(60000);
+        pause_ms(120000);
         exit(0);
     }
+    beat_give_s = 600.0;
     fake_ticks = 1;
+    ico_diag_startup_activity_record(ICO_DIAG_ACTIVITY_LAZY);
+    ico_diag_start(0, 600);
     beat_open = 1;
-    ico_diag_start(0, 2);
-    if (strcmp(mode, "burst") == 0) {
-        beat_give_s = 0.0;
-        for (i = 0; i < 100; i++) {
-            beat_returns++;
-            pause_ms(50);
-        }
-    } else if (strcmp(mode, "firstdraws") == 0) {
-        for (i = 0; i < 7; i++) {
-            ico_diag_note_progress();
-            ico_diag_set_activity(ICO_FIRST_DRAW_NOTE "creating pipeline %d", i);
-            pause_ms(600);
-            ico_diag_note_progress();
-            ico_diag_clear_activity();
-        }
+    ico_diag_log("test: noted %d", act_wait(path, noted, 1, 0));
+    driver_lost = strcmp(mode, "slowlost") == 0;
+    beat_returns++;
+    if (driver_lost) {
+        pause_ms(1500);
+        ico_diag_log("test: still noted %d", act_wait(path, noted, 1, 0));
     } else {
-        /* the dead one well past its limit: the watchdog ends the run, and a
-           loaded machine's late polls are not counted as waited time */
-        pause_ms(strcmp(mode, "slowdriver") == 0 ? 3200 : 60000);
+        ico_diag_log("test: taken back %d", act_wait(path, noted, 0, 1));
+        ico_diag_log("test: lazy %d", act_wait(path, "running with the pipelines created", 1, 0));
     }
-    beat_open = 0;
-    for (i = 0; i < 10; i++) {
-        pause_ms(100);
-        fake_ticks++;
-    }
-    ico_diag_log("test: the game went on (%s)",
-                 beat_back_s >= 2.0 ? "the wait told" : "the wait not told");
-    exit(0);
+    _exit(0);
 }
 
 /* ico_diag_start_reporter first, the limits 1.5 s later: the first limit
@@ -1453,9 +1457,8 @@ static void run_child(const char *mode, const char *log)
         loss_child(mode, log);
     } else if (strncmp(mode, "hang", 4) == 0) {
         hang_child(mode, log);
-    } else if (strcmp(mode, "slowdriver") == 0 || strcmp(mode, "deaddriver") == 0 ||
-               strcmp(mode, "firstdraws") == 0 || strcmp(mode, "burst") == 0 ||
-               strncmp(mode, "blockeddraw", 11) == 0) {
+    } else if (strcmp(mode, "slowdriver") == 0 || strcmp(mode, "slowlost") == 0 ||
+               strcmp(mode, "blockeddraw") == 0) {
         driver_child(mode, log);
     } else if (strcmp(mode, "early") == 0) {
         early_child();
@@ -2723,79 +2726,44 @@ int main(int argc, char **argv)
         }
         remove(act);
         remove(ends);
-        /* issue 243: a driver known to be slow and alive, in one call, is no
-           hang; the loss is noted while it stands and taken back */
+        /* issue 243: a driver known to be slow and alive (driver_child) */
         r = run(argv[0], "slowdriver", log);
         s = read_file(log);
         CHECK(r == 0);
-        CHECK(strstr(s, "watchdog: the graphics driver has been inside picture 135 for 1 s") !=
-              NULL);
-        CHECK(strstr(s, "test: hang dump\n") != NULL);
-        CHECK(strstr(s, "watchdog: the graphics driver came back after ") != NULL);
-        CHECK(strstr(s, "watchdog: the loss noted meanwhile is taken back") != NULL);
-        CHECK(strstr(s, "test: the game went on (the wait told)") != NULL);
-        CHECK(strstr(s, "WATCHDOG") == NULL);
-        CHECK(strstr(read_file(act), "loss dump") == NULL);
+        CHECK(strstr(s, "test: noted 1\n") != NULL && strstr(s, "test: taken back 1\n") != NULL);
+        CHECK(strstr(s, "test: lazy 1\n") != NULL);
+        CHECK(strstr(s, "test: hang dump\n") == NULL && strstr(s, "WATCHDOG") == NULL);
         if (fails) {
             printf("--- slowdriver log ---\n%s\n", read_file(log));
         }
-        /* one that never returns ends the run at the driver's time, its loss
-           noted (from the hang limit on) */
-        r = run(argv[0], "deaddriver", log);
-        s = read_file(log);
-        CHECK(r == 4);
-        CHECK(strstr(s, "WATCHDOG: the render thread: picture 135 has not finished its submit and "
-                        "present after 4 s (limit 4 s); the last finished 134") != NULL);
-        CHECK(strstr(read_file(act), "loss dump (the driver hung): /logs/loss-hang.zip") != NULL);
         remove(act);
         remove(ends);
-        /* any other driver: the hang limit, as ever */
-        setenv("ICO_TEST_NO_PATIENCE", "1", 1);
-        r = run(argv[0], "deaddriver", log);
-        unsetenv("ICO_TEST_NO_PATIENCE");
+        r = run(argv[0], "slowlost", log);
         s = read_file(log);
-        CHECK(r == 4);
-        CHECK(strstr(s, "after 1 s (limit 1 s); the last finished 134") != NULL);
+        CHECK(r == 0 && strstr(s, "test: still noted 1\n") != NULL);
+        CHECK(strstr(s, "the loss noted stays") != NULL);
+        CHECK(strstr(s, "taken back") == NULL && strstr(s, "the game goes on") == NULL);
         remove(act);
         remove(ends);
-        /* several first draws in one picture, longer together than every
-           limit: each that ends is progress */
-        r = run(argv[0], "firstdraws", log);
+        r = run(argv[0], "blockeddraw", log);
         s = read_file(log);
-        CHECK(r == 0);
-        CHECK(strstr(s, "test: the game went on") != NULL && strstr(s, "WATCHDOG") == NULL);
+        CHECK(r == 4);
+        {
+            static const char fired[] = "WATCHDOG: the graphics driver: a pipeline's first draw "
+                                        "has not returned after ";
+            const char *at = strstr(s, fired);
+            const int secs = at != NULL ? atoi(at + sizeof fired - 1) : 0;
+            CHECK(secs >= 5 && secs <= 60); /* 4 s and the hang limit, on a loaded machine too */
+        }
+        CHECK(strstr(s, "test: hang dump\n") != NULL);
+        CHECK(strstr(s, "ico_pc: the run ended: the graphics driver stopped responding "
+                        "(watchdog)\n") != NULL);
+        CHECK(strstr(read_file(act), "loss dump (the driver hung): ") != NULL);
         if (fails) {
-            printf("--- firstdraws log ---\n%s\n", s);
+            printf("--- blockeddraw log ---\n%s\n", read_file(log));
         }
         remove(act);
         remove(ends);
-        /* a burst of calls that each return (190 textures sent in 15.7 s):
-           a driver at work, whatever the sum */
-        r = run(argv[0], "burst", log);
-        s = read_file(log);
-        CHECK(r == 0);
-        CHECK(strstr(s, "test: the game went on") != NULL && strstr(s, "WATCHDOG") == NULL);
-        CHECK(strstr(s, "the loss noted") == NULL);
-        remove(act);
-        remove(ends);
-        /* one whose call never returns, in the start and in a switch: a
-           graphics hang with its dump and its loss */
-        for (int k = 0; k < 2; k++) {
-            r = run(argv[0], k == 0 ? "blockeddraw" : "blockeddrawswitch", log);
-            s = read_file(log);
-            CHECK(r == 4);
-            CHECK(strstr(s, "WATCHDOG: the graphics driver: a pipeline's first draw has not "
-                            "returned after 3 s") != NULL);
-            CHECK(strstr(s, "test: hang dump\n") != NULL);
-            CHECK(strstr(s, "ico_pc: the run ended: the graphics driver stopped responding "
-                            "(watchdog)\n") != NULL);
-            CHECK(strstr(read_file(act), "loss dump (the driver hung): ") != NULL);
-            if (fails) {
-                printf("--- blockeddraw log %d ---\n%s\n", k, read_file(log));
-            }
-            remove(act);
-            remove(ends);
-        }
         clear_dir(rdir);
         rmdir(rdir);
     }
@@ -4156,11 +4124,6 @@ int main(int argc, char **argv)
         CHECK(strstr(s, "test: vu prepass 1\n") != NULL);
         CHECK(strstr(s, "test: vu store 0\n") != NULL);
         remove(ends);
-        /* inside a build of the record stored by the vertex shaders: the
-           rung before (the window draws the record into render targets, the
-           pre-pass kept); the second such end writes [dev] vu_record =
-           "targets", which clears the row, so a later end in the targets'
-           own pre-pass pipelines starts its count again */
         /* issue 243: ends inside a pipeline of a device that compiles at the
            first draw, three in a row, in the set and in the pre-pass's
            self-test: no step, the full set and the pre-pass every time */
@@ -4174,6 +4137,60 @@ int main(int argc, char **argv)
             CHECK(strstr(s, "test: config write") == NULL);
         }
         remove(ends);
+        /* ... inside the first draw of one pipeline, the pair named: another
+           pipeline is progress, the third in a row on the same one is left
+           out, as long as the version lasts, until then only while they come
+           in a row */
+        {
+            /* a start's mode (where it ends), and what it says at its
+               beginning of the starts before it */
+            static const struct {
+                const char *mode;
+                char of;
+                int n; /* 0: no count said */
+                int skip;
+            } step[] = {
+                {"actfirstdrawb", 0, 0, 0},    {"actfirstdrawa", 'b', 1, 0},
+                {"actfirstdrawa", 'a', 1, 0},  {"actfirstdrawnext", 'a', 2, 0},
+                {"actfirstdrawa", 0, 0, 0},    {"actfirstdrawa", 'a', 1, 0},
+                {"actfirstdrawa", 'a', 2, 0},  {"actfirstdrawnext", 'a', 3, 1},
+                {"actfirstdrawnext", 0, 0, 1},
+            };
+
+            remove(act);
+            for (size_t k = 0; k < sizeof step / sizeof step[0]; k++) {
+                char want[160];
+                run(argv[0], step[k].mode, log);
+                s = read_file(log);
+                snprintf(want, sizeof want,
+                         "inside the first draw of the pipeline %c_vs, %c_ps: %d\n", step[k].of,
+                         step[k].of, step[k].n);
+                CHECK((step[k].n != 0 ? strstr(s, want) : strstr(s, "inside the first draw of")) ==
+                              NULL
+                          ? step[k].n == 0
+                          : step[k].n != 0);
+                CHECK((strstr(s, "a_vs, a_ps is not drawn with when it is made") != NULL) ==
+                      step[k].skip);
+                if (strcmp(step[k].mode, "actfirstdrawnext") == 0) {
+                    CHECK(strstr(s, step[k].skip ? "test: skip [a_vs, a_ps]\n"
+                                                 : "test: skip []\n") != NULL);
+                }
+                if (fails) {
+                    printf("--- first draw step %d ---\n%s\n", (int)k, s);
+                }
+            }
+        }
+        remove(ends);
+        {
+            char fd[320];
+            snprintf(fd, sizeof fd, "%s-first-draw.txt", act);
+            CHECK(remove(fd) == 0);
+        }
+        /* inside a build of the record stored by the vertex shaders: the
+           rung before (the window draws the record into render targets, the
+           pre-pass kept); the second such end writes [dev] vu_record =
+           "targets", which clears the row, so a later end in the targets'
+           own pre-pass pipelines starts its count again */
         run(argv[0], "actvustore", log);
         setenv("ICO_TEST_THEN", "clean", 1);
         r = run(argv[0], "actpipeset", log);

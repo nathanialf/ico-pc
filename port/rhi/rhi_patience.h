@@ -55,15 +55,19 @@ void rhi_patience_picture(uint64_t ns);
  * the number of the one in progress, 0 for none, for the watchdog, which
  * ends the run as a graphics hang when one outlasts its time: neither the
  * start nor a pipeline's creation is under its other limits. */
-void rhi_patience_call_begin(void);
+void rhi_patience_call_begin(const char *what);
 void rhi_patience_call_end(void);
 uint64_t rhi_patience_call(void);
+/* fn told of each on its thread: what (the pipeline's two programs) as it
+ * begins, NULL as it ends (the start-up activity file's note); NULL: none */
+void rhi_patience_on_call(void (*fn)(const char *what));
 
 /* A command recorded: the driver's call before it came back.  Hundreds of
  * calls that each take a while (190 textures sent in 15.7 s on that
  * Chromebook) are a driver at work, whatever their sum, so the watchdog's
- * time for a picture counts from the last change of this number (0 and
- * unchanged where the backend counts none).  The recording thread's. */
+ * count for one call begins again at each change of this number; the
+ * picture's own total does not (diag_patience.h).  0 and unchanged where the
+ * backend counts none.  The recording thread's. */
 void rhi_patience_returned(void);
 uint64_t rhi_patience_returns(void);
 

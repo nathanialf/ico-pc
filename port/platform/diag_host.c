@@ -1737,9 +1737,52 @@ static volatile int act_system_waiting;
    (ico_diag_startup_activity_batch): the next write syncs it */
 static int act_unsynced;
 
+/* The activity file's writers: the render or the main thread with its notes,
+   and the watchdog with a loss it notes or takes back while the run goes on.
+   One at a time, the same thread again included; a holder that stands (the
+   disc, a stopped thread) is waited for at most ACT_LOCK_MS, then the write
+   goes on without it: a verdict must not hang on it.  act_lock's answer goes
+   to act_unlock */
+#define ACT_LOCK_MS 1000
+static const char *volatile act_owner;
+static int act_depth;
+static _Thread_local char act_me;
+
+static void act_ms(void)
+{
+#ifdef _WIN32
+    Sleep(1);
+#else
+    const struct timespec ts = {0, 1000000};
+    nanosleep(&ts, NULL);
+#endif
+}
+
+static int act_lock(void)
+{
+    for (int i = 0; i <= ACT_LOCK_MS; i++) {
+        const char *free_ = NULL;
+        if (__atomic_load_n(&act_owner, __ATOMIC_ACQUIRE) == &act_me ||
+            __atomic_compare_exchange_n(&act_owner, &free_, &act_me, 0, __ATOMIC_ACQ_REL,
+                                        __ATOMIC_ACQUIRE)) {
+            act_depth++;
+            return 1;
+        }
+        act_ms();
+    }
+    return 0;
+}
+
+static void act_unlock(int locked)
+{
+    if (locked && --act_depth == 0) {
+        __atomic_store_n(&act_owner, NULL, __ATOMIC_RELEASE);
+    }
+}
+
 /* sync: the note goes to the disc (act_sync_note), or the write is a
    batch's line (0: it goes with the next note's sync, one sync a batch) */
-static void act_write_sync(const char *note, int sync)
+static void act_write_held(const char *note, int sync)
 {
     /* the version's line, then the note, then the careful set's line
        while it records, then the low-memory stop's line while it records,
@@ -1813,6 +1856,13 @@ static void act_write_sync(const char *note, int sync)
     }
 }
 
+static void act_write_sync(const char *note, int sync)
+{
+    const int locked = act_lock();
+    act_write_held(note, sync);
+    act_unlock(locked);
+}
+
 static void act_write(const char *note)
 {
     act_write_sync(note, 1);
@@ -1858,6 +1908,7 @@ static volatile unsigned int activity_seq;
 void ico_diag_set_activity(const char *fmt, ...)
 {
     va_list ap;
+    const int locked = act_lock();
     va_start(ap, fmt);
     vsnprintf(activity, sizeof activity, fmt, ap);
     va_end(ap);
@@ -1871,6 +1922,7 @@ void ico_diag_set_activity(const char *fmt, ...)
          strncmp(activity, "creating the start-up pipelines", 31) != 0)) {
         act_write(activity);
     }
+    act_unlock(locked);
     if (act_mode != 0 && !diag_saw_vu_pre && startup_retry_note_has_vu_pre(activity)) {
         diag_saw_vu_pre = 1;
     }
@@ -1878,6 +1930,7 @@ void ico_diag_set_activity(const char *fmt, ...)
 
 void ico_diag_clear_activity(void)
 {
+    const int locked = act_lock();
     activity[0] = '\0';
     activity_seq++;
     last_run_set_note("");
@@ -1887,6 +1940,7 @@ void ico_diag_clear_activity(void)
     if (act_mode == ICO_DIAG_ACTIVITY_LAZY) {
         act_write(act_between_note());
     }
+    act_unlock(locked);
 }
 
 const char *ico_diag_activity(void)
@@ -2648,6 +2702,16 @@ static void last_run_log(const char *line)
     ico_diag_log("ico_pc: %s", line);
 }
 
+/* the previous run's end inside a pipeline's first draw (diag_ends.h) */
+static void first_draw_prev(const char *prev, int relaunched)
+{
+    static char path[sizeof diag_ends_path];
+    if (!relaunched) {
+        act_sibling(path, sizeof path, "-first-draw.txt");
+        diag_first_draw_count_prev(path, act_version, prev);
+    }
+}
+
 int ico_diag_startup_activity_begin(const char *path, int relaunched)
 {
     static char buf[sizeof act_version + 1 + sizeof activity + 1 + sizeof act_set_careful + 1 +
@@ -2742,6 +2806,7 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     if (f == NULL) {
         /* no file: the previous run lost no device (a loss keeps it) */
         diag_loss_count_prev(0, relaunched);
+        first_draw_prev("", relaunched);
         return 0;
     }
     n = fread(buf, 1, sizeof buf - 1, f);
@@ -2824,6 +2889,7 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     snprintf(act_prev, sizeof act_prev, "%.*s", (int)(sizeof act_prev - 1), prev);
     act_remove();
     diag_ends_count_prev(prev, relaunched);
+    first_draw_prev(prev, relaunched);
     /* a loss inside a probe is the probe's (ico_diag_set_probe): no step */
     diag_loss_count_prev(
         !act_prev_probe && loss != NULL &&
@@ -2917,7 +2983,9 @@ int ico_diag_startup_activity_begin(const char *path, int relaunched)
     if (ico_note_first_draw(prev)) {
         /* issue 243: the start-up set's compiles take minutes on such a device
            and the screen stands still in each: closed by the player, most
-           likely; a careful set or none would only move them into play */
+           likely; a careful set or none would only move them into play.  The
+           same pipeline three starts in a row is left out of the first draws
+           (diag_ends.c diag_first_draw_count_prev, counted above) */
         ico_diag_log("ico_pc: the previous run ended while: %s; this device compiles a program at "
                      "its first draw, which can stand still for long, so an end there is not "
                      "counted against the graphics: the start-up set as usual",
@@ -3276,6 +3344,7 @@ void ico_diag_startup_activity_exit(void)
 
 void ico_diag_startup_activity_record(int mode)
 {
+    const int locked = act_lock();
     const int was = act_mode;
     act_mode = mode;
     if (mode == 0) {
@@ -3300,6 +3369,7 @@ void ico_diag_startup_activity_record(int mode)
     } else {
         act_write(activity[0] != '\0' ? activity : "creating the start-up pipelines");
     }
+    act_unlock(locked);
     /* the app went to the background before the recording began */
     if (mode != 0 && was == 0 && act_in_bg) {
         bg_mark(1);
@@ -3365,6 +3435,7 @@ void ico_diag_startup_activity_budget_stop(void)
 void ico_diag_note_device_loss(const char *dump_zip)
 {
     const int hang = loss_hang;
+    const int locked = act_lock();
     if (dump_zip != NULL && dump_zip[0] != '\0') {
         snprintf(act_loss, sizeof act_loss, "%s%s", hang ? act_loss_hang_prefix : act_loss_prefix,
                  dump_zip);
@@ -3382,6 +3453,7 @@ void ico_diag_note_device_loss(const char *dump_zip)
     } else {
         act_write("");
     }
+    act_unlock(locked);
     log_sync_ask(); /* issue 215: the loss's lines on the disc */
 }
 
@@ -5235,30 +5307,27 @@ static double pipe_stall_step(double now, int counted, const IcoDiagGpu *g, doub
 }
 #endif
 
-/* the driver stands past the hang limit but may come back (diag_patience.h):
-   the loss dump and the loss noted now, so a player who closes the standing
-   game leaves both for the next start (on 1), and the note taken back when
-   the driver comes back (on 0; the dump stays in the logs folder) */
+/* no call has come back for the hang limit's time, but one may
+   (diag_patience.h): the loss noted now, so a player who closes the standing
+   game leaves it for the next start (on 1), and taken back when the driver
+   comes back (on 0).  The note alone: the dump is written at the verdict,
+   when nothing runs on */
 static void loss_provisional(int on)
 {
     if (on) {
-        void (*dump)(void) = gpu_dump_fn;
-        ico_diag_log("ico_pc: watchdog: the loss dump and the loss are written now, in case the "
-                     "game is closed before the driver answers");
+        ico_diag_log("ico_pc: watchdog: the loss is noted now, in case the game is closed before "
+                     "the driver answers");
         loss_hang = 1;
-        if (dump != NULL) {
-            dump();
-        }
         if (act_loss[0] == '\0') {
             ico_diag_note_device_loss(NULL);
         }
         return;
     }
+    const int locked = act_lock();
     loss_hang = 0;
     act_loss[0] = '\0';
-    if (act_mode == 0) {
-        act_write(""); /* a run that records writes it with its next note, on its own thread */
-    }
+    act_write(act_mode != 0 ? act_current() : "");
+    act_unlock(locked);
     last_run_end_words("");
     ico_diag_log("ico_pc: watchdog: the loss noted meanwhile is taken back");
 }
@@ -5577,7 +5646,6 @@ static void watchdog_loop(void)
        render thread's picture it counts the same way */
     IcoGpuHangWatch hang_watch;
     IcoGpuResetWatch reset_watch;
-    IcoRenderHangWatch render_watch;
     DiagPatience patience; /* an OpenGL driver that is slow and alive */
     /* the switch's watch (ico_diag_watchdog_switch): on, the progress and
        pipeline counts last seen, when either last moved */
@@ -5587,7 +5655,6 @@ static void watchdog_loop(void)
     double sw_alive = start;
     memset(&hang_watch, 0, sizeof hang_watch);
     memset(&reset_watch, 0, sizeof reset_watch);
-    memset(&render_watch, 0, sizeof render_watch);
     memset(&patience, 0, sizeof patience);
     for (;;) {
         double now;
@@ -5709,6 +5776,10 @@ static void watchdog_loop(void)
             }
         }
         if (sw_on) {
+            /* no picture is in progress under it: a loss noted for one goes */
+            const DiagPicturePoll none = {
+                (double)gpu_hang_limit_ms / 1000.0, 0, 0, activity_seq, 0, 0.0, 0};
+            (void)diag_patience_picture(&patience, &none, loss_provisional);
             /* Options > Graphics > Apply's switch (ico_diag_watchdog_switch):
                neither of the game's limits counts (the device's start is not
                a hang of the game), but the switch's own does: no step, no
@@ -5772,9 +5843,8 @@ static void watchdog_loop(void)
             last_ticks = ticks;
             last_progress = prog;
             last_alive = now;
-            if (patience.give_s > 0.0) {
-                start = now; /* pipelines made on such a device before the first Main tick */
-            }
+            /* pipelines made on such a device before the first Main tick */
+            start = diag_patience_start(&patience, start, now, 1);
             pres_alive = pres;
             os_alive = os;
         }
@@ -5875,31 +5945,30 @@ static void watchdog_loop(void)
             unsigned long long rseq = 0, rdone = 0;
             const int creating = ico_pipe_note_creating(activity, g.bg_pipes_left);
             const int beats = beat != NULL && !effects_program && beat(&rseq, &rdone);
-            const double render_lim =
-                diag_patience_limit(&patience, (double)hang_ms / 1000.0, beats && rseq != 0);
-            int moved = 0;
-            const unsigned returned = diag_patience_mark(&patience, beats ? rseq : 0, &moved);
-            if (moved) {
+            const DiagPicturePoll poll = {(double)hang_ms / 1000.0,
+                                          beats ? rseq : 0,
+                                          rdone,
+                                          activity_seq,
+                                          creating,
+                                          poll_dt,
+                                          poll_counted};
+            const DiagPictureSays pic = diag_patience_picture(&patience, &poll, loss_provisional);
+            if (pic.alive) {
                 last_alive = now; /* the picture the main thread waits for goes on */
             }
-            const int hung = beats && ico_render_hang_step(&render_watch, render_lim, rseq, rdone,
-                                                           activity_seq + returned, creating,
-                                                           poll_dt, poll_counted);
-            const double back_s = diag_patience_step(&patience, render_watch.w.counted_s,
-                                                     render_lim, rseq, hung, loss_provisional);
-            if (back_s > 0.0) {
+            if (pic.back_s > 0.0) {
                 /* the driver's time, not the game's: neither limit counts it */
-                start = start + back_s < now ? start + back_s : now;
-                last_alive = last_alive + back_s < now ? last_alive + back_s : now;
+                start = start + pic.back_s < now ? start + pic.back_s : now;
+                last_alive = last_alive + pic.back_s < now ? last_alive + pic.back_s : now;
             }
-            if (hung) {
+            if (pic.hung) {
                 render_hang_seq = rseq;
-                render_hang_s = render_watch.w.counted_s;
+                render_hang_s = pic.counted_s;
                 render_hang = 1;
                 snprintf(reason, sizeof reason,
                          "the render thread: picture %llu has not finished its submit and present "
                          "after %.0f s (limit %.0f s); the last finished %llu",
-                         rseq, render_watch.w.counted_s, render_lim, rdone);
+                         rseq, pic.counted_s, pic.limit_s, rdone);
                 watchdog_fire(reason);
                 continue;
             }

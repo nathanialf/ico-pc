@@ -1203,6 +1203,10 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   cache's text, a probe that can run (ES 3.2), the same driver from the cache, and
   `GL_EXT_clip_control` faked away (`ICO_GL_FAKE_NO_EXT`) giving `cannot run` and the row without
   OpenGL ES; skipped (77) without libEGL or libGLESv2 (`gles_probe`).
+- `diag_patience_test.c` (ctest `diag_patience`, issue 243): the watchdog's judgement of a picture on a
+  clock of its own: 15 s for a driver without evidence of being slow, whether its calls come back or
+  not; with it a burst of returning calls of 15.7 s passes and an endless train of them, or one dead
+  call, ends at 60 s; the provisional loss and its withdrawal; the limits' starts; a first draw's call.
 - `gpu_hang_test.c`: the GPU hang limit (`gpu_hang.h`, issue 123): half the watchdog (30 s gives
   15 s, 0 off, at least 2 s), the watch over four polls a second (issue 123's wait fires once at
   15 s, not before; a finished wait or none clears it; another submission's wait starts again

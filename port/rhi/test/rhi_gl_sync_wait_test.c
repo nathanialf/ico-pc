@@ -17,6 +17,7 @@
  * calls the watchdog counts have a number each while they last.
  */
 #include <stdio.h>
+#include <string.h>
 
 #include "gl/gl_sync_wait.h"
 #include "rhi_patience.h"
@@ -74,6 +75,13 @@ static void stubSlow(void *u, uint64_t heldNs)
 
 #define MS 1000000ull
 #define S 1000000000ull
+
+static int s_told;
+
+static void told(const char *what)
+{
+    s_told = what == NULL ? -1 : strcmp(what, "c, d") == 0 ? 1 : 2;
+}
 
 int main(void)
 {
@@ -185,15 +193,22 @@ int main(void)
         rhi_patience_returned();
         CHECK(rhi_patience_returns() == n + 1u);
         CHECK(rhi_patience_call() == 0);
-        rhi_patience_call_begin();
+        rhi_patience_call_begin("a, b");
         const uint64_t a = rhi_patience_call();
         CHECK(a != 0 && rhi_patience_call() == a);
         rhi_patience_call_end();
         CHECK(rhi_patience_call() == 0);
-        rhi_patience_call_begin();
+        rhi_patience_call_begin("a, b");
         CHECK(rhi_patience_call() != 0 && rhi_patience_call() != a);
+        CHECK(s_told == 0);
+        rhi_patience_on_call(told);
         rhi_patience_call_end();
         rhi_patience_call_end();
+        CHECK(s_told == -1);
+        rhi_patience_call_begin("c, d");
+        CHECK(s_told == 1);
+        rhi_patience_call_end();
+        rhi_patience_on_call(NULL);
         CHECK(rhi_patience_call() == 0);
     }
     rhi_patience_note(400 * S);

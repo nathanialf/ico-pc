@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "card_route.h"
 
@@ -51,6 +52,7 @@ static struct {
     int first;            /* the start's own renderer: 0 not up, 1 the chip, -1 the processor */
     int said;             /* the last answer logged, plus one */
     int markedUp;         /* the kept mark is "up" */
+    double madeWritten;   /* the pipelines finished, last written (seconds_now) */
     char api[12];         /* the API accepted */
     char now[12];         /* the API of the renderer up now ("" none through the node) */
     int upSeen;           /* a renderer came up on the route's connection */
@@ -765,7 +767,12 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     }
     {
         CardRouteKeptApi *a = card_route_kept_api(&s.kept, s.api);
-        (void)card_route_kept_begin(a);
+        if (card_route_kept_begin(a) >= CARD_ROUTE_STARTS_MAX) {
+            ico_diag_log("window: route: warning: the last start on %s through it ended early "
+                         "without getting further than the one before; if this one does too, the "
+                         "route is left alone until Linux starts anew",
+                         card_route_api_pretty(s.api));
+        }
         kept_write();
     }
     if (f.chosen[0] == '\0' && strcmp(backend, s.api) != 0) {
@@ -886,6 +893,45 @@ void card_route_start_over(void)
     kept_write();
 }
 
+static double seconds_now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+}
+
+/* the kept part of a start on the route that is under way, else NULL */
+static CardRouteKeptApi *kept_starting(void)
+{
+    CardRouteKeptApi *a = s.use && !s.markedUp ? card_route_kept_api(&s.kept, s.api) : NULL;
+    return a != NULL && a->mark == CARD_ROUTE_MARK_STARTING ? a : NULL;
+}
+
+void card_route_start_lost(void)
+{
+    CardRouteKeptApi *a = kept_starting();
+    if (a != NULL && s.onRoute && strcmp(s.now, s.api) == 0 && !a->lost) {
+        a->lost = 1;
+        kept_write();
+    }
+}
+
+void card_route_pipeline_made(void)
+{
+    CardRouteKeptApi *a = kept_starting();
+    if (a == NULL || !s.onRoute || strcmp(s.now, s.api) != 0) {
+        return;
+    }
+    a->made++;
+    /* written when this start gets further than the ones before it, then
+       every 2 s at most */
+    const double now = seconds_now();
+    if (a->made == a->best + 1 || now - s.madeWritten >= 2.0) {
+        s.madeWritten = now;
+        kept_write();
+    }
+}
+
 void card_route_renderer_up(const char *backend, const char *renderer)
 {
     const char *b = api_name(backend);
@@ -959,6 +1005,10 @@ void card_route_after_video(const char *driver)
 }
 
 void card_route_start_over(void) {}
+
+void card_route_start_lost(void) {}
+
+void card_route_pipeline_made(void) {}
 
 void card_route_renderer_up(const char *backend, const char *renderer)
 {

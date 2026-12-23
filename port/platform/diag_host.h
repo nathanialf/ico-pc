@@ -206,30 +206,32 @@ void ico_diag_set_gpu_hang_limit(double seconds);
    after a W s wait)". NULL: none. */
 void ico_diag_set_render_heartbeat(int (*beat)(unsigned long long *seq, unsigned long long *done));
 
-/* An OpenGL driver known to be slow and alive (issue 243; gpu_hang.h
-   ico_patience_step, port/rhi/rhi_patience.h), all called on the watchdog's
-   thread:
-     give(hang_s)  the seconds the driver has for one picture of the render
-                   thread or one call, from the GPU hang limit; 0 where that
-                   limit holds (every other device and graphics API);
-     back(s)       a wait of 2 s or more that came back;
+/* An OpenGL driver known to be slow and alive (issue 243; the rule is
+   diag_patience.h's, the evidence port/rhi/rhi_patience.h's), all called on
+   the watchdog's thread:
+     give(hang_s)  the seconds the driver has for one call, from the GPU hang
+                   limit; 0 without evidence, where that limit holds for a
+                   whole picture (every other device and graphics API);
+     back(s)       a call of 2 s or more that came back;
      call()        the number of the call in progress that the backend expects
                    to block (a pipeline's first draw), 0 for none;
-     returns()     a number that changes with every driver call that came
-                   back: a picture's time counts from its last change, on
-                   any OpenGL driver.
-   A picture past the hang limit and inside the driver's time does not end
-   the run: a line says so, and the pass ring, the loss dump and the loss are
-   noted already (a player may close the standing game), the loss withdrawn
-   when the driver comes back; the limits without a Main tick wait for the
-   picture's.  A call that outlasts the driver's time and the hang limit ends
-   the run as a GPU hang, in the start, in a change of the graphics and in
-   play.  NULL: none. */
+     returns()     a number that changes with every driver call that came back;
+     lost()        1 when the backend has given the device up;
+     late()        1 when the evidence is that the device compiles a program
+                   at its first draw, 0 when it is a long wait that came back.
+   A call past the hang limit inside the driver's time does not end the run:
+   a line says so and the loss is noted already (a player may close the
+   standing game), taken back when the driver comes back.  A first draw's call
+   that outlasts the driver's time and the hang limit ends the run as a GPU
+   hang, in the start, in a change of the graphics and in play.  p stays the
+   caller's (static).  NULL: none. */
 typedef struct IcoDiagPatience {
     double (*give)(double hang_s);
     void (*back)(double s);
     unsigned long long (*call)(void);
     unsigned long long (*returns)(void);
+    int (*lost)(void);
+    int (*late)(void);
 } IcoDiagPatience;
 
 void ico_diag_set_driver_patience(const IcoDiagPatience *p);

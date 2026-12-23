@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "diag_host.h"
+#include "gpu_hang.h"
 #include "host_fs.h"
 #include "startup_retry.h"
 
@@ -107,6 +108,76 @@ int diag_note_is_pipelines(const char *note)
 {
     return note != NULL && (strncmp(note, "creating pipeline", 17) == 0 ||
                             strncmp(note, "creating the start-up pipelines", 31) == 0);
+}
+
+static void first_draw_skip(const char *name)
+{
+#ifdef _WIN32
+    _putenv_s("ICO_GL_FIRST_DRAW_SKIP", name);
+#else
+    if (name[0] != '\0') {
+        setenv("ICO_GL_FIRST_DRAW_SKIP", name, 1);
+    } else {
+        unsetenv("ICO_GL_FIRST_DRAW_SKIP");
+    }
+#endif
+}
+
+void diag_first_draw_count_prev(const char *path, const char *version, const char *prev)
+{
+    static const char mark[] = ICO_FIRST_DRAW_NOTE ICO_FIRST_DRAW_PAIR;
+    char line[256], name[128] = "", now[128] = "";
+    unsigned n = 0;
+    int mine = 0;
+    first_draw_skip("");
+    if (path[0] == '\0') {
+        return;
+    }
+    FILE *f = ico_fopen(path, "rb");
+    if (f != NULL) {
+        for (int i = 0; i < 3 && fgets(line, sizeof line, f) != NULL; i++) {
+            line[strcspn(line, "\r\n")] = '\0';
+            if (i == 0) {
+                mine = strncmp(line, version, sizeof line - 1) == 0;
+            } else if (i == 1) {
+                n = (unsigned)strtoul(line, NULL, 10);
+            } else {
+                snprintf(name, sizeof name, "%.*s", (int)sizeof name - 1, line);
+            }
+        }
+        fclose(f);
+    }
+    if (!mine || name[0] == '\0') {
+        n = 0;
+    }
+    if (strncmp(prev, mark, sizeof mark - 1) == 0) {
+        snprintf(now, sizeof now, "%.*s", (int)sizeof now - 1, prev + sizeof mark - 1);
+        n = n > 0 && strcmp(now, name) == 0 ? (n < 9 ? n + 1 : 9) : 1;
+        snprintf(name, sizeof name, "%s", now);
+        ico_diag_log("ico_pc: starts in a row that ended inside the first draw of the pipeline "
+                     "%s: %u",
+                     name, n);
+    } else if (n < DIAG_FIRST_DRAW_MAX) {
+        if (f != NULL) {
+            (void)ico_remove(path);
+        }
+        return;
+    }
+    if (now[0] != '\0') {
+        f = ico_fopen(path, "wb");
+        if (f == NULL || fprintf(f, "%s\n%u\n%s\n", version, n, name) < 0) {
+            ico_diag_log("ico_pc: that count could not be written to %s", path);
+        }
+        if (f != NULL) {
+            fclose(f);
+        }
+    }
+    if (n >= DIAG_FIRST_DRAW_MAX) {
+        first_draw_skip(name);
+        ico_diag_log("ico_pc: the pipeline %s is not drawn with when it is made on this version: "
+                     "the driver compiles it at its first use, which can stand still in play",
+                     name);
+    }
 }
 
 /* the count the previous run's end reached, by kind (0: that kind's end

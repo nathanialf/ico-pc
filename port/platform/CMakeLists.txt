@@ -203,6 +203,8 @@ endif()
 # the rule over sequences of starts, the mark written and read back through the
 # config text, the key removal, the log lines word for word
 # gpu_hang: the GPU hang limit's arithmetic and its watch (gpu_hang.c, issue 123)
+# diag_patience: the watchdog's judgement of a picture and of a slow and alive
+# OpenGL driver on a clock of the test's own (diag_patience.c, issue 243)
 # state_fiber: save states' fiber pool, a suspended fiber saved and restored
 # into a second pool, the dead frames under its stack pointer kept, and the
 # relocation words (fiber.c, state_reloc.c)
@@ -312,7 +314,7 @@ endif()
 # than the display settles after the hold; one that keeps changing at the
 # bound; the display's mode in either orientation; the lines' words
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
-          gpu_hang state_fiber state_frames state_guard state_port state_name state_registry pipeline_skip
+          gpu_hang diag_patience state_fiber state_frames state_guard state_port state_name state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
           perf_secs pace_rate settle_size)
