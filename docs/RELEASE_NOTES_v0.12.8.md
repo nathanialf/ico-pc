@@ -15,3 +15,5 @@
 - On Chromebooks that draw with their graphics chip, the title screen and the opening ran at a few pictures a second with the Original preset, and new areas took seconds to appear. The game now hands its textures to the chip in a quicker way there. Not yet tried on a Chromebook.
 - Changing the preset loads only the textures that need it. On a slow connection to the graphics chip it could take over ten seconds and end the game.
 - Shadows no longer go missing for a moment when the picture's shape changes.
+- On a Chromebook that draws with its graphics chip, the game no longer closes with "The graphics card stopped responding" while ChromeOS is still preparing the game's graphics, or after a change of the preset or the aspect ratio. The first start may take a few minutes. Not yet tried on a Chromebook.
+- On a Chromebook that draws with its graphics chip, the faster way of drawing the 3D scenes now works. It was always switched off there. Not yet tried on a Chromebook.
