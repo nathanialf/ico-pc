@@ -1427,12 +1427,15 @@ void ico_state_anchor_low_memory(void)
 
 static void anchor_release(const char *why)
 {
-    if (!s_anchor.slot.held || s_anchor.slot.writing) {
+    /* held, or only made at the start (anchor_reserve) and no anchor yet */
+    if ((!s_anchor.slot.held && s_anchor.cap[SEC_ARENA] == 0) || s_anchor.slot.writing) {
         return;
     }
     copy_free(&s_anchor.copy);
     memset(s_anchor.cap, 0, sizeof s_anchor.cap);
-    ico_capsule_slot_released(&s_anchor.slot);
+    if (s_anchor.slot.held) {
+        ico_capsule_slot_released(&s_anchor.slot);
+    }
     s_anchor.syms_built = 0;
     fprintf(stderr, "capsule: the anchor's %.1f MB in memory released (%s)\n",
             (double)s_anchor.bytes / (1024.0 * 1024.0), why);
@@ -1555,6 +1558,7 @@ static void anchor_reserve(void)
     n[SEC_REG] = reg_bytes(0);
     n[SEC_AUDIO] = reg_bytes(1);
     bytes = ico_capsule_reserve(s_anchor.copy.p, s_anchor.cap, src, n, SEC_COUNT);
+    s_anchor.bytes = bytes; /* the release's line, until the first copy */
     fprintf(stderr,
             "capsule: the anchor's buffers made at the start: %llu bytes, %.1f ms on the "
             "host loop's thread\n",

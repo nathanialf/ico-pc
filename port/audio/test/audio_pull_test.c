@@ -42,11 +42,12 @@
  *     (ico_audio_sdl_film) the bound is 60 ms: frozen pulls render exactly
  *     that, the steady lead releases it; a lock miss at the bound's edge
  *     latches no hold, the next callback renders up to the bound.
+ *     Elsewhere the game is stepped ahead of every pull (pull, the
+ *     free-running part's stepper), so the bound never holds there, but for
+ *     the next part;
  *   - a looping sound keyed on once by the real sequencer and driver after
  *     a stall of the game (0 to 330 ms), in simulated time: it keeps its slot
  *     while the lag is caught up and while the output is held back.
- *     Elsewhere the game is stepped ahead of every pull (pull, the
- *     free-running part's stepper), so the bound never holds there.
  *
  * Every check is a count, a fence or a sample, never a wall-clock time, so
  * scheduler delays (a loaded machine, ctest -j) change how long the test

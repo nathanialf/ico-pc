@@ -521,7 +521,14 @@ for good when the next sound took the voice. So the driver keeps the SPU2's time
 key-on (`port/audio/sndn2_host.c` (`keyed_note`, `keyed_env`)) and reports an envelope of at least 2
 until the SPU2 has rendered 1600 frames (two 60 Hz vsyncs) past it or a key-off is sent; from there
 the page carries the envelope read. The record is not in a save state: after a load it is made again
-from the restored SPU2's queued key-ons and running attacks (`ico_sndn2_host_loaded`).
+from the restored SPU2's queued key-ons and running attacks (`ico_sndn2_host_loaded`). Two limits
+are accepted:
+
+- a state saved by a version without this, in the moment between a key-on and its render, can still
+  lose that voice at the first tick after the load: the reply page it carries holds the 0, and the
+  sequencer reads it before the driver fills a new one;
+- a load starts the 1600 frames again for every voice whose attack is running, so a voice that never
+  rises keeps its slot up to two vsyncs longer than without the load.
 
 A voice that sounds for 120 ticks while its slot is free is logged once a stage; none is expected:
 
@@ -1400,7 +1407,7 @@ port"):
 | `voice_bank` (`port/game/test/voice_bank_test.c`) | the voice bank's file told by its name (any folder or case, nothing else); the rows of a synthetic `seFile` naming it (one, two, none, read again for another disc only); a vab is the bank's only while a voice row's effect bank entry is open with that id; the installed test through the real gains; every disc's hint voice streams against its region row |
 | `adpcm_slots` (`adpcm_slots_test.c`) | the game's `adpcm_init.c` with the driver stubbed: a stream already fading out gives its slot up at once when both stream slots are taken; the ending's six streams opened one over the other alternate the two slots and the two voice pairs, each open's line names its voices and hands the log watch its length |
 | `adpcm_stream` (`adpcm_stream_test.c`) | the game's `adpcm_init.c` on the real sequencer, driver and SPU2 with synthesized streams: a stream reopened on the voices a fade closed lands VOL 0x3FFF and is heard at its level; the ending's six-stream shape, each stream's level alone against its amplitude; stream 43's length (57.8 s) at 1x with 7 IOP ring wraps, no 10 ms of silence and the close at the file's length (about 2,900 vsyncs, about 2 s); the stream log lines; the save screen's music against the start-up screen's player: one sine file through the game's mix under the Music and Master volumes and through `start_music.h`'s decoder at `start_music_level`, RMS and peak within 1 % of each other at three settings, neither clipping (issue 252) |
-| `sndn2` (`sndn2_test.c`) | the driver and the sequencer against the IRX's code: transport and reply pages, packets as register effects, transfers, the pitch arithmetic and table (the disc's when `ICO_DISC_IMAGE` is there), an ADPCM stream through the half-fill scheme, the PCM mixer, a sound effect through the sequencer's pointer seams (its voice tagged effects, then voice once its vab is the voice bank under a faked test, scaled by the voice gain alone), a stream opened on a full packet page (AU-7); the audio lock with a counting fake: the serve takes it once (also when it logs), a gain change once, the reset and the register around a nested reset |
+| `sndn2` (`sndn2_test.c`) | the driver and the sequencer against the IRX's code: transport and reply pages, packets as register effects, transfers, the pitch arithmetic and table (the disc's when `ICO_DISC_IMAGE` is there), an ADPCM stream through the half-fill scheme, the PCM mixer, a sound effect through the sequencer's pointer seams (its voice tagged effects, then voice once its vab is the voice bank under a faked test, scaled by the voice gain alone), a sound keyed on while the SPU2 does not render: its slot kept (a slow attack and a second key-on too), freed after an attack that never rises or a key-off, kept across a save state made in that time; the line on a voice that sounds with no slot, once a stage; a stream opened on a full packet page (AU-7); the audio lock with a counting fake: the serve takes it once (also when it logs), a gain change once, the reset and the register around a nested reset |
 | `libsd_irx` (`libsd_irx_test.c`) | the LIBSD.IRX reader on a synthetic module, the structural checks, the fallback without a disc |
 | `audio_pan` (`pan_test.c`) | mirror mode's swap and the per-vsync frame counts at 50 and 59.94 Hz |
 

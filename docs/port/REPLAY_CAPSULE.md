@@ -89,11 +89,12 @@ over) is not built when the anchor is taken. It is built from the held copy only
 writes the state, on the host loop's thread just before the write starts, and the write's line
 names its time. A stage change pays only the copy.
 
-**Memory.** The copy stays in memory, from the first poll on: one anchor, whose buffers take the next one. That is
-the save's raw sections, about 54 MB (the arena's 40 MB, the game's data and bss about 6 MB, the
+**Memory.** The copy stays in memory: one anchor, whose buffers are held from the first poll on
+and take the next one. That is the save's raw sections, about 54 MB (the arena's 40 MB, the game's data and bss about 6 MB, the
 registry 2 MB, the audio blocks 3 MB, the threads' stacks under 1 MB). On Android the system's
 low-memory signal (`SDL_EVENT_LOW_MEMORY`, the lifecycle's low-memory step in `window_host.c`)
-releases it at the next poll. The next stage change takes a new one.
+releases it at the next poll, the buffers made at the start too when no anchor was taken yet. The
+next stage change takes a new one.
 
 **Disk.** No state file is written during play. Only the manifest (a few KB) and the inputs
 (8 to 15 KB a minute) are written as play goes.

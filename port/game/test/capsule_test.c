@@ -252,8 +252,18 @@ static void test_buf(void)
     free(p);
 }
 
-/* The buffers made at the start: the first copy finds them, and a
-   section with no size is left alone. */
+/* AddressSanitizer ends the program at a size malloc refuses */
+#if defined(__SANITIZE_ADDRESS__)
+#define TEST_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define TEST_ASAN 1
+#endif
+#endif
+
+/* The buffers made at the start: the first copy finds them, a section with
+   no size is left alone, and one that memory runs out for stays empty with
+   the sections after it still made. */
 static void test_reserve(void)
 {
     static const unsigned char from[4096] = {1, 2, 3};
@@ -272,7 +282,18 @@ static void test_reserve(void)
     CHECK(ico_capsule_buf(&p[0], &cap[0], 4096) == first); /* the first copy: no new buffer */
     for (i = 0; i < 3; i++) {
         free(p[i]);
+        p[i] = NULL;
+        cap[i] = 0;
     }
+#ifndef TEST_ASAN
+    {
+        const size_t huge[3] = {SIZE_MAX / 2, 8192, 0};
+
+        CHECK(ico_capsule_reserve(p, cap, src, huge, 3) == 8192);
+        CHECK(p[0] == NULL && cap[0] == 0 && p[1] != NULL && cap[1] == 8192);
+        free(p[1]);
+    }
+#endif
 }
 
 /* The anchor a report describes: a newer anchor's copy running (or

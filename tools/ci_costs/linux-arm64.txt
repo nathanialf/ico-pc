@@ -44,7 +44,7 @@ arena 0.01
 attempt_ledger 0.00
 audio_open 1.05
 audio_pan 0.00
-audio_pull 0.87
+audio_pull 1.96  # estimate: a local time on the build PC (linux-x64-window, 2026-12-23) with the cases of a key-on not rendered yet; 0.87 in CI before them
 audio_queue 0.02
 backend_switch_window 0.00
 backup 0.06
@@ -1761,7 +1761,7 @@ shortcuts 0.00
 sim_keys 0.01
 slice_watch 0.00
 slow_judge 0.00
-sndn2 0.47
+sndn2 0.72  # estimate: a local time on the build PC (linux-x64-window, 2026-12-23) with the cases of a key-on not rendered yet; 0.47 in CI before them
 softdouble 2.93
 softdouble_gate 3.08
 spirv_check 1.03

@@ -868,8 +868,9 @@ static void test_unrendered_key_on(void)
 }
 
 /* The voice in slot 0 of a sound keyed on with the attack `rate`, `frames`
-   rendered in the tick after, then the clock standing still for ten ticks
-   and going on: its slot's status after `ticks` more. */
+   rendered after its tick, the envelope still under 2 there, then the clock
+   standing still for ten ticks and going on: its slot's status after
+   `ticks` more. */
 static int slot_after(unsigned rate, int frames, int ticks)
 {
     static uint8_t hd[SE_FX_HD_BYTES] __attribute__((aligned(16)));
@@ -879,6 +880,7 @@ static int slot_after(unsigned rate, int frames, int ticks)
     CHECK(SgSePlay(vab, 0, 0) == 0);
     SgCalledTickProc();
     render(frames);
+    CHECK(slot_env(0) < 2); /* else the slot is kept by the envelope alone */
     for (i = 0; i < 10; i++) {
         SgCalledTickProc();
     }
@@ -899,9 +901,10 @@ static void test_keyed_window(void)
     int vab;
     int i;
 
-    /* a slow attack, a few of its frames rendered: the envelope is still
-       under 2, and over it two vsyncs after the key-on */
-    CHECK(slot_after(0x28, 8, 8) == 2);
+    /* a slow attack (its first step at frame 128) with 8 frames rendered:
+       the envelope is still under 2, and over it two vsyncs after the
+       key-on */
+    CHECK(slot_after(0x48, 8, 8) == 2);
     CHECK(slot_env(0) >= 2);
     /* an attack that never rises: the slot is freed once two vsyncs are
        rendered, as on a PS2 */
@@ -1092,9 +1095,6 @@ static void test_full_page(void)
     ico_iop_heap_free(ring);
 }
 
-/* sw_log's bound (stream_watch.c LINE): the longest line any caller can
-   build (229 characters, the page-full line with every field at its
-   maximum) arrives whole; one past the bound is cut and ends in "..." */
 /* A voice that sounds with no slot of the sequencer's: one line a stage. */
 static void test_unowned_voice(void)
 {
@@ -1127,6 +1127,9 @@ static void test_unowned_voice(void)
     ico_audio_stream_log_sink(NULL);
 }
 
+/* sw_log's bound (stream_watch.c LINE): the longest line any caller can
+   build (229 characters, the page-full line with every field at its
+   maximum) arrives whole; one past the bound is cut and ends in "..." */
 static void test_longest_line(void)
 {
     char mix[128] = "";

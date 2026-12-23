@@ -1754,7 +1754,7 @@ shortcuts 0.01
 sim_keys 0.01
 slice_watch 0.00
 slow_judge 0.00
-sndn2 0.74
+sndn2 0.72  # estimate: a local time on the build PC (linux-x64-window, 2026-12-23) with the cases of a key-on not rendered yet; 0.74 in CI before them
 softdouble 6.26
 softdouble_gate 3.47
 spirv_check 1.13
