@@ -7,19 +7,19 @@
  * and the field collision (fumi/src/fieldCollision.c) compiled in, with the
  * game's matrix stack and tables (sugipon/src/matrixDrive.c, quaternion.c,
  * tableSin.c), the root geometry (geometryManager.c), the particle effects
- * and the wind (particleEffect.c, windField.c); the character files, the motion set-up, the object table and
- * the debug layer stubbed below.  The objects are made as
- * CreateLayoutedGObj makes them: the GObj first, then CSVSYSTEM_InitDObj.
+ * and the wind (particleEffect.c, windField.c); the character files, the
+ * motion set-up, the object table and the debug layer stubbed below.  The
+ * objects are made as CreateLayoutedGObj makes them: the GObj first, then
+ * CSVSYSTEM_InitDObj.
  *
  *   synth <slug>   (every disc's arms of CSVSYSTEM_InitDObj; nothing read)
  *     carrier     a 0-part model with a one-floor collision (a floor at
  *                 local y 0 across the 32 x 32 block grid): nodeNum 0, a
  *                 64-byte node matrix block and a 16-byte node quaternion
- *                 block holding the layout's
- *                 (identity for the row at the origin; for a row moved and
- *                 turned about y, the row's), the one `dobj:` line with the
- *                 model, the layout row and the collision path; a floor
- *                 probe (the 10000-long ray down GetLowerPlaneCollision
+ *                 block holding the layout's (identity for the row at the
+ *                 origin; for a row moved and turned about y, the row's),
+ *                 the one `dobj:` line with the model, the layout row and
+ *                 the collision path; a floor probe (the 10000-long ray down GetLowerPlaneCollision
  *                 casts, motionManager2.c) hits y 0, and for the moved row
  *                 the row's y
  *     shipped     the same object with its collision attached after the

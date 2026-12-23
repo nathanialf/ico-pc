@@ -140,6 +140,8 @@ The answer to "perhaps it's intended to be broken?": the room's main model was s
 - `DrawGObjWallCollision` / `DrawGObjFloorCollision` (`fieldCollision.c:1625`, `:1682`);
 - the port's `port/game/camera_wall_stage.c:202` (`cnt = colPerNode ? nodeNum : 1`).
 
+Correction (issue 263): that list is short. Whatever stands on the floor is linked to the carrier, and `ico2/sugipon/src/geometryManager.c` then reads its node 0 too: `LocalizeGeometry`, `GlobalizeGeometry` and `GetRootPosition` the matrix, and `LocalizeGeometry`, `GlobalizeGeometry` and `GetRootQuaternionByDObj` the quaternion, which the fix above left in its 0-byte block. The carrier now gets both: [DIVERGENCES.md](../../DIVERGENCES.md) GL-18.
+
 **What else changes:**
 - Every other object keeps its allocation sequence byte for byte. The branch needs a 0-part model carrying a collision, and on all seven discs `DATA.DF` holds exactly one 0-part model of any kind (.p2o .p2c .p2g .plo .p2v .p2s). It is this stub, and only five of those discs' stage tables lead to its room (`alldiscs.txt`).
 - `CSVSYSTEM_InitDObj_jun26` shares `initPolygonState`. The demo has no such model, so nothing changes there.

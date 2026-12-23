@@ -35,7 +35,7 @@ static int farAway(const float *v)
 
 void ico_host_particle_watch(struct PEGeo *geo, const struct PEPartRec *p)
 {
-    static int reported = -1; /* the stage the last line was written in */
+    static int reported = -1; /* the last line's stage: quiet until another writes one */
     int slot = 0;
 
     if (!farAway(p->pos) || reported == stage_no) {

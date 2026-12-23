@@ -145,7 +145,8 @@ conversion, or a last bit that decides a branch. By function:
   (`vu_rcp`); `port/render/vu1_ref/vu1_scissor.c` (`interpolate`)).
 - `ps2_ftoi`: `ico2/fumi/src/commonact.c` (`_ACTCorrectMsg`), `fieldCollision.c` (`FC_FTOI`),
   `ico2/omori/src/chain.c` (`ChainNodeSpan`), `ico2/sugipon/src/enemy.c` (`dispEnemyObject`),
-  `windField.c` (`ExecWindField`, `getParallelWindVector`, `getRadiateWindVector`), `ico2/ito/src/lightning.c` (`lightningSeg`, `DrawLightning2`); `port/math/libvu0.c`
+  `windField.c` (`ExecWindField`, `getParallelWindVector`, `getRadiateWindVector`),
+  `ico2/ito/src/lightning.c` (`lightningSeg`, `DrawLightning2`); `port/math/libvu0.c`
   (`sceVu0FTOI0Vector`, `sceVu0RotTransPers`), `port/math/matrix.c` (`_FTOI0Vector`) and
   `vu1_ref_internal.h` (`vu_ftoi0_4`).
 - `ps2_ftoi4`: `GifPacket.c` (`rotTransPers`), `Shadow.c` (`storeVolumeVerts`), `darkVolume.c`
@@ -176,6 +177,12 @@ conversion, or a last bit that decides a branch. By function:
 - `ps2_itof`: `port/math/libvu0.c` (`sceVu0ITOF0Vector`, `sceVu0ITOF4Vector`). `ps2_is_zero`:
   `port/render/vu1_ref/vu1_particle.c` (`vu1ref_particle`). `ps2_float_bits` and `ps2_bits_float`:
   the R register (`port/math/matrix.c` (below)).
+
+Of the wind field's sites (`ico2/sugipon/src/windField.c`) play reaches `getParallelWindVector`
+alone. `getRadiateWindVector` and `ExecWindField`'s cell loop, with its `ps2_div` and `ps2_ftoi`,
+belong to the radial field (mode 0), and `InitWindField`'s only caller passes mode 1
+(`ico2/sugipon/src/windManager.c`, `SetWindManager`). In that field `ps2_div` is the PS2's divider
+for every cell, so a cell's wind can differ in its last bit from the host's `/`.
 
 `port/math/test/math_test.c` calls every model directly. A site not in this list does plain IEEE
 arithmetic in the simulation mode. A new site that calls a model is added to this list;

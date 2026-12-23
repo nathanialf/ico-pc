@@ -281,11 +281,11 @@ endif()
 # quaternion holding the layout's (identity; a moved and turned row's) and its
 # `dobj:` line, and a floor probe hits its floor; a character linked to it
 # (sugipon/src/geometryManager.c) keeps its turn, and an effect set with that
-# turn (particleEffect.c, windField.c) stays in the room; the same object with its collision attached after the create
-# (the original) reads a block header's tag as its matrix and finds no floor,
-# and an effect set with the turn read there goes past every room, is logged
-# once (particle_watch.c) and still has a wind;
-# a one-part model with a collision, a 0-part model without one and a 0-part
+# turn (particleEffect.c, windField.c) stays in the room; the same object with
+# its collision attached after the create (the original) reads a block header's
+# tag as its matrix and finds no floor, and an effect set with the turn read
+# there goes past every room, is logged once (particle_watch.c) and still has a
+# wind; a one-part model with a collision, a 0-part model without one and a 0-part
 # model with a skeleton keep their allocations.  `disc`: DATA.DF holds exactly
 # one model without parts (STG8TEST.DF's st08a_p1.p2o; none on the June 2001
 # demo) and the room's st08a.cl on its carrier finds the floor at the origin

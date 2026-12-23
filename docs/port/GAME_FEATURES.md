@@ -27,7 +27,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/photo_mode.h`, `photo_mode.c` | photo mode's state: the free and orbit cameras, the controls, the `[photo]` keys |
 | `port/game/photo_view.h`, `photo_view.c` | photo mode's camera put into the game's own matrices |
 | `port/game/eye_trail.h`, `eye_trail.c` | the shadows' eye trails in the world, redrawn from photo mode's camera |
-| `port/game/particle_watch.h`, `particle_watch.c` | a log line a stage for a particle outside every room (1000000 on an axis, or not a number): its effect's slot, package and emitter |
+| `port/game/particle_watch.h`, `particle_watch.c` | a log line, one for a stage until a different stage logs one, for a particle outside every room (1000000 on an axis, or not a number): its effect's slot, package and emitter |
 | `port/game/model_viewer.h`, `model_viewer.c` | Extras > Models and the game side of Extras > Characters |
 | `port/game/model_viewer_table.c` | the viewer's models and the motion-kind blocks |
 | `port/game/model_viewer_motion.c` | which motions of a block the loaded stage can play (`ico_mv_motion_playable`) |

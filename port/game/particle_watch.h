@@ -15,7 +15,8 @@ struct PEPartRec;
 
 /* Reads p's position; when a component is not finite or lies further out
    than any room, writes one line naming the effect (slot, package, emitter
-   origin and turn), once per stage. */
+   origin and turn).  Only the last line's stage is kept: a stage writes one
+   line, and another only after a different stage has written one. */
 void ico_host_particle_watch(struct PEGeo *geo, const struct PEPartRec *p);
 
 #endif /* ICO_PARTICLE_WATCH_H */
