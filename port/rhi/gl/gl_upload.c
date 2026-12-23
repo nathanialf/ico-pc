@@ -7,37 +7,42 @@
  * memory for vertices and indices only; glTexSubImage2D has read the bytes
  * when it returns, so the caller may write them again).
  *
- * Through a virtual graphics device (Mesa's virgl: ChromeOS's Linux) each
- * call from the unpack buffer is an exchange with the other side whatever
- * its size: 12 to 68 ms on the project's replica before any was measured,
- * 8.8 against 0.6 ms in the measuring, and 6 to 14 ms on a two-core
- * Chromebook, whose title drew 4.8 pictures a second for its 17 uploads a
- * picture.
+ * Through a virtual graphics device (Mesa's virgl: ChromeOS's Linux) a call
+ * from the unpack buffer waits for the work queued before it on the other
+ * side: 6 to 14 ms a call on a two-core Chromebook, whose title drew 4.8
+ * pictures a second for its 17 uploads a picture; on the project's replica 24
+ * ms a picture at the title against 2.3 from client memory, and 460 against 60
+ * ms at an area change of 85 textures.  With nothing queued the two are the
+ * same there (0.005 and 0.004 ms), so only pictures of the game tell.
  *
  * Desktop OpenGL: gl_upload_start times both forms at the device's start,
- * and client memory is kept from the first upload where the buffer's calls
- * wait (gl_upload_start_client).  Elsewhere nothing changes.  Client memory
- * needs an upload buffer the CPU may read: the copy in memory where there is
- * no buffer storage (gl_es_fall.c), else the mapping, made readable too
- * where the start chose client memory (gl_upload_map_read).
+ * which finds a driver that waits at every call.  Then, where the CPU may
+ * read the upload buffers whatever was chosen (the copy in memory, where
+ * there is no buffer storage: gl_es_fall.c), every picture's uploads are
+ * watched and the forms tried against each other when they cost something
+ * (gl_upload.h GlUploadWatch).  With buffer storage the start's choice is the
+ * run's, the mapping made readable where it is client memory
+ * (gl_upload_map_read).
  *
  * OpenGL ES (the Adreno 640's title: 17 uploads a picture of 172 KB took 81
- * ms on the render thread), and desktop OpenGL without buffer storage where
- * the start saw no wait: a trial in play.  From the 120th present on
- * OpenGL ES, and at once after an upload that waited (GL_UP_WAITED_NS) where
- * the buffers keep copies, GL_UP_TRIAL uploads that can take either form (no
- * block format; OpenGL ES's BGRA8 has its own) alternate between the two,
- * each timed.  OpenGL ES keeps client memory where its mean is under half
- * the other's; desktop OpenGL times uploads of one size against each other
- * and decides by the start's rule (gl_upload_trial_add).  The lines:
+ * ms on the render thread): one trial.  From the 120th present on, and at
+ * once after an upload that waited (GL_UP_WAITED_NS) where the buffers keep
+ * copies, GL_UP_TRIAL uploads that can take either form (no block format;
+ * BGRA8 has its own) alternate between the two, each timed; client memory is
+ * kept where its mean is under half the other's.  The lines:
  *   texture uploads on OpenGL: at the start, from the upload buffer M
  *   ms, from client memory N ms a call (...): ... kept
+ *   texture uploads on OpenGL: a picture's uploads from F cost M ms a call at
+ *   present P ...: the two forms are measured
+ *   texture uploads on OpenGL: in play, from the upload buffer M ms, from
+ *   client memory N ms a call (...): ... kept
  *   texture uploads on OpenGL ES: from the upload buffer M ms, from client
  *   memory N ms a call (K of each, from present P): ... kept
- *   texture uploads on OpenGL: in play, from the upload buffer M ms, ...
- * The tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present> (the trial from there, over
- * 8 uploads) and ICO_GL_FAKE_UPLOAD_MS=<buffer>,<client> (the start's
- * figures in place of the timed ones). */
+ * The tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present> (the trial from there; OpenGL
+ * ES's over 8 uploads), ICO_GL_FAKE_UPLOAD_MS=<buffer>,<client> (the start's
+ * figures in place of the timed ones, its choice the run's) and
+ * ICO_GL_FAKE_UPLOAD_QUEUE_MS=<ms> (an upload from the unpack buffer waits
+ * that long when something was drawn since the last one did). */
 #include "gl_upload.h"
 #include "gl_internal.h"
 #include <stdio.h>
@@ -61,14 +66,16 @@ static struct {
     bool started; /* the trial's first upload was made */
     bool waited;  /* an upload that waited: the trial at once */
     bool trialSet;
-    uint64_t trial;     /* the trial's first present */
-    GlUploadTrial desk; /* desktop OpenGL's trial (n, ns: OpenGL ES's) */
+    uint64_t trial; /* the trial's first present */
+    /* desktop OpenGL without buffer storage: watched (chosen stays -1; n, ns
+       and waited are OpenGL ES's) */
+    bool watch;
+    GlUploadWatch w;
+    uint32_t trials, changes; /* the watch's so far, for its lines */
+    int was;                  /* the form kept at its last line's time */
+    uint64_t queueNs;         /* ICO_GL_FAKE_UPLOAD_QUEUE_MS */
+    uint64_t queueDraws;      /* the draws made when a call last waited for them */
 } s_up = {.chosen = -1, .trial = GL_UP_TRIAL_FROM};
-
-static const char *up_api(void)
-{
-    return gl_profile_es() ? "OpenGL ES" : "OpenGL";
-}
 
 static bool up_copies(void)
 {
@@ -145,9 +152,13 @@ void gl_upload_start(void)
     const char *v = getenv("ICO_GL_FAKE_UPLOAD_TRIAL");
     s_up.trialSet = v && v[0];
     s_up.trial = s_up.trialSet ? (uint64_t)strtoull(v, NULL, 10) : GL_UP_TRIAL_FROM;
+    v = getenv("ICO_GL_FAKE_UPLOAD_QUEUE_MS");
+    s_up.queueNs = v && atoi(v) > 0 ? (uint64_t)atoi(v) * 1000000u : 0u;
     if (gl_profile_es()) {
         return; /* the trial in play */
     }
+    s_up.watch = up_copies();
+    s_up.w.trial = s_up.trialSet;
     uint64_t least[2] = {0, 0};
     const bool faked = up_fake(least);
     const uint32_t n = faked ? 0u : up_time(least);
@@ -156,7 +167,12 @@ void gl_upload_start(void)
         return;
     }
     const bool client = gl_upload_start_client(least[0], least[1]);
-    s_up.chosen = client ? 1 : up_copies() ? -1 : 0;
+    if (faked && !s_up.trialSet) {
+        s_up.watch = false;
+    }
+    s_up.chosen = s_up.watch ? -1 : client;
+    s_up.w.kept = s_up.was = client;
+    s_up.w.other = client ? least[0] : 0u; /* the buffer kept: nothing seen that counts */
     char how[96];
     if (faked) {
         snprintf(how, sizeof how, "ICO_GL_FAKE_UPLOAD_MS");
@@ -168,7 +184,9 @@ void gl_upload_start(void)
            "memory %.3f ms a call (%s): %s kept%s",
            (double)least[0] / 1e6, (double)least[1] / 1e6, how,
            client ? "client memory" : "the upload buffer",
-           client ? " (this driver waits at each upload from the buffer)" : "");
+           client       ? " (this driver waits at each upload from the buffer)"
+           : s_up.watch ? "; watched in play"
+                        : "");
 }
 
 bool gl_upload_map_read(void)
@@ -191,13 +209,49 @@ static bool up_readable(const GlBuffer *sb)
                                       GL_ES_FALL_BUFFER_COPIES)) == 0;
 }
 
-/* the trial's uploads begin at this present (UINT64_MAX: not by themselves) */
+/* OpenGL ES: the trial's uploads begin at this present */
 static uint64_t up_first(void)
 {
-    if (s_up.trialSet) {
-        return s_up.trial;
+    return s_up.waited && !s_up.trialSet ? 0u : s_up.trial;
+}
+
+static const char *up_form(int k)
+{
+    return k ? "client memory" : "the upload buffer";
+}
+
+/* the watch's news in the log: a trial's two lines for the first 4 and every
+ * 100th; a change of form always (32 of them, then every 100th), with the
+ * trials before it */
+static void up_news(GlUploadNews news, const uint64_t figures[2])
+{
+    if (news == GL_UPLOAD_NOTHING) {
+        return;
     }
-    return s_up.waited ? 0u : gl_profile_es() ? s_up.trial : UINT64_MAX;
+    const bool opened = news == GL_UPLOAD_OPENED;
+    s_up.trials += opened || !s_up.trials;
+    const bool change = !opened && s_up.w.kept != s_up.was;
+    s_up.was = s_up.w.kept;
+    s_up.changes += change;
+    const bool said = change ? s_up.changes <= 32u || s_up.changes % 100u == 0u
+                             : s_up.trials <= 4u || s_up.trials % 100u == 0u;
+    if (opened) {
+        s_up.from = g_gl.presents;
+        if (said) {
+            GL_LOG("texture uploads on OpenGL: a picture's uploads from %s cost %.3f ms a call at "
+                   "present %llu, twice in a row over %.0f ms a picture: the two forms are "
+                   "measured",
+                   up_form(s_up.w.kept), (double)figures[s_up.w.kept] / 1e6,
+                   (unsigned long long)g_gl.presents, (double)GL_UP_FLOOR_NS / 1e6);
+        }
+    } else if (said) {
+        GL_LOG("texture uploads on OpenGL: in play, from the upload buffer %.3f ms, from client "
+               "memory %.3f ms a call (the middle of %u samples, %u and %u calls, %u samples for a "
+               "change, presents %llu to %llu, trial %u): %s kept",
+               (double)figures[0] / 1e6, (double)figures[1] / 1e6, GL_UP_SAMPLES, s_up.w.count[0],
+               s_up.w.count[1], s_up.w.votes, (unsigned long long)s_up.from,
+               (unsigned long long)g_gl.presents, s_up.trials, up_form(s_up.w.kept));
+    }
 }
 
 int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch, uint64_t bytes)
@@ -209,65 +263,72 @@ int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch, ui
     if (s_up.chosen == 1) {
         return GL_UPLOAD_CLIENT;
     }
-    if (!plain || g_gl.presents < up_first()) {
-        return GL_UPLOAD_BUFFER;
+    if (s_up.watch) {
+        int k = s_up.w.kept;
+        if (plain && !(s_up.trialSet && g_gl.presents < s_up.trial)) {
+            uint64_t figures[2] = {0, 0};
+            up_news(gl_upload_next(&s_up.w, g_gl.frameIndex, bytes, &k, figures), figures);
+            return k ? GL_UPLOAD_TRIAL_CLIENT : GL_UPLOAD_TRIAL_BUFFER;
+        }
+        return k ? GL_UPLOAD_CLIENT : GL_UPLOAD_BUFFER;
     }
-    int k = (int)((s_up.n[0] + s_up.n[1]) & 1u);
-    if (!gl_profile_es() && (k = gl_upload_trial_next(&s_up.desk, bytes)) < 0) {
+    if (!plain || g_gl.presents < up_first()) {
         return GL_UPLOAD_BUFFER;
     }
     if (!s_up.started) {
         s_up.started = true;
         s_up.from = g_gl.presents;
     }
-    return k ? GL_UPLOAD_TRIAL_CLIENT : GL_UPLOAD_TRIAL_BUFFER;
+    return ((s_up.n[0] + s_up.n[1]) & 1u) ? GL_UPLOAD_TRIAL_CLIENT : GL_UPLOAD_TRIAL_BUFFER;
 }
 
-void gl_upload_done(int form, uint64_t ns, const GlFormat *fm, uint64_t bytes)
+void gl_upload_queue_fake(void)
+{
+    if (!s_up.queueNs || s_up.queueDraws == g_gl.counts.draws) {
+        return;
+    }
+    s_up.queueDraws = g_gl.counts.draws;
+    const uint64_t t0 = gl_now_ns();
+    while (gl_now_ns() - t0 < s_up.queueNs) {
+        SDL_DelayNS(200000);
+    }
+}
+
+void gl_upload_done(int form, uint64_t ns, const GlFormat *fm)
 {
     if (form == GL_UPLOAD_CLIENT) {
         return;
     }
     if (form == GL_UPLOAD_BUFFER) {
-        /* only where the buffers keep copies (no buffer storage, as on the
-           devices whose calls waited): elsewhere OpenGL ES keeps its 120th
-           present and desktop OpenGL the start's choice */
-        if (s_up.waited || s_up.chosen >= 0 || ns < GL_UP_WAITED_NS || fm->block || !up_copies()) {
+        /* OpenGL ES, only where the buffers keep copies (no buffer storage, as
+           on the devices whose calls waited): elsewhere it keeps its 120th
+           present */
+        if (!gl_profile_es() || s_up.waited || s_up.chosen >= 0 || ns < GL_UP_WAITED_NS ||
+            fm->block || !up_copies()) {
             return;
         }
         s_up.waited = true;
-        GL_LOG("texture uploads on %s: one from the upload buffer took %.1f ms at present %llu (a "
-               "call that waits, over %.0f ms), so the two forms are measured from here%s",
-               up_api(), (double)ns / 1e6, (unsigned long long)g_gl.presents,
-               (double)GL_UP_WAITED_NS / 1e6,
-               gl_profile_es() ? ", not from the 120th present" : " in play");
+        GL_LOG("texture uploads on OpenGL ES: one from the upload buffer took %.1f ms at present "
+               "%llu (a call that waits, over %.0f ms), so the two forms are measured from here, "
+               "not from the 120th present",
+               (double)ns / 1e6, (unsigned long long)g_gl.presents, (double)GL_UP_WAITED_NS / 1e6);
         return;
     }
     const int k = form == GL_UPLOAD_TRIAL_CLIENT;
+    if (s_up.watch) {
+        uint64_t figures[2] = {0, 0};
+        up_news(gl_upload_took(&s_up.w, k, ns, figures), figures);
+        return;
+    }
     s_up.n[k]++;
     s_up.ns[k] += ns;
-    const uint32_t want = s_up.trialSet ? 8u : GL_UP_TRIAL;
-    uint64_t m[2];
-    if (!gl_profile_es()) {
-        if (!gl_upload_trial_add(&s_up.desk, bytes, k, ns, want, m)) {
-            return;
-        }
-        s_up.chosen = gl_upload_start_client(m[0], m[1]) ? 1 : 0;
-        GL_LOG("texture uploads on OpenGL: in play, from the upload buffer %.3f ms, from client "
-               "memory %.3f ms a call (the least of each size; %u and %u calls of %u sizes, from "
-               "present %llu): %s kept",
-               (double)m[0] / 1e6, (double)m[1] / 1e6, s_up.n[0], s_up.n[1], s_up.desk.sizes,
-               (unsigned long long)s_up.from, s_up.chosen ? "client memory" : "the upload buffer");
+    if (s_up.n[0] + s_up.n[1] < (s_up.trialSet ? 8u : GL_UP_TRIAL)) {
         return;
     }
-    if (s_up.n[0] + s_up.n[1] < want) {
-        return;
-    }
-    m[0] = s_up.ns[0] / s_up.n[0];
-    m[1] = s_up.ns[1] / s_up.n[1];
-    s_up.chosen = gl_upload_half(m[0], m[1]) ? 1 : 0;
+    const uint64_t m0 = s_up.ns[0] / s_up.n[0], m1 = s_up.ns[1] / s_up.n[1];
+    s_up.chosen = gl_upload_half(m0, m1) ? 1 : 0;
     GL_LOG("texture uploads on OpenGL ES: from the upload buffer %.3f ms, from client memory %.3f "
            "ms a call (%u of each, from present %llu): %s kept",
-           (double)m[0] / 1e6, (double)m[1] / 1e6, s_up.n[0], (unsigned long long)s_up.from,
+           (double)m0 / 1e6, (double)m1 / 1e6, s_up.n[0], (unsigned long long)s_up.from,
            s_up.chosen ? "client memory (under half the other)" : "the upload buffer");
 }

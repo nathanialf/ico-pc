@@ -7,6 +7,9 @@
 #                        from frame to frame; _gl on OpenGL
 #   rd_upload_trial_ab   rd_upload_form_ab's comparison with desktop OpenGL's
 #                        trial in play from the first upload in B
+#   rd_upload_queue_gl   desktop OpenGL's watch in play moves to client memory
+#                        where an upload waits for the queued work; _none_gl
+#                        stays where none does
 #   rd_upload_levels_ab, rd_upload_form_ab, rd_upload_form_storage_ab
 #                        test/rd_upload_ab.cmake: the same picture byte for
 #                        byte with the levels the draws reach and with every
@@ -58,8 +61,26 @@ if(ICO_RUN_TESTS)
         ico_rd_upload_ab(rd_upload_trial_ab "${_up_env};${ICO_GL43_ENV}"
                          "-DENV_A=ICO_GL_FAKE_UPLOAD_MS=0.1,0.1"
                          "-DENV_B=ICO_GL_FAKE_UPLOAD_MS=0.1,0.1$<SEMICOLON>ICO_GL_FAKE_UPLOAD_TRIAL=0"
-                         "-DREPEATS=1"
-                         "-DREGEX_B=texture uploads on OpenGL: in play, from the upload buffer [0-9.]+ ms, from client memory [0-9.]+ ms a call [^\n]*present 0")
+                         "-DREPEATS=1" -DONCE=1
+                         "-DREGEX_B=texture uploads on OpenGL: in play, from the upload buffer [0-9.]+ ms, from client memory [0-9.]+ ms a call [^\n]*presents 0 to")
+        # a driver whose unpack buffer waits for the work queued before an
+        # upload (Mesa's virgl), faked: the start sees no wait, the pictures do
+        add_test(NAME rd_upload_queue_gl
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_upload_queue_gl
+                         "-DCMD=$<TARGET_FILE:rd_upload_count_test>$<SEMICOLON>--queue"
+                         "-DREGEX=at the start, from the upload buffer [^\n]*the upload buffer kept$<SEMICOLON>in play, from the upload buffer [^\n]*: client memory kept"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_upload_queue_gl PROPERTIES TIMEOUT 120 LABELS "gl;gl43" ENVIRONMENT
+                             "${_up_env};${ICO_GL43_ENV};ICO_RD_CHECKS_ONLY=none;ICO_GL_FAKE_UPLOAD_QUEUE_MS=8")
+        # the same pictures on a driver that does not wait: nothing is tried
+        add_test(NAME rd_upload_queue_none_gl
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_upload_queue_none_gl
+                         "-DCMD=$<TARGET_FILE:rd_upload_count_test>$<SEMICOLON>--queue"
+                         "-DREGEX=the upload buffer kept$<SEMICOLON>watched in play"
+                         "-DFORBID=client memory kept"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_upload_queue_none_gl PROPERTIES TIMEOUT 120 LABELS "gl;gl43"
+                             ENVIRONMENT "${_up_env};${ICO_GL43_ENV};ICO_RD_CHECKS_ONLY=none")
         set(_up_words "-DENV_A=ICO_GL_FAKE_UPLOAD_MS=0.1,0.1" "-DENV_B=ICO_GL_FAKE_UPLOAD_MS=10,0.1"
                       "-DREGEX_A=ICO_GL_FAKE_UPLOAD_MS\\): the upload buffer kept"
                       "-DREGEX_B=ICO_GL_FAKE_UPLOAD_MS\\): client memory kept")

@@ -1259,6 +1259,8 @@ rd_upload_form_storage_ab 9.6  # estimate: 9.6 s on a 20-thread PC (linux-x64, g
 rd_upload_grow 0.7  # estimate: 0.7 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_grow_gl 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_levels_ab 8.9  # estimate: 8.9 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_queue_gl 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_queue_none_gl 1.2  # estimate: 1.2 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_trial_ab 5.7  # estimate: 5.7 s on a 20-thread PC (linux-x64, gcc)
 rd_upscale 20.28
 rd_upscale_gl 17.36

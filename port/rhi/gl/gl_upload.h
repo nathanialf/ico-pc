@@ -8,16 +8,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* A call that waited: far above one that only hands its bytes over (0.036
- * ms on the Adreno 640, under 0.1 ms on llvmpipe) and under every wait seen
- * through a virtual graphics device (6 to 68 ms).  In play one such call
- * starts the measuring (a driver's other work can hold one call up, so it
- * decides nothing by itself) */
+/* OpenGL ES: a call that waited, far above one that only hands its bytes
+ * over (0.036 ms on the Adreno 640, under 0.1 ms on llvmpipe) and under every
+ * wait seen through a virtual graphics device (6 to 68 ms).  One such call
+ * starts its trial (a driver's other work can hold one call up, so it decides
+ * nothing by itself) */
 #define GL_UP_WAITED_NS 5000000u
-/* The least time of a small upload from the upload buffer from which the
- * driver is taken to wait at each call.  A picture makes tens of
- * them, so from here they cost whole refreshes; below it nothing changes */
-#define GL_UP_START_NS 1000000u
+/* Desktop OpenGL: what the uploads of a picture must cost before their form
+ * matters, and a call of the start's test before it is a wait.  Below it
+ * nothing changes */
+#define GL_UP_FLOOR_NS 1000000u
 
 /* OpenGL ES's trial in play: client memory where its mean is under half the
  * other's */
@@ -26,12 +26,14 @@ static inline bool gl_upload_half(uint64_t bufferNs, uint64_t clientNs)
     return clientNs * 2u < bufferNs;
 }
 
-/* desktop OpenGL: that, and the upload buffer's calls wait at all.  On the
- * least call of each form: a driver that waits at every call has no short
- * one, and a call held up by something else (a preemption) says nothing */
+/* the start's test: that, and the upload buffer's calls wait at all.  On the
+ * least call of each form: a call held up by something else (a preemption)
+ * says nothing.  It finds a driver that waits at every call; one that waits
+ * for the work queued before a call shows nothing here, where nothing is
+ * queued (Mesa's virgl: 0.005 against 0.004 ms), and is found in play */
 static inline bool gl_upload_start_client(uint64_t bufferNs, uint64_t clientNs)
 {
-    return bufferNs >= GL_UP_START_NS && gl_upload_half(bufferNs, clientNs);
+    return bufferNs >= GL_UP_FLOOR_NS && gl_upload_half(bufferNs, clientNs);
 }
 
 /* Whether an upload may leave the unpack buffer at all.  plain: one call of
@@ -68,67 +70,171 @@ static inline void gl_upload_start_least(uint64_t ns[2][GL_UP_START_ROUNDS], uin
     }
 }
 
-/* Desktop OpenGL's trial in play.  Uploads of one size take turns between
- * the forms, so like is timed against like (a texture's base and its next
- * level alternate too); over when a size has GL_UP_PAIR_LEAST of each and
- * `uploads` were made.  The figures: the least call of each form, a mean over
- * the sizes that have them. */
+/* ------------------------------------------------ desktop OpenGL in play
+ * The uploads of the pictures the game draws, timed all through the run.
+ *
+ * One form is kept (the upload buffer at first) and costs nothing to watch.
+ * When GL_UP_WAITING samples in a row of it cost a picture GL_UP_FLOOR_NS or
+ * more, and a call more than what the other form was last seen to cost,
+ * a trial begins: the forms take turns inside each picture, GL_UP_SAMPLES
+ * samples are taken, and the other form is kept where nearly all of them
+ * (GL_UP_VOTES) say so: a picture's uploads from it under half, and the ones
+ * from the kept form worth the floor.  Else the kept form stays, and the
+ * watch goes on.
+ *
+ * A sample is the calls of one picture, or GL_UP_SAMPLE_CALLS of them where a
+ * picture makes many (an area change's 60 to 120 textures are then enough to
+ * decide), or of as many pictures as it takes to see both forms.  It holds
+ * the MEAN call of each form: a driver that waits for the work queued before
+ * an upload makes the first call of a picture pay for the ones after it, so
+ * the least call, or the middle one, is a quick one.  A single call held up by
+ * something else spoils one sample, and one vote.
+ *
+ * Which form begins alternates from picture to picture: where the first
+ * upload of a picture waits whatever its form (a texture still in use), each
+ * form takes that wait in turn, at most half the samples speak for either,
+ * and nothing moves. */
+#define GL_UP_SAMPLE_CALLS 8u
+#define GL_UP_SAMPLE_EACH 3u
+#define GL_UP_SAMPLES 7u
+#define GL_UP_VOTES 6u
+#define GL_UP_WAITING 2u
 #define GL_UP_SIZES 16u
-#define GL_UP_PAIR_LEAST 3u
 
-typedef struct GlUploadTrial {
+typedef struct GlUploadWatch {
+    int kept; /* the form in use outside a trial: 0 the unpack buffer, 1 client memory */
+    bool trial;
+    uint64_t other; /* what a call of the form not kept cost, ns; 0 not known */
+    /* the sample in hand */
+    uint32_t n[2], pictures;
+    uint64_t ns[2];
+    /* the picture in hand: which form begins, its sizes and their calls */
+    uint64_t picture;
+    uint32_t begins, sizes, calls;
+
     struct {
-        uint64_t bytes, least[2];
-        uint32_t n[2];
+        uint64_t bytes;
+        uint32_t calls;
     } size[GL_UP_SIZES];
 
-    uint32_t sizes, uploads;
-} GlUploadTrial;
+    /* outside a trial: samples in a row that waited; in one: its samples */
+    uint32_t waiting, samples, votes, count[2];
+    uint64_t call[2][GL_UP_SAMPLES];
+} GlUploadWatch;
 
-/* the form an upload of `bytes` takes now (0 the unpack buffer, 1 client
- * memory), -1: not in the trial (the table is full of other sizes) */
-static inline int gl_upload_trial_next(GlUploadTrial *t, uint64_t bytes)
+typedef enum GlUploadNews {
+    GL_UPLOAD_NOTHING,
+    GL_UPLOAD_OPENED, /* a trial begins: figures[kept] a call of the last sample */
+    GL_UPLOAD_DECIDED /* figures: each form's middle sample, ns a call; w->kept is new or the same */
+} GlUploadNews;
+
+static inline uint64_t gl_upload_median(const uint64_t *v, uint32_t n)
 {
-    uint32_t i = 0;
-    while (i < t->sizes && t->size[i].bytes != bytes) {
-        i++;
+    uint64_t s[GL_UP_SAMPLES];
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t j = i;
+        for (; j > 0 && s[j - 1u] > v[i]; j--) {
+            s[j] = s[j - 1u];
+        }
+        s[j] = v[i];
     }
-    if (i == GL_UP_SIZES) {
-        return -1;
-    }
-    if (i == t->sizes) {
-        t->size[i].bytes = bytes;
-        t->sizes++;
-    }
-    return t->size[i].n[1] < t->size[i].n[0] ? 1 : 0;
+    return n ? s[n / 2u] : 0u;
 }
 
-/* its time; true when the trial is over, the figures in ns */
-static inline bool gl_upload_trial_add(GlUploadTrial *t, uint64_t bytes, int form, uint64_t took,
-                                       uint32_t uploads, uint64_t ns[2])
+/* what a picture's uploads cost at `call` ns each */
+static inline uint64_t gl_upload_picture(const GlUploadWatch *w, uint64_t call)
 {
-    uint32_t pairs = 0;
-    ns[0] = ns[1] = 0;
-    t->uploads++;
-    for (uint32_t i = 0; i < t->sizes; i++) {
-        uint32_t *n = t->size[i].n;
-        uint64_t *least = t->size[i].least;
-        if (t->size[i].bytes == bytes) {
-            least[form] = !n[form] || took < least[form] ? took : least[form];
-            n[form]++;
+    return call * (w->n[0] + w->n[1]) / (w->pictures ? w->pictures : 1u);
+}
+
+/* the sample in hand is over */
+static inline GlUploadNews gl_upload_sample(GlUploadWatch *w, uint64_t figures[2])
+{
+    GlUploadNews news = GL_UPLOAD_NOTHING;
+    const int k = w->kept;
+    uint64_t call[2];
+    for (int f = 0; f < 2; f++) {
+        call[f] = w->n[f] ? w->ns[f] / w->n[f] : 0u;
+    }
+    const bool costs = gl_upload_picture(w, call[k]) >= GL_UP_FLOOR_NS;
+    if (!w->trial) {
+        w->waiting = costs && call[k] > w->other ? w->waiting + 1u : 0u;
+        if (w->waiting >= GL_UP_WAITING) {
+            w->trial = true;
+            w->waiting = w->samples = w->votes = w->count[0] = w->count[1] = 0;
+            figures[k] = call[k];
+            figures[!k] = w->other;
+            news = GL_UPLOAD_OPENED;
         }
-        if (n[0] >= GL_UP_PAIR_LEAST && n[1] >= GL_UP_PAIR_LEAST) {
-            pairs++;
-            ns[0] += least[0];
-            ns[1] += least[1];
+    } else {
+        w->votes += costs && gl_upload_half(call[k], call[!k]);
+        for (int f = 0; f < 2; f++) {
+            w->call[f][w->samples] = call[f];
+            w->count[f] += w->n[f];
+        }
+        if (++w->samples == GL_UP_SAMPLES) {
+            figures[0] = gl_upload_median(w->call[0], GL_UP_SAMPLES);
+            figures[1] = gl_upload_median(w->call[1], GL_UP_SAMPLES);
+            w->kept = w->votes >= GL_UP_VOTES ? !k : k;
+            w->other = figures[!w->kept];
+            w->trial = false;
+            w->samples = 0;
+            news = GL_UPLOAD_DECIDED;
         }
     }
-    if (!pairs || t->uploads < uploads) {
-        return false;
+    w->n[0] = w->n[1] = 0;
+    w->ns[0] = w->ns[1] = 0;
+    w->pictures = 0;
+    return news;
+}
+
+/* An upload of `bytes` in picture `picture` (any number that changes from one
+ * to the next) begins: *form it takes.  The picture before may have ended a
+ * sample: the news. */
+static inline GlUploadNews gl_upload_next(GlUploadWatch *w, uint64_t picture, uint64_t bytes,
+                                          int *form, uint64_t figures[2])
+{
+    GlUploadNews news = GL_UPLOAD_NOTHING;
+    if (!w->calls || picture != w->picture) {
+        if (w->trial ? w->n[0] && w->n[1] : w->n[w->kept] != 0u) {
+            news = gl_upload_sample(w, figures);
+        }
+        w->picture = picture;
+        w->pictures++;
+        w->begins ^= 1u;
+        w->sizes = w->calls = 0;
+    } else if (!w->pictures) {
+        w->pictures = 1; /* a sample that begins inside the picture */
     }
-    ns[0] /= pairs;
-    ns[1] /= pairs;
-    return true;
+    /* like against like: a size's calls take turns among themselves */
+    uint32_t i = 0;
+    while (i < w->sizes && w->size[i].bytes != bytes) {
+        i++;
+    }
+    uint32_t turn = w->calls++;
+    if (i < GL_UP_SIZES) {
+        if (i == w->sizes) {
+            w->size[i].bytes = bytes;
+            w->size[i].calls = i; /* and sizes seen once take turns too */
+            w->sizes++;
+        }
+        turn = w->size[i].calls++;
+    }
+    *form = w->trial ? (int)((turn + w->begins) & 1u) : w->kept;
+    return news;
+}
+
+/* it took `took` ns in that form */
+static inline GlUploadNews gl_upload_took(GlUploadWatch *w, int form, uint64_t took,
+                                          uint64_t figures[2])
+{
+    w->n[form]++;
+    w->ns[form] += took;
+    if (w->n[0] + w->n[1] < GL_UP_SAMPLE_CALLS ||
+        (w->trial && (w->n[0] < GL_UP_SAMPLE_EACH || w->n[1] < GL_UP_SAMPLE_EACH))) {
+        return GL_UPLOAD_NOTHING;
+    }
+    return gl_upload_sample(w, figures);
 }
 
 #endif /* PORT_RHI_GL_GL_UPLOAD_H */
