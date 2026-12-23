@@ -2240,6 +2240,8 @@ void rd__pipeline_gather(bool on);
  * vertex pre-pass's choices, which would otherwise fall back) */
 bool rd__pipeline_gathering(void);
 uint32_t rd__pipeline_create_gathered(bool *stopped);
+/* a start-up batch of batchMs stops the set under a policy with a budget */
+bool rd__slow_batch_stops(double batchMs);
 /* the keys the gathering replay has named so far, each once, as
  * rd__get_pipeline made them (copied to out, at most max); returns how many
  * (rd_replay_tool --keys reads them before rd__pipeline_create_gathered

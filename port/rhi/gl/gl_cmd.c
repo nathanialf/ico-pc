@@ -161,6 +161,9 @@ static bool gl_store_draw_fake(const GlPipeline *p);
    ICO_GL_FAKE_VERSION_STRICT, which also refuses every draw of a pipeline
    whose stages' versions differ); true: the draw refused (the file's end) */
 static bool gl_pipe_first_check(GlPipeline *p);
+/* rhi_copy_out_route's route 1 (the file's end) */
+static bool gl_copy_out_client(const GlFormat *fm, RhiRect region, const GlBuffer *db,
+                               uint64_t dstOffset, uint32_t rowPitch, uint32_t texel);
 
 /* OpenGL ES's uploads into a texture an unfinished picture reads */
 typedef struct GlTexRename {
@@ -2207,6 +2210,9 @@ static void gl_copy_texture_to_buffer_body(RhiCommandList cl, RhiTexture src, Rh
                            : gl_fbo_get(one, 1, NULL, t->width, t->height, what, "nothing copied");
     if (!fbo) {
         gl_copy_refused(what, "the texture cannot be read through a framebuffer");
+    } else if (g_gl.copyOutRoute == 1 && !fm->depth && db->memory == RHI_MEM_DEVICE &&
+               gl_copy_out_client(fm, region, db, dstOffset, rowPitch, texel)) {
+        g_gl.counts.copies++;
     } else {
         glf.BindBuffer(GL_PIXEL_PACK_BUFFER, db->name);
         if (rowPitch % texel == 0) {
@@ -2347,14 +2353,14 @@ void gl_cmd_backend_draw(void)
     }
 }
 
-void gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, GLuint zeros,
+bool gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, GLuint zeros,
                       GLuint sink, uint32_t bytes)
 {
     const GlPipeline *p = d3dp_pool_get(&g_gl.pipelines, pipelineId);
     if (!p || !fbo) {
         glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
         gl_forget_bindings(); /* what the caller bound: an open list binds its own again */
-        return;
+        return false;
     }
     const RhiStats counts = g_gl.counts; /* no draw of a picture: not counted */
     GlCmdList c;
@@ -2390,7 +2396,8 @@ void gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, G
     if (written != GL_BIND_POINT_NONE) {
         glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, written, sink, 0, (GLsizeiptr)bytes);
     }
-    if (gl_flush(&c, false)) {
+    const bool drawn = gl_flush(&c, false) != NULL;
+    if (drawn) {
         glf.DrawArrays(p->mode, 0, 3);
     }
     if (s.discard) {
@@ -2401,6 +2408,46 @@ void gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, G
     glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
     gl_forget_bindings();
     g_gl.counts = counts;
+    return drawn;
+}
+
+/* rhi_copy_out_route's route 1: a colour region of the bound framebuffer into
+ * a buffer through the CPU's memory (GL_PACK_ALIGNMENT is 1, gl_defaults) */
+static bool gl_copy_out_client(const GlFormat *fm, RhiRect region, const GlBuffer *db,
+                               uint64_t dstOffset, uint32_t rowPitch, uint32_t texel)
+{
+    static uint8_t *s_px;
+    static size_t s_size;
+    const size_t row = (size_t)region.w * texel, need = row * region.h;
+    if (need > s_size) {
+        uint8_t *grown = realloc(s_px, need);
+        if (!grown) {
+            return false;
+        }
+        s_px = grown;
+        s_size = need;
+    }
+    glf.ReadPixels(region.x, region.y, (GLsizei)region.w, (GLsizei)region.h, fm->format, fm->type,
+                   s_px);
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, db->name);
+    if (rowPitch == row) {
+        glf.BufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)dstOffset, (GLsizeiptr)need, s_px);
+    } else {
+        for (uint32_t r = 0; r < region.h; r++) {
+            glf.BufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)(dstOffset + (uint64_t)r * rowPitch),
+                              (GLsizeiptr)row, s_px + r * row);
+        }
+    }
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    return true;
+}
+
+int rhi_copy_out_route(int route)
+{
+    /* glBufferSubData needs the plain buffers of the CPU copies' replacement */
+    g_gl.copyOutRoute =
+        !gl_profile_es() && (g_gl.esFall & GL_ES_FALL_BUFFER_COPIES) != 0u && route == 1;
+    return g_gl.copyOutRoute;
 }
 
 /* A BGRA8 upload on OpenGL ES (stored as RGBA8): the rows from the upload
@@ -4348,7 +4395,8 @@ static void gl_read_order(const GlTexture *src, const char *what)
 {
     if (s_ro.on < 0) {
         const char *r = (const char *)glf.GetString(GL_RENDERER);
-        s_ro.on = r && strstr(r, "llvmpipe") != NULL;
+        /* behind a virtual device too: "virgl (LLVMPIPE (...))" */
+        s_ro.on = r && SDL_strcasestr(r, "llvmpipe") != NULL;
         GL_LOG("read order: %s", s_ro.on ? "a copy out of a texture drawn since the last wait "
                                            "waits for the driver's queue first (glFinish): "
                                            "Mesa's llvmpipe can start it before the draws "

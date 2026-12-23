@@ -164,6 +164,9 @@ the start-up screen as the renderer draws it, and three entries the first page h
   checks after it, the rate card and the start-up set write neither results file and make no
   pipeline (`rd_start_lost_lost`); a loss inside the rate card leaves its file at `measuring`
   (`rd_start_lost_inside`); on a sound device both files hold results (`rd_start_lost_sound`).
+- `rd_first_draw_copy_route` (`rd_first_draw.cmake`): the driver's own copy of the VU record gives the
+  draws nothing (`ICO_RD_VU_PREPASS_SABOTAGE=copy`); the pre-pass's self-test goes on to the copies
+  through the CPU's memory and leaves the pre-pass on.
 - `rd_first_draw_layout`, `_tex`, `_fog`, `_selftest` (`rd_first_draw.cmake`): the renderer's own
   checks on llvmpipe taken as a virtual device whose driver compiles at a program's first draw, at
   OpenGL 4.3 without buffer storage: every pipeline drawn with when made, none left out, no GL error.

@@ -3,14 +3,10 @@
  * stub that never signals (rhi_gl_sync_wait_test).
  *
  * The wait is cut into slices (glClientWaitSync's timeout): after each
- * slice that did not signal, the driver is asked whether it lost the
- * device (lost, where it can say), the time held so far is checked against
- * the limit, a line is due once past 2 s and again at every againNs, and
- * the pump runs (the window takes its events when the waiting thread is its
- * own).  Time below the limit is never a loss by itself (issue 243: a
- * driver compiling behind a fence for 15 s and more).  A fence that signals
- * after such a wait is asked about too: a lost context's fences read as
- * signalled (KHR_robustness).  A limit of 0 waits as long as it takes (the
+ * slice that did not signal, the time held so far is checked against the
+ * limit, a line is due once past 2 s and again at every againNs, and the
+ * pump runs (the window takes its events when the waiting thread is its
+ * own).  A limit of 0 waits as long as it takes (the
  * tests and tools, where no limit is set: the rhi_gl suites under
  * llvmpipe). */
 #ifndef PORT_RHI_GL_GL_SYNC_WAIT_H
@@ -30,8 +26,7 @@ typedef enum GlswSlice {
 typedef enum GlswResult {
     GLSW_SIGNALED = 0,
     GLSW_FAILED = 1,
-    GLSW_LIMIT = 2, /* not signalled within the limit: the caller gives up */
-    GLSW_LOST = 3   /* the driver says that the device is lost */
+    GLSW_LIMIT = 2 /* not signalled within the limit: the caller gives up */
 } GlswResult;
 
 typedef struct GlswOps {
@@ -44,14 +39,11 @@ typedef struct GlswOps {
     void (*pump)(void *user, uint64_t heldNs);
     /* when the wait has held 2 s, then each againNs (may be NULL) */
     void (*slow)(void *user, uint64_t heldNs);
-    /* true when the driver says that the device is lost (may be NULL) */
-    bool (*lost)(void *user);
     uint64_t againNs; /* 0: slow is called once */
 } GlswOps;
 
 /* Waits in slices of sliceNs until the fence signals, the wait fails, or
- * limitNs (0: none) has passed since the call, or the driver names a
- * loss; *heldNs (may be NULL) gets
+ * limitNs (0: none) has passed since the call; *heldNs (may be NULL) gets
  * the time held, *slices the number of slice waits. */
 GlswResult gl_sync_wait_limited(const GlswOps *ops, uint64_t limitNs, uint64_t sliceNs,
                                 uint64_t *heldNs, uint32_t *slices);

@@ -819,20 +819,28 @@ line, the report's `the graphics driver stopped responding (the render thread's 
 finished after a W s wait)`, the box) is the GPU hang's (`port/platform/diag_host.c`
 (`watchdog_loop`, `watchdog_fire`, `render_hang`)).
 
-**On OpenGL the time alone is no hang** (issue 243): a driver there may compile a program inside a
-draw, 22 s in one picture on a two-core Chromebook, after which it went on. The picture is given an
-OpenGL driver's time instead of the hang limit (`port/rhi/rhi_patience.h`: 60 s by default, more once
-this run has seen a longer wait come back, at most 600 s; [RHI.md](RHI.md#opengl)), handed over by
-`port/platform/window_patience.c` (`ico_diag_set_driver_patience`); the other graphics APIs keep the
-hang limit. At each hang limit's time a line says so (`ico_pc: watchdog: the graphics driver has been
-inside picture P for 15 s; an OpenGL driver may be compiling a program at its first draw, so the time
-alone is no hang; waiting (until 60 s)`), and one says when it came back (`... came back after 22.0 s
-in one picture; the game goes on (...)`); that time counts towards neither of the watchdog's limits.
-While such a picture is in progress the limits without a Main tick are at least the picture's plus
-the hang limit (75 s), so the picture's own end, which names the driver, comes first. The picture on
-the screen stands still meanwhile. The start's line: `window: GPU hang: an OpenGL driver may compile a
-program inside a draw or behind it, so a call or a fence counts as a hang only after 60 s (...)`.
-Tests: `gpu_hang` (`patience`), `diag` (`slowdriver`, `deaddriver`).
+**A driver known to be slow and alive** (issue 243, OpenGL and OpenGL ES): where the backend has that
+evidence (a device that compiles a program at its first draw, or a wait past the hang limit that came
+back a short while ago; `port/rhi/rhi_patience.h`, [RHI.md](RHI.md#opengl)) one picture may take
+longer than the hang limit, 60 s and more; a draw of 22 s on a two-core Chromebook came back. Every
+other device keeps the hang limit. `port/platform/window_patience.c` hands the time over
+(`ico_diag_set_driver_patience`), `port/platform/diag_patience.c` is the watchdog's side. At the hang
+limit the run goes on, and the pass ring, the loss dump and the loss are written there and then
+(`ico_pc: watchdog: the loss dump and the loss are written now, in case the game is closed before the
+driver answers`), so a player who closes the standing game leaves both for the next start; the
+backend's callers stand at their next call until the dump is done (`rhi_hold`). When the driver comes
+back a line says so, the loss is taken back, and that time counts towards neither of the watchdog's
+limits. While such a picture is in progress the limits without a Main tick are at least the
+picture's plus the hang limit, so the picture's own end, which names the driver, comes first. The
+picture on the screen stands still meanwhile. A pipeline's first draw is counted by itself, from its
+beginning, in every phase: past the driver's time plus the hang limit (its own fence wait gives up
+before) the run ends with `WATCHDOG: the graphics driver: a pipeline's first draw has not returned
+after N s` and the GPU hang's dump, count and box; the watchdog's thread therefore runs from the
+renderer's start on such a device, and the switch's watch leaves such a call to this one. Each
+pipeline made there is progress for the limits. Its note (`first draw: creating pipeline ...`) in the
+start-up activity file takes no step at the next start, whatever the number of such ends. Tests:
+`gpu_hang` (`patience`), `diag` (`slowdriver`, `deaddriver`, `firstdraws`, `blockeddraw`,
+`actfirstdraw`), `rhi_gl_sync_wait`. The counts of ends in a row are `port/platform/diag_ends.c`.
 
 **The pipeline limit (Android).** A pipeline creation that does not return (issue 161: the
 Retroid Pocket 6's Adreno 740 stayed in one for 18 s while the device's memory fell) ends the run

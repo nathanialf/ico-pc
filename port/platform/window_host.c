@@ -2538,7 +2538,6 @@ open_window:
                             : "window: GPU hang: not told from a freeze on this graphics backend "
                               "(it does not track its submissions); its driver reports a hung "
                               "device as a loss\n");
-            fputs(window_patience_words(ico_diag_gpu_hang_limit()), stderr);
         }
     }
 #ifdef ICO_IOS
@@ -2797,6 +2796,10 @@ open_window:
     window_perf_hint_open(); /* Android's performance hints (window_perf_hint.h) */
     s_deadline = SDL_GetTicksNS();
     s_open = 1;
+    window_patience_start_over();
+    if (!rhi_device_lost()) {
+        card_route_start_over(); /* ChromeOS's Linux: this start got there */
+    }
     /* the port's runtime text and popups (port/ui) */
     ui_host_init();
 #if defined(__linux__) && !defined(__ANDROID__)
@@ -3294,8 +3297,11 @@ static void window_gpu_hang(void)
     char span[256];
     char dumpName[64];
 
-    fprintf(stderr, "window: the graphics driver stopped responding (a GPU hang); what was being "
-                    "drawn follows, as for a device loss\n");
+    /* the driver may come back meanwhile: the threads that wait for it stand
+       at their next call into the renderer's backend until this is done */
+    rhi_hold(true);
+    fprintf(stderr, "window: the graphics driver does not answer (a GPU hang, unless it comes "
+                    "back); what was being drawn follows, as for a device loss\n");
 #ifdef __ANDROID__
     /* within 30 s of the first present under a driver package: counted
        against the package like a crash in it (a file write, no device call) */
@@ -3307,6 +3313,7 @@ static void window_gpu_hang(void)
     ico_host_log_flush();
     window_loss_dump(dumpName, sizeof(dumpName));
     ico_host_log_flush();
+    rhi_hold(false);
 }
 
 /* The renderer's device was removed, reset or hung (the driver
@@ -3335,9 +3342,6 @@ static int device_lost_quit(void)
     if (!s_shown) {
         s_shown = 1;
         fprintf(stderr, "window: the graphics device was lost; quitting\n");
-        if (!s_open) {
-            card_route_start_lost(); /* ChromeOS's Linux: this start did not get there */
-        }
 #ifdef __ANDROID__
         ico_gpu_driver_android_device_lost(); /* a package's first 30 s count as a crash in it */
 #endif

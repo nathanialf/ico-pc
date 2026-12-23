@@ -205,15 +205,30 @@ void ico_diag_set_gpu_hang_limit(double seconds);
    stopped responding (the render thread's picture P has not finished
    after a W s wait)". NULL: none. */
 void ico_diag_set_render_heartbeat(int (*beat)(unsigned long long *seq, unsigned long long *done));
-/* The time the driver is given for one picture of the render thread, where
-   the graphics backend's calls may block without a hang (OpenGL: gpu_hang.h
-   ico_patience_step, port/rhi/rhi_patience.h): give(hang_s) returns it in
-   seconds from the GPU hang limit, or 0 on a backend where the hang limit
-   holds; back(s) is told of a wait of 2 s or more that came back.  Both are
-   called on the watchdog's thread.  While such a picture is in progress a
-   line says so at each hang limit's time, and the limit without a Main tick
-   waits for the picture's.  NULL: none (the hang limit). */
-void ico_diag_set_driver_patience(double (*give)(double hang_s), void (*back)(double s));
+
+/* An OpenGL driver known to be slow and alive (issue 243; gpu_hang.h
+   ico_patience_step, port/rhi/rhi_patience.h), all called on the watchdog's
+   thread:
+     give(hang_s)  the seconds the driver has for one picture of the render
+                   thread or one call, from the GPU hang limit; 0 where that
+                   limit holds (every other device and graphics API);
+     back(s)       a wait of 2 s or more that came back;
+     call()        the number of the call in progress that the backend expects
+                   to block (a pipeline's first draw), 0 for none.
+   A picture past the hang limit and inside the driver's time does not end
+   the run: a line says so, and the pass ring, the loss dump and the loss are
+   noted already (a player may close the standing game), the loss withdrawn
+   when the driver comes back; the limits without a Main tick wait for the
+   picture's.  A call that outlasts the driver's time and the hang limit ends
+   the run as a GPU hang, in the start, in a change of the graphics and in
+   play.  NULL: none. */
+typedef struct IcoDiagPatience {
+    double (*give)(double hang_s);
+    void (*back)(double s);
+    unsigned long long (*call)(void);
+} IcoDiagPatience;
+
+void ico_diag_set_driver_patience(const IcoDiagPatience *p);
 /* A sentence the GPU hang's box ends with on Android, or NULL/"" for none
    (the window: the device's own Qualcomm driver names the Options route
    to a Turnip driver package); called on the watchdog's thread at the

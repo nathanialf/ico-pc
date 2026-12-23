@@ -472,12 +472,6 @@ void card_route_kept_up(CardRouteKeptApi *a)
     a->starts = 0;
 }
 
-void card_route_kept_lost(CardRouteKeptApi *a, int begun)
-{
-    a->mark = CARD_ROUTE_MARK_STARTING;
-    a->starts = begun;
-}
-
 int card_route_kept_closed(const CardRouteKept *k, const char *api)
 {
     const int i = word_of(api, k_kept, 2);

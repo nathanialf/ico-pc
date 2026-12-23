@@ -1,44 +1,62 @@
-/* rhi_patience.h: how long a call into a graphics driver, or a fence, may
- * take on OpenGL before the time alone is taken as a driver that is gone
- * (issue 243).
+/* rhi_patience.h: how long a call into an OpenGL driver, or a fence, may
+ * take before the time alone is taken as a driver that is gone (issue 243).
  *
- * OpenGL's drivers finish a program's compile where they choose: many at
- * its first draw, and a virtual graphics device (Mesa's virgl, ChromeOS's
- * Linux) on the other side of the machine, where neither the link status
- * nor GL_COMPLETION_STATUS_KHR tells of it.  A call or a fence behind such
- * a draw then takes as long as the compile: 22 s in one call on a
- * two-core Chromebook, after which the driver went on.  The GPU hang limit
- * (port/platform/gpu_hang.h, 15 s by default) took that for a hang.
+ * The rule is the GPU hang limit (port/platform/gpu_hang.h, 15 s by
+ * default): a real hang must be found soon.  It is stretched only where
+ * this run has evidence of a driver that is slow and alive:
+ *   - the device compiles a program at its first draw, on the other side of
+ *     a virtual graphics device (gl/gl_warm.c: Mesa's virgl, ChromeOS's
+ *     Linux), where a call or a fence behind such a draw takes as long as
+ *     the compile (22 s in one call on a two-core Chromebook, after which the
+ *     driver went on): RHI_PATIENCE_LIMITS times the hang limit;
+ *   - a wait longer than the hang limit came back a short while ago:
+ *     RHI_PATIENCE_LIMITS times that wait,
+ * the larger of the two, and never more than RHI_PATIENCE_MOST_NS (or the
+ * first where that is more), so a dead driver is found in bounded time
+ * whatever came before.  A hang limit of 0 (off) gives 0, no limit.
  *
- * So on OpenGL a wait is given:
- *   RHI_PATIENCE_LIMITS times the hang limit (60 s by default: twice the
- *   watchdog's time, what the game gives a new Main tick), or
- *   RHI_PATIENCE_LIMITS times the longest wait of this run that did come
- *   back, when that is more: the driver's own measured pace,
- * and never more than RHI_PATIENCE_MOST_NS (or the first of the two where
- * that is more): a dead driver is found in bounded time whatever came
- * before.  A hang limit of 0 (off) gives 0, no limit.
+ * The evidence of the second kind goes: when the device goes or another
+ * starts (rhi_patience_device), when the start is over
+ * (rhi_patience_forget), and after RHI_PATIENCE_QUICK pictures in a row that
+ * each took under a second (rhi_patience_picture).
  *
- * The record is the process's (the device's restart keeps it), written by
- * the backend's waits (gl/gl_device.c, gl/gl_warm.c) and the watchdog
- * (a picture that came back), read by both: any thread. */
+ * One record for the process, written by the backend's waits
+ * (gl/gl_device.c, gl/gl_warm.c, gl/gl_compile.c) and the watchdog (a
+ * picture that came back), read by both: any thread. */
 #ifndef PORT_RHI_RHI_PATIENCE_H
 #define PORT_RHI_RHI_PATIENCE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define RHI_PATIENCE_LIMITS 4u
 #define RHI_PATIENCE_MOST_NS 600000000000ull
+#define RHI_PATIENCE_QUICK 300u
 
-/* the rule alone: hangNs the GPU hang limit, longestNs the longest wait
- * that came back */
-uint64_t rhi_patience_rule(uint64_t hangNs, uint64_t longestNs);
+/* the rule alone: hangNs the GPU hang limit, late the device compiles at a
+ * first draw, longestNs the longest recent wait that came back */
+uint64_t rhi_patience_rule(uint64_t hangNs, bool late, uint64_t longestNs);
 /* the rule with this run's record */
 uint64_t rhi_patience_ns(uint64_t hangNs);
+/* an OpenGL device starts (late as above) or goes (false): the record
+ * begins again */
+void rhi_patience_device(bool late);
+bool rhi_patience_late(void);
 /* a wait of ns that came back */
 void rhi_patience_note(uint64_t ns);
 uint64_t rhi_patience_longest(void);
-/* the record forgotten (the tests) */
-void rhi_patience_reset(void);
+/* the waits so far no longer count (the start is over) */
+void rhi_patience_forget(void);
+/* a picture was presented, ns after the one before it */
+void rhi_patience_picture(uint64_t ns);
+
+/* A call the backend expects to block (a pipeline's first draw, gl_warm.c):
+ * begin and end around it, on the calling thread; rhi_patience_call returns
+ * the number of the one in progress, 0 for none, for the watchdog, which
+ * ends the run as a graphics hang when one outlasts its time: neither the
+ * start nor a pipeline's creation is under its other limits. */
+void rhi_patience_call_begin(void);
+void rhi_patience_call_end(void);
+uint64_t rhi_patience_call(void);
 
 #endif /* PORT_RHI_RHI_PATIENCE_H */

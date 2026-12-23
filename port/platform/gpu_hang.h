@@ -91,17 +91,25 @@ int ico_render_hang_step(IcoRenderHangWatch *r, double limit_s, unsigned long lo
                          unsigned long long done, unsigned mark, int creating, double dt_s,
                          int count);
 
-/* The render thread's watch on OpenGL (issue 243): there a picture's call
-   may block for as long as the driver compiles a program at its first draw
-   (22 s in one call on a two-core Chromebook, the driver then going on), so
-   its limit is the time an OpenGL driver is given (port/rhi/rhi_patience.h),
-   not the GPU hang limit, and what is said and learnt meanwhile is this
+/* The render thread's watch where an OpenGL driver is known to be slow and
+   alive (issue 243, port/rhi/rhi_patience.h): a picture's call may block
+   there for as long as the driver compiles a program at its first draw (22 s
+   in one call on a two-core Chromebook, the driver then going on), so its
+   limit is longer than the GPU hang limit, and what is said and learnt meanwhile is this
    step's: counted_s the watch's count (IcoRenderHangWatch.w.counted_s) after
    its step, say_s the time between two lines.  *back_s gets the length of a
    wait that came back after ICO_PATIENCE_SLOW_S or more (the record's, and
    its line's), 0 otherwise.  Returns 1 when a "still waiting" line is due
    (at each say_s of one wait).  Zero-initialise. */
 #define ICO_PATIENCE_SLOW_S 2.0
+
+/* The note of a pipeline made on a device that compiles at its first draw
+   begins with this: the creation is a call the watchdog counts (it is not
+   ico_pipe_note_creating's), and an end inside it is the player's or the
+   system's as likely as the driver's, so the next start takes no step for it
+   (diag_ends.c). */
+#define ICO_FIRST_DRAW_NOTE "first draw: "
+int ico_note_first_draw(const char *note);
 
 typedef struct IcoPatienceWatch {
     double last_s; /* the count at the last poll */

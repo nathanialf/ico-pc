@@ -26,8 +26,10 @@
  * whole chain ("virgl (<the other side's renderer>)").
  *
  * ICO_GL_FAKE_LATE_COMPILE_MS=<ms> (the tests only): this device taken as
- * such a one, each program pair's first draw held for ms. */
+ * such a one, each program pair's first draw held for ms;
+ * ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS=<ms>: the draw's call itself takes ms. */
 #include "gl_internal.h"
+#include "../rhi_patience.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -49,7 +51,7 @@ static struct {
     GlWarmTarget target[GL_WARM_TARGETS];
     uint32_t targets;
     GLuint zeros, sink;
-    uint32_t fakeMs;
+    uint32_t fakeMs, fakeBlockMs;
     GLuint pair[GL_WARM_PAIRS]; /* the fake: program pipelines held already */
     uint32_t pairs;
     uint32_t drawn, skipped, slow, errors;
@@ -63,8 +65,12 @@ void gl_warm_init(void)
     const char *fake = getenv("ICO_GL_FAKE_LATE_COMPILE_MS");
     const long ms = fake && fake[0] ? strtol(fake, NULL, 10) : 0;
     s_w.fakeMs = ms > 0 ? (uint32_t)ms : 0u;
+    const char *block = getenv("ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS");
+    const long bms = block && block[0] ? strtol(block, NULL, 10) : 0;
+    s_w.fakeBlockMs = bms > 0 ? (uint32_t)bms : 0u;
     g_gl.warm = s_w.fakeMs != 0u || SDL_strncasecmp(g_gl.adapterName, "virgl", 5) == 0;
     g_gl.limits.firstDrawCompiles = g_gl.warm;
+    rhi_patience_device(g_gl.warm);
     if (g_gl.warm) {
         GL_LOG_DIRECT("first draws: this is a virtual graphics device%s: its shaders are compiled "
                       "on the other side of the machine at a program's first draw, which the link "
@@ -195,15 +201,20 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name)
         s_w.sink = warm_buffer();
     }
     const uint64_t t0 = gl_now_ns();
+    rhi_patience_call_begin(); /* the watchdog's: any of these calls may not return */
     const GLuint fbo = s_w.zeros && s_w.sink ? warm_fbo(p) : 0u;
     if (!fbo) {
         s_w.skipped++;
         gl_cmd_warm_draw(pipelineId, 0u, 0u, 0u, 0u, 0u, 0u); /* the bindings tried forgotten */
         while (glf.GetError() != GL_NO_ERROR) {}
+        rhi_patience_call_end();
         return; /* its first draw compiles it, as without this */
     }
-    gl_cmd_warm_draw(pipelineId, fbo, GL_WARM_SIZE, GL_WARM_SIZE, s_w.zeros, s_w.sink,
-                     GL_WARM_BYTES);
+    if (s_w.fakeBlockMs) {
+        SDL_Delay(s_w.fakeBlockMs);
+    }
+    const bool drawn = gl_cmd_warm_draw(pipelineId, fbo, GL_WARM_SIZE, GL_WARM_SIZE, s_w.zeros,
+                                        s_w.sink, GL_WARM_BYTES);
     const GLsync fence = glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glf.Flush();
     char what[160];
@@ -213,6 +224,7 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name)
     if (fence) {
         glf.DeleteSync(fence);
     }
+    rhi_patience_call_end();
     const uint64_t ns = gl_now_ns() - t0;
     bool failed = false;
     for (int i = 0; i < 16 && !g_gl.lost && glf.GetError() != GL_NO_ERROR; i++) {
@@ -220,6 +232,10 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name)
     }
     if (failed && s_w.errors++ == 0) {
         GL_LOG("%s raised a GL error (reported once): it may be compiled again in play", what);
+    }
+    if (!drawn) {
+        s_w.skipped++;
+        return;
     }
     s_w.drawn++;
     s_w.ns += ns;

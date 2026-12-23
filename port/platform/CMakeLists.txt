@@ -30,6 +30,7 @@ target_sources(ico_platform PRIVATE
     game_data_range.c
     gpu_hang.c
     diag_patience.c
+    diag_ends.c
     gl_switch_rule.c
     gfx_trial.c
     gpu_sysfs.c

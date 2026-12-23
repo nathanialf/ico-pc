@@ -1,16 +1,22 @@
 /* rhi_patience.c: how long an OpenGL driver's call may take (rhi_patience.h). */
 #include "rhi_patience.h"
 
-#include <stdbool.h>
+#define SECOND 1000000000ull
 
 static uint64_t s_longest;
+static uint64_t s_call; /* odd: in progress */
+static uint32_t s_quick;
+static bool s_late;
 
-uint64_t rhi_patience_rule(uint64_t hangNs, uint64_t longestNs)
+uint64_t rhi_patience_rule(uint64_t hangNs, bool late, uint64_t longestNs)
 {
     if (hangNs == 0) {
         return 0;
     }
-    const uint64_t least = hangNs * RHI_PATIENCE_LIMITS;
+    const uint64_t least = late ? hangNs * RHI_PATIENCE_LIMITS : hangNs;
+    if (longestNs <= hangNs) {
+        return least;
+    }
     const uint64_t most = least > RHI_PATIENCE_MOST_NS ? least : RHI_PATIENCE_MOST_NS;
     if (longestNs > most / RHI_PATIENCE_LIMITS) {
         return most;
@@ -24,9 +30,14 @@ uint64_t rhi_patience_longest(void)
     return __atomic_load_n(&s_longest, __ATOMIC_ACQUIRE);
 }
 
+bool rhi_patience_late(void)
+{
+    return __atomic_load_n(&s_late, __ATOMIC_ACQUIRE);
+}
+
 uint64_t rhi_patience_ns(uint64_t hangNs)
 {
-    return rhi_patience_rule(hangNs, rhi_patience_longest());
+    return rhi_patience_rule(hangNs, rhi_patience_late(), rhi_patience_longest());
 }
 
 void rhi_patience_note(uint64_t ns)
@@ -34,9 +45,47 @@ void rhi_patience_note(uint64_t ns)
     uint64_t was = rhi_patience_longest();
     while (ns > was && !__atomic_compare_exchange_n(&s_longest, &was, ns, false, __ATOMIC_ACQ_REL,
                                                     __ATOMIC_ACQUIRE)) {}
+    if (ns >= SECOND) {
+        __atomic_store_n(&s_quick, 0u, __ATOMIC_RELEASE);
+    }
 }
 
-void rhi_patience_reset(void)
+void rhi_patience_forget(void)
 {
     __atomic_store_n(&s_longest, 0u, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_quick, 0u, __ATOMIC_RELEASE);
+}
+
+void rhi_patience_device(bool late)
+{
+    __atomic_store_n(&s_late, late, __ATOMIC_RELEASE);
+    rhi_patience_forget();
+}
+
+void rhi_patience_picture(uint64_t ns)
+{
+    if (ns >= SECOND) {
+        __atomic_store_n(&s_quick, 0u, __ATOMIC_RELEASE);
+    } else if (__atomic_add_fetch(&s_quick, 1u, __ATOMIC_ACQ_REL) >= RHI_PATIENCE_QUICK) {
+        rhi_patience_forget();
+    }
+}
+
+void rhi_patience_call_begin(void)
+{
+    (void)__atomic_or_fetch(&s_call, 1u, __ATOMIC_ACQ_REL);
+}
+
+void rhi_patience_call_end(void)
+{
+    const uint64_t c = __atomic_load_n(&s_call, __ATOMIC_ACQUIRE);
+    if (c & 1u) {
+        __atomic_store_n(&s_call, c + 1u, __ATOMIC_RELEASE);
+    }
+}
+
+uint64_t rhi_patience_call(void)
+{
+    const uint64_t c = __atomic_load_n(&s_call, __ATOMIC_ACQUIRE);
+    return c & 1u ? c : 0u;
 }

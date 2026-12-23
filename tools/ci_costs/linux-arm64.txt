@@ -108,7 +108,7 @@ data_desc_fresh_ntsc 11.00
 data_map_selftest 0.08
 desktop_entry 0.01
 df_index_disc 0.00
-diag 47.06
+diag 77.06  # estimate: 47.06 measured, plus 30 s for the slow driver cases
 diag179_fs 0.00
 diag179_plan 16.45
 diag_libs 0.01
@@ -620,6 +620,7 @@ rd_fastps_ab_nd 140.94
 rd_fill11_ab 80.51
 rd_fill11_gl 158.05
 rd_filter 0.01
+rd_first_draw_copy_route 12.80  # estimate: 6.4 s on the build PC (linux-x64, gcc) times 2
 rd_first_draw_fog 9.00  # estimate: 4.5 s on the build PC (linux-x64, gcc) times 2
 rd_first_draw_layout 32.00  # estimate: 16.0 s on the build PC (linux-x64, gcc) times 2
 rd_first_draw_selftest 12.80  # estimate: 6.4 s on the build PC (linux-x64, gcc) times 2

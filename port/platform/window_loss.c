@@ -5,6 +5,7 @@
  * Their own file because window_host.c is at its file size gate.
  */
 #include "window_loss.h"
+#include "window_patience.h"
 
 #include <SDL3/SDL.h>
 #include <errno.h>
@@ -456,6 +457,7 @@ void window_loss_dump(char *name, size_t name_size)
 /* window_loss.h */
 void window_activity(const char *note)
 {
+    note = window_patience_note(note); /* a device that compiles at a first draw */
     if (note != NULL) {
         ico_diag_set_activity("%s", note);
     } else {

@@ -23,15 +23,11 @@ GlswResult gl_sync_wait_limited(const GlswOps *ops, uint64_t limitNs, uint64_t s
         n++;
         held = ops->now(ops->user) - t0;
         if (s == GLSW_SLICE_SIGNALED) {
-            r = ops->lost != NULL && ops->lost(ops->user) ? GLSW_LOST : GLSW_SIGNALED;
+            r = GLSW_SIGNALED;
             break;
         }
         if (s == GLSW_SLICE_FAILED) {
             r = GLSW_FAILED;
-            break;
-        }
-        if (ops->lost != NULL && ops->lost(ops->user)) {
-            r = GLSW_LOST;
             break;
         }
         if (held >= sayAt) {

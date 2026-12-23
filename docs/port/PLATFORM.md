@@ -1841,8 +1841,8 @@ log's last line. The switch
    `window_size_recheck`. The time goes into `pausePendingNs`, a pause of the host as a
    swapchain rebuild's is.
 4. The new backend did not start (no window, or `rd_resume` failed; on OpenGL also a shader
-   compile past the GPU hang limit, which fails `rd_init`, or a fence past an OpenGL
-   driver's time during the self-tests, `reopen_lost`, which takes the renderer down again): `ico_window_reopen` on the
+   compile past the GPU hang limit, which fails `rd_init`, or a fence past its limit
+   during the self-tests, `reopen_lost`, which takes the renderer down again): `ico_window_reopen` on the
    backend that ran with the card asked for before (`rhi_set_adapter_wanted` back to it), `-1`.
    When the driver stalled in a compile (`RhiWaitHooks.stalled`) a box says so after the switch
    back, the watchdog paused while it is open: "OpenGL could not start: the graphics driver
@@ -2334,9 +2334,8 @@ SDL's video start is first made through a bridge of that start in a process of i
 SDL when its bridge leaves it, and the game's own start must not meet that; a look that ran and
 did not end well declines that API for this Linux, and the start goes on as without the route. The kept verdict
 carries a mark: `starting` from the
-route's choice until a renderer is up (`card_route_renderer_up`, from `window_soft_start`), then
-`up`; a graphics device lost after that but before the start is over puts it back
-(`card_route_start_lost`). Two starts in a row that end with the mark still `starting`
+route's choice until the start is over (`card_route_start_over`: the self-tests, the start-up set and
+the checks done), then `up`. Two starts in a row that end with the mark still `starting`
 (`CARD_ROUTE_STARTS_MAX`, the start guard's own count) and that API is not used on the route again until Linux starts anew; the
 other one still has its own check.
 

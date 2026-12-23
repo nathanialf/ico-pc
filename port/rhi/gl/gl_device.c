@@ -15,6 +15,12 @@
 #include "gl_es_needs.h"
 #include <stdlib.h>
 #include <string.h>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 GlState g_gl;
 
@@ -680,30 +686,17 @@ static GlswSlice gl_sync_slice(void *user, uint64_t timeoutNs)
                                    : GLSW_SLICE_SIGNALED;
 }
 
-/* the driver's word on a lost device: only a context whose reset strategy
- * is GL_LOSE_CONTEXT_ON_RESET gives one (g_gl.resetWord).  The game does not
- * ask for that strategy: under it a reset that the driver would recover from
- * ends the context */
-static bool gl_reset_word(void *user)
-{
-    (void)user;
-    if (!g_gl.resetWord) {
-        return false;
-    }
-    const GLenum r = glf.GetGraphicsResetStatus();
-    if (r == GL_NO_ERROR) {
-        return false;
-    }
-    if (!g_gl.lost) {
-        GL_LOG_DIRECT("the driver reports a reset of the graphics device (status 0x%04x)",
-                      (unsigned)r);
-    }
-    return true;
-}
-
 static uint64_t gl_sync_now(void *user)
 {
     (void)user;
+#if defined(_WIN32)
+    /* without the time the system slept, which the other systems' clock
+       leaves out by itself: a sleep is no wait for the driver */
+    ULONGLONG t = 0;
+    if (QueryUnbiasedInterruptTime(&t)) {
+        return (uint64_t)t * 100u;
+    }
+#endif
     return gl_now_ns();
 }
 
@@ -723,33 +716,37 @@ static void gl_sync_pump(void *user, uint64_t heldNs)
 static void gl_sync_slow(void *user, uint64_t heldNs)
 {
     const GlFenceWait *w = user;
-    GL_LOG_DIRECT("%s has not signalled after %.1f s; still waiting (until %.0f s; the driver "
-                  "%s)",
-                  w->what, (double)heldNs / 1e9, (double)w->limitNs / 1e9,
-                  g_gl.resetWord ? "reports no loss" : "has no way to report a loss here");
+    char until[32] = "no limit";
+    if (w->limitNs != 0) {
+        snprintf(until, sizeof(until), "until %.0f s", (double)w->limitNs / 1e9);
+    }
+    GL_LOG_DIRECT("%s has not signalled after %.1f s; still waiting (%s; the game does not ask "
+                  "the driver to report a reset of the device)",
+                  w->what, (double)heldNs / 1e9, until);
 }
 
-/* the GPU hang limit: ICO_GPU_HANG_LIMIT's seconds where set
- * (port/platform/main_host.c sets it for the game), else the window's
- * compile limit (on OpenGL ES that is longer than the hang limit), else
- * none (the tests and tools) */
+/* the GPU hang limit for a fence: the window's compile limit (it is the
+ * hang limit, and on OpenGL ES at least a minute, gl_switch_rule.h), else
+ * ICO_GPU_HANG_LIMIT's seconds where set (port/platform/main_host.c sets it
+ * for the game), else none (the tests and tools) */
 static uint64_t gl_hang_limit_ns(void)
 {
-    const char *v = getenv("ICO_GPU_HANG_LIMIT");
-    if (v && v[0]) {
-        const double s = atof(v);
-        return s > 0.0 ? (uint64_t)(s * 1e9) : 0u;
+    if (g_gl.hasWaits && g_gl.waits.limitNs) {
+        return g_gl.waits.limitNs;
     }
-    return g_gl.hasWaits ? g_gl.waits.limitNs : 0u;
+    const char *v = getenv("ICO_GPU_HANG_LIMIT");
+    const double s = v && v[0] ? atof(v) : 0.0;
+    return s > 0.0 ? (uint64_t)(s * 1e9) : 0u;
 }
 
 /* Waits for a fence; the time blocked counts (RhiStats.fenceWaitNs).  No
  * fence (its creation failed): glFinish.  The device counts as lost
- * (rhi_device_lost: the window's loss path, or the switch going back) when
- * the driver says so (gl_reset_word), or past the time an OpenGL driver is
- * given (rhi_patience.h, from the GPU hang limit and this run's longest
- * wait: a driver that compiles behind the fence is slow, not gone); the
- * line says so, and no later wait blocks.
+ * (rhi_device_lost: the window's loss path, or the switch going back) past
+ * the GPU hang limit, or the longer time a driver known to be slow and alive
+ * is given (rhi_patience.h); the line says so, and no later wait blocks.
+ * A reset the driver reports is not asked for: the context would have to be
+ * made with GL_LOSE_CONTEXT_ON_RESET, under which a reset that the driver
+ * recovers from ends the context.
  * In 50 ms slices with the window's pump between them where the window set
  * its hooks (the self-tests' readbacks inside a switch run on its thread),
  * else 1 s slices as before. */
@@ -772,30 +769,26 @@ static uint64_t gl_wait_sync(GLsync s, const char *what, uint64_t holdNs)
         const uint64_t hang = gl_hang_limit_ns();
         const uint64_t limit = rhi_patience_ns(hang);
         GlFenceWait fw = {s, what, limit, holdNs ? gl_now_ns() + holdNs : 0u};
-        const GlswOps ops = {&fw,          gl_sync_slice, gl_sync_now, gl_sync_pump,
-                             gl_sync_slow, gl_reset_word, hang};
+        const GlswOps ops = {&fw, gl_sync_slice, gl_sync_now, gl_sync_pump, gl_sync_slow, hang};
         const GlswResult w = gl_sync_wait_limited(
             &ops, limit, g_gl.hasWaits && g_gl.waits.pump ? 50000000ull : 1000000000ull, &held,
             NULL);
         g_gl.fenceWaitNs += held;
         g_gl.fenceWaits++;
-        if (w == GLSW_LIMIT || w == GLSW_LOST) {
+        if (w == GLSW_LIMIT) {
             g_gl.lost = true;
-            GL_LOG_DIRECT("%s %s after %.1f s (the limit %.0f s, from the GPU hang limit of %.1f s "
-                          "and this run's longest wait that came back, %.1f s): the GPU or its "
-                          "driver stopped; the device counts as lost from now on (replay %u, "
-                          "frame %u)",
-                          what,
-                          w == GLSW_LOST ? "ended by the driver's report of a lost device"
-                                         : "has not signalled",
-                          (double)held / 1e9, (double)limit / 1e9, (double)hang / 1e9,
-                          (double)rhi_patience_longest() / 1e9, g_gl.tagReplay, g_gl.tagFrame);
+            GL_LOG_DIRECT("%s has not signalled after %.1f s (the limit %.1f s; the GPU hang limit "
+                          "%.1f s%s): the GPU or its driver stopped; the device counts as lost "
+                          "from now on (replay %u, frame %u)",
+                          what, (double)held / 1e9, (double)limit / 1e9, (double)hang / 1e9,
+                          limit > hang ? ", stretched for a driver that was slow and alive" : "",
+                          g_gl.tagReplay, g_gl.tagFrame);
             return held;
         }
         rhi_patience_note(held);
         if (held >= GL_FENCE_SLOW_NS) {
-            GL_LOG_DIRECT("%s signalled after %.1f s: the driver was slow and went on; a wait may "
-                          "take %.0f s from here",
+            GL_LOG_DIRECT("%s signalled after %.1f s: the driver was slow and went on (the limit "
+                          "from here: %.0f s, 0 none)",
                           what, (double)held / 1e9, (double)rhi_patience_ns(hang) / 1e9);
         }
         r = w == GLSW_FAILED ? GL_WAIT_FAILED : GL_CONDITION_SATISFIED;
@@ -1479,10 +1472,6 @@ bool rhi_init(const RhiDeviceDesc *desc)
     GL_LOG("bind cache: %s", rhi_bind_cache_words());
     g_gl.initialised = true;
     gl_cmd_init();
-    g_gl.resetWord =
-        glf.GetGraphicsResetStatus != NULL &&
-        (gl_has_extension("GL_KHR_robustness") || gl_has_extension("GL_ARB_robustness")) &&
-        gl_int(GL_RESET_NOTIFICATION_STRATEGY) == GL_LOSE_CONTEXT_ON_RESET;
     gl_es_read_copy_test(); /* OpenGL ES: copies into read-back buffers (gl_es_readcopy.c) */
     if (g_gl.window) {
         int pw = 0, ph = 0;
@@ -1570,6 +1559,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
 
 void rhi_shutdown(void)
 {
+    rhi_patience_device(false);
     gl_compile_shutdown(); /* before the contexts go (gl_compile.c) */
     gl_binprog_close();    /* the program cache written if anything is new, then freed */
     const bool loaded = glf.GetString != NULL;
@@ -1672,8 +1662,8 @@ void rhi_set_adapter_wanted(const char *name)
     (void)name;
 }
 
-/* the driver's word where the context gives one, or a fence not signalled in
- * the time an OpenGL driver is given (gl_wait_sync) */
+/* A context reset is not asked for (gl_wait_sync says why); a fence not
+ * signalled in its time counts as a loss */
 bool rhi_device_lost(void)
 {
     return g_gl.lost;

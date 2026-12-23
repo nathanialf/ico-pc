@@ -521,6 +521,13 @@ int rhi_guard_dual_no_depth(int level)
     return 0;
 }
 
+/* the copy out's route (rhi.h): the OpenGL backend's alone */
+int rhi_copy_out_route(int route)
+{
+    (void)route;
+    return 0;
+}
+
 /* not tracked on Direct3D 12 (rhi.h): a hung device there is found by the
  * driver's own timeout (DXGI_ERROR_DEVICE_HUNG, a loss) */
 bool rhi_gpu_progress(RhiGpuProgress *out)

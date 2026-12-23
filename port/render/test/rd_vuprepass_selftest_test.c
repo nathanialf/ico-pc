@@ -342,6 +342,11 @@ int main(int argc, char **argv)
     }
     rd__set_not_implemented_fatal(true);
     printf("  the VU shaders' %s variant\n", rd__vu_extended() ? "extended" : "plain");
+    /* a slow batch stops a careful set, but not on a device that compiles at a
+       program's first draw (issue 243) */
+    CHECK(!rd__slow_batch_stops(9000.0) &&
+              rd__slow_batch_stops(11000.0) == !rhi_limits()->firstDrawCompiles,
+          "a slow batch (first draws compile: %d)", (int)rhi_limits()->firstDrawCompiles);
 
     /* the game's order (window_host.c): the blend's self-test first where a
        test fakes its result (ICO_RD_BLEND_SABOTAGE=fixed: the two-pass

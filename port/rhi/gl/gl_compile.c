@@ -692,6 +692,15 @@ made:
     return c;
 }
 
+/* the time without progress a compile is given: the window's (the GPU hang
+   limit), and longer on a virtual device (gl_warm.c, rhi_patience.h): there the compile thread's last call waits, without the
+   CPU, behind whatever the other side of the machine compiles for a
+   pipeline's first draw */
+static uint64_t gl_compile_limit(void)
+{
+    return g_gl.warm ? rhi_patience_ns(g_gl.waits.limitNs) : g_gl.waits.limitNs;
+}
+
 void gl_compile_init(void)
 {
     g_gl.compiler = NULL;
@@ -705,7 +714,7 @@ void gl_compile_init(void)
         return; /* the tests and tools: the calling thread compiles, no line */
     }
     holdRead();
-    const double limitS = (double)g_gl.waits.limitNs / 1e9;
+    const double limitS = (double)gl_compile_limit() / 1e9;
     const char *env = getenv("ICO_GL_COMPILE_THREAD");
     const char *why = "ICO_GL_COMPILE_THREAD=0";
     if (!s_lock) {
@@ -727,7 +736,10 @@ void gl_compile_init(void)
                       : g_gl.compiler->noSurface ? "without a surface"
                       : g_gl.compiler->ownWindow ? "on a hidden 1x1 window of its own"
                                                  : "on the game's window",
-                      limitS, limitS > 0.0 ? "the GPU hang limit" : "no limit");
+                      limitS,
+                      !(limitS > 0.0) ? "no limit"
+                      : g_gl.warm     ? "longer than the GPU hang limit: a virtual device's"
+                                      : "the GPU hang limit");
         if (!g_gl.compiler->egl) {
             GL_LOG_DIRECT("shaders: the compile thread's context: %s",
                           gl_current_kind_words(&g_gl.compiler->kind));
@@ -744,16 +756,6 @@ void gl_compile_init(void)
                   g_gl.parallelKhr ? "the driver's parallel compile (KHR_parallel_shader_compile) "
                                      "is polled with the window's events between, the same limit"
                                    : "each compile blocks the window until it returns");
-}
-
-/* the time without progress a compile is given: the window's (the GPU hang
-   limit), and on a virtual device (gl_warm.c) an OpenGL driver's time
-   (rhi_patience.h): there the compile thread's last call waits, without the
-   CPU, behind whatever the other side of the machine compiles for a
-   pipeline's first draw */
-static uint64_t gl_compile_limit(void)
-{
-    return g_gl.warm ? rhi_patience_ns(g_gl.waits.limitNs) : g_gl.waits.limitNs;
 }
 
 /* the compile thread used the CPU in a window since the last call (*seen:
@@ -895,6 +897,7 @@ static bool waitJob(GlCompiler *c, GlJob *j, uint64_t t0, uint64_t *heldOut)
         if (j->state == GL_JOB_DONE || j->state == GL_JOB_FAILED) {
             SDL_UnlockMutex(s_lock);
             *heldOut = gl_now_ns() - t0;
+            rhi_patience_note(*heldOut); /* a long one that came back */
             return true;
         }
         /* the thread's progress, on this job or on one queued before it */
@@ -985,7 +988,7 @@ static GLuint gl_compile_polled(GLenum type, char *text, const char *name, GLint
                                 size_t logSize, bool *hit)
 {
     const uint64_t t0 = gl_now_ns();
-    const uint64_t limit = g_gl.waits.limitNs;
+    const uint64_t limit = gl_compile_limit();
     uint64_t said = 0;
     uint32_t seen = 0; /* the compile thread's windows with progress, told (gl_compile_moved) */
     const bool cached = gl_binprog_has(type, text);

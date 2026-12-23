@@ -2805,6 +2805,15 @@ static double s_setSavedMs;
  * set too (createKeys) */
 #define RD_SET_SLOW_BATCH_MS 10000.0
 
+/* ... except on a device that compiles at a program's first draw
+ * (RhiLimits.firstDrawCompiles, issue 243): its batches take that long and
+ * end, and what the set leaves out would stand still in play instead */
+bool rd__slow_batch_stops(double batchMs)
+{
+    const RhiLimits *l = rhi_limits();
+    return batchMs > RD_SET_SLOW_BATCH_MS && !(l != NULL && l->firstDrawCompiles);
+}
+
 /* the counts of one createKeys */
 typedef struct PreCounts {
     uint32_t failed, compiled, threads;
@@ -3164,7 +3173,7 @@ static void createKeys(const RdPipeKeyInt *keys, uint32_t m, bool resolved, PreT
                              "the policy's %u MB, after %u of %u keys)",
                              grewMb, startKb / 1024, afterKb / 1024, s_setPolicy.memoryBudgetMB, i,
                              m);
-                } else if (batchMs > RD_SET_SLOW_BATCH_MS) {
+                } else if (rd__slow_batch_stops(batchMs)) {
                     snprintf(c->budget, sizeof(c->budget),
                              "(memory budget: a batch of %u took %.1f s, past %.0f s; memory %ld "
                              "to %ld MB; after %u of %u keys)",

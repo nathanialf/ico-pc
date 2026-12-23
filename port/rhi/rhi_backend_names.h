@@ -93,6 +93,7 @@
 #define rhi_cmd_checkpoint        RHI__NAME(cmd_checkpoint)
 #define rhi_set_submit_tag        RHI__NAME(set_submit_tag)
 #define rhi_guard_dual_no_depth   RHI__NAME(guard_dual_no_depth)
+#define rhi_copy_out_route        RHI__NAME(copy_out_route)
 #define rhi_gpu_progress          RHI__NAME(gpu_progress)
 #define rhi_readback_texture     RHI__NAME(readback_texture)
 #define rhi_get_stats            RHI__NAME(get_stats)

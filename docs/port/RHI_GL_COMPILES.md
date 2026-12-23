@@ -172,14 +172,25 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   next; it cannot while the device stands still), and play finds its programs ready. A pipeline made
   inside an open pass leaves the pass's state as it was (`gl_cmd.c` `gl_cmd_warm_draw`). While one
   is waited for, the compile threads wait behind it without using the CPU, so there a compile too is
-  given an OpenGL driver's time ([RHI.md](RHI.md#opengl)) and not the hang limit. Lines: `rhi_gl:
+  given the longer time ([RHI.md](RHI.md#opengl)) and not the hang limit. The watchdog counts each
+  such creation as a call of its own (`rhi_patience_call`): one that does not return at all ends the
+  run as a graphics hang, in the start, in a change of the graphics and in play. A careful start-up
+  set is not stopped by a slow batch there, and a start closed inside one takes no step the next time
+  (its note begins `first draw: `). Lines: `rhi_gl:
   first draws: this is a virtual graphics device: ...` at the start; `rhi_gl: pipeline <name>'s first
   draw (<vertex>, <fragment>) took N s: the driver compiled it there (first draws so far: ...)` from
   0.5 s; `rhi_gl: first draws: N pipelines drawn with when made, N s in all, the longest N s (...),
   ...` at the end. `ICO_GL_FAKE_LATE_COMPILE_MS=<ms>` (the tests) takes any driver as such a one and
-  holds each program pair's first draw for the time. Tests: `rhi_gl_first_draw`,
-  `rd_first_draw_{layout,tex,fog,selftest}`. Not covered: a state set after the pipeline (a dynamic
+  holds each program pair's first draw for the time; `ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS=<ms>` makes the
+  draw's call itself take it. Tests: `rhi_gl_first_draw`,
+  `rd_first_draw_{layout,tex,fog,selftest,copy_route}`. Not covered: a state set after the pipeline (a dynamic
   blend, a texture's view) that makes the other side compile again; that is waited out in play.
+- **The VU record on such a device.** The pre-pass's start-up self-test compares two programs that
+  virgl translated apart, without GLSL's `precise`; there up to one byte in a thousand may be one
+  level off (10 of 98304 on virgl over llvmpipe), and the log says how many. A failed test is run
+  again as it is, then with the record's copies out of its render targets through the CPU's memory
+  (`rhi_copy_out_route`: `glReadPixels` there, then `glBufferSubData`), and the route that passed is
+  play's; the lines say what each run found and how much of the record was 0.
 - **Between runs** the backend keeps the programs it links in a file of its own, the program cache
   (`port/rhi/gl/gl_binprog.c`; the file and its rules `gl_bincache.c`, `gl_bincache.h`). The
   driver hands a linked program back as bytes (`glGetProgramBinary`, core in OpenGL 4.1 and OpenGL

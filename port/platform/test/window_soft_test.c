@@ -443,6 +443,7 @@ void switch_fake_reopened(const char *api)
 static int s_passedOver;
 /* the start ends before its renderer is up */
 static int s_cut;
+static int s_cutLate; /* the start ends after its renderer is up */
 
 /* a whole start with [video] backend chosen, up to its renderer; 1 with
    the chip.  Automatic off the route walks as window_host.c does: the
@@ -488,6 +489,10 @@ static int run(const char *chosen)
     switch_fake_reopened(b);
     switch_fake_world(b, s_noGles);
     card_route_renderer_up(b, s_renderer);
+    if (s_cutLate) {
+        return 0; /* closed, lost or hung before the start was over */
+    }
+    card_route_start_over();
     return !rhi_soft_device();
 }
 
@@ -747,6 +752,16 @@ static void testCut(void)
     const int es = s_asked[0];
     CHECK(run("") == 1 && strcmp(switch_fake_running(), "opengl") == 0 && s_asked[0] == es,
           "the third start leaves OpenGL ES alone and takes OpenGL (%s)", switch_fake_running());
+    /* the same where the renderer came up and the start did not get through */
+    forget();
+    s_cutLate = 1;
+    for (int i = 1; i <= CARD_ROUTE_STARTS_MAX; i++) {
+        (void)run("");
+        char want[80];
+        snprintf(want, sizeof want, "opengles mark starting\nopengles starts %d\n", i);
+        HAS(kept(t, sizeof t), want);
+    }
+    s_cutLate = 0;
     /* one alone is forgotten once a start comes up */
     forget();
     s_cut = 1;

@@ -7,6 +7,7 @@
  * interval is the vsync: 1 (FIFO) or 0 (immediate).  Absent when the
  * device is headless. */
 #include "gl_internal.h"
+#include "../rhi_patience.h"
 #include "gl_price.h" /* a release candidate's swap interval 0 with vsync on */
 #include <stdlib.h>
 #include <string.h>
@@ -251,6 +252,11 @@ void rhi_present(void)
         gl_swap_peek(ww, wh); /* a release candidate's switch: what goes to the swap */
     }
     const bool swapped = SDL_GL_SwapWindow(g_gl.window);
+    {
+        const uint64_t now = gl_now_ns();
+        rhi_patience_picture(now - g_gl.presentAtNs); /* the first: a long one */
+        g_gl.presentAtNs = now;
+    }
     g_gl.presentNs += gl_now_ns() - t0; /* RhiStats */
     g_gl.presents++;
     gl_calls_picture(); /* OpenGL ES's GL calls by class, every 10 s */

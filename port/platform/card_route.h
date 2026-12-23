@@ -207,7 +207,7 @@ const char *card_route_api_pretty(const char *api);
 typedef enum CardRouteMark {
     CARD_ROUTE_MARK_CHECKED = 0, /* judged, no start on it yet */
     CARD_ROUTE_MARK_STARTING,    /* a start on it is under way */
-    CARD_ROUTE_MARK_UP,          /* the last start on it came up */
+    CARD_ROUTE_MARK_UP,          /* the last start on it got through */
 } CardRouteMark;
 
 typedef enum CardRouteVerdictKept {
@@ -240,13 +240,10 @@ CardRouteKeptApi *card_route_kept_api(CardRouteKept *k, const char *api);
 int card_route_kept_closed(const CardRouteKept *k, const char *api);
 
 /* the kept starts of one API: a start on it begins (one more in a row where
-   the last did not get through; the count is returned), its renderer is up
-   (the row is over), and the device lost after that but before the start was
-   over: the row goes on as if it had not come up, begun being the count that
-   the start began with */
+   the last did not get through; the count is returned), and is over (so is
+   the row) */
 int card_route_kept_begin(CardRouteKeptApi *a);
 void card_route_kept_up(CardRouteKeptApi *a);
-void card_route_kept_lost(CardRouteKeptApi *a, int begun);
 
 /* how many starts on the route in a row may end before the renderer is up
    (the player closing the window during the first start's shader compile is

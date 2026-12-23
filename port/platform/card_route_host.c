@@ -51,7 +51,6 @@ static struct {
     int first;            /* the start's own renderer: 0 not up, 1 the chip, -1 the processor */
     int said;             /* the last answer logged, plus one */
     int markedUp;         /* the kept mark is "up" */
-    int startsBegun;      /* the kept starts count as this start began */
     char api[12];         /* the API accepted */
     char now[12];         /* the API of the renderer up now ("" none through the node) */
     int upSeen;           /* a renderer came up on the route's connection */
@@ -766,7 +765,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     }
     {
         CardRouteKeptApi *a = card_route_kept_api(&s.kept, s.api);
-        s.startsBegun = card_route_kept_begin(a);
+        (void)card_route_kept_begin(a);
         kept_write();
     }
     if (f.chosen[0] == '\0' && strcmp(backend, s.api) != 0) {
@@ -875,27 +874,16 @@ static void route_renderer_up(const char *b, const char *renderer, int reach)
                      "a start on it drew with the processor: Mesa did not take the node");
         return;
     }
-    if (!s.markedUp && strcmp(b, s.api) == 0) {
-        CardRouteKeptApi *a = card_route_kept_api(&s.kept, b);
-        s.markedUp = 1;
-        card_route_kept_up(a);
-        kept_write();
-    }
 }
 
-void card_route_start_lost(void)
+void card_route_start_over(void)
 {
-    if (!s.onRoute || !s.markedUp || s.now[0] == '\0' || strcmp(s.now, s.api) != 0) {
-        return; /* the device lost is not the route's */
+    if (!s.onRoute || s.markedUp || s.now[0] == '\0' || strcmp(s.now, s.api) != 0) {
+        return; /* the renderer that got there is not the route's */
     }
-    CardRouteKeptApi *a = card_route_kept_api(&s.kept, s.api);
-    card_route_kept_lost(a, s.startsBegun);
-    s.markedUp = 0;
+    s.markedUp = 1;
+    card_route_kept_up(card_route_kept_api(&s.kept, s.api));
     kept_write();
-    ico_diag_log("window: route: the graphics device was lost before this start was over; starts "
-                 "on the route in a row that did not get there: %d (at %d it is left alone until "
-                 "Linux starts anew, or the game or the bridge program changes)",
-                 a->starts, CARD_ROUTE_STARTS_MAX);
 }
 
 void card_route_renderer_up(const char *backend, const char *renderer)
@@ -970,7 +958,7 @@ void card_route_after_video(const char *driver)
     (void)driver;
 }
 
-void card_route_start_lost(void) {}
+void card_route_start_over(void) {}
 
 void card_route_renderer_up(const char *backend, const char *renderer)
 {

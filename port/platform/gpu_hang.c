@@ -84,6 +84,11 @@ int ico_render_hang_step(IcoRenderHangWatch *r, double limit_s, unsigned long lo
     return ico_gpu_hang_step(&r->w, limit_s, seq, done, dt_s, count);
 }
 
+int ico_note_first_draw(const char *note)
+{
+    return note != NULL && strncmp(note, ICO_FIRST_DRAW_NOTE, sizeof ICO_FIRST_DRAW_NOTE - 1) == 0;
+}
+
 int ico_patience_step(IcoPatienceWatch *p, double counted_s, double say_s, double *back_s)
 {
     int due = 0;

@@ -41,7 +41,8 @@ if(ICO_RUN_TESTS AND TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux
         list(APPEND _fd_env "ASAN_OPTIONS=detect_leaks=0")
     endif()
     foreach(_t "layout|rd_layout_test" "tex|rd_tex_test" "fog|rd_fog_test"
-            "selftest|rd_vuprepass_selftest_test on plain")
+            "selftest|rd_vuprepass_selftest_test on plain"
+            "copy_route|rd_vuprepass_selftest_test on plain")
         string(REGEX REPLACE "\\|.*" "" _n "${_t}")
         string(REGEX REPLACE "^[^|]*\\|" "" _c "${_t}")
         string(REPLACE " " ";" _c "${_c}")
@@ -55,13 +56,22 @@ if(ICO_RUN_TESTS AND TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux
         if(_args)
             string(APPEND _cmd "$<SEMICOLON>${_args}")
         endif()
+        # copy_route: the driver's own copy of the VU record gives the draws
+        # nothing (ICO_RD_VU_PREPASS_SABOTAGE=copy): the self-test goes on to
+        # the copies through the CPU's memory and the pre-pass stays on
+        set(_more)
+        set(_menv)
+        if(_n STREQUAL "copy_route")
+            set(_more "$<SEMICOLON>again with the record copied through the CPU's memory$<SEMICOLON>rd: VU pre-pass: on .self-test")
+            set(_menv "ICO_RD_VU_PREPASS_SABOTAGE=copy")
+        endif()
         add_test(NAME rd_first_draw_${_n}
                  COMMAND "${CMAKE_COMMAND}" -DNAME=rd_first_draw_${_n} "-DCMD=${_cmd}"
                          "-DWD=${CMAKE_CURRENT_BINARY_DIR}/first_draw"
-                         "-DREGEX=rhi_gl: first draws: [1-9][0-9]* pipelines drawn with when made, [^\n]* 0 could not be"
+                         "-DREGEX=rhi_gl: first draws: [1-9][0-9]* pipelines drawn with when made, [^\n]* 0 could not be${_more}"
                          "-DFORBID=raised a GL error"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_first_draw_${_n} PROPERTIES LABELS "gl;gl43" TIMEOUT 600
-            ENVIRONMENT "${_fd_env}")
+            ENVIRONMENT "${_fd_env};${_menv}")
     endforeach()
 endif()

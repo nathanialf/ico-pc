@@ -6,12 +6,16 @@
  * found; one that signals after three slices returns at once with neither
  * line; a failed wait returns failed; no limit (the tests and tools) waits
  * out a 100 s fence in 1 s slices.
- * Issue 243, under the time an OpenGL driver is given (rhi_patience.c, the
- * hang limit 15 s): a fence that signals after 25 s with no word of a loss
- * is no loss, its lines at 2 and 15 s; the driver's word ends the wait at
- * once, whether the fence signals or not; a fence that never signals ends
- * at 60 s; after a wait of 25 s that came back the next may take 100 s, and
- * none more than 600 s. */
+ * Issue 243 (rhi_patience.c, the hang limit 15 s): without evidence of a slow
+ * and alive driver the limit is the hang limit, whatever came back within it;
+ * on a device that compiles at a first draw it is 60 s: a fence that signals
+ * after 25 s is no loss, its lines at 2 and 15 s, one that never signals ends
+ * at 60 s, and after the 25 s the next may take 100 s, none more than 600 s;
+ * that evidence is gone after 300 quick pictures in a row, when the start is
+ * over and with the device, and a wait past the hang limit that came back on
+ * another device (a compile that worked for 20 s) stretches it until then; the
+ * calls the watchdog counts have a number each while they last.
+ */
 #include <stdio.h>
 
 #include "gl/gl_sync_wait.h"
@@ -33,7 +37,6 @@ typedef struct Stub {
     int fail;          /* every wait fails */
     uint32_t waits, pumps, slows;
     uint64_t slowAt;
-    uint64_t lostAt; /* the driver reports a loss from here on (0: never) */
 } Stub;
 
 static GlswSlice stubWait(void *u, uint64_t timeoutNs)
@@ -62,12 +65,6 @@ static void stubPump(void *u, uint64_t heldNs)
     ((Stub *)u)->pumps++;
 }
 
-static bool stubLost(void *u)
-{
-    const Stub *s = u;
-    return s->lostAt != 0 && s->clock >= s->lostAt;
-}
-
 static void stubSlow(void *u, uint64_t heldNs)
 {
     Stub *s = u;
@@ -82,8 +79,8 @@ int main(void)
 {
     {
         /* never signals: the GPU hang limit, 50 ms slices */
-        Stub st = {1000 * S, 0, 0, 0, 0, 0, 0, 0};
-        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, NULL, 0};
+        Stub st = {1000 * S, 0, 0, 0, 0, 0, 0};
+        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, 0};
         uint64_t held = 0;
         uint32_t n = 0;
         const GlswResult r = gl_sync_wait_limited(&ops, 15 * S, 50 * MS, &held, &n);
@@ -95,8 +92,8 @@ int main(void)
     }
     {
         /* signals in the third slice */
-        Stub st = {0, 3, 0, 0, 0, 0, 0, 0};
-        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, NULL, 0};
+        Stub st = {0, 3, 0, 0, 0, 0, 0};
+        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, 0};
         uint64_t held = 0;
         uint32_t n = 0;
         CHECK(gl_sync_wait_limited(&ops, 15 * S, 50 * MS, &held, &n) == GLSW_SIGNALED);
@@ -104,33 +101,50 @@ int main(void)
     }
     {
         /* a failed wait */
-        Stub st = {0, 0, 1, 0, 0, 0, 0, 0};
-        const GlswOps ops = {&st, stubWait, stubNow, NULL, NULL, NULL, 0};
+        Stub st = {0, 0, 1, 0, 0, 0, 0};
+        const GlswOps ops = {&st, stubWait, stubNow, NULL, NULL, 0};
         uint32_t n = 0;
         CHECK(gl_sync_wait_limited(&ops, 15 * S, 50 * MS, NULL, &n) == GLSW_FAILED);
         CHECK(n == 1);
     }
     {
         /* no limit: a 100 s fence waited out in 1 s slices, the line once */
-        Stub st = {0, 101, 0, 0, 0, 0, 0, 0};
-        const GlswOps ops = {&st, stubWait, stubNow, NULL, stubSlow, NULL, 0};
+        Stub st = {0, 101, 0, 0, 0, 0, 0};
+        const GlswOps ops = {&st, stubWait, stubNow, NULL, stubSlow, 0};
         uint64_t held = 0;
         CHECK(gl_sync_wait_limited(&ops, 0, S, &held, NULL) == GLSW_SIGNALED);
         CHECK(held == 100 * S + S / 2 && st.slows == 1 && st.slowAt == 2 * S);
     }
-    /* the time an OpenGL driver is given */
-    CHECK(rhi_patience_rule(0, 25 * S) == 0);
-    CHECK(rhi_patience_rule(15 * S, 0) == 60 * S);
-    CHECK(rhi_patience_rule(15 * S, 10 * S) == 60 * S);
-    CHECK(rhi_patience_rule(15 * S, 25 * S) == 100 * S);
-    CHECK(rhi_patience_rule(15 * S, 400 * S) == 600 * S);
-    CHECK(rhi_patience_rule(200 * S, 0) == 800 * S);
-    CHECK(rhi_patience_rule(15 * S, UINT64_MAX) == 600 * S);
-    rhi_patience_reset();
+    /* the rule */
+    CHECK(rhi_patience_rule(0, true, 25 * S) == 0);
+    CHECK(rhi_patience_rule(15 * S, false, 0) == 15 * S);
+    CHECK(rhi_patience_rule(15 * S, false, 15 * S) == 15 * S);
+    CHECK(rhi_patience_rule(15 * S, false, 20 * S) == 80 * S);
+    CHECK(rhi_patience_rule(60 * S, false, 25 * S) == 60 * S);
+    CHECK(rhi_patience_rule(15 * S, true, 0) == 60 * S);
+    CHECK(rhi_patience_rule(15 * S, true, 10 * S) == 60 * S);
+    CHECK(rhi_patience_rule(15 * S, true, 25 * S) == 100 * S);
+    CHECK(rhi_patience_rule(15 * S, true, 400 * S) == 600 * S);
+    CHECK(rhi_patience_rule(200 * S, true, 0) == 800 * S);
+    CHECK(rhi_patience_rule(15 * S, true, UINT64_MAX) == 600 * S);
+    {
+        /* any other device: the hang limit, as ever */
+        rhi_patience_device(false);
+        Stub st = {0, 500, 0, 0, 0, 0, 0};
+        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, 15 * S};
+        CHECK(gl_sync_wait_limited(&ops, rhi_patience_ns(15 * S), 50 * MS, NULL, NULL) ==
+              GLSW_LIMIT);
+        rhi_patience_note(12 * S);
+        CHECK(rhi_patience_ns(15 * S) == 15 * S);
+        rhi_patience_note(20 * S);
+        CHECK(rhi_patience_ns(15 * S) == 80 * S);
+    }
+    rhi_patience_device(true);
+    CHECK(rhi_patience_ns(15 * S) == 60 * S && rhi_patience_late());
     {
         /* 25 s, then signalled: a slow driver, no loss */
-        Stub st = {0, 500, 0, 0, 0, 0, 0, 0};
-        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, stubLost, 15 * S};
+        Stub st = {0, 500, 0, 0, 0, 0, 0};
+        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, 15 * S};
         uint64_t held = 0;
         CHECK(gl_sync_wait_limited(&ops, rhi_patience_ns(15 * S), 50 * MS, &held, NULL) ==
               GLSW_SIGNALED);
@@ -140,33 +154,48 @@ int main(void)
         rhi_patience_note(S);
         CHECK(rhi_patience_longest() == held);
         CHECK(rhi_patience_ns(15 * S) == 4 * held);
-    }
-    rhi_patience_reset();
-    {
-        /* the driver's word, the fence never signalled */
-        Stub st = {0, 0, 0, 0, 0, 0, 0, 3 * S};
-        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, stubLost, 15 * S};
-        uint64_t held = 0;
-        CHECK(gl_sync_wait_limited(&ops, rhi_patience_ns(15 * S), 50 * MS, &held, NULL) ==
-              GLSW_LOST);
-        CHECK(held >= 3 * S && held < 3 * S + 100 * MS);
-    }
-    {
-        /* a lost context's fences read as signalled */
-        Stub st = {0, 500, 0, 0, 0, 0, 0, 25 * S - 60 * MS};
-        const GlswOps ops = {&st, stubWait, stubNow, NULL, NULL, stubLost, 15 * S};
-        CHECK(gl_sync_wait_limited(&ops, rhi_patience_ns(15 * S), 50 * MS, NULL, NULL) ==
-              GLSW_LOST);
+        /* quick pictures end it, a slow one among them starts their row again */
+        for (uint32_t i = 0; i < RHI_PATIENCE_QUICK - 1u; i++) {
+            rhi_patience_picture(16 * MS);
+        }
+        rhi_patience_picture(3 * S);
+        for (uint32_t i = 0; i < RHI_PATIENCE_QUICK - 1u; i++) {
+            rhi_patience_picture(16 * MS);
+        }
+        CHECK(rhi_patience_ns(15 * S) == 4 * held);
+        rhi_patience_picture(16 * MS);
+        CHECK(rhi_patience_ns(15 * S) == 60 * S);
+        /* the start over */
+        rhi_patience_note(held);
+        rhi_patience_forget();
+        CHECK(rhi_patience_ns(15 * S) == 60 * S);
     }
     {
-        /* a dead driver without a word */
-        Stub st = {0, 0, 0, 0, 0, 0, 0, 0};
-        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, stubLost, 15 * S};
+        /* a dead driver */
+        Stub st = {0, 0, 0, 0, 0, 0, 0};
+        const GlswOps ops = {&st, stubWait, stubNow, stubPump, stubSlow, 15 * S};
         uint64_t held = 0;
         CHECK(gl_sync_wait_limited(&ops, rhi_patience_ns(15 * S), 50 * MS, &held, NULL) ==
               GLSW_LIMIT);
         CHECK(held >= 60 * S && held < 60 * S + 50 * MS && st.slows == 5); /* 2, 15, 30, 45, 60 */
     }
+    {
+        /* the calls the watchdog counts */
+        CHECK(rhi_patience_call() == 0);
+        rhi_patience_call_begin();
+        const uint64_t a = rhi_patience_call();
+        CHECK(a != 0 && rhi_patience_call() == a);
+        rhi_patience_call_end();
+        CHECK(rhi_patience_call() == 0);
+        rhi_patience_call_begin();
+        CHECK(rhi_patience_call() != 0 && rhi_patience_call() != a);
+        rhi_patience_call_end();
+        rhi_patience_call_end();
+        CHECK(rhi_patience_call() == 0);
+    }
+    rhi_patience_note(400 * S);
+    rhi_patience_device(false);
+    CHECK(rhi_patience_ns(15 * S) == 15 * S && !rhi_patience_late());
     if (fails) {
         printf("rhi_gl_sync_wait_test: %d check(s) failed\n", fails);
         return 1;

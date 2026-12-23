@@ -1334,6 +1334,13 @@ int rhi_guard_dual_no_depth(int level)
     return 0;
 }
 
+/* the copy out's route (rhi.h): the OpenGL backend's alone */
+int rhi_copy_out_route(int route)
+{
+    (void)route;
+    return 0;
+}
+
 /* not tracked (rhi.h): a hung device is found by the driver's timeout */
 bool rhi_gpu_progress(RhiGpuProgress *out)
 {

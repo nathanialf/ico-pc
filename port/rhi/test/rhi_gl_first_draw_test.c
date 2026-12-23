@@ -3,7 +3,7 @@
  * graphics device whose driver holds each program pair's first draw
  * (ICO_GL_FAKE_LATE_COMPILE_MS), headless:
  *   slow  a batch of four pipelines with four program pairs, each first draw
- *         held 150 ms under a GPU hang limit of 0.05 s: all made, the device
+ *         held 150 ms under a GPU hang limit of 0.12 s: all made, the device
  *         not lost (the time an OpenGL driver is given is four times the
  *         limit; the limit itself, the rule before, lost it at the first),
  *         the batch's wait function called after each but the last with the
@@ -12,10 +12,11 @@
  *   state a pipeline made inside an open render pass leaves the pass as it
  *         was: the pass's own pipeline then draws its colour into the pass's
  *         target, the new one draws right in a later pass;
- *   dead  a driver that never signals: lost at four times the limit (0.2 s),
+ *   dead  a driver that never signals: lost at four times the limit (0.48 s),
  *         and later pipelines are made without a wait.
  * Exits 0 passed, 1 failed, 77 skipped (no OpenGL device). */
 #include "rhi.h"
+#include "rhi_patience.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,7 +115,7 @@ static RhiPipelineDesc desc(RhiShader vs, RhiShader fs, const char *name)
 
 static bool up(const char *holdMs, const RhiWaitHooks *hooks)
 {
-    setVar("ICO_GPU_HANG_LIMIT", "0.05");
+    setVar("ICO_GPU_HANG_LIMIT", "0.12");
     setVar("ICO_GL_FAKE_LATE_COMPILE_MS", holdMs);
     rhi_set_wait_hooks(hooks);
     RhiDeviceDesc dd = {NULL, false, false, "rhi_gl_first_draw_test", NULL};
@@ -156,9 +157,24 @@ static void checkTexture(RhiTexture t, int red, const char *what)
           px[1], px[2]);
 }
 
+/* a second thread's view of the call in progress, as the watchdog's */
+static SDL_AtomicInt s_seen, s_stop;
+
+static int SDLCALL watchCall(void *u)
+{
+    (void)u;
+    while (!SDL_GetAtomicInt(&s_stop)) {
+        if (rhi_patience_call() != 0) {
+            SDL_AddAtomicInt(&s_seen, 1);
+        }
+        SDL_Delay(10);
+    }
+    return 0;
+}
+
 int main(void)
 {
-    const RhiWaitHooks hooks = {pump, NULL, NULL, NULL, 50000000ull, moved};
+    const RhiWaitHooks hooks = {pump, NULL, NULL, NULL, 120000000ull, moved};
     if (!SDL_Init(SDL_INIT_VIDEO) || !up("150", &hooks)) {
         printf("rhi_gl_first_draw_test: skipped (no OpenGL device)\n");
         return 77;
@@ -219,6 +235,25 @@ int main(void)
     checkTexture(t[1], 255, "the pipeline made in it");
     rhi_shutdown();
 
+    /* a draw whose call itself blocks: another thread sees it the whole time */
+    setVar("ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS", "400");
+    if (!up("1", NULL)) {
+        printf("FAIL: OpenGL did not start again\n");
+        return 1;
+    }
+    rhi_wait_frame();
+    vs = shader(RHI_STAGE_VERTEX, kVs, "first_draw_vs");
+    fs[0] = colour(0);
+    d[0] = desc(vs, fs[0], names[0]);
+    SDL_Thread *watcher = SDL_CreateThread(watchCall, "watch", NULL);
+    (void)rhi_create_pipelines(d, 1, p, NULL);
+    SDL_SetAtomicInt(&s_stop, 1);
+    SDL_WaitThread(watcher, NULL);
+    CHECK(SDL_GetAtomicInt(&s_seen) >= 5 && rhi_patience_call() == 0,
+          "a blocked first draw seen %d times", SDL_GetAtomicInt(&s_seen));
+    rhi_shutdown();
+    setVar("ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS", "0");
+
     /* a driver that never signals */
     if (!up("600000", NULL)) {
         printf("FAIL: OpenGL did not start again\n");
@@ -233,9 +268,8 @@ int main(void)
     t0 = SDL_GetTicksNS();
     (void)rhi_create_pipelines(d, 2, p, NULL);
     const double dead = (double)(SDL_GetTicksNS() - t0) / 1e6;
-    /* the run's longest wait above, about 150 ms, gives 600 ms at least */
     CHECK(rhi_device_lost(), "a driver that never signals is not found");
-    CHECK(dead >= 190.0 && dead < 5000.0, "found after %.0f ms", dead);
+    CHECK(dead >= 470.0 && dead < 5000.0, "found after %.0f ms", dead);
     rhi_shutdown();
     SDL_Quit();
     if (s_fail) {

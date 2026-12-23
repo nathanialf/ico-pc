@@ -17,6 +17,14 @@
 #define RHI_HAVE_GL_LIBRARY 1
 #endif
 #include <stdio.h>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <time.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -177,8 +185,36 @@ const char *rhi_backend_kind_name(RhiBackendKind kind)
     return "?";
 }
 
+/* rhi_hold (rhi.h): the entry points wait while another thread reads what
+ * the driver's caller writes */
+static int s_hold;
+static _Thread_local bool t_holds;
+
+void rhi_hold(bool on)
+{
+    t_holds = on;
+    __atomic_store_n(&s_hold, on ? 1 : 0, __ATOMIC_SEQ_CST);
+}
+
+static void heldHere(void)
+{
+    /* at most half a minute: a holder that waits for this thread in turn (a
+       lock of the renderer's) must not stop the game for good */
+    for (int i = 0; i < 6000 && !t_holds && __atomic_load_n(&s_hold, __ATOMIC_ACQUIRE) != 0; i++) {
+#if defined(_WIN32)
+        Sleep(5);
+#else
+        const struct timespec t = {0, 5000000};
+        nanosleep(&t, NULL);
+#endif
+    }
+}
+
 static const RhiBackendTable *be(void)
 {
+    if (__atomic_load_n(&s_hold, __ATOMIC_RELAXED) != 0) {
+        heldHere();
+    }
     if (!s_sel) {
         selectTable(defaultBackend());
         if (!s_sel) {
@@ -1041,6 +1077,11 @@ void rhi_set_submit_tag(uint32_t replay, uint32_t frame)
 int rhi_guard_dual_no_depth(int level)
 {
     return s_up ? be()->guard_dual_no_depth(level) : 0;
+}
+
+int rhi_copy_out_route(int route)
+{
+    return s_up ? be()->copy_out_route(route) : 0;
 }
 
 /* any thread (rhi.h): s_up and s_sel are set by rhi_init on the main

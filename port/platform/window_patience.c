@@ -1,4 +1,4 @@
-/* port/platform/window_patience.c: an OpenGL driver's time for one call,
+/* port/platform/window_patience.c: an OpenGL driver that is slow and alive,
    for the watchdog (window_patience.h). */
 #include "window_patience.h"
 
@@ -6,6 +6,7 @@
 #include <stdio.h>
 
 #include "diag_host.h"
+#include "gpu_hang.h"
 #include "rhi.h"
 #include "rhi_patience.h"
 
@@ -14,7 +15,8 @@ double window_patience_give(double hang_s)
     if (!(hang_s > 0.0) || !rhi_backend_is_gl(rhi_backend())) {
         return 0.0;
     }
-    return (double)rhi_patience_ns((uint64_t)(hang_s * 1e9)) / 1e9;
+    const uint64_t hang = (uint64_t)(hang_s * 1e9), ns = rhi_patience_ns(hang);
+    return ns > hang ? (double)ns / 1e9 : 0.0;
 }
 
 static void came_back(double s)
@@ -24,25 +26,44 @@ static void came_back(double s)
     }
 }
 
-void window_patience_start(void)
+static unsigned long long call_now(void)
 {
-    ico_diag_set_driver_patience(window_patience_give, came_back);
+    return rhi_patience_call();
 }
 
-const char *window_patience_words(double hang_s)
+void window_patience_start(void)
 {
-    static char text[400];
-    const double s = window_patience_give(hang_s);
+    static const IcoDiagPatience k = {window_patience_give, came_back, call_now};
+    const double hang = ico_diag_gpu_hang_limit();
 
-    text[0] = '\0';
-    if (s > 0.0) {
-        snprintf(text, sizeof text,
-                 "window: GPU hang: an OpenGL driver may compile a program inside a draw or behind "
-                 "it, so a call or a fence counts as a hang only after %.0f s (%u times the GPU "
-                 "hang limit of %.1f s, or %u times this run's longest wait that came back; at "
-                 "most %.0f s), or when the driver reports a loss\n",
-                 s, RHI_PATIENCE_LIMITS, hang_s, RHI_PATIENCE_LIMITS,
-                 (double)RHI_PATIENCE_MOST_NS / 1e9);
+    ico_diag_set_driver_patience(&k);
+    if (rhi_patience_late() && hang > 0.0) {
+        fprintf(stderr,
+                "window: GPU hang: this device compiles a program at its first draw, so a call or "
+                "a fence counts as a hang only after %.0f s (%u times the GPU hang limit of %.1f "
+                "s; longer for a while after a longer wait came back, at most %.0f s)\n",
+                window_patience_give(hang), RHI_PATIENCE_LIMITS, hang,
+                (double)RHI_PATIENCE_MOST_NS / 1e9);
+        ico_diag_start_reporter();
     }
+}
+
+void window_patience_start_over(void)
+{
+    rhi_patience_forget();
+}
+
+const char *window_patience_note(const char *note)
+{
+    static _Thread_local char text[720];
+
+    if (!rhi_patience_late()) {
+        return note;
+    }
+    ico_diag_note_progress();
+    if (note == NULL) {
+        return NULL;
+    }
+    snprintf(text, sizeof text, "%s%s", ICO_FIRST_DRAW_NOTE, note);
     return text;
 }

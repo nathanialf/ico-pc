@@ -104,6 +104,7 @@
     X(cmd_checkpoint)                                                                              \
     X(set_submit_tag)                                                                              \
     X(guard_dual_no_depth)                                                                         \
+    X(copy_out_route)                                                                              \
     X(gpu_progress)                                                                                \
     X(readback_texture)                                                                            \
     X(get_stats)                                                                                   \

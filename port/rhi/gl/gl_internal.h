@@ -578,13 +578,12 @@ typedef struct GlState {
      * driver is given (gl_wait_fence, rhi_patience.h): the device counts as
      * lost (rhi_device_lost), no wait is made again */
     bool lost;
-    /* the context tells of a lost device (KHR_robustness, its reset
-     * strategy GL_LOSE_CONTEXT_ON_RESET): gl_reset_word */
-    bool resetWord;
     /* the programs' compiles are finished with a draw of their own when a
      * pipeline is made (gl_warm.c): the driver would compile at the first
      * draw, unannounced */
     bool warm;
+    int copyOutRoute;     /* rhi_copy_out_route (gl_cmd.c) */
+    uint64_t presentAtNs; /* the last present's return (rhi_patience_picture) */
     /* the shader compiles (gl_compile.c): the compile thread, NULL when the
      * compiles run on the calling thread; KHR_parallel_shader_compile used
      * there instead; a compile the driver stalled in (the device's start
@@ -789,8 +788,8 @@ void gl_warm_shutdown(void);
  * state into fbo (w x h), every uniform and storage point and vertex buffer
  * holding zeros (the storage a shader writes: sink), outside the command
  * lists: an open list binds its own again at its next command; fbo 0: only
- * that, nothing drawn */
-void gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, GLuint zeros,
+ * that, nothing drawn.  false when nothing was drawn */
+bool gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, GLuint zeros,
                       GLuint sink, uint32_t bytes);
 
 /* gl_swapchain.c */
