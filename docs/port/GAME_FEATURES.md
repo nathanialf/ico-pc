@@ -1038,7 +1038,7 @@ recording made with it says so.
 Log: `stage settings: stage N takes the K kept values:` with a line for each (`fogFar 77 (the area's
 own 206)`), `stage settings: stage N is <the title screen|the model viewer|a film> and stays its own;
 the K kept values go on from the next area`, `stage settings: kept from now on: fogFar 77 (the area's
-own 205)` when a value becomes kept, `stage settings: let go: fogFar 206 was put back (the
+own 205)` when a value becomes kept, `stage settings: let go: fogFar 206 was the kept value (the
 area's own 205)` when it is let go (the value is the last one kept before), none for the steps
 between, `stage settings: K kept values forgotten (...)` when the row or Developer mode goes off,
 and `stage settings: the loaded state's area shows its own; the K kept values go on from the next

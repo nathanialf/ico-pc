@@ -340,7 +340,7 @@ void ico_stage_tool_after(void)
         }
         if (!s_ownUnknown[i] && backTo(&now, &s_own, i)) {
             if (s_on[i]) {
-                logField("let go: ", i, " was put back");
+                logField("let go: ", i, " was the kept value");
             }
             s_on[i] = 0;
         } else {

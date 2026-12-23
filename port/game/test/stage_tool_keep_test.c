@@ -18,7 +18,7 @@
  *   the game     what a room writes with the tool closed, or outside the
  *                tool's own stretch with it open, is not kept, and a value
  *                it writes over a kept one gives way in that room only
- *   put back     a value set back to the area's own is no longer kept, the
+ *   put back     a value set back to the area's own was the kept value, the
  *                floats' steps up and down too; the Light Tool's own rewrite
  *                of a direction it does not turn keeps nothing
  *   states       after a state's load the area is the state's, its values are
@@ -899,7 +899,8 @@ static void testLog(const char *dir)
     text = readSource(path);
     if (text != NULL) {
         const char *on = strstr(text, "kept from now on: fogFar 206 (the area's own 205)\n");
-        const char *off = strstr(text, "let go: fogFar 206 was put back (the area's own 205)\n");
+        const char *off =
+            strstr(text, "let go: fogFar 206 was the kept value (the area's own 205)\n");
         const char *left = strstr(text, "is the title screen and stays its own; the 1 kept");
 
         CHECK(on != NULL && left != NULL && off != NULL && on < left && left < off);
