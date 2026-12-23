@@ -1125,7 +1125,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Select pictures, the values' widths (and, in every language, the ten Auto values and the
   translations' longest values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the
   176 between the arrows), the row's twenty values from the title and the pause menu with the key saved,
-  an incomplete set skipped, an unknown word read as Auto ([UI.md](UI.md#button-pictures)).
+  an incomplete set skipped, an unknown word read as Auto ([BUTTON_PICTURES.md](BUTTON_PICTURES.md#button-pictures)).
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on
   Gamma (the press alone for 15 ticks, the first repeat at the 16th, one every 3 ticks after,
@@ -1330,7 +1330,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in developer mode loaded with it off also marks the run (achievements off) and puts the bound
   Debug-menu switches back; one saved without it marks nothing.
 - `pad_glyphs_test.c`: the button pictures' core (`port/ui/pad_glyphs.c`,
-  [UI.md](UI.md#button-pictures)), CPU only: the embedded files read (each set's, by its table
+  [BUTTON_PICTURES.md](BUTTON_PICTURES.md#button-pictures)), CPU only: the embedded files read (each set's, by its table
   of shipped pieces, and the two full-pull pictures), each set complete, the pieces it does not
   ship missing (no fit, no atlas cell, `pad_glyphs_has` 0), each
   piece's aspect, fill colour and stroke colour (black; the Minus's grey) present at 96 rows, the
@@ -1516,7 +1516,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   tests' word rerunning it, a recorded failure kept; every unit at two keys of the phone's length
   kept together in one file the size the renderer reads.
 - `rd_pace_even_rate_test.c` (`rd_pace_even_rate`, CPU): the even cadence's rates per picture time (`rd_pace_even.c`'s plan, take and score) on a 90 and a 60 Hz panel after a 33 ms opening, with a GPU whose clock follows its busy share (a model: up over 90 % busy, down under 80 %, at most 1.34 times slower) and the phone's latch and its spread: pictures shown a second and the content's speed on the glass over the last 10 s of 20 s for GPU times of 18.8, 21.5, 24 and 27.9 ms; with the probe of one refresh fewer, two refreshes at 90 Hz where the GPU fits them at its full clock (44 or more a second, deviation under 0.05), three where it does not (its trials not kept), two at 60 Hz, never shown before the refresh aimed; the sabotage: without the probe three refreshes (under 31 a second) where two fit, which the requirement catches; with the GPU's clock held full, two without the probe.
-- `rd_glass_test.c` (`rd_glass`, CPU), continued from [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md): the on-glass line's pictures replaced for certain (more between two shown pictures than the refreshes between them less one: a gap of one refresh with one between, of two with two, of three with none) and the game's refresh named only where the display's is more than 2 % off it.
+- `rd_glass_test.c` (`rd_glass`, CPU), continued from [TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md): the on-glass line's pictures replaced for certain (more between two shown pictures than the refreshes between them less one: a gap of one refresh with one between, of two with two, of three with none) and the game's refresh named only where the display's is more than 2 % off it.
 - `rd_release_mali_gate.cmake` (`rd_release_mali_gate`, `_enh`, `_full`: one setting a test on the list's
   first fixture, `-DSETTINGS`, `-DALL=1` for every fixture; `rd_onepass.cmake`, label `mali`): the
   release's defaults on a device without dual-source blending (the Mali's class:

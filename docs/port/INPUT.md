@@ -86,13 +86,13 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
   stands empty takes that slot. The log names the slot and what the pad can do
   ([below](#what-each-controller-can-do)).
 - The kind of controller pressed last (`ico_input_last_pad_kind`, `port/input/pad_kind.c`), the
-  Button pictures setting's Auto ([UI.md](UI.md#button-pictures)): every new press of a slot's
+  Button pictures setting's Auto ([BUTTON_PICTURES.md](BUTTON_PICTURES.md#button-pictures)): every new press of a slot's
   pad (a button, a trigger or a stick past half, as the remap screen's edges are found, per slot)
   reports the kind of that pad's `SDL_GetGamepadType`: Xbox 360, Xbox One and Steam (A B X Y in
   the Xbox places) are Xbox, the Switch Pro Controller and a pair of Joy-Cons Nintendo, GameCube
   GameCube, a single left or right Joy-Con Joy-Con (the Sideways Joy-Con pictures), PS4 and PS5
   PlayStation 4 / 5 (the touchpad picture on Select, shown only while the touchpad is one of
-  Select's sources: [UI.md](UI.md#button-pictures)), every other type (PS3, standard, unknown)
+  Select's sources: [BUTTON_PICTURES.md](BUTTON_PICTURES.md#button-pictures)), every other type (PS3, standard, unknown)
   PlayStation. Before the type, the pad's vendor and product ids (`SDL_GetGamepadVendor`,
   `SDL_GetGamepadProduct`) are looked up in `pad_kind.c`'s table (`ico_pad_kind_of_ids`): the
   Stadia controller `18d1:9400` is Stadia, the Amazon Luna controller `1949:0419` (USB),
@@ -608,7 +608,7 @@ as for any remap, with one exception: while the option is on and a pad was press
 (`ico_bindings_pad_first_source`: the first set place of its `gp` row, the one the remap page lists
 first) is `lefttrigger_full` or `righttrigger_full` shows that trigger's full-pull picture in the
 prompts and photo mode, on any pad and under any Button pictures set
-([UI.md](UI.md#the-setting), `ui_settings_pads_frame`).
+([BUTTON_PICTURES.md](BUTTON_PICTURES.md#the-setting), `ui_settings_pads_frame`).
 
 `trigger_stages` is not a simulation key (`ICO_SIM_KEYS`, `port/platform/sim_keys.c`): a pad
 recording keeps the frame after the bindings ([Recordings](#recordings)), so a replay does not

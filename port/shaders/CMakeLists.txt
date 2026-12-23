@@ -272,7 +272,7 @@ foreach(_v prelit:prelit lit:lit lit_spec:lit reflect:lit skin:skin skin_spec:sk
                    DEFINES ICO_VU_PRE_BATCH=1 ICO_VU_REC_COMPUTE=1)
 endforeach()
 # The zero-area cull's rule stage (vu_tri.hlsl with ICO_VU_ZERO=1;
-# port/render/rd_vu_zero.h, docs/port/PIPELINES.md "The zero-area cull"): the
+# port/render/rd_vu_zero.h, docs/port/ZERO_AREA_CULL.md "The zero-area cull"): the
 # rule stage's six builds again with the test, under names of their own, so
 # every module above is the build without the cull byte for byte; the
 # renderer makes the one its record and batches take only once it tries the

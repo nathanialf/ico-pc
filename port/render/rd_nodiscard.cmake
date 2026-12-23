@@ -1,6 +1,6 @@
 # rd_nodiscard.cmake: the discard-free twins (rd_nodiscard.c the pure part,
 # rd_nodiscard_run.c the renderer's, rd_nodiscard_selftest.c the start-up
-# self-test; rd_nodiscard.h; docs/port/PIPELINES.md, "The discard-free
+# self-test; rd_nodiscard.h; docs/port/ZERO_AREA_CULL.md, "The discard-free
 # twins"; issue 179), included at the end of port/render/CMakeLists.txt after
 # rd_ab.cmake (a file of its own: port/render/CMakeLists.txt is near the
 # 256 KiB cap, tools/check_no_rom.sh).

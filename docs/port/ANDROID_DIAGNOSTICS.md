@@ -373,7 +373,7 @@ question it decides:
   collect C ms (settle S, alpha A, vertices V ms for Nv vertices, Nt triangles kept of Na; cache Hc
   of Dc draws), raster R ms (Nc cells), test X ms (Nd draws tested); occluders used U, refused:
   state/chain/target/bound/program/alpha/small/no-tri a/b/c/d/e/f/g/h; past the budget B`, each
-  figure the mean a replay; [RENDER.md](RENDER_PERF.md#culling)). The issue's log showed 14.4 to 16.1
+  figure the mean a replay; [CULLING.md](CULLING.md#culling)). The issue's log showed 14.4 to 16.1
   ms of cull a picture on the render thread, 12.8 to 14.7 of it the occlusion test, for 0 draws
   occluded in its scene blocks (L596, L634, L678 and L727 of the evidence log); the code says the
   cost was the collect's vertex pass (every vertex of every candidate occluder projected in full
@@ -387,7 +387,7 @@ question it decides:
   whether the occlusion test still costs the render thread a share of the 40 ms Original cap in
   the scenes.
 - **The occlusion test measured in play** (issue 230, any device whose default is `full`; the rule
-  is [RENDER_PERF.md](RENDER_PERF.md#culling)'s). The 10 s cull part goes on with the rule's state
+  is [CULLING.md](CULLING.md#culling)'s). The 10 s cull part goes on with the rule's state
   at the block's end: `; occlusion test: on in stage S (last measured C ms against V ms saved; K of
   2 costly windows in a row)`, `; occlusion test: left out in stage S (last measured ...; measured
   again after N more windows of play)` or `; occlusion test: measured again in stage S (left out;
@@ -1994,7 +1994,7 @@ read together, from the same 10 s block:
   MHz in the block; performance hints on (...) | off (no session: ...)`: the culler's own cost (the
   CPU phases line's `upload cull`) with the render thread's clock beside it, every block, with or
   without a session. T against an earlier log's `upload cull` at a like clock is the early verdict's
-  saving ([RENDER_PERF.md](RENDER_PERF.md#culling)); C over F is the work it kept. A clock well
+  saving ([CULLING.md](CULLING.md#culling)); C over F is the work it kept. A clock well
   under the cluster's allowed most (the `thermal in the block` line) with the render thread busy a
   small part of the picture is the governor reading a thread that mostly waits for the GPU.
   The walk's clauses follow ([RENDER_PERF.md](RENDER_PERF.md#the-walks-cpu)); among them `the VU

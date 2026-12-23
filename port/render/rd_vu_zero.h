@@ -1,4 +1,4 @@
-/* rd_vu_zero.h: the zero-area cull (issue 179; docs/port/PIPELINES.md,
+/* rd_vu_zero.h: the zero-area cull (issue 179; docs/port/ZERO_AREA_CULL.md,
  * "The zero-area cull").
  *
  * A triangle whose closed edges hold no sample point of the target it is

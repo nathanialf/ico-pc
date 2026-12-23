@@ -38,12 +38,14 @@ In reading order.
 | [RENDER_PERF_2.md](RENDER_PERF_2.md) | rd's performance records, continued (the softening's decimation by pairs and quads to the alpha-test split by depth first). |
 | [RENDER_PERF_3.md](RENDER_PERF_3.md) | rd's performance records, continued further (stage 40's lists 7-9 accounted, the aura's paste in floats, the render thread's CPU a picture accounted, the zero cut's sprite test from a footprint table). |
 | [RENDER_PERF_4.md](RENDER_PERF_4.md) | rd's performance records, part 4 (the VU pre-pass's passes: what the record pieces of the passes-in-order table are, its rows priced on the rc bench). |
+| [CULLING.md](CULLING.md) | What the renderer leaves out because nothing of it is seen: the measurements, the frustum and occlusion tests, their lines (moved out of RENDER_PERF.md). |
 | [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, the fog path and crack filling. |
 | [RENDER_LAMPS.md](RENDER_LAMPS.md) | The lamps' glow for less: the lamps' pass on WORK2 and the glow's reduction under the lamps plan (a part of RENDER_POST.md on its own page). |
 | [RENDER_WATER.md](RENDER_WATER.md) | rd's water and render-to-texture blocks (moved out of RENDER_POST.md). |
 | [DISPLAY_ALLOWANCE.md](DISPLAY_ALLOWANCE.md) | The present allowance: how many pictures between the game's frames a step may make, its drop, the probe back, the pacing by the GPU's time (moved out of DISPLAY.md) |
 | [DISPLAY_LAYER.md](DISPLAY_LAYER.md) | The display layer under a temporal upscaler: the game's 2D drawn over the upscaled picture at the display scale, keep frames held 1:1, the history resets by reason, the motion blur's pre-upscale copy, its lines and tests. |
 | [PIPELINES.md](PIPELINES.md) | the pipeline key and blend paths, the start-up set, the fallback entries, the vertex and triangle pre-passes. |
+| [ZERO_AREA_CULL.md](ZERO_AREA_CULL.md) | The zero-area cull of the triangle pre-pass, its timing in play, and the discard-free twins of the pixel shaders (moved out of PIPELINES.md). |
 | [NATIVE_DRAW.md](NATIVE_DRAW.md) | The native draw of the world meshes from their own streams: the forms per kind and per code 36 command, what it does not reproduce, its gate, its start-up check and lines (moved out of PIPELINES.md). |
 | [VU_SKIN_CHECK.md](VU_SKIN_CHECK.md) | The skinned draws' bone-block check: a skinned draw probed beside the picture every 100 ms against the CPU, its variants, the box check, the start-up probe, the decision table and its lines. |
 | [MSAA.md](MSAA.md) | The MSAA resolve: where the multisampled part of a frame ends, the covered-majority rule, one resolve a picture, its lines and tests. |
@@ -64,6 +66,7 @@ In reading order.
 | [APP_ICON.md](APP_ICON.md) | The application icon: the files under the user folder, the stamp, the two-frame matte, the .ico writer and the tests. |
 | [CONFIG.md](CONFIG.md) | Every key of `config.toml` and `ico-pc.ini`, which layer wins and when the files are written. |
 | [UI.md](UI.md) | The port's menus: the layout extension, the Settings menu, strings, the font, popups, touch and mouse. |
+| [BUTTON_PICTURES.md](BUTTON_PICTURES.md) | The button pictures: the sets, how their files are read and drawn, the setting and where they show (moved out of UI.md). |
 | [GAME_FEATURES.md](GAME_FEATURES.md) | Gameplay options and their hooks, achievements, photo mode, the model viewer, gallery and credits. |
 | [HARD_MODE.md](HARD_MODE.md) | The difficulty's levers and presets: every row by Customize page with its mechanism and discs, the knock-down limit, Permadeath and the presets as shipped. |
 | [RA.md](RA.md) | RetroAchievements in casual mode: the vendored rcheevos, where casual-only is enforced, the memory and network seams, the User-Agent, the disc's hash, sign-in and progress. |
@@ -77,8 +80,8 @@ In reading order.
 | [TESTING_PROGRAMS_2.md](TESTING_PROGRAMS_2.md) | Test programs, continued: cases added to programs listed there (another build's load counting its untranslated words by place). |
 | [TESTING_PROGRAMS_RHI.md](TESTING_PROGRAMS_RHI.md) | The graphics layer's test programs (the port/rhi/test section in its own file). |
 | [TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md) | The renderer's test programs (the port/render/test section in its own file). |
-| [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md) | The renderer's test programs, continued (the store plan to the glow light entries). |
-| [TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md) | The renderer's test programs, continued (the untextured screen draws' entry, the second-source guard, the layers word, the start-up screen's present). |
+| [TESTING_PROGRAMS_RENDER_2.md](TESTING_PROGRAMS_RENDER_2.md) | The renderer's test programs, continued (the store plan, the lamps, the glow and shadow families). |
+| [TESTING_PROGRAMS_RENDER_3.md](TESTING_PROGRAMS_RENDER_3.md) | The renderer's test programs, continued (the pacing tests, the untextured screen draws' entry, the second-source guard, the layers word, the start-up screen's present). |
 | [DIVERGENCES.md](DIVERGENCES.md) | Every known way the port's behaviour or output differs from the PS2 game. |
 | [UNUSED_CONTENT_AUDIT.md](UNUSED_CONTENT_AUDIT.md) | What each retail disc holds that the game never reaches, generated from the images: one section per disc. |
 

@@ -1,5 +1,5 @@
 /* rd_ab_run.h: the in-play A/B judge in the renderer (rd_ab.h the judge;
- * docs/port/PIPELINES.md, "The zero-area cull timed in play").
+ * docs/port/ZERO_AREA_CULL.md, "The zero-area cull timed in play").
  *
  * The judge lives for the run, but a renderer made again (a Graphics API
  * switch, the one path that makes it again: rd_resume from
