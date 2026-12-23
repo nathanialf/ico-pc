@@ -2134,9 +2134,6 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
     }
     const uintptr_t from = (client ? (uintptr_t)sb->mapped : 0u) + (uintptr_t)srcOffset;
     const uint64_t t0 = gl_now_ns();
-    if (!client) {
-        gl_upload_queue_fake(); /* the tests' */
-    }
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, client ? 0u : sb->name);
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
     glf.BindTexture(GL_TEXTURE_2D, t->name);

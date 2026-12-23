@@ -573,6 +573,8 @@ the start-up screen as the renderer draws it, and three entries the first page h
   trial from the first upload (`ICO_GL_FAKE_UPLOAD_TRIAL=0`) and its line. No device: SKIP.
 - `rd_upload_count_test --queue` (`rd_upload_queue_gl`, `rd_upload_queue_none_gl`; `rd_upload.cmake`):
   40 pictures that rewrite six textures of one size, on llvmpipe's OpenGL 4.3 without buffer storage.
-  With `ICO_GL_FAKE_UPLOAD_QUEUE_MS=8` an upload from the unpack buffer waits for the picture drawn
-  before it, once: the start sees no wait and the log must say client memory was kept in play (the
-  rule on the least call kept the buffer, at 0.005 against 0.004 ms). Without it the buffer is kept.
+  With `ICO_GL_FAKE_UPLOAD_QUEUE_MS=8` an upload from the unpack buffer counts as waiting for the
+  picture drawn before it, once: the start sees no wait and the log must say client memory was kept
+  in play (the rule on the least call kept the buffer, at 0.005 against 0.004 ms). At 0 none waits
+  and the buffer is kept. Every time is made up, the start's too (`ICO_GL_FAKE_UPLOAD_MS`), so a
+  busy machine's own waits decide nothing.
