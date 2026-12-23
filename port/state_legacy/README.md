@@ -51,8 +51,9 @@ start), which the load uses for the literal rule below, `rohold.z`: the
 read-only windows the release's states hold by construction (below), which
 the package gate judges, and (from v0.12.7's rule on) `locals.z`: the
 release's compiler-private read-only objects, which the load and the gate
-use for the object rule below (v0.12.6's also has `jumps.z`, its functions'
-jump tables in the same lines, added after its `locals.z` by `jumps`), and `taken.z`: the functions whose address
+use for the object rule below (its functions' jump tables among them; a table
+whose `locals.z` was recorded before the jump-table rule can have them in a
+`jumps.z` of its own, added by `jumps`), and `taken.z`: the functions whose address
 the release's code or data takes, which the package gate judges by the load's
 rule for a function pointer (below). `check` enforces all of this.
 
@@ -80,6 +81,7 @@ folder and the commit text that the version's states carry.
 | `v0.12.4-android` | release, record 3 | `ico-pc-v0.12.4-android.apk` | `e59bba15fe837a9385e9a9438aa755211db2c40c496cda9b70aaaf3865a6d87e` | `v0.12.3-80-g9c8a8461a8` |
 | `v0.12.5-android` | release, record 3 | `ico-pc-v0.12.5-android.apk` | `57b3331355872a0311655c27a76c4a119ef72097a1236ac70b31427910f57a56` | `v0.12.4-122-g0a361dc7f6` |
 | `v0.12.6-android` | release, record 3 | `ico-pc-v0.12.6-android.apk` | `b0e0d446da8b21d3f35df2eeee2a69567817085d7c879ecfdb0efb4a0861b8ec` | `v0.12.5-64-g2601abb634` |
+| `v0.12.7-android` | release, record 3 | `ico-pc-v0.12.7-android.apk` | `5002027b7307d10a4265fba4128e2d6f651d9e964b8fb52e91b11659ba54919a` | `v0.12.5-273-g9eb6a3864a` |
 
 Every table holds code hashes of rules 3. The release APKs of v0.11.7 to
 v0.11.13 came from the project's GitHub release pages (v0.11.7's and v0.11.8's
@@ -91,7 +93,7 @@ candidate APKs only.
 The newest release's table keeps the release's symbol file for the package
 gate and for the load's namesake rule (below), which reads the release's
 functions from it. A symbol file over the repository's size cap for one file
-is kept in two parts, `syms.gzip` and `syms.gzip.1` (v0.12.6's is 378,375
+is kept in two parts, `syms.gzip` and `syms.gzip.1` (v0.12.7's is 391,966
 bytes): the bytes of the two together are the release's file, and both the
 tools and the load (`state_legacy.c ico_legacy_load`, when the manifest lists
 the file) read them as one. Until v0.12.7-rc4 the load read no symbol file
@@ -125,7 +127,7 @@ states can hold, made from the released APK's own library without its link map
 map-built ones). Only the package's check of every table reads it (below):
 nothing on the device does (the judge is the package tool's, not linked into
 the game). The files are in the APK's assets all the same, with the rest of
-each table's folder: 17 of them, 479,407 bytes together at v0.12.7, about
+each table's folder: 18 of them, 510,335 bytes together with v0.12.7's, about
 30 KB more with every release.
 The rc table `v0.11.15-rc6-android` has neither: its APK is not kept.
 
@@ -133,7 +135,7 @@ The rc table `v0.11.15-rc6-android` has neither: its APK is not kept.
 
 A version gets a table only when its game data layout hash equals this
 version's (`0x7e3463baa76b43a8`): v0.11.7 and every later release qualify
-(each release package from v0.11.9 to v0.12.6 passed the layout gate under
+(each release package from v0.11.9 to v0.12.7 passed the layout gate under
 that hash).
 Versions up to v0.11.6 have another layout, so their states are refused for
 that reason whether or not a table exists.
@@ -188,7 +190,11 @@ After every Android release, add its `--record 3` table: the next release's
 package gate compares with it, and its states compare through it when the
 rules change again. The previous newest release's table then drops its symbol
 file for its namesakes file (`build --hashes-only` again, which writes it) and
-keeps its `taken.z` (`taken --apk` from its APK when the rebuild dropped it);
+keeps its `taken.z` (`taken --apk` from its APK when the rebuild dropped it).
+Its `ro.z`, `rohold.z`, `locals.z` and `jumps.z` go too, so from then on a load
+finds its states' words in compiler-private objects by their windows alone
+(against v0.12.7's library, one of v0.12.6's 2,155 held windows is lost that
+way: the `"D"` of `pac_MakePacket`'s switch table, below);
 each table adds about 200 KB to the APK (namesakes.gzip about 5 KB, taken.z
 about 30 KB).
 
@@ -450,7 +456,7 @@ relro`'s `r` lines), and a save names a word inside one, or inside a
 name is held once; a later build that numbers it otherwise finds the one of
 its key with those contents.
 
-v0.12.6's table records 488 objects; 124 of its 2,155 windows lie inside one
+v0.12.6's table recorded 488 objects; 124 of its 2,155 windows lay inside one
 (119 switch tables, four constant initialisers, one `.L.str`), and 123 of
 those windows reach past the object.
 
@@ -460,11 +466,11 @@ function's name, `.rodata.<function>`, again with no symbol (only the
 `$d` mapping symbol). The rule takes these too (`ICO_XB_JUMP_RULE`): their
 key is `<file>:.rodata.<function>`, the symbol file names them as `r` lines
 from v0.12.7, and `local_rows` records them in `locals.z` from v0.12.7's
-table on. v0.12.6's `locals.z` was recorded without them, so its table has
-`jumps.z` (`state_legacy_table.py jumps`, from its staged library, its
+table on (494 objects and 67 jump tables there). v0.12.6's `locals.z` was
+recorded without them, so while it was the newest its table had `jumps.z` (`state_legacy_table.py jumps`, from its staged library, its
 symbol file checked to be the table's): 67 sections, which the load and the
-gate merge with its `locals.z` in address order. 29 of its 2,155 windows
-lie inside one, 14 of them reaching past it. v0.12.7-rc4 showed why the
+gate merged with its `locals.z` in address order. 29 of its 2,155 windows
+lay inside one, 14 of them reaching past it. v0.12.7-rc4 showed why the
 window is no identity here: `FileManager.c`'s `.rodata.file_LoadFile`
 holds two identical 52-byte tables, and the window of a word at the
 second's start (`20 00 ad`: the first's last byte, the second's first two)
