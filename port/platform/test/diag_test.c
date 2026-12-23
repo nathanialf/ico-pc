@@ -1345,7 +1345,20 @@ static int patience_lost_fake(void)
     return driver_lost;
 }
 
-static char *read_file(const char *path);
+static char *read_file(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    static char buf[1 << 16];
+    size_t n;
+    if (f == NULL) {
+        buf[0] = '\0';
+        return buf;
+    }
+    n = fread(buf, 1, sizeof buf - 1, f);
+    buf[n] = '\0';
+    fclose(f);
+    return buf;
+}
 
 /* waits up to a minute for the activity file to hold what (or not to) */
 static int act_wait(const char *path, const char *what, int there)
@@ -1554,21 +1567,6 @@ static void run_child(const char *mode, const char *log)
 }
 
 #if !defined(_WIN32)
-
-static char *read_file(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    static char buf[1 << 16];
-    size_t n;
-    if (f == NULL) {
-        buf[0] = '\0';
-        return buf;
-    }
-    n = fread(buf, 1, sizeof buf - 1, f);
-    buf[n] = '\0';
-    fclose(f);
-    return buf;
-}
 
 /* a child left running until its log holds `until` (at most 5 s), then
    killed (SIGKILL: no exit handler, no stdio flush, as Task Manager's end

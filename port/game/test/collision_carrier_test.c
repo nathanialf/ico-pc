@@ -296,6 +296,14 @@ void dl_OpenDma(int id, const void *addr, int qwc)
 
 void dl_CloseDma(void) {}
 
+/* particleEffect.c calls it in the builds with the renderer (ICO_RD) */
+void mc_HostDma(int id, const void *addr, int qwc)
+{
+    (void)id;
+    (void)addr;
+    (void)qwc;
+}
+
 /* --------------------------------------------------- the character files */
 static struct {
     PObjModel *model;
