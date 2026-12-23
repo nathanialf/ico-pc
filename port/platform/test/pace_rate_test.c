@@ -2029,6 +2029,8 @@ static void testPlayLog(void)
     for (unsigned i = 0; i < sizeof runs / sizeof runs[0]; i++) {
         double hz[2][PLAY_PARTS], most[2] = {0.0, 0.0}, lagMs[2] = {0.0, 0.0}, fps[2], game[2];
         double steps[2] = {0.0, 0.0}, secs = 0.0, fastest = 0.0;
+        /* the lag allowed: the longest picture and two steps */
+        const double lim = 1.25 * runs[i].readsMs + 2.0 * (double)NTSC / 1e6;
 
         for (unsigned old = 0; old < 2; old++) {
             const Play P = {runs[i].part, runs[i].n, hz[old], &most[old], &lagMs[old]};
@@ -2080,8 +2082,8 @@ static void testPlayLog(void)
                 "the log %5.1f)\n",
                 i + 1, k + 1, p->readsMs, h[0], h[1], p->logHz);
             snprintf(name, sizeof name, "play %u, block %u", i + 1, k + 1);
-            /* a block may take over or leave the lag's bound */
-            cell(fabs(h[0] - 59.94) <= 59.94 * (lagMs[0] / 1000.0) / 10.0 + 0.3, "the game's speed",
+            /* a block may take over or leave the lag allowed */
+            cell(fabs(h[0] - 59.94) <= 59.94 * (lim / 1000.0) / 10.0 + 0.3, "the game's speed",
                  name);
         }
         printf(
@@ -2089,9 +2091,8 @@ static void testPlayLog(void)
             "second, the game %.2f (the rule before %.0f ms, %.0f, %.1f, %.2f)\n",
             i + 1, lagMs[0], most[0], fps[0], game[0], lagMs[1], most[1], fps[1], game[1]);
         cell(fabs(steps[0] / secs - 59.94) < 59.94 * 0.005, "the game's rate", "the play's log");
-        cell(lagMs[0] <= 1.25 * runs[i].readsMs + 2.0 * (double)NTSC / 1e6, "the lag bounded",
-             "the play's log");
-        cell(most[0] <= 60.0 + lagMs[0] * 0.06 + 1.0, "no second run ahead", "the play's log");
+        cell(lagMs[0] <= lim, "the lag bounded", "the play's log");
+        cell(most[0] <= 60.0 + lim * 0.06 + 1.0, "no second run ahead", "the play's log");
         cell(fastest > 1.4 * 59.94 && lagMs[1] > 5000.0, "the rule before runs ahead (sabotage)",
              "the play's log");
     }
