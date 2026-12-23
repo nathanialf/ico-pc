@@ -1322,7 +1322,9 @@ static void driver_child(const char *mode)
     fake_ticks = 1;
     beat_open = 1;
     ico_diag_start(0, 2);
-    pause_ms(strcmp(mode, "slowdriver") == 0 ? 3200 : 8000);
+    /* the dead one well past its limit: the watchdog ends the run, and a
+       loaded machine's late polls are not counted as waited time */
+    pause_ms(strcmp(mode, "slowdriver") == 0 ? 3200 : 60000);
     beat_open = 0;
     for (i = 0; i < 10; i++) {
         pause_ms(100);

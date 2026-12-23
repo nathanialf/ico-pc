@@ -34,6 +34,12 @@ endif()
 if(ICO_RUN_TESTS AND TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID
    AND DEFINED ICO_GL43_ENV)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/first_draw")
+    set(_fd_env "ICO_RHI_BACKEND=opengl" "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen"
+        "ICO_GL_FAKE_LATE_COMPILE_MS=1" ${ICO_GL43_ENV})
+    if(ICO_SANITIZE MATCHES "address")
+        # Mesa keeps allocations past the context's end (port/rhi/CMakeLists.txt, rhi_gl)
+        list(APPEND _fd_env "ASAN_OPTIONS=detect_leaks=0")
+    endif()
     foreach(_t "layout|rd_layout_test" "tex|rd_tex_test" "fog|rd_fog_test"
             "selftest|rd_vuprepass_selftest_test on plain")
         string(REGEX REPLACE "\\|.*" "" _n "${_t}")
@@ -56,6 +62,6 @@ if(ICO_RUN_TESTS AND TARGET ico_rhi_opengl AND CMAKE_SYSTEM_NAME STREQUAL "Linux
                          "-DFORBID=raised a GL error"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_first_draw_${_n} PROPERTIES LABELS "gl;gl43" TIMEOUT 600
-            ENVIRONMENT "ICO_RHI_BACKEND=opengl;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_LATE_COMPILE_MS=1;${ICO_GL43_ENV}")
+            ENVIRONMENT "${_fd_env}")
     endforeach()
 endif()
