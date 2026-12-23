@@ -84,6 +84,30 @@ int ico_render_hang_step(IcoRenderHangWatch *r, double limit_s, unsigned long lo
     return ico_gpu_hang_step(&r->w, limit_s, seq, done, dt_s, count);
 }
 
+int ico_patience_step(IcoPatienceWatch *p, double counted_s, double say_s, double *back_s)
+{
+    int due = 0;
+    *back_s = 0.0;
+    if (counted_s < p->last_s) {
+        /* another picture, or none: the one before it came back */
+        *back_s = p->last_s >= ICO_PATIENCE_SLOW_S ? p->last_s : 0.0;
+        p->said = 0;
+    } else if (say_s > 0.0 && counted_s >= say_s * (double)(p->said + 1)) {
+        p->said++;
+        due = 1;
+    }
+    p->last_s = counted_s;
+    return due;
+}
+
+double ico_patience_tick_limit_s(double limit_s, double patience_s, double hang_s,
+                                 int picture_in_progress)
+{
+    const double with = patience_s + hang_s;
+    return limit_s > 0.0 && patience_s > 0.0 && picture_in_progress && with > limit_s ? with
+                                                                                      : limit_s;
+}
+
 int ico_pipe_note_creating(const char *note, unsigned bg_left)
 {
     if (note == NULL || strncmp(note, "creating pipeline", 17) != 0) {

@@ -4141,6 +4141,10 @@ uint32_t rd_precreate_pipelines(void)
         rd__log("rd_precreate_pipelines without a device (before rd_init?): nothing created");
         return 0;
     }
+    if (rhi_device_lost()) {
+        rd__log("pipelines: the start-up set not made: the graphics device was lost before it");
+        return 0;
+    }
     const double t0 = rd__now_ms();
     const uint32_t before = s_count;
     const uint32_t n = rd__enumerate_reachable(keys, RD_PIPELINE_CACHE_MAX);

@@ -12,7 +12,7 @@ GlswResult gl_sync_wait_limited(const GlswOps *ops, uint64_t limitNs, uint64_t s
     const uint64_t t0 = ops->now(ops->user);
     uint64_t held = 0;
     uint32_t n = 0;
-    bool said = false;
+    uint64_t sayAt = GLSW_SLOW_NS;
     GlswResult r;
 
     if (sliceNs == 0) {
@@ -23,15 +23,20 @@ GlswResult gl_sync_wait_limited(const GlswOps *ops, uint64_t limitNs, uint64_t s
         n++;
         held = ops->now(ops->user) - t0;
         if (s == GLSW_SLICE_SIGNALED) {
-            r = GLSW_SIGNALED;
+            r = ops->lost != NULL && ops->lost(ops->user) ? GLSW_LOST : GLSW_SIGNALED;
             break;
         }
         if (s == GLSW_SLICE_FAILED) {
             r = GLSW_FAILED;
             break;
         }
-        if (!said && held >= GLSW_SLOW_NS) {
-            said = true;
+        if (ops->lost != NULL && ops->lost(ops->user)) {
+            r = GLSW_LOST;
+            break;
+        }
+        if (held >= sayAt) {
+            /* the next at a whole multiple of againNs */
+            sayAt = ops->againNs != 0 ? (held / ops->againNs + 1u) * ops->againNs : UINT64_MAX;
             if (ops->slow != NULL) {
                 ops->slow(ops->user, held);
             }

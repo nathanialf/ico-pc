@@ -459,6 +459,25 @@ static int stuck(const CardRouteKeptApi *a)
            a->starts >= CARD_ROUTE_STARTS_MAX;
 }
 
+int card_route_kept_begin(CardRouteKeptApi *a)
+{
+    a->starts = a->mark == CARD_ROUTE_MARK_STARTING ? a->starts + 1 : 1;
+    a->mark = CARD_ROUTE_MARK_STARTING;
+    return a->starts;
+}
+
+void card_route_kept_up(CardRouteKeptApi *a)
+{
+    a->mark = CARD_ROUTE_MARK_UP;
+    a->starts = 0;
+}
+
+void card_route_kept_lost(CardRouteKeptApi *a, int begun)
+{
+    a->mark = CARD_ROUTE_MARK_STARTING;
+    a->starts = begun;
+}
+
 int card_route_kept_closed(const CardRouteKept *k, const char *api)
 {
     const int i = word_of(api, k_kept, 2);

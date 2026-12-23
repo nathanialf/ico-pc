@@ -234,7 +234,15 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   (`port/rhi/gl/gl_sync_wait.c`, `gl_device.c` `gl_wait_sync`) over a stub fence and a fake clock: one
   that never signals ends at the 15 s limit in 300 slices of 50 ms, the pump between them, the 2 s
   line once; one signalling in the third slice returns with neither; a failed wait returns failed;
-  no limit waits out a 100 s fence in 1 s slices (`rhi_gl_sync_wait`).
+  no limit waits out a 100 s fence in 1 s slices; under an OpenGL driver's time
+  (`port/rhi/rhi_patience.c`, the hang limit 15 s) a fence signalling after 25 s is no loss, the
+  driver's word ends the wait at once, also where the fence reads as signalled, one that never signals
+  ends at 60 s, and the next limit follows the longest wait that came back (`rhi_gl_sync_wait`).
+- `rhi_gl_first_draw_test.c`: a pipeline's first draw made when the pipeline is
+  (`port/rhi/gl/gl_warm.c`) on llvmpipe, headless, each first draw held past the GPU hang limit
+  (`ICO_GL_FAKE_LATE_COMPILE_MS`): no loss, the batch's wait function after each pipeline, the window's
+  pump meanwhile, an open pass left as it was (its pixels read back), a driver that never signals lost
+  in bounded time (`rhi_gl_first_draw`).
 - `rhi_gl_glsl_test.c`: the OpenGL backend's GLSL inflate on the CPU (`port/rhi/gl/gl_glsl.c`, miniz):
   a deflated text round-trips NUL-terminated; a wrong text length, a corrupt or truncated stream and
   no stream give none; then the version line for a 4.2 context (`rhi_gl_glsl_for_version`): each

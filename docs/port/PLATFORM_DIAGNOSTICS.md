@@ -819,6 +819,21 @@ line, the report's `the graphics driver stopped responding (the render thread's 
 finished after a W s wait)`, the box) is the GPU hang's (`port/platform/diag_host.c`
 (`watchdog_loop`, `watchdog_fire`, `render_hang`)).
 
+**On OpenGL the time alone is no hang** (issue 243): a driver there may compile a program inside a
+draw, 22 s in one picture on a two-core Chromebook, after which it went on. The picture is given an
+OpenGL driver's time instead of the hang limit (`port/rhi/rhi_patience.h`: 60 s by default, more once
+this run has seen a longer wait come back, at most 600 s; [RHI.md](RHI.md#opengl)), handed over by
+`port/platform/window_patience.c` (`ico_diag_set_driver_patience`); the other graphics APIs keep the
+hang limit. At each hang limit's time a line says so (`ico_pc: watchdog: the graphics driver has been
+inside picture P for 15 s; an OpenGL driver may be compiling a program at its first draw, so the time
+alone is no hang; waiting (until 60 s)`), and one says when it came back (`... came back after 22.0 s
+in one picture; the game goes on (...)`); that time counts towards neither of the watchdog's limits.
+While such a picture is in progress the limits without a Main tick are at least the picture's plus
+the hang limit (75 s), so the picture's own end, which names the driver, comes first. The picture on
+the screen stands still meanwhile. The start's line: `window: GPU hang: an OpenGL driver may compile a
+program inside a draw or behind it, so a call or a fence counts as a hang only after 60 s (...)`.
+Tests: `gpu_hang` (`patience`), `diag` (`slowdriver`, `deaddriver`).
+
 **The pipeline limit (Android).** A pipeline creation that does not return (issue 161: the
 Retroid Pocket 6's Adreno 740 stayed in one for 18 s while the device's memory fell) ends the run
 in order, with the GPU hang limit on: while the activity note names a creation in progress and

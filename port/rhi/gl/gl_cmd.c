@@ -2347,6 +2347,62 @@ void gl_cmd_backend_draw(void)
     }
 }
 
+void gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, GLuint zeros,
+                      GLuint sink, uint32_t bytes)
+{
+    const GlPipeline *p = d3dp_pool_get(&g_gl.pipelines, pipelineId);
+    if (!p || !fbo) {
+        glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+        gl_forget_bindings(); /* what the caller bound: an open list binds its own again */
+        return;
+    }
+    const RhiStats counts = g_gl.counts; /* no draw of a picture: not counted */
+    GlCmdList c;
+    memset(&c, 0, sizeof(c));
+    c.recording = c.inPass = true;
+    c.passFbo = fbo;
+    c.pipeline = pipelineId;
+    c.vbDirty = 0xFFFFFFFFu;
+    if (p->colorCount) {
+        c.blendWant = gl_blend_dyn(&p->blend[0], p->colorFormats[0]);
+    }
+    c.depthWant = gl_depth_dyn(p->depthStencil.depthTest, p->depthStencil.depthWrite,
+                               p->depthStencil.depthCompare);
+    for (uint32_t b = 0; b < RHI_MAX_VERTEX_ATTRS; b++) {
+        c.vbName[b] = zeros;
+    }
+    gl_forget_bindings();
+    glf.BindFramebuffer(GL_FRAMEBUFFER, fbo);
+    const RhiViewport vp = {0.0f, 0.0f, (float)w, (float)h, 0.0f, 1.0f};
+    const RhiRect sc = {0, 0, w, h};
+    gl_apply_viewport(&vp);
+    gl_apply_scissor(&sc);
+    const uint32_t written = gl_bind_point(RHI_BIND_STORAGE_BUFFER_RW, 6u); /* the record */
+    for (uint32_t i = 0; i < GL_UNIT_STORAGE_BASE; i++) {
+        glf.BindBufferRange(GL_UNIFORM_BUFFER, i, zeros, 0, (GLsizeiptr)bytes);
+    }
+    for (uint32_t i = 0; i < 7u; i++) {
+        const uint32_t pt = gl_bind_point(RHI_BIND_STORAGE_BUFFER, i);
+        if (pt != GL_BIND_POINT_NONE && pt != written) {
+            glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, pt, zeros, 0, (GLsizeiptr)bytes);
+        }
+    }
+    if (written != GL_BIND_POINT_NONE) {
+        glf.BindBufferRange(GL_SHADER_STORAGE_BUFFER, written, sink, 0, (GLsizeiptr)bytes);
+    }
+    if (gl_flush(&c, false)) {
+        glf.DrawArrays(p->mode, 0, 3);
+    }
+    if (s.discard) {
+        glf.Disable(GL_RASTERIZER_DISCARD);
+        s.discard = false;
+    }
+    /* the open list's own bindings come back at its next command */
+    glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl_forget_bindings();
+    g_gl.counts = counts;
+}
+
 /* A BGRA8 upload on OpenGL ES (stored as RGBA8): the rows from the upload
  * buffer's mapping, swapped (gl_es_pixels.h), handed over from client
  * memory; the first one logged.  A source the CPU cannot read (a device

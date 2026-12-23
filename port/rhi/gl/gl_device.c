@@ -7,6 +7,7 @@
 #include "../rhi_backend.h"
 #include "../rhi_bind_cache.h"
 #include "../rhi_device_table.h"
+#include "../rhi_patience.h"
 #include "../rhi_start_note.h"
 #include "gl_sync_wait.h"
 #include "gl_cache_note.h"
@@ -651,13 +652,53 @@ void gl_frame_fence(void)
     glf.Flush(); /* the fence reaches the GPU without a wait's flush */
 }
 
+/* a wait this long gets a line when it comes back (gl_sync_wait.c says it waits) */
+#define GL_FENCE_SLOW_NS 2000000000ull
+
+/* a fence wait in progress: the fence, its name for the lines, the time it
+ * is given */
+typedef struct GlFenceWait {
+    GLsync sync;
+    const char *what;
+    uint64_t limitNs;
+    uint64_t holdUntilNs; /* the tests' slow driver (gl_warm.c): not signalled before */
+} GlFenceWait;
+
 /* gl_sync_wait.h's slice: one glClientWaitSync on the fence */
 static GlswSlice gl_sync_slice(void *user, uint64_t timeoutNs)
 {
-    const GLenum r = glf.ClientWaitSync((GLsync)user, GL_SYNC_FLUSH_COMMANDS_BIT, timeoutNs);
+    const GlFenceWait *w = user;
+    const uint64_t now = w->holdUntilNs ? gl_now_ns() : 0u;
+    if (w->holdUntilNs > now) {
+        const uint64_t left = w->holdUntilNs - now;
+        SDL_DelayNS(left < timeoutNs ? left : timeoutNs);
+        return GLSW_SLICE_TIMEOUT;
+    }
+    const GLenum r = glf.ClientWaitSync(w->sync, GL_SYNC_FLUSH_COMMANDS_BIT, timeoutNs);
     return r == GL_TIMEOUT_EXPIRED ? GLSW_SLICE_TIMEOUT
            : r == GL_WAIT_FAILED   ? GLSW_SLICE_FAILED
                                    : GLSW_SLICE_SIGNALED;
+}
+
+/* the driver's word on a lost device: only a context whose reset strategy
+ * is GL_LOSE_CONTEXT_ON_RESET gives one (g_gl.resetWord).  The game does not
+ * ask for that strategy: under it a reset that the driver would recover from
+ * ends the context */
+static bool gl_reset_word(void *user)
+{
+    (void)user;
+    if (!g_gl.resetWord) {
+        return false;
+    }
+    const GLenum r = glf.GetGraphicsResetStatus();
+    if (r == GL_NO_ERROR) {
+        return false;
+    }
+    if (!g_gl.lost) {
+        GL_LOG_DIRECT("the driver reports a reset of the graphics device (status 0x%04x)",
+                      (unsigned)r);
+    }
+    return true;
 }
 
 static uint64_t gl_sync_now(void *user)
@@ -668,73 +709,94 @@ static uint64_t gl_sync_now(void *user)
 
 static void gl_sync_pump(void *user, uint64_t heldNs)
 {
-    (void)user;
+    const GlFenceWait *w = user;
     if (g_gl.hasWaits && g_gl.waits.pump) {
-        g_gl.waits.pump(g_gl.waits.ctx, "a frame's fence", heldNs);
+        g_gl.waits.pump(g_gl.waits.ctx, w->what, heldNs);
+    }
+    if (g_gl.hasWaits && g_gl.waits.moved) {
+        /* this wait ends by itself, at the fence or at its limit: the
+           switch's watch leaves it to it */
+        g_gl.waits.moved(g_gl.waits.ctx);
     }
 }
 
 static void gl_sync_slow(void *user, uint64_t heldNs)
 {
-    (void)user;
-    GL_LOG_DIRECT("a frame's fence has not signalled after %.1f s; still waiting",
-                  (double)heldNs / 1e9);
+    const GlFenceWait *w = user;
+    GL_LOG_DIRECT("%s has not signalled after %.1f s; still waiting (until %.0f s; the driver "
+                  "%s)",
+                  w->what, (double)heldNs / 1e9, (double)w->limitNs / 1e9,
+                  g_gl.resetWord ? "reports no loss" : "has no way to report a loss here");
 }
 
-/* the time one fence wait may take: the window's (the GPU hang limit), else
- * ICO_GPU_HANG_LIMIT's seconds where set (port/platform/main_host.c sets it
- * for the game), else none (the tests and tools) */
-static uint64_t gl_wait_limit_ns(void)
+/* the GPU hang limit: ICO_GPU_HANG_LIMIT's seconds where set
+ * (port/platform/main_host.c sets it for the game), else the window's
+ * compile limit (on OpenGL ES that is longer than the hang limit), else
+ * none (the tests and tools) */
+static uint64_t gl_hang_limit_ns(void)
 {
-    if (g_gl.hasWaits && g_gl.waits.limitNs) {
-        return g_gl.waits.limitNs;
-    }
     const char *v = getenv("ICO_GPU_HANG_LIMIT");
-    const double s = v && v[0] ? atof(v) : 0.0;
-    return s > 0.0 ? (uint64_t)(s * 1e9) : 0u;
+    if (v && v[0]) {
+        const double s = atof(v);
+        return s > 0.0 ? (uint64_t)(s * 1e9) : 0u;
+    }
+    return g_gl.hasWaits ? g_gl.waits.limitNs : 0u;
 }
 
 /* Waits for a fence; the time blocked counts (RhiStats.fenceWaitNs).  No
- * fence (its creation failed): glFinish.  The wait is held to the GPU hang
- * limit (gl_wait_limit_ns; it used to loop on 1 s waits with no end): past
- * it the device counts as lost (rhi_device_lost: the window's loss path,
- * or the switch going back), the line says so, and no later wait blocks.
+ * fence (its creation failed): glFinish.  The device counts as lost
+ * (rhi_device_lost: the window's loss path, or the switch going back) when
+ * the driver says so (gl_reset_word), or past the time an OpenGL driver is
+ * given (rhi_patience.h, from the GPU hang limit and this run's longest
+ * wait: a driver that compiles behind the fence is slow, not gone); the
+ * line says so, and no later wait blocks.
  * In 50 ms slices with the window's pump between them where the window set
  * its hooks (the self-tests' readbacks inside a switch run on its thread),
  * else 1 s slices as before. */
-static void gl_wait_sync(GLsync s)
+static uint64_t gl_wait_sync(GLsync s, const char *what, uint64_t holdNs)
 {
-    if (!s && g_gl.lost) {
-        return;
+    uint64_t held = 0;
+    if (g_gl.lost) {
+        return 0;
     }
     if (!s) {
         const uint64_t t0 = gl_now_ns();
         glf.Finish();
-        g_gl.fenceWaitNs += gl_now_ns() - t0;
+        held = gl_now_ns() - t0;
+        g_gl.fenceWaitNs += held;
         g_gl.fenceWaits++;
-        return;
+        return held;
     }
-    if (g_gl.lost) {
-        return;
-    }
-    GLenum r = glf.ClientWaitSync(s, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+    GLenum r = holdNs ? GL_TIMEOUT_EXPIRED : glf.ClientWaitSync(s, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
     if (r == GL_TIMEOUT_EXPIRED) {
-        const GlswOps ops = {(void *)s, gl_sync_slice, gl_sync_now, gl_sync_pump, gl_sync_slow};
-        const uint64_t limit = gl_wait_limit_ns();
-        uint64_t held = 0;
+        const uint64_t hang = gl_hang_limit_ns();
+        const uint64_t limit = rhi_patience_ns(hang);
+        GlFenceWait fw = {s, what, limit, holdNs ? gl_now_ns() + holdNs : 0u};
+        const GlswOps ops = {&fw,          gl_sync_slice, gl_sync_now, gl_sync_pump,
+                             gl_sync_slow, gl_reset_word, hang};
         const GlswResult w = gl_sync_wait_limited(
             &ops, limit, g_gl.hasWaits && g_gl.waits.pump ? 50000000ull : 1000000000ull, &held,
             NULL);
         g_gl.fenceWaitNs += held;
         g_gl.fenceWaits++;
-        if (w == GLSW_LIMIT) {
+        if (w == GLSW_LIMIT || w == GLSW_LOST) {
             g_gl.lost = true;
-            GL_LOG_DIRECT(
-                "a frame's fence has not signalled after %.1f s (the limit %.1f s, the GPU "
-                "hang limit): the GPU or its driver stopped; the device counts as lost "
-                "from now on (replay %u, frame %u)",
-                (double)held / 1e9, (double)limit / 1e9, g_gl.tagReplay, g_gl.tagFrame);
-            return;
+            GL_LOG_DIRECT("%s %s after %.1f s (the limit %.0f s, from the GPU hang limit of %.1f s "
+                          "and this run's longest wait that came back, %.1f s): the GPU or its "
+                          "driver stopped; the device counts as lost from now on (replay %u, "
+                          "frame %u)",
+                          what,
+                          w == GLSW_LOST ? "ended by the driver's report of a lost device"
+                                         : "has not signalled",
+                          (double)held / 1e9, (double)limit / 1e9, (double)hang / 1e9,
+                          (double)rhi_patience_longest() / 1e9, g_gl.tagReplay, g_gl.tagFrame);
+            return held;
+        }
+        rhi_patience_note(held);
+        if (held >= GL_FENCE_SLOW_NS) {
+            GL_LOG_DIRECT("%s signalled after %.1f s: the driver was slow and went on; a wait may "
+                          "take %.0f s from here",
+                          what, (double)held / 1e9, (double)rhi_patience_ns(hang) / 1e9);
         }
         r = w == GLSW_FAILED ? GL_WAIT_FAILED : GL_CONDITION_SATISFIED;
     }
@@ -745,6 +807,12 @@ static void gl_wait_sync(GLsync s)
         }
         glf.Finish();
     }
+    return held;
+}
+
+uint64_t gl_wait_fence(GLsync s, const char *what, uint64_t holdNs)
+{
+    return gl_wait_sync(s, what, holdNs);
 }
 
 /* The slot just recycled (its fence waited for): its stamps into
@@ -834,11 +902,11 @@ static void gl_collect_busy(GlFrame *f)
 static void gl_recycle_frame(GlFrame *f)
 {
     if (f->needFinish) {
-        gl_wait_sync(NULL); /* a submit without a fence: glFinish */
+        gl_wait_sync(NULL, "a frame", 0u); /* a submit without a fence: glFinish */
         f->needFinish = false;
     }
     if (f->fence) {
-        gl_wait_sync(f->fence);
+        gl_wait_sync(f->fence, "a frame's fence", 0u);
         glf.DeleteSync(f->fence);
         f->fence = NULL;
     }
@@ -1411,6 +1479,10 @@ bool rhi_init(const RhiDeviceDesc *desc)
     GL_LOG("bind cache: %s", rhi_bind_cache_words());
     g_gl.initialised = true;
     gl_cmd_init();
+    g_gl.resetWord =
+        glf.GetGraphicsResetStatus != NULL &&
+        (gl_has_extension("GL_KHR_robustness") || gl_has_extension("GL_ARB_robustness")) &&
+        gl_int(GL_RESET_NOTIFICATION_STRATEGY) == GL_LOSE_CONTEXT_ON_RESET;
     gl_es_read_copy_test(); /* OpenGL ES: copies into read-back buffers (gl_es_readcopy.c) */
     if (g_gl.window) {
         int pw = 0, ph = 0;
@@ -1489,6 +1561,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
                "needed); the draws that use them will fail",
                ssboBindings, vertexSsbos, units);
     }
+    gl_warm_init();    /* a driver that compiles at the first draw (gl_warm.c) */
     gl_compile_init(); /* the shaders' compile thread (gl_compile.c) */
     gl_check("rhi_init");
     gl_expect_context(true);
@@ -1505,6 +1578,7 @@ void rhi_shutdown(void)
             glf.Finish();
         }
         if (g_gl.initialised) {
+            gl_warm_shutdown();
             gl_cmd_shutdown();
             gl_es_read_shutdown(); /* nothing made on desktop OpenGL */
             gl_es_read_copy_shutdown();
@@ -1598,8 +1672,8 @@ void rhi_set_adapter_wanted(const char *name)
     (void)name;
 }
 
-/* A context reset (ARB_robustness) is not asked for; a fence not signalled
- * within the GPU hang limit counts as a loss (gl_wait_sync) */
+/* the driver's word where the context gives one, or a fence not signalled in
+ * the time an OpenGL driver is given (gl_wait_sync) */
 bool rhi_device_lost(void)
 {
     return g_gl.lost;

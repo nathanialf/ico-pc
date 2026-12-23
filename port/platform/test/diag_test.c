@@ -145,6 +145,13 @@
  *               without one, still counted;
  *               hangnot: no wait in progress (the present call itself): a
  *               freeze as before, with the GPU's line and no loss;
+ *   - slowdriver, deaddriver: issue 243, an OpenGL driver's time for one
+ *               picture (ico_diag_set_driver_patience, 4 s here against the
+ *               hang limit's 1 s and the 2 s for a new Main tick): the
+ *               render thread inside a picture for 3.2 s, the ticks standing
+ *               with it, does not end the run, the lines say that it waits
+ *               and that the driver came back; one that never comes back ends
+ *               at 4 s; without the driver's time the end is at 1 s;
  *   - early:    the reporter started before the limits (Android's start):
  *               the first limit counts from ico_diag_start, not from the
  *               thread's start;
@@ -1278,6 +1285,54 @@ static void hang_child(const char *mode, const char *log)
     exit(0);
 }
 
+/* An OpenGL driver's call that blocks (issue 243, scaled: the hang limit
+   1 s, a new Main tick within 2 s, the driver's time 4 s for one picture):
+   "slowdriver": the render thread inside picture 135 for 3.2 s, the ticks
+   standing with it, then the driver comes back and the game goes on;
+   "deaddriver": it never does. */
+static volatile int beat_open;
+static double beat_back_s;
+
+static int beat_fake(unsigned long long *seq, unsigned long long *done)
+{
+    *seq = beat_open ? 135 : 0;
+    *done = beat_open ? 134 : 135;
+    return 1;
+}
+
+static double patience_fake(double hang_s)
+{
+    return 4.0 * hang_s;
+}
+
+static void patience_back_fake(double s)
+{
+    beat_back_s = s;
+}
+
+static void driver_child(const char *mode)
+{
+    int i;
+    ico_diag_set_fatal_ui(loss_box, NULL);
+    ico_diag_set_render_heartbeat(beat_fake);
+    if (getenv("ICO_TEST_NO_PATIENCE") == NULL) {
+        ico_diag_set_driver_patience(patience_fake, patience_back_fake);
+    }
+    ico_diag_set_gpu_hang_limit(1.0);
+    fake_ticks = 1;
+    beat_open = 1;
+    ico_diag_start(0, 2);
+    pause_ms(strcmp(mode, "slowdriver") == 0 ? 3200 : 8000);
+    beat_open = 0;
+    for (i = 0; i < 10; i++) {
+        pause_ms(100);
+        fake_ticks++;
+    }
+    ico_diag_log("test: the game went on (%s)",
+                 beat_back_s > 2.0 && beat_back_s < 4.0 ? "the wait told" : "the wait not told");
+    exit(0);
+}
+
 /* ico_diag_start_reporter first, the limits 1.5 s later: the first limit
    (1 s) has not fired 0.6 s after them, and fires after that */
 static void early_child(void)
@@ -1333,6 +1388,8 @@ static void run_child(const char *mode, const char *log)
         loss_child(mode, log);
     } else if (strncmp(mode, "hang", 4) == 0) {
         hang_child(mode, log);
+    } else if (strcmp(mode, "slowdriver") == 0 || strcmp(mode, "deaddriver") == 0) {
+        driver_child(mode);
     } else if (strcmp(mode, "early") == 0) {
         early_child();
     } else if (strcmp(mode, "relaunchexe") == 0) {
@@ -2599,6 +2656,34 @@ int main(int argc, char **argv)
         }
         remove(act);
         remove(ends);
+        /* issue 243: a driver that is slow in one call is not a hang, one
+           that never returns ends the run at its own limit; without the
+           driver's time (another graphics API) the hang limit as before */
+        r = run(argv[0], "slowdriver", log);
+        s = read_file(log);
+        CHECK(r == 0);
+        CHECK(strstr(s, "watchdog: the graphics driver has been inside picture 135 for 1 s") !=
+              NULL);
+        CHECK(strstr(s, "watchdog: the graphics driver came back after ") != NULL);
+        CHECK(strstr(s, "test: the game went on (the wait told)") != NULL);
+        CHECK(strstr(s, "WATCHDOG") == NULL);
+        if (fails) {
+            printf("--- slowdriver log ---\n%s\n", s);
+        }
+        r = run(argv[0], "deaddriver", log);
+        s = read_file(log);
+        CHECK(r == 4);
+        CHECK(strstr(s, "WATCHDOG: the render thread: picture 135 has not finished its submit and "
+                        "present after 4 s (limit 4 s); the last finished 134") != NULL);
+        if (fails) {
+            printf("--- deaddriver log ---\n%s\n", s);
+        }
+        setenv("ICO_TEST_NO_PATIENCE", "1", 1);
+        r = run(argv[0], "deaddriver", log);
+        unsetenv("ICO_TEST_NO_PATIENCE");
+        s = read_file(log);
+        CHECK(r == 4);
+        CHECK(strstr(s, "after 1 s (limit 1 s); the last finished 134") != NULL);
         clear_dir(rdir);
         rmdir(rdir);
     }

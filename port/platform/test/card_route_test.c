@@ -470,6 +470,25 @@ static void test_kept(void)
     es->mark = CARD_ROUTE_MARK_CHECKED;
     CHECK(card_route_kept_use(&k, key, both, 2, &api, why, sizeof why) == CARD_ROUTE_KEPT_USE,
           "checked, no start yet");
+    /* a start that came up and lost the graphics device before it was over
+       is one that did not get there: the second in a row leaves the route
+       alone; one that got through ends the row */
+    {
+        int begun = card_route_kept_begin(es);
+        CHECK(begun == 1 && es->mark == CARD_ROUTE_MARK_STARTING, "a first start: %d", begun);
+        card_route_kept_up(es);
+        CHECK(es->starts == 0 && es->mark == CARD_ROUTE_MARK_UP && card_route_kept_begin(es) == 1,
+              "one that got through, and the next");
+        card_route_kept_up(es);
+        card_route_kept_lost(es, 1);
+        CHECK(!card_route_kept_closed(&k, "opengles"), "one lost start: used once more");
+        begun = card_route_kept_begin(es);
+        CHECK(begun == CARD_ROUTE_STARTS_MAX, "the second in a row: %d", begun);
+        card_route_kept_up(es);
+        CHECK(!card_route_kept_closed(&k, "opengles"), "up: not left alone");
+        card_route_kept_lost(es, begun);
+        CHECK(card_route_kept_closed(&k, "opengles"), "two lost starts in a row: left alone");
+    }
     /* one start that ended before its renderer was up (the window closed
        during the first shader compile): used once more; two in a row: not */
     es->mark = CARD_ROUTE_MARK_STARTING;

@@ -154,6 +154,12 @@ cannot use it, the processor draws every picture instead, and the game is
 far too slow to play: 2 to 4 pictures a second on the one Chromebook
 measured.
 
+The first start that draws with the graphics chip takes longer than the
+later ones: ChromeOS prepares the game's drawing programs one after
+another while the start-up screen is up. The screen can stand still for
+half a minute at a time on a small processor; that is not a crash. Let it
+finish. When the game's version changes it can happen once more.
+
 The game checks this each time it starts. If the processor is drawing, a
 box on screen says so for about 20 seconds, with the
 cause it found and, when there is something you can do, every step to

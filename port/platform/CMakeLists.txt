@@ -29,6 +29,7 @@ target_sources(ico_platform PRIVATE
     frame_mailbox.c
     game_data_range.c
     gpu_hang.c
+    diag_patience.c
     gl_switch_rule.c
     gfx_trial.c
     gpu_sysfs.c

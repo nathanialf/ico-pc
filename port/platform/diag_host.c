@@ -38,6 +38,7 @@
 #include "fiber.h"
 #include "diag_libs.h" /* a library's name, offset and build ID (issue 233) */
 #include "gpu_hang.h"
+#include "diag_patience.h"
 #include "pipeline_skip.h"
 #include "memory_floor.h"
 #include "host_fs.h"
@@ -5863,6 +5864,7 @@ static void watchdog_loop(void)
     IcoGpuHangWatch hang_watch;
     IcoGpuResetWatch reset_watch;
     IcoRenderHangWatch render_watch;
+    DiagPatience patience; /* an OpenGL driver's time for a picture */
     /* the switch's watch (ico_diag_watchdog_switch): on, the progress and
        pipeline counts last seen, when either last moved */
     int sw_on = 0;
@@ -5872,6 +5874,7 @@ static void watchdog_loop(void)
     memset(&hang_watch, 0, sizeof hang_watch);
     memset(&reset_watch, 0, sizeof reset_watch);
     memset(&render_watch, 0, sizeof render_watch);
+    memset(&patience, 0, sizeof patience);
     for (;;) {
         double now;
         unsigned int ticks;
@@ -6091,6 +6094,7 @@ static void watchdog_loop(void)
            while a limit is in force, like the bound below. One end: this
            thread runs either, once (fatal_once). */
         hang_ms = gpu_hang_limit_ms;
+        patience.open = 0;
         if (hang_ms != 0 && (first_s != 0 || later_s != 0)) {
             IcoDiagGpu g;
             /* the reset stop (gpu_hang.h, issue 215): the same wait with
@@ -6134,16 +6138,27 @@ static void watchdog_loop(void)
             int (*beat)(unsigned long long *, unsigned long long *) = render_beat_fn;
             unsigned long long rseq = 0, rdone = 0;
             const int creating = ico_pipe_note_creating(activity, g.bg_pipes_left);
-            if (beat != NULL && !effects_program && beat(&rseq, &rdone) &&
-                ico_render_hang_step(&render_watch, (double)hang_ms / 1000.0, rseq, rdone,
-                                     activity_seq, creating, poll_dt, poll_counted)) {
+            const int beats = beat != NULL && !effects_program && beat(&rseq, &rdone);
+            const double render_lim =
+                diag_patience_limit(&patience, (double)hang_ms / 1000.0, beats && rseq != 0);
+            const int hung =
+                beats && ico_render_hang_step(&render_watch, render_lim, rseq, rdone, activity_seq,
+                                              creating, poll_dt, poll_counted);
+            const double back_s =
+                diag_patience_step(&patience, render_watch.w.counted_s, render_lim, rseq, hung);
+            if (back_s > 0.0) {
+                /* the driver's time, not the game's: neither limit counts it */
+                start = start + back_s < now ? start + back_s : now;
+                last_alive = last_alive + back_s < now ? last_alive + back_s : now;
+            }
+            if (hung) {
                 render_hang_seq = rseq;
                 render_hang_s = render_watch.w.counted_s;
                 render_hang = 1;
                 snprintf(reason, sizeof reason,
                          "the render thread: picture %llu has not finished its submit and present "
                          "after %.0f s (limit %.0f s); the last finished %llu",
-                         rseq, render_watch.w.counted_s, (double)hang_ms / 1000.0, rdone);
+                         rseq, render_watch.w.counted_s, render_lim, rdone);
                 watchdog_fire(reason);
                 continue;
             }
@@ -6189,6 +6204,10 @@ static void watchdog_loop(void)
             }
         }
 #endif
+        /* under a picture that an OpenGL driver holds, its own limit judges
+           first (gpu_hang.h) */
+        const double first_lim = diag_patience_tick_limit(&patience, first_s);
+        const double later_lim = diag_patience_tick_limit(&patience, later_s);
         /* the bound only while a limit is in force: with the watchdog off
            ([dev] watchdog = 0), and on Android before the game starts
            (ico_diag_start_reporter, the start-up set's progress pump), a
@@ -6201,21 +6220,21 @@ static void watchdog_loop(void)
                      os_wait_name(), os_wait_limit_s);
             watchdog_fire(reason);
         } else if (first_s != 0 && ticks == 0 &&
-                   now - start - (pres - pres_start) - (os - os_start) >= first_s) {
-            snprintf(reason, sizeof reason, "no Main tick %u s after boot started (watchdog=%u)",
-                     first_s, first_s);
+                   now - start - (pres - pres_start) - (os - os_start) >= first_lim) {
+            snprintf(reason, sizeof reason, "no Main tick %.0f s after boot started (watchdog=%u)",
+                     first_lim, first_s);
             watchdog_fire(reason);
         } else if (later_s != 0 && ticks > 0 &&
-                   now - last_alive - (pres - pres_alive) - (os - os_alive) >= later_s) {
+                   now - last_alive - (pres - pres_alive) - (os - os_alive) >= later_lim) {
             if (movie_playing) {
                 snprintf(reason, sizeof reason,
-                         "a movie was playing and showed no new picture for %u s (the last "
+                         "a movie was playing and showed no new picture for %.0f s (the last "
                          "was tick %u, progress %u)",
-                         later_s, ticks, prog);
+                         later_lim, ticks, prog);
             } else {
                 snprintf(reason, sizeof reason,
-                         "no new Main tick for %u s (the last was tick %u, progress %u)", later_s,
-                         ticks, prog);
+                         "no new Main tick for %.0f s (the last was tick %u, progress %u)",
+                         later_lim, ticks, prog);
             }
             watchdog_fire(reason);
         }

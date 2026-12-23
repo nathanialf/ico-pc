@@ -239,6 +239,15 @@ CardRouteKeptApi *card_route_kept_api(CardRouteKept *k, const char *api);
    CARD_ROUTE_STARTS_MAX starts never came up */
 int card_route_kept_closed(const CardRouteKept *k, const char *api);
 
+/* the kept starts of one API: a start on it begins (one more in a row where
+   the last did not get through; the count is returned), its renderer is up
+   (the row is over), and the device lost after that but before the start was
+   over: the row goes on as if it had not come up, begun being the count that
+   the start began with */
+int card_route_kept_begin(CardRouteKeptApi *a);
+void card_route_kept_up(CardRouteKeptApi *a);
+void card_route_kept_lost(CardRouteKeptApi *a, int begun);
+
 /* how many starts on the route in a row may end before the renderer is up
    (the player closing the window during the first start's shader compile is
    one) before it is left alone for this Linux: the start guard's own count

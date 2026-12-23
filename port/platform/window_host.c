@@ -72,6 +72,8 @@
 #include "mem_watch.h"
 #include "window_lines.h"
 #include "window_loss.h"
+#include "window_patience.h" /* an OpenGL driver's time for one call (issue 243) */
+#include "card_route_host.h"
 #include "window_pipeline_skip.h"
 #include "window_bones.h"
 #include "window_robust.h"
@@ -1241,6 +1243,7 @@ static bool SDLCALL lifecycle_watch(void *userdata, SDL_Event *event)
    progress_present_notes names its own static.  window_loss.c reaches them
    through the forwards at this file's end. */
 static int pipeline_progress(void *ctx, uint32_t done, uint32_t total);
+static int device_lost_quit(void);
 static int progress_present_notes(const char *title, const char *phase, int pct, int allowCancel,
                                   const char *note0, const char *note1);
 
@@ -1318,6 +1321,18 @@ static void start_pulse(const char *next)
     }
 }
 
+/* the self-tests' own pipelines on a device whose driver compiles at a
+   program's first draw (RhiLimits.firstDrawCompiles, issue 243: seconds each,
+   made one after another here): the screen drawn between two of them, its
+   self-test segment moving with their count */
+static int selftests_progress(void *ctx, uint32_t done, uint32_t total)
+{
+    (void)ctx;
+    window_start_segment(START_SEG_SELFTESTS, total + done, 2u * total);
+    start_pulse(NULL);
+    return s_quitLatched;
+}
+
 static void selftests_screen(int drawNow, int setWillRun)
 {
     s_selftests.startNs = SDL_GetTicksNS();
@@ -1329,6 +1344,9 @@ static void selftests_screen(int drawNow, int setWillRun)
     rd_set_start_pulse_fn(start_pulse); /* to the start's end (or the switch's) */
     if (drawNow) {
         selftests_draw();
+    }
+    if (rhi_limits() != NULL && rhi_limits()->firstDrawCompiles) {
+        rd_set_pipeline_progress(selftests_progress, NULL);
     }
     ico_diag_set_selftest(1);
 }
@@ -1344,6 +1362,9 @@ static void selftests_between(void)
 static void selftests_done(void)
 {
     ico_diag_set_selftest(0);
+    if (rhi_limits() != NULL && rhi_limits()->firstDrawCompiles) {
+        rd_set_pipeline_progress(NULL, NULL);
+    }
     window_start_segment(START_SEG_SELFTESTS, 2, 2);
     window_start_end_segment(START_SEG_SELFTESTS);
     fprintf(stderr,
@@ -1352,6 +1373,11 @@ static void selftests_done(void)
             (double)(SDL_GetTicksNS() - s_selftests.startNs) / 1e6,
             s_selftests.drawn ? "drawn" : "not drawn (no draw due in them)");
     s_selftests.pending = 0;
+    if (!s_open) {
+        /* a loss in them ends the start here: what follows reads the device
+           (a switch asks reopen_lost) */
+        (void)device_lost_quit();
+    }
 }
 
 #ifdef __ANDROID__
@@ -2502,6 +2528,7 @@ open_window:
         const int tracked = rhi_gpu_progress(&gp);
 
         ico_diag_set_gpu_hang(window_gpu_progress, window_gpu_hang);
+        window_patience_start();
         if (!s_hangSaid) {
             s_hangSaid = 1;
             fprintf(stderr, "%s",
@@ -2511,6 +2538,7 @@ open_window:
                             : "window: GPU hang: not told from a freeze on this graphics backend "
                               "(it does not track its submissions); its driver reports a hung "
                               "device as a loss\n");
+            fputs(window_patience_words(ico_diag_gpu_hang_limit()), stderr);
         }
     }
 #ifdef ICO_IOS
@@ -2892,7 +2920,7 @@ open_window:
 }
 
 /* an OpenGL device lost inside its start in the switch (a fence past the
-   GPU hang limit: port/rhi/gl/gl_device.c gl_wait_sync): the renderer is
+   driver's time: port/rhi/gl/gl_device.c gl_wait_sync): the renderer is
    taken down again and the switch fails as a device that did not start
    (it goes back); 1 when that happened. The other backends' losses keep
    their path (the pump's loss box) */
@@ -3307,6 +3335,9 @@ static int device_lost_quit(void)
     if (!s_shown) {
         s_shown = 1;
         fprintf(stderr, "window: the graphics device was lost; quitting\n");
+        if (!s_open) {
+            card_route_start_lost(); /* ChromeOS's Linux: this start did not get there */
+        }
 #ifdef __ANDROID__
         ico_gpu_driver_android_device_lost(); /* a package's first 30 s count as a crash in it */
 #endif

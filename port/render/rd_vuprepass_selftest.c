@@ -805,8 +805,11 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
         g_rd.msaaBlocked = wasBlocked;
         if (!refOk || !preOk) {
             v->on = false;
-            snprintf(v->text, sizeof v->text, "the device failed in the replays %s the pre-pass",
-                     refOk ? "with" : "without");
+            snprintf(v->text, sizeof v->text, "the device failed in the replays %s the pre-pass%s",
+                     refOk ? "with" : "without",
+                     rhi_device_lost() ? ": the graphics device was lost, so this is not the "
+                                         "pre-pass's verdict: tried again at the next start"
+                                       : "");
         } else {
             char cmpWords[200];
             snprintf(cmpWords, sizeof cmpWords,
@@ -999,7 +1002,7 @@ bool rd_vuprepass_selftest(void)
     const size_t failed0 = strlen(g_rdRec.failed); /* rungs given up before (a build) */
     const bool cmpTried = rd__vu_compact_active(); /* the index compaction in the replays */
     runSelftest(t, &v);
-    if (!v.on && cmpTried) {
+    if (!v.on && cmpTried && !rhi_device_lost()) {
         /* the index compaction judged with the record (rd_vu_compact.h): a
          * failure with it is run again without it before the record's own
          * rungs; a pass then refuses it for the run */
@@ -1009,7 +1012,7 @@ bool rd_vuprepass_selftest(void)
         rd__vu_compact_refuse(v.text);
         runSelftest(t, &v);
     }
-    while (!v.on && rd__vu_record_buffered()) {
+    while (!v.on && rd__vu_record_buffered() && !rhi_device_lost()) {
         const bool compute = rd__vu_record_compute();
         rd__log("VU pre-pass: the record %s failed the self-test (%s) in %.1f ms: the "
                 "self-test again one rung down",
@@ -1085,6 +1088,10 @@ bool rd_vuprepass_selftest(void)
         /* the fast pixel build's (rd_fastps_selftest.c), after them */
         attemptTest(RD_CHECK_FASTPS, "the fast pixel build's", rd__fps_selftest,
                     rd__fps_selftest_skip, t);
+    } else if (rhi_device_lost()) {
+        rd__vu_zero_selftest_skip(kLostBefore);
+        rd__nd_selftest_skip(kLostBefore);
+        rd__fps_selftest_skip(kLostBefore);
     } else {
         rd__vu_zero_selftest_skip("the VU pre-pass failed its self-test");
         rd__nd_selftest_skip("the VU pre-pass failed its self-test");

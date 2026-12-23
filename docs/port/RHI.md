@@ -2009,14 +2009,19 @@ shaderless start-up screen (`gl_start_screen.c`, [PLATFORM.md](PLATFORM.md#the-s
 **Frames** (`gl_device.c`). Command lists execute while they are recorded; `rhi_submit` places the
 slot's fence (`gl_frame_fence`: `glFenceSync`, then `glFlush`). `rhi_wait_frame` moves to the next
 slot, waits for its fence (`glClientWaitSync`, counted into `fenceWaits` and `fenceWaitNs` when it
-blocks; after 2 s it logs `rhi_gl: a frame's fence has not signalled after 2.0 s; still waiting`).
-The wait is held to the hooks' `limitNs`, else `ICO_GPU_HANG_LIMIT`'s seconds where set, else none
-(the tests), in 50 ms slices with the pump between them where the hooks are set (1 s slices
-otherwise; `gl_sync_wait_limited`); past the limit the device counts as lost (`rhi_device_lost`,
+blocks; after 2 s, then at each GPU hang limit's time, it logs `rhi_gl: a frame's fence has not
+signalled after 2.0 s; still waiting (until 60 s; the driver has no way to report a loss here)`, or
+`the driver reports no loss`).
+The wait is held to the time an OpenGL driver is given (`port/rhi/rhi_patience.h`, below), none
+without a hang limit (the tests), in 50 ms slices with the pump between them where the hooks are
+set (1 s slices otherwise; `gl_sync_wait_limited`); past it, or as soon as the driver reports a loss,
+the device counts as lost (`rhi_device_lost`,
 the window's loss path, or an OpenGL switch going back when it happens during its start), no wait
 is made again and `rhi_wait_idle`'s and `rhi_shutdown`'s `glFinish` are skipped: `rhi_gl: a frame's
-fence has not signalled after N s (the limit N s, the GPU hang limit): the GPU or its driver
-stopped; the device counts as lost from now on (replay R, frame F)`. Then it runs the slot's deletes, resets its bind group arena and reads its timestamps. A
+fence has not signalled after N s (the limit N s, from the GPU hang limit of N s and this run's
+longest wait that came back, N s): the GPU or its driver stopped; the device counts as lost from now
+on (replay R, frame F)`. A wait of 2 s or more that came back is said too (`... signalled after N s:
+the driver was slow and went on; a wait may take N s from here`). Then it runs the slot's deletes, resets its bind group arena and reads its timestamps. A
 `glFenceSync` that fails (`rhi_gl: glFenceSync failed (N so far): the frame slot waits with
 glFinish`) leaves the slot without a fence; unless a later submit of the slot places one, its
 recycle waits with `glFinish` (`GlFrame.needFinish`). GPU timestamps
@@ -2024,6 +2029,18 @@ are `glQueryCounter(GL_TIMESTAMP)` on a query object per index and slot, made at
 read once the fence has passed (`rhi_gl: GPU timestamps: on (glQueryCounter, 256 per frame slot;
 in the replays timed pass by pass each stamp's issue time is read ...)`). `rhi_wait_idle` is
 `glFinish`.
+
+**The time an OpenGL driver is given** (`port/rhi/rhi_patience.h`, issue 243). OpenGL lets a driver
+compile a program inside any draw, or behind it, without a word, so a call or a fence may take as
+long as a compile (22 s in one call on a two-core Chromebook, the driver then going on): elapsed time
+under this limit is no loss and no hang. The limit is four times the GPU hang limit (60 s by
+default: twice the watchdog's 30 s, the time a new Main tick is given), or four times the longest wait
+of this run that came back when that is more, and at most 600 s, so a dead driver is always found.
+Both the fence waits here and the watchdog's count of the render thread's picture
+([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)) read the one record. A driver's own word ends the
+wait at once: `glGetGraphicsResetStatus`, read where the context's reset strategy is
+`GL_LOSE_CONTEXT_ON_RESET`. The game does not ask for that strategy (under it a reset that the driver
+would recover from ends the context), and Mesa's virgl offers none, so there the time decides alone.
 
 **The busy clock** (`rhi_read_timestamps_busy`, `gl_device.c` `gl_collect_busy`). A list executes
 while it is recorded, so when the walk is slower than the GPU the GPU idles between the commands

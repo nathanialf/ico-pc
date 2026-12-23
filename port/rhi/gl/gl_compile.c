@@ -81,6 +81,7 @@
 #include "gl_internal.h"
 #include "gl_cpu_clock.h"
 #include "gl_current.h"
+#include "../rhi_patience.h"
 #include "rhi_gl.h"
 #include <stdlib.h>
 #include <string.h>
@@ -745,6 +746,16 @@ void gl_compile_init(void)
                                    : "each compile blocks the window until it returns");
 }
 
+/* the time without progress a compile is given: the window's (the GPU hang
+   limit), and on a virtual device (gl_warm.c) an OpenGL driver's time
+   (rhi_patience.h): there the compile thread's last call waits, without the
+   CPU, behind whatever the other side of the machine compiles for a
+   pipeline's first draw */
+static uint64_t gl_compile_limit(void)
+{
+    return g_gl.warm ? rhi_patience_ns(g_gl.waits.limitNs) : g_gl.waits.limitNs;
+}
+
 /* the compile thread used the CPU in a window since the last call (*seen:
    the caller's count of such windows): the window's moved hook (rhi.h
    RhiWaitHooks.moved: the switch's watch, issue 233: one compile of 58.8 s
@@ -767,6 +778,9 @@ static void gl_compile_tick(const char *name, bool cached, uint64_t heldNs, uint
                             const GlProgress *pr, uint64_t *saidNs, uint32_t *seen)
 {
     gl_compile_moved(pr, seen);
+    if (g_gl.warm && g_gl.waits.moved) {
+        g_gl.waits.moved(g_gl.waits.ctx); /* gl_compile_limit ends the wait, not the watch */
+    }
     if (heldNs >= GL_COMPILE_SLOW_NS && (*saidNs == 0 || heldNs - *saidNs >= GL_COMPILE_EVERY_NS)) {
         *saidNs = heldNs;
         GL_LOG_DIRECT("shader %s: %s for %.1f s (the window takes its events meanwhile): "
@@ -779,7 +793,7 @@ static void gl_compile_tick(const char *name, bool cached, uint64_t heldNs, uint
                       (double)heldNs / 1e9, (double)gl_progress_thread_used(pr) / 1e9,
                       pr->haveThr ? "" : " (no clock)", (double)gl_progress_others_used(pr) / 1e9,
                       pr->lastBy == GL_PROGRESS_NONE ? "none yet" : gl_progress_by_text(pr->lastBy),
-                      (double)idleNs / 1e9, (double)g_gl.waits.limitNs / 1e9);
+                      (double)idleNs / 1e9, (double)gl_compile_limit() / 1e9);
     }
     if (g_gl.waits.pump) {
         char what[128];
@@ -865,7 +879,7 @@ static void giveUp(GlCompiler *c, GlJob *j)
    given up on (c left, *idle and *held the times) */
 static bool waitJob(GlCompiler *c, GlJob *j, uint64_t t0, uint64_t *heldOut)
 {
-    const uint64_t limit = g_gl.waits.limitNs;
+    const uint64_t limit = gl_compile_limit();
     uint64_t said = 0;
     uint32_t seen = 0; /* the compile thread's windows with progress, told (gl_compile_moved) */
     GlProgress pr;
@@ -1219,7 +1233,7 @@ void gl_compile_later_forget(GlJob *j)
 static void gl_compile_stop(GlCompiler *c)
 {
     const uint64_t t0 = gl_now_ns();
-    const uint64_t limit = g_gl.waits.limitNs;
+    const uint64_t limit = gl_compile_limit();
     uint64_t said = 0;
     uint32_t seen = 0; /* the compile thread's windows with progress, told (gl_compile_moved) */
     GlProgress pr;

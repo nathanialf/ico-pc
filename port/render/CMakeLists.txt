@@ -3672,6 +3672,7 @@ endif()
 include(rd_gl42.cmake) # the OpenGL twins held to a 4.2 driver (issue 233)
 include(rd_gl43.cmake) # the OpenGL twins on a 4.3 driver without buffer storage (virgl)
 include(rd_gles.cmake) # the renderer on OpenGL ES (its shader column, flat outputs, twins)
+include(rd_first_draw.cmake) # a lost device in the start-up checks, a virtual device's first draws (issue 243)
 include(rd_early.cmake)
 include(rd_vu_flat0.cmake) # the main shader's flat outputs at the provoking corner
 include(rd_pass_objects.cmake) # Qualcomm's passes as VkRenderPass objects (issue 123)

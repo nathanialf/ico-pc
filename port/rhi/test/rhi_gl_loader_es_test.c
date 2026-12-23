@@ -136,6 +136,7 @@ int main(void)
                                         "GL_EXT_disjoint_timer_query",
                                         "GL_OES_viewport_array",
                                         "GL_KHR_parallel_shader_compile",
+                                        "GL_KHR_robustness",
                                         "GL_QCOM_shader_framebuffer_fetch_noncoherent",
                                         NULL};
     unsigned optional = 99, absent = 0;
@@ -154,6 +155,7 @@ int main(void)
     NAMED(GetQueryObjectui64v, "glGetQueryObjectui64vEXT");
     NAMED(ViewportIndexedf, "glViewportIndexedfOES");
     NAMED(MaxShaderCompilerThreadsKHR, "glMaxShaderCompilerThreadsKHR");
+    NAMED(GetGraphicsResetStatus, "glGetGraphicsResetStatusKHR");
     NAMED(FramebufferFetchBarrierQCOM, "glFramebufferFetchBarrierQCOM");
     NAMED(GetQueryObjectuiv, "glGetQueryObjectuiv");
     /* the replacements' (gl_es_fall.c): the buffers' copies sent, the

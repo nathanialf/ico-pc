@@ -1,0 +1,257 @@
+/* gl_warm.c: a pipeline's first draw, made when the pipeline is (issue 243).
+ *
+ * Mesa's virtual graphics device (virgl: ChromeOS's Linux, virtual
+ * machines) hands each shader to the other side of the machine and calls it
+ * linked: the link status is the guest's own, the driver implements neither
+ * a completion status (GL_COMPLETION_STATUS_KHR is always true) nor a reset
+ * status, and the graphics driver on the other side (Mesa's iris: its
+ * precompile runs on threads of its own) is waited for by the first draw that
+ * names the program.  The whole device stands still meanwhile, the window
+ * system's drawing included.  On a two-core Chromebook that was 17 s in the
+ * start-up checks and 22 s in one picture of the opening, both taken for a
+ * graphics card that had stopped.
+ *
+ * So on such a device rhi_create_pipeline(s) also draws three vertices with
+ * the pipeline, in its own state and into a small target of its own formats
+ * (a driver compiles again for a state it did not foresee), and waits for a
+ * fence behind them.  The compile then belongs to the pipeline's creation, as
+ * on the other graphics APIs: the start-up set counts it, its screen moves
+ * from one pipeline to the next, and play draws with programs that are
+ * ready.  The wait is gl_device.c's (the window's events between slices, the
+ * time an OpenGL driver is given, rhi_patience.h).
+ *
+ * Everything the shaders read is zeros (uniforms, storage, vertices; no
+ * texture), so their loops end at once and nothing of the game's is touched.
+ * The driver is told by its name, which the virtual device gives to the
+ * whole chain ("virgl (<the other side's renderer>)").
+ *
+ * ICO_GL_FAKE_LATE_COMPILE_MS=<ms> (the tests only): this device taken as
+ * such a one, each program pair's first draw held for ms. */
+#include "gl_internal.h"
+#include <stdlib.h>
+#include <string.h>
+
+#define GL_WARM_SIZE 4u
+#define GL_WARM_TARGETS 32u
+#define GL_WARM_BYTES 65536u
+#define GL_WARM_PAIRS 1024u
+#define GL_WARM_LINE_NS 500000000ull /* a first draw this long gets a line */
+
+typedef struct GlWarmTarget {
+    RhiFormat color[RHI_MAX_COLOR_TARGETS];
+    uint32_t colorCount;
+    RhiFormat depth;
+    uint32_t samples;
+    GLuint fbo, tex[RHI_MAX_COLOR_TARGETS + 1];
+} GlWarmTarget;
+
+static struct {
+    GlWarmTarget target[GL_WARM_TARGETS];
+    uint32_t targets;
+    GLuint zeros, sink;
+    uint32_t fakeMs;
+    GLuint pair[GL_WARM_PAIRS]; /* the fake: program pipelines held already */
+    uint32_t pairs;
+    uint32_t drawn, skipped, slow, errors;
+    uint64_t ns, longestNs;
+    char longest[96];
+} s_w;
+
+void gl_warm_init(void)
+{
+    memset(&s_w, 0, sizeof(s_w));
+    const char *fake = getenv("ICO_GL_FAKE_LATE_COMPILE_MS");
+    const long ms = fake && fake[0] ? strtol(fake, NULL, 10) : 0;
+    s_w.fakeMs = ms > 0 ? (uint32_t)ms : 0u;
+    g_gl.warm = s_w.fakeMs != 0u || SDL_strncasecmp(g_gl.adapterName, "virgl", 5) == 0;
+    g_gl.limits.firstDrawCompiles = g_gl.warm;
+    if (g_gl.warm) {
+        GL_LOG_DIRECT("first draws: this is a virtual graphics device%s: its shaders are compiled "
+                      "on the other side of the machine at a program's first draw, which the link "
+                      "status does not tell; each pipeline is drawn with once when it is made, and "
+                      "its fence waited for, so the compiles are the start's",
+                      s_w.fakeMs ? " (ICO_GL_FAKE_LATE_COMPILE_MS, the tests)" : "");
+    }
+}
+
+static GLuint warm_buffer(void)
+{
+    void *zeros = calloc(1, GL_WARM_BYTES);
+    GLuint b = 0;
+    if (!zeros) {
+        return 0;
+    }
+    glf.GenBuffers(1, &b);
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, b);
+    glf.BufferData(GL_COPY_WRITE_BUFFER, GL_WARM_BYTES, zeros, GL_STATIC_DRAW);
+    glf.BindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    free(zeros);
+    return b;
+}
+
+static GLuint warm_texture(RhiFormat f, uint32_t samples)
+{
+    const GLenum target = samples > 1u ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
+    GLuint t = 0;
+    glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit (gl_internal.h) */
+    glf.GenTextures(1, &t);
+    glf.BindTexture(target, t);
+    if (samples > 1u) {
+        glf.TexStorage2DMultisample(target, (GLsizei)samples, gl_format(f)->internal, GL_WARM_SIZE,
+                                    GL_WARM_SIZE, GL_TRUE);
+    } else {
+        glf.TexStorage2D(target, 1, gl_format(f)->internal, GL_WARM_SIZE, GL_WARM_SIZE);
+    }
+    glf.BindTexture(target, 0);
+    return t;
+}
+
+static void warm_target_free(GlWarmTarget *t)
+{
+    glf.DeleteFramebuffers(1, &t->fbo);
+    for (uint32_t i = 0; i <= RHI_MAX_COLOR_TARGETS; i++) {
+        if (t->tex[i]) {
+            glf.DeleteTextures(1, &t->tex[i]);
+        }
+    }
+    memset(t, 0, sizeof(*t));
+}
+
+/* a framebuffer of the pipeline's formats, kept for the next of them */
+static GLuint warm_fbo(const GlPipeline *p)
+{
+    for (uint32_t i = 0; i < s_w.targets; i++) {
+        const GlWarmTarget *t = &s_w.target[i];
+        if (t->colorCount == p->colorCount && t->depth == p->depthFormat &&
+            t->samples == p->samples &&
+            memcmp(t->color, p->colorFormats, p->colorCount * sizeof(p->colorFormats[0])) == 0) {
+            return t->fbo;
+        }
+    }
+    if (s_w.targets == GL_WARM_TARGETS) {
+        warm_target_free(&s_w.target[--s_w.targets]); /* its draws were waited for */
+    }
+    GlWarmTarget *t = &s_w.target[s_w.targets];
+    t->colorCount = p->colorCount;
+    t->depth = p->depthFormat;
+    t->samples = p->samples;
+    memcpy(t->color, p->colorFormats, sizeof(t->color));
+    const GLenum target = p->samples > 1u ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
+    GLenum bufs[RHI_MAX_COLOR_TARGETS + 1] = {GL_NONE};
+    for (uint32_t i = 0; i < p->colorCount; i++) {
+        t->tex[i] = warm_texture(p->colorFormats[i], p->samples);
+        bufs[i] = GL_COLOR_ATTACHMENT0 + i;
+    }
+    glf.GenFramebuffers(1, &t->fbo);
+    glf.BindFramebuffer(GL_FRAMEBUFFER, t->fbo);
+    for (uint32_t i = 0; i < p->colorCount; i++) {
+        glf.FramebufferTexture2D(GL_FRAMEBUFFER, bufs[i], target, t->tex[i], 0);
+    }
+    if (p->depthFormat != RHI_FMT_UNKNOWN) {
+        GLuint *d = &t->tex[RHI_MAX_COLOR_TARGETS];
+        *d = warm_texture(p->depthFormat, p->samples);
+        glf.FramebufferTexture2D(GL_FRAMEBUFFER,
+                                 gl_format(p->depthFormat)->stencil ? GL_DEPTH_STENCIL_ATTACHMENT
+                                                                    : GL_DEPTH_ATTACHMENT,
+                                 target, *d, 0);
+    } else if (p->colorCount == 0) {
+        glf.FramebufferParameteri(GL_FRAMEBUFFER, GL_FRAMEBUFFER_DEFAULT_WIDTH, GL_WARM_SIZE);
+        glf.FramebufferParameteri(GL_FRAMEBUFFER, GL_FRAMEBUFFER_DEFAULT_HEIGHT, GL_WARM_SIZE);
+    }
+    glf.DrawBuffers(p->colorCount ? (GLsizei)p->colorCount : 1, bufs);
+    const bool ok = glf.CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+    glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (!ok) {
+        warm_target_free(t);
+        return 0;
+    }
+    s_w.targets++;
+    return t->fbo;
+}
+
+/* the fake's: a program pair not held before */
+static bool warm_pair_new(GLuint ppo)
+{
+    for (uint32_t i = 0; i < s_w.pairs; i++) {
+        if (s_w.pair[i] == ppo) {
+            return false;
+        }
+    }
+    if (s_w.pairs < GL_WARM_PAIRS) {
+        s_w.pair[s_w.pairs++] = ppo;
+    }
+    return true;
+}
+
+void gl_warm_pipeline(uint32_t pipelineId, const char *name)
+{
+    const GlPipeline *p =
+        g_gl.warm && !g_gl.lost ? d3dp_pool_get(&g_gl.pipelines, pipelineId) : NULL;
+    if (!p) {
+        return;
+    }
+    if (!s_w.zeros) {
+        s_w.zeros = warm_buffer();
+        s_w.sink = warm_buffer();
+    }
+    const uint64_t t0 = gl_now_ns();
+    const GLuint fbo = s_w.zeros && s_w.sink ? warm_fbo(p) : 0u;
+    if (!fbo) {
+        s_w.skipped++;
+        gl_cmd_warm_draw(pipelineId, 0u, 0u, 0u, 0u, 0u, 0u); /* the bindings tried forgotten */
+        while (glf.GetError() != GL_NO_ERROR) {}
+        return; /* its first draw compiles it, as without this */
+    }
+    gl_cmd_warm_draw(pipelineId, fbo, GL_WARM_SIZE, GL_WARM_SIZE, s_w.zeros, s_w.sink,
+                     GL_WARM_BYTES);
+    const GLsync fence = glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    glf.Flush();
+    char what[160];
+    snprintf(what, sizeof(what), "pipeline %s's first draw (%s, %s)", name, p->vsName, p->fsName);
+    const uint64_t hold = s_w.fakeMs && warm_pair_new(p->ppo) ? s_w.fakeMs * 1000000ull : 0u;
+    (void)gl_wait_fence(fence, what, hold);
+    if (fence) {
+        glf.DeleteSync(fence);
+    }
+    const uint64_t ns = gl_now_ns() - t0;
+    bool failed = false;
+    for (int i = 0; i < 16 && !g_gl.lost && glf.GetError() != GL_NO_ERROR; i++) {
+        failed = true;
+    }
+    if (failed && s_w.errors++ == 0) {
+        GL_LOG("%s raised a GL error (reported once): it may be compiled again in play", what);
+    }
+    s_w.drawn++;
+    s_w.ns += ns;
+    if (ns > s_w.longestNs) {
+        s_w.longestNs = ns;
+        snprintf(s_w.longest, sizeof(s_w.longest), "%s, %s", p->vsName, p->fsName);
+    }
+    if (ns >= GL_WARM_LINE_NS && !g_gl.lost) {
+        s_w.slow++;
+        GL_LOG_DIRECT("%s took %.2f s: the driver compiled it there (first draws so far: %u in "
+                      "%.1f s, %u of them over %.1f s)",
+                      what, (double)ns / 1e9, s_w.drawn, (double)s_w.ns / 1e9, s_w.slow,
+                      (double)GL_WARM_LINE_NS / 1e9);
+    }
+}
+
+void gl_warm_shutdown(void)
+{
+    if (!g_gl.warm) {
+        return;
+    }
+    GL_LOG_DIRECT("first draws: %u pipelines drawn with when made, %.1f s in all, the longest "
+                  "%.2f s (%s), %u over %.1f s; %u could not be",
+                  s_w.drawn, (double)s_w.ns / 1e9, (double)s_w.longestNs / 1e9,
+                  s_w.longest[0] ? s_w.longest : "none", s_w.slow, (double)GL_WARM_LINE_NS / 1e9,
+                  s_w.skipped);
+    if (!g_gl.lost) {
+        while (s_w.targets) {
+            warm_target_free(&s_w.target[--s_w.targets]);
+        }
+        glf.DeleteBuffers(1, &s_w.zeros);
+        glf.DeleteBuffers(1, &s_w.sink);
+    }
+    memset(&s_w, 0, sizeof(s_w));
+}

@@ -8,8 +8,8 @@
  * here), and the fixed-function state in the RHI's own terms, which the
  * command code applies at each draw (gl_cmd.c).  OpenGL compiles nothing
  * here (the programs are linked; the driver may still specialise at the
- * first draw), so rhi_create_pipelines makes its batch on the calling
- * thread. */
+ * first draw, which gl_warm.c makes here on a driver that does all of it
+ * there), so rhi_create_pipelines makes its batch on the calling thread. */
 #include "gl_internal.h"
 #include "gl_es_iface.h"
 #include <stdlib.h>
@@ -373,6 +373,7 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     if (g_gl.debug && d->debugName && vaoMade) {
         glf.ObjectLabel(GL_VERTEX_ARRAY, p->vao, -1, d->debugName);
     }
+    gl_warm_pipeline(id, name); /* its compile finished now, where the driver waits for a draw */
     if (ms) {
         *ms = (float)((double)(gl_now_ns() - t0) / 1e6);
     }

@@ -620,6 +620,10 @@ rd_fastps_ab_nd 140.94
 rd_fill11_ab 80.51
 rd_fill11_gl 158.05
 rd_filter 0.01
+rd_first_draw_fog 9.00  # estimate: 4.5 s on the build PC (linux-x64, gcc) times 2
+rd_first_draw_layout 32.00  # estimate: 16.0 s on the build PC (linux-x64, gcc) times 2
+rd_first_draw_selftest 12.80  # estimate: 6.4 s on the build PC (linux-x64, gcc) times 2
+rd_first_draw_tex 40.00  # estimate: 20.0 s on the build PC (linux-x64, gcc) times 2
 rd_first_pass_gles 32.24
 rd_fixture_format 0.02
 rd_fixtures_check 7.55
@@ -1217,6 +1221,9 @@ rd_start_checks 0.01
 rd_start_checks_order 154.02
 rd_start_frame 26.20
 rd_start_frame_base 26.20
+rd_start_lost_inside 3.60  # estimate: 1.8 s on the build PC (linux-x64, gcc) times 2
+rd_start_lost_lost 5.40  # estimate: 2.7 s on the build PC (linux-x64, gcc) times 2
+rd_start_lost_sound 46.00  # estimate: 23.0 s on the build PC (linux-x64, gcc) times 2
 rd_state 0.06
 rd_state_gl 0.05
 rd_stencil_ab 42.40
@@ -1522,6 +1529,7 @@ rhi_gl_compute 0.04
 rhi_gl_cpu_clock 0.50
 rhi_gl_current 0.01
 rhi_gl_es_needs 0.01
+rhi_gl_first_draw 3.80  # estimate: 1.9 s on the build PC (linux-x64, gcc) times 2
 rhi_gl_gl42 1.98
 rhi_gl_gl42_refused 0.04
 rhi_gl_gl43_buffer_copies 0.30  # estimate: 0.3 s local (merge-wt_CHROMEOS-20261214T175332Z.lvp.log) x 1.05

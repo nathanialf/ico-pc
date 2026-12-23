@@ -574,9 +574,17 @@ typedef struct GlState {
      * copied at rhi_init; hasWaits false for the tests and tools */
     RhiWaitHooks waits;
     bool hasWaits;
-    /* a frame's fence not signalled within the limit (gl_wait_sync): the
-     * device counts as lost (rhi_device_lost), no wait is made again */
+    /* the driver said so, or a fence did not signal in the time an OpenGL
+     * driver is given (gl_wait_fence, rhi_patience.h): the device counts as
+     * lost (rhi_device_lost), no wait is made again */
     bool lost;
+    /* the context tells of a lost device (KHR_robustness, its reset
+     * strategy GL_LOSE_CONTEXT_ON_RESET): gl_reset_word */
+    bool resetWord;
+    /* the programs' compiles are finished with a draw of their own when a
+     * pipeline is made (gl_warm.c): the driver would compile at the first
+     * draw, unannounced */
+    bool warm;
     /* the shader compiles (gl_compile.c): the compile thread, NULL when the
      * compiles run on the calling thread; KHR_parallel_shader_compile used
      * there instead; a compile the driver stalled in (the device's start
@@ -700,6 +708,12 @@ GlCmdList *gl_get_cmd(RhiCommandList cl);
 /* After a submit's commands: the slot's fence (glFenceSync, then glFlush),
  * replacing an earlier one of the same frame; rhi_submit calls it. */
 void gl_frame_fence(void);
+/* Waits for a fence of the backend's own, as a frame's is waited for (the
+ * window's pump between slices, the driver's time, rhi_patience.h); what
+ * names it in the lines; the time held in ns.  g_gl.lost where the driver
+ * is gone.  holdNs: the tests' slow driver, the fence taken as not signalled
+ * for that long (0 none). */
+uint64_t gl_wait_fence(GLsync s, const char *what, uint64_t holdNs);
 /* True when the context offers an extension (GL_EXTENSIONS, GetStringi). */
 bool gl_has_extension(const char *name);
 /* Drains glGetError after a step of the backend's own (create, readback):
@@ -762,6 +776,22 @@ GLenum gl_blend_factor(RhiBlendFactor f);
 GLenum gl_blend_op(RhiBlendOp op);
 GLenum gl_compare(RhiCompare c);
 GLenum gl_stencil_op(RhiStencilOp op);
+
+/* gl_warm.c: a pipeline's first draw made when the pipeline is, on a
+ * driver that finishes the compile only there (its header says which and
+ * why).  gl_warm_init at rhi_init (the device's name known, its line);
+ * gl_warm_pipeline after a pipeline is made; gl_warm_shutdown with the
+ * context current (its line with the counts). */
+void gl_warm_init(void);
+void gl_warm_pipeline(uint32_t pipelineId, const char *name);
+void gl_warm_shutdown(void);
+/* gl_cmd.c, for gl_warm.c: three vertices drawn with the pipeline's own
+ * state into fbo (w x h), every uniform and storage point and vertex buffer
+ * holding zeros (the storage a shader writes: sink), outside the command
+ * lists: an open list binds its own again at its next command; fbo 0: only
+ * that, nothing drawn */
+void gl_cmd_warm_draw(uint32_t pipelineId, GLuint fbo, uint32_t w, uint32_t h, GLuint zeros,
+                      GLuint sink, uint32_t bytes);
 
 /* gl_swapchain.c */
 /* gl_compile.c: the shader compiles.  gl_compile_init at the end of

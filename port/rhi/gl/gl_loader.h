@@ -52,6 +52,7 @@
 #define GLES_CLIP "EXT_clip_control"
 #define GLES_BUF "EXT_buffer_storage"
 #define GLES_PSC "KHR_parallel_shader_compile"
+#define GLES_ROB "KHR_robustness"
 #define GLES_TBUF "EXT_texture_buffer OES_texture_buffer"
 #define GLES_FFNC "QCOM_shader_framebuffer_fetch_noncoherent"
 
@@ -241,6 +242,8 @@ typedef void(APIENTRYP PFNGLFRAMEBUFFERFETCHBARRIERQCOMPROC)(void);
     X(0, GLES_32, GLES_TBUF, PFNGLTEXBUFFERRANGEPROC, TexBufferRange)                              \
     X(0, GLES_N, GLES_NONE, PFNGLBINDBUFFERSRANGEPROC, BindBuffersRange)                           \
     X(0, GLES_X, GLES_PSC, PFNGLMAXSHADERCOMPILERTHREADSKHRPROC, MaxShaderCompilerThreadsKHR)    \
+    /* the driver's word on a lost device (KHR_robustness, 4.5 core) */                            \
+    X(0, GLES_X, GLES_ROB, PFNGLGETGRAPHICSRESETSTATUSPROC, GetGraphicsResetStatus)                \
     /* OpenGL ES's vertex textures' base (gl_es_fall.c; 4.1 core) */                               \
     X(1, GLES_R, GLES_NONE, PFNGLPROGRAMUNIFORM1UIPROC, ProgramUniform1ui)                         \
     /* the non-coherent framebuffer fetch's barrier (gl_es_local.c, the                            \

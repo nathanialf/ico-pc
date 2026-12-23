@@ -1218,8 +1218,10 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   memory rule's cap (`ico_pipe_mem_hold`: a creation growing 4 MB at every heartbeat is held for
   three times the limit, then fires at 41.75, 241.75 and 121.75 s under 10, 60 and 30 s; with
   the free memory under the floor or a low-memory level from 20 s the limit fires at 20 s plus
-  the limit; a new creation starts its own hold; the limit off never fires);
-  pure (`gpu_hang`).
+  the limit; a new creation starts its own hold; the limit off never fires), and an OpenGL
+  driver's time for one picture (issue 243, 60 s: a draw of 22 s that comes back fires nothing and
+  is told, one that never does fires at 60 s, the limits without a Main tick stand back
+  meanwhile); pure (`gpu_hang`).
 - `gpu_driver_test.c`: the Android driver packages: `meta.json`, refusals, installs from zips made
   here, the trial marker, the ELF page-size check (`test_pages`: two synthetic ELF64 headers, 4 KB and 16 KB
   aligned, and one with a single 4 KB segment, on a 4 KB and a 16 KB phone; what cannot be read is not
