@@ -9,16 +9,16 @@
 
 - Android save states made with v0.12.7 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - On Options > Remap controls, the arrow that shows there are more rows sits closer to the list.
-- On some computers a room's wind or running water could be missing after a slow room change, with only the birds left. The sounds now always stay.
-- On phones using OpenGL ES, and on PCs using OpenGL or Direct3D with vsync on, the game could stay at 30 pictures a second for a whole session after a short hitch at start-up. It now goes back to full speed within a few seconds.
-- On computers where the processor draws the picture because no graphics chip driver works, frame rates of 60 and above no longer run the game at half speed or make it slow down and then jump ahead. It can still lose a moment right after the picture suddenly gets heavier, such as on entering a new area.
+- On some computers a room's wind or running water could be missing after a slow room change, with only the birds left. They no longer lose their place.
+- On phones using OpenGL ES, and on PCs using OpenGL or Direct3D with vsync on, the game could stay at 30 pictures a second for a whole session after a short hitch at start-up. It now goes back to full speed by itself, usually within a few seconds.
+- On computers whose pictures take long to draw (the processor drawing them, or a Chromebook's graphics chip), the game no longer runs at half speed at frame rates of 60 and above, and no longer slows down and then runs too fast to catch up, which also put the sound of cutscenes seconds behind. It can still lose a moment right after the picture suddenly gets heavier, such as on entering a new area. Not yet tried on a Chromebook.
 - The climbing test room (Extras > Unused content) no longer closes the game shortly after you enter it on computers.
 - On Chromebooks that draw with their graphics chip, the title screen and the opening ran at a few pictures a second with the Original preset, and new areas took seconds to appear. The game now hands its textures to the chip in a quicker way there. Not yet tried on a Chromebook.
 - Changing the preset loads only the textures that need it. On a slow connection to the graphics chip it could take over ten seconds and end the game.
 - Shadows no longer go missing for a moment when the picture's shape changes.
 - On a Chromebook that draws with its graphics chip, the game no longer closes with "The graphics card stopped responding" while ChromeOS is still preparing the game's graphics, or after a change of the preset or the aspect ratio. The first start may take a few minutes. Not yet tried on a Chromebook.
 - On a Chromebook that draws with its graphics chip, the faster way of drawing the 3D scenes now works. It was always switched off there. Not yet tried on a Chromebook.
-- On a Chromebook, when the processor draws the game, its window has its title bar again, so you can drag it. When the graphics chip draws the game, the window still has no title bar for now. Not yet tried on a Chromebook.
+- On a Chromebook, when the processor draws the game, its window has its title bar again, so you can drag it. When the graphics chip draws the game, the window still has no title bar for now. The picture in that window can look a little softer than before. Not yet tried on a Chromebook.
 - Switching the Graphics API to OpenGL or OpenGL ES no longer flashes the whole window in one colour.
 - On a Chromebook, choosing OpenGL while playing now tells you that the graphics chip is only used after you start the game again.
-- Switching the Graphics API several times no longer uses more and more memory on computers that draw with the processor.
+- On Linux, switching the Graphics API several times no longer uses more and more memory on computers that draw with the processor.
