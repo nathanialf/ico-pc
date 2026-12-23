@@ -41,8 +41,10 @@
  * The tests' ICO_GL_FAKE_UPLOAD_TRIAL=<present> (the trial from there; OpenGL
  * ES's over 8 uploads), ICO_GL_FAKE_UPLOAD_MS=<buffer>,<client> (the start's
  * figures in place of the timed ones, its choice the run's) and
- * ICO_GL_FAKE_UPLOAD_QUEUE_MS=<ms> (an upload from the unpack buffer waits
- * that long when something was drawn since the last one did). */
+ * ICO_GL_FAKE_UPLOAD_QUEUE_MS=<ms> (desktop OpenGL's watch: made-up times, no
+ * clock: an upload from the unpack buffer takes that long when something was
+ * drawn since the last one did, 0 for a driver that never waits, and every
+ * other one GL_UP_FAKE_QUICK_NS). */
 #include "gl_upload.h"
 #include "gl_internal.h"
 #include <stdio.h>
@@ -57,6 +59,8 @@
  * timed doing so); the rounds: gl_upload_start_more */
 #define GL_UP_START_SIDE 32u
 #define GL_UP_START_BUFFER (4u << 20)
+/* a call that waits for nothing, of ICO_GL_FAKE_UPLOAD_QUEUE_MS */
+#define GL_UP_FAKE_QUICK_NS 5000u
 
 static struct {
     uint32_t n[2];
@@ -73,7 +77,8 @@ static struct {
     GlUploadWatch w;
     uint32_t trials, changes; /* the watch's so far, for its lines */
     int was;                  /* the form kept at its last line's time */
-    uint64_t queueNs;         /* ICO_GL_FAKE_UPLOAD_QUEUE_MS */
+    bool queueFake;           /* ICO_GL_FAKE_UPLOAD_QUEUE_MS */
+    uint64_t queueNs;         /* its wait */
     uint64_t queueDraws;      /* the draws made when a call last waited for them */
 } s_up = {.chosen = -1, .trial = GL_UP_TRIAL_FROM};
 
@@ -153,6 +158,7 @@ void gl_upload_start(void)
     s_up.trialSet = v && v[0];
     s_up.trial = s_up.trialSet ? (uint64_t)strtoull(v, NULL, 10) : GL_UP_TRIAL_FROM;
     v = getenv("ICO_GL_FAKE_UPLOAD_QUEUE_MS");
+    s_up.queueFake = v && v[0];
     s_up.queueNs = v && atoi(v) > 0 ? (uint64_t)atoi(v) * 1000000u : 0u;
     if (gl_profile_es()) {
         return; /* the trial in play */
@@ -167,7 +173,7 @@ void gl_upload_start(void)
         return;
     }
     const bool client = gl_upload_start_client(least[0], least[1]);
-    if (faked && !s_up.trialSet) {
+    if (faked && !s_up.trialSet && !s_up.queueFake) {
         s_up.watch = false;
     }
     s_up.chosen = s_up.watch ? -1 : client;
@@ -282,16 +288,14 @@ int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch, ui
     return ((s_up.n[0] + s_up.n[1]) & 1u) ? GL_UPLOAD_TRIAL_CLIENT : GL_UPLOAD_TRIAL_BUFFER;
 }
 
-void gl_upload_queue_fake(void)
+/* what an upload of the watch takes under ICO_GL_FAKE_UPLOAD_QUEUE_MS */
+static uint64_t up_queue_fake(bool client)
 {
-    if (!s_up.queueNs || s_up.queueDraws == g_gl.counts.draws) {
-        return;
+    if (client || s_up.queueDraws == g_gl.counts.draws) {
+        return GL_UP_FAKE_QUICK_NS;
     }
     s_up.queueDraws = g_gl.counts.draws;
-    const uint64_t t0 = gl_now_ns();
-    while (gl_now_ns() - t0 < s_up.queueNs) {
-        SDL_DelayNS(200000);
-    }
+    return s_up.queueNs + GL_UP_FAKE_QUICK_NS;
 }
 
 void gl_upload_done(int form, uint64_t ns, const GlFormat *fm)
@@ -317,7 +321,8 @@ void gl_upload_done(int form, uint64_t ns, const GlFormat *fm)
     const int k = form == GL_UPLOAD_TRIAL_CLIENT;
     if (s_up.watch) {
         uint64_t figures[2] = {0, 0};
-        up_news(gl_upload_took(&s_up.w, k, ns, figures), figures);
+        const uint64_t took = s_up.queueFake ? up_queue_fake(k == 1) : ns;
+        up_news(gl_upload_took(&s_up.w, k, took, figures), figures);
         return;
     }
     s_up.n[k]++;

@@ -1087,8 +1087,6 @@ void gl_upload_start(void);
 bool gl_upload_map_read(void);
 int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch, uint64_t bytes);
 void gl_upload_done(int form, uint64_t ns, const GlFormat *fm);
-/* the tests' wait before an upload from the unpack buffer */
-void gl_upload_queue_fake(void);
 
 /* the tests' ICO_GL_FAKE_POISON_TEXTURES=1 (gl_resource.c): a new texture's colour storage, and
  * the uploads' fresh name (gl_texture_storage_again), cleared to a value no picture holds

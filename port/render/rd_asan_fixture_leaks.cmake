@@ -34,11 +34,16 @@ if(ICO_SANITIZE MATCHES "address")
         # shard 2: seven of the self-test twins, 2792 bytes in 3 objects each,
         # no frame of the port's as the allocator but the start's own draw)
         get_test_property(${_afl_t} LABELS _afl_labels)
+        # and the texture upload tests (rd_upload.cmake), on Vulkan and OpenGL:
+        # the same objects of 56 and 2680 bytes (CI run 51356439213, asan shard
+        # 2: six of them), the levels and the chains they store all freed
+        string(FIND "${_afl_cmd}" "rd_upload_count_test" _afl_up)
         set(_afl_gles -1)
         if(_afl_labels)
             list(FIND _afl_labels "gles" _afl_gles)
         endif()
-        if((_afl_fx GREATER -1 AND _afl_tool GREATER -1) OR _afl_gles GREATER -1)
+        if((_afl_fx GREATER -1 AND _afl_tool GREATER -1) OR _afl_gles GREATER -1
+           OR _afl_up GREATER -1)
             get_test_property(${_afl_t} ENVIRONMENT _afl_env)
             if(NOT "${_afl_env}" MATCHES "ASAN_OPTIONS=detect_leaks=0")
                 set_property(TEST ${_afl_t} APPEND PROPERTY ENVIRONMENT

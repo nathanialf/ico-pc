@@ -2349,9 +2349,11 @@ keeps the primary node. 24.1.6 takes the render node by its name without opening
 and goes on without DRI3, on the processor. So that either serves, the game starts the X server
 (the bridge program's `--xwayland-cmd-prefix`) in a user and mount namespace of that process's own,
 in which the render node's name leads to the primary node. The kernel makes such a namespace
-without any right; no file is changed, and no other process sees it. Where Linux allows none, a
-line in `logs/card-route-bridge.txt` says so and the X server starts without it: 1.20.14 then
-reaches the chip all the same, 24.1.6 does not, and the check declines the X11 form.
+without any right; no file is changed, and no other process sees it. It is tried in a process of
+its own first, since a system can refuse it halfway (Ubuntu 24.04's AppArmor), with no way back out
+of the half that was made. Where Linux allows none, a line in `logs/card-route-bridge.txt` says so
+and the X server starts without it: 1.20.14 then reaches the chip all the same, 24.1.6 does not,
+and the check declines the X11 form.
 
 The X11 form is used when it passes the first judgement and the fill test as above and shows a
 picture within 25 ms (one refresh of a 60 Hz display waited for, not two) or 1.5 times what the
