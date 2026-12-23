@@ -284,6 +284,26 @@ void *ico_capsule_buf(void **p, uint64_t *cap, size_t n)
     return *p;
 }
 
+uint64_t ico_capsule_reserve(void **p, uint64_t *cap, const void *const *src, const size_t *n,
+                             int count)
+{
+    uint64_t total = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (n[i] == 0 || ico_capsule_buf(&p[i], &cap[i], n[i]) == NULL) {
+            continue;
+        }
+        if (src[i] != NULL) {
+            memcpy(p[i], src[i], n[i]);
+        } else {
+            memset(p[i], 0, n[i]);
+        }
+        total += n[i];
+    }
+    return total;
+}
+
 /* the block's anchors (ico_capsule_cost_note): microseconds, so the
    counters are plain integers for the atomics */
 static unsigned s_costN;

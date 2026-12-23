@@ -1533,6 +1533,34 @@ static void anchor_write_start(void)
     s_anchor.slot.writing = 1;
 }
 
+/* At the first poll, before the game's first room: the held copy's buffers,
+   which the first anchor would else make at the first stage change, where
+   the pause (120 to 324 ms in players' logs, 17 to 34 ms for a later one)
+   falls just as the room's sounds start.  The threads' stacks and the
+   small sections are left to the first copy.  The memory is what every run
+   held from its first room on. */
+static void anchor_reserve(void)
+{
+    const void *src[SEC_COUNT] = {NULL};
+    size_t n[SEC_COUNT] = {0};
+    const double t0 = ico_thread_now_ms();
+    uint64_t bytes;
+
+    src[SEC_ARENA] = ico_arena_base();
+    n[SEC_ARENA] = ico_arena_size();
+    src[SEC_GDATA] = (const void *)s_gdata[ICO_GAME_DATA].lo;
+    n[SEC_GDATA] = (size_t)(s_gdata[ICO_GAME_DATA].hi - s_gdata[ICO_GAME_DATA].lo);
+    src[SEC_GBSS] = (const void *)s_gdata[ICO_GAME_BSS].lo;
+    n[SEC_GBSS] = (size_t)(s_gdata[ICO_GAME_BSS].hi - s_gdata[ICO_GAME_BSS].lo);
+    n[SEC_REG] = reg_bytes(0);
+    n[SEC_AUDIO] = reg_bytes(1);
+    bytes = ico_capsule_reserve(s_anchor.copy.p, s_anchor.cap, src, n, SEC_COUNT);
+    fprintf(stderr,
+            "capsule: the anchor's buffers made at the start: %llu bytes, %.1f ms on the "
+            "host loop's thread\n",
+            (unsigned long long)bytes, ico_thread_now_ms() - t0);
+}
+
 /* the new anchor described: its set's files made, then the switch */
 static void anchor_switch(IcoCapsuleWhy why, unsigned tick, int keeps_state);
 
@@ -1569,7 +1597,7 @@ static void perform_anchor(IcoCapsuleWhy why)
     /* one copy in memory at a time: the anchor before's buffers take the
        new copy in place (its pages already touched), so it is no longer
        held from here on */
-    s_anchor.reused = s_anchor.slot.held;
+    s_anchor.reused = s_anchor.cap[SEC_ARENA] >= ico_arena_size();
     ico_capsule_slot_replacing(&s_anchor.slot); /* the anchor before is still described */
     s_anchor.syms_built = 0;
     s_anchor.syms_ms = 0.0;
@@ -1705,6 +1733,13 @@ static void anchor_poll(void)
         }
         __atomic_store_n(&s_anchor_req, 0, __ATOMIC_RELEASE);
         __atomic_store_n(&s_anchor_low, 0, __ATOMIC_RELEASE);
+    } else {
+        static int reserved;
+
+        if (!reserved) {
+            reserved = 1;
+            anchor_reserve();
+        }
     }
     if (__atomic_exchange_n(&s_anchor_low, 0, __ATOMIC_ACQ_REL) != 0) {
         if (s_anchor.slot.writing) {
