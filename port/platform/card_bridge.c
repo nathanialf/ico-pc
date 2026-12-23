@@ -59,44 +59,23 @@ static void end_words(int status, char *how, size_t size)
     }
 }
 
-int card_bridge_start(const char *program, const char *card, const char *logPath, CardBridge *b,
-                      char *why, size_t size)
+int card_bridge_spawn(const char *program, char *const argv[], const char *const *set,
+                      const char *logPath, int keepFd, CardBridge *b, char *why, size_t size)
 {
-    char fdArg[48], cardArg[128], idVar[160], token[96] = "";
-    char *argv[6];
+    char idVar[160], token[96] = "";
     char **envp;
-    size_t n = 0;
-    int sv[2], haveId = 0;
+    size_t n = 0, sets = 0;
+    int haveId = 0;
     sigset_t none;
     const pid_t parent = getpid();
     pid_t pid;
 
     b->pid = -1;
-    b->clientFd = -1;
-    if (why != NULL && size > 0) {
-        why[0] = '\0';
-    }
     if (program == NULL || access(program, X_OK) != 0) {
         snprintf(why, size, "%.200s: %s", program != NULL ? program : "(no program)",
                  strerror(errno));
         return -1;
     }
-    if (card == NULL || strlen(card) >= sizeof cardArg - 24) {
-        snprintf(why, size, "no node named");
-        return -1;
-    }
-    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0) {
-        snprintf(why, size, "socketpair: %s", strerror(errno));
-        return -1;
-    }
-    snprintf(fdArg, sizeof fdArg, "--client-fd=%d", sv[0]);
-    snprintf(cardArg, sizeof cardArg, "--force-drm-device=%s", card);
-    argv[0] = (char *)program;
-    argv[1] = fdArg;
-    argv[2] = cardArg;
-    argv[3] = (char *)"--enable-linux-dmabuf";
-    argv[4] = (char *)"--stable-scaling";
-    argv[5] = NULL;
     /* the virtual machine's name for ChromeOS, as the session's own bridge
        service sets it (win_bridge.c) */
     if (getenv("SOMMELIER_VM_IDENTIFIER") == NULL) {
@@ -112,25 +91,34 @@ int card_bridge_start(const char *program, const char *card, const char *logPath
             }
         }
     }
+    while (set != NULL && set[sets] != NULL) {
+        sets++;
+    }
     for (char **e = environ; e != NULL && *e != NULL; e++) {
         n++;
     }
-    envp = calloc(n + 2, sizeof *envp);
+    envp = calloc(n + sets + 2, sizeof *envp);
     if (envp == NULL) {
-        close(sv[0]);
-        close(sv[1]);
         snprintf(why, size, "no memory");
         return -1;
     }
     n = 0;
     for (char **e = environ; e != NULL && *e != NULL; e++) {
-        /* never a connection of this process's own */
-        if (strncmp(*e, "WAYLAND_SOCKET=", 15) != 0) {
+        int out = strncmp(*e, "WAYLAND_SOCKET=", 15) == 0; /* never a connection of this
+                                                              process's own */
+        for (size_t i = 0; i < sets; i++) {
+            const size_t name = strcspn(set[i], "=") + 1;
+            out = out || strncmp(*e, set[i], name) == 0;
+        }
+        if (!out) {
             envp[n++] = *e;
         }
     }
     if (haveId) {
         envp[n++] = idVar;
+    }
+    for (size_t i = 0; i < sets; i++) {
+        envp[n++] = (char *)set[i];
     }
     envp[n] = NULL;
     sigemptyset(&none);
@@ -162,22 +150,58 @@ int card_bridge_start(const char *program, const char *card, const char *logPath
             (void)dup2(fd, 1);
             (void)dup2(fd, 2);
         }
-        /* its end of the pair stays open across the exec */
-        (void)fcntl(sv[0], F_SETFD, 0);
+        /* its end of the pair or the pipe stays open across the exec */
+        (void)fcntl(keepFd, F_SETFD, 0);
         execve(program, argv, envp);
         _exit(127);
     }
     {
         const int rc = pid < 0 ? errno : 0;
         free(envp);
-        close(sv[0]);
         if (rc != 0) {
-            close(sv[1]);
             snprintf(why, size, "fork: %s", strerror(rc));
             return -1;
         }
     }
     b->pid = (long)pid;
+    return 0;
+}
+
+int card_bridge_start(const char *program, const char *card, const char *logPath, CardBridge *b,
+                      char *why, size_t size)
+{
+    char fdArg[48], cardArg[128];
+    int sv[2];
+
+    b->pid = -1;
+    b->clientFd = -1;
+    if (why != NULL && size > 0) {
+        why[0] = '\0';
+    }
+    if (card == NULL || strlen(card) >= sizeof cardArg - 24) {
+        snprintf(why, size, "no node named");
+        return -1;
+    }
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, sv) != 0) {
+        snprintf(why, size, "socketpair: %s", strerror(errno));
+        return -1;
+    }
+    snprintf(fdArg, sizeof fdArg, "--client-fd=%d", sv[0]);
+    snprintf(cardArg, sizeof cardArg, "--force-drm-device=%s", card);
+    {
+        char *argv[] = {(char *)program,
+                        fdArg,
+                        cardArg,
+                        (char *)"--enable-linux-dmabuf",
+                        (char *)"--stable-scaling",
+                        NULL};
+        if (card_bridge_spawn(program, argv, NULL, logPath, sv[0], b, why, size) != 0) {
+            close(sv[0]);
+            close(sv[1]);
+            return -1;
+        }
+    }
+    close(sv[0]);
     b->clientFd = sv[1];
     return 0;
 }
@@ -188,6 +212,23 @@ int card_bridge_client_inherit(const CardBridge *b, int on)
         return -1;
     }
     return fcntl(b->clientFd, F_SETFD, on ? 0 : FD_CLOEXEC);
+}
+
+int card_bridge_running(long pid)
+{
+    char path[64], line[256] = "";
+    snprintf(path, sizeof path, "/proc/%ld/stat", pid);
+    FILE *f = pid > 0 ? fopen(path, "r") : NULL;
+    if (f == NULL) {
+        return 0;
+    }
+    if (fgets(line, sizeof line, f) == NULL) {
+        line[0] = '\0';
+    }
+    fclose(f);
+    /* "<pid> (<name>) <state> ..." */
+    const char *end = strrchr(line, ')');
+    return end != NULL && end[1] == ' ' && end[2] != 'Z' && end[2] != 'X';
 }
 
 int card_bridge_alive(CardBridge *b, char *how, size_t size)
@@ -360,6 +401,12 @@ int card_bridge_client_inherit(const CardBridge *b, int on)
     (void)b;
     (void)on;
     return -1;
+}
+
+int card_bridge_running(long pid)
+{
+    (void)pid;
+    return 0;
 }
 
 int card_bridge_alive(CardBridge *b, char *how, size_t size)

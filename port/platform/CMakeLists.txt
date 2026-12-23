@@ -21,6 +21,7 @@ target_sources(ico_platform PRIVATE
     gpu_reach.c
     card_route.c
     card_bridge.c
+    card_bridge_x.c
     gles_library.c
     exit_bus.c
     exit_info.c
@@ -91,6 +92,8 @@ target_sources(ico_platform PRIVATE
     vmstat_read.c
     vsync_hooks.c
     win_bridge.c
+    mem_give_back.c
+    win_frame.c
     window_lifecycle.c
     window_scene.c)
 # diag_host.c's heartbeat and watchdog thread (pthreads on POSIX).
@@ -552,17 +555,25 @@ endif()
 # decision (card_route_host.c) to its words; no child process and no display
 # (Linux)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
-    add_executable(window_soft_test test/window_soft_test.c test/window_switch_fakes.c window_soft.c
-                                    window_switch.c gl_switch_rule.c card_route_host.c
-                                    card_route.c gpu_reach.c ../ui/soft_notice.c
-                                    ../ui/strings_en.c)
-    target_include_directories(window_soft_test PRIVATE test/fake_sdl ../config ../rhi ../ui ../diagnose
-                                                        ../input ../render ../game ../audio)
-    target_compile_definitions(window_soft_test
-        PRIVATE "CARD_ROUTE_DRI=\"window_soft_root/dev/dri\"")
-    target_compile_options(window_soft_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    # window_soft_x11_test: the same with the route's X11 window, which
+    # card_route.h holds out (CARD_ROUTE_X11_WINDOW)
+    foreach(soft_test window_soft_test window_soft_x11_test)
+        add_executable(${soft_test} test/window_soft_test.c test/window_switch_fakes.c window_soft.c
+                                        window_switch.c gl_switch_rule.c card_route_host.c
+                                        card_route.c gpu_reach.c ../ui/soft_notice.c
+                                        ../ui/strings_en.c)
+        target_include_directories(${soft_test} PRIVATE test/fake_sdl ../config ../rhi ../ui ../diagnose
+                                                            ../input ../render ../game ../audio)
+        target_compile_definitions(${soft_test}
+            PRIVATE "CARD_ROUTE_DRI=\"window_soft_root/dev/dri\"")
+        target_compile_options(${soft_test} PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    endforeach()
+    target_compile_definitions(window_soft_x11_test PRIVATE CARD_ROUTE_X11_WINDOW=1)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/window_soft_x11")
     if(ICO_RUN_TESTS)
         add_test(NAME window_soft COMMAND window_soft_test "${CMAKE_CURRENT_BINARY_DIR}")
+        add_test(NAME window_soft_x11
+                 COMMAND window_soft_x11_test "${CMAKE_CURRENT_BINARY_DIR}/window_soft_x11")
     endif()
 endif()
 
@@ -572,6 +583,14 @@ endif()
 # child's start, stop, collection and files with fake bridge programs (the
 # test itself under another name); no display, no sommelier; it writes
 # under the build folder
+add_executable(win_frame_test test/win_frame_test.c win_frame.c win_bridge.c)
+target_compile_options(win_frame_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(win_frame_test PRIVATE ${CMAKE_DL_LIBS})
+if(ICO_RUN_TESTS)
+    # who draws the window's frame (win_frame.c, issue 243), over made-up
+    # sessions: a Wayland server's list of globals served by the test itself
+    add_test(NAME win_frame COMMAND win_frame_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
 add_executable(win_bridge_test test/win_bridge_test.c win_bridge.c)
 target_compile_options(win_bridge_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
@@ -584,7 +603,8 @@ endif()
 # bridge programs (the test itself under other names): its arguments, its
 # ends and its collection; no display, no sommelier; it writes under the
 # build folder
-add_executable(card_route_test test/card_route_test.c card_route.c card_bridge.c gpu_reach.c)
+add_executable(card_route_test test/card_route_test.c card_route.c card_bridge.c
+               card_bridge_x.c gpu_reach.c)
 target_compile_options(card_route_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 # The OpenGL ES library's choice (gles_library.c) over made-up systems
 add_executable(gles_library_test test/gles_library_test.c gles_library.c)
@@ -1375,6 +1395,46 @@ function(_ico_window_video_test)
     endif()
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_video_test)
+
+# The events of the game's other SDL windows (the OpenGL compile thread's
+# hidden 1x1 one) kept from its handlers (window_own.c, issue 243), on SDL's
+# offscreen video driver; as window_video above.
+function(_ico_window_own_test)
+    if(NOT TARGET SDL3::SDL3-shared)
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    add_executable(window_own_test "${_dir}/test/window_own_test.c" "${_dir}/window_own.c")
+    target_compile_options(window_own_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(window_own_test PRIVATE SDL3::SDL3-shared)
+    ico_copy_sdl3_dll(window_own_test)
+    if(ICO_RUN_TESTS)
+        add_test(NAME window_own COMMAND window_own_test)
+        set_tests_properties(window_own PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_own_test)
+
+# The order of the window systems a ChromeOS start asks, over a faked way to
+# the graphics chip and a faked SDL video start (start_guard_host.c itself,
+# issue 243); Linux x86-64, whose starts have the order's rules.
+function(_ico_start_order_test)
+    if(NOT TARGET SDL3::SDL3-shared OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID
+       OR NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    add_executable(start_order_test "${_dir}/test/start_order_test.c" "${_dir}/start_guard.c"
+                                    "${_dir}/win_frame.c" "${_dir}/win_bridge.c")
+    target_include_directories(start_order_test PRIVATE "${_dir}" "${CMAKE_SOURCE_DIR}/port/ui"
+                                                        "${CMAKE_SOURCE_DIR}/port/config")
+    target_compile_options(start_order_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(start_order_test PRIVATE SDL3::SDL3-shared ${CMAKE_DL_LIBS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME start_order COMMAND start_order_test)
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_start_order_test)
 
 # SDL's video start with its second try (video_start.c, issue 244): a video
 # driver asked for by name that does not start (SDL_VIDEODRIVER, SDL_VIDEO_DRIVER

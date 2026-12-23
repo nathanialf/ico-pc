@@ -159,6 +159,12 @@ the start-up screen as the renderer draws it, and three entries the first page h
   listed, in that order before the hidden ones, and 15 rows counted. Textures: the counts line, the failed ones by name with why, the replaced ones
   by name, the table bounded at 256. The cost of a busy tick (3000 draws of 300 meshes, 60 box
   drops, 100 skips) over 2000 ticks, printed and under 250 us.
+- `rd_switch_mem_test.c` (ctest `rd_switch_mem`, 3 s; Linux with glibc, not under a sanitizer): what
+  the process holds over Graphics API switches (issue 243). The renderer made and ended on Vulkan
+  (lavapipe) and OpenGL (llvmpipe) in turn, twice, with the start-up pipeline set, through the
+  switch's own calls (`rhi_create_backend`, `rd_resume`, `rd_suspend`, `ico_mem_give_back`). After
+  each end the allocator has no more in use than after the first (3 MB of room), and the anonymous
+  resident memory is under a third of what it was with the renderer up. 77 without a software device.
 - `rd_start_lost_test.c` (`rd_first_draw.cmake`): a graphics device lost in the start-up checks
   leaves nothing behind: the pre-pass's self-test on a device taken as lost, then the fog's and the
   checks after it, the rate card and the start-up set write neither results file and make no

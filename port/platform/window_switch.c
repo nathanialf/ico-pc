@@ -703,6 +703,7 @@ static void hostKept(void)
     s_start.backendExplicit = true;
     snprintf(s_start.backend, sizeof(s_start.backend), "%s", now);
     ico_diag_set_backend_choice(1, now);
+    window_soft_switched(); /* the chip is looked for at a start alone (issue 243) */
     if (s_sw.backendChanged || !s_sw.adapterChanged) {
         fprintf(stderr, "window: Graphics API %s kept\n", now);
     }
@@ -750,6 +751,7 @@ void ico_window_switch_install(void)
     h.runningAdapter = hostRunningAdapter;
     h.software = hostSoftware;
     h.softNotice = window_soft_again;
+    h.chipDraws = card_route_chip_draws;
     ui_settings_set_graphics_host(&h);
     installAdapters();
 }

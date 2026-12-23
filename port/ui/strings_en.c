@@ -571,6 +571,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_VAL_GRAPHICS_SOFTWARE] = "processor",
     [UI_STR_GRAPHICS_API_SOFT_NOTE] =
         "The processor draws every picture: no graphics chip is in use, so the game is very slow.",
+    [UI_STR_GRAPHICS_API_CHIP_NOTE] = "The graphics chip draws the game. Apply switches now; "
+                                      "without Apply the choice is used from the next start.",
     [UI_STR_SOFT_TITLE] = "The graphics chip is not in use",
     [UI_STR_SOFT_GENERIC] = "The system is drawing every picture with the\n"
                             "processor: no graphics driver is in use, so the\n"
@@ -592,6 +594,17 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
         "The processor is drawing every picture, so the game\nis very slow. You chose the Graphics API yourself.\nWith Automatic, the game looks for the graphics chip\nwhen it starts and says so if it cannot use it.\nSet Options > Graphics > Graphics API to Automatic,\nthen start the game again.",
     [UI_STR_SOFT_NEXT] =
         "The processor is drawing every picture, so the game\nis very slow. The game chooses how it draws when it\nstarts, so the next start may use the graphics chip.\nStart the game again to try it.",
+    [UI_STR_SOFT_NOT_TRIED] = "The processor is drawing every picture, so the game\n"
+                              "is very slow. This start did not try the graphics\n"
+                              "chip: with Vulkan the game cannot reach it on this\n"
+                              "Chromebook. Set Options > Graphics > Graphics API to\n"
+                              "Automatic, then close the game and start it again:\n"
+                              "it looks for the graphics chip only when it starts.",
+    [UI_STR_SOFT_TRY_NEXT] = "The processor is still drawing every picture, so the\n"
+                             "game is very slow. The game looks for the graphics\n"
+                             "chip only when it starts, and this start did not.\n"
+                             "Close the game and start it again: it then tries the\n"
+                             "graphics chip with the Graphics API you chose.",
     [UI_STR_SOFT_UNKNOWN] = "Linux can reach the graphics chip, yet the\n"
                             "system is drawing with the processor, so the game\n"
                             "will be very slow. The cause is not known here:\n"

@@ -510,6 +510,9 @@ const char *const
             [UI_STR_VAL_GRAPHICS_SOFTWARE] = "Prozessor",
             [UI_STR_GRAPHICS_API_SOFT_NOTE] =
                 "Der Prozessor zeichnet jedes Bild: Kein Grafikchip ist in Gebrauch, das Spiel läuft sehr langsam.",
+            [UI_STR_GRAPHICS_API_CHIP_NOTE] = "Der Grafikchip zeichnet das Spiel. Übernehmen "
+                                              "wechselt sofort; ohne Übernehmen gilt die Wahl ab "
+                                              "dem nächsten Start.",
             [UI_STR_SOFT_TITLE] = "Der Grafikchip wird nicht genutzt",
             [UI_STR_SOFT_GENERIC] = "Das System zeichnet jedes Bild mit dem Prozessor:\n"
                                     "Kein Grafiktreiber ist in Gebrauch, daher läuft\n"
@@ -531,6 +534,17 @@ const char *const
                 "Der Prozessor zeichnet jedes Bild, daher läuft das\nSpiel sehr langsam. Du hast die Grafik-API selbst\ngewählt. Mit Automatisch sucht das Spiel beim Start\nden Grafikchip und sagt es, wenn es ihn nicht nutzen\nkann. Stelle Optionen > Grafik > Grafik-API auf\nAutomatisch und starte das Spiel dann neu.",
             [UI_STR_SOFT_NEXT] =
                 "Der Prozessor zeichnet jedes Bild, daher läuft das\nSpiel sehr langsam. Wie es zeichnet, wählt das Spiel\nbeim Start: Der nächste Start nutzt vielleicht den\nGrafikchip. Starte das Spiel neu, um es zu versuchen.",
+            [UI_STR_SOFT_NOT_TRIED] = "Der Prozessor zeichnet jedes Bild, daher läuft das\n"
+                                      "Spiel sehr langsam. Dieser Start hat den Grafikchip\n"
+                                      "nicht versucht: Mit Vulkan erreicht ihn das Spiel auf\n"
+                                      "diesem Chromebook nicht. Stelle Optionen > Grafik >\n"
+                                      "Grafik-API auf Automatisch, schließe das Spiel und\n"
+                                      "starte es neu: Es sucht den Grafikchip nur beim Start.",
+            [UI_STR_SOFT_TRY_NEXT] = "Der Prozessor zeichnet weiter jedes Bild, daher läuft\n"
+                                     "das Spiel sehr langsam. Das Spiel sucht den Grafikchip\n"
+                                     "nur beim Start, und dieser Start hat es nicht getan.\n"
+                                     "Schließe das Spiel und starte es neu: Es versucht dann\n"
+                                     "den Grafikchip mit der gewählten Grafik-API.",
             [UI_STR_SOFT_UNKNOWN] = "Linux erreicht den Grafikchip, doch das System\n"
                                     "zeichnet mit dem Prozessor, daher läuft das Spiel\n"
                                     "sehr langsam. Die Ursache ist hier nicht bekannt:\n"

@@ -42,11 +42,13 @@
 #include "../../ui/soft_notice.h"
 #include "../../ui/strings.h"
 #include "../card_bridge.h"
+#include "../card_bridge_x.h"
 #include "../card_route.h"
 #include "../card_route_host.h"
 #include "../gfx_check.h"
 #include "../start_guard.h"
 #include "../win_bridge.h"
+#include "../win_frame.h"
 #include "../window_soft.h"
 #include "settings.h"
 #include "window_switch_fakes.h"
@@ -70,8 +72,12 @@ static int s_slow[2];    /* it passes, and SDL's later start on it (the look) do
 static int s_usual;      /* bits as kNames: the APIs with the chip the usual way */
 static int s_leaves;     /* the bridge answers and ends before SDL's video start */
 static int s_noWayland;  /* SDL does not come up on Wayland through the bridge */
+static int s_frameless;  /* a Wayland window has no title bar, and the bridge is asked for X11 */
+static int s_xServer;    /* the bridge program's X server comes up */
+static int s_xPasses;    /* and the check passes on it */
+static int s_xStarts;    /* how often one was asked for */
 static char s_renderer[80];
-static char s_env[40]; /* the check child's mark: "opengles", "opengl fill" */
+static char s_env[48]; /* the check child's mark: "opengles", "opengl fill" */
 static int s_asked[2]; /* children asked on the route, by API */
 
 static const char *const kNames[] = {"vulkan", "opengl", "opengles"};
@@ -135,12 +141,64 @@ int win_bridge_program_find(const char *root, char *out, size_t size)
     return s_program;
 }
 
-WbSock win_bridge_probe_wayland(const char *path, int limitMs, double *secs)
+void win_frame_read_globals(const char *path, int limitMs, WinFrameFacts *f)
 {
     (void)path;
     (void)limitMs;
-    (void)secs;
-    return s_session ? WB_SOCK_ANSWERS : WB_SOCK_NOT_SET;
+    f->wayland = s_session ? WB_SOCK_ANSWERS : WB_SOCK_NOT_SET;
+}
+
+WinFrameLibdecor win_frame_libdecor(const char *name)
+{
+    (void)name;
+    return WIN_FRAME_LIBDECOR_NONE;
+}
+
+int win_frame_on_wayland(const WinFrameFacts *f)
+{
+    (void)f;
+    return !s_frameless;
+}
+
+int card_bridge_x_start(const char *program, const char *self, const char *card, const char *render,
+                        const char *logPath, CardBridge *b, char *why, size_t size)
+{
+    (void)program;
+    (void)self;
+    (void)logPath;
+    CHECK(strcmp(render, "/dev/dri/renderD128") == 0 && strstr(card, "/card0") != NULL, "%s, %s",
+          card, render);
+    snprintf(why, size, "%s", "");
+    s_xStarts++;
+    b->pid = 1;
+    b->clientFd = -1;
+    return 0;
+}
+
+void card_bridge_x_files(const char *display)
+{
+    (void)display;
+}
+
+int card_bridge_x_sweep(void)
+{
+    return 0;
+}
+
+int card_bridge_running(long pid)
+{
+    (void)pid;
+    return 0;
+}
+
+int card_bridge_x_ready(CardBridge *b, int limitMs, char *display, size_t displaySize, char *how,
+                        size_t size)
+{
+    (void)b;
+    (void)limitMs;
+    snprintf(display, displaySize, "%s", s_xServer ? ":7" : "");
+    snprintf(how, size, "%s", s_xServer ? "" : "with status 126");
+    return s_xServer;
 }
 
 int start_guard_wayland_socket(const char *waylandDisplay, const char *runtimeDir, char *out,
@@ -238,6 +296,9 @@ const char *dg_child_get(const DgChildResult *r, const char *key)
     (void)r;
     const int fill = strstr(s_env, " fill") != NULL, look = strstr(s_env, " video") != NULL;
     const int a = esOrGl(s_env);
+    if (strstr(s_env, " x11") != NULL && !s_xPasses) {
+        return NULL;
+    }
     if (!fill && !(s_passes[a] && !(look && s_slow[a]))) {
         return NULL; /* it ran, and reached no step */
     }
@@ -246,7 +307,8 @@ const char *dg_child_get(const DgChildResult *r, const char *key)
                                                        : "virgl (Mesa Intel(R) UHD Graphics (JSL))")
            : strcmp(key, "present_shown") == 0 ? "5 of 5"
            : strcmp(key, "fill_ms") == 0       ? (fill ? "33.2" : "2.8")
-                                               : NULL;
+           : strcmp(key, "present_bare_ms") == 0 ? "7.5"
+                                                 : NULL;
 }
 
 size_t dg_child_end_words(const DgChildResult *r, char *out, size_t size)
@@ -424,6 +486,8 @@ static const char *pretty(const char *api) /* the config's other spellings */
                                       : api;
 }
 
+static int s_xSoft;      /* the X server hands on no device: the processor draws there */
+static int s_onX, s_noX; /* the window is on the bridge's X server; SDL does not come up on it */
 static int s_route, s_tries; /* the window is on the route; the APIs the start looked at */
 static const char *s_auto;   /* the renderer Automatic started, NULL by hand */
 
@@ -431,7 +495,8 @@ static const char *s_auto;   /* the renderer Automatic started, NULL by hand */
 void switch_fake_reopened(const char *api)
 {
     const int onIt = s_route && strcmp(api, "vulkan") != 0;
-    const int chip = onIt ? s_passes[esOrGl(api)] : (s_usual & bitOf(api)) != 0;
+    const int chip =
+        onIt ? s_passes[esOrGl(api)] && !(s_onX && s_xSoft) : (s_usual & bitOf(api)) != 0;
     snprintf(s_renderer, sizeof s_renderer, "%s",
              !chip  ? "llvmpipe (LLVM 19.1.7, 128 bits)"
              : onIt ? "virgl (Mesa Intel(R) UHD Graphics (JSL))"
@@ -460,11 +525,25 @@ static int run(const char *chosen)
     const int asked = s_asked[0] + s_asked[1], bridges = s_bridges;
     b = card_route_begin(b, haveAll);
     CHECK(hand[0] == '\0' || strcmp(b, hand) == 0, "the choice %s stays (%s)", hand, b);
+    /* as start_guard_host.c start_guard_video_start */
     s_route = card_route_before_video();
-    if (s_route && !s_noWayland) {
-        (void)unsetenv("WAYLAND_SOCKET"); /* SDL took it */
+    while (s_route) {
+        s_onX = s_route == 2;
+        if (s_route == 1 && !s_noWayland) {
+            (void)unsetenv("WAYLAND_SOCKET"); /* SDL took it */
+        }
+        if (!card_route_after_video(s_onX         ? (s_noX ? NULL : "x11")
+                                    : s_noWayland ? "x11"
+                                                  : "wayland")) {
+            break;
+        }
+        CHECK(s_onX, "a second try after a Wayland one");
+        s_route = card_route_before_video();
     }
-    card_route_after_video(s_route && !s_noWayland ? "wayland" : "x11");
+    s_onX = s_route == 2;
+    if (!s_route) {
+        (void)card_route_after_video("x11");
+    }
     (void)unsetenv("WAYLAND_SOCKET");
     (void)unsetenv("WAYLAND_DISPLAY");
     s_route = s_route && !s_noWayland;
@@ -569,6 +648,7 @@ static void world(int es, int gl, int serves)
     s_slow[0] = s_slow[1] = 0;
     s_serves = serves;
     s_norun = s_leaves = s_noWayland = s_usual = s_silent = s_passedOver = s_cut = 0;
+    s_frameless = s_xServer = s_xPasses = s_noX = s_xSoft = 0;
 }
 
 /* what keeps a start from looking: the bridge program; the check's process */
@@ -589,7 +669,7 @@ static void testTransient(void)
         static const struct {
             const char *next;
             UiStrId box;
-        } kThen[] = {{"", 0}, {"vulkan", UI_STR_SOFT_CHOSEN}, {"opengl", 0}, {"opengles", 0}};
+        } kThen[] = {{"", 0}, {"vulkan", UI_STR_SOFT_NOT_TRIED}, {"opengl", 0}, {"opengles", 0}};
 
         for (size_t i = 0; i < sizeof kThen / sizeof kThen[0]; i++) {
             forget();
@@ -665,7 +745,7 @@ static void testKinds(void)
         forget();
         world(0, 0, 1);
         start("vulkan");
-        BOX(UI_STR_SOFT_CHOSEN, "Vulkan by hand");
+        BOX(UI_STR_SOFT_NOT_TRIED, "Vulkan by hand");
         start("");
         BOX(k[i].none, "Automatic, both declined");
         start("vulkan");
@@ -872,9 +952,24 @@ static void testSwitch(void)
     }
     forget();
     start("vulkan");
-    BOX(UI_STR_SOFT_CHOSEN, "Vulkan at the start");
+    BOX(UI_STR_SOFT_NOT_TRIED, "Vulkan at the start");
     (void)set("", 1);
-    BOX(UI_STR_SOFT_NEXT, "Automatic applied after Vulkan at the start");
+    BOX(UI_STR_SOFT_TRY_NEXT, "Automatic applied after Vulkan at the start");
+    /* the reporter's run (issue 243): OpenGL or OpenGL ES applied after a
+       start on Vulkan does not reach the chip, and the next start does */
+    for (int a = 1; a < 3; a++) {
+        forget();
+        world(1, 1, 1);
+        start("vulkan");
+        (void)set(kNames[a], 0);
+        BOX(UI_STR_SOFT_TRY_NEXT, "set, not applied");
+        CHECK(set(kNames[a], 1) == 0, "%s applied: the processor still", kNames[a]);
+        BOX(UI_STR_SOFT_TRY_NEXT, "applied");
+        CHECK(card_route_chip_draws() == 0, "the row's note claims the chip");
+        CHECK(run(kNames[a]) == 1, "the next start on %s has the chip", kNames[a]);
+        CHECK(card_route_chip_draws() == 1, "the row's note says the chip draws");
+        CHECK(set("vulkan", 1) == 0 && card_route_chip_draws() == 0, "and not on Vulkan");
+    }
     /* a setting that is known to have no way to the chip is not a reason to
        start again: Vulkan, and an API declined in this Linux */
     forget();
@@ -887,6 +982,211 @@ static void testSwitch(void)
     start("vulkan");
     (void)set("opengles", 0);
     BOX(UI_STR_SOFT_CHOSEN, "OpenGL ES set, declined before");
+}
+
+/* the switch in card_route.h at 0: the same session has the chip in a
+   Wayland window, at the check's start and at the next, no X server is asked
+   for, and a kept "window x11" is passed over */
+static void testHeldOut(void)
+{
+    char t[4096];
+    for (int by = 0; by < 2; by++) {
+        const char *chosen = by ? "" : "opengl";
+        const char *api = by ? "opengles" : "opengl";
+        char want[60], path[600];
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        const int starts = s_xStarts;
+        for (int i = 0; i < 2; i++) {
+            CHECK(run(chosen) == 1 && !s_onX && s_route == 1, "start %d: the chip on Wayland", i);
+            CHECK(card_route_in_use() == 1, "start %d: a Wayland window (%d)", i,
+                  card_route_in_use());
+            snprintf(want, sizeof want, "%s window wayland", api);
+            HAS(kept(t, sizeof t), want);
+        }
+        char *at = strstr(t, want);
+        if (at != NULL) {
+            /* "x11" in its place, the rest of the file as it is */
+            char *v = at + strlen(want) - strlen("wayland");
+            memmove(v + 3, v + 7, strlen(v + 7) + 1);
+            memcpy(v, "x11", 3);
+            snprintf(path, sizeof path, "/logs/%s", CARD_ROUTE_FILE);
+            put(path, t);
+            CHECK(run(chosen) == 1 && !s_onX, "a kept X11 window is passed over");
+        }
+        CHECK(s_xStarts == starts, "no X server was asked for (%d)", s_xStarts - starts);
+    }
+    forget();
+}
+
+/* a session whose Wayland window has no title bar: the accepted way is taken
+   in an X11 window where that works as well, and in a Wayland one where it
+   does not, the chip either way */
+static void testFrame(void)
+{
+    char t[4096];
+    if (!CARD_ROUTE_X11_WINDOW) {
+        testHeldOut();
+        return;
+    }
+    (void)setenv("DISPLAY", ":0", 1);
+    for (int again = 0; again < 2; again++) {
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        CHECK(run("opengl") == 1 && s_onX, "the chip in an X11 window");
+        HAS(s_log, "an X11 one, whose title bar the system draws");
+        HAS(s_log, "SDL's video starts on X11 through the game's own bridge program");
+        CHECK(strcmp(getenv("DISPLAY"), ":7") == 0, "DISPLAY %s", getenv("DISPLAY"));
+        HAS(kept(t, sizeof t), "opengl window x11");
+        CHECK(set("opengles", 1) == 1, "a switch stays on it");
+        /* the next start: no check, its look on X11 */
+        const int asked = s_asked[1];
+        CHECK(run("opengl") == 1 && s_onX && s_asked[1] == asked + 1, "the next start, X11 again");
+        CHECK(strcmp(getenv("DISPLAY"), ":7") == 0, "DISPLAY %s", getenv("DISPLAY"));
+        /* what stops it later costs the X11 window and not the chip, in the
+           same start */
+        s_noX = again;
+        s_xServer = again;
+        CHECK(run("opengl") == 1 && !s_onX, "the chip in a Wayland window, the same start");
+        HAS(s_log, "goes on in a Wayland window, without a title bar");
+        CHECK(strcmp(getenv("DISPLAY"), ":0") == 0, "the session's DISPLAY is back (%s)",
+              getenv("DISPLAY"));
+        HAS(kept(t, sizeof t), "opengl mark up\nopengl starts 0");
+        s_noX = 0;
+        HAS(kept(t, sizeof t), "opengl verdict use");
+        HAS(t, "opengl window wayland");
+        s_xServer = 1;
+        const int starts = s_xStarts;
+        CHECK(run("opengl") == 1 && !s_onX && s_xStarts == starts, "X11 is not asked for again");
+    }
+    /* starts on it that end before the renderer is up: the first costs the
+       X11 window; the Wayland form has its own whole count */
+    forget();
+    world(1, 1, 1);
+    s_frameless = s_xServer = s_xPasses = 1;
+    CHECK(run("opengl") == 1 && s_onX, "on X11");
+    s_cut = 1;
+    (void)run("opengl");
+    CHECK(s_onX, "the start that ends is on X11");
+    HAS(kept(t, sizeof t), "opengl mark starting");
+    (void)run("opengl");
+    CHECK(!s_onX, "the one after it is not");
+    HAS(s_log, "the last start in an X11 window ended early: OpenGL goes on in a Wayland window");
+    HAS(kept(t, sizeof t), "opengl mark starting\nopengl starts 1\nopengl window wayland");
+    s_cut = 0;
+    CHECK(run("opengl") == 1 && !s_onX, "and the next has the chip");
+    /* the renderer up and the start not over: one that got further than the
+       ones before keeps the X11 window and begins the row again, as in a
+       Wayland one; one that did not, or that lost the device, costs it, and
+       the Wayland form has two starts of its own after it */
+    for (int lost = 0; lost < 2; lost++) {
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        for (int i = 1; i <= 4; i++) {
+            s_cutLate = i + 1;
+            (void)run("opengl");
+            CHECK(s_onX, "start %d got further: X11 still", i);
+            HAS(kept(t, sizeof t), "opengl mark starting\nopengl starts 1\nopengl window x11");
+            LACKS(s_log, "warning: the last start");
+        }
+        s_cutLate = lost ? -9 : 5;
+        (void)run("opengl");
+        CHECK(s_onX, "the start that ends early is on X11");
+        for (int i = 1; i <= CARD_ROUTE_STARTS_MAX; i++) {
+            s_cutLate = lost ? -9 : 1;
+            CHECK(run("opengl") == 0 && s_route == 1, "Wayland start %d is on the route", i);
+            char want[90];
+            snprintf(want, sizeof want,
+                     "opengl mark starting\nopengl starts %d\nopengl window wayland", i);
+            HAS(kept(t, sizeof t), want);
+        }
+        s_cutLate = 0;
+        CHECK(run("opengl") == 0 && s_route == 0, "two of its own that count close it");
+    }
+    /* an X11 form that falls away inside a start that then ends early: that
+       start is the Wayland form's first, not its second */
+    forget();
+    world(1, 1, 1);
+    s_frameless = s_xServer = s_xPasses = 1;
+    CHECK(run("opengl") == 1 && s_onX, "on X11");
+    s_noX = 1;
+    s_cutLate = 1;
+    (void)run("opengl");
+    HAS(kept(t, sizeof t), "opengl mark starting\nopengl starts 1\nopengl window wayland");
+    s_noX = s_cutLate = 0;
+    CHECK(run("opengl") == 1 && !s_onX, "the chip after it");
+    /* the X server ends while the start is under way */
+    forget();
+    world(1, 1, 1);
+    s_frameless = s_xServer = s_xPasses = 1;
+    s_cutLate = 1;
+    (void)run("opengl");
+    {
+        char words[200];
+        CHECK(s_onX, "on X11");
+        card_route_x11_ended(words, sizeof words);
+        card_route_start_lost();
+    }
+    HAS(kept(t, sizeof t), "opengl mark checked\nopengl starts 0\nopengl window wayland");
+    s_cutLate = 0;
+    CHECK(run("opengl") == 1 && !s_onX, "not held against the Wayland form");
+    /* the processor draws on it: that start says to start again, and the next
+       one has the chip, whichever way it was chosen */
+    for (int by = 0; by < 2; by++) {
+        const char *chosen = by ? "" : "opengl";
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        CHECK(run(chosen) == 1 && s_onX, "on X11");
+        s_xSoft = 1;
+        CHECK(run(chosen) == 0 && s_onX, "the X server without the device");
+        BOX(UI_STR_SOFT_NEXT, "start again");
+        LACKS(kept(t, sizeof t), "verdict not");
+        HAS(t, by ? "opengles mark checked" : "opengl mark checked");
+        CHECK(run(chosen) == 1 && !s_onX, "the chip in a Wayland window");
+    }
+    /* Wayland asked for by name is kept to, checked first or accepted before */
+    for (int before = 0; before < 2; before++) {
+        forget();
+        world(1, 1, 1);
+        s_frameless = s_xServer = s_xPasses = 1;
+        if (before) {
+            CHECK(run("opengl") == 1 && s_onX, "on X11");
+        }
+        const int x = s_xStarts;
+        (void)setenv("SDL_VIDEODRIVER", "wayland", 1);
+        CHECK(run("opengl") == 1 && !s_onX && s_xStarts == x, "Wayland by name: the chip there");
+        (void)unsetenv("SDL_VIDEODRIVER");
+    }
+    /* a renderer whose name says nothing is not called the chip */
+    CHECK(run("opengl") == 1 && card_route_chip_draws() == 1, "the chip");
+    card_route_renderer_up("opengl", "");
+    CHECK(card_route_chip_draws() == 0,
+          "a renderer without a name is not called the graphics chip");
+    /* the check on X11 fails, or no X server comes up there: Wayland at once */
+    for (int i = 0; i < 2; i++) {
+        forget();
+        world(1, 1, 1);
+        s_frameless = 1;
+        s_xServer = i;
+        CHECK(run("opengl") == 1 && !s_onX, "the chip in a Wayland window");
+        HAS(s_log, "the window: a Wayland one, without a title bar");
+        HAS(kept(t, sizeof t), "opengl window wayland");
+    }
+    /* a session that gives a Wayland window its frame is not asked for X11 */
+    forget();
+    world(1, 1, 1);
+    s_xServer = s_xPasses = 1;
+    const int starts = s_xStarts;
+    CHECK(run("opengl") == 1 && !s_onX && s_xStarts == starts, "Wayland as before");
+    forget();
+    world(0, 0, 0);
+    (void)run("opengl"); /* collects the last one's */
+    (void)unsetenv("DISPLAY");
+    forget();
 }
 
 /* a Linux that is not ChromeOS's: the box speaks of the renderer that is up,
@@ -1008,7 +1308,7 @@ static void ended(const char *what)
    something, and the way ends on the chip or on a box without a step. */
 static void follow(int c, const char *set1, int closed, const char *what)
 {
-    int next = c == UI_SOFT_NEXT;
+    int next = c == UI_SOFT_NEXT || c == UI_SOFT_TRY_NEXT;
     const char *setting = next ? set1 : "";
     if (seen('f', setting)) {
         return;
@@ -1021,7 +1321,8 @@ static void follow(int c, const char *set1, int closed, const char *what)
             return;
         }
         (void)box();
-        if (!isBox(UI_STR_SOFT_CHOSEN) && !isBox(UI_STR_SOFT_NEXT)) {
+        if (!isBox(UI_STR_SOFT_CHOSEN) && !isBox(UI_STR_SOFT_NEXT) &&
+            !isBox(UI_STR_SOFT_NOT_TRIED) && !isBox(UI_STR_SOFT_TRY_NEXT)) {
             if (closed) {
                 ended(what);
                 (void)run("vulkan");
@@ -1030,7 +1331,7 @@ static void follow(int c, const char *set1, int closed, const char *what)
             }
             return;
         }
-        next = isBox(UI_STR_SOFT_NEXT);
+        next = isBox(UI_STR_SOFT_NEXT) || isBox(UI_STR_SOFT_TRY_NEXT);
         setting = next ? setting : "";
     }
     CHECK(0, "%s: the steps do not end", what);
@@ -1091,6 +1392,7 @@ static void testStates(void)
                                 (now % 4 > 0 && !haveAll(kSet[now % 4]))) {
                                 continue;
                             }
+                            const int bridges = s_bridges;
                             (void)run(kSet[st]);
                             if (set(kSet[now % 4], now / 4)) {
                                 continue; /* the chip: no box */
@@ -1114,7 +1416,11 @@ static void testStates(void)
                                 kSet[st], kSet[now % 4], now / 4 ? " applied" : "", build, c);
                             seen[access][c]++;
                             boxes++;
-                            const int step = c == UI_SOFT_CHOSEN || c == UI_SOFT_NEXT;
+                            const int untried = c == UI_SOFT_NOT_TRIED || c == UI_SOFT_TRY_NEXT;
+                            const int step = c == UI_SOFT_CHOSEN || c == UI_SOFT_NEXT || untried;
+                            CHECK(!untried || (closed && st == 1 && s_bridges == bridges &&
+                                               (c == UI_SOFT_NOT_TRIED) == (now % 4 == 1)),
+                                  "%s: says the start did not try the chip", what);
                             CHECK((c == UI_SOFT_NO_NODE) == (access == 1), "%s", what);
                             if (step) {
                                 CHECK(c != UI_SOFT_CHOSEN || now % 4 > 0, "%s: chosen by hand",
@@ -1171,12 +1477,23 @@ int main(int argc, char **argv)
         start(kVulkan[i]);
         HAS(s_log, "is not tried: the Graphics API chosen is Vulkan");
         HAS(s_log, "Automatic would look for the graphics chip at a start");
-        BOX(UI_STR_SOFT_CHOSEN, "Vulkan by hand");
+        BOX(UI_STR_SOFT_NOT_TRIED, "Vulkan by hand");
     }
     /* the start's own notice, once a run */
     s_body[0] = '\0';
     window_soft_start("vulkan");
-    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_CHOSEN]) == 0, "at the start: %s", s_body);
+    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_NOT_TRIED]) == 0, "at the start: %s", s_body);
+    /* Apply of OpenGL then says by itself that the next start tries the
+       chip, once a run */
+    s_body[0] = '\0';
+    CHECK(set("opengl", 1) == 0, "OpenGL applied: the processor still");
+    CHECK(s_body[0] == '\0', "nothing while it is on trial: %s", s_body);
+    switch_fake_keep();
+    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_TRY_NEXT]) == 0, "after Keep: %s", s_body);
+    s_body[0] = '\0';
+    (void)set("opengles", 1);
+    switch_fake_keep();
+    CHECK(s_body[0] == '\0', "a second Keep: %s", s_body);
     CHECK(s_bridges == 0 && s_children == 0, "nothing was started (%d, %d)", s_bridges, s_children);
 
     /* what else keeps the way shut: Automatic would not help */
@@ -1251,6 +1568,7 @@ int main(int argc, char **argv)
     testCut();
     testBoth();
     testSwitch();
+    testFrame();
     testUp();
 
     /* no device from ChromeOS; a node that opens; not ChromeOS */
@@ -1276,5 +1594,5 @@ int main(int argc, char **argv)
     }
     testStates();
     CHECK(s_sets == 0, "the config was written %d times", s_sets);
-    return ico_check_summary("window_soft");
+    return ico_check_summary(CARD_ROUTE_X11_WINDOW ? "window_soft_x11" : "window_soft");
 }

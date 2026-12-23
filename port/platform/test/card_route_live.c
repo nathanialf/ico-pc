@@ -31,6 +31,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "../card_bridge_x.h"
 #include "../card_route.h"
 #include "../card_route_host.h"
 #include "../gles_library.h"
@@ -192,6 +193,9 @@ int main(int argc, char **argv)
     int doSwitch = 0, onRoute, rc;
     bool up;
 
+    if (getenv(CARD_BRIDGE_X_ENV) != NULL) {
+        return card_bridge_x_child_main(argc, argv);
+    }
     if (getenv(CARD_ROUTE_CHECK_ENV) != NULL) {
         return card_route_check_child_main(); /* main_host.c does the same */
     }
@@ -221,9 +225,20 @@ int main(int argc, char **argv)
     {
         const IcoGpuAccessFacts *f = ico_gpu_access_current();
         const char *usual = start_guard_base_order(f != NULL && f->cros);
-        up = ico_video_start_orders("card_route_live", onRoute ? "wayland" : usual, NULL);
-        card_route_after_video(up ? SDL_GetCurrentVideoDriver() : NULL);
-        if (!up && onRoute) {
+        up = false;
+        while (onRoute) {
+            up = ico_video_start_orders("card_route_live", onRoute == 2 ? "x11" : "wayland",
+                                        onRoute == 2 ? "x11" : NULL);
+            if (!card_route_after_video(up ? SDL_GetCurrentVideoDriver() : NULL)) {
+                break;
+            }
+            if (up) {
+                SDL_QuitSubSystem(SDL_INIT_VIDEO);
+                up = false;
+            }
+            onRoute = card_route_before_video();
+        }
+        if (!up) {
             up = ico_video_start_orders("card_route_live", usual, NULL);
         }
     }

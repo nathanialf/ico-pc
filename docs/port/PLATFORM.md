@@ -2275,7 +2275,17 @@ kept file. No notice promises what a later start will find. The first row that f
 | node openable, or not ChromeOS's: Automatic looked in this run, or the build has no other API | no step | `UI_SOFT_UNKNOWN`, `UI_SOFT_GENERIC` |
 | Automatic is set (the renderer up is another choice's, or this start could not look, or an API failed in use and the other is still to be tried) | the next start may use the chip | `UI_SOFT_NEXT` |
 | an API is set that is not up, and nothing says it has no way to the chip | the same | `UI_SOFT_NEXT` |
+| an API with a way is applied in a run that began on Vulkan with the node closed | the same | `UI_SOFT_TRY_NEXT` |
 | an API is set by hand | Automatic would look for the chip | `UI_SOFT_CHOSEN` |
+
+A start on Vulkan with the node closed looks for no way at all (`choiceAlone`). Its notices say
+so (issue 243: a player switched to OpenGL and played on the processor for the rest of the run):
+`UI_SOFT_NOT_TRIED` in place of `UI_SOFT_CHOSEN` while Vulkan is set, `UI_SOFT_TRY_NEXT` in place
+of `UI_SOFT_NEXT`, which is also shown by itself, once a run, after the Keep of a choice that
+leaves the processor drawing (`window_soft_switched`). The route is not tried at the Apply itself: SDL holds
+one Wayland connection from its video start to its end, the route is another connection, and
+SDL's video system cannot be ended and started under a running game (its windows, input devices,
+displays and the screen-saver hold are all of it).
 
 A start is needed for each step: Apply to Automatic does not look, it starts Vulkan or what
 Automatic started in this run. With a node that opens, and outside ChromeOS's Linux, nothing is
@@ -2319,6 +2329,48 @@ own timer, which Mesa's drivers do not agree on (in the replica llvmpipe gave a 
 none). A verdict for each API is kept in `logs/card-route.txt` under a key of the kernel's boot id, the
 game's version, the bridge program's file (path, size, time) and the node, so later starts in
 the same Linux neither check again nor show the check's window.
+
+**The window's title bar** (`card_bridge_x.h`; why a Wayland window has none on ChromeOS:
+[BACKENDS.md](BACKENDS.md#the-windows-frame-on-chromeos)). **In force: none on this way.** The window
+is a Wayland one, the chip is kept, and the log's `window: frame:` line says so. An X11 form that has
+the title bar is built and tested (ctest `window_soft_x11`) and held out by one switch,
+`CARD_ROUTE_X11_WINDOW` in `card_route.h`, which is 0: no start checks it, keeps it or uses it. The
+rest of this part is what it does at 1. Where the session's Wayland offers no
+frame and no video driver is asked for by name, an API that was accepted is checked once more in an
+X11 window, whose title bar the system draws: the same program as the bridge of an X server of the
+game's own, `<program> -X --glamor --force-drm-device=<node> --enable-linux-dmabuf
+--stable-scaling --enable-xshape --no-exit-with-child`, the form of ChromeOS's own service for X11
+programs.
+
+The X server (Xwayland) is told the primary node and looks for the render node of the same device,
+which it prefers (`xwl_drm_handle_device`, `get_render_node_path`). ChromeOS's version, 1.20.14,
+opens each node to see its kind: the render node does not open for this user, so it finds none and
+keeps the primary node. 24.1.6 takes the render node by its name without opening it, fails on it
+and goes on without DRI3, on the processor. So that either serves, the game starts the X server
+(the bridge program's `--xwayland-cmd-prefix`) in a user and mount namespace of that process's own,
+in which the render node's name leads to the primary node. The kernel makes such a namespace
+without any right; no file is changed, and no other process sees it. Where Linux allows none, a
+line in `logs/card-route-bridge.txt` says so and the X server starts without it: 1.20.14 then
+reaches the chip all the same, 24.1.6 does not, and the check declines the X11 form.
+
+The X11 form is used when it passes the first judgement and the fill test as above and shows a
+picture within 25 ms (one refresh of a 60 Hz display waited for, not two) or 1.5 times what the
+Wayland window takes (`card_route_judge_x11`). It is kept beside the verdict (`<api> window x11`).
+It never costs the chip:
+
+| what goes wrong on it | what follows |
+| --- | --- |
+| its X server does not come up, or SDL's look at it fails | the same start, a Wayland window on the chip |
+| SDL's video does not come up on it in the game | the same start: `card_route_after_video` brings the Wayland form's bridge up and SDL's video is started once more |
+| the start ends early and counts (it lost the device, or finished no pipeline more than the ones before it) | the next start is the Wayland form's, with a clean count of starts (`kept_load`); a start that got further keeps the X11 window and begins the row again, as in a Wayland one |
+| the renderer up on it is the processor's | the box says to start again; the next start is the Wayland form's, the verdict stays |
+| its X server ends under the game | the game closes as for a closed window, its settings saved (`window_x_lost.h`); the next start is the Wayland form's |
+
+`DISPLAY` names that X server from SDL's video start until the bridge ends, then the session's
+again. The X server ends with the bridge program (`PR_SET_PDEATHSIG`): left alone, it would start
+again when its window manager goes, on the session's own bridge, and stay. A killed run leaves two
+files of the bridge program in the runtime folder; `ico-pc-x-<pid>` there names the display, and
+the next start removes them.
 
 **The start on the route.** With the route accepted, the bridge of the game's own connection is
 started and asked for its answer before the API is returned, so a bridge that does not come up

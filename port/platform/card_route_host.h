@@ -14,8 +14,9 @@
  *                            route is in use, else backend as given)
  *   card_route_before_video  right before SDL's video start: with the route
  *                            in use, starts the bridge and names its
- *                            connection to SDL (WAYLAND_SOCKET); 1 when
- *                            the video order must be Wayland alone first
+ *                            connection to SDL (WAYLAND_SOCKET, or DISPLAY
+ *                            for its X server); 1 when the video order must
+ *                            be Wayland alone first, 2 when X11
  *   card_route_after_video   after it, with the driver that came up (NULL:
  *                            none): the route stands only on Wayland
  *   card_route_renderer_up   once a renderer is up (window_soft.c): the
@@ -45,8 +46,17 @@
 #include <stddef.h>
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name));
+/* 1 when this start's window goes on the route, as far as is known before
+   SDL's video start; 2 when it does as an X11 one (card_bridge_x.h) */
+int card_route_in_use(void);
 int card_route_before_video(void);
-void card_route_after_video(const char *driver);
+/* 1: SDL did not come up on the route's X11 form and the Wayland form's
+   bridge is up in its place: SDL's video ended if it is up on another
+   driver, then card_route_before_video and the start once more */
+int card_route_after_video(const char *driver);
+/* window_x_lost.h: the words for the log's line, and the X11 form left alone
+   from the next start on */
+void card_route_x11_ended(char *out, size_t size);
 void card_route_renderer_up(const char *backend, const char *renderer);
 void card_route_start_over(void);
 void card_route_start_lost(void);
@@ -66,9 +76,21 @@ typedef enum CardRouteHand {
     CARD_ROUTE_HAND_NEXT,   /* the next start, with the setting as it is now,
                                may use the chip: it takes a setting that is
                                not up yet, or looks where this one could not */
+    /* the same two where this start looked for no way to the chip because
+       the Graphics API it began with, Vulkan, has none on ChromeOS's Linux
+       with the render node closed (issue 243): the words then say so */
+    CARD_ROUTE_HAND_AUTO_UNTRIED, /* and Vulkan is still the setting */
+    CARD_ROUTE_HAND_NEXT_UNTRIED, /* and the setting now is one a start looks
+                                     with: OpenGL, OpenGL ES or Automatic, in
+                                     use by now or not */
 } CardRouteHand;
 
 CardRouteHand card_route_by_hand(void);
+
+/* 1 on ChromeOS's Linux while a graphics chip draws, by whichever way (the
+   Graphics API row's note says it there: whether the chip was reached is
+   the question every start on such a system answers) */
+int card_route_chip_draws(void);
 
 int card_route_check_child_main(void);
 

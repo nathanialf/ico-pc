@@ -68,6 +68,7 @@
 #include "video_start.h" /* SDL's video with a second try (issue 244) */
 #include "start_guard.h" /* starts that end before their first picture (issue 243) */
 #include "window_host.h"
+#include "mem_give_back.h"
 #include "log_cost.h" /* LOG_COST_DRAIN */
 #include "mem_watch.h"
 #include "window_lines.h"
@@ -103,6 +104,8 @@
 #include "window_start.h" /* the start-up screen and the change screen */
 #include "window_sweep.h"
 #include "window_lifecycle.h"
+#include "window_own.h"
+#include "window_x_lost.h"
 #include "window_pump_win.h"
 #include "window_pump.h"
 #include "window_pictures.h"
@@ -1918,6 +1921,7 @@ static void window_attach(int mode)
     if (mode == ICO_WINDOW_FULLSCREEN) {
         ico_window_video_desktop_mode(s_window);
     }
+    window_x_lost_watch(s_window);
 #endif
     /* No screensaver, screen lock or idle sleep while the game runs: a
        controller is not a desktop input device, so nothing else resets the
@@ -3016,6 +3020,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
         /* the old backend's driver libraries, unloaded with its last
            window, out of the crash report's table (diag_libs.h) */
         ico_diag_libs_refresh();
+        ico_mem_give_back("the old renderer ended"); /* issue 243 */
     }
     if (!rhi_create_backend(backend)) {
         return 0; /* rhi said why */
@@ -3125,7 +3130,8 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
             rhi_backend_kind_name(rhi_backend()), rhi_adapter_name(), rhi_present_mode_name());
     start_over_marks();
     ico_diag_step("window: switch to %s: starting the render thread", backend);
-    (void)ico_render_thread_start(); /* the new backend's (render_thread.h) */
+    (void)ico_render_thread_start();             /* the new backend's (render_thread.h) */
+    ico_mem_give_back("the new renderer is up"); /* its compiles' own */
     s_pres.pausePendingNs += SDL_GetTicksNS() - t0;
     ico_diag_step("window: switch to %s: up in %.1f s", backend,
                   (double)(SDL_GetTicksNS() - t0) / 1e9);
@@ -3551,7 +3557,7 @@ int ico_window_pump(void)
     /* the RetroAchievements page's field typed into: the text input on, its
        keys the field's (window_text.h) */
     window_text_sync(s_window);
-    while (pump_poll(&e)) {
+    while (pump_poll(&e, s_window)) {
         const Uint64 h0 = SDL_GetTicksNS();
         const char *name = pump_event_name(e.type);
 
@@ -3845,7 +3851,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
     pump_joysticks(); /* SDL_PollEvent no longer does it (ico_window_open) */
 #endif
     if (s_open) {
-        while (pump_poll(&e)) {
+        while (pump_poll(&e, s_window)) {
             progress_event(&e, &cancel, &closing);
         }
     } else {
@@ -3864,7 +3870,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
             pump_slow(PART_POLL, t0);
         }
         for (i = 0; i < sizeof(k_taken) / sizeof(k_taken[0]); i++) {
-            while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, k_taken[i], k_taken[i]) == 1) {
+            while (ico_window_take(&e, k_taken[i], s_window)) {
                 progress_event(&e, &cancel, &closing);
             }
         }

@@ -76,6 +76,16 @@
 
 #include <stddef.h>
 
+/* The one switch of the X11 form of the route (card_bridge_x.h, for the
+   window's title bar): 0 and no start checks it, keeps it or uses it; the
+   route is a Wayland connection alone, a kept "window x11" is passed over.
+   It never costs the chip: whatever goes wrong on it, the same start goes on
+   through the Wayland form where it still can, and the next start does.
+   0 is in force: a window on the way to the chip is a Wayland one without a
+   title bar.  window_soft_test is built with 0 and with 1. */
+#ifndef CARD_ROUTE_X11_WINDOW
+#define CARD_ROUTE_X11_WINDOW 0
+#endif
 /* the check child's mark: its value is the API ("opengl", "opengles") */
 #define CARD_ROUTE_CHECK_ENV "ICO_CARD_ROUTE_CHECK"
 /* A test fake, read by the tests and the replica's proof only
@@ -139,6 +149,7 @@ typedef enum CardRouteStep {
 /* one check child's result (card_route_host.c fills it from the child's lines) */
 typedef struct CardRouteCheck {
     char api[12];
+    int x11;            /* through the bridge's X server (card_bridge_x.h) */
     int ran;            /* the child was started */
     CardRouteStep step; /* the last step it reached */
     char renderer[160]; /* the device's name ("" not reached) */
@@ -179,6 +190,16 @@ CardRouteVerdict card_route_judge_first(const CardRouteCheck *route, int fakeChi
    decides, and why says that the processor path gave no time. */
 CardRouteVerdict card_route_judge(const CardRouteCheck *route, const CardRouteCheck *base,
                                   int fakeChip, char *why, size_t size);
+
+/* The X11 form of an API whose Wayland form (wayland) was accepted, for the
+   window's frame (win_frame.h): used when it passes the same first
+   judgement, is not slower than the processor path by the fill test, and
+   shows a picture in no more than 25 ms (one refresh of a 60 Hz display
+   waited for, not two) or 1.5 times what the Wayland form takes (five
+   pictures are measured: less is their noise). */
+CardRouteVerdict card_route_judge_x11(const CardRouteCheck *x, const CardRouteCheck *wayland,
+                                      const CardRouteCheck *base, int fakeChip, char *why,
+                                      size_t size);
 
 /* The log's lines (without "window: route: "); each returns its length.
    - not tried: "not tried: <why>"
@@ -221,6 +242,7 @@ typedef struct CardRouteKeptApi {
     char renderer[160]; /* its renderer at the check */
     char why[900];      /* the verdict's words */
     CardRouteMark mark;
+    int x11;    /* its window is an X11 one (card_bridge_x.h), for the system's frame */
     int starts; /* starts on it in a row that counted (card_route_kept_counts), this
                    one included; 0 once one got through */
     int made;   /* the pipelines this (the last) start on it finished */
@@ -251,6 +273,10 @@ int card_route_kept_counts(const CardRouteKeptApi *a);
    the last counts, else the first; the count is returned), and is over (so
    is the row) */
 int card_route_kept_begin(CardRouteKeptApi *a);
+/* a start on its X11 form met trouble there: that form is left alone, and the
+   start is not counted, for it says nothing of the Wayland form, whose row
+   begins anew */
+void card_route_kept_x11_ended(CardRouteKeptApi *a);
 void card_route_kept_up(CardRouteKeptApi *a);
 
 /* how many starts on the route in a row may count against it

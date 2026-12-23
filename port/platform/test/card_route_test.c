@@ -56,6 +56,7 @@
 #include <string.h>
 
 #include "../card_bridge.h"
+#include "../card_bridge_x.h"
 #include "../card_route.h"
 #include "../gpu_reach.h"
 
@@ -66,6 +67,7 @@
 #include <signal.h>
 #include <stdint.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -382,6 +384,37 @@ static void test_lines(void)
           "%s", t);
 }
 
+/* the accepted API in an X11 window: the picture's time decides beyond the
+   first judgement */
+static void test_x11(void)
+{
+    static const struct {
+        double x, wayland;
+        CardRouteVerdict v;
+    } k[] = {{7.5, 7.5, CARD_ROUTE_USE},         {17.5, 7.5, CARD_ROUTE_USE},
+             {40.0, 45.0, CARD_ROUTE_USE},       {29.9, 24.8, CARD_ROUTE_USE},
+             {33.4, 16.7, CARD_ROUTE_NO_SLOWER}, {60.0, 16.7, CARD_ROUTE_NO_SLOWER}};
+
+    char why[500], t[1600];
+    const CardRouteCheck base = check("opengl", "llvmpipe (LLVM 19.1.7, 128 bits)", 159.75);
+    CardRouteCheck w = check("opengl", k_virgl, 9.06), x = w;
+    x.x11 = 1;
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; i++) {
+        x.pictureMs = k[i].x;
+        w.pictureMs = k[i].wayland;
+        CHECK(card_route_judge_x11(&x, &w, &base, 0, why, sizeof why) == k[i].v, "%g, %g: %s",
+              k[i].x, k[i].wayland, why);
+    }
+    HAS(why, "a picture takes 60.0 ms to show in an X11 window, 16.7 ms in a Wayland one");
+    (void)card_route_line_check(&x, "/dev/dri/card0", t, sizeof t);
+    HAS(t, "check of OpenGL through the game's own window bridge on /dev/dri/card0, in an X11 "
+           "window: reached its end");
+    /* an X server without the device: Mesa draws with the processor there */
+    snprintf(x.renderer, sizeof x.renderer, "llvmpipe (LLVM 19.1.7, 128 bits)");
+    CHECK(card_route_judge_x11(&x, &w, &base, 0, why, sizeof why) == CARD_ROUTE_NO_DEVICE, "%s",
+          why);
+}
+
 static void test_kept(void)
 {
     static const char *const both[] = {"opengles", "opengl"};
@@ -414,6 +447,7 @@ static void test_kept(void)
     snprintf(es->renderer, sizeof es->renderer, "%s", k_virgl);
     snprintf(es->why, sizeof es->why, "renderer virgl; a textured pixel 0.41 ns\nthrough it");
     es->mark = CARD_ROUTE_MARK_UP;
+    es->x11 = 1;
     k.missed = 1;
     snprintf(k.missedWhy, sizeof k.missedWhy, "it gave no answer\nin 10 s");
     (void)card_route_kept_format(&k, text, sizeof text);
@@ -422,7 +456,8 @@ static void test_kept(void)
     CHECK(strcmp(back.key, key) == 0 && back.api[0].verdict == CARD_ROUTE_API_USE &&
               back.api[1].verdict == CARD_ROUTE_API_UNKNOWN &&
               strcmp(back.api[0].renderer, k_virgl) == 0 &&
-              back.api[0].mark == CARD_ROUTE_MARK_UP &&
+              back.api[0].mark == CARD_ROUTE_MARK_UP && back.api[0].x11 == 1 &&
+              back.api[1].x11 == 0 &&
               strcmp(back.api[0].why, "renderer virgl; a textured pixel 0.41 ns through it") == 0,
           "the same there and back (a line break in the words is a space): %s", text);
     CHECK(back.missed == 1 && strcmp(back.missedWhy, "it gave no answer in 10 s") == 0,
@@ -547,6 +582,53 @@ static void test_kept(void)
 
 static char s_self[1024], s_dir[1024];
 
+/* The bridge program in its X server form: its command line looked at, then
+   what the real one does: the prefix run with the X server's command line
+   (here a program that prints the render node's file), and with the server
+   up the program named last, with DISPLAY set */
+static void fake_x(const char *base, int argc, char **argv)
+{
+    static const char kPrefix[] = "--xwayland-cmd-prefix=\"";
+    char prefix[1200] = "", card[200] = "", render[200] = "";
+    const char *told = getenv(CARD_BRIDGE_X_ENV);
+    int seen = 0, fd = -1;
+    for (int i = 1; i < argc; i++) {
+        seen += strcmp(argv[i], "-X") == 0 || strcmp(argv[i], "--glamor") == 0 ||
+                strcmp(argv[i], "--no-exit-with-child") == 0 ||
+                strncmp(argv[i], "--force-drm-device=", 19) == 0;
+        if (strncmp(argv[i], kPrefix, sizeof kPrefix - 1) == 0) {
+            snprintf(prefix, sizeof prefix, "%s", argv[i] + sizeof kPrefix - 1);
+            prefix[strcspn(prefix, "\"")] = '\0';
+        }
+    }
+    if (seen != 4 || told == NULL || sscanf(told, "%d %199s %199s", &fd, card, render) != 3 ||
+        prefix[0] == '\0' || strcmp(base, "xends") == 0) {
+        _exit(1);
+    }
+    pid_t server = fork();
+    if (server == 0) {
+        execl(prefix, prefix, "/bin/sh", "-c", "cat \"$1\"; echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY",
+              "sh", render, (char *)NULL);
+        _exit(127);
+    }
+    int st = 0;
+    (void)waitpid(server, &st, 0);
+    printf("the X server's end %d\n", WIFEXITED(st) ? WEXITSTATUS(st) : -1);
+    fflush(stdout);
+    if (strcmp(base, "xmute") != 0) {
+        const pid_t last = fork();
+        if (last == 0) {
+            (void)setenv("DISPLAY", strcmp(base, "xodd") == 0 ? "nine" : ":9", 1);
+            execl(argv[argc - 1], argv[argc - 1], (char *)NULL);
+            _exit(127);
+        }
+        (void)waitpid(last, NULL, 0);
+    }
+    for (;;) {
+        (void)pause();
+    }
+}
+
 /* a fake bridge program: this test under the name "crfake-<kind>" */
 static int fake_main(int argc, char **argv)
 {
@@ -561,6 +643,9 @@ static int fake_main(int argc, char **argv)
         return 0;
     }
     base += 7;
+    if (base[0] == 'x') {
+        fake_x(base, argc, argv);
+    }
     if (strcmp(base, "noopt") == 0) {
         printf("sommelier: unrecognized option '--force-drm-device'\n");
         fflush(stdout);
@@ -741,6 +826,159 @@ static void test_bridge(void)
     card_bridge_stop(&b, 0, how, sizeof how); /* nothing to do, nothing to crash on */
 }
 
+static void write_text(const char *path, const char *text)
+{
+    FILE *f = fopen(path, "wb");
+    CHECK(f != NULL, "%s: %s", path, strerror(errno));
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+/* the bridge program with an X server (card_bridge_x.h): two files stand for
+   the device's two nodes */
+/* the X server's child whose bridge program has ended, whoever its parent is
+   by then: it does not become the X server */
+static void test_x_orphan(const char *card, const char *render)
+{
+    int ws[2], p[2], st = 0;
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, ws) == 0 && pipe(p) == 0, "sockets");
+    for (int left = 0; left < 2; left++) {
+        const pid_t pid = fork();
+        if (pid == 0) {
+            char v[300];
+            close(ws[1]);
+            snprintf(v, sizeof v, "%d %.120s %.120s", p[1], card, render);
+            (void)setenv(CARD_BRIDGE_X_ENV, v, 1);
+            snprintf(v, sizeof v, "%d", ws[0]);
+            (void)setenv("WAYLAND_SOCKET", v, 1);
+            execl(s_self, s_self, "/bin/true", (char *)NULL);
+            _exit(99);
+        }
+        if (left == 0) {
+            (void)waitpid(pid, &st, 0);
+            CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "its bridge there: %x", (unsigned)st);
+            close(ws[1]); /* the bridge program's end, gone for the next */
+            ws[1] = dup(p[0]);
+        } else {
+            (void)waitpid(pid, &st, 0);
+            CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 125, "its bridge gone: %x", (unsigned)st);
+        }
+    }
+    close(ws[0]);
+    close(ws[1]);
+    close(p[0]);
+    close(p[1]);
+}
+
+/* the files of a killed run's X server, by its marker; a live run's and a
+   display's whose lock is held stay */
+static void test_x_sweep(void)
+{
+    char rt[1100], path[1300];
+    const char *was = getenv("XDG_RUNTIME_DIR");
+    char old[1100];
+    int st = 0;
+    snprintf(old, sizeof old, "%s", was != NULL ? was : "");
+    snprintf(rt, sizeof rt, "%s/rt", s_dir);
+    (void)mkdir(rt, 0700);
+    (void)setenv("XDG_RUNTIME_DIR", rt, 1);
+    const pid_t dead = fork();
+    if (dead == 0) {
+        _exit(0);
+    }
+    (void)waitpid(dead, &st, 0);
+    static const char *const kFiles[] = {"DISPLAY-:41-wl", "DISPLAY-:41-wl.lock", "DISPLAY-:0-wl",
+                                         "DISPLAY-:0-wl.lock"};
+    for (size_t i = 0; i < 4; i++) {
+        snprintf(path, sizeof path, "%s/%s", rt, kFiles[i]);
+        write_text(path, "");
+    }
+    snprintf(path, sizeof path, "%s/" CARD_BRIDGE_X_MARK "%ld", rt, (long)dead);
+    write_text(path, ":41");
+    snprintf(path, sizeof path, "%s/" CARD_BRIDGE_X_MARK "%ld", rt, (long)getppid());
+    write_text(path, ":0");
+    CHECK(card_bridge_x_sweep() == 1, "one killed run's");
+    for (size_t i = 0; i < 4; i++) {
+        snprintf(path, sizeof path, "%s/%s", rt, kFiles[i]);
+        CHECK((access(path, F_OK) == 0) == (i >= 2), "%s", kFiles[i]);
+        (void)unlink(path);
+    }
+    snprintf(path, sizeof path, "%s/" CARD_BRIDGE_X_MARK "%ld", rt, (long)getppid());
+    CHECK(access(path, F_OK) == 0, "a live run's marker stays");
+    (void)unlink(path);
+    if (old[0] != '\0') {
+        (void)setenv("XDG_RUNTIME_DIR", old, 1);
+    } else {
+        (void)unsetenv("XDG_RUNTIME_DIR");
+    }
+}
+
+static void test_bridge_x(void)
+{
+    char log[1200], card[1100], render[1100], why[300], how[160], text[1200], display[24];
+    CardBridge b;
+
+    snprintf(log, sizeof log, "%s/bridge-x.txt", s_dir);
+    snprintf(card, sizeof card, "%s/card0", s_dir);
+    snprintf(render, sizeof render, "%s/renderD128", s_dir);
+    write_text(card, "the primary node\n");
+    write_text(render, "the render node\n");
+    if (strlen(card) > 90) { /* the paths of a deep build folder: by the folder */
+        CHECK(chdir(s_dir) == 0, "chdir %s", s_dir);
+        snprintf(card, sizeof card, "card0");
+        snprintf(render, sizeof render, "renderD128");
+    }
+    CHECK(card_bridge_x_start(fake("xup"), s_self, card, render, log, &b, why, sizeof why) == 0,
+          "%s", why);
+    CHECK(card_bridge_x_ready(&b, 60000, display, sizeof display, how, sizeof how) == 1 &&
+              strcmp(display, ":9") == 0 && b.clientFd == -1,
+          "display \"%s\", \"%s\"", display, how);
+    CHECK(card_bridge_alive(&b, how, sizeof how) == 1, "it stays");
+    CHECK(b.xPid > 0 && b.xPid != b.pid, "the X server's process (%ld)", b.xPid);
+    card_bridge_stop(&b, 0, how, sizeof how);
+    CHECK(strcmp(how, "at the game's SIGTERM") == 0 && b.pid == -1, "\"%s\"", how);
+    log_text(log, text, sizeof text);
+    CHECK(strstr(text, "WAYLAND_DISPLAY=.") != NULL, "the X server's Wayland name: %s", text);
+    HAS(text, "the X server's end 0");
+    if (strstr(text, "the X server's view of") != NULL) {
+        /* no namespace for this user here (a container, a hardened system):
+           the X server starts all the same */
+        HAS(text, "the render node");
+        printf("card_route_test: this system allows no namespace: the node's second name is not "
+               "checked\n");
+    } else {
+        HAS(text, "the primary node");
+    }
+    log_text(render, text, sizeof text);
+    HAS(text, "the render node"); /* outside, nothing changed */
+
+    CHECK(card_bridge_x_start(fake("xends"), s_self, card, render, log, &b, why, sizeof why) == 0,
+          "%s", why);
+    CHECK(card_bridge_x_ready(&b, 60000, display, sizeof display, how, sizeof how) == 0 &&
+              strcmp(how, "with status 1") == 0 && b.pid == -1 && display[0] == '\0',
+          "\"%s\"", how);
+    card_bridge_stop(&b, 0, how, sizeof how);
+    CHECK(b.clientFd == -1, "the pipe closed");
+    CHECK(card_bridge_x_start(fake("xmute"), s_self, card, render, log, &b, why, sizeof why) == 0,
+          "%s", why);
+    CHECK(card_bridge_x_ready(&b, 300, display, sizeof display, how, sizeof how) == 0,
+          "no display");
+    HAS(how, "its X server was not up within 0.3 s");
+    card_bridge_stop(&b, 0, how, sizeof how);
+    CHECK(card_bridge_x_start(fake("xodd"), s_self, card, render, log, &b, why, sizeof why) == 0,
+          "%s", why);
+    CHECK(card_bridge_x_ready(&b, 60000, display, sizeof display, how, sizeof how) == 0, "odd");
+    HAS(how, "it named no display (\"nine\")");
+    card_bridge_stop(&b, 0, how, sizeof how);
+    CHECK(card_bridge_x_start(fake("xup"), "a\"b", card, render, log, &b, why, sizeof why) == -1 &&
+              b.pid == -1 && b.clientFd == -1,
+          "a program file that cannot be named to it");
+    test_x_orphan(card, render);
+    test_x_sweep();
+}
+
 /* the game's end without collecting its bridge: the kernel ends it */
 static void test_parent_death(void)
 {
@@ -799,6 +1037,9 @@ int main(int argc, char **argv)
 {
 #if CR_TEST_LINUX
     {
+        if (getenv(CARD_BRIDGE_X_ENV) != NULL && strstr(argv[0], "crfake-") == NULL) {
+            return card_bridge_x_child_main(argc, argv);
+        }
         const int f = fake_main(argc, argv);
         if (f != 0) {
             return f;
@@ -809,6 +1050,7 @@ int main(int argc, char **argv)
     test_judge();
     test_lines();
     test_kept();
+    test_x11();
 #if CR_TEST_LINUX
     if (argc < 2) {
         fprintf(stderr, "usage: card_route_test <work folder>\n");
@@ -828,6 +1070,7 @@ int main(int argc, char **argv)
         }
     }
     test_bridge();
+    test_bridge_x();
     test_parent_death();
 #else
     (void)argc;

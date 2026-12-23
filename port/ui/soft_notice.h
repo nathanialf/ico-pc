@@ -38,6 +38,17 @@
  *                      and the next one may use the chip (a setting that is
  *                      not up yet, or a start that could not look): start
  *                      the game again to try it;
+ *   UI_SOFT_NOT_TRIED  ChromeOS's Linux with the graphics chip behind the
+ *                      closed node, the game started on Vulkan and Vulkan
+ *                      still set: this start did not try the chip, for
+ *                      Vulkan has no way to it there; Automatic, then the
+ *                      game closed and started again, for it looks only
+ *                      when it starts;
+ *   UI_SOFT_TRY_NEXT   the same start with OpenGL, OpenGL ES or Automatic
+ *                      set since (applied or not): the choice alone does
+ *                      not reach the chip, the next start tries it.  Shown
+ *                      once after its Keep as well (window_soft.h
+ *                      window_soft_switched);
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is
  *                      not known here, send the log.
@@ -76,6 +87,8 @@ typedef enum UiSoftCase {
     UI_SOFT_CHOSEN,
     UI_SOFT_NEXT,
     UI_SOFT_UNKNOWN,
+    UI_SOFT_NOT_TRIED,
+    UI_SOFT_TRY_NEXT,
     UI_SOFT_CASES
 } UiSoftCase;
 

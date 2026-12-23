@@ -170,7 +170,8 @@ Graphics** and choose **Why is the game slow?**. It shows the same box
 again, for the cause found on your Chromebook. The row is only there
 while the processor is drawing. On the same page, **Graphics API** shows
 **(processor)** after the way of drawing, for example
-`Automatic (processor)`.
+`Automatic (processor)`. When the graphics chip draws the game, the line
+under that row says so.
 
 ### Why the Chromebook has to be turned off and on
 
@@ -217,15 +218,18 @@ then draws with the chip through that program.
 
 Before it relies on this, the game tests it. The first time you start
 the game after turning the Chromebook on, a small black window named
-ICO opens and closes once, just before the game's own window. On our
-test setup the test took about a second. It checks that the chip is
+ICO opens and closes once, just before the game's own window. On
+our test setup the test took about a second. It checks that the chip is
 really reached, that pictures arrive on the screen, and that drawing is
 not slower than with the processor. The game remembers the answer until
 the Chromebook is turned off, so later starts do not test again.
 
 If the test passes, the game uses the chip and shows no box about being
-slow. When you close the game, the small program closes with it. Nothing
-is installed or changed on the Chromebook.
+slow. Its window then has no title bar for now, so you cannot drag it:
+ChromeOS gives none to a window that is opened this way. When the game
+draws with the processor, its window has ChromeOS's own title bar. When
+you close the game, the small program closes with it. Nothing is
+installed or changed on the Chromebook.
 
 If the test does not pass, the game starts exactly as it did before, with
 the processor, and the box says that Linux has the graphics chip but the
@@ -248,11 +252,17 @@ that choice can keep the game from the graphics chip:
 - If you change to one that the processor draws while the game is
   running, the game gets slow from that moment.
 
-The box then says that you chose it yourself. Set **Graphics API** to
-**Automatic** and start the game again: it looks for the graphics chip
-when it starts, and the box says so if it cannot use it. If the box says
-that the next start may use the graphics chip, start the game again to
-try it. The game never changes your choice itself.
+The game looks for the graphics chip only when it starts. A game that
+started with Vulkan stays on the processor, also after you change the
+**Graphics API** to OpenGL, OpenGL ES or Automatic and choose **Apply** and **Keep**:
+the box then says that this start did not try the chip and that the next
+one will. Close the game and start it again.
+
+If the box says that you chose the Graphics API yourself, set it to
+**Automatic** and start the game again; the box says so if the game
+cannot use the chip. If the box says that the next start may use the
+graphics chip, start the game again to try it. The game never changes
+your choice itself.
 
 If the box says the cause is not known, send us the log as well.
 

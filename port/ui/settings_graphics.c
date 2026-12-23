@@ -255,7 +255,12 @@ const char *ui__gfx_backend_text(char *buf, unsigned size)
 
 int ui__gfx_api_note(void)
 {
-    return valueSoftware() ? UI_STR_GRAPHICS_API_SOFT_NOTE : UI_STR_GRAPHICS_API_NOTE;
+    if (valueSoftware()) {
+        return UI_STR_GRAPHICS_API_SOFT_NOTE;
+    }
+    return s_gfxHostSet && s_gfxHost.chipDraws != NULL && s_gfxHost.chipDraws() != 0
+               ? UI_STR_GRAPHICS_API_CHIP_NOTE
+               : UI_STR_GRAPHICS_API_NOTE;
 }
 
 int ui__gfx_soft_why_shown(void)

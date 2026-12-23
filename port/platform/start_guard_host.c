@@ -26,6 +26,7 @@
 #include "gpu_access_linux.h"
 #include "video_start.h"
 #include "win_bridge.h"
+#include "win_frame.h"
 #include "exit_info.h"
 #include "host_config.h" /* ico_path_join, ico_host_logs_dir */
 #include "host_fs.h"
@@ -57,6 +58,9 @@ extern char **environ;
 static char s_path[1100];
 static StartGuardState s_state;
 static int s_begun, s_cros;
+/* the base order asks Wayland first: on ChromeOS's Linux, unless its Wayland
+   would leave the window without a title bar (win_frame.h) */
+static int s_waylandFirst;
 static char s_order[32];
 static char s_switchedDisplay[START_GUARD_NAME_MAX]; /* the driver put first by the rules */
 static char s_fromBackend[START_GUARD_NAME_MAX], s_toBackend[START_GUARD_NAME_MAX];
@@ -440,7 +444,7 @@ void start_guard_session_line(void)
 
 static void on_first_picture(void)
 {
-    const char *base = start_guard_base_order(s_cros);
+    const char *base = start_guard_base_order(s_waylandFirst);
     if (!s_begun) {
         return;
     }
@@ -463,7 +467,7 @@ void start_guard_begin(const char *logsDir, int cros, const char *version)
     StartEnd e;
     int alive = 0;
     double age = -1.0;
-    s_cros = cros;
+    s_cros = s_waylandFirst = cros;
     snprintf(s_logs, sizeof s_logs, "%s", logsDir != NULL ? logsDir : "");
     if (logsDir == NULL || ico_path_join(s_path, sizeof s_path, logsDir, START_GUARD_FILE) != 0) {
         s_path[0] = '\0';
@@ -546,9 +550,10 @@ const char *start_guard_video_order(void)
 {
     char why[400];
     int probe[2] = {-1, -1};
-    const char *base = start_guard_base_order(s_cros);
+    const char *base = start_guard_base_order(s_waylandFirst);
     if (start_guard_display_probe_wanted(&s_state)) {
-        const char *names[2] = {s_cros ? "wayland" : "x11", s_cros ? "x11" : "wayland"};
+        const char *names[2] = {s_waylandFirst ? "wayland" : "x11",
+                                s_waylandFirst ? "x11" : "wayland"};
         for (int i = 0; i < 2; i++) {
             char how[700];
             double secs = 0.0;
@@ -558,16 +563,20 @@ const char *start_guard_video_order(void)
                          names[i], how, secs);
         }
     }
-    const int changed = start_guard_display_order(s_cros, &s_state, probe, s_order, sizeof s_order,
-                                                  why, sizeof why);
+    const int changed = start_guard_display_order(s_waylandFirst, &s_state, probe, s_order,
+                                                  sizeof s_order, why, sizeof why);
+    if (s_cros && !s_waylandFirst && !changed) {
+        snprintf(why, sizeof why, "for the window's title bar, the line before this one");
+    }
     if (changed) {
         snprintf(s_switchedDisplay, sizeof s_switchedDisplay, "%.*s", (int)strcspn(s_order, ","),
                  s_order);
     }
     if (s_cros || changed) {
-        ico_diag_log("window: video: %s: %s first (%s)", s_cros ? "ChromeOS" : "this start",
-                     start_guard_pretty(changed ? s_switchedDisplay : (s_cros ? "wayland" : "x11")),
-                     why);
+        ico_diag_log(
+            "window: video: %s: %s first (%s)", s_cros ? "ChromeOS" : "this start",
+            start_guard_pretty(changed ? s_switchedDisplay : (s_waylandFirst ? "wayland" : "x11")),
+            why);
     }
     (void)base;
     return s_order;
@@ -788,6 +797,60 @@ static void display_limit_end(void) {}
 /* --- ChromeOS's window service, asked before SDL's video start ------------- */
 
 #if START_GUARD_LINUX
+static WinFrameFacts s_frame;
+static double s_frameSecs = -1.0; /* the Wayland socket's answer took so long; below 0: not asked */
+
+/* the decision, X11's display asked where it needs that, and the line */
+static int frame_decide(void)
+{
+    char line[700], xs[128];
+    const char *display = getenv("DISPLAY");
+    int x11 = win_frame_x11_first(&s_frame);
+    if (x11 < 0) {
+        s_frame.x = WB_SOCK_MISSING;
+        if (display != NULL && start_guard_x_socket(display, xs, sizeof xs) == 0 && xs[0] != '\0') {
+            s_frame.x = win_bridge_probe_x(xs, WIN_BRIDGE_NEXT_MS, NULL);
+        }
+        x11 = win_frame_x11_first(&s_frame);
+    }
+    (void)win_frame_line(&s_frame, x11, line, sizeof line);
+    ico_diag_log("%s", line);
+    s_waylandFirst = s_cros && x11 <= 0;
+    return x11 > 0;
+}
+
+/* win_frame.h: who draws the window's frame in this session, before the
+   order of the window systems is settled */
+static void frame_check(int chipRoute)
+{
+    const char *wl = getenv("WAYLAND_DISPLAY"), *rt = getenv("XDG_RUNTIME_DIR");
+    const char *sdlOld = getenv("SDL_VIDEODRIVER"), *sdlNew = getenv("SDL_VIDEO_DRIVER");
+    char ws[600];
+    struct timespec t0, t1;
+
+    memset(&s_frame, 0, sizeof s_frame);
+    s_frameSecs = -1.0;
+    if (!s_cros) {
+        return; /* elsewhere the order is X11 first, whose window manager draws it */
+    }
+    s_frame.cros = s_cros;
+    s_frame.chipRoute = chipRoute;
+    {
+        const IcoGpuAccessFacts *gf = ico_gpu_access_current();
+        s_frame.nodeOpens = gf != NULL && gf->opened;
+    }
+    s_frame.asked = (sdlOld != NULL && sdlOld[0] != '\0') || (sdlNew != NULL && sdlNew[0] != '\0');
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    if (start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
+                                   sizeof ws) == 0) {
+        win_frame_read_globals(ws, WIN_BRIDGE_PROBE_MS, &s_frame);
+    }
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    s_frameSecs = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;
+    s_frame.libdecor = win_frame_libdecor(NULL);
+    (void)frame_decide();
+}
+
 /* win_bridge.h: the probes, the decision, the game's own bridge, the line.
    Returns the order to use instead (NULL: the order as it was); ends the
    run where SDL's start could only wait its limit. */
@@ -809,8 +872,10 @@ static const char *window_service_check(void)
     f.asked = (sdlOld != NULL && sdlOld[0] != '\0') || (sdlNew != NULL && sdlNew[0] != '\0');
     clock_gettime(CLOCK_MONOTONIC, &t0);
     /* an unset WAYLAND_DISPLAY is "wayland-0" to a Wayland client */
-    if (start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
-                                   sizeof ws) == 0) {
+    if (s_frameSecs >= 0.0) {
+        f.wayland = s_frame.wayland; /* asked a moment ago (frame_check) */
+    } else if (start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
+                                          sizeof ws) == 0) {
         f.wayland = win_bridge_probe_wayland(ws, WIN_BRIDGE_PROBE_MS, NULL);
     }
     if (f.wayland != WB_SOCK_ANSWERS && !f.asked) {
@@ -829,7 +894,9 @@ static const char *window_service_check(void)
     }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     (void)win_bridge_line(&f, act, wl, display,
-                          (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9,
+                          (double)(t1.tv_sec - t0.tv_sec) +
+                              (double)(t1.tv_nsec - t0.tv_nsec) / 1e9 +
+                              (s_frameSecs > 0.0 ? s_frameSecs : 0.0),
                           line, sizeof line);
     ico_diag_log("%s", line);
     if (why[0] != '\0') {
@@ -894,33 +961,44 @@ const char *start_guard_window_begin(const char *backend, bool (*have)(const cha
 #endif
 }
 
-bool start_guard_video_start(void)
+/* the order without the way to the chip: the rules of the starts before, and
+   what the window service's check makes of it */
+static const char *usual_order(void)
 {
-    /* SDL takes SIGINT and SIGTERM for its quit only from their default
-       (end_watch.h); the step names the driver tried first, so a start that
-       ends inside SDL's video start-up is told at the next one */
-    end_watch_sdl_before();
-    start_guard_session_line();
 #if START_GUARD_LINUX && defined(__x86_64__)
     const char *order = start_guard_video_order();
 #else
     const char *order = ico_video_start_default_order();
 #endif
 #if START_GUARD_LINUX
-    {
-        const char *instead = window_service_check();
-        if (instead != NULL) {
-            order = instead;
-        }
+    const char *instead = window_service_check();
+    if (instead != NULL) {
+        order = instead;
     }
 #endif
-    /* the route's own Wayland connection, named to SDL only now: a
-       display probe's child before this must not take it (card_route.h) */
-    const int onRoute = card_route_before_video();
-    const char *usual = order;
-    if (onRoute) {
-        order = "wayland";
+    return order;
+}
+
+/* The way to the chip is another one now (1 a Wayland window, 0 none): who
+   draws the frame and the order are settled again when that changed */
+static const char *order_again(int chipRoute, const char *usual)
+{
+#if START_GUARD_LINUX
+    if (s_frame.chipRoute != chipRoute) {
+        s_frame.chipRoute = chipRoute;
+        s_frame.x = WB_SOCK_NOT_SET;
+        (void)frame_decide();
+        return usual_order();
     }
+#else
+    (void)chipRoute;
+#endif
+    return usual;
+}
+
+/* one try of SDL's video: its step and limit */
+static bool video_try(const char *order, const char *second)
+{
     const char *vo = order != NULL ? order : "";
     const size_t firstLen = strcspn(vo, ",");
 
@@ -928,22 +1006,49 @@ bool start_guard_video_start(void)
                   (int)(firstLen > 0 ? firstLen : 6), firstLen > 0 ? vo : "own",
                   vo[0] != '\0' ? vo : "SDL's own");
     display_limit_begin(vo);
-    bool up = ico_video_start_orders("window", order, NULL);
+    const bool up = ico_video_start_orders("window", order, second);
     display_limit_end();
-    card_route_after_video(up ? SDL_GetCurrentVideoDriver() : NULL);
-    if (!up && onRoute) {
-        /* SDL did not start on the route's connection (the route is given
-           up and kept so): the order the start has without it */
-        const char *uo = usual != NULL ? usual : "";
-        const size_t uoLen = strcspn(uo, ",");
-        ico_diag_log("window: start: SDL's video did not start on the route's connection; the "
-                     "usual order follows");
-        ico_diag_step(START_GUARD_STEP_DISPLAY "%.*s video driver first (the order: %s)",
-                      (int)(uoLen > 0 ? uoLen : 6), uoLen > 0 ? uo : "own",
-                      uo[0] != '\0' ? uo : "SDL's own");
-        display_limit_begin(uo);
-        up = ico_video_start_orders("window", usual, NULL);
-        display_limit_end();
+    return up;
+}
+
+bool start_guard_video_start(void)
+{
+    /* SDL takes SIGINT and SIGTERM for its quit only from their default
+       (end_watch.h); the step names the driver tried first, so a start that
+       ends inside SDL's video start-up is told at the next one */
+    end_watch_sdl_before();
+    start_guard_session_line();
+#if START_GUARD_LINUX
+    frame_check(card_route_in_use());
+#endif
+    const char *usual = usual_order();
+    /* the route's own connection, named to SDL only now: a display probe's
+       child before this must not take it (card_route.h) */
+    int onRoute = card_route_before_video();
+    bool up = false;
+
+    while (onRoute) {
+        usual = order_again(onRoute, usual);
+        /* on the bridge's X server no other driver is asked in its place */
+        up = video_try(onRoute == 2 ? "x11" : "wayland", onRoute == 2 ? "x11" : NULL);
+        if (!card_route_after_video(up ? SDL_GetCurrentVideoDriver() : NULL)) {
+            break;
+        }
+        if (up) {
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
+            up = false;
+        }
+        onRoute = card_route_before_video();
+    }
+    if (!up) {
+        if (onRoute) {
+            /* SDL did not start on the route's connection (the route is given
+               up and kept so): the order the start has without it */
+            ico_diag_log("window: start: SDL's video did not start on the route's connection; the "
+                         "usual order follows");
+        }
+        usual = order_again(0, usual);
+        up = video_try(usual, NULL);
     }
     end_watch_sdl_after();
     if (up) {

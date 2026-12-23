@@ -117,6 +117,7 @@
 #include "exit_bus.h" /* the AppImage's program files resident at the start (Linux) */
 #include "card_route.h"
 #include "card_route_host.h"
+#include "card_bridge_x.h"
 #include "start_guard.h" /* the display probe's child (issue 243) */
 #include "extract.h"
 #include "fpenv.h"
@@ -3039,6 +3040,9 @@ int main(int argc, char **argv)
     }
     /* the check child of the way to the graphics chip on ChromeOS's Linux
        (card_route.h): nothing of the game runs */
+    if (getenv(CARD_BRIDGE_X_ENV) != NULL) { /* the bridge program's own children */
+        return card_bridge_x_child_main(argc, argv);
+    }
     if (getenv(CARD_ROUTE_CHECK_ENV) != NULL) {
         return card_route_check_child_main();
     }

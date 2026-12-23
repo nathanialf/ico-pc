@@ -3743,6 +3743,8 @@ include(rd_one_gpu.cmake)
 include(rd_gl_lean.cmake)
 # the start-up checks at the size play has: the game's first frame runs none again (rd_start_frame_test.c)
 include(rd_start_frame.cmake)
+# what the process holds over Graphics API switches (rd_switch_mem_test.c; issue 243)
+include(rd_switch_mem.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

@@ -715,12 +715,15 @@ typedef enum UiStrId {
        title and its body for each cause */
     UI_STR_VAL_GRAPHICS_SOFTWARE,
     UI_STR_GRAPHICS_API_SOFT_NOTE,
+    UI_STR_GRAPHICS_API_CHIP_NOTE, /* the row's note on ChromeOS's Linux with the chip in use */
     UI_STR_SOFT_TITLE,
     UI_STR_SOFT_GENERIC,
     UI_STR_SOFT_NO_NODE,
     UI_STR_SOFT_NO_GROUP,
     UI_STR_SOFT_CHOSEN,
     UI_STR_SOFT_NEXT,
+    UI_STR_SOFT_NOT_TRIED,
+    UI_STR_SOFT_TRY_NEXT,
     UI_STR_SOFT_UNKNOWN,
     /* Settings > Graphics > "Why is the game slow?" (shown while the
        processor draws): the row, which shows that notice again, and its

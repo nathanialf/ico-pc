@@ -14,6 +14,7 @@
 #include "pump_watch.h"
 #include "render_thread.h"
 #include "trace_host.h"
+#include "window_own.h"
 
 /* --- the event pump's long calls (issue 105) ------------------------------ */
 
@@ -62,15 +63,16 @@ static void pump_slow_sdl_log(Uint64 t0)
             n, text);
 }
 
-/* SDL_PollEvent, marked as a wait the system holds (the watchdog does not
+/* SDL_PollEvent without the other windows' events (window_own.h), marked
+   as a wait the system holds (the watchdog does not
    count it, diag_host.h ico_diag_os_wait_enter) and timed */
-bool pump_poll(SDL_Event *e)
+bool pump_poll(SDL_Event *e, SDL_Window *game)
 {
     const Uint64 t0 = SDL_GetTicksNS();
 
     pump_watch_part(PART_POLL);
     ico_diag_os_wait_enter("the window's event pump");
-    const bool got = SDL_PollEvent(e);
+    const bool got = ico_window_poll(e, game);
     ico_diag_os_wait_leave();
     pump_watch_part(NULL);
     if (SDL_GetTicksNS() - t0 > PUMP_WATCH_SLOW_NS) {
