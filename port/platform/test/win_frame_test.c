@@ -111,6 +111,9 @@ static pid_t serve(const char *path, const char *const *globals, int how)
         for (size_t at = 0; at < n; at += 13) {
             (void)send(c, out + at, n - at < 13 ? n - at : 13, MSG_NOSIGNAL);
         }
+        if (how == CUT) {
+            _exit(0); /* gone before its list's end */
+        }
         (void)pause(); /* a compositor stays */
         _exit(0);
     }
@@ -124,7 +127,7 @@ static WinFrameFacts session(const char *path, const char *const *globals, int h
     memset(&f, 0, sizeof f);
     f.cros = cros;
     const pid_t pid = serve(path, globals, how);
-    win_frame_read_globals(path, how == WHOLE || how == CLOSES ? 20000 : 300, &f);
+    win_frame_read_globals(path, how == SILENT ? 300 : 20000, &f);
     if (pid > 0) {
         (void)kill(pid, SIGKILL);
         (void)waitpid(pid, NULL, 0);

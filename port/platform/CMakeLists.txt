@@ -21,6 +21,7 @@ target_sources(ico_platform PRIVATE
     gpu_reach.c
     card_route.c
     card_bridge.c
+    card_bridge_x.c
     gles_library.c
     exit_bus.c
     exit_info.c
@@ -590,7 +591,8 @@ endif()
 # bridge programs (the test itself under other names): its arguments, its
 # ends and its collection; no display, no sommelier; it writes under the
 # build folder
-add_executable(card_route_test test/card_route_test.c card_route.c card_bridge.c gpu_reach.c)
+add_executable(card_route_test test/card_route_test.c card_route.c card_bridge.c
+               card_bridge_x.c gpu_reach.c)
 target_compile_options(card_route_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 # The OpenGL ES library's choice (gles_library.c) over made-up systems
 add_executable(gles_library_test test/gles_library_test.c gles_library.c)

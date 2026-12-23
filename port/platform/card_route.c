@@ -242,6 +242,27 @@ CardRouteVerdict card_route_judge(const CardRouteCheck *r, const CardRouteCheck 
     return CARD_ROUTE_USE;
 }
 
+CardRouteVerdict card_route_judge_x11(const CardRouteCheck *x, const CardRouteCheck *wayland,
+                                      const CardRouteCheck *base, int fakeChip, char *why,
+                                      size_t size)
+{
+    const CardRouteVerdict v = card_route_judge(x, base, fakeChip, why, size);
+    if (v != CARD_ROUTE_USE) {
+        return v;
+    }
+    if (x->pictureMs > 25.0 && x->pictureMs > 1.5 * wayland->pictureMs) {
+        (void)put(why, size,
+                  "a picture takes %.1f ms to show in an X11 window, %.1f ms in a Wayland one",
+                  x->pictureMs, wayland->pictureMs);
+        return CARD_ROUTE_NO_SLOWER;
+    }
+    (void)put(why, size,
+              "renderer %s; a picture shown in %.1f ms (%.1f ms in a Wayland window), the fill "
+              "test %.2f ms (%.2f ms)",
+              x->renderer, x->pictureMs, wayland->pictureMs, x->fillMs, wayland->fillMs);
+    return CARD_ROUTE_USE;
+}
+
 size_t card_route_name(const char *api, const char *card, char *out, size_t size)
 {
     return put(out, size, "%s through the game's own window bridge on %s",
@@ -262,6 +283,9 @@ size_t card_route_line_check(const CardRouteCheck *c, const char *card, char *ou
     if (card != NULL && card[0] != '\0') {
         at = put(out, size, "check of ");
         at += card_route_name(c->api, card, out + at, size - at);
+        if (c->x11) {
+            at += put(out + at, size - at, ", in an X11 window");
+        }
     } else {
         at = put(out, size, "check of %s on the usual path (the processor's)%s",
                  card_route_api_pretty(c->api),
@@ -367,10 +391,11 @@ size_t card_route_kept_format(const CardRouteKept *k, char *out, size_t size)
         one_line(a->renderer);
         one_line(a->why);
         n += put(out + n, size - n,
-                 "%s verdict %s\n%s mark %s\n%s starts %d\n%s renderer %s\n%s why %s\n", name,
-                 k_verdicts[a->verdict <= CARD_ROUTE_API_NOT ? a->verdict : 0], name,
+                 "%s verdict %s\n%s mark %s\n%s starts %d\n%s window %s\n%s renderer %s\n%s why "
+                 "%s\n",
+                 name, k_verdicts[a->verdict <= CARD_ROUTE_API_NOT ? a->verdict : 0], name,
                  k_marks[a->mark <= CARD_ROUTE_MARK_UP ? a->mark : 0], name, a->starts, name,
-                 a->renderer, name, a->why);
+                 a->x11 ? "x11" : "wayland", name, a->renderer, name, a->why);
     }
     one_line(c.missedWhy);
     n += put(out + n, size - n, "missed %d\nmissed-why %s\n", c.missed, c.missedWhy);
@@ -434,6 +459,8 @@ int card_route_kept_parse(const char *text, CardRouteKept *k)
         if (field(text, name, v, sizeof v)) {
             a->starts = atoi(v);
         }
+        snprintf(name, sizeof name, "%s window", k_kept[i]);
+        a->x11 = field(text, name, v, sizeof v) && strcmp(v, "x11") == 0;
         snprintf(name, sizeof name, "%s renderer", k_kept[i]);
         (void)field(text, name, a->renderer, sizeof a->renderer);
         snprintf(name, sizeof name, "%s why", k_kept[i]);

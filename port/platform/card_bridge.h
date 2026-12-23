@@ -38,6 +38,12 @@ typedef struct CardBridge {
 int card_bridge_start(const char *program, const char *card, const char *logPath, CardBridge *b,
                       char *why, size_t size);
 int card_bridge_client_inherit(const CardBridge *b, int on);
+/* The start itself, for this form and card_bridge_x.h's: program with argv,
+   this process's environment with set's NAME=value entries (NULL-ended; NULL
+   none) in place of its own of those names, keepFd open across the exec;
+   b->pid set, or -1 with why.  Linux only. */
+int card_bridge_spawn(const char *program, char *const argv[], const char *const *set,
+                      const char *logPath, int keepFd, CardBridge *b, char *why, size_t size);
 /* Whether it is still running; when not, it is collected, b->pid is -1 and
    how says how it ended. */
 int card_bridge_alive(CardBridge *b, char *how, size_t size);

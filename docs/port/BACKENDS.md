@@ -1097,7 +1097,7 @@ request on X11, this one on Wayland. The troubleshooting guide tells such a play
 | Borderless (`window_video.c` (`on_wayland`, `ico_window_video_mode`, `ico_window_video_refit`)) | a frameless maximised window: a client cannot place its window | handled in code; a compositor's answer to maximise without a frame is the desktop's to show (`window: borderless on Wayland: maximised without a frame`, then the `window: mode` line) |
 | Fullscreen (`ico_window_video_desktop_mode`) | SDL's Wayland driver changes no display mode (it emulates one by scaling the surface); the desktop's own mode, which is what the port asks for, is a fullscreen surface at the display's size | handled: the `window: mode` line says `desktop fullscreen` or what the window became |
 | Windowed position (`remember_rect`) | a client reads and sets no position | the size comes back, the place is the compositor's |
-| The window's frame | drawn by the compositor (`zxdg_decoration_manager_v1`), else by libdecor when the system has it (GNOME) | SDL's; without either a windowed window has no title bar |
+| The window's frame | drawn by the compositor (`zxdg_decoration_manager_v1`), else by libdecor when the system has it (GNOME) | SDL's; without either a windowed window has no title bar. The log's `window: frame:` line says which the session has (`win_frame.h`); ChromeOS: [below](#the-windows-frame-on-chromeos) |
 | Pixel size and scale (`SDL_WINDOW_HIGH_PIXEL_DENSITY`, `SDL_GetWindowSizeInPixels`, `SDL_GetWindowDisplayScale`) | fractional scales through `wp_fractional_scale_v1` and `wp_viewporter` | the port reads pixels from SDL everywhere and the swapchain takes the window's pixel size when the surface names no extent (`vk_swapchain.c`, `currentExtent` of `UINT32_MAX`, which is what Mesa's Wayland surfaces report); a fractional scale's picture is the desktop's to show |
 | Vulkan surface (`vk_device.c`: `SDL_Vulkan_GetInstanceExtensions`, `SDL_Vulkan_CreateSurface`) | `VK_KHR_wayland_surface` (`SDL_waylandvulkan.c`) | driver-neutral in the port: nothing names an X11 or Wayland extension |
 | Present modes and pacing | the driver's Wayland surface offers its own modes; FIFO waits on the compositor's frame callbacks | the mode choice (`vk_present_mode.c`) reads what is offered. A window the compositor does not show gets no frame callback, so a FIFO present can wait without end on a compositor without `wp_fifo_manager_v1`: the port presents nothing while SDL reports the window minimised, hidden or occluded (`window_present.c` (`window_off_screen`); SDL sets occluded from `xdg_toplevel`'s suspended state), and a present already waiting falls to the GPU hang limit. This is the main reason X11 stays first on x86-64 |
@@ -1114,7 +1114,8 @@ On ChromeOS's Linux environment the game asks SDL for `wayland,x11` (`start_guar
 (`start_guard_base_order`); the line `window: video: ChromeOS: Wayland first (...)`), where every
 other Linux x86-64 system keeps `x11,wayland`. It asks for no right and changes no setting: the
 order is SDL's default-priority hint as in rule 2, which the player's `SDL_VIDEODRIVER` still
-outranks, and the died-start rule above still turns it either way.
+outranks, and the died-start rule above still turns it either way. Where a Wayland window would
+have no title bar, X11 goes first there too, when it answers ([below](#the-windows-frame-on-chromeos)).
 
 **Why.** Issue 243's three dud starts on a Chromebook (the first with `#crostini-gpu-support` on,
 the next two after the player restarted ChromeOS, the setting's state then not stated) end inside
@@ -1150,6 +1151,36 @@ choice and this build's order decide.
   ([`wsi_common_wayland.c`](https://gitlab.freedesktop.org/mesa/mesa/-/blob/mesa-25.0.7/src/vulkan/wsi/wsi_common_wayland.c)).
 - sommelier offers no `wp_presentation` and no `wp_fifo_manager_v1`; frame callbacks are passed
   through. The FIFO wait the table above names stays the GPU hang limit's.
+
+#### The window's frame on ChromeOS
+
+A Linux program's Wayland window has no title bar there, its X11 window has the system's. Read in
+the sources at HEAD, and seen by a player whose windowed window could not be moved (issue 243):
+
+- ChromeOS's compositor has xdg-decoration and draws the frame of a window that asks for it; one
+  that does not ask gets none
+  ([`server.cc`](https://chromium.googlesource.com/chromium/src/+/HEAD/components/exo/wayland/server.cc),
+  [`xdg_shell.cc`](https://chromium.googlesource.com/chromium/src/+/HEAD/components/exo/wayland/xdg_shell.cc)
+  `WaylandXdgToplevelDecoration`).
+- sommelier does not pass it on. `sl_registry_handler` makes a global for its clients out of each
+  of ChromeOS's that it knows by name, and xdg-decoration is not one of them. ChromeOS's own way,
+  `zaura_surface.set_frame`, it keeps for itself: its clients see a `gtk_shell1`, which has no
+  request for a frame
+  ([`sommelier.cc`](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/sommelier/sommelier.cc),
+  [`sommelier-gtk-shell.cc`](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/sommelier/sommelier-gtk-shell.cc)).
+  SDL asks wherever the protocol is offered (`SDL_waylandvideo.c` `handle_registry_global`); there
+  it has nothing to ask.
+- SDL's way without the protocol, libdecor, is not in Debian's image, and the game ships none.
+- For an X11 window sommelier is the window manager and asks ChromeOS for the frame itself
+  ([`sommelier-window.cc`](https://chromium.googlesource.com/chromiumos/platform2/+/HEAD/vm_tools/sommelier/sommelier-window.cc)
+  `sl_window_update`).
+
+So the game reads the session's list of globals before the order of the window systems is settled
+(`win_frame.c`; the log's `window: frame:` line). Where it holds no xdg-decoration, no libdecor
+draws a frame, and the X display answers its connection setup, the order is `x11,wayland`; the rule
+about died starts goes by that order then. An X server that has ended, the case under "Why" above,
+does not answer, and Wayland stays first. A start on the game's own way to the graphics chip has
+its X11 form ([PLATFORM.md](PLATFORM.md#the-games-own-way-to-the-graphics-chip-on-chromeoss-linux)).
 
 **Where X11 first came from.** Rule 2's `x11,wayland` came with the build's Wayland driver (issue
 244, `video_start.c`): this build's window modes and pacing were checked on X11 and the Wayland

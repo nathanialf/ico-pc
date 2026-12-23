@@ -71,7 +71,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     add_executable(card_route_live EXCLUDE_FROM_ALL
                    "${_dg_platform}/test/card_route_live.c" dg_child.c
                    "${_dg_platform}/card_route_host.c" "${_dg_platform}/card_route.c"
-                   "${_dg_platform}/card_bridge.c" "${_dg_platform}/gpu_reach.c"
+                   "${_dg_platform}/card_bridge.c" "${_dg_platform}/card_bridge_x.c"
+                   "${_dg_platform}/win_frame.c" "${_dg_platform}/gpu_reach.c"
                    "${_dg_platform}/gfx_check.c" "${_dg_platform}/gfx_fill.c"
                    "${_dg_platform}/gles_library.c" "${_dg_platform}/gpu_access_linux.c" "${_dg_platform}/start_guard.c"
                    "${_dg_platform}/win_bridge.c" "${_dg_platform}/video_start.c")

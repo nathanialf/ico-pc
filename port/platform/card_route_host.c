@@ -21,6 +21,7 @@
 
 #include "../diagnose/dg_child.h"
 #include "card_bridge.h"
+#include "card_bridge_x.h"
 #include "config.h"
 #include "diag_host.h"
 #include "gfx_check.h"
@@ -29,6 +30,7 @@
 #include "host_config.h"
 #include "start_guard.h"
 #include "win_bridge.h"
+#include "win_frame.h"
 
 /* how long a bridge program is given to answer on its connection before a
    client is given it (card_bridge_ready: one that cannot start ends
@@ -61,6 +63,10 @@ static struct {
     char logs[ICO_PATH_MAX];
     CardRouteKept kept;
     CardBridge bridge;
+    int x11;             /* the game's window goes on the bridge's X server */
+    int frameless;       /* a Wayland window of this session has no title bar (win_frame.h) */
+    char display[24];    /* that server's DISPLAY */
+    char wasDisplay[64]; /* the session's own, put back when the route is given up */
     int atexitSet;
 } s = {.bridge = {-1, -1}};
 
@@ -240,19 +246,36 @@ static void bridge_lines(const char *path)
     }
 }
 
-/* the check of api: through a bridge of its own on card, or (card NULL) on
-   the usual path */
-static void run_check(const char *api, const char *card, int videoOnly, CardRouteCheck *c)
+static int own_file(char *self, size_t size)
+{
+    const ssize_t len = readlink("/proc/self/exe", self, size - 1);
+    self[len > 0 ? len : 0] = '\0';
+    return len > 0 ? 0 : -1;
+}
+
+/* the check of api: through a bridge of its own on card, in a Wayland window
+   or (x11) an X11 one, or (card NULL) on the usual path */
+static void run_check(const char *api, const char *card, int videoOnly, int x11, CardRouteCheck *c)
 {
     static char self[ICO_PATH_MAX];
+    char display[24];
     char e1[64], e2[48], bridgeLog[ICO_PATH_MAX + 40], why[300] = "";
     char *argv[2] = {self, NULL};
     char *envSet[4];
-    char *envDrop[] = {
-        (char *)"WAYLAND_SOCKET",      (char *)"SDL_VIDEODRIVER",    (char *)"SDL_VIDEO_DRIVER",
-        (char *)"ICO_RD_RATECARD",     (char *)"ICO_RATECARD_FILE",  (char *)"ICO_RATECARD_VERSION",
-        (char *)"ICO_RATECARD_SKIP",   (char *)"ICO_CHECKS_FILE",    (char *)"ICO_RHI_BACKEND",
-        (char *)START_GUARD_PROBE_ENV, (char *)CARD_ROUTE_CHECK_ENV, NULL};
+    char *envDrop[] = {(char *)"WAYLAND_SOCKET",
+                       (char *)"SDL_VIDEODRIVER",
+                       (char *)"SDL_VIDEO_DRIVER",
+                       (char *)"ICO_RD_RATECARD",
+                       (char *)"ICO_RATECARD_FILE",
+                       (char *)"ICO_RATECARD_VERSION",
+                       (char *)"ICO_RATECARD_SKIP",
+                       (char *)"ICO_CHECKS_FILE",
+                       (char *)"ICO_RHI_BACKEND",
+                       (char *)START_GUARD_PROBE_ENV,
+                       (char *)CARD_ROUTE_CHECK_ENV,
+                       NULL,
+                       NULL,
+                       NULL};
     CardBridge b = {-1, -1};
     DgChildSpec spec;
     DgChildResult res;
@@ -261,22 +284,40 @@ static void run_check(const char *api, const char *card, int videoOnly, CardRout
     memset(c, 0, sizeof *c);
     snprintf(c->api, sizeof c->api, "%s", api);
     c->of = ICO_GFX_CHECK_PICTURES;
-    {
-        const ssize_t len = readlink("/proc/self/exe", self, sizeof self - 1);
-        if (len <= 0) {
-            snprintf(c->fail, sizeof c->fail, "this program's own file is not known (%s)",
-                     strerror(errno));
-            return;
-        }
-        self[len] = '\0';
+    c->x11 = x11;
+    if (own_file(self, sizeof self) != 0) {
+        snprintf(c->fail, sizeof c->fail, "this program's own file is not known (%s)",
+                 strerror(errno));
+        return;
     }
-    snprintf(e1, sizeof e1, CARD_ROUTE_CHECK_ENV "=%s%s", api,
+    snprintf(e1, sizeof e1, CARD_ROUTE_CHECK_ENV "=%s%s%s", api,
              videoOnly      ? " video"
              : card != NULL ? ""
-                            : " fill");
+                            : " fill",
+             x11 ? " x11" : "");
     c->fillOnly = card == NULL;
     envSet[n++] = e1;
-    if (card != NULL) {
+    if (card != NULL && x11) {
+        size_t d = 0;
+        snprintf(bridgeLog, sizeof bridgeLog, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
+        if (card_bridge_x_start(s.prog, self, card, ICO_GPU_ACCESS_NODE,
+                                s.logs[0] != '\0' ? bridgeLog : NULL, &b, why, sizeof why) != 0 ||
+            !card_bridge_x_ready(&b, CARD_ROUTE_BRIDGE_READY_MS, display, sizeof display, why,
+                                 sizeof why)) {
+            char how[96];
+            card_bridge_stop(&b, 0, how, sizeof how);
+            snprintf(c->fail, sizeof c->fail, "its bridge program gave no X server: %.240s", why);
+            bridge_lines(bridgeLog);
+            return;
+        }
+        snprintf(e2, sizeof e2, "DISPLAY=%s", display);
+        envSet[n++] = e2;
+        while (envDrop[d] != NULL) {
+            d++;
+        }
+        envDrop[d++] = (char *)"DISPLAY";
+        envDrop[d++] = (char *)"WAYLAND_DISPLAY"; /* X11 alone */
+    } else if (card != NULL) {
         snprintf(bridgeLog, sizeof bridgeLog, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
         if (card_bridge_start(s.prog, card, s.logs[0] != '\0' ? bridgeLog : NULL, &b, why,
                               sizeof why) != 0) {
@@ -313,8 +354,15 @@ static void run_check(const char *api, const char *card, int videoOnly, CardRout
     spec.keepBytes = 64u * 1024u;
     const int ran = dg_child_run(&spec, &res);
     if (card != NULL) {
-        /* the client's end here goes, then the bridge by itself */
-        card_bridge_stop(&b, CARD_ROUTE_BRIDGE_END_MS, c->bridgeEnd, sizeof c->bridgeEnd);
+        /* the client's end here goes, then the bridge by itself; one with an
+           X server stays until it is told */
+        card_bridge_stop(&b, x11 ? 0 : CARD_ROUTE_BRIDGE_END_MS, c->bridgeEnd, sizeof c->bridgeEnd);
+        if (x11) {
+            card_bridge_x_files(display);
+            if (strcmp(c->bridgeEnd, "at the game's SIGTERM") == 0) {
+                c->bridgeEnd[0] = '\0'; /* its ordinary end */
+            }
+        }
     }
     if (ran != 0) {
         snprintf(c->fail, sizeof c->fail, "the check's process did not start: %s", res.notRun);
@@ -390,7 +438,9 @@ static void route_stop(void)
     }
     /* with its client (SDL's connection) gone it ends by itself; else at
        this process's signal.  Collected either way */
-    card_bridge_stop(&s.bridge, s.onRoute ? 500 : 0, how, sizeof how);
+    card_bridge_stop(&s.bridge, s.onRoute && !s.x11 ? 500 : 0, how, sizeof how);
+    card_bridge_x_files(s.display);
+    s.display[0] = '\0';
     if (pid > 0) {
         ico_diag_log("window: route: the bridge program of the game's connection (process %ld) "
                      "ended %s%s",
@@ -427,12 +477,55 @@ static void route_drop(const char *why, int shown)
     s.use = 0;
 }
 
+/* The X11 form is left alone in this Linux; the Wayland form of the same
+   API stays accepted */
+static void x11_forget(const char *why)
+{
+    CardRouteKeptApi *a = card_route_kept_api(&s.kept, s.api);
+    s.x11 = 0;
+    if (a != NULL && a->x11) {
+        a->x11 = 0;
+        kept_write();
+    }
+    ico_diag_log("window: route: %s: a Wayland window is used, without a title bar", why);
+}
+
+static int bridge_up_x11(const char *bridgeLog)
+{
+    char self[ICO_PATH_MAX], why[300] = "this program's own file is not known";
+    if (own_file(self, sizeof self) != 0 ||
+        card_bridge_x_start(s.prog, self, s.card, ICO_GPU_ACCESS_NODE,
+                            s.logs[0] != '\0' ? bridgeLog : NULL, &s.bridge, why,
+                            sizeof why) != 0 ||
+        !card_bridge_x_ready(&s.bridge, CARD_ROUTE_BRIDGE_READY_MS, s.display, sizeof s.display,
+                             why, sizeof why)) {
+        ico_diag_log("window: route: the bridge program with an X server: %s", why);
+        bridge_lines(bridgeLog);
+        route_stop();
+        return 0;
+    }
+    ico_diag_log("window: route: the bridge program with an X server for the game's own window is "
+                 "running (%s, process %ld, display %s, --force-drm-device=%s)",
+                 s.prog, s.bridge.pid, s.display, s.card);
+    return 1;
+}
+
 /* the bridge program of the game's own connection, started and asked for
    its answer: 1 running; 0 with the route dropped */
 static int bridge_up(void)
 {
     char bridgeLog[ICO_PATH_MAX + 40], why[300], w[400];
     snprintf(bridgeLog, sizeof bridgeLog, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
+    if (s.x11 && !bridge_up_x11(bridgeLog)) {
+        x11_forget("the bridge program's X server for the game's own window did not come up");
+    }
+    if (s.x11) {
+        if (!s.atexitSet) {
+            s.atexitSet = 1;
+            (void)atexit(route_stop);
+        }
+        return 1;
+    }
     if (card_bridge_start(s.prog, s.card, s.logs[0] != '\0' ? bridgeLog : NULL, &s.bridge, why,
                           sizeof why) != 0 ||
         !card_bridge_ready(&s.bridge, CARD_ROUTE_BRIDGE_READY_MS, why, sizeof why)) {
@@ -459,9 +552,16 @@ static int session_answers(void)
 {
     const char *wl = getenv("WAYLAND_DISPLAY"), *rt = getenv("XDG_RUNTIME_DIR");
     char ws[600];
-    return start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
-                                      sizeof ws) == 0 &&
-           win_bridge_probe_wayland(ws, WIN_BRIDGE_PROBE_MS, NULL) == WB_SOCK_ANSWERS;
+    WinFrameFacts f;
+    if (start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
+                                   sizeof ws) != 0) {
+        return 0;
+    }
+    memset(&f, 0, sizeof f);
+    win_frame_read_globals(ws, WIN_BRIDGE_PROBE_MS, &f);
+    f.libdecor = win_frame_libdecor(NULL);
+    s.frameless = f.wayland == WB_SOCK_ANSWERS && !win_frame_on_wayland(&f);
+    return f.wayland == WB_SOCK_ANSWERS;
 }
 
 /* where the kept verdict is and the key it holds for this start */
@@ -608,6 +708,29 @@ int card_route_chip_draws(void)
     return s.cros && s.up[0] != '\0' && !s.soft;
 }
 
+/* The accepted API again in an X11 window, where a Wayland one of this
+   session has no title bar (win_frame.h) */
+static void try_x11(const CardRouteCheck *route, const CardRouteCheck *base)
+{
+    static CardRouteCheck x;
+    char why[900], line[1600];
+    if (!s.frameless) {
+        return;
+    }
+    run_check(route->api, s.card, 0, 1, &x);
+    (void)card_route_line_check(&x, s.card, line, sizeof line);
+    say(line);
+    s.x11 = card_route_judge_x11(&x, route, base, s.fake, why, sizeof why) == CARD_ROUTE_USE;
+    ico_diag_log("window: route: the window: %s: %s",
+                 s.x11 ? "an X11 one, whose title bar the system draws"
+                       : "a Wayland one, without a title bar",
+                 why);
+    if (s.x11) {
+        card_route_kept_api(&s.kept, route->api)->x11 = 1;
+        kept_write();
+    }
+}
+
 const char *card_route_begin(const char *backend, bool (*have)(const char *name))
 {
     const IcoGpuAccessFacts *gf = ico_gpu_access_current();
@@ -619,7 +742,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
 
     /* a start of its own: nothing of an earlier one in this process */
     route_stop();
-    s.use = s.onRoute = s.upSeen = s.markedUp = 0;
+    s.use = s.onRoute = s.upSeen = s.markedUp = s.x11 = s.frameless = 0;
     s.now[0] = '\0';
     memset(&f, 0, sizeof f);
     memset(&s.kept, 0, sizeof s.kept);
@@ -694,8 +817,16 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                survive a bridge that leaves it (it faults inside SDL), and
                the game's own start must never meet that */
             static CardRouteCheck look;
+            s.x11 = card_route_kept_api(&s.kept, api)->x11;
             ico_diag_watchdog_pause(1);
-            run_check(api, s.card, 1, &look);
+            run_check(api, s.card, 1, s.x11, &look);
+            if (s.x11 &&
+                (!look.ran || look.step < CARD_ROUTE_STEP_MEASURED || look.fail[0] != '\0')) {
+                ico_diag_log("window: route: X11 through the bridge program's X server: %s",
+                             look.fail[0] != '\0' ? look.fail : "it ended early");
+                x11_forget("SDL's video did not start on that X server");
+                run_check(api, s.card, 1, 0, &look);
+            }
             ico_diag_watchdog_pause(0);
             if (!look.ran || look.step < CARD_ROUTE_STEP_MEASURED || look.fail[0] != '\0') {
                 snprintf(why, sizeof why,
@@ -737,12 +868,12 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                              card_route_kept_api(&s.kept, apis[i])->why);
                 continue;
             }
-            run_check(apis[i], s.card, 0, &route);
+            run_check(apis[i], s.card, 0, 0, &route);
             (void)card_route_line_check(&route, s.card, line, sizeof line);
             say(line);
             v = card_route_judge_first(&route, s.fake, why, sizeof why);
             if (v == CARD_ROUTE_USE) {
-                run_check(apis[i], NULL, 0, &base);
+                run_check(apis[i], NULL, 0, 0, &base);
                 (void)card_route_line_check(&base, NULL, line, sizeof line);
                 say(line);
                 v = card_route_judge(&route, &base, s.fake, why, sizeof why);
@@ -753,6 +884,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
                 s.use = 1;
                 snprintf(s.api, sizeof s.api, "%s", apis[i]);
                 kept_verdict(apis[i], CARD_ROUTE_API_USE, route.renderer, why);
+                try_x11(&route, &base);
             } else if (route.ran) {
                 kept_looked();
                 kept_verdict(apis[i], CARD_ROUTE_API_NOT, route.renderer, why);
@@ -799,7 +931,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
 
 int card_route_in_use(void)
 {
-    return s.use;
+    return !s.use ? 0 : s.x11 ? 2 : 1;
 }
 
 int card_route_before_video(void)
@@ -827,6 +959,15 @@ int card_route_before_video(void)
         route_drop(w, 0);
         return 0;
     }
+    if (s.x11) {
+        const char *was = getenv("DISPLAY");
+        snprintf(s.wasDisplay, sizeof s.wasDisplay, "%s", was != NULL ? was : "");
+        (void)setenv("DISPLAY", s.display, 1);
+        ico_diag_log("window: route: SDL's video starts on X11 through the game's own bridge "
+                     "program (process %ld, display %s)",
+                     s.bridge.pid, s.display);
+        return 2;
+    }
     snprintf(fd, sizeof fd, "%d", s.bridge.clientFd);
     (void)setenv("WAYLAND_SOCKET", fd, 1);
     if (getenv("WAYLAND_DISPLAY") == NULL) {
@@ -844,6 +985,25 @@ void card_route_after_video(const char *driver)
 {
     const int taken = getenv("WAYLAND_SOCKET") == NULL;
     if (!s.use) {
+        return;
+    }
+    if (s.x11) {
+        if (driver != NULL && strcmp(driver, "x11") == 0) {
+            s.onRoute = 1;
+            kept_looked();
+            return;
+        }
+        /* this start goes on without the chip's way; the next one takes the
+           Wayland form */
+        if (s.wasDisplay[0] != '\0') {
+            (void)setenv("DISPLAY", s.wasDisplay, 1);
+        } else {
+            (void)unsetenv("DISPLAY");
+        }
+        route_stop();
+        x11_forget("SDL's video did not come up on the bridge program's X server; the next "
+                   "start goes through a Wayland window");
+        s.use = 0;
         return;
     }
     if (driver != NULL && strcmp(driver, "wayland") == 0 && taken) {
@@ -940,11 +1100,12 @@ int card_route_check_child_main(void)
 {
     const char *v = getenv(CARD_ROUTE_CHECK_ENV);
     char api[16] = "";
-    int fill = 0;
+    int fill = 0, x11 = 0;
     if (v != NULL) {
         const size_t n = strcspn(v, " ");
         snprintf(api, sizeof api, "%.*s", (int)(n < sizeof api - 1 ? n : sizeof api - 1), v);
-        fill = strcmp(v + n, " fill") == 0 ? 1 : strcmp(v + n, " video") == 0 ? 2 : 0;
+        fill = strstr(v + n, " fill") != NULL ? 1 : strstr(v + n, " video") != NULL ? 2 : 0;
+        x11 = strstr(v + n, " x11") != NULL;
     }
     if (strcmp(api, "opengl") != 0 && strcmp(api, "opengles") != 0) {
         printf("@@ fail the check's graphics API is not named\n");
@@ -952,7 +1113,7 @@ int card_route_check_child_main(void)
     }
     /* the route's check: one black window with the game's title, the only
        thing of the check on screen; the usual path's measure: no window */
-    return ico_gfx_check("wayland", api, "ICO",
+    return ico_gfx_check(x11 ? "x11" : "wayland", api, "ICO",
                          fill == 1   ? ICO_GFX_CHECK_FILL
                          : fill == 2 ? ICO_GFX_CHECK_VIDEO
                                      : ICO_GFX_CHECK_SHORT);

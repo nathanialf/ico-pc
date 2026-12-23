@@ -976,7 +976,7 @@ bool start_guard_video_start(void)
     end_watch_sdl_before();
     start_guard_session_line();
 #if START_GUARD_LINUX
-    frame_check(card_route_in_use());
+    frame_check(card_route_in_use() == 1);
 #endif
 #if START_GUARD_LINUX && defined(__x86_64__)
     const char *order = start_guard_video_order();
@@ -996,7 +996,7 @@ bool start_guard_video_start(void)
     const int onRoute = card_route_before_video();
     const char *usual = order;
     if (onRoute) {
-        order = "wayland";
+        order = onRoute == 2 ? "x11" : "wayland";
 #if START_GUARD_LINUX
     } else {
         order = usual = frame_without_route(usual);

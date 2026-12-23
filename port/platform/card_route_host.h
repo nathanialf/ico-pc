@@ -14,8 +14,9 @@
  *                            route is in use, else backend as given)
  *   card_route_before_video  right before SDL's video start: with the route
  *                            in use, starts the bridge and names its
- *                            connection to SDL (WAYLAND_SOCKET); 1 when
- *                            the video order must be Wayland alone first
+ *                            connection to SDL (WAYLAND_SOCKET, or DISPLAY
+ *                            for its X server); 1 when the video order must
+ *                            be Wayland alone first, 2 when X11
  *   card_route_after_video   after it, with the driver that came up (NULL:
  *                            none): the route stands only on Wayland
  *   card_route_renderer_up   once a renderer is up (window_soft.c): the
@@ -36,7 +37,7 @@
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name));
 /* 1 when this start's window goes on the route, as far as is known before
-   SDL's video start */
+   SDL's video start; 2 when it does as an X11 one (card_bridge_x.h) */
 int card_route_in_use(void);
 int card_route_before_video(void);
 void card_route_after_video(const char *driver);

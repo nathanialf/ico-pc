@@ -2275,7 +2275,17 @@ kept file. No notice promises what a later start will find. The first row that f
 | node openable, or not ChromeOS's: Automatic looked in this run, or the build has no other API | no step | `UI_SOFT_UNKNOWN`, `UI_SOFT_GENERIC` |
 | Automatic is set (the renderer up is another choice's, or this start could not look, or an API failed in use and the other is still to be tried) | the next start may use the chip | `UI_SOFT_NEXT` |
 | an API is set that is not up, and nothing says it has no way to the chip | the same | `UI_SOFT_NEXT` |
+| an API with a way is applied in a run that began on Vulkan with the node closed | the same | `UI_SOFT_TRY_NEXT` |
 | an API is set by hand | Automatic would look for the chip | `UI_SOFT_CHOSEN` |
+
+A start on Vulkan with the node closed looks for no way at all (`choiceAlone`). Its notices say
+so (issue 243: a player switched to OpenGL and played on the processor for the rest of the run):
+`UI_SOFT_NOT_TRIED` in place of `UI_SOFT_CHOSEN` while Vulkan is set, `UI_SOFT_TRY_NEXT` in place
+of `UI_SOFT_NEXT`, which is also shown by itself, once a run, after an Apply that leaves the
+processor drawing (`window_soft_switched`). The route is not tried at the Apply itself: SDL holds
+one Wayland connection from its video start to its end, the route is another connection, and
+SDL's video system cannot be ended and started under a running game (its windows, input devices,
+displays and the screen-saver hold are all of it).
 
 A start is needed for each step: Apply to Automatic does not look, it starts Vulkan or what
 Automatic started in this run. With a node that opens, and outside ChromeOS's Linux, nothing is
@@ -2319,6 +2329,29 @@ own timer, which Mesa's drivers do not agree on (in the replica llvmpipe gave a 
 none). A verdict for each API is kept in `logs/card-route.txt` under a key of the kernel's boot id, the
 game's version, the bridge program's file (path, size, time) and the node, so later starts in
 the same Linux neither check again nor show the check's window.
+
+**The window's title bar** (`card_bridge_x.h`; why a Wayland window has none on ChromeOS:
+[BACKENDS.md](BACKENDS.md#the-windows-frame-on-chromeos)). Where the session's Wayland offers no
+frame, an API that was accepted is checked once more in an X11 window, whose title bar the system
+draws: the same program as the bridge of an X server of the game's own, `<program> -X --glamor
+--force-drm-device=<node> --enable-linux-dmabuf --stable-scaling --enable-xshape
+--no-exit-with-child`, the form of ChromeOS's own service for X11 programs. That X server
+(Xwayland 1.20.14) looks up the render node of the device it is told and opens that one
+(`xwl_drm_handle_device`), which fails for this user as Mesa's own open does, and goes on without
+DRI3, on the processor. So the game starts it (the bridge program's `--xwayland-cmd-prefix`) in a
+user and mount namespace of that process's own, in which the render node's name leads to the
+primary node: it then finds no render node, keeps the primary one, has the bridge authenticate it,
+and hands it to its clients through DRI3. The kernel makes such a namespace without any right; no
+file is changed, and no other process sees it. Where Linux allows none the X server ends, and the
+window is a Wayland one as before.
+
+The X11 form is used when it passes the first judgement and the fill test as above and shows a
+picture within 25 ms (one refresh of a 60 Hz display waited for, not two) or 1.5 times what the
+Wayland window takes (`card_route_judge_x11`). It is kept beside the verdict (`<api> window x11`);
+an X server that does not come up at a later start costs the X11 window and not the chip
+(`x11_forget`), and an SDL that does not come up on it costs that start the chip and no later one.
+The X server ends with the bridge program (`PR_SET_PDEATHSIG`): left alone, it would start again
+when its window manager goes, on the session's own bridge, and stay.
 
 **The start on the route.** With the route accepted, the bridge of the game's own connection is
 started and asked for its answer before the API is returned, so a bridge that does not come up
