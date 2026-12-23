@@ -583,18 +583,22 @@ endif()
 # child's start, stop, collection and files with fake bridge programs (the
 # test itself under another name); no display, no sommelier; it writes
 # under the build folder
-add_executable(win_frame_test test/win_frame_test.c win_frame.c win_bridge.c)
-target_compile_options(win_frame_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-target_link_libraries(win_frame_test PRIVATE ${CMAKE_DL_LIBS})
-if(ICO_RUN_TESTS)
-    # who draws the window's frame (win_frame.c, issue 243), over made-up
-    # sessions: a Wayland server's list of globals served by the test itself
-    add_test(NAME win_frame COMMAND win_frame_test "${CMAKE_CURRENT_BINARY_DIR}")
-endif()
 add_executable(win_bridge_test test/win_bridge_test.c win_bridge.c)
 target_compile_options(win_bridge_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
     add_test(NAME win_bridge COMMAND win_bridge_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# Who draws the window's frame (win_frame.c, issue 243), over made-up
+# sessions: a Wayland server's list of globals served by the test itself
+# (Linux)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
+    add_executable(win_frame_test test/win_frame_test.c win_frame.c win_bridge.c)
+    target_compile_options(win_frame_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(win_frame_test PRIVATE ${CMAKE_DL_LIBS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME win_frame COMMAND win_frame_test "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
 endif()
 
 # The game's way to the graphics chip on ChromeOS's Linux (card_route.c,
