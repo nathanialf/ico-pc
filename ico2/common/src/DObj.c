@@ -420,17 +420,24 @@ static void initPolygonState(Sub15C *d, SObjSimpleSetting *lay)
        object/sdf/8test/model/st08a_p1.p2o (48 bytes), with
        object/sdf/8test/collis/st08a.cl, so on the original that room has no
        floor.  The carrier gets the one matrix a one-part model's node 0
-       holds, the layout's (allocMatrixArrays' copy); nodeNum stays 0, so only
-       the collision passes, which ignore it, read the matrix. */
+       holds, the layout's (allocMatrixArrays' copy), and its quaternion:
+       whatever stands on the floor is linked to the carrier and turned by
+       node 0's quaternion (geometryManager.c GetRootQuaternionByDObj), which
+       in a 0-byte block is again a header's text, a turn of 1e38 that threw
+       a landing's dust out of every room (issue 263).  nodeNum stays 0, so
+       only the code that ignores it reads the two. */
     if (p->partCount == 0 && d->nodeNum == 0 && d->colData != 0) {
         static unsigned int notes;
         char *m = iosMallocDebug(ios_partition_seki, 64, __FILE__, __LINE__);
+        char *q = iosMallocDebug(ios_partition_seki, 16, __FILE__, __LINE__);
         int n = GetMaxGObj();
         GObj *g = n > 0 ? GetGObjP(n - 1) : 0;
         int row = -1;
 
         _CopyMatrix(m, d->matrix);
         *(char **)&d->nodeMtx = m;
+        CopyQuaternion(q, d->quat);
+        *(char **)&d->nodeQuat = q;
         /* CreateLayoutedGObj makes the object before its display object, so
            the newest object without one is this layout row's */
         if (g != 0 && g->dobj == 0 && g->labelType == 1) {

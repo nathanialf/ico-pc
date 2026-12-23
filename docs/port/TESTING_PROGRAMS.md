@@ -326,21 +326,33 @@ Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
   leaves the new area's memory alone; the allocator's line at check 598 (`motion_viewer`).
 - `collision_carrier_test.c`: a display object whose model has no parts but which carries a
   collision (`ico2/common/src/DObj.c` `initPolygonState`'s PC-port block), with DObj.c, the
-  allocator over the EE RAM arena, the field collision and the matrix stack and tables compiled in
-  and the character files, the motion set-up and the object table stubbed. `synth`: the carrier
-  gets one 64-byte node matrix holding the layout's (identity; a moved and turned row's), its
+  allocator over the EE RAM arena, the field collision, the matrix stack and tables, the root
+  geometry, the particle effects and the wind field compiled in and the character files, the motion
+  set-up and the object table stubbed. `synth`: the carrier gets one 64-byte node matrix and one
+  16-byte node quaternion holding the layout's (identity; a moved and turned row's), its
   `dobj:` line names the model, the layout row (-1 when the newest object already has a display
   object) and the collision path, and a floor probe hits its floor (y 0; the moved row's y); the
   same object with its collision attached after the create (the original's state) reads the next
-  block header's tag as its matrix and no probe finds the floor; a one-part model with a
+  block header's tag as its matrix and no probe finds the floor; an object linked to the carrier as
+  a character standing on it reads its own turn back, and an effect set with that turn stays within
+  1000 of it over 30 steps of the wind, while on the original's carrier the turn is the header's
+  text, the effect leaves every room, one `particleEffect:` line names its slot, package and emitter
+  and its wind is the table's last entry; a one-part model with a
   collision, a 0-part model without one and a 0-part model with a skeleton allocate the same
-  blocks as without the collision, the carrier those plus one of 64 bytes (`collision_carrier`,
+  blocks as without the collision, the carrier those plus one of 64 and one of 16 bytes
+  (`collision_carrier`,
   `collision_carrier_ntsc`, `collision_carrier_jun26`). `disc`: DATA.DF holds exactly one model
   with no parts, `STG8TEST.DF`'s `st08a_p1.p2o` with the disc's model id (none on the June 2001
   demo), and the room's `st08a.cl` on its carrier finds y 0 at the origin and y -1323.67 from camera
   zone 20's box top, neither with the collision attached after the create; skipped (77) without
   the image (`collision_carrier_disc`, `collision_carrier_disc_jpn`, `_kor`, `_cn`, `_ntsc`,
   `_aug6`, `_jun26`).
+- `wind_field_test.c`: the wind table's index (`ico2/sugipon/src/windField.c`, linked whole, the
+  fan's drawing stubbed) in the simulation's float mode, for 0, 150, +-5000, +-6000, 4e10, -1e12,
+  +-Fmax, +-NaN, +-Inf and `0xFFFFFFFF`: along the wind the entry by distance, the last one past
+  the table's end; across it the entry of the other coordinate (a product by zero); in the radial
+  field the first or last cell by the sign, a finite wind in every cell with the centre on a cell,
+  and the last entry with the centre out of the conversion's range (`wind_field`).
 - `difficulty_test.c`: each journey's difficulty record (`port/game/difficulty.h`) on the CPU,
   one run per disc: the presets row by row (Hard's Shadow toughness per disc), each classified as
   itself and one changed row Custom (the disc's own barrier and seconds equal to Normal's; the

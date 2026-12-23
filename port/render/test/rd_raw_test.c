@@ -289,6 +289,12 @@ void *GetWindVector(int no, void *pos)
     return s_zeroWind;
 }
 
+/* port/game/particle_watch.c, the program's log line */
+void ico_host_particle_watch(struct PEGeo *geo, const struct PEPartRec *p)
+{
+    (void)geo, (void)p;
+}
+
 void GetMatrixFromQuaternionPos(void *mtx, void *q, void *pos)
 {
     float *m = mtx;
