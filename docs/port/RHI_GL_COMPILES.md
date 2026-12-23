@@ -183,14 +183,23 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   ...` at the end. `ICO_GL_FAKE_LATE_COMPILE_MS=<ms>` (the tests) takes any driver as such a one and
   holds each program pair's first draw for the time; `ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS=<ms>` makes the
   draw's call itself take it. Tests: `rhi_gl_first_draw`,
-  `rd_first_draw_{layout,tex,fog,selftest,copy_route}`. Not covered: a state set after the pipeline (a dynamic
+  `rd_first_draw_{layout,tex,fog,selftest}`. Not covered: a state set after the pipeline (a dynamic
   blend, a texture's view) that makes the other side compile again; that is waited out in play.
-- **The VU record on such a device.** The pre-pass's start-up self-test compares two programs that
-  virgl translated apart, without GLSL's `precise`; there up to one byte in a thousand may be one
-  level off (10 of 98304 on virgl over llvmpipe), and the log says how many. A failed test is run
-  again as it is, then with the record's copies out of its render targets through the CPU's memory
-  (`rhi_copy_out_route`: `glReadPixels` there, then `glBufferSubData`), and the route that passed is
-  play's; the lines say what each run found and how much of the record was 0.
+- **A dual-source blend function that stays** (`gl_host_blend`, `port/rhi/gl/gl_cmd.c`). virgl sets
+  the blend functions on the other side only with blending on, so the function of the last blended draw
+  stays there; and a draw into more than one colour target under a dual-source function is
+  `GL_INVALID_OPERATION`, blending on or not (`GL_ARB_blend_func_extended`). The other side refuses
+  the draw and this side is told nothing: the VU pre-pass's draws into its three targets drew nothing
+  behind the first glyph, its self-test read a black picture, and the pre-pass was off on every such
+  device. Before a pass of several targets a point is now drawn into a small target of the
+  backend's own with a plain function (`gl_warm_plain_draw`), only where a dual-source draw came
+  since the last one. virglrenderer's log on the other side names a refused draw (`context error
+  reported ... Unknown 1282`). Test: `rhi_gl_first_draw` with `ICO_GL_FAKE_DUAL_KEPT=1`, under which
+  the backend refuses such a draw as the other side would.
+- **The pre-pass's self-test there** compares two programs that virgl translated apart, without GLSL's
+  `precise`: up to one byte in a thousand may be one level off (35 of 98304 on virgl over llvmpipe),
+  and the log says how many. A failed test's next line says how far the pictures differ and how much
+  of the first replay's record is 0 (all of it: the draws into the record were refused).
 - **Between runs** the backend keeps the programs it links in a file of its own, the program cache
   (`port/rhi/gl/gl_binprog.c`; the file and its rules `gl_bincache.c`, `gl_bincache.h`). The
   driver hands a linked program back as bytes (`glGetProgramBinary`, core in OpenGL 4.1 and OpenGL

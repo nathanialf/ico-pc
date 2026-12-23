@@ -145,13 +145,14 @@
  *               without one, still counted;
  *               hangnot: no wait in progress (the present call itself): a
  *               freeze as before, with the GPU's line and no loss;
- *   - slowdriver, deaddriver, firstdraws, blockeddraw: issue 243, an OpenGL
+ *   - slowdriver, deaddriver, firstdraws, burst, blockeddraw: issue 243, an OpenGL
  *               driver known to be slow and alive
  *               (ico_diag_set_driver_patience; scaled, driver_child says how):
  *               a picture past the hang limit that comes back goes on, its
  *               loss noted and taken back; one that does not ends at the
  *               driver's time; without such a driver the end is at the hang
- *               limit; seven first draws in one picture are progress; a first
+ *               limit; seven first draws in one picture are progress,
+ *               and so is a picture of many calls that each return; a first
  *               draw's call that never returns ends the run as a graphics
  *               hang, in the start and in a switch;
  *   - early:    the reporter started before the limits (Android's start):
@@ -1299,12 +1300,14 @@ static void hang_child(const char *mode, const char *log)
    "deaddriver": it never does, the driver's time 4 s;
    "firstdraws": one picture that makes seven pipelines of 0.6 s each at their
    first use (4.2 s, the driver's time 2 s): each ended one is progress;
+   "burst": one picture of 5 s made of calls that each return within 50 ms (a
+   driver without evidence of being slow: the hang limit holds);
    "blockeddraw": one pipeline's first draw never returns, in the start (no
    limit set yet: ico_diag_start not called), "blockeddrawswitch" in a change
    of the graphics whose own watch is 1 s; the driver's time 2 s. */
 static volatile int beat_open;
 static double beat_back_s, beat_give_s;
-static volatile unsigned long long beat_call;
+static volatile unsigned long long beat_call, beat_returns;
 
 static int beat_fake(unsigned long long *seq, unsigned long long *done)
 {
@@ -1329,9 +1332,15 @@ static unsigned long long patience_call_fake(void)
     return beat_call;
 }
 
+static unsigned long long patience_returns_fake(void)
+{
+    return beat_returns;
+}
+
 static void driver_child(const char *mode, const char *log)
 {
-    static const IcoDiagPatience k = {patience_fake, patience_back_fake, patience_call_fake};
+    static const IcoDiagPatience k = {patience_fake, patience_back_fake, patience_call_fake,
+                                      patience_returns_fake};
     char path[300];
     int i;
     act_path(path, sizeof path, log);
@@ -1360,7 +1369,13 @@ static void driver_child(const char *mode, const char *log)
     fake_ticks = 1;
     beat_open = 1;
     ico_diag_start(0, 2);
-    if (strcmp(mode, "firstdraws") == 0) {
+    if (strcmp(mode, "burst") == 0) {
+        beat_give_s = 0.0;
+        for (i = 0; i < 100; i++) {
+            beat_returns++;
+            pause_ms(50);
+        }
+    } else if (strcmp(mode, "firstdraws") == 0) {
         for (i = 0; i < 7; i++) {
             ico_diag_note_progress();
             ico_diag_set_activity(ICO_FIRST_DRAW_NOTE "creating pipeline %d", i);
@@ -1439,7 +1454,8 @@ static void run_child(const char *mode, const char *log)
     } else if (strncmp(mode, "hang", 4) == 0) {
         hang_child(mode, log);
     } else if (strcmp(mode, "slowdriver") == 0 || strcmp(mode, "deaddriver") == 0 ||
-               strcmp(mode, "firstdraws") == 0 || strncmp(mode, "blockeddraw", 11) == 0) {
+               strcmp(mode, "firstdraws") == 0 || strcmp(mode, "burst") == 0 ||
+               strncmp(mode, "blockeddraw", 11) == 0) {
         driver_child(mode, log);
     } else if (strcmp(mode, "early") == 0) {
         early_child();
@@ -2751,6 +2767,15 @@ int main(int argc, char **argv)
         if (fails) {
             printf("--- firstdraws log ---\n%s\n", s);
         }
+        remove(act);
+        remove(ends);
+        /* a burst of calls that each return (190 textures sent in 15.7 s):
+           a driver at work, whatever the sum */
+        r = run(argv[0], "burst", log);
+        s = read_file(log);
+        CHECK(r == 0);
+        CHECK(strstr(s, "test: the game went on") != NULL && strstr(s, "WATCHDOG") == NULL);
+        CHECK(strstr(s, "the loss noted") == NULL);
         remove(act);
         remove(ends);
         /* one whose call never returns, in the start and in a switch: a

@@ -57,6 +57,9 @@ static struct {
     uint32_t drawn, skipped, slow, errors;
     uint64_t ns, longestNs;
     char longest[96];
+    /* gl_warm_plain_draw's */
+    GLuint plainVs, plainFs, plainPpo, plainVao, plainFbo, plainTex;
+    bool plain, plainTried;
 } s_w;
 
 void gl_warm_init(void)
@@ -252,6 +255,79 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name)
     }
 }
 
+/* one of the two programs of gl_warm_plain_draw */
+static GLuint plain_program(GLenum type, const char *body)
+{
+    char text[512];
+    snprintf(text, sizeof(text), "%s%s",
+             gl_profile_es() ? "#version 310 es\nprecision highp float;\n" : "#version 430 core\n",
+             body);
+    const char *src = text;
+    const GLuint p = glf.CreateShaderProgramv(type, 1, &src);
+    GLint linked = GL_FALSE;
+    if (p) {
+        glf.GetProgramiv(p, GL_LINK_STATUS, &linked);
+    }
+    if (p && linked != GL_TRUE) {
+        glf.DeleteProgram(p);
+        return 0;
+    }
+    return p;
+}
+
+static bool plain_make(void)
+{
+    s_w.plainTried = true;
+    s_w.plainVs = plain_program(GL_VERTEX_SHADER,
+                                "out gl_PerVertex { vec4 gl_Position; float gl_PointSize; };\n"
+                                "void main() { gl_Position = vec4(0.0, 0.0, 0.0, 1.0); "
+                                "gl_PointSize = 1.0; }\n");
+    s_w.plainFs = plain_program(GL_FRAGMENT_SHADER, "layout(location = 0) out vec4 o;\n"
+                                                    "void main() { o = vec4(0.0); }\n");
+    if (s_w.plainVs && s_w.plainFs) {
+        s_w.plainTex = warm_texture(RHI_FMT_RGBA8_UNORM, 1u);
+        glf.GenProgramPipelines(1, &s_w.plainPpo);
+        glf.UseProgramStages(s_w.plainPpo, GL_VERTEX_SHADER_BIT, s_w.plainVs);
+        glf.UseProgramStages(s_w.plainPpo, GL_FRAGMENT_SHADER_BIT, s_w.plainFs);
+        glf.GenVertexArrays(1, &s_w.plainVao);
+        glf.GenFramebuffers(1, &s_w.plainFbo);
+        glf.BindFramebuffer(GL_FRAMEBUFFER, s_w.plainFbo);
+        glf.FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, s_w.plainTex,
+                                 0);
+        const GLenum buf = GL_COLOR_ATTACHMENT0;
+        glf.DrawBuffers(1, &buf);
+        s_w.plain = glf.CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+        glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    if (!s_w.plain) {
+        GL_LOG_DIRECT("the plain blend draw could not be made: draws into several targets may be "
+                      "refused by this virtual graphics device");
+    }
+    return s_w.plain;
+}
+
+bool gl_warm_plain_draw(void)
+{
+    if (!s_w.plain && (s_w.plainTried || !plain_make())) {
+        return false;
+    }
+    gl_cmd_backend_draw(); /* the defaults: every factor ONE, ZERO; the shadow told */
+    glf.BindFramebuffer(GL_FRAMEBUFFER, s_w.plainFbo);
+    glf.Viewport(0, 0, GL_WARM_SIZE, GL_WARM_SIZE);
+    glf.Disable(GL_SCISSOR_TEST);
+    glf.BlendFuncSeparatei(0, GL_ONE, GL_ONE, GL_ONE, GL_ONE);
+    glf.Enablei(GL_BLEND, 0);
+    glf.BindProgramPipeline(s_w.plainPpo);
+    glf.BindVertexArray(s_w.plainVao);
+    glf.DrawArrays(GL_POINTS, 0, 1);
+    glf.BindVertexArray(0);
+    glf.Disablei(GL_BLEND, 0);
+    glf.BlendFuncSeparatei(0, GL_ONE, GL_ZERO, GL_ONE, GL_ZERO);
+    glf.Enable(GL_SCISSOR_TEST); /* the device's state (gl_defaults) */
+    glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    return true;
+}
+
 void gl_warm_shutdown(void)
 {
     if (!g_gl.warm) {
@@ -268,6 +344,14 @@ void gl_warm_shutdown(void)
         }
         glf.DeleteBuffers(1, &s_w.zeros);
         glf.DeleteBuffers(1, &s_w.sink);
+        if (s_w.plainPpo) {
+            glf.DeleteProgramPipelines(1, &s_w.plainPpo);
+            glf.DeleteVertexArrays(1, &s_w.plainVao);
+            glf.DeleteFramebuffers(1, &s_w.plainFbo);
+            glf.DeleteTextures(1, &s_w.plainTex);
+        }
+        glf.DeleteProgram(s_w.plainVs); /* 0: nothing */
+        glf.DeleteProgram(s_w.plainFs);
     }
     memset(&s_w, 0, sizeof(s_w));
 }

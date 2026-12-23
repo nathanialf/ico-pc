@@ -214,7 +214,10 @@ void ico_diag_set_render_heartbeat(int (*beat)(unsigned long long *seq, unsigned
                    limit holds (every other device and graphics API);
      back(s)       a wait of 2 s or more that came back;
      call()        the number of the call in progress that the backend expects
-                   to block (a pipeline's first draw), 0 for none.
+                   to block (a pipeline's first draw), 0 for none;
+     returns()     a number that changes with every driver call that came
+                   back: a picture's time counts from its last change, on
+                   any OpenGL driver.
    A picture past the hang limit and inside the driver's time does not end
    the run: a line says so, and the pass ring, the loss dump and the loss are
    noted already (a player may close the standing game), the loss withdrawn
@@ -226,6 +229,7 @@ typedef struct IcoDiagPatience {
     double (*give)(double hang_s);
     void (*back)(double s);
     unsigned long long (*call)(void);
+    unsigned long long (*returns)(void);
 } IcoDiagPatience;
 
 void ico_diag_set_driver_patience(const IcoDiagPatience *p);

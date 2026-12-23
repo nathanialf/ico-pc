@@ -31,9 +31,14 @@ static unsigned long long call_now(void)
     return rhi_patience_call();
 }
 
+static unsigned long long returns_now(void)
+{
+    return rhi_patience_returns();
+}
+
 void window_patience_start(void)
 {
-    static const IcoDiagPatience k = {window_patience_give, came_back, call_now};
+    static const IcoDiagPatience k = {window_patience_give, came_back, call_now, returns_now};
     const double hang = ico_diag_gpu_hang_limit();
 
     ico_diag_set_driver_patience(&k);

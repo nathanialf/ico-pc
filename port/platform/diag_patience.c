@@ -9,12 +9,14 @@
 static double (*volatile give_fn)(double hang_s);
 static void (*volatile back_fn)(double s);
 static unsigned long long (*volatile call_fn)(void);
+static unsigned long long (*volatile returns_fn)(void);
 
 void ico_diag_set_driver_patience(const IcoDiagPatience *p)
 {
     give_fn = p != NULL ? p->give : NULL;
     back_fn = p != NULL ? p->back : NULL;
     call_fn = p != NULL ? p->call : NULL;
+    returns_fn = p != NULL ? p->returns : NULL;
 }
 
 static double given(double hang_s)
@@ -69,6 +71,16 @@ double diag_patience_step(DiagPatience *p, double counted_s, double limit_s, uns
         }
     }
     return back_s;
+}
+
+unsigned diag_patience_mark(DiagPatience *p, unsigned long long seq, int *moved)
+{
+    unsigned long long (*returns)(void) = returns_fn;
+    const unsigned long long n = returns != NULL ? returns() : 0;
+    *moved = seq != 0 && seq == p->returns_seq && n != p->returns;
+    p->returns = n;
+    p->returns_seq = seq;
+    return (unsigned)n;
 }
 
 double diag_patience_tick_limit(const DiagPatience *p, unsigned int limit_s)

@@ -489,13 +489,6 @@ int rhi_guard_dual_no_depth(int level)
     return 0;
 }
 
-/* the copy out's route (rhi.h): the OpenGL backend's alone */
-int rhi_copy_out_route(int route)
-{
-    (void)route;
-    return 0;
-}
-
 /* the finished slot's timestamps into g_vkr.tsResult (the slot is complete:
  * nothing waits) */
 static void vkr_collect_timestamps(VkrFrame *f)

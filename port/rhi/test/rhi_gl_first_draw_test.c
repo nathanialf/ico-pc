@@ -157,6 +157,62 @@ static void checkTexture(RhiTexture t, int red, const char *what)
           px[1], px[2]);
 }
 
+/* a pass of two targets behind a draw that blended by the second source: the
+ * other side of such a device keeps that function and refuses the pass's
+ * draws (ICO_GL_FAKE_DUAL_KEPT; gl_cmd.c gl_host_blend) */
+static void keptBlend(RhiShader vs)
+{
+    static const char dualFs[] = "#version 450\n"
+                                 "layout(location = 0, index = 0) out vec4 a;\n"
+                                 "layout(location = 0, index = 1) out vec4 b;\n"
+                                 "void main() { a = vec4(1.0); b = vec4(0.5); }\n";
+    static const char twoFs[] = "#version 450\n"
+                                "layout(location = 0) out vec4 a;\n"
+                                "layout(location = 1) out vec4 b;\n"
+                                "void main() { a = vec4(1.0, 1.0, 0.0, 1.0); b = a; }\n";
+    if (!rhi_limits()->dualSourceBlend) {
+        return;
+    }
+    RhiPipelineDesc dd = desc(vs, shader(RHI_STAGE_FRAGMENT, dualFs, "dual_ps"), "dual");
+    dd.blend[0].enable = true;
+    dd.blend[0].srcColor = RHI_BF_ONE;
+    dd.blend[0].dstColor = RHI_BF_SRC1_ALPHA;
+    dd.blend[0].srcAlpha = RHI_BF_ONE;
+    dd.blend[0].dstAlpha = RHI_BF_ZERO;
+    RhiPipelineDesc td = desc(vs, shader(RHI_STAGE_FRAGMENT, twoFs, "two_ps"), "two");
+    td.colorFormats[1] = RHI_FMT_RGBA8_UNORM;
+    td.colorCount = 2;
+    td.blend[1].writeMask = 15;
+    RhiTexture t[3];
+    for (int i = 0; i < 3; i++) {
+        t[i] = rhi_create_texture(&(RhiTextureDesc){W, H, 1, RHI_FMT_RGBA8_UNORM,
+                                                    RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC,
+                                                    "kept blend target", 0});
+    }
+    const RhiPipeline two = rhi_create_pipeline(&td), dual = rhi_create_pipeline(&dd);
+    RhiCommandList cl = rhi_begin_commands();
+    drawInto(cl, t[2], dual, NULL, NULL);
+    RhiRenderPassDesc rp;
+    memset(&rp, 0, sizeof(rp));
+    for (int i = 0; i < 2; i++) {
+        rp.color[i].texture = t[i];
+        rp.color[i].load = RHI_LOAD_CLEAR;
+        rp.color[i].store = RHI_STORE_STORE;
+    }
+    rp.colorCount = 2;
+    rp.width = W;
+    rp.height = H;
+    rhi_cmd_begin_render_pass(cl, &rp);
+    rhi_cmd_set_pipeline(cl, two);
+    rhi_cmd_draw(cl, 3, 0, 1);
+    rhi_cmd_end_render_pass(cl);
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    rhi_wait_idle();
+    checkTexture(t[0], 255, "two targets behind a dual-source blend, the first");
+    checkTexture(t[1], 255, "two targets behind a dual-source blend, the second");
+}
+
 /* a second thread's view of the call in progress, as the watchdog's */
 static SDL_AtomicInt s_seen, s_stop;
 
@@ -174,6 +230,7 @@ static int SDLCALL watchCall(void *u)
 
 int main(void)
 {
+    setVar("ICO_GL_FAKE_DUAL_KEPT", "1");
     const RhiWaitHooks hooks = {pump, NULL, NULL, NULL, 120000000ull, moved};
     if (!SDL_Init(SDL_INIT_VIDEO) || !up("150", &hooks)) {
         printf("rhi_gl_first_draw_test: skipped (no OpenGL device)\n");
@@ -233,6 +290,7 @@ int main(void)
     CHECK(p[4].id && !rhi_device_lost(), "the pipeline made in a pass");
     checkTexture(t[0], 64, "the open pass");
     checkTexture(t[1], 255, "the pipeline made in it");
+    keptBlend(vs);
     rhi_shutdown();
 
     /* a draw whose call itself blocks: another thread sees it the whole time */

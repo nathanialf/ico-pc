@@ -19,6 +19,7 @@ typedef struct DiagPatience {
     double hang_s;
     int open;        /* the render thread is inside a picture */
     int provisional; /* a loss noted for the wait in progress */
+    unsigned long long returns, returns_seq;
 } DiagPatience;
 
 /* a poll: the limit for the render thread's picture (the hang limit, or the
@@ -32,6 +33,11 @@ double diag_patience_limit(DiagPatience *p, double hang_s, int picture_open);
    caller moves its own limits on by it) */
 double diag_patience_step(DiagPatience *p, double counted_s, double limit_s, unsigned long long seq,
                           int hung, void (*note)(int on));
+
+/* the driver's calls that came back, for the watch's mark (it changes with
+   each), and whether one did since the last poll with picture seq in
+   progress at both (the main thread waits for a picture that goes on) */
+unsigned diag_patience_mark(DiagPatience *p, unsigned long long seq, int *moved);
 
 /* a limit without a Main tick, longer while such a picture is in progress */
 double diag_patience_tick_limit(const DiagPatience *p, unsigned int limit_s);

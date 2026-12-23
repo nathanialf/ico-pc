@@ -1779,16 +1779,6 @@ void rhi_set_submit_tag(uint32_t replay, uint32_t frame);
  * backend's alone (0 elsewhere, where nothing changes).  0 at rhi_init. */
 int rhi_guard_dual_no_depth(int level);
 
-/* How a texture's copy into a buffer (rhi_cmd_copy_texture_to_buffer) goes
- * on OpenGL: 0 the driver's own (glReadPixels into the buffer), 1 through
- * the CPU's memory (glReadPixels there, then glBufferSubData), for a driver
- * whose own copy gives a later draw nothing to read (issue 243: the renderer's
- * pre-pass self-test asks for it when the test fails).  The same bytes, a
- * wait for the GPU a copy.  Returns the route in force; the OpenGL backend's
- * alone, where the buffers are written that way anyway (a driver without
- * GL_ARB_buffer_storage); 0 elsewhere.  0 at rhi_init. */
-int rhi_copy_out_route(int route);
-
 /* Every entry point called on another thread waits while a thread holds
  * them (on, then off by the same one): the watchdog reads the renderer's
  * frames for a loss dump while the driver's caller is blocked in one call,

@@ -89,3 +89,17 @@ uint64_t rhi_patience_call(void)
     const uint64_t c = __atomic_load_n(&s_call, __ATOMIC_ACQUIRE);
     return c & 1u ? c : 0u;
 }
+
+/* one thread records at a time: no read-modify-write is needed */
+static uint64_t s_returns;
+
+void rhi_patience_returned(void)
+{
+    __atomic_store_n(&s_returns, __atomic_load_n(&s_returns, __ATOMIC_RELAXED) + 1u,
+                     __ATOMIC_RELAXED);
+}
+
+uint64_t rhi_patience_returns(void)
+{
+    return __atomic_load_n(&s_returns, __ATOMIC_RELAXED);
+}

@@ -495,7 +495,6 @@ static struct {
     RhiState readState[ST_REPLAYS];
     RhiRect rect; /* the block's texels in SCENE */
     int sabotage; /* RD_VU_SABOTAGE_* */
-    bool driverCopy;
 } s_vt;
 
 /* the block's texels in SCENE (rd_blend_selftest.c texelOf's mapping) */
@@ -558,6 +557,8 @@ static bool readBlocks(uint8_t *px, size_t size)
  * line's words inside its parentheses after "on (" or "off (self-test: " */
 typedef struct Verdict {
     bool on, pass;
+    int most;           /* a difference's largest, in levels */
+    size_t clear;       /* the pixels it left at the clear's colour */
     uint32_t nearBytes; /* the bytes a level apart that nearVirtual let pass */
     char text[512];     /* the index compaction's words (runSelftest's cmpWords) included */
 } Verdict;
@@ -575,12 +576,7 @@ static void readSabotage(void)
                                         "a sink buffer)"};
     const char *sb = getenv("ICO_RD_VU_PREPASS_SABOTAGE");
     s_vt.sabotage = RD_VU_SABOTAGE_OFF;
-    s_vt.driverCopy = sb != NULL && strcmp(sb, "copy") == 0;
-    if (s_vt.driverCopy) {
-        /* the driver's own copy of the record fails: stale until the copies
-           go through the CPU's memory (rhi_copy_out_route 1) */
-        s_vt.sabotage = RD_VU_SABOTAGE_STALE;
-    } else if (sb != NULL && strcmp(sb, "tri") == 0) {
+    if (sb != NULL && strcmp(sb, "tri") == 0) {
         s_vt.sabotage = RD_VU_SABOTAGE_TRI;
     } else if (sb != NULL && strcmp(sb, "ticks") == 0) {
         s_vt.sabotage = RD_VU_SABOTAGE_TICKS;
@@ -659,15 +655,16 @@ static void judge(Verdict *v, const PreRun *run, const uint8_t *ref, const uint8
                texel: a stale record differs from the second replay on */
             const uint8_t *a = &p0[first * 4u], *b = &a0[first * 4u];
             v->on = false;
-            snprintf(
-                v->text, sizeof v->text,
-                "the pictures differ: in replay %d of %d (frame slot %u), %zu of %zu "
-                "bytes by up to %d levels, %zu pixels left at the clear's colour, the first at "
-                "texel %u,%u: %u,%u,%u,%u want %u,%u,%u,%u",
-                k + 1, ST_REPLAYS, run[k].slot, diff, size, most, clear,
-                (unsigned)(s_vt.rect.x + (int32_t)(first % s_vt.rect.w)),
-                (unsigned)(s_vt.rect.y + (int32_t)(first / s_vt.rect.w)), a[0], a[1], a[2], a[3],
-                b[0], b[1], b[2], b[3]);
+            v->most = most;
+            v->clear = clear;
+            snprintf(v->text, sizeof v->text,
+                     "the pictures differ: in replay %d of %d (frame slot %u), %zu of %zu "
+                     "bytes, the first at "
+                     "texel %u,%u: %u,%u,%u,%u want %u,%u,%u,%u",
+                     k + 1, ST_REPLAYS, run[k].slot, diff, size,
+                     (unsigned)(s_vt.rect.x + (int32_t)(first % s_vt.rect.w)),
+                     (unsigned)(s_vt.rect.y + (int32_t)(first / s_vt.rect.w)), a[0], a[1], a[2],
+                     a[3], b[0], b[1], b[2], b[3]);
             return;
         }
         if (d == 0) {
@@ -721,6 +718,8 @@ static void runSelftest(RdTargetRec *t, Verdict *v)
     v->on = true;
     v->pass = false;
     v->nearBytes = 0;
+    v->most = 0;
+    v->clear = 0;
     const bool cmpCopy = cullCopy(); /* the frames' copy past the edge (buildFrame) */
     /* the index compaction's run as play draws it (issue 179: it passed at
        16 rows and 60 vertices while the Mali-G52's play came back black):
@@ -1058,29 +1057,11 @@ bool rd_vuprepass_selftest(void)
         }
         runSelftest(t, &v);
     }
-    /* a virtual graphics device (issue 243: every pixel left at the clear's
-       colour on a Chromebook's chip): the test once more, now that everything
-       it makes is made and drawn with once; then with the record's copies
-       through the CPU's memory (rhi.h rhi_copy_out_route) */
-    for (int route = 0; route < 2 && !v.on && !rhi_device_lost() && rhi_limits()->firstDrawCompiles;
-         route++) {
-        rd__log("VU pre-pass: the self-test failed on a virtual graphics device (%s; %s) in %.1f "
-                "ms: again %s",
-                v.text, s_recWords, rd__now_ms() - t0,
-                route == 0 ? "as it is" : "with the record copied through the CPU's memory");
-        if (rhi_copy_out_route(route) != route) {
-            rd__log("VU pre-pass: that copy is not offered by the backend here");
-            break;
-        }
-        if (route == 1 && s_vt.driverCopy) {
-            s_vt.sabotage = RD_VU_SABOTAGE_OFF;
-        }
-        runSelftest(t, &v);
-    }
     if (rhi_limits()->firstDrawCompiles) {
         if (!v.on) {
-            (void)rhi_copy_out_route(0);
-            rd__log("VU pre-pass: %s", s_recWords);
+            rd__log("VU pre-pass: the failed test: up to %d levels, %zu pixels left at the clear's "
+                    "colour; %s",
+                    v.most, v.clear, s_recWords);
         } else if (v.nearBytes) {
             rd__log("VU pre-pass: %u bytes of the test's pictures a level apart (a virtual "
                     "graphics device: its translation loses the exact order of the arithmetic)",

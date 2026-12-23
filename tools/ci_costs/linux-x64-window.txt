@@ -620,7 +620,6 @@ rd_fastps_ab_nd 162.12
 rd_fill11_ab 42.14
 rd_fill11_gl 93.37
 rd_filter 0.01
-rd_first_draw_copy_route 12.80  # estimate: 6.4 s on the build PC (linux-x64, gcc) times 2
 rd_first_draw_fog 9.00  # estimate: 4.5 s on the build PC (linux-x64, gcc) times 2
 rd_first_draw_layout 32.00  # estimate: 16.0 s on the build PC (linux-x64, gcc) times 2
 rd_first_draw_selftest 12.80  # estimate: 6.4 s on the build PC (linux-x64, gcc) times 2

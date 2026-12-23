@@ -180,7 +180,10 @@ int main(void)
         CHECK(held >= 60 * S && held < 60 * S + 50 * MS && st.slows == 5); /* 2, 15, 30, 45, 60 */
     }
     {
-        /* the calls the watchdog counts */
+        /* the calls that came back, and the calls the watchdog counts */
+        const uint64_t n = rhi_patience_returns();
+        rhi_patience_returned();
+        CHECK(rhi_patience_returns() == n + 1u);
         CHECK(rhi_patience_call() == 0);
         rhi_patience_call_begin();
         const uint64_t a = rhi_patience_call();

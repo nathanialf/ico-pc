@@ -824,7 +824,9 @@ evidence (a device that compiles a program at its first draw, or a wait past the
 back a short while ago; `port/rhi/rhi_patience.h`, [RHI.md](RHI.md#opengl)) one picture may take
 longer than the hang limit, 60 s and more; a draw of 22 s on a two-core Chromebook came back. Every
 other device keeps the hang limit. `port/platform/window_patience.c` hands the time over
-(`ico_diag_set_driver_patience`), `port/platform/diag_patience.c` is the watchdog's side. At the hang
+(`ico_diag_set_driver_patience`), `port/platform/diag_patience.c` is the watchdog's side. On any OpenGL driver a picture's time counts from the last driver call
+that came back (`rhi_patience_returned`, a command recorded): a change of the aspect that sent 190
+textures one by one took 15.7 s on that Chromebook and was taken for a hang. At the hang
 limit the run goes on, and the pass ring, the loss dump and the loss are written there and then
 (`ico_pc: watchdog: the loss dump and the loss are written now, in case the game is closed before the
 driver answers`), so a player who closes the standing game leaves both for the next start; the
@@ -839,7 +841,7 @@ after N s` and the GPU hang's dump, count and box; the watchdog's thread therefo
 renderer's start on such a device, and the switch's watch leaves such a call to this one. Each
 pipeline made there is progress for the limits. Its note (`first draw: creating pipeline ...`) in the
 start-up activity file takes no step at the next start, whatever the number of such ends. Tests:
-`gpu_hang` (`patience`), `diag` (`slowdriver`, `deaddriver`, `firstdraws`, `blockeddraw`,
+`gpu_hang` (`patience`), `diag` (`slowdriver`, `deaddriver`, `firstdraws`, `burst`, `blockeddraw`,
 `actfirstdraw`), `rhi_gl_sync_wait`. The counts of ends in a row are `port/platform/diag_ends.c`.
 
 **The pipeline limit (Android).** A pipeline creation that does not return (issue 161: the

@@ -59,4 +59,12 @@ void rhi_patience_call_begin(void);
 void rhi_patience_call_end(void);
 uint64_t rhi_patience_call(void);
 
+/* A command recorded: the driver's call before it came back.  Hundreds of
+ * calls that each take a while (190 textures sent in 15.7 s on that
+ * Chromebook) are a driver at work, whatever their sum, so the watchdog's
+ * time for a picture counts from the last change of this number (0 and
+ * unchanged where the backend counts none).  The recording thread's. */
+void rhi_patience_returned(void);
+uint64_t rhi_patience_returns(void);
+
 #endif /* PORT_RHI_RHI_PATIENCE_H */

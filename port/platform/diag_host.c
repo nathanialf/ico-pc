@@ -5877,9 +5877,14 @@ static void watchdog_loop(void)
             const int beats = beat != NULL && !effects_program && beat(&rseq, &rdone);
             const double render_lim =
                 diag_patience_limit(&patience, (double)hang_ms / 1000.0, beats && rseq != 0);
-            const int hung =
-                beats && ico_render_hang_step(&render_watch, render_lim, rseq, rdone, activity_seq,
-                                              creating, poll_dt, poll_counted);
+            int moved = 0;
+            const unsigned returned = diag_patience_mark(&patience, beats ? rseq : 0, &moved);
+            if (moved) {
+                last_alive = now; /* the picture the main thread waits for goes on */
+            }
+            const int hung = beats && ico_render_hang_step(&render_watch, render_lim, rseq, rdone,
+                                                           activity_seq + returned, creating,
+                                                           poll_dt, poll_counted);
             const double back_s = diag_patience_step(&patience, render_watch.w.counted_s,
                                                      render_lim, rseq, hung, loss_provisional);
             if (back_s > 0.0) {

@@ -582,7 +582,6 @@ typedef struct GlState {
      * pipeline is made (gl_warm.c): the driver would compile at the first
      * draw, unannounced */
     bool warm;
-    int copyOutRoute;     /* rhi_copy_out_route (gl_cmd.c) */
     uint64_t presentAtNs; /* the last present's return (rhi_patience_picture) */
     /* the shader compiles (gl_compile.c): the compile thread, NULL when the
      * compiles run on the calling thread; KHR_parallel_shader_compile used
@@ -784,6 +783,10 @@ GLenum gl_stencil_op(RhiStencilOp op);
 void gl_warm_init(void);
 void gl_warm_pipeline(uint32_t pipelineId, const char *name);
 void gl_warm_shutdown(void);
+/* a point drawn with blending on and a plain function (ONE, ONE) into a
+ * target of its own (gl_cmd.c gl_host_blend says why); false: it could not
+ * be made */
+bool gl_warm_plain_draw(void);
 /* gl_cmd.c, for gl_warm.c: three vertices drawn with the pipeline's own
  * state into fbo (w x h), every uniform and storage point and vertex buffer
  * holding zeros (the storage a shader writes: sink), outside the command

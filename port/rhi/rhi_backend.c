@@ -1079,11 +1079,6 @@ int rhi_guard_dual_no_depth(int level)
     return s_up ? be()->guard_dual_no_depth(level) : 0;
 }
 
-int rhi_copy_out_route(int route)
-{
-    return s_up ? be()->copy_out_route(route) : 0;
-}
-
 /* any thread (rhi.h): s_up and s_sel are set by rhi_init on the main
  * thread long before a watchdog asks */
 bool rhi_gpu_progress(RhiGpuProgress *out)
