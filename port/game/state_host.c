@@ -62,6 +62,7 @@
 #include "../audio/audio_host.h"
 #include "../audio/audio_lock.h"
 #include "../audio/mix_gain.h"
+#include "../audio/sndn2_host.h"
 #include "../core/region.h"
 #include "../data/cdvd_host.h"
 #include "../include/ico_credits.h"
@@ -4577,6 +4578,7 @@ static void perform_load(int slot)
     ico_audio_unlock();
     ico_audio_host_flush();
     (void)ico_audio_gain_loaded();
+    ico_sndn2_host_loaded();
     /* the cut: the presenter does not blend the old picture into the
        restored one (now and at the next poll, when the first restored frame
        is the one being recorded) */

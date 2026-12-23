@@ -28,7 +28,8 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   and the mode choice; the bound on the SPU2's lead over the game (2 s of pulls with the
   game's frames frozen render exactly 120 ms, then a ramp and silence counted as held back; the
   game stepping releases the hold 40 ms under the bound, the trim plays the stream slower while
-  over 64 ms and stops under 32) (`audio_pull`). Its checks are counts, fences and samples, never wall
+  over 64 ms and stops under 32); a sound keyed on once after a stall keeps its voice's slot
+  (`audio_pull`). Its checks are counts, fences and samples, never wall
   time, so a loaded machine or `ctest -j` only makes it slower (the free-running part raises the
   lock's wait bound to 500 ms, the one wall-clock bound); a failing check prints its values and
   each part prints a line of its counts. It is the program to run under ThreadSanitizer, with
@@ -61,7 +62,9 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
 - `pan_test.c`: mirror mode's pan swap and the per-[vsync](ARCHITECTURE.md#terms) block size
   (`audio_pan`).
 - `sndn2_test.c`: the SNDN2DRV host and the Sg sequencer against what the IRX's code does; reads
-  the disc when present; also `sw_log`'s bound (the longest page-full line arrives whole, a longer one ends in `...`), and the audio lock's sites with a counting fake lock (`sndn2`).
+  the disc when present; a sound keyed on while the SPU2 does not render keeps its slot (slow and
+  never-rising attacks, a key-off, a second key-on, a save state in that time), and a voice with no
+  slot is logged once a stage; also `sw_log`'s bound (the longest page-full line arrives whole, a longer one ends in `...`), and the audio lock's sites with a counting fake lock (`sndn2`).
 - `spu2_bench.c`: the [SPU2](ARCHITECTURE.md#terms) render's cost, and with `--check` a CRC-32 of
   five 10 s scenes (`spu2_render_crc`).
 - `spu2_test.c`: the software SPU2 and its [libsd](ARCHITECTURE.md#terms) front end: interpolation,
