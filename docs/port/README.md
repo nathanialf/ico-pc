@@ -41,6 +41,7 @@ In reading order.
 | [RENDER_POST.md](RENDER_POST.md) | rd's post passes: the fades fold, the motion blur, above 1x, shadows, the fog path and crack filling. |
 | [RENDER_LAMPS.md](RENDER_LAMPS.md) | The lamps' glow for less: the lamps' pass on WORK2 and the glow's reduction under the lamps plan (a part of RENDER_POST.md on its own page). |
 | [RENDER_WATER.md](RENDER_WATER.md) | rd's water and render-to-texture blocks (moved out of RENDER_POST.md). |
+| [DISPLAY_ALLOWANCE.md](DISPLAY_ALLOWANCE.md) | The present allowance: how many pictures between the game's frames a step may make, its drop, the probe back, the pacing by the GPU's time (moved out of DISPLAY.md) |
 | [DISPLAY_LAYER.md](DISPLAY_LAYER.md) | The display layer under a temporal upscaler: the game's 2D drawn over the upscaled picture at the display scale, keep frames held 1:1, the history resets by reason, the motion blur's pre-upscale copy, its lines and tests. |
 | [PIPELINES.md](PIPELINES.md) | the pipeline key and blend paths, the start-up set, the fallback entries, the vertex and triangle pre-passes. |
 | [NATIVE_DRAW.md](NATIVE_DRAW.md) | The native draw of the world meshes from their own streams: the forms per kind and per code 36 command, what it does not reproduce, its gate, its start-up check and lines (moved out of PIPELINES.md). |

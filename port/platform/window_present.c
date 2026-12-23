@@ -422,10 +422,13 @@ static void step_note(Uint64 period, bool closed)
 
     s_pres.readWaitAt = waits;
     s_pres.stepEndAt = now;
+    s_pres.stepOwnNs = 0;
     if (s_pres.paceEnd == 0) {
         return; /* no step measured yet */
     }
     const uint64_t own = s_pres.stepNs > waited ? s_pres.stepNs - waited : 0;
+
+    s_pres.stepOwnNs = own;
     /* when it had to end: its deadline, or for a step that closed a frame
        planned whole (the step between before it waited for no picture) the
        frame's end less the step between's plan (pace_policy.h
@@ -730,10 +733,10 @@ static uint64_t lock_io_display_waited(void *u, uint64_t costNs)
 }
 
 /* The present allowance's events after a pace_budget_step (its counts
-   before given): the drop, climb, refused-climb and GPU budget lines
+   before given): the drop, climb and GPU budget lines
    (pace_budget_event_text), the first 8 then every 100th */
-static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, unsigned refusals,
-                         unsigned paced, Uint64 period)
+static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, unsigned paced,
+                         Uint64 period)
 {
     const PaceBudgetWaits w = {s_pres.cost,
                                s_pres.fenceWaitNs,
@@ -748,15 +751,16 @@ static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, u
 
     if (b->drops != drops) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
-        ico_log_limited("window: presents held", "window: %s", t);
+        /* the failed probes counted apart from the first drops */
+        if (b->probeFailed != 0) {
+            ico_log_limited("window: presents probe failed", "window: %s", t);
+        } else {
+            ico_log_limited("window: presents held", "window: %s", t);
+        }
     }
     if (b->climbs != climbs) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
         ico_log_limited("window: presents back", "window: %s", t);
-    }
-    if (b->climbRefusals != refusals) {
-        pace_budget_event_text(b, PACE_BUDGET_TEXT_STAY, &w, t, sizeof(t));
-        ico_log_limited("window: presents stay", "window: %s", t);
     }
     if (b->pacedChanges != paced) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_PACED, &w, t, sizeof(t));
@@ -911,7 +915,6 @@ static void pace_locked(unsigned n, Uint64 period)
         if (s_pres.budgetAtOf == &s_pres.lock.budget) {
             /* the lock's allowance started again (pace_lock_reset) */
             s_pres.budgetRefusedAt = s_pres.budgetDropsAt = s_pres.budgetClimbsAt = 0;
-            s_pres.budgetClimbRefusalsAt = 0;
         }
         s_pres.lockWaitNs = 0;
         s_pres.nextPresent = 0;
@@ -954,7 +957,7 @@ static void pace_locked(unsigned n, Uint64 period)
     const int newFrame = frame_seen(s_deadline);
 
     window_disp_vsync(ctx.refresh); /* the display clock's vblanks since the last vsync */
-    /* the present allowance's GPU gate (pace_policy.h PaceBudget) */
+    /* the present allowance's GPU figure (pace_policy.h PaceBudget) */
     s_pres.lock.gpuNs = s_pres.gpuNs;
     s_pres.lock.stepNs = s_pres.stepNs;
     s_pres.lock.discWaitNs = window_disc_wait_ns();
@@ -962,7 +965,6 @@ static void pace_locked(unsigned n, Uint64 period)
     reads_owed_in(&s_pres.lock.readWaitNs, &s_pres.lock.readTypNs);
     const unsigned keptAt = s_pres.lock.owed.kept;
     const unsigned drops = s_pres.lock.budget.drops, climbs = s_pres.lock.budget.climbs;
-    const unsigned refusals = s_pres.lock.budget.climbRefusals;
 
     /* the per-picture table: a row a slot the lock left without a present,
        by its counts' growth (pace_policy.h PaceLock; a slot whose present
@@ -975,8 +977,8 @@ static void pace_locked(unsigned n, Uint64 period)
     lock_rows(false, PIC_RULE_LOCK_ALLOWANCE, s_pres.lock.budget.refused, refusedAt);
     lock_rows(false, PIC_RULE_LOCK_BEHIND, s_pres.lock.skipped, behindAt);
     lock_rows(false, PIC_RULE_LOCK_OFF_SCREEN, s_pres.lock.unshown, offAt);
-    /* the gate's period: the lock's step (pace_lock_vsync) */
-    budget_lines(&s_pres.lock.budget, drops, climbs, refusals, s_pres.lock.budget.pacedChanges,
+    /* the lock's step (pace_lock_vsync) */
+    budget_lines(&s_pres.lock.budget, drops, climbs, s_pres.lock.budget.pacedChanges,
                  (Uint64)(s_pres.lock.slotNs * (double)s_pres.lock.n));
     /* the lag the lock dropped, as the resync lines count it */
     s_pres.statResyncs += s_pres.lock.resyncs - s_pres.lockResyncs;
@@ -1522,7 +1524,6 @@ void window_present_pace(int hz)
     {
         /* the present allowance: the step ends now (a resync keeps it) */
         const unsigned drops = s_pres.budget.drops, climbs = s_pres.budget.climbs;
-        const unsigned refusals = s_pres.budget.climbRefusals;
         const unsigned paced = s_pres.budget.pacedChanges;
 
         if (slept) {
@@ -1530,12 +1531,12 @@ void window_present_pace(int hz)
             pace_wake_note(&s_pres.wake, now > s_deadline ? now - s_deadline : 0);
         }
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
-                               refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
+                               refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepOwnNs,
                                window_disc_wait_ns());
         if (!asMade) {
             /* as made the allowance holds nothing: its drop, climb and
                pace lines would say it did (its 10 s part says what it measured) */
-            budget_lines(&s_pres.budget, drops, climbs, refusals, paced, period);
+            budget_lines(&s_pres.budget, drops, climbs, paced, period);
         }
     }
     window_pace_log(now);

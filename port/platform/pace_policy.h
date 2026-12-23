@@ -40,7 +40,7 @@ bool pace_slow_present(PaceHist *h, uint64_t costNs, uint64_t refreshNs, uint64_
 
 /* One cost into the history's ring (count and next only; over and slow
  * untouched) and the median of the last PACE_HIST_LEN: window_host.c's GPU
- * time a timed presented replay for the present allowance's GPU gate. */
+ * time a timed presented replay for the present allowance's GPU figure. */
 uint64_t pace_hist_add(PaceHist *h, uint64_t costNs);
 
 /* The mean of the history's costs (0: none) */
@@ -125,7 +125,7 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
 #define PACE_GPU_GAP_TEXT_MAX 1024u
 
 /* ------------------------------------------------------------------------
- * The present allowance (docs/port/DISPLAY.md "Pacing"): the presents of a
+ * The present allowance (docs/port/DISPLAY_ALLOWANCE.md): the presents of a
  * frame already shown (the in-between ones, optional) a simulation step may
  * make, on the timer path and under the vsync lock alike, so the simulation
  * (and the audio, whose clock is the simulation's) never falls behind real
@@ -152,40 +152,57 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  * max), held there PACE_ALLOW_HOLD steps, armed again.  The second may be
  * a step of new frames only (the GPU's queue still behind the in-betweens
  * that armed it: the new frame's present waits for it): then one below the
- * arming step's presents, when that lowers the allowance.  A machine late
+ * arming step's presents, when that lowers the allowance (not on the timer
+ * path's whole-number allowance, below).  A machine late
  * every step (cap 120 with two presents a step that empty the audio's lead,
  * the GPU-bound lock at 30) drops at its second late step, one step after
  * v0.8.6's rule did.
  *
- * The climb on the timer path: after the hold, every PACE_ALLOW_CLIMB_STEP
- * steps on time, straight back to where the allowance started (unbound)
- * when the GPU has the time for that many presents (K * gpuNs + stepNs <
- * periodNs: K the most presents a late step of this drop made, no more than
- * max + 1), else up by one when it has the time for one more ((allow + 1) *
- * gpuNs + stepNs < periodNs; past max unbound again), else refused
- * (climbRefusals: the 10 s line's "climbs refused", the caller's line).  No
- * GPU time known (0: no timestamps) passes the gate: the climb probes, and
- * a second late step drops it again.
+ * The climb is a probe, whatever the GPU's time, wherever the presents are
+ * not paced by the GPU (below): under the lock (issue 126, v0.9.6) and on
+ * the timer path.  probeWait steps on time after a drop (the hold's
+ * PACE_ALLOW_HOLD among them; PACE_PROBE_WAIT at first) the allowance goes
+ * straight back to where it started (max = n under the lock, unbound on the
+ * timer path) and is watched (probeLeft).  A probe that fails (a drop
+ * while watched: probeFailed the steps since the climb) doubles probeWait,
+ * to PACE_PROBE_WAIT_MAX at most; one that holds sets it back to
+ * PACE_PROBE_WAIT.  Under the lock it is watched PACE_ALLOW_CLIMB_STEP
+ * steps and starts armed: one late step fails it.  On the timer path it is
+ * watched PACE_PROBE_WAIT_MAX steps (presents a tenth of a millisecond too
+ * slow a step need 80 steps and more to end one half a period late) and
+ * takes the two late steps every drop takes.  There
+ *   - only steps with an in-between present arm and confirm: a late step of
+ *     new frames only is the game's own long step or what the armed step
+ *     left, one hitch either way;
+ *   - a probe failed with a step of the game's own of a period or more
+ *     (stepNs) within PACE_ALLOW_HOLD steps of its late steps (a load) is
+ *     made again after the same wait.
+ * An isolated late step while held only pauses the count to the probe; a
+ * drop starts it again.
  *
- * The climb under the lock (issue 126, v0.9.6: not unbound, not paced) is a
- * probe, whatever the GPU's time: probeWait steps on time after a drop (the
- * hold's PACE_ALLOW_HOLD among them; PACE_PROBE_WAIT at first) the
- * allowance goes straight back to max = n, armed for PACE_ALLOW_CLIMB_STEP
- * steps (probeLeft): a late step in them drops it again (a failed probe:
- * probeFailed the steps since the climb) and doubles probeWait, to
- * PACE_PROBE_WAIT_MAX at most; a probe that lasts them sets probeWait back
- * to PACE_PROBE_WAIT.  The GPU figure is the timed replay's stamp span on
- * every backend less its display wait (rd.h rd_perf_pace_gpu_ms: the first
- * stamp to the last, rd_perf.c rd__perf_collect_gpu), the GPU's waits for the CPU's submissions in it: a
- * 750 Ti reading 12 to 15 ms presented 60 a second with 598 of 601
- * presents waiting for the display, yet the gate (1 * 14 + 5 > 16.7) held
- * the lock at 30 for up to 3600 steps.  So under the lock the figure is
- * reported and decides nothing; the probe asks the machine itself, a
- * failed one costs one late step, and a machine that cannot keep up
- * probes every 16 s at most.  A resync does not reset the allowance; a
- * new lock, a frame rate change and the window's pace reset do.  Cheap
- * presents never end a step late, and then nothing binds: the presents
- * are what they were without it.
+ * The GPU's figure decides no climb.  It is the timed replay's stamp span
+ * on every backend less its display wait (rd.h rd_perf_pace_gpu_ms: the
+ * first stamp to the last, rd_perf.c rd__perf_collect_gpu), the GPU's waits
+ * for the CPU's submissions in it: a 750 Ti reading 12 to 15 ms presented
+ * 60 a second with 598 of 601 presents waiting for the display, yet a gate
+ * (1 * 14 + 5 > 16.7) held the lock at 30 for up to 3600 steps.  And a
+ * picture need not fit in one step: the GPU draws while the game steps, so
+ * a phone at 17.7 to 26.6 ms a picture (OpenGL ES, FIFO) presents 52 to 36
+ * a second with no step late, and the same gate, kept on the timer path
+ * longer, held it at the game's own 30 for good after two late
+ * steps at the logo.  The probe asks the machine itself: a failed one costs
+ * its late steps, and presents that do not keep up on the timer path are
+ * probed once every PACE_PROBE_WAIT_MAX steps (16 s) at most after the
+ * first waits.  The figure only brings the timer path's probe forward: while
+ * probeWait is doubled, a probe is made every PACE_ALLOW_CLIMB_STEP steps
+ * on time if the most presents a late step of this drop made (dropMost, no
+ * more than max + 1) times gpuNs, and stepNs, fit the period (a scene that
+ * became light), until a probe made with that time in hand has failed
+ * (figureWrong, until one holds).
+ *
+ * A resync does not reset the allowance; a new lock, a frame rate change
+ * and the window's pace reset do.  Cheap presents never end a step late,
+ * and then nothing binds: the presents are what they were without it.
  *
  * Paced by the GPU (issue 130, v0.9.4: the timer path where a present
  * never waits for the display, vsync off or mailbox: pace_budget_paced_mode,
@@ -220,9 +237,9 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  * only, issue 230's model); and no step is late by
  * the rule's own count.  The arm, drop and hold above stay as the safety
  * net (the held allowance binds as well as the budget); after the hold the
- * climb is straight home at the first step on time (the budget is the gate: no
- * PACE_ALLOW_CLIMB_STEP probe, gateK 0).  With no GPU time (0) the
- * whole-number allowance and its probing climb are as above, balanceNs 0.
+ * climb is straight home at the first step on time (the budget is the gate:
+ * no probe, climbPaced).  With no GPU time (0) the whole-number allowance
+ * and its probe are as above, balanceNs 0.
  * pacedTenths is the budget's presents a step in tenths, rounded
  * (periodNs * 10 / gpuNs, PACE_PACED_HIGH at 10 * PACE_ALLOW_MAX or more,
  * "not held"), pacedChanges counts its changes for the window's event
@@ -240,7 +257,7 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
 #define PACE_ALLOW_NONE UINT_MAX /* allow: no limit (the timer path before a drop) */
 #define PACE_ALLOW_HOLD 60
 #define PACE_ALLOW_CLIMB_STEP 60
-/* the lock: the steps on time from a drop to its probe, at first and at most */
+/* the steps on time from a drop to its probe, at first and at most */
 #define PACE_PROBE_WAIT (PACE_ALLOW_HOLD + PACE_ALLOW_CLIMB_STEP)
 #define PACE_PROBE_WAIT_MAX 960
 #define PACE_PACED_HIGH (10u * PACE_ALLOW_MAX) /* pacedTenths: the budget binds nothing */
@@ -250,14 +267,14 @@ typedef struct PaceBudget {
     unsigned allow, max;   /* presents allowed a step, the new frame's included (a new frame's
                               own present is always allowed): PACE_ALLOW_NONE unbound; the
                               ceiling a drop leaves it at most */
-    bool unbind;           /* the allowance started unbound: a climb past max (or the climb
-                              straight back) returns allow to PACE_ALLOW_NONE */
+    bool unbind;           /* the allowance started unbound (the timer path): a climb returns
+                              allow to PACE_ALLOW_NONE */
     unsigned hold, onTime; /* steps left held after a drop; steps on time since */
     unsigned arm;          /* steps left in which a late step drops (0: the next one arms) */
     unsigned presents;     /* this step's presents (new frames among them) */
     unsigned optional;     /* of them, of a frame already shown */
     unsigned refused;      /* optional presents refused (the caller counts) */
-    unsigned drops, climbs, climbRefusals, arms;
+    unsigned drops, climbs, arms;
     unsigned lowest;       /* the lowest allow since the block's start (pace_budget_block) */
     uint64_t lateMaxNs;    /* the latest step since the block's start */
     uint64_t dropLateNs;   /* the last drop: how late its step ended */
@@ -266,16 +283,25 @@ typedef struct PaceBudget {
     unsigned armPresents;
     uint64_t dropPrevLateNs;            /* the late step before the last drop's: how late, its */
     unsigned dropPrevPresents, dropAgo; /* presents, and how many steps before the drop it was */
-    unsigned dropMost;     /* the most presents a late step of this drop made (0: not held) */
-    unsigned sinceDrop;    /* steps since the last drop */
-    unsigned gateK;        /* the last climb or refused climb: the presents its gate asked for
-                           (0: a paced climb, the budget its gate; under the lock max) */
-    unsigned probeWait;    /* the lock: steps on time from a drop to its probe (PACE_PROBE_WAIT,
-                              doubled by a failed probe up to PACE_PROBE_WAIT_MAX) */
-    unsigned probeLeft;    /* the lock: steps left in which a late step fails the probe (0: none
+    unsigned dropMost;   /* the most presents a late step of this drop made (0: not held) */
+    unsigned sinceDrop;  /* steps since the last drop */
+    bool climbPaced;     /* the last climb was a paced one, the budget its gate (false: a
+                              probe) */
+    unsigned probeWait;  /* steps on time from a drop to its probe (PACE_PROBE_WAIT, doubled
+                              by a failed probe up to PACE_PROBE_WAIT_MAX) */
+    unsigned probeLeft;  /* steps left in which a drop is the probe's failure (0: none
                               running) */
+    unsigned probeSteps; /* steps since the running probe's climb */
+    unsigned sinceLong;  /* steps since the game's own last took a period or more */
+    bool probeByGame;    /* the last failed probe had such a step near its late steps: its wait
+                              not doubled */
+    unsigned probesHeld, probesFailed; /* since the block's start (pace_budget_block) */
     unsigned probeFailed;  /* the last drop: a failed probe's steps since its climb (0: not a
                               failed probe) */
+    bool probeFigure;      /* the running probe was made with the GPU's time in hand by its
+                              figure */
+    bool figureWrong;      /* and such a probe failed: the figure brings no probe forward until
+                              one holds */
     bool paced;            /* the in-betweens paced by the GPU's time when known (the timer
                              path, vsync off or mailbox: pace_budget_paced_mode) */
     int64_t balanceNs;     /* paced: the GPU time in hand (< 0 owed), within a period */
@@ -351,7 +377,8 @@ void pace_budget_present(PaceBudget *b, bool newFrame);
 /* The step's end: lateNs how late the next step starts against its due time
  * (0: on time), periodNs the step's period, refreshNs a display refresh,
  * displayWaitNs the last present's wait for the display, gpuNs a presented
- * replay's GPU time (0: not known), stepNs the simulation step's own time,
+ * replay's GPU time (0: not known), stepNs the simulation step's own time
+ * (on the timer path less its waits for a picture's reads),
  * discWaitNs the step's wait for the disc (0: none).  The rule above; the
  * step's presents cleared for the next.  True when the allowance changed. */
 bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_t refreshNs,
@@ -380,8 +407,8 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
 #define PACE_SETTLE_MAX 8u
 void pace_budget_settle(PaceBudget *b, bool timed, uint64_t ownNs);
 
-/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly, wakeMaxNs
- * and the ledger (chargedNs, ownNs, ceilNs and their counts) 0. */
+/* A new 10 s block: lowest = allow, lateMaxNs, halved, wakeOnly, wakeMaxNs,
+ * probesHeld, probesFailed and the ledger (chargedNs, ownNs, ceilNs and their counts) 0. */
 void pace_budget_block(PaceBudget *b);
 
 /* The allowance's event lines (window_host.c budget_lines writes them,
@@ -389,7 +416,7 @@ void pace_budget_block(PaceBudget *b);
  * changed it and the window's last present: its whole time, its waits for
  * the GPU (the fence waits) and for the display, whether the fence waits
  * hold the display's (OpenGL), the GPU time a timed replay, the
- * simulation step's time and the period the gate judged against.  "GPU
+ * simulation step's time and the step's period.  "GPU
  * span" names the GPU time where it is a timed replay's stamp span
  * (gpuIsSpan: the first stamp to the present's end, the GPU's waits for
  * the CPU in it), "GPU busy" where it is the GPU's busy time.
@@ -397,27 +424,22 @@ void pace_budget_block(PaceBudget *b);
  *     late after P presents, K steps after one L2 ms late after P2 (the
  *     last present C ms, waited F ms for the GPU and D ms for the display[,
  *     the fence waits included: OpenGL]; GPU span G ms a replay[, disc wait
- *     W ms]); back to H after 120 steps on time if the GPU allows" (the
- *     step's disc wait, discNs, when it had one)
- *   PACE_BUDGET_TEXT_CLIMB: "presents back to A a step|not held[ (where
- *     they started)] after S steps (GPU span G ms x K + step T ms under the
- *     period P ms)"
- *   PACE_BUDGET_TEXT_STAY: "presents stay at A a step: GPU span G ms x K +
- *     step T ms is not under the period P ms (S steps since the drop; back
- *     to H when it is)" (the timer path: the lock never refuses a climb)
+ *     W ms]); back to H after W2 steps on time: a probe" (the step's disc
+ *     wait, discNs, when it had one; W2 probeWait); a failed probe's drop
+ *     "presents held to A a step: the step ended L ms late after P
+ *     presents, the probe failed after K steps (the last present ...; GPU
+ *     span G ms a replay); next probe after W2 steps[ (a long game step
+ *     near it: not doubled)|, sooner if the GPU has the time]" (the timer
+ *     path, the last while its figure is trusted)
+ *   PACE_BUDGET_TEXT_CLIMB: "presents back to H (where they started) after
+ *     S steps: a probe (GPU span G ms a replay, step T ms, period P ms)"
  *   PACE_BUDGET_TEXT_PACED: "presents paced by the GPU: N.N a step|not held
  *     (GPU span G ms a picture, period P ms)" (pacedTenths; not held at
  *     PACE_PACED_HIGH)
- * H "not held" on the timer path, "n a step" under the lock.  Under the
- * lock (the probe) the drop's ending is "back to H after W steps on time: a
- * probe" (W probeWait), a failed probe's drop "presents held to A a step:
- * the step ended L ms late after P presents, the probe failed after K steps
- * (the last present ...; GPU span G ms a replay); next probe after W
- * steps", and the climb "presents back to n a step (where they started)
- * after S steps: a probe (GPU span G ms a replay, step T ms, period P ms)".
+ * H "not held" on the timer path, "n a step" under the lock.
  * Paced with the GPU's time known (gpuNs > 0) the drop's ending is "back to
- * paced by the GPU after 60 steps on time" (no "if the GPU allows") and the
- * climb (gateK 0) "presents back to paced by the GPU (where they started)
+ * paced by the GPU after 60 steps on time" and the climb (climbPaced)
+ * "presents back to paced by the GPU (where they started)
  * after S steps (GPU span G ms a picture, step T ms, period P ms)".  The
  * length written, as snprintf. */
 typedef struct PaceBudgetWaits {
@@ -427,19 +449,14 @@ typedef struct PaceBudgetWaits {
     uint64_t discNs; /* the step's wait for the disc (0: none; the drop's ", disc wait") */
 } PaceBudgetWaits;
 
-enum {
-    PACE_BUDGET_TEXT_DROP,
-    PACE_BUDGET_TEXT_CLIMB,
-    PACE_BUDGET_TEXT_STAY,
-    PACE_BUDGET_TEXT_PACED
-};
+enum { PACE_BUDGET_TEXT_DROP, PACE_BUDGET_TEXT_CLIMB, PACE_BUDGET_TEXT_PACED };
 
 int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits *w, char *out,
                            unsigned size);
 
 /* The 10 s line's allowance part: "; presents held to A a step|presents
  * paced to N.N a step|presents not held (lowest L|not held, R refused, D
- * drops, C climbs, climbs refused X[; the balance halved by H steps late,
+ * drops, C climbs, probes held H, failed F[; the balance halved by H steps late,
  * W steps past their due time by the wake alone (at most M ms), the wake allowance A ms
  * (pace_wake_text)]); GPU span|busy G ms a timed
  * replay|noGpu" with the block's counts (the totals less the given ones at
@@ -454,8 +471,8 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
  * balance and its steps late by the wake alone, taken as on time
  * (pace_budget_step).  The length written, as snprintf. */
 int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dropsAt,
-                           unsigned climbsAt, unsigned climbRefusalsAt, uint64_t gpuNs,
-                           bool gpuIsSpan, const char *noGpu, char *out, unsigned size);
+                           unsigned climbsAt, uint64_t gpuNs, bool gpuIsSpan, const char *noGpu,
+                           char *out, unsigned size);
 
 /* One present's wait for the display, the allowance's excuse: the acquire
  * and the present (dispNs) on a backend that keeps the display's wait

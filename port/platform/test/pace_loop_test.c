@@ -981,7 +981,7 @@ static void test120Budget(void)
             CHECK(r.presentsFrom * 10 >= r.stepsFrom * 9 &&
                   r.presentsFrom * 10 <= r.stepsFrom * 11);
             CHECK(r.L.budget.allow == 1 && r.L.budget.drops >= 2 && r.L.budget.refused > 0);
-            CHECK(r.L.budget.climbs >= 1 && r.L.budget.climbRefusals == 0);
+            CHECK(r.L.budget.climbs >= 1);
             CHECK(r.skippedFrom == 0);
         } else {
             CHECK(r.lateMaxFrom >= 8333333ull / 2);
@@ -1009,7 +1009,6 @@ static void test120Budget(void)
             /* the new frames at least and under 33 a second with the probes */
             CHECK(r.lateMaxFrom < NTSC);
             CHECK(r.L.budget.allow == 0 && r.L.budget.climbs >= 1);
-            CHECK(r.L.budget.climbRefusals == 0);
             CHECK(r.presentsFrom * 2 >= r.stepsFrom - 2 && r.presentsFrom * 29 <= r.stepsFrom * 16);
         } else {
             CHECK(r.lateMaxFrom >= NTSC / 2);
