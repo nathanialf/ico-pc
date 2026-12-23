@@ -173,6 +173,11 @@ int main(int argc, char **argv)
     }
     SAYS(&f, "the X display does not answer");
     f.x = WB_SOCK_ANSWERS;
+    /* the graphics device opens the usual way: the chip is on Wayland there */
+    f.nodeOpens = 1;
+    CHECK(win_frame_x11_first(&f) == 0, "an openable node keeps Wayland");
+    SAYS(&f, "the chip is kept, the window has no title bar");
+    f.nodeOpens = 0;
     /* on the way to the chip the chip is kept, and the line says what that costs */
     f.chipRoute = 1;
     CHECK(win_frame_x11_first(&f) == 0, "the way to the chip is Wayland's");

@@ -20,7 +20,7 @@ int win_frame_x11_first(const WinFrameFacts *f)
     if (f->chipRoute == 2) {
         return 1;
     }
-    if (!f->cros || f->asked || f->chipRoute || win_frame_on_wayland(f)) {
+    if (!f->cros || f->asked || f->chipRoute || f->nodeOpens || win_frame_on_wayland(f)) {
         return 0;
     }
     if (f->x == WB_SOCK_NOT_SET) {
@@ -64,6 +64,9 @@ size_t win_frame_line(const WinFrameFacts *f, int x11First, char *out, size_t si
     } else if (f->chipRoute) {
         end = "none for a window on the way to the graphics chip, which is a Wayland "
               "connection: the chip is kept, the window has no title bar";
+    } else if (f->cros && f->nodeOpens) {
+        end = "none on Wayland, which the graphics chip is reached through here: the chip is kept, "
+              "the window has no title bar";
     } else if (f->cros) {
         end = "none on Wayland, and the X display does not answer: the window has no title bar";
     } else {

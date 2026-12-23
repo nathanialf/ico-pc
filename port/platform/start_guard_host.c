@@ -830,16 +830,20 @@ static void frame_check(int chipRoute)
 
     memset(&s_frame, 0, sizeof s_frame);
     s_frameSecs = -1.0;
-    if (!s_cros && (wl == NULL || wl[0] == '\0')) {
-        return; /* no Wayland session: X11's window manager draws it */
+    if (!s_cros) {
+        return; /* elsewhere the order is X11 first, whose window manager draws it */
     }
     s_frame.cros = s_cros;
     s_frame.chipRoute = chipRoute;
+    {
+        const IcoGpuAccessFacts *gf = ico_gpu_access_current();
+        s_frame.nodeOpens = gf != NULL && gf->opened;
+    }
     s_frame.asked = (sdlOld != NULL && sdlOld[0] != '\0') || (sdlNew != NULL && sdlNew[0] != '\0');
     clock_gettime(CLOCK_MONOTONIC, &t0);
     if (start_guard_wayland_socket(wl != NULL && wl[0] != '\0' ? wl : "wayland-0", rt, ws,
                                    sizeof ws) == 0) {
-        win_frame_read_globals(ws, s_cros ? WIN_BRIDGE_PROBE_MS : WIN_BRIDGE_NEXT_MS, &s_frame);
+        win_frame_read_globals(ws, WIN_BRIDGE_PROBE_MS, &s_frame);
     }
     clock_gettime(CLOCK_MONOTONIC, &t1);
     s_frameSecs = (double)(t1.tv_sec - t0.tv_sec) + (double)(t1.tv_nsec - t0.tv_nsec) / 1e9;

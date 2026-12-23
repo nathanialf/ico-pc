@@ -59,6 +59,11 @@ int switch_fake(const char *api, int why)
     return s_host.switchPoll();
 }
 
+void switch_fake_keep(void)
+{
+    s_host.kept();
+}
+
 /* the renderer made again: this test's window_host.c */
 int ico_window_reopen(const char *backend, bool backendExplicit)
 {

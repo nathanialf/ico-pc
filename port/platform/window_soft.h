@@ -24,7 +24,7 @@ void window_soft_start(const char *backend);
    the processor or the notice is still up; a log line. */
 void window_soft_again(void);
 
-/* After Options > Graphics > Apply brought another renderer up: when it still
+/* After Options > Graphics > Apply and Keep of another renderer: when it still
    draws with the processor and this start never looked for the graphics chip
    (it began on Vulkan, which has no way to it on ChromeOS's Linux), the
    notice that the game looks only when it starts, so the next start tries

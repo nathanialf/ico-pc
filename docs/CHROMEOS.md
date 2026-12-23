@@ -247,7 +247,7 @@ that choice can keep the game from the graphics chip:
 
 The game looks for the graphics chip only when it starts. A game that
 started with Vulkan stays on the processor, also after you change the
-**Graphics API** to OpenGL, OpenGL ES or Automatic and choose **Apply**:
+**Graphics API** to OpenGL, OpenGL ES or Automatic and choose **Apply** and **Keep**:
 the box then says that this start did not try the chip and that the next
 one will. Close the game and start it again.
 

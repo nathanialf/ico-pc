@@ -13,6 +13,8 @@ const char *switch_fake_running(void);
 /* the page asks for api (why: settings.h UI_GFX_WHY_), and the pump that
    follows; UI_GFX_SWITCH_ */
 int switch_fake(const char *api, int why);
+/* the page's Keep */
+void switch_fake_keep(void);
 
 /* the test's: the renderer api is up from here */
 void switch_fake_reopened(const char *api);

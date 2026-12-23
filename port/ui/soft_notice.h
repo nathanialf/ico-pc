@@ -47,7 +47,7 @@
  *   UI_SOFT_TRY_NEXT   the same start with OpenGL, OpenGL ES or Automatic
  *                      set since (applied or not): the choice alone does
  *                      not reach the chip, the next start tries it.  Shown
- *                      once after the Apply as well (window_soft.h
+ *                      once after its Keep as well (window_soft.h
  *                      window_soft_switched);
  *   UI_SOFT_UNKNOWN    the device is reachable (or refused for another
  *                      reason) and still the processor draws: the cause is

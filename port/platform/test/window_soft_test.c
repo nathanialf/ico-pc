@@ -1278,10 +1278,13 @@ int main(int argc, char **argv)
        chip, once a run */
     s_body[0] = '\0';
     CHECK(set("opengl", 1) == 0, "OpenGL applied: the processor still");
-    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_TRY_NEXT]) == 0, "after Apply: %s", s_body);
+    CHECK(s_body[0] == '\0', "nothing while it is on trial: %s", s_body);
+    switch_fake_keep();
+    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_TRY_NEXT]) == 0, "after Keep: %s", s_body);
     s_body[0] = '\0';
     (void)set("opengles", 1);
-    CHECK(s_body[0] == '\0', "a second Apply: %s", s_body);
+    switch_fake_keep();
+    CHECK(s_body[0] == '\0', "a second Keep: %s", s_body);
     CHECK(s_bridges == 0 && s_children == 0, "nothing was started (%d, %d)", s_bridges, s_children);
 
     /* what else keeps the way shut: Automatic would not help */

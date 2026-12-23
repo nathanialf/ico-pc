@@ -1177,8 +1177,10 @@ the sources at HEAD, and seen by a player whose windowed window could not be mov
 
 So the game reads the session's list of globals before the order of the window systems is settled
 (`win_frame.c`; the log's `window: frame:` line). Where it holds no xdg-decoration, no libdecor
-draws a frame, and the X display answers its connection setup, the order is `x11,wayland`; the rule
-about died starts goes by that order then. An X server that has ended, the case under "Why" above,
+draws a frame, the graphics device's render node does not open (the processor draws then on either),
+and the X display answers its connection setup, the order is `x11,wayland`; the rule about died
+starts goes by that order then. Where the render node opens Wayland stays first: the chip is
+reached there, and whether the session's X server hands it on is not known beforehand. An X server that has ended, the case under "Why" above,
 does not answer, and Wayland stays first. A start on the game's own way to the graphics chip has
 its X11 form ([PLATFORM.md](PLATFORM.md#the-games-own-way-to-the-graphics-chip-on-chromeoss-linux)).
 

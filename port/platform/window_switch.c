@@ -559,9 +559,6 @@ int ico_window_switch_pump(void)
            line with the renderer that is up now, after Apply and after a
            revert alike (card_route.h) */
         card_route_renderer_up(want, rhi_adapter_name());
-        if (s_sw.why == UI_GFX_WHY_APPLY) {
-            window_soft_switched(); /* the chip is looked for at a start alone (issue 243) */
-        }
     }
     s_sw.secs = secs;
     s_sw.result = r == 0    ? UI_GFX_SWITCH_DONE
@@ -706,6 +703,7 @@ static void hostKept(void)
     s_start.backendExplicit = true;
     snprintf(s_start.backend, sizeof(s_start.backend), "%s", now);
     ico_diag_set_backend_choice(1, now);
+    window_soft_switched(); /* the chip is looked for at a start alone (issue 243) */
     if (s_sw.backendChanged || !s_sw.adapterChanged) {
         fprintf(stderr, "window: Graphics API %s kept\n", now);
     }

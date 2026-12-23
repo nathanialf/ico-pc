@@ -52,6 +52,7 @@ static struct {
     int cros;             /* on ChromeOS's */
     int choiceAlone;      /* the start looked for no way to the chip for its Graphics API alone */
     int soft;             /* the renderer up now draws with the processor */
+    int chip;             /* it is known to be a graphics chip's */
     int first;            /* the start's own renderer: 0 not up, 1 the chip, -1 the processor */
     int said;             /* the last answer logged, plus one */
     int markedUp;         /* the kept mark is "up" */
@@ -705,7 +706,7 @@ CardRouteHand card_route_by_hand(void)
 
 int card_route_chip_draws(void)
 {
-    return s.cros && s.up[0] != '\0' && !s.soft;
+    return s.cros && s.chip;
 }
 
 /* The accepted API again in an X11 window, where a Wayland one of this
@@ -747,7 +748,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     memset(&f, 0, sizeof f);
     memset(&s.kept, 0, sizeof s.kept);
     s.facts = f;
-    s.first = s.said = s.choiceAlone = s.soft = 0;
+    s.first = s.said = s.choiceAlone = s.soft = s.chip = 0;
     s.up[0] = s.firstUp[0] = '\0';
     s.began = gf != NULL;
     s.cros = gf != NULL && gf->cros;
@@ -1074,6 +1075,7 @@ void card_route_renderer_up(const char *backend, const char *renderer)
     const int reach = ico_gpu_reach_of(renderer);
     snprintf(s.up, sizeof s.up, "%s", b);
     s.soft = reach == ICO_GPU_REACH_PROCESSOR || reach == ICO_GPU_REACH_HOST_SOFT;
+    s.chip = reach == ICO_GPU_REACH_CHIP;
     if (s.first == 0) {
         s.first = s.soft ? -1 : 1;
         snprintf(s.firstUp, sizeof s.firstUp, "%s", b);
