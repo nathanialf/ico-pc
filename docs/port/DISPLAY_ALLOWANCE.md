@@ -363,6 +363,15 @@ alpha stays the grid's.
   needs, and a balance of GPU time would allow presents the display then makes the step wait for.
   The display-wait excuse above already keeps that wait from counting against the GPU.
 
+## Pictures left out by the late skip
+
+A step whose new frame the late skip left out made no present, so it neither arms nor confirms a
+drop, and on the timer path a late one is not a step on time for the probe either: a device whose pictures
+last several game frames ([DISPLAY.md](DISPLAY.md#pictures-longer-than-two-game-frames)) is held to
+its new frames, or never asks for an in-between because its steps are late. Under the lock a slot
+refused because a picture's reads are longer than a game frame counts as refused here
+(`PaceBudget.refused`) and changes nothing else of the allowance.
+
 ## The tests
 
 Presents that keep up never end a step half a period late, and then the whole-number allowance

@@ -14,7 +14,7 @@
  * after its vblanks).
  * The late-present skip (testLateSkip*: a whole period behind skips, with
  * or without sound, less does not; slow presents skip past the deadline;
- * never two frames in a row, the same frame again allowed; never a frame
+ * one frame at most where that is enough, the same frame again allowed; never a frame
  * already presented, never before the deadline; the vsync lock's use of it
  * is pace_loop_test's testLateSkipLock; testLateSkipLoop: the window's loop under a fake clock, a 30
  * frames a second game on 39 ms presents keeps real time with no resync and

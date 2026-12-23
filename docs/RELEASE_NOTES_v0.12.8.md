@@ -10,4 +10,5 @@
 - On Options > Remap controls, the arrow that shows there are more rows sits closer to the list.
 - On some computers a room's wind or running water could be missing after a slow room change, with only the birds left. The sounds now always stay.
 - On phones using OpenGL ES, and on PCs using OpenGL or Direct3D with vsync on, the game could stay at 30 pictures a second for a whole session after a short hitch at start-up. It now goes back to full speed within a few seconds.
+- On computers without a working graphics chip driver, where the processor draws the picture, the game now keeps its speed at every frame rate setting. At 60 and above it could run at half speed, or slow down and then jump ahead.
 - The climbing test room (Extras > Unused content) no longer closes the game shortly after you enter it on computers.
