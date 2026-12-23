@@ -584,8 +584,8 @@ static char s_self[1024], s_dir[1024];
 
 /* The bridge program in its X server form: its command line looked at, then
    what the real one does: the prefix run with the X server's command line
-   (here a program that prints the render node's file), and with the server
-   up the program named last, with DISPLAY set */
+   (here a program that prints the render node's file and its namespace), and
+   with the server up the program named last, with DISPLAY set */
 static void fake_x(const char *base, int argc, char **argv)
 {
     static const char kPrefix[] = "--xwayland-cmd-prefix=\"";
@@ -607,7 +607,9 @@ static void fake_x(const char *base, int argc, char **argv)
     }
     pid_t server = fork();
     if (server == 0) {
-        execl(prefix, prefix, "/bin/sh", "-c", "cat \"$1\"; echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY",
+        execl(prefix, prefix, "/bin/sh", "-c",
+              "cat \"$1\"; echo WAYLAND_DISPLAY=$WAYLAND_DISPLAY; "
+              "echo in $(readlink /proc/self/ns/user)",
               "sh", render, (char *)NULL);
         _exit(127);
     }
@@ -915,6 +917,27 @@ static void test_x_sweep(void)
     }
 }
 
+/* a view whose last step is refused (no render node to bind over): the X
+   server starts where the game is, not in the namespace made for it */
+static void test_x_half_view(const char *card)
+{
+    char log[1200], why[300], how[160], text[1200], display[24], ns[64] = "", in[80];
+    CardBridge b;
+
+    CHECK(readlink("/proc/self/ns/user", ns, sizeof ns - 1) > 0, "this process's namespace");
+    snprintf(in, sizeof in, "in %s\n", ns);
+    snprintf(log, sizeof log, "%s/bridge-x-half.txt", s_dir);
+    CHECK(card_bridge_x_start(fake("xup"), s_self, card, "no-render-node", log, &b, why,
+                              sizeof why) == 0,
+          "%s", why);
+    CHECK(card_bridge_x_ready(&b, 60000, display, sizeof display, how, sizeof how) == 1, "\"%s\"",
+          how);
+    card_bridge_stop(&b, 0, how, sizeof how);
+    log_text(log, text, sizeof text);
+    HAS(text, "could not be made: ");
+    HAS(text, in);
+}
+
 static void test_bridge_x(void)
 {
     char log[1200], card[1100], render[1100], why[300], how[160], text[1200], display[24];
@@ -953,6 +976,7 @@ static void test_bridge_x(void)
     }
     log_text(render, text, sizeof text);
     HAS(text, "the render node"); /* outside, nothing changed */
+    test_x_half_view(card);
 
     CHECK(card_bridge_x_start(fake("xends"), s_self, card, render, log, &b, why, sizeof why) == 0,
           "%s", why);

@@ -22,6 +22,7 @@
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -274,6 +275,41 @@ static int own_view(const char *card, const char *render, const char **at)
     return 0;
 }
 
+/* The same tried first in a process of its own.  A step after the first can be
+   refused with the namespace already made (Ubuntu 24.04's AppArmor: the user
+   in it), and there is no way back out: the X server would run in a namespace
+   where its user is no one and its files may not open. */
+static int own_view_allowed(const char *card, const char *render, const char **at)
+{
+    struct {
+        const char *at; /* the same address in both processes */
+        int err;
+    } said = {"a process to try it in", 0};
+
+    int p[2];
+    if (pipe2(p, O_CLOEXEC) != 0) {
+        *at = said.at;
+        return -1;
+    }
+    const pid_t pid = fork();
+    if (pid == 0) {
+        const int bad = own_view(card, render, &said.at);
+        said.err = bad ? errno : 0;
+        said.at = bad ? said.at : NULL;
+        _exit(write(p[1], &said, sizeof said) == (ssize_t)sizeof said ? 0 : 1);
+    }
+    said.err = pid < 0 ? errno : EIO;
+    close(p[1]);
+    if (pid > 0) {
+        while (read(p[0], &said, sizeof said) < 0 && errno == EINTR) {}
+        while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+    }
+    close(p[0]);
+    *at = said.at;
+    errno = said.err;
+    return said.at == NULL ? 0 : -1;
+}
+
 /* The bridge program's end of the X server's Wayland connection is closed:
    it has ended.  (Its process alone does not tell: an orphan's parent is
    whichever process collects for the session, not always process 1.) */
@@ -307,7 +343,7 @@ int card_bridge_x_child_main(int argc, char **argv)
     const pid_t bridge = getppid();
     close(fd);
     (void)unsetenv(CARD_BRIDGE_X_ENV);
-    if (own_view(card, render, &at) != 0) {
+    if (own_view_allowed(card, render, &at) != 0 || own_view(card, render, &at) != 0) {
         /* the X server ChromeOS has does without it (card_bridge_x.h) */
         fprintf(stderr, "ico_pc: the X server's view of %s could not be made: %s: %s\n", card, at,
                 strerror(errno));
