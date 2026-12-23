@@ -195,6 +195,7 @@ typedef struct GlShader {
     /* OpenGL ES without enough vertex storage blocks: the ES storage points
      * this vertex program reads through textures (gl_es_fall.c) */
     uint32_t esVsbPoints;
+    uint32_t textBytes; /* the text compiled (gl_warm.c takes the large ones) */
     /* the module's name (RhiShaderDesc.debugName, cut to fit), for lines */
     char name[40];
 } GlShader;
@@ -781,7 +782,7 @@ GLenum gl_stencil_op(RhiStencilOp op);
  * gl_warm_pipeline after a pipeline is made; gl_warm_shutdown with the
  * context current (its line with the counts). */
 void gl_warm_init(void);
-void gl_warm_pipeline(uint32_t pipelineId, const char *name);
+void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes);
 void gl_warm_shutdown(void);
 /* a point drawn with blending on and a plain function (ONE, ONE) into a
  * target of its own (gl_cmd.c gl_host_blend says why); false: it could not

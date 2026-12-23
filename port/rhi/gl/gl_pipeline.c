@@ -373,7 +373,10 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
     if (g_gl.debug && d->debugName && vaoMade) {
         glf.ObjectLabel(GL_VERTEX_ARRAY, p->vao, -1, d->debugName);
     }
-    gl_warm_pipeline(id, name); /* its compile finished now, where the driver waits for a draw */
+    gl_warm_pipeline(id, name,
+                     vs->textBytes > (fs ? fs->textBytes : 0u) ? vs->textBytes
+                     : fs ? fs->textBytes
+                          : 0u); /* its compile finished now, where the driver waits for a draw */
     if (ms) {
         *ms = (float)((double)(gl_now_ns() - t0) / 1e6);
     }

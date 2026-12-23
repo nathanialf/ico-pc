@@ -165,7 +165,9 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   no completion call behind it), and the graphics driver on the other side (Mesa's iris compiles on
   threads of its own after its link) is waited for by the first draw that names the program, the
   whole virtual device standing still. On such a device (the renderer's name begins with `virgl`;
-  `RhiLimits.firstDrawCompiles`) every pipeline is drawn with once when it is made: three vertices in
+  `RhiLimits.firstDrawCompiles`) every pipeline with a program of 64 KB of text or more (`GL_WARM_TEXT`: the
+  3D programs, 300 KB each, took seconds there; the 200 small ones a moment each at their first use and
+  minutes together at the start) is drawn with once when it is made: three vertices in
   its own state into a 4x4 target of its own formats, everything the shaders read zeros, then a fence
   waited for as a frame's is. The compile is then the pipeline's creation, as on the other graphics
   APIs: the start-up set and the self-tests count it (the screen moves from one pipeline to the

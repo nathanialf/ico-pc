@@ -11,7 +11,8 @@
  * start-up checks and 22 s in one picture of the opening, both taken for a
  * graphics card that had stopped.
  *
- * So on such a device rhi_create_pipeline(s) also draws three vertices with
+ * So on such a device rhi_create_pipeline(s) with a large program
+ * (GL_WARM_TEXT; every one under the tests' fake) also draws three vertices with
  * the pipeline, in its own state and into a small target of its own formats
  * (a driver compiles again for a state it did not foresee), and waits for a
  * fence behind them.  The compile then belongs to the pipeline's creation, as
@@ -34,6 +35,11 @@
 #include <string.h>
 
 #define GL_WARM_SIZE 4u
+/* the text of the larger of a pipeline's two programs from which it is drawn
+ * with when made: the 3D programs of 300 KB took seconds each there, the
+ * other 200 pipelines' small ones a moment each at their first use and
+ * minutes together at the start */
+#define GL_WARM_TEXT 65536u
 #define GL_WARM_TARGETS 32u
 #define GL_WARM_BYTES 65536u
 #define GL_WARM_PAIRS 1024u
@@ -75,11 +81,14 @@ void gl_warm_init(void)
     g_gl.limits.firstDrawCompiles = g_gl.warm;
     rhi_patience_device(g_gl.warm);
     if (g_gl.warm) {
-        GL_LOG_DIRECT("first draws: this is a virtual graphics device%s: its shaders are compiled "
-                      "on the other side of the machine at a program's first draw, which the link "
-                      "status does not tell; each pipeline is drawn with once when it is made, and "
-                      "its fence waited for, so the compiles are the start's",
-                      s_w.fakeMs ? " (ICO_GL_FAKE_LATE_COMPILE_MS, the tests)" : "");
+        GL_LOG_DIRECT(
+            "first draws: this is a virtual graphics device%s: its shaders are compiled "
+            "on the other side of the machine at a program's first draw, which the link "
+            "status does not tell; each pipeline with a program of %u KB of text or more is "
+            "drawn with once when it is made, and its fence waited for, so the long "
+            "compiles are the start's",
+            s_w.fakeMs ? " (ICO_GL_FAKE_LATE_COMPILE_MS, the tests)" : "",
+            s_w.fakeMs ? 0u : GL_WARM_TEXT / 1024u);
     }
 }
 
@@ -192,10 +201,11 @@ static bool warm_pair_new(GLuint ppo)
     return true;
 }
 
-void gl_warm_pipeline(uint32_t pipelineId, const char *name)
+void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes)
 {
-    const GlPipeline *p =
-        g_gl.warm && !g_gl.lost ? d3dp_pool_get(&g_gl.pipelines, pipelineId) : NULL;
+    const GlPipeline *p = g_gl.warm && !g_gl.lost && (s_w.fakeMs || textBytes >= GL_WARM_TEXT)
+                              ? d3dp_pool_get(&g_gl.pipelines, pipelineId)
+                              : NULL;
     if (!p) {
         return;
     }

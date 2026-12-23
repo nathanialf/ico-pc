@@ -652,6 +652,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
         }
         return out;
     }
+    const uint32_t textBytes = (uint32_t)strlen(text);
     uint32_t vsbPoints = 0;
     if (gl_profile_es()) {
         /* OpenGL ES: an ES 3.1 context takes #version 310 es with the
@@ -752,6 +753,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
             s->job = job;
             s->esText = esText;
             snprintf(s->name, sizeof s->name, "%s", name);
+            s->textBytes = textBytes;
             s->esVsbPoints = vsbPoints;
             out.id = id;
             return out;
@@ -804,6 +806,7 @@ RhiShader rhi_create_shader(const RhiShaderDesc *desc)
     s->job = NULL;
     s->esText = esText;
     snprintf(s->name, sizeof s->name, "%s", name);
+    s->textBytes = textBytes;
     s->esVsbPoints = vsbPoints;
     gl_label(GL_PROGRAM, program, desc->debugName);
     out.id = id;
