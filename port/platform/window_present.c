@@ -1334,6 +1334,9 @@ void window_present_pace(int hz)
        the pacer's wake alone (pace_wake_note) */
     bool slept = false;
     TimerIo tio = {refresh, period, tick, asMade};
+    /* a picture's typical reads (pace_skip_stops) */
+    IcoRtPlan rtPlan;
+    const uint64_t readsTypNs = ico_render_thread_plan(&rtPlan) ? rtPlan.readsNs : 0;
     const PaceTimerIo io = {&tio, timer_plan, timer_further, timer_allows, timer_even};
 
     for (;;) {
@@ -1345,9 +1348,9 @@ void window_present_pace(int hz)
            present shows the newer frame) when the next step is already a
            whole period late (the step debt: now against its due time,
            s_deadline, as "step late" measures it) or presents are slow;
-           the frames after it too while the steps run the lag off
-           (pace_skip_stops), so a picture that costs several game frames
-           is paid for whole; with or without sound.  The vsync lock has
+           never two frames in a row, the same frame again while it holds,
+           but where a picture's reads are longer than a game frame
+           (pace_skip_stops); with or without sound.  The vsync lock has
            the late arm too (pace_lock_vsync).  No step or audio is dropped,
            only presents.
            Under FIFO with a cap that is not a whole multiple of the
@@ -1394,7 +1397,8 @@ void window_present_pace(int hz)
             .periodNs = period,
             .refreshNs = refresh,
             .newFrame = s_pres.presentedFrame != s_pres.frame,
-            .skippedLast = pace_skip_stops(&s_pres.skipRun, s_pres.frame, now, s_deadline, period),
+            .skippedLast = pace_skip_stops(&s_pres.skipRun, s_pres.frame, now, s_deadline, period,
+                                           s_pres.frameSteps * period, readsTypNs),
             .slow = s_pres.paceSlow != 0,
             .offScreen = s_pres.offScreen != 0,
             .fill = k_fill,

@@ -614,8 +614,9 @@ with a fake clock and swapchain; the window only supplies its I/O (`port/platfor
    once and the next present shows the newer frame) when the next step is already a whole period
    late (the step debt: the time against its due time, as "step late max" measures it; the late
    arm) or presents are slow (the slow arm); the same frame may stay unpresented at the following
-   steps while that holds, and the frames after a skipped one are left out too while that pays
-   ([Pictures longer than two game frames](#pictures-longer-than-two-game-frames)). A game at 30 frames a second closes a frame every second step,
+   steps while that holds, and the frame after a skipped one is always presented, so the picture
+   keeps at least every other frame, but where pictures are
+   [longer than a game frame](#pictures-longer-than-a-game-frame). A game at 30 frames a second closes a frame every second step,
    so a frame skipped at one step and presented at the next would save nothing: on a renderer whose
    presents take longer than two steps (a GPU-bound phone at 2x, 39 ms a present against 33.4 ms)
    the frames go unshown one at a time and the game keeps real time instead of falling behind until
@@ -628,36 +629,51 @@ with a fake clock and swapchain; the window only supplies its I/O (`port/platfor
 3. **The vsync lock** (below; a frame rate equal to the display's refresh: Android's default 60 on a
    60 Hz phone takes it), with the late arm of the same skip.
 
-#### Pictures longer than two game frames
+#### Pictures longer than a game frame
 
-A picture that holds the game step for D ms has to be paid for by skipped pictures: the steps behind
+A picture that holds the game step for W ms has to be paid for by skipped pictures: the steps behind
 it run off a period less their own time each. Where the processor draws (llvmpipe on 2 cores, issue
 243: 120 to 210 ms a picture) one skipped frame is not enough. With every second frame presented
 each picture bought four steps, 67 ms of game time: 13.3 game frames a second at Frame rate 60 on
 OpenGL, the lag growing by half of real time up to 18 s until it was dropped, and on Vulkan at the
 higher rates seconds of slow motion, then a run ahead at 74 steps a second. So on the timer path and
-under the lock the skip goes on until the next step is less than a period late, as Frame rate
-Original's gate does, however many frames that is (`pace_skip_stops`), and one picture is then
-made: the game keeps its speed and the pictures come as fast as the device makes them, about
-`(1 - the steps' share of their period) / D`. Two bounds:
+under the lock the skip may pass more than one frame (`pace_skip_stops`), but only while all of this
+holds, each measured by the run:
 
-- The skip goes on only while it pays: the lag has fallen since the first frame skipped by an eighth
-  of a period or more a step (`PACE_SKIP_PAY_DIV`). Where the game's own steps take the whole period
-  skipping pictures brings nothing back, and every second frame is presented as before.
-- The lag kept because of the pictures' reads (`pace_owed_resync`,
-  [RENDER_THREAD.md](RENDER_THREAD.md#reads-longer-than-a-step)) is one picture's reads at most, over
-  the resync limit. More is dropped, so the game never runs ahead by seconds to catch up.
+- a picture's typical reads (the render thread's estimate) are longer than a game frame
+  (`pace_reads_slow`): on every other device the frame after a skipped one is presented, as before;
+- the lag as the skipping began is more than a game frame, the most one skipped frame can run off;
+- the next step is still a period or more late;
+- it has gone on for less than three pictures' typical reads (`PACE_SKIP_RUN_READS`). The game's
+  steps so have about three quarters of the game thread's time at least: the game keeps its speed
+  while its steps take under three quarters of their period, and where they take more it slows
+  down, the pictures never further apart than about four pictures' reads.
 
-Under the lock no in-between is presented while a picture's typical reads are longer than a game
-frame (`PaceLock.readTypNs`): the lock hands a picture over without waiting for the render thread to
-be idle, so the allowance's probe there put two pictures' lag on the game at once. A device whose
-pictures cost less than two game frames is paced as before: every phone and desktop cell of
-`pace_rate_test`, `pace_loop_test` and `pace_policy_test` holds with no expectation changed.
-`pace_rate_test` (`testSlowPictures`) holds the rule at 60 and 120 under the lock and at 60, 120, 144,
-240 and Uncapped on the timer path, for pictures of 20 to 300 ms, on OpenGL's order (the driver
-draws inside the walk) and Vulkan's (the reads wait for the picture before). One limit stays: a
-picture a little longer than one step under the lock (20 ms at 60) shows the game's own frames only,
-since the lock's allowance is whole pictures a step.
+One picture is then made, so with short steps the pictures come as fast as the device makes them,
+about `(1 - the steps' share of their period) / W`. With pictures of 150 ms on OpenGL the model gives
+4.5 a second at steps of 8 ms and 2.5 at 12 ms at full speed, and 2.2 at 14 ms with the game at 0.9 of
+its speed.
+
+The lag kept because of the pictures' reads (`pace_owed_resync`,
+[RENDER_THREAD.md](RENDER_THREAD.md#reads-longer-than-a-step)) is one picture's reads at most, over
+the resync limit: the longest waited for since the lag was last within the limit, or the typical
+ones. More is dropped, so the game never runs ahead by seconds to catch up. A wait over twice the
+typical reads is still a stall, its lag dropped: after a sudden rise in the pictures' cost that is
+the game's time lost at the first few pictures (30 to 200 ms in the model: 0.7 to 1.1 s in all),
+and where rare pictures cost over twice the others, at each of those.
+
+Under the lock no in-between is presented while the pictures are slow in that sense: the lock hands
+a picture over without waiting for the render thread to be idle, so the allowance's probe there put
+two pictures' lag on the game at once ([the allowance](DISPLAY_ALLOWANCE.md#slow-pictures-under-the-lock)
+stands still meanwhile).
+
+`pace_rate_test` holds the rule: `testSlowPictures` (60 and 120 under the lock, 60, 120, 144, 240 and
+Uncapped on the timer path, pictures of 20 to 400 ms, OpenGL's order, where the driver draws inside
+the walk, and Vulkan's, where the reads wait for the picture before), `testSlowUneven`,
+`testSlowSteps`, and `testFastUnchanged` (reads of 12 to 30 ms, long steps and a 100 ms hitch: the
+same run as with the rule before, picture for picture). One limit stays: a picture a little longer
+than one step under the lock (20 ms at 60) shows the game's own frames only, since the lock's
+allowance is whole pictures a step.
 
 **The present gap** on the timer path: "uncapped" with vsync on is a sixteenth of a refresh less
 than one refresh, and in mailbox mode never fewer than sixty presents a second whatever the display
@@ -1297,9 +1313,9 @@ wait for the display, and without it the allowance is not judged).
 real time on presents slower than the frames, until the resync below. Before each present
 the lock asks `pace_late_skip` with the next step's due time as the deadline and the slow arm off: a
 frame not presented yet while the next step is a whole period or more late is left unpresented
-(`PaceLock.skippedLate`), and the frames after it while the steps run the lag off
-([above](#pictures-longer-than-two-game-frames); `pace_skip_stops` on the lock's count of
-closes, `PaceLock.frames`; a present closes it, `PaceLock.skipRun`), presented once the step is less
+(`PaceLock.skippedLate`), never two frames in a row but where pictures are
+[longer than a game frame](#pictures-longer-than-a-game-frame) (`pace_skip_stops` on the lock's count of
+closes, `PaceLock.frames`; a present closes it, `PaceLock.skipRun`), and presented once the step is less
 than a period late. On presents of 39 ms against a 30 frames
 a second game (two 2.4 ms steps a frame) more than half the frames are presented, never two in a
 row left out, and no lag is dropped, where presenting every frame falls behind by about 10 ms a

@@ -2183,9 +2183,8 @@ static AsyncRun asyncTimerLoop(unsigned steps, uint64_t gpuNs, uint64_t preNs, u
     uint64_t t = 0, deadline = 0, cost = 0, waitNs = 0, rFree = 0;
     uint64_t ready[4] = {0, 0, 0, 0};
     unsigned made = 0;
-    uint32_t frame = 0, presented = 0;
-    PaceSkipRun skip = {0};
-    bool slow = false;
+    uint32_t frame = 0, presented = 0, skipFrame = 0;
+    bool skipOpen = false, slow = false;
 
     memset(&h, 0, sizeof h);
     memset(&r, 0, sizeof r);
@@ -2201,9 +2200,10 @@ static AsyncRun asyncTimerLoop(unsigned steps, uint64_t gpuNs, uint64_t preNs, u
         for (;;) {
             const bool newFrame = presented != frame;
 
-            if (pace_late_skip(newFrame, pace_skip_stops(&skip, frame, t, deadline, NTSC), slow, t,
+            if (pace_late_skip(newFrame, pace_skipped_last(skipOpen, skipFrame, frame), slow, t,
                                deadline, NTSC) != PACE_SKIP_NONE) {
-                pace_skip_note(&skip, frame, t, deadline);
+                skipOpen = true;
+                skipFrame = frame;
                 break;
             }
             if (!newFrame) {
@@ -2242,7 +2242,7 @@ static AsyncRun asyncTimerLoop(unsigned steps, uint64_t gpuNs, uint64_t preNs, u
             slow = pace_slow_present(&h, cost, R60, NTSC, false);
             r.shown += newFrame ? 1u : 0u;
             presented = frame;
-            skip.open = false;
+            skipOpen = false;
             r.presents++;
             pace_budget_present(&b, newFrame);
         }
@@ -2632,9 +2632,8 @@ static RtRun rtTimerLoopRule(unsigned steps, const RtLoad *L, int mode, uint64_t
     uint64_t ready[4] = {0, 0, 0, 0};
     bool folded = true;
     unsigned made = 0;
-    uint32_t frame = 0, presented = 0;
-    PaceSkipRun skip = {0};
-    bool slow = false;
+    uint32_t frame = 0, presented = 0, skipFrame = 0;
+    bool skipOpen = false, slow = false;
     PaceStepEst se;
     RtOldBackoff oldBo;
     PaceRtPipe pipe;
@@ -2758,9 +2757,10 @@ static RtRun rtTimerLoopRule(unsigned steps, const RtLoad *L, int mode, uint64_t
                 rtFold(&E, rReadsEnd - rStart, rFree - rStart, rPresent, rCpu, rSub, rInterp);
                 folded = true;
             }
-            if (pace_late_skip(newFrame, pace_skip_stops(&skip, frame, t, deadline, NTSC), slow, t,
+            if (pace_late_skip(newFrame, pace_skipped_last(skipOpen, skipFrame, frame), slow, t,
                                deadline, NTSC) != PACE_SKIP_NONE) {
-                pace_skip_note(&skip, frame, t, deadline);
+                skipOpen = true;
+                skipFrame = frame;
                 break;
             }
             if (!newFrame && s_rtGame.fill && mode >= RT_STEP && E.whole != 0) {
@@ -3054,7 +3054,7 @@ static RtRun rtTimerLoopRule(unsigned steps, const RtLoad *L, int mode, uint64_t
             slow = pace_slow_present(&h, cost, refresh, NTSC, false);
             r.shown += newFrame ? 1u : 0u;
             presented = frame;
-            skip.open = false;
+            skipOpen = false;
             r.presents++;
             blockPresents++;
             nextPresent = gap ? pace_next_present(nextPresent, start, gap) : 0;

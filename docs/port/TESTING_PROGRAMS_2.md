@@ -808,13 +808,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   20, 60, 90, 139, 200 and 300 ms with a 20 ms present, PAL and NTSC: the game's rate within 0.5 %
   and no lag dropped, the pictures at least 0.9 of `1000 / (walk + present + a frame)`; the rule
   before (nothing owed) under 0.6 of the game's rate from 139 ms (the sabotage); 20 ms owes nothing;
-  one 3 s stall is still dropped; the rule's arms one by one. Pictures the processor draws at every
-  other frame rate (`testSlowPictures`, issue 243): `pace_lock_vsync` at 60 and 120 and the timer path
-  at 60, 120, 144, 240 and Uncapped, pictures of 20, 67, 130, 150, 210 and 300 ms, in OpenGL's order
-  and Vulkan's: the game's rate within 0.5 %, no lag dropped, the lag at most 1.1 pictures and four
-  steps, the pictures at least 0.95 of `min(1000 / D, (1 - S / P) / W)`; at 130 ms the skip before
-  (every second frame presented) under 0.6 of the game's rate (the sabotage); steps longer than
-  their period still show pictures; `pace_skip_stops`' and the owed lag's arms one by one. The step rule's
+  one 3 s stall is still dropped; the rule's arms one by one. Original's
+  uneven pictures (`testOriginalUneven`: 100 to 150 ms with long ones of 260 to 340 among them, a rise
+  from 30 to 200, 400 throughout): no more lag dropped and no fewer pictures than with the owed lag
+  unbounded. Pictures the processor draws at every other frame rate (issue 243), `pace_lock_vsync` at
+  60 and 120 and the timer path at 60, 120, 144, 240 and Uncapped, in OpenGL's order and Vulkan's:
+  `testSlowPictures` (20 to 400 ms: the game's rate within 0.5 %, no lag dropped, the lag at most 1.1
+  pictures and four steps, the pictures at least 0.95 of `min(1000 / D, (1 - S / P) / W)`; at 130 and
+  150 ms the skip before under 0.65 of the game's rate, on the lock's own code too), `testSlowUneven`,
+  `testSlowSteps` (steps of 8 to 18 ms: the speed attainable, the longest gap, the pictures' floor),
+  `testSlowRules` (the skip's, the owed lag's and the allowance's arms one by one) and
+  `testFastUnchanged` (reads of 12 to 30 ms: the run with the skip before, picture for picture).
+  Only these judge the lag by `pace_owed_resync` on the timer path; the other cells count any lag
+  over 100 ms as dropped. The step rule's
   pieces: `pace_step_frame_planned`'s cases, `pace_step_end_by_ns`, `pace_rt_plan_since`, a hold
   step by step that the frame planned whole passes, the trace's and the 10 s line's words.
   Two cells reach the decisions the others do not: a 50 ms closing step every other frame (the

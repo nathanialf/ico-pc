@@ -360,6 +360,8 @@ typedef struct PaceBudget {
     unsigned asMade;             /* the window's: vsync off and uncapped, pictures as made
                               (pace_rt_as_made): the allowance gates nothing, a
                               measurement; the pictures in flight at most (0: not) */
+    bool idle;                   /* the lock's: no in-between allowed, a picture's reads longer
+                                    than a game frame (pace_reads_slow): the step is not judged */
 } PaceBudget;
 
 /* allow = max, the counts cleared (the lock: max n). */
@@ -663,8 +665,8 @@ typedef struct PaceIntervals {
  * full) and is counted (waited, waitedMaxNs).  The late-present skip
  * (pace_late_skip, as on the timer path): a new frame not presented yet
  * while the next step is a whole period or more late is left unpresented
- * (skippedLate), and the frames after it while the steps run the lag off
- * (pace_skip_stops), so a renderer slower than the frames (a GPU-bound phone) drops
+ * (skippedLate), never two frames in a row unless a picture's reads are
+ * longer than a game frame (pace_skip_stops), so a renderer slower than the frames (a GPU-bound phone) drops
  * pictures instead of the game falling behind until the lag is dropped.
  * The skip guard: a step
  * that ends past the next step's due time skips the rest of its presents
@@ -753,7 +755,8 @@ enum {
  * stage's textures, the first pictures after a switch) is a stall, not a
  * picture: owed nothing, its lag dropped as before.  The owed lag never
  * exceeds the lag itself (a step on time owes nothing) nor one picture's
- * reads (the longer of this wait and the typical), so the lag kept is
+ * reads (the longer of the typical and of the waits since the lag was last
+ * within the limit, o->pictureNs), so the lag kept is
  * bounded by the limit and one picture; and a resync
  * clears it.  True: drop the lag (lateNs over limitNs and the owed lag
  * together); a pace over the limit kept by the owed lag counts in
@@ -761,6 +764,7 @@ enum {
  * caller clears it when read), for the 10 s line. */
 typedef struct PaceOwed {
     uint64_t owedNs;    /* the lag the reads' waits left, still to run off */
+    uint64_t pictureNs; /* the longest owed wait since the lag was within the limit */
     unsigned kept;      /* paces over the limit not dropped because of it */
     uint64_t keptMaxNs; /* the longest lag over the limit among them */
 } PaceOwed;
@@ -775,11 +779,11 @@ typedef struct PaceSkipRun {
     bool open;       /* a frame was left unpresented and none presented since */
     uint32_t frame;  /* the last one's number */
     uint64_t lateNs; /* how far the next step was past its due time at the first */
-    unsigned steps;  /* the steps that skipped, the first among them */
+    uint64_t fromNs; /* when the first was left out */
 } PaceSkipRun;
 
-/* A skipping step pays when it runs off this part of a period or more */
-#define PACE_SKIP_PAY_DIV 8u
+/* The longest run without a picture, in a picture's typical reads */
+#define PACE_SKIP_RUN_READS 3u
 
 /* Zero-initialise, then pace_lock_reset. */
 typedef struct PaceLock {
@@ -1000,8 +1004,9 @@ typedef enum PaceSkip {
  * the game in slow motion with a jump at every resync.  Not PACE_SKIP_NONE
  * only when all hold: the next step's due time has passed (nowNs >=
  * deadlineNs), the frame is not presented yet (newFrame), the frame before
- * it was presented or the frames skipped since still pay (skippedLast
- * false, pace_skip_stops), and either
+ * it was presented (skippedLast false: never two frames in a row, so the
+ * picture keeps at least every other frame, but where pictures are longer
+ * than that, pace_skip_stops), and either
  * the simulation is a whole step period or more
  * behind (nowNs - deadlineNs >= periodNs: PACE_SKIP_LATE, the debt the
  * window's "step late" figure measures at the step's start) or presents are
@@ -1026,23 +1031,31 @@ PaceSkip pace_late_skip(bool newFrame, bool skippedLast, bool paceSlow, uint64_t
  * again is not "two in a row". */
 bool pace_skipped_last(bool skipOpen, uint32_t skippedFrame, uint32_t frame);
 
+/* A picture's typical reads (0: not known) are longer than a game frame
+ * (0: not known): the pictures hold the game thread for longer than the
+ * game has between two of them (issue 243: the processor draws). */
+bool pace_reads_slow(uint64_t readsNs, uint64_t frameNs);
+
 /* pace_late_skip's skippedLast as the window passes it: whether a newer
  * frame than the one last left unpresented is presented although the step
- * is still late.  A picture that holds the game step for longer than two
- * game frames (issue 243: 130 to 150 ms on llvmpipe) needs more than one
- * frame skipped to run its lag off: with every second frame presented each
- * bought 67 ms of game time, 13.3 game fps at Frame rate 60 on OpenGL, the
- * lag kept growing to seconds and then dropped or run off at once.  So the
- * frames are left out until the step is less than a period behind, as
- * Frame rate Original's gate does, while that pays: the lag since the first
- * of them fell by at least 1 / PACE_SKIP_PAY_DIV of a period a step.  Where
- * the steps themselves take the time (a game step as long as its period)
- * skipping pictures brings nothing back and every second frame is
- * presented as before. */
+ * is still late.  True always (every second frame at least is presented,
+ * pace_skipped_last) but where the pictures are slow (pace_reads_slow) and
+ * the lag as the run began (r->lateNs) is more than a game frame, the most
+ * one skipped frame could run off.  A picture of 130 to 150 ms there bought
+ * four steps, 67 ms of game time: 13.3 game fps at Frame rate 60 on OpenGL,
+ * the lag growing to seconds, then dropped or run off at once.  So there the
+ * frames are left out until the step is less than a period behind, as Frame
+ * rate Original's gate does, but for PACE_SKIP_RUN_READS typical reads at
+ * most: the game's steps then have three quarters of the game thread's time
+ * at least, enough for the game's speed while a step takes under 3/4 of
+ * its period, and where they need more the game slows rather than the
+ * pictures stop (a gap of about four pictures' reads at most).  That also
+ * ends a run no present closes (the render thread not idle, off the
+ * screen). */
 bool pace_skip_stops(const PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs,
-                     uint64_t periodNs);
+                     uint64_t periodNs, uint64_t frameNs, uint64_t readsNs);
 
-/* A step left frame unpresented (once a step). */
+/* A step left frame unpresented. */
 void pace_skip_note(PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs);
 
 /* Frame rate Original (no interpolation): rd_end_frame makes each game
@@ -1080,8 +1093,8 @@ void pace_skip_note(PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t dea
  * picture fit the period, while the steps keep their rate.  The lag behind
  * real time stays under a period plus one picture: the audio's lead (two
  * device periods, held back at 120 ms, out_sdl.c) is not reached for a
- * picture up to about 70 ms.  There is no test that skipping pays
- * (pace_skip_stops): a skipped frame is never shown later (the next one is), and a
+ * picture up to about 70 ms.  Unlike pace_late_skip there is no "never two
+ * in a row": a skipped frame is never shown later (the next one is), and a
  * picture longer than two periods needs two skips to a present to keep the
  * rate.  dueNs 0 (the pacer not started): presented. */
 typedef enum PaceOrig { PACE_ORIG_PRESENT = 0, PACE_ORIG_LATE, PACE_ORIG_BUSY } PaceOrig;
@@ -2214,7 +2227,7 @@ typedef enum PaceTimerWhy {
 typedef struct PaceTimerIn {
     uint64_t nowNs, deadlineNs, periodNs, refreshNs;
     bool newFrame;    /* the newest frame not presented yet */
-    bool skippedLast; /* pace_skipped_last of the frame */
+    bool skippedLast; /* pace_skip_stops of the frame */
     bool slow, offScreen;
     bool fill;             /* the idle ask (PACE_FILL_DEFAULT) */
     bool fifoLock;         /* the FIFO cap lock: a blocking present */

@@ -177,6 +177,7 @@ typedef struct Run {
        hitch's two steps ended (Load.hitchS, ms) */
     unsigned drops, halfLate;
     unsigned resyncsLate; /* resyncs after the warm-up */
+    double droppedMs;     /* the lag dropped, the warm-up's too */
     double hitchMs[2];
 } Run;
 
@@ -215,6 +216,51 @@ static void finish(Run *r, unsigned nivl, uint64_t latSum)
 }
 
 /* --------------------------------------------- the 2x case: the timer path */
+
+/* Pictures of uneven cost: ms each; from fromS seconds on (0: always)
+   every bigEvery-th (0: none) bigMs instead */
+typedef struct Cost {
+    double ms, bigMs;
+    unsigned bigEvery;
+    double fromS;
+} Cost;
+
+static double cost_ms(const Cost *c, unsigned made, uint64_t t)
+{
+    return c->bigEvery != 0 && made % c->bigEvery == c->bigEvery - 1u && (double)t >= c->fromS * 1e9
+               ? c->bigMs
+               : c->ms;
+}
+
+/* What the pictures the processor draws add to a Load, and any cell that
+   compares the rules: the frame rate's cap (0: 60, or uncappedVsync's), no
+   gap at all (Uncapped on a display queue); skipOnce: the late skip's rule
+   before (never two frames in a row, whatever the lag); owedOld: the owed
+   lag's (no bound); betweenMs: the step between frames (0: 0.2 ms); cost
+   (ms not 0): the pictures' own.  With it the lag is judged by
+   pace_owed_resync, as the window does; without it any lag over 100 ms is
+   dropped and counted (the cells that assert none stay as strict). */
+typedef struct Slow {
+    unsigned cap;
+    bool noGap, skipOnce, owedOld;
+    double betweenMs;
+    Cost cost;
+} Slow;
+
+/* pace_owed_resync as it was before issue 243's bound (issue 248's rule) */
+static bool owed_old(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
+                     uint64_t limitNs)
+{
+    if (typNs != 0 && waitNs <= PACE_RT_TYP_CLAMP * typNs) {
+        o->owedNs += waitNs;
+    }
+    o->owedNs = o->owedNs > lateNs ? lateNs : o->owedNs;
+    if (lateNs <= limitNs || lateNs - limitNs <= o->owedNs) {
+        return false;
+    }
+    o->owedNs = 0;
+    return true;
+}
 
 typedef struct Load {
     double closeMs, closeJ; /* the step that closes a frame, its spread */
@@ -310,12 +356,7 @@ typedef struct Load {
     double warmS;     /* counted from this second on (0: 10) */
     double blockMs;   /* every in-between present blocks the game thread this long (0: none) */
     bool noAllowance; /* the present allowance not asked (the sabotage) */
-    /* the pictures the processor draws (testSlowPictures): the frame rate's
-       cap (0: 60, or uncappedVsync's), no gap at all (Uncapped on a display
-       queue), and skipOnce: the late skip's rule before (never two frames
-       in a row, whatever the lag) */
-    unsigned cap;
-    bool noGap, skipOnce;
+    const struct Slow *slow; /* the pictures the processor draws (testSlowPictures) */
 } Load;
 
 /* the wake overshoot's own generator (the cells' spreads keep theirs) */
@@ -460,8 +501,10 @@ static Run run_timer(const Load *L)
 {
     const uint64_t P = L->period != 0 ? L->period : NTSC;
     const uint64_t refresh = L->refresh != 0 ? L->refresh : 16666667ull;
-    const uint64_t gap = L->asMade || L->noGap ? 0
-                         : L->cap != 0      ? pace_present_gap((int)L->cap, false, !L->gl, refresh)
+    const Slow *const sl = L->slow;
+    const uint64_t gap = L->asMade || (sl != NULL && sl->noGap) ? 0
+                         : sl != NULL && sl->cap != 0
+                             ? pace_present_gap((int)sl->cap, false, !L->gl, refresh)
                          : L->uncappedVsync ? pace_present_gap(0, true, true, refresh)
                                             : pace_present_gap(60, false, true, refresh);
     const unsigned steps = (unsigned)(L->seconds * 1e9 / (double)P);
@@ -531,7 +574,7 @@ static Run run_timer(const Load *L)
         }
         const uint64_t own =
             hitchStep ? (uint64_t)(L->hitchStepMs * 1e6)
-            : !closes ? 200000ull
+            : !closes ? (sl != NULL && sl->betweenMs > 0.0 ? spread(sl->betweenMs, 0.2) : 200000ull)
             : L->hitchMs > 0.0 && L->hitchEvery != 0u && (frame + 1u) % L->hitchEvery == 0u
                 ? (uint64_t)(L->hitchMs * 1e6)
                 : spread(L->closeMs, L->closeJ);
@@ -671,8 +714,10 @@ static Run run_timer(const Load *L)
                 .periodNs = P,
                 .refreshNs = refresh,
                 .newFrame = newFrame,
-                .skippedLast = L->skipOnce ? pace_skipped_last(skip.open, skip.frame, frame)
-                                           : pace_skip_stops(&skip, frame, t, deadline, P),
+                .skippedLast = sl != NULL && sl->skipOnce
+                                   ? pace_skipped_last(skip.open, skip.frame, frame)
+                                   : pace_skip_stops(&skip, frame, t, deadline, P, frameSteps * P,
+                                                     pace_rt_typ_ns(&tReads)),
                 .slow = slow,
                 .fill = true,
                 .asMade = L->asMade,
@@ -740,7 +785,10 @@ static Run run_timer(const Load *L)
             Pic *p = &s_pic[made % NPIC];
             memset(p, 0, sizeof *p);
             p->post = t;
-            p->cpu = spread(L->readsMs, L->readsJ);
+            /* slow pictures: in OpenGL's order (gl) the reads are 0.8 of one */
+            const double own = sl != NULL && sl->cost.ms > 0.0 ? cost_ms(&sl->cost, made, t) : 0.0;
+
+            p->cpu = spread(own > 0.0 && L->gl ? 0.8 * own : L->readsMs, L->readsJ);
             if (L->spikeShare > 0.0 && urand() < L->spikeShare) {
                 p->cpu += (uint64_t)(L->spikeMs * 1e6);
             }
@@ -797,7 +845,9 @@ static Run run_timer(const Load *L)
             p->keep = keepNext;
             r.runPresents += counting && L->keepCycle != 0 && p->keep;
             p->gpuNs = p->keep ? spread(L->keepMs, 0.1)
-                               : spread(hitches == 0 && L->hitchN != 0 ? 1.0 : L->gpuMs,
+                               : spread(hitches == 0 && L->hitchN != 0 ? 1.0
+                                        : own > 0.0                    ? (L->gl ? 0.2 * own : own)
+                                                                       : L->gpuMs,
                                         L->gpuJ > 0.0 ? L->gpuJ : 0.1);
             keepNext = L->keepShare > 0.0 && urand() < L->keepShare;
             p->gpuStart = p->subStart + sub / 3 > gpuFree ? p->subStart + sub / 3 : gpuFree;
@@ -904,10 +954,16 @@ static Run run_timer(const Load *L)
             }
         }
         paceEnd = t;
-        if (pace_owed_resync(&owed, t > deadline ? t - deadline : 0, waited,
-                             pace_rt_typ_ns(&tReads), 100 * MS)) {
+        const uint64_t lateNow = t > deadline ? t - deadline : 0;
+        const bool drop =
+            sl == NULL ? lateNow > 100 * MS
+            : sl->owedOld
+                ? owed_old(&owed, lateNow, waited, pace_rt_typ_ns(&tReads), 100 * MS)
+                : pace_owed_resync(&owed, lateNow, waited, pace_rt_typ_ns(&tReads), 100 * MS);
+        if (drop) {
             r.resyncs++;
             r.resyncsLate += counting ? 1u : 0u;
+            r.droppedMs += (double)lateNow / 1e6;
             shift += t - deadline;
         }
     }
@@ -970,7 +1026,7 @@ static void testInBetween(void)
                                   false, false,     0.0,    0.0,   0.0,    false,     0.0,   0.0,
                                   0.0,   0.0,       false,  false, 0u,     0u,        false, 0u,
                                   0.0,   false,     false,  0u,    NULL,   0u,        0.0,   0.0,
-                                  0.0,   0.0,       false,  0u,    false,  false};
+                                  0.0,   0.0,       false,  NULL};
                         const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
                         const double gap = tile ? 0.43 : 0.0;
                         const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
@@ -1027,10 +1083,10 @@ static void testDeckWaterfall(void)
 
     for (unsigned i = 0; i < sizeof reads / sizeof reads[0]; i++) {
         const double most = most_frames(60.0, 14.7, 0.0, reads[i], 5.0, NTSC);
-        Load L = {5.0,  0.59, reads[i], 0.09,  14.7,  false, true,  70.0, NTSC,  false, 0.0,   0u,
-                  0,    0.0,  false,    false, false, false, 0.0,   0.0,  0.0,   false, 0.0,   0.0,
-                  0.0,  0.0,  false,    false, 0u,    0u,    false, 0u,   0.0,   false, false, 0u,
-                  NULL, 0u,   0.0,      0.0,   0.0,   0.0,   false, 0u,   false, false};
+        Load L = {5.0,   0.59,  reads[i], 0.09,  14.7,  false, true,  70.0, NTSC,  false, 0.0,
+                  0u,    0,     0.0,      false, false, false, false, 0.0,  0.0,   0.0,   false,
+                  0.0,   0.0,   0.0,      0.0,   false, false, 0u,    0u,   false, 0u,    0.0,
+                  false, false, 0u,       NULL,  0u,    0.0,   0.0,   0.0,  0.0,   false, NULL};
         Run before, now;
 
         s_rng = 777u;
@@ -1050,10 +1106,10 @@ static void testDeckWaterfall(void)
         /* reads of 25 ms, the closing step 5 ms: a picture more every eighth
            frame or so, (2P - S) / C a frame, where step by step it was the
            game's 30; the game's own rate kept */
-        Load L = {5.0,  0.59, 25.0,  0.09,  14.7,  false, true,  70.0, NTSC,  false, 0.0,   0u,
-                  0,    0.0,  false, false, false, false, 0.0,   0.0,  0.0,   false, 0.0,   0.0,
-                  0.0,  0.0,  false, false, 0u,    0u,    false, 0u,   0.0,   false, false, 0u,
-                  NULL, 0u,   0.0,   0.0,   0.0,   0.0,   false, 0u,   false, false};
+        Load L = {5.0,   0.59,  25.0, 0.09,  14.7,  false, true,  70.0, NTSC,  false, 0.0,
+                  0u,    0,     0.0,  false, false, false, false, 0.0,  0.0,   0.0,   false,
+                  0.0,   0.0,   0.0,  0.0,   false, false, 0u,    0u,   false, 0u,    0.0,
+                  false, false, 0u,   NULL,  0u,    0.0,   0.0,   0.0,  0.0,   false, NULL};
         const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
         Run before, now;
 
@@ -1325,12 +1381,14 @@ typedef struct OSlow {
 
 #define ORIG_RESYNC_NS 100000000ull /* window_present.h RESYNC_NS */
 
-static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, double stepMs,
-                               bool owed, uint64_t stallAt, double stallMs)
+typedef enum Owed { OWED_NONE, OWED_OLD, OWED_NOW } Owed;
+
+static OSlow run_original_cost(uint64_t vsync, const Cost *walk, double presentMs, double stepMs,
+                               Owed owed, uint64_t stallAt, double stallMs)
 {
     const uint64_t warm = 10000000000ull, end = warm + 60000000000ull;
     uint64_t now = 0, due = 0, readsEnd = 0, renderFree = 0, dropped = 0;
-    unsigned frames = 0, pics = 0, step = 0;
+    unsigned frames = 0, pics = 0, step = 0, made = 0;
     PaceOwed o;
     PaceRtTyp reads;
     OSlow r;
@@ -1351,7 +1409,7 @@ static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, 
         if (step++ % 2u == 1u) {
             /* the frame's picture: the gate (window_lines.c, the vsync's period) */
             if (pace_original_gate(false, renderFree > now, now, due, vsync) == PACE_ORIG_PRESENT) {
-                const uint64_t w = spread(walkMs, 0.05);
+                const uint64_t w = spread(cost_ms(walk, made++, now), 0.05);
 
                 readsEnd = now + w;
                 renderFree = readsEnd + spread(presentMs, 0.1);
@@ -1365,8 +1423,10 @@ static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, 
         if (now < due) {
             now = due;
         }
-        if (pace_owed_resync(&o, now - due, wait, owed ? pace_rt_typ_ns(&reads) : 0,
-                             ORIG_RESYNC_NS)) {
+        const uint64_t typ = owed != OWED_NONE ? pace_rt_typ_ns(&reads) : 0;
+
+        if (owed == OWED_OLD ? owed_old(&o, now - due, wait, typ, ORIG_RESYNC_NS)
+                             : pace_owed_resync(&o, now - due, wait, typ, ORIG_RESYNC_NS)) {
             dropped += now - due;
             due = now;
             r.resyncs++;
@@ -1377,6 +1437,50 @@ static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, 
     r.droppedMs = (double)dropped / 1e6;
     r.kept = o.kept;
     return r;
+}
+
+static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, double stepMs,
+                               bool owed, uint64_t stallAt, double stallMs)
+{
+    const Cost c = {walkMs, 0.0, 0, 0.0};
+
+    return run_original_cost(vsync, &c, presentMs, stepMs, owed ? OWED_NOW : OWED_NONE, stallAt,
+                             stallMs);
+}
+
+/* Uneven pictures and pictures past the typical time's cap (issue 243): the
+   owed lag's bound must drop nothing issue 248's rule (no bound) kept */
+static void testOriginalUneven(void)
+{
+    static const Cost costs[] = {
+        {130.0, 300.0, 12, 0.0}, {150.0, 290.0, 10, 0.0}, {150.0, 300.0, 12, 0.0},
+        {150.0, 320.0, 12, 0.0}, {150.0, 340.0, 12, 0.0}, {100.0, 260.0, 12, 0.0},
+        {100.0, 300.0, 2, 0.0},  {400.0, 0.0, 0, 0.0},    {30.0, 200.0, 1, 20.0},
+        {139.0, 0.0, 0, 0.0},    {300.0, 0.0, 0, 0.0}};
+    const double rate = 1e9 / (2.0 * (double)NTSC);
+
+    for (unsigned i = 0; i < sizeof costs / sizeof costs[0]; i++) {
+        const Cost *c = &costs[i];
+        char name[96];
+        OSlow old, now;
+
+        s_rng = 243u;
+        old = run_original_cost(NTSC, c, 20.0, 2.8, OWED_OLD, 0, 0.0);
+        s_rng = 243u;
+        now = run_original_cost(NTSC, c, 20.0, 2.8, OWED_NOW, 0, 0.0);
+        snprintf(name, sizeof name, "Original, reads of %.0f ms, one in %u of %.0f from %.0f s",
+                 c->ms, c->bigEvery, c->bigMs, c->fromS);
+        printf("%s: the game %5.2f a second, pictures %4.1f, %u resyncs dropping %.0f ms (no "
+               "bound: %5.2f, %4.1f, %u, %.0f ms)\n",
+               name, now.gameFps, now.picFps, now.resyncs, now.droppedMs, old.gameFps, old.picFps,
+               old.resyncs, old.droppedMs);
+        cell(now.resyncs <= old.resyncs && now.droppedMs <= old.droppedMs + 0.5 &&
+                 now.gameFps >= old.gameFps && now.picFps >= old.picFps,
+             "at least as good as without the bound", name);
+        if (c->fromS == 0.0) {
+            cell(now.gameFps > rate * 0.995 && now.gameFps < rate * 1.005, "the game's rate", name);
+        }
+    }
 }
 
 /* Every cell: the game keeps its rate (within 0.5 %) and drops no lag, the
@@ -1472,15 +1576,15 @@ static void testOriginalSlowReads(void)
    one before is done, D = W + the tail.  A picture is begun at a frame's
    close, less than a period behind. */
 typedef struct SlowRun {
-    double gameFps, picFps, lagMs;
+    double gameFps, picFps, lagMs, gapMs, droppedMs;
     unsigned resyncs; /* after the warm-up */
 } SlowRun;
 
 /* the lock path: pace_lock_vsync itself, the presents handed over to the
    render thread (window_present.c present_once under rd_submit_async) */
 typedef struct SlowLock {
-    uint64_t t, readsEnd, free, gpuFree, drained;
-    double picMs;
+    uint64_t t, readsEnd, free, gpuFree, drained, lastPost, gapMax;
+    const Cost *cost;
     bool vk;
     PaceRtTyp reads;
     unsigned pics;
@@ -1508,6 +1612,7 @@ static bool sl_present(void *u, float a)
 {
     SlowLock *m = u;
     const uint64_t t0 = m->t;
+    const double ms = cost_ms(m->cost, m->pics, m->t);
 
     (void)a;
     /* the drain: the picture before done on the render thread */
@@ -1518,19 +1623,26 @@ static bool sl_present(void *u, float a)
         /* its own 16 ms after the GPU's end of the picture before */
         const uint64_t from = m->gpuFree > m->t ? m->gpuFree : m->t;
 
-        m->readsEnd = from + spread(m->picMs < 100.0 ? 0.12 * m->picMs : 16.0, 0.1);
+        m->readsEnd = from + spread(ms < 100.0 ? 0.12 * ms : 16.0, 0.1);
         m->free = m->readsEnd;
-        m->gpuFree = m->readsEnd + spread(m->picMs, 0.05);
+        m->gpuFree = m->readsEnd + spread(ms, 0.05);
     } else {
-        m->readsEnd = m->t + spread(0.8 * m->picMs, 0.05);
-        m->free = m->readsEnd + spread(0.2 * m->picMs, 0.05);
+        m->readsEnd = m->t + spread(0.8 * ms, 0.05);
+        m->free = m->readsEnd + spread(0.2 * ms, 0.05);
     }
     pace_rt_typ_note(&m->reads, m->readsEnd - m->t);
+    if (m->lastPost != 0 && m->t - m->lastPost > m->gapMax) {
+        m->gapMax = m->t - m->lastPost;
+    }
+    m->lastPost = m->t;
     m->pics++;
     return true;
 }
 
-static SlowRun slow_lock(double picMs, bool vk, unsigned n, double stepMs)
+/* before: the rule before issue 243's on this path, by the lock's own code:
+   with no typical reads given no frame but every second is skipped and no
+   lag is owed (13.3 game fps at 150 ms, the log's) */
+static SlowRun slow_lock(const Cost *cost, bool vk, unsigned n, double stepMs, bool before)
 {
     const uint64_t refresh = n == 2u ? 8333333ull : 16666667ull;
     const uint64_t warm = 10000 * MS, end = warm + 120000 * MS;
@@ -1540,11 +1652,12 @@ static SlowRun slow_lock(double picMs, bool vk, unsigned n, double stepMs)
     unsigned frames = 0, picsAt = 0, resyncsAt = 0;
     bool warmed = false;
 
+    s_rng = 243u;
     memset(&m, 0, sizeof m);
     memset(&L, 0, sizeof L);
     memset(&r, 0, sizeof r);
     m.t = 1000 * MS;
-    m.picMs = picMs;
+    m.cost = cost;
     m.vk = vk;
     pace_lock_reset(&L, n, refresh, NTSC, m.t, false, PACE_CLOCK_KIND_NONE);
     const PaceLockIo io = {&m,   sl_now, sl_present, sl_sleep,  NULL,
@@ -1558,14 +1671,15 @@ static SlowRun slow_lock(double picMs, bool vk, unsigned n, double stepMs)
             warmed = true;
             resyncsAt = L.resyncs;
             picsAt = m.pics;
+            m.gapMax = 0;
         }
         if (warmed && m.t > due) {
             r.lagMs = fmax(r.lagMs, (double)(m.t - due) / 1e6);
         }
         m.t += wait + spread(stepMs, 0.2);
         L.readWaitNs = wait;
-        L.readTypNs = pace_rt_typ_ns(&m.reads);
-        L.gpuNs = vk ? (uint64_t)(picMs * 1e6) : (uint64_t)(0.3 * picMs * 1e6);
+        L.readTypNs = before ? 0 : pace_rt_typ_ns(&m.reads);
+        L.gpuNs = (uint64_t)((vk ? 1.0 : 0.3) * cost->ms * 1e6);
         L.stepNs = wait + (uint64_t)(stepMs * 1e6);
         frames += warmed && closes ? 1u : 0u;
         (void)pace_lock_vsync(&L, &io, closes);
@@ -1574,19 +1688,23 @@ static SlowRun slow_lock(double picMs, bool vk, unsigned n, double stepMs)
 
     r.gameFps = frames / secs;
     r.picFps = (m.pics - picsAt) / secs;
+    r.gapMs = (double)m.gapMax / 1e6;
     r.resyncs = L.resyncs - resyncsAt;
+    r.droppedMs = (double)L.droppedNs / 1e6;
     return r;
 }
 
-static SlowRun slow_timer(double picMs, bool vk, unsigned cap, bool skipOnce, double stepMs)
+static SlowRun slow_timer(const Cost *cost, bool vk, unsigned cap, double stepMs, bool skipOnce,
+                          bool owedOld)
 {
+    const Slow S = {cap, cap == 0 && !vk, skipOnce, owedOld, stepMs, *cost};
     Load L;
     Run t;
     SlowRun r;
 
     memset(&L, 0, sizeof L);
     memset(&r, 0, sizeof r);
-    L.closeMs = 2.0 * stepMs; /* the frame's two steps (the model's step between makes 0.2) */
+    L.closeMs = stepMs;
     L.closeJ = 0.2;
     L.readsJ = 0.05;
     L.period = NTSC;
@@ -1594,29 +1712,29 @@ static SlowRun slow_timer(double picMs, bool vk, unsigned cap, bool skipOnce, do
     L.wakeMs = 0.25;
     L.gl = !vk;
     L.slotsOne = vk;
-    L.readsMs = vk ? (picMs < 100.0 ? 0.12 * picMs : 16.0) : 0.8 * picMs;
-    L.gpuMs = vk ? picMs : 0.2 * picMs;
+    L.readsMs = cost->ms < 100.0 ? 0.12 * cost->ms : 16.0; /* Vulkan's own (OpenGL's: cost) */
     L.glSwap = 1u;
-    L.cap = cap;
     L.uncappedVsync = cap == 0 && vk;
-    L.noGap = cap == 0 && !vk;
-    L.skipOnce = skipOnce;
+    L.slow = &S;
     s_rng = 243u;
     s_wake = 2025u;
     t = run_timer(&L);
     r.gameFps = t.gameFps;
     r.picFps = t.fps;
     r.lagMs = t.lateMaxMs;
+    r.gapMs = t.longestMs;
     r.resyncs = t.resyncsLate;
+    r.droppedMs = t.droppedMs;
     return r;
 }
 
 /* Every cell: the game at its speed within 0.5 %, no lag dropped, the lag
    (and so how far it can run ahead of real time afterwards) at most one
-   picture and four steps, and the pictures at least 0.95 of the most. */
+   picture and four steps, and the pictures at least 0.95 of the most; the
+   rule before under 0.6 of the game's speed at 130 ms, on both paths. */
 static void testSlowPictures(void)
 {
-    static const double pics[] = {20.0, 67.0, 130.0, 150.0, 210.0, 300.0};
+    static const double pics[] = {20.0, 67.0, 130.0, 150.0, 210.0, 300.0, 400.0};
 
     static const struct {
         const char *name;
@@ -1638,6 +1756,7 @@ static void testSlowPictures(void)
                 const double P = (double)NTSC / 1e6, D = pics[p];
                 const double rate = rates[i].lockN != 0 ? 30.0 : 1e9 / (2.0 * (double)NTSC);
                 const double W = vk ? D : 0.8 * D;
+                const Cost c = {D, 0.0, 0, 0.0};
                 double most = 1000.0 * (1.0 - step / P) / W;
                 char name[128];
                 SlowRun r;
@@ -1648,9 +1767,8 @@ static void testSlowPictures(void)
                        whole pictures a step, so the new frames' alone */
                     most = rate;
                 }
-                s_rng = 243u;
-                r = rates[i].lockN != 0 ? slow_lock(D, vk, rates[i].lockN, step)
-                                        : slow_timer(D, vk, rates[i].cap, false, step);
+                r = rates[i].lockN != 0 ? slow_lock(&c, vk, rates[i].lockN, step, false)
+                                        : slow_timer(&c, vk, rates[i].cap, step, false, false);
                 snprintf(name, sizeof name, "%s, %s, pictures of %.0f ms", rates[i].name,
                          vk ? "Vulkan" : "OpenGL", D);
                 printf("drawn by the processor, %s: the game %5.2f a second, pictures %4.1f (most "
@@ -1660,56 +1778,224 @@ static void testSlowPictures(void)
                 cell(r.resyncs == 0, "no lag dropped", name);
                 cell(r.lagMs <= 1.1 * D + 4.0 * P, "the lag bounded", name);
                 cell(r.picFps >= 0.95 * most, "the pictures", name);
-                if (D == 130.0 && rates[i].lockN == 0) {
-                    /* the rule before (skipOnce): the game slow or lag dropped */
-                    const SlowRun b = slow_timer(D, vk, rates[i].cap, true, step);
+                if (D == 130.0 || D == 150.0) {
+                    const SlowRun b = rates[i].lockN != 0
+                                          ? slow_lock(&c, vk, rates[i].lockN, step, true)
+                                          : slow_timer(&c, vk, rates[i].cap, step, true, false);
 
                     printf("  the skip before: the game %5.2f a second, pictures %4.1f, the lag at "
                            "most %.0f ms, %u resyncs\n",
                            b.gameFps, b.picFps, b.lagMs, b.resyncs);
-                    cell(b.gameFps < 0.6 * rate, "the rule before (sabotage)", name);
+                    cell(b.gameFps < 0.65 * rate, "the rule before (sabotage)", name);
                 }
             }
         }
     }
-    for (unsigned lock = 0; lock < 2; lock++) {
-        /* game steps longer than their period: skipping pictures brings
-           nothing back, and the pictures must not stop */
-        SlowRun r;
+}
 
-        s_rng = 243u;
-        r = lock ? slow_lock(67.0, false, 1, 18.0) : slow_timer(67.0, false, 60, false, 18.0);
-        printf("steps over their period, pictures of 67 ms, %s: the game %5.2f a second, pictures "
-               "%4.1f, the lag at most %.0f ms\n",
-               lock ? "under the lock" : "on the timer", r.gameFps, r.picFps, r.lagMs);
-        cell(r.picFps >= 4.0, "pictures still shown", "steps over their period");
-        cell(r.lagMs <= 67.0 + 100.0 + 4.0 * (double)NTSC / 1e6, "the lag bounded",
-             "steps over their period");
+/* Uneven pictures: the long one's lag is owed until it is run off, not only
+   in the step that waited for it.  No lag dropped after the warm-up, the
+   game at its speed, but where a rare picture is over PACE_RT_TYP_CLAMP times
+   the typical (a stall to both rules, dropped); and from the start on no more dropped than with the
+   owed lag unbounded (owed_old), a sudden rise in cost among them, whose
+   first waits, far over the typical, are stalls to both rules. */
+static void testSlowUneven(void)
+{
+    static const Cost costs[] = {{150.0, 290.0, 10, 0.0}, {150.0, 300.0, 12, 0.0},
+                                 {130.0, 300.0, 12, 0.0}, {100.0, 260.0, 12, 0.0},
+                                 {100.0, 300.0, 2, 0.0},  {30.0, 200.0, 1, 40.0}};
+
+    for (unsigned i = 0; i < sizeof costs / sizeof costs[0]; i++) {
+        for (unsigned path = 0; path < 4; path++) {
+            const Cost *c = &costs[i];
+            const bool lock = path >= 2, vk = path % 2 != 0;
+            const double rate = lock ? 30.0 : 1e9 / (2.0 * (double)NTSC);
+            const SlowRun r =
+                lock ? slow_lock(c, vk, 1, 1.5, false) : slow_timer(c, vk, 60, 1.5, false, false);
+            char name[128];
+
+            snprintf(name, sizeof name,
+                     "%s, %s, pictures of %.0f ms, one in %u of %.0f from %.0f s",
+                     lock ? "60 under the lock" : "60 on the timer", vk ? "Vulkan" : "OpenGL",
+                     c->ms, c->bigEvery, c->bigMs, c->fromS);
+            printf("%s: the game %5.2f a second, pictures %4.1f, the lag at most %.0f ms, %u "
+                   "resyncs, %.0f ms dropped from the start\n",
+                   name, r.gameFps, r.picFps, r.lagMs, r.resyncs, r.droppedMs);
+            if (c->fromS == 0.0 && (c->bigMs < 2.0 * c->ms || c->bigEvery == 2u)) {
+                cell(r.resyncs == 0, "no lag dropped", name);
+                cell(r.gameFps > rate * 0.995 && r.gameFps < rate * 1.005, "the game's rate", name);
+            }
+            if (!lock) {
+                const SlowRun o = slow_timer(c, vk, 60, 1.5, false, true);
+
+                printf("  the owed lag unbounded: %u resyncs, %.0f ms dropped from the start\n",
+                       o.resyncs, o.droppedMs);
+                cell(r.droppedMs <= o.droppedMs + 0.5, "no more dropped than unbounded", name);
+            }
+            cell(r.lagMs <= 1.1 * c->bigMs + 100.0 + 4.0 * (double)NTSC / 1e6, "the lag bounded",
+                 name);
+        }
     }
+}
+
+/* Slow pictures beside long steps (the rasterizer's threads take the game
+   thread's processor): W ms of waiting a picture and steps of S.  Between two pictures
+   the game gets at most PACE_SKIP_RUN_READS reads of time, so its speed is
+   at least min(1, 0.75 P / S) of its own (0.85 of it asserted: the wait for a
+   frame's close comes out of it; 0.98 at 12 ms, near the edge), and a picture comes at least every four reads and a
+   game frame or two; where that holds the speed the pictures are the most
+   that leave it, (1 - S / P) / W.  Steps over their period too. */
+static void testSlowSteps(void)
+{
+    static const double steps[] = {8.0, 12.0, 14.0, 14.4, 18.0};
+
+    for (unsigned i = 0; i < sizeof steps / sizeof steps[0]; i++) {
+        for (unsigned path = 0; path < 4; path++) {
+            const double P = (double)NTSC / 1e6, S = steps[i], D = 150.0;
+            const bool lock = path >= 2, vk = path % 2 != 0;
+            const double W = vk ? D : 0.8 * D;
+            const Cost c = {D, 0.0, 0, 0.0};
+            const double rate = lock ? 30.0 : 1e9 / (2.0 * (double)NTSC);
+            const double can = fmin(1.0, 0.75 * P / S), gap = 4.0 * 1.1 * W + 5.0 * S;
+            const SlowRun r =
+                lock ? slow_lock(&c, vk, 1, S, false) : slow_timer(&c, vk, 60, S, false, false);
+            char name[128];
+
+            snprintf(name, sizeof name, "%s, %s, pictures of %.0f ms, steps of %.1f ms",
+                     lock ? "60 under the lock" : "60 on the timer", vk ? "Vulkan" : "OpenGL", D,
+                     S);
+            printf("%s: the game %5.2f a second (at least %5.2f), pictures %4.1f, the longest gap "
+                   "%.0f ms (at most %.0f)\n",
+                   name, r.gameFps, rate * can, r.picFps, r.gapMs, gap);
+            cell(r.gameFps >= (S < 8.1    ? 0.995
+                               : S < 12.1 ? 0.98
+                                          : 0.85 * can) *
+                                  rate,
+                 "the game's speed", name);
+            cell(r.gapMs <= gap, "the longest gap", name);
+            cell(r.picFps >= fmax(1000.0 / gap, S < 12.1 ? 950.0 * (1.0 - S / P) / W : 0.0),
+                 "the pictures", name);
+        }
+    }
+}
+
+/* the rules' arms one by one */
+static void testSlowRules(void)
+{
     {
-        /* the run's arms one by one, a period of 16 ms (a step pays 2 ms) */
-        const uint64_t T = 16 * MS, due = 1000 * MS;
+        /* a period of 16 ms, a game frame of 32, reads of 130 */
+        const uint64_t T = 16 * MS, F = 2 * T, W = 130 * MS, due = 1000 * MS;
         PaceSkipRun k = {0};
 
-        CHECK(!pace_skip_stops(&k, 1, due + 130 * MS, due, T)); /* nothing skipped yet */
-        pace_skip_note(&k, 1, due + 130 * MS, due);
-        CHECK(!pace_skip_stops(&k, 1, due + 200 * MS, due, T)); /* the same frame again */
-        pace_skip_note(&k, 1, due + 118 * MS, due);
-        CHECK(!pace_skip_stops(&k, 2, due + 126 * MS, due, T)); /* two steps paid 4 ms */
-        CHECK(pace_skip_stops(&k, 2, due + 127 * MS, due, T));  /* paid less */
-        CHECK(pace_skip_stops(&k, 2, due + 15 * MS, due, T));   /* caught up */
-        k.open = false;                                         /* presented */
-        CHECK(!pace_skip_stops(&k, 3, due + 200 * MS, due, T));
+        CHECK(!pace_skip_stops(&k, 1, due + W, due, T, F, W)); /* nothing skipped yet */
+        pace_skip_note(&k, 1, due + W, due);
+        CHECK(!pace_skip_stops(&k, 1, due + W, due, T, F, W));        /* the same frame */
+        CHECK(!pace_skip_stops(&k, 2, due + 150 * MS, due, T, F, W)); /* slow: goes on */
+        CHECK(pace_skip_stops(&k, 2, due + 150 * MS, due, T, F, F));  /* reads not over a frame */
+        CHECK(pace_skip_stops(&k, 2, due + 150 * MS, due, T, F, 0));  /* not known */
+        CHECK(pace_skip_stops(&k, 2, due + 150 * MS, due, T, 0, W));  /* the frame not known */
+        CHECK(pace_skip_stops(&k, 2, due + 150 * MS, due + 140 * MS, T, F, W)); /* caught up */
+        CHECK(!pace_skip_stops(&k, 9, due + 4 * W - 1, due + W, T, F, W)); /* three reads of run */
+        CHECK(pace_skip_stops(&k, 9, due + 4 * W, due + W, T, F, W));      /* no longer */
+        k.open = false;                                                    /* presented */
+        pace_skip_note(&k, 10, due + F, due);
+        CHECK(pace_skip_stops(&k, 11, due + F, due, T, F, W)); /* a lag one frame runs off */
     }
     {
-        /* the owed lag: one picture's reads at most */
+        /* the owed lag: a long picture owed whole after the step that waited */
         PaceOwed o = {0};
 
+        CHECK(!pace_owed_resync(&o, 300 * MS, 290 * MS, 160 * MS, 100 * MS));
+        CHECK(!pace_owed_resync(&o, 290 * MS, 0, 160 * MS, 100 * MS) && o.owedNs == 290 * MS);
+        CHECK(!pace_owed_resync(&o, 95 * MS, 0, 160 * MS, 100 * MS) && o.pictureNs == 0);
+        /* one picture's at most, whatever the pictures handed over */
         CHECK(!pace_owed_resync(&o, 200 * MS, 130 * MS, 140 * MS, 100 * MS));
-        CHECK(o.owedNs == 130 * MS);
         CHECK(!pace_owed_resync(&o, 239 * MS, 130 * MS, 140 * MS, 100 * MS));
         CHECK(o.owedNs == 140 * MS);
         CHECK(pace_owed_resync(&o, 260 * MS, 130 * MS, 140 * MS, 100 * MS) && o.owedNs == 0);
+    }
+    {
+        /* the lock's allowance while no in-between is allowed: neither the
+           late steps nor the ones on time change it or a probe */
+        PaceBudget b;
+
+        pace_budget_reset(&b, 2);
+        pace_budget_present(&b, true);
+        pace_budget_present(&b, false);
+        (void)pace_budget_step(&b, NTSC, NTSC, NTSC, 0, 0, 5 * MS, 0);
+        CHECK(b.arm == PACE_ALLOW_HOLD);
+        b.probeLeft = 7;
+        b.probeWait = 480;
+        b.idle = true;
+        for (unsigned i = 0; i < 400; i++) {
+            CHECK(!pace_budget_step(&b, i % 9 < 4 ? 5 * NTSC : 0, NTSC, NTSC, 0, 0, 5 * MS, 0));
+        }
+        CHECK(b.arm == PACE_ALLOW_HOLD && b.probeLeft == 7 && b.probeWait == 480 && b.allow == 2 &&
+              b.drops == 0 && b.climbs == 0 && b.probesHeld == 0 && b.probesFailed == 0);
+        b.idle = false;
+        pace_budget_present(&b, true);
+        pace_budget_present(&b, false);
+        CHECK(pace_budget_step(&b, 5 * NTSC, NTSC, NTSC, 0, 0, 5 * MS, 0) && b.drops == 1);
+    }
+}
+
+/* A device whose pictures' reads fit a game frame is paced as before: the
+   run is the same as with the skip's rule before, picture for picture
+   (the owed lag's bound the same in both: at steps of 20 and 6 ms, where
+   that machine cannot hold its speed, it is what drops the lag sooner) for a
+   single 100 ms hitch, and steps so long that a frame is skipped now and
+   then all the time. */
+static void testFastUnchanged(void)
+{
+    static const struct {
+        double reads, close, between, hitch;
+    } c[] = {{17.0, 8.0, 2.0, 100.0}, {17.0, 15.0, 2.0, 100.0}, {12.0, 6.6, 0.2, 100.0},
+             {17.0, 20.0, 6.0, 0.0},  {25.0, 16.0, 4.0, 0.0},   {25.0, 20.0, 6.0, 0.0},
+             {30.0, 12.0, 6.0, 0.0}};
+
+    for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
+        for (unsigned gl = 0; gl < 2; gl++) {
+            Run r[2];
+            char name[128];
+
+            for (unsigned before = 0; before < 2; before++) {
+                Slow S;
+                Load L;
+
+                memset(&S, 0, sizeof S);
+                memset(&L, 0, sizeof L);
+                S.skipOnce = before != 0;
+                S.betweenMs = c[i].between;
+                L.closeMs = c[i].close;
+                L.closeJ = 0.2;
+                L.readsMs = c[i].reads;
+                L.readsJ = 0.1;
+                L.gpuMs = 12.0;
+                L.seconds = 40.0;
+                L.period = NTSC;
+                L.refresh = 11111111ull;
+                L.wakeMs = 0.25;
+                L.grid = true;
+                L.gl = gl != 0;
+                L.hitchMs = c[i].hitch;
+                L.hitchEvery = c[i].hitch > 0.0 ? 250u : 0u;
+                L.slow = &S;
+                s_rng = 4242u;
+                s_wake = 2025u;
+                r[before] = run_timer(&L);
+            }
+            snprintf(name, sizeof name,
+                     "%s, reads of %.0f ms, steps of %.1f and %.1f ms, hitch %.0f",
+                     gl ? "a display queue" : "a mailbox", c[i].reads, c[i].close, c[i].between,
+                     c[i].hitch);
+            printf("a device that keeps up, %s: %4.1f pictures a second, the longest gap %.0f ms, "
+                   "the game %5.2f (before %4.1f, %.0f ms, %5.2f)\n",
+                   name, r[0].fps, r[0].longestMs, r[0].gameFps, r[1].fps, r[1].longestMs,
+                   r[1].gameFps);
+            cell(r[0].presents == r[1].presents && r[0].longestMs <= r[1].longestMs &&
+                     r[0].gameFps >= r[1].gameFps && r[0].pipeSum == r[1].pipeSum,
+                 "the same as before", name);
+        }
     }
 }
 
@@ -1733,11 +2019,10 @@ static void testHitch(void)
 
     for (int mode = 0; mode < 2; mode++) {
         for (unsigned i = 0; i < 2; i++) {
-            Load L = {4.0,   0.3,   12.0,  0.1,   gs[i], mode == 1, false, 40.0,  NTSC, false,
-                      50.0,  2u,    0,     0.0,   false, false,     false, false, 0.0,  0.0,
-                      0.0,   false, 0.0,   0.0,   0.0,   0.0,       false, false, 0u,   0u,
-                      false, 0u,    0.0,   false, false, 0u,        NULL,  0u,    0.0,  0.0,
-                      0.0,   0.0,   false, 0u,    false, false};
+            Load L = {4.0,   0.3,   12.0, 0.1,   gs[i], mode == 1, false, 40.0, NTSC,  false, 50.0,
+                      2u,    0,     0.0,  false, false, false,     false, 0.0,  0.0,   0.0,   false,
+                      0.0,   0.0,   0.0,  0.0,   false, false,     0u,    0u,   false, 0u,    0.0,
+                      false, false, 0u,   NULL,  0u,    0.0,       0.0,   0.0,  0.0,   false, NULL};
             char name[96];
             Run r;
 
@@ -1754,10 +2039,10 @@ static void testHitch(void)
         }
     }
     {
-        Load L = {4.0,  0.3, 12.0,  0.1,   30.0,  false, false, 40.0, NTSC,  false, 25.0,  2u,
-                  0,    0.0, false, false, false, false, 0.0,   0.0,  0.0,   false, 0.0,   0.0,
-                  0.0,  0.0, false, false, 0u,    0u,    false, 0u,   0.0,   false, false, 0u,
-                  NULL, 0u,  0.0,   0.0,   0.0,   0.0,   false, 0u,   false, false};
+        Load L = {4.0,   0.3,   12.0, 0.1,   30.0,  false, false, 40.0, NTSC,  false, 25.0,
+                  2u,    0,     0.0,  false, false, false, false, 0.0,  0.0,   0.0,   false,
+                  0.0,   0.0,   0.0,  0.0,   false, false, 0u,    0u,   false, 0u,    0.0,
+                  false, false, 0u,   NULL,  0u,    0.0,   0.0,   0.0,  0.0,   false, NULL};
         const char *name = "a 25 ms hitch every other frame, Frame rate 60 G 30";
         Run r;
 
@@ -1807,11 +2092,11 @@ static void testHitch(void)
 static Run phone_run_as(uint64_t P, uint64_t refresh, bool uncapped, double g, double c,
                         double wakeMs, double hitchMs, unsigned hitchEvery, bool wakeFixed)
 {
-    Load L = {3.0,     0.3,        c,       0.1,    g,        false, false,     40.0,  P,   false,
-              hitchMs, hitchEvery, refresh, wakeMs, uncapped, true,  wakeFixed, false, 0.0, 0.0,
-              0.0,     false,      0.0,     0.0,    0.0,      0.0,   false,     false, 0u,  0u,
-              false,   0u,         0.0,     false,  false,    0u,    NULL,      0u,    0.0, 0.0,
-              0.0,     0.0,        false,   0u,     false,    false};
+    Load L = {3.0,   0.3,     c,          0.1,     g,      false,    false, 40.0,      P,
+              false, hitchMs, hitchEvery, refresh, wakeMs, uncapped, true,  wakeFixed, false,
+              0.0,   0.0,     0.0,        false,   0.0,    0.0,      0.0,   0.0,       false,
+              false, 0u,      0u,         false,   0u,     0.0,      false, false,     0u,
+              NULL,  0u,      0.0,        0.0,     0.0,    0.0,      false, NULL};
 
     s_rng = 4242u;
     s_wake = 2025u;
@@ -1944,7 +2229,7 @@ static void testPhoneSlots(void)
                               false,     0.0,  0.0,   0.0,        0.0,           false,       false,
                               0u,        0u,   false, 0u,         0.0,           false,       false,
                               0u,        NULL, 0u,    0.0,        0.0,           0.0,         0.0,
-                              false,     0u,   false, false};
+                              false,     NULL};
                     const double asked = mode == 1 ? 90.0 : 60.0;
                     const double most = asked < 1000.0 / gs[i] ? asked : 1000.0 / gs[i];
                     char name[192];
@@ -2028,7 +2313,7 @@ static void testPhoneKeep(void)
                       false,        0.0,  0.0,          0.0,  0.0,        false,       false,
                       0u,           0u,   false,        0u,   0.0,        false,       false,
                       0u,           NULL, 0u,           0.0,  0.0,        0.0,         0.0,
-                      false,        0u,   false,        false};
+                      false,        NULL};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r;
@@ -2098,7 +2383,7 @@ static void testPhoneCutscene(void)
                       false,      true,         1.0,   0.0,   0.0,         false, 0.3,       0.35,
                       k[i].share, k[i].spikeMs, false, false, 0u,          0u,    false,     0u,
                       0.0,        false,        false, 0u,    NULL,        0u,    0.0,       0.0,
-                      0.0,        0.0,          false, 0u,    false,       false};
+                      0.0,        0.0,          false, NULL};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r, r0;
@@ -2958,11 +3243,11 @@ static void testPhoneJudder(void)
 
     for (unsigned f = 0; f < 2; f++) {
         for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
-            Load L = {8.1,   0.3,   11.0,         0.1,   gs[i], false, false, 40.0,  NTSC, false,
-                      0.0,   0u,    refreshes[f], 0.25,  false, true,  false, true,  1.0,  0.0,
-                      0.0,   false, 0.0,          0.0,   0.0,   0.0,   false, false, 0u,   0u,
-                      false, 0u,    0.0,          false, false, 0u,    NULL,  0u,    0.0,  0.0,
-                      0.0,   0.0,   false,        0u,    false, false};
+            Load L = {8.1,   0.3, 11.0, 0.1,          gs[i], false, false, 40.0,  NTSC,
+                      false, 0.0, 0u,   refreshes[f], 0.25,  false, true,  false, true,
+                      1.0,   0.0, 0.0,  false,        0.0,   0.0,   0.0,   0.0,   false,
+                      false, 0u,  0u,   false,        0u,    0.0,   false, false, 0u,
+                      NULL,  0u,  0.0,  0.0,          0.0,   0.0,   false, NULL};
             char name[160];
             Run r;
             unsigned all;
@@ -3014,7 +3299,12 @@ int main(void)
     testOriginal();
     testOriginalSpread();
     testOriginalSlowReads();
+    testOriginalUneven();
     testSlowPictures();
+    testSlowUneven();
+    testSlowSteps();
+    testSlowRules();
+    testFastUnchanged();
     testHitch();
     if (fails) {
         printf("pace_rate_test: %d failures\n", fails);

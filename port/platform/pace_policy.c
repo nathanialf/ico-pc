@@ -99,28 +99,32 @@ bool pace_skipped_last(bool skipOpen, uint32_t skippedFrame, uint32_t frame)
     return skipOpen && skippedFrame != frame;
 }
 
+bool pace_reads_slow(uint64_t readsNs, uint64_t frameNs)
+{
+    return frameNs != 0 && readsNs > frameNs;
+}
+
 void pace_skip_note(PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs)
 {
     if (!r->open) {
         r->open = true;
         r->lateNs = nowNs > deadlineNs ? nowNs - deadlineNs : 0;
-        r->steps = 0;
+        r->fromNs = nowNs;
     }
     r->frame = frame;
-    r->steps++;
 }
 
 bool pace_skip_stops(const PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t deadlineNs,
-                     uint64_t periodNs)
+                     uint64_t periodNs, uint64_t frameNs, uint64_t readsNs)
 {
     if (!pace_skipped_last(r->open, r->frame, frame)) {
         return false;
     }
-    const uint64_t late = nowNs > deadlineNs ? nowNs - deadlineNs : 0;
-
-    /* less than a period behind: caught up, the late arm is over; else the
-       run goes on only while its steps ran the lag off */
-    return late < periodNs || late + r->steps * (periodNs / PACE_SKIP_PAY_DIV) > r->lateNs;
+    if (!pace_reads_slow(readsNs, frameNs) || r->lateNs <= frameNs) {
+        return true; /* every second frame at least */
+    }
+    /* less than a period behind: caught up; or the game has had its share */
+    return nowNs < deadlineNs + periodNs || nowNs - r->fromNs >= PACE_SKIP_RUN_READS * readsNs;
 }
 
 bool pace_original_present(bool keep, uint64_t nowNs, uint64_t dueNs, uint64_t periodNs)
@@ -150,17 +154,23 @@ bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t ty
 {
     /* one picture's reads waited for: owed; a stall far over them: not */
     if (typNs != 0 && waitNs <= PACE_RT_TYP_CLAMP * typNs) {
-        /* one picture's at most: pictures handed over before the lag of the
-           one before is run off do not add up to seconds */
-        const uint64_t most = waitNs > typNs ? waitNs : typNs;
-
         o->owedNs += waitNs;
+        o->pictureNs = waitNs > o->pictureNs ? waitNs : o->pictureNs;
+    }
+    {
+        /* one picture's at most, the longest waited for since the lag was
+           last within the limit: pictures handed over before the lag of the
+           one before is run off do not add up to seconds, and the steps after
+           a long picture, which wait for nothing, still owe it whole */
+        const uint64_t most = o->pictureNs > typNs ? o->pictureNs : typNs;
+
         o->owedNs = o->owedNs > most ? most : o->owedNs;
     }
     if (o->owedNs > lateNs) {
         o->owedNs = lateNs; /* run off as far as the steps caught up */
     }
     if (lateNs <= limitNs) {
+        o->pictureNs = 0;
         return false;
     }
     if (lateNs - limitNs <= o->owedNs) {
@@ -170,7 +180,7 @@ bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t ty
         }
         return false;
     }
-    o->owedNs = 0;
+    o->owedNs = o->pictureNs = 0;
     return true;
 }
 
@@ -1702,6 +1712,16 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     const bool lowers = b->optional > 0 || behind ||
                         (!whole && (b->allow == PACE_ALLOW_NONE || armBelow < b->allow));
 
+    if (b->idle && !pacedGpu) {
+        /* no in-between was allowed: nothing to arm, drop or probe; the
+           allowance, its hold and a probe's watch stay as they are */
+        b->lateMaxNs = lateNs > b->lateMaxNs ? lateNs : b->lateMaxNs;
+        b->prevLateNs = lateNs;
+        b->readsNs = 0;
+        b->presents = b->optional = 0;
+        b->ruleHeld = b->backedOff = false;
+        return false;
+    }
     if (pacedGpu) {
         b->probeLeft = 0; /* no probe here: one left running from a path before is over */
     }
@@ -2623,7 +2643,11 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
     }
     L->budget.presents = 0; /* the step's presents (a resync keeps the allowance) */
     L->budget.optional = 0;
-    bool skipNoted = false;
+    /* a picture's reads longer than a game frame: no in-between (below), so
+       the allowance has nothing to judge (PaceBudget.idle) */
+    const uint64_t frameNs = (uint64_t)(period * (double)L->perFrame);
+
+    L->budget.idle = pace_reads_slow(L->readTypNs, frameNs);
     for (unsigned j = 0; j < L->n; j++) {
         /* the slot: the step's due time for the first present, a refresh
            apart for the others */
@@ -2645,16 +2669,14 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
         /* the late-present skip (pace_late_skip, the timer path's rule): a
            frame not presented yet while the next step is already a whole
            period late is left unpresented, the same frame again and the
-           ones after it while the steps run the lag off (pace_skip_stops,
-           on the closes' count); the steps catch up instead of falling
+           ones after it too where a picture's reads are longer than a game
+           frame (pace_skip_stops, on the closes' count); the steps catch up instead of falling
            behind until the lag is dropped */
         if (pace_late_skip(!L->framePresented,
-                           pace_skip_stops(&L->skipRun, L->frames, now, next, (uint64_t)period),
+                           pace_skip_stops(&L->skipRun, L->frames, now, next, (uint64_t)period,
+                                           frameNs, L->readTypNs),
                            false, now, next, (uint64_t)period) != PACE_SKIP_NONE) {
-            if (!skipNoted) {
-                skipNoted = true; /* a step once, whatever its slots */
-                pace_skip_note(&L->skipRun, L->frames, now, next);
-            }
+            pace_skip_note(&L->skipRun, L->frames, now, next);
             L->skippedLate++;
             continue;
         }
@@ -2666,9 +2688,8 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
            new frames' own pictures already take all the game thread leaves,
            and one more is handed over behind the reads of the one before
            (its probe cost the game two pictures' lag at once, dropped) */
-        if (io->displayWaited != NULL &&
-            (!pace_budget_allows(&L->budget, !L->framePresented) ||
-             (L->framePresented && (double)L->readTypNs > period * (double)L->perFrame))) {
+        if (io->displayWaited != NULL && (!pace_budget_allows(&L->budget, !L->framePresented) ||
+                                          (L->framePresented && L->budget.idle))) {
             L->budget.refused++;
             continue;
         }

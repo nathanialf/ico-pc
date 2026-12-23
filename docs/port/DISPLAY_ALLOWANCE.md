@@ -363,14 +363,20 @@ alpha stays the grid's.
   needs, and a balance of GPU time would allow presents the display then makes the step wait for.
   The display-wait excuse above already keeps that wait from counting against the GPU.
 
-## Pictures left out by the late skip
+## Slow pictures under the lock
 
-A step whose new frame the late skip left out made no present, so it neither arms nor confirms a
-drop, and on the timer path a late one is not a step on time for the probe either: a device whose pictures
-last several game frames ([DISPLAY.md](DISPLAY.md#pictures-longer-than-two-game-frames)) is held to
-its new frames, or never asks for an in-between because its steps are late. Under the lock a slot
-refused because a picture's reads are longer than a game frame counts as refused here
-(`PaceBudget.refused`) and changes nothing else of the allowance.
+While a picture's typical reads are longer than a game frame
+([DISPLAY.md](DISPLAY.md#pictures-longer-than-a-game-frame)) the lock presents no in-between. Such a
+slot counts as refused (`PaceBudget.refused`), and the allowance stands still (`PaceBudget.idle`): a
+step arms, confirms or drops nothing, is not counted toward a probe, and a probe under way neither
+holds nor fails, since there is no in-between to judge. It goes on where it was once the pictures fit
+a game frame again (`pace_rate_test` `testSlowRules`). Without that, a late step with no present
+confirms an armed drop under the lock, as any late step does there, and fails a probe that made no
+in-between.
+
+A step whose new frame the late skip left out is judged as any other: on the timer path, with no
+present, it arms nothing and is not a step on time; under the lock it arms nothing either, but
+confirms a drop an in-between's late step armed before it.
 
 ## The tests
 

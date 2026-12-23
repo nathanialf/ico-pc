@@ -610,10 +610,11 @@ late arm and run the lag off, so the game keeps its rate and the pictures come a
 (walk + present + a frame interval)` a second. A wait over twice the typical reads (a pipeline
 made inside the walk, a stage's textures, the first pictures after a Graphics API switch, before
 any picture is timed) owes nothing and its lag is dropped as before; the owed part never exceeds
-the lag nor one picture's reads (the longer of this wait and the typical one), and a step on time
+the lag nor one picture's reads (the longest waited for since the lag was last within the limit, or
+the typical ones), and a step on time
 owes nothing. Without that bound, and with the late skip leaving out every second frame at most, the
 frame rates over Original owed up to 18 s on the same kind of machine (issue 243;
-[Pictures longer than two game frames](DISPLAY.md#pictures-longer-than-two-game-frames)). The same rule holds on the timer path (`RESYNC_NS`) and
+[Pictures longer than a game frame](DISPLAY.md#pictures-longer-than-a-game-frame)). The same rule holds on the timer path (`RESYNC_NS`) and
 under the vsync lock (`PACE_LOCK_DEBT_VSYNCS` periods, `PaceLock.owed`). Its count is in the
 10 s line's `N resyncs dropping D ms (K kept: behind by the pictures' reads, at most X ms over the
 limit, run off, not dropped)`. A step still waits for its picture's reads, so where they pass the
