@@ -422,10 +422,13 @@ static void step_note(Uint64 period, bool closed)
 
     s_pres.readWaitAt = waits;
     s_pres.stepEndAt = now;
+    s_pres.stepOwnNs = 0;
     if (s_pres.paceEnd == 0) {
         return; /* no step measured yet */
     }
     const uint64_t own = s_pres.stepNs > waited ? s_pres.stepNs - waited : 0;
+
+    s_pres.stepOwnNs = own;
     /* when it had to end: its deadline, or for a step that closed a frame
        planned whole (the step between before it waited for no picture) the
        frame's end less the step between's plan (pace_policy.h
@@ -748,7 +751,12 @@ static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, u
 
     if (b->drops != drops) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
-        ico_log_limited("window: presents held", "window: %s", t);
+        /* the failed probes counted apart from the first drops */
+        if (b->probeFailed != 0) {
+            ico_log_limited("window: presents probe failed", "window: %s", t);
+        } else {
+            ico_log_limited("window: presents held", "window: %s", t);
+        }
     }
     if (b->climbs != climbs) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_CLIMB, &w, t, sizeof(t));
@@ -1523,7 +1531,7 @@ void window_present_pace(int hz)
             pace_wake_note(&s_pres.wake, now > s_deadline ? now - s_deadline : 0);
         }
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
-                               refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
+                               refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepOwnNs,
                                window_disc_wait_ns());
         if (!asMade) {
             /* as made the allowance holds nothing: its drop, climb and

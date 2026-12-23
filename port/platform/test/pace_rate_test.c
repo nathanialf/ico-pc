@@ -172,11 +172,11 @@ typedef struct Run {
        idle asks whose newer end fell below main's (testOtherBackends) */
     uint64_t pipeSum;
     unsigned pulled;
-    /* the allowance (PaceBudget) over the whole run: its drops, the first
-       drop's two late steps (ms), and the steps half a period late or more
-       after the warm-up */
+    /* the allowance (PaceBudget) over the whole run: its drops; the steps
+       half a period late or more after the warm-up; how late the first
+       hitch's two steps ended (Load.hitchS, ms) */
     unsigned drops, halfLate;
-    double dropPrevMs, dropMs;
+    double hitchMs[2];
 } Run;
 
 /* a cell's check, named: "FAIL <what>: <cell>" */
@@ -298,11 +298,15 @@ typedef struct Load {
        cap's own guard off (the ask passed with submitOn true, which main's
        pace_rt_pipe_idle never read); 2 the sabotage, backendGles forced on */
     unsigned idleArm;
-    /* the start-up hitch (testFifoHitch): from hitchAtS seconds on (0: none)
-       the first in-between present blocks the game thread hitchPresentMs,
-       and the game's next step takes hitchStepMs; the pictures before it
-       cost the GPU 1 ms (the logo) */
-    double hitchAtS, hitchPresentMs, hitchStepMs;
+    /* the hitches (testFifoHitch): in the first step between frames from
+       each of hitchS's hitchN seconds on an in-between present, if one is
+       made, blocks the game thread hitchPresentMs, and the game's next step
+       takes hitchStepMs; the pictures before the
+       first cost the GPU 1 ms (the logo) */
+    const double *hitchS;
+    unsigned hitchN;
+    double hitchPresentMs, hitchStepMs;
+    double warmS;     /* counted from this second on (0: 10) */
     double blockMs;   /* every in-between present blocks the game thread this long (0: none) */
     bool noAllowance; /* the present allowance not asked (the sabotage) */
 } Load;
@@ -453,7 +457,7 @@ static Run run_timer(const Load *L)
                          : L->uncappedVsync ? pace_present_gap(0, true, true, refresh)
                                             : pace_present_gap(60, false, true, refresh);
     const unsigned steps = (unsigned)(L->seconds * 1e9 / (double)P);
-    const unsigned warm = (unsigned)(10e9 / (double)P);
+    const unsigned warm = (unsigned)((L->warmS > 0.0 ? L->warmS : 10.0) * 1e9 / (double)P);
     const uint64_t hand = 200000ull, sub = 700000ull;
     PaceStepEst se;
     PaceHist gpuHist, presHist;
@@ -474,7 +478,8 @@ static Run run_timer(const Load *L)
     unsigned made = 0, folded = 0, recs = 0, frame = 0, presented = 0, skipFrame = 0;
     unsigned sinceClose = 0, frameSteps = 0, frameAtWarm = 0, nivl = 0, lastClose = 0;
     bool skipOpen = false, slow = false, betweenWaited = false;
-    unsigned hitch = L->hitchAtS > 0.0 ? 0u : 3u; /* 0 to come, 1 its present made, 3 over */
+    unsigned hitches = 0;   /* of L->hitchS, begun */
+    bool hitchStep = false; /* the step before began one: this step is its long one */
 
     memset(&r, 0, sizeof r);
     memset(s_pic, 0, sizeof s_pic);
@@ -515,13 +520,19 @@ static Run run_timer(const Load *L)
             t += waited;
         }
         const uint64_t own =
-            hitch == 1u ? (uint64_t)(L->hitchStepMs * 1e6)
-            : !closes   ? 200000ull
+            hitchStep ? (uint64_t)(L->hitchStepMs * 1e6)
+            : !closes ? 200000ull
             : L->hitchMs > 0.0 && L->hitchEvery != 0u && (frame + 1u) % L->hitchEvery == 0u
                 ? (uint64_t)(L->hitchMs * 1e6)
                 : spread(L->closeMs, L->closeJ);
         t += own;
-        hitch = hitch == 1u ? 3u : hitch;
+        const bool longStep = hitchStep;
+        bool blocks; /* a hitch begins: this step's in-between blocks */
+
+        hitchStep =
+            !closes && hitches < L->hitchN && (double)k * (double)P >= L->hitchS[hitches] * 1e9;
+        hitches += hitchStep ? 1u : 0u;
+        blocks = hitchStep;
         if (closes) {
             frame++;
             frameSteps = frame > 1 ? k - lastClose : 0;
@@ -713,10 +724,8 @@ static Run run_timer(const Load *L)
             t += hand;
             if (!newFrame) {
                 t += (uint64_t)(L->blockMs * 1e6);
-                if (hitch == 0u && (double)k * (double)P >= L->hitchAtS * 1e9) {
-                    t += (uint64_t)(L->hitchPresentMs * 1e6);
-                    hitch = 1u;
-                }
+                t += blocks ? (uint64_t)(L->hitchPresentMs * 1e6) : 0u;
+                blocks = false;
             }
             Pic *p = &s_pic[made % NPIC];
             memset(p, 0, sizeof *p);
@@ -778,7 +787,8 @@ static Run run_timer(const Load *L)
             p->keep = keepNext;
             r.runPresents += counting && L->keepCycle != 0 && p->keep;
             p->gpuNs = p->keep ? spread(L->keepMs, 0.1)
-                               : spread(hitch < 3u ? 1.0 : L->gpuMs, L->gpuJ > 0.0 ? L->gpuJ : 0.1);
+                               : spread(hitches == 0 && L->hitchN != 0 ? 1.0 : L->gpuMs,
+                                        L->gpuJ > 0.0 ? L->gpuJ : 0.1);
             keepNext = L->keepShare > 0.0 && urand() < L->keepShare;
             p->gpuStart = p->subStart + sub / 3 > gpuFree ? p->subStart + sub / 3 : gpuFree;
             {
@@ -874,13 +884,12 @@ static Run run_timer(const Load *L)
             pace_wake_note(&wk, t > deadline ? t - deadline : 0);
         }
         {
-            const unsigned h0 = bud.halved, d0 = bud.drops;
+            const unsigned h0 = bud.halved;
             (void)pace_budget_step(&bud, t > deadline ? t - deadline : 0, P, refresh, 0, gpuNsMed,
                                    own, 0);
             r.halved += counting && bud.halved > h0 ? 1u : 0u;
-            if (bud.drops > d0 && d0 == 0) {
-                r.dropPrevMs = (double)bud.dropPrevLateNs / 1e6;
-                r.dropMs = (double)bud.dropLateNs / 1e6;
+            if (hitches == 1 && (hitchStep || longStep)) {
+                r.hitchMs[longStep ? 1 : 0] = t > deadline ? (double)(t - deadline) / 1e6 : 0.0;
             }
         }
         paceEnd = t;
@@ -943,12 +952,12 @@ static void testInBetween(void)
             for (int mode = 0; mode < 2; mode++) {
                 for (unsigned i = 0; i < sizeof k_g / sizeof k_g[0]; i++) {
                     for (unsigned j = 0; j < sizeof k_c / sizeof k_c[0]; j++) {
-                        Load L = {4.0,   0.3,   k_c[j],    0.1,   k_g[i], mode == 1, false,
-                                  70.0,  P,     tile == 1, 0.0,   0u,     0,         0.0,
-                                  false, false, false,     false, 0.0,    0.0,       0.0,
-                                  false, 0.0,   0.0,       0.0,   0.0,    false,     false,
-                                  0u,    0u,    false,     0u,    0.0,    false,     false,
-                                  0u,    0.0,   0.0,       0.0,   0.0,    false};
+                        Load L = {4.0,   0.3,       k_c[j], 0.1,   k_g[i], mode == 1, false, 70.0,
+                                  P,     tile == 1, 0.0,    0u,    0,      0.0,       false, false,
+                                  false, false,     0.0,    0.0,   0.0,    false,     0.0,   0.0,
+                                  0.0,   0.0,       false,  false, 0u,     0u,        false, 0u,
+                                  0.0,   false,     false,  0u,    NULL,   0u,        0.0,   0.0,
+                                  0.0,   0.0,       false};
                         const double target = mode == 1 ? 0.0 : 60.0; /* Frame rate 60 */
                         const double gap = tile ? 0.43 : 0.0;
                         const double most = most_frames(target, k_g[i], gap, k_c[j], 4.0, P);
@@ -1008,7 +1017,7 @@ static void testDeckWaterfall(void)
         Load L = {5.0,   0.59,  reads[i], 0.09,  14.7,  false, true,  70.0, NTSC,  false, 0.0,
                   0u,    0,     0.0,      false, false, false, false, 0.0,  0.0,   0.0,   false,
                   0.0,   0.0,   0.0,      0.0,   false, false, 0u,    0u,   false, 0u,    0.0,
-                  false, false, 0u,       0.0,   0.0,   0.0,   0.0,   false};
+                  false, false, 0u,       NULL,  0u,    0.0,   0.0,   0.0,  0.0,   false};
         Run before, now;
 
         s_rng = 777u;
@@ -1031,7 +1040,7 @@ static void testDeckWaterfall(void)
         Load L = {5.0,   0.59,  25.0, 0.09,  14.7,  false, true,  70.0, NTSC,  false, 0.0,
                   0u,    0,     0.0,  false, false, false, false, 0.0,  0.0,   0.0,   false,
                   0.0,   0.0,   0.0,  0.0,   false, false, 0u,    0u,   false, 0u,    0.0,
-                  false, false, 0u,   0.0,   0.0,   0.0,   0.0,   false};
+                  false, false, 0u,   NULL,  0u,    0.0,   0.0,   0.0,  0.0,   false};
         const double most = most_frames(60.0, 14.7, 0.0, 25.0, 5.0, NTSC);
         Run before, now;
 
@@ -1453,7 +1462,7 @@ static void testHitch(void)
             Load L = {4.0,   0.3,   12.0, 0.1,   gs[i], mode == 1, false, 40.0, NTSC,  false, 50.0,
                       2u,    0,     0.0,  false, false, false,     false, 0.0,  0.0,   0.0,   false,
                       0.0,   0.0,   0.0,  0.0,   false, false,     0u,    0u,   false, 0u,    0.0,
-                      false, false, 0u,   0.0,   0.0,   0.0,       0.0,   false};
+                      false, false, 0u,   NULL,  0u,    0.0,       0.0,   0.0,  0.0,   false};
             char name[96];
             Run r;
 
@@ -1473,7 +1482,7 @@ static void testHitch(void)
         Load L = {4.0,   0.3,   12.0, 0.1,   30.0,  false, false, 40.0, NTSC,  false, 25.0,
                   2u,    0,     0.0,  false, false, false, false, 0.0,  0.0,   0.0,   false,
                   0.0,   0.0,   0.0,  0.0,   false, false, 0u,    0u,   false, 0u,    0.0,
-                  false, false, 0u,   0.0,   0.0,   0.0,   0.0,   false};
+                  false, false, 0u,   NULL,  0u,    0.0,   0.0,   0.0,  0.0,   false};
         const char *name = "a 25 ms hitch every other frame, Frame rate 60 G 30";
         Run r;
 
@@ -1527,7 +1536,7 @@ static Run phone_run_as(uint64_t P, uint64_t refresh, bool uncapped, double g, d
               false, hitchMs, hitchEvery, refresh, wakeMs, uncapped, true,  wakeFixed, false,
               0.0,   0.0,     0.0,        false,   0.0,    0.0,      0.0,   0.0,       false,
               false, 0u,      0u,         false,   0u,     0.0,      false, false,     0u,
-              0.0,   0.0,     0.0,        0.0,     false};
+              NULL,  0u,      0.0,        0.0,     0.0,    0.0,      false};
 
     s_rng = 4242u;
     s_wake = 2025u;
@@ -1659,7 +1668,8 @@ static void testPhoneSlots(void)
                               mode == 1, true, false, true,       1.0,           0.0,         0.0,
                               false,     0.0,  0.0,   0.0,        0.0,           false,       false,
                               0u,        0u,   false, 0u,         0.0,           false,       false,
-                              0u,        0.0,  0.0,   0.0,        0.0,           false};
+                              0u,        NULL, 0u,    0.0,        0.0,           0.0,         0.0,
+                              false};
                     const double asked = mode == 1 ? 90.0 : 60.0;
                     const double most = asked < 1000.0 / gs[i] ? asked : 1000.0 / gs[i];
                     char name[192];
@@ -1742,7 +1752,8 @@ static void testPhoneKeep(void)
                       mode == 1,    true, false,        true, 1.0,        k[i].share,  k[i].keepMs,
                       false,        0.0,  0.0,          0.0,  0.0,        false,       false,
                       0u,           0u,   false,        0u,   0.0,        false,       false,
-                      0u,           0.0,  0.0,          0.0,  0.0,        false};
+                      0u,           NULL, 0u,           0.0,  0.0,        0.0,         0.0,
+                      false};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r;
@@ -1807,12 +1818,12 @@ static void testPhoneCutscene(void)
 
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
         for (int mode = 0; mode < 2; mode++) {
-            Load L = {7.0,       0.4,  14.0,  0.3,        21.9,         false,       false,
-                      40.0,      NTSC, false, 0.0,        0u,           11111111ull, 0.25,
-                      mode == 1, true, false, true,       1.0,          0.0,         0.0,
-                      false,     0.3,  0.35,  k[i].share, k[i].spikeMs, false,       false,
-                      0u,        0u,   false, 0u,         0.0,          false,       false,
-                      0u,        0.0,  0.0,   0.0,        0.0,          false};
+            Load L = {7.0,        0.4,          14.0,  0.3,   21.9,        false, false,     40.0,
+                      NTSC,       false,        0.0,   0u,    11111111ull, 0.25,  mode == 1, true,
+                      false,      true,         1.0,   0.0,   0.0,         false, 0.3,       0.35,
+                      k[i].share, k[i].spikeMs, false, false, 0u,          0u,    false,     0u,
+                      0.0,        false,        false, 0u,    NULL,        0u,    0.0,       0.0,
+                      0.0,        0.0,          false};
             const double asked = mode == 1 ? 90.0 : 60.0;
             char name[192];
             Run r, r0;
@@ -2102,11 +2113,11 @@ static Run gl_run(double g, double c, unsigned swap, double aheadMs, bool behind
     return gl_run_close(g, c, 6.5, swap, aheadMs, behind);
 }
 
-static void gl_line(const char *name, const Run *r, double most)
+static void gl_line(const char *name, const Run *r, double most, double floor)
 {
-    printf("%s: shown %5.1f a second (presented %5.1f; 0.95 x %5.1f = %5.1f), the game %5.2f, %u "
+    printf("%s: shown %5.1f a second (presented %5.1f; %.2f x %5.1f = %5.1f), the game %5.2f, %u "
            "steps late of %u, %u refused by the allowance, %u not idle by the deadline\n",
-           name, r->shownFps, r->fps, most, 0.95 * most, r->gameFps, r->misses, r->steps,
+           name, r->shownFps, r->fps, floor, most, floor * most, r->gameFps, r->misses, r->steps,
            r->refusedAllow, r->notIdle);
 }
 
@@ -2131,7 +2142,7 @@ static void testPhoneGl(void)
                              gs[i], cs[j],
                              w ? "returning at the picture before's GPU end" : "returning at once",
                              ahead[a] / 1000.0);
-                    gl_line(name, &r, most);
+                    gl_line(name, &r, most, 0.95);
                     cell(r.shownFps >= 0.95 * most, "the rate shown", name);
                     cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate",
                          name);
@@ -2144,7 +2155,7 @@ static void testPhoneGl(void)
                                  "behind), G %.1f C %.0f, the swap returning at the picture "
                                  "before's GPU end",
                                  gs[i], cs[j]);
-                        gl_line(name, &b, most);
+                        gl_line(name, &b, most, 0.95);
                         under += b.shownFps < 0.95 * most ? 1u : 0u;
                     }
                 }
@@ -2159,7 +2170,9 @@ static void testPhoneGl(void)
 /* No submit thread on a backend not OpenGL ES (testOtherBackends): desktop
    OpenGL (no submit thread), Direct3D 11 (its immediate context
    single-threaded, RhiLimits.singleThreadCommands) and Vulkan with the
-   submit thread off (ICO_RD_SUBMIT_THREAD=0, or its start failed) make the
+   submit thread off (ICO_RD_SUBMIT_THREAD=0, or its start failed) on a
+   surface without a mailbox (with one its allowance is paced by the GPU,
+   not modelled in these cells) make the
    present inside the render thread's job with the slot ahead on,
    testPhoneGl's shape; they pace exactly as main paced them: the pipe's
    newer GPU end is pulled back on OpenGL ES alone (PaceRtAsk.backendGles,
@@ -2253,14 +2266,15 @@ static void testOtherBackends(void)
    blocks' means: G 21.9 ms, the render thread's reads 15.6 ms of their own,
    the closing step 6.6 ms; the swap returning at the picture before's GPU end
    (its 3.6 ms a picture there).  The swap's wait read as the GPU's
-   (PaceRtAsk.presentGpu) shows at least 0.95 of min(60, 1000 / G,
-   (2P - S) / C a frame), 45.7 a second; the phone ran the rule before on
-   OpenGL ES, the presentGpu reading taken on desktop OpenGL alone
-   (window_present.c rt_present_gpu tested RHI_BACKEND_OPENGL, not
-   rhi_backend_is_gl), and showed 37.2, 36.6 and 39.4 a second: that rule
-   here must show at least a picture a second less (the sabotage; the model
-   on OpenGL ES's own path, no mailbox, loses 1.3 and 1.8 a second by it, not
-   all the phone lost) */
+   (PaceRtAsk.presentGpu) shows at least 0.98 of min(60, 1000 / G,
+   (2P - S) / C a frame), 45.7 a second.  The GPU alone limits here (the
+   other two allow 53 and more), so what is missing is the GPU's idle time:
+   a plan that keeps it fed loses under a picture a second, 1 in 50.  The
+   phone ran the rule before on OpenGL ES, the presentGpu reading taken on
+   desktop OpenGL alone (window_present.c rt_present_gpu tested
+   RHI_BACKEND_OPENGL, not rhi_backend_is_gl), and showed 37.2, 36.6 and 39.4
+   a second: that rule here must fall under the same bound (the sabotage;
+   the model without a mailbox has 0.97 and 0.96, not all the phone lost) */
 static void testPhoneEsPlay(void)
 {
     static const double c[] = {14.6, 15.6};
@@ -2276,18 +2290,18 @@ static void testPhoneEsPlay(void)
                  "OpenGL ES, the phone's first room in play, G 21.9 C %.1f S 6.6, the swap "
                  "returning at the picture before's GPU end",
                  c[j]);
-        gl_line(name, &r, most);
-        cell(r.shownFps >= 0.95 * most, "the rate shown", name);
+        gl_line(name, &r, most, 0.98);
+        cell(r.shownFps >= 0.98 * most, "the rate shown", name);
         cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
         cell(r.resyncs == 0, "no lag dropped", name);
         snprintf(name, sizeof name,
                  "OpenGL ES, the rule the phone ran (the swap's wait read as the presents behind), "
                  "G 21.9 C %.1f S 6.6",
                  c[j]);
-        gl_line(name, &b, most);
-        under += b.shownFps + 1.0 <= r.shownFps ? 1u : 0u;
+        gl_line(name, &b, most, 0.98);
+        under += b.shownFps < 0.98 * most ? 1u : 0u;
     }
-    cell(under == sizeof c / sizeof c[0], "the rule the phone ran caught slower",
+    cell(under == sizeof c / sizeof c[0], "the rule the phone ran caught under",
          "OpenGL ES, the phone's play");
 }
 
@@ -2300,13 +2314,18 @@ static void testPhoneEsPlay(void)
    whole picture more in one step's 16.7 ms) kept it there in every scene of
    17.7 to 26.6 ms, 30.0 pictures a second where the same scenes ran 52.4,
    47.5, 39.5 and 36.6 in the starts without the hitch.  Here the hitch
-   comes 6 s in and the rate is counted from 10 s on: 4 s after it.
-   (the long step 22 and 25 ms of its own: with its wait for the picture's
-   reads the logs' 34 to 41.)
-   Asserted: the hitch made the drop (or the cell shows nothing), the rate
-   at least 0.95 of the same cell's without a hitch, that one over the
-   game's own 30 by a tenth, the game's rate within 0.5 %, no lag dropped,
-   for the swap returning at once and at the picture before's GPU end. */
+   comes 6 s in (the long step 22 and 25 ms of its own: with its wait for
+   the picture's reads the logs' 34 to 41), and more of them after: one
+   hitch; three, 2, 4.5 and 9 s in (each inside a probe where the one
+   before dropped the allowance); and a load's run of them, every 0.4 s from
+   2 to 20 s (each two late steps, in-betweens among them within a
+   second, so the allowance drops and its probes fail while it lasts).  The
+   rate is counted from 3 s after the last, from 0.5 s after the single one
+   (it must drop nothing: its second step made no in-between).  Asserted: the first hitch's two
+   steps as late as the logs', the rate at least 0.95 of the same cell's
+   without a hitch and of min(60, 1000 / G), the game's rate within 0.5 %,
+   no lag dropped, for the swap returning at once and at the picture
+   before's GPU end; G 8 ms (light) and the phone's 17.7 to 26.6. */
 static Load fifo_load(double g, unsigned swap)
 {
     Load L;
@@ -2331,40 +2350,59 @@ static Load fifo_load(double g, unsigned swap)
 
 static void testFifoHitch(void)
 {
-    static const double gs[] = {17.7, 19.5, 24.6, 26.6};
+    static const double gs[] = {8.0, 17.7, 19.5, 24.6, 26.6};
     static const double hit[][2] = {{28.0, 25.0}, {33.0, 22.0}}; /* the present, the step (ms) */
+    static const double one[] = {6.0}, three[] = {2.0, 4.5, 9.0};
+    static double load[45];
 
+    static const struct {
+        const char *name;
+        const double *at;
+        unsigned n;
+        double after, over; /* the rate counted from after the last, over this long, s */
+    } runs[] = {{"a hitch at the logo", one, 1, 0.5, 8.0},
+                {"hitches 2, 4.5 and 9 s in", three, 3, 3.0, 20.0},
+                {"a load's hitches every 0.4 s from 2 to 20 s", load, 45, 3.0, 20.0}};
+
+    for (unsigned i = 0; i < 45; i++) {
+        load[i] = 2.0 + 0.4 * i;
+    }
     for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
-        for (unsigned w = 0; w < 2; w++) {
+        const double most = 1000.0 / gs[i] < 60.0 ? 1000.0 / gs[i] : 60.0;
+
+        for (unsigned c = 0; c < 2 * 2 * 3; c++) {
+            const unsigned w = c % 2, h = c / 2 % 2, m = c / 4;
+            const double warm = runs[m].at[runs[m].n - 1] + runs[m].after;
             Load L = fifo_load(gs[i], w);
-            const Run base = run_timer(&L);
+            char name[192];
+            Run base, r;
 
-            for (unsigned h = 0; h < 2; h++) {
-                char name[160];
-                Run r;
-
-                L = fifo_load(gs[i], w);
-                L.hitchAtS = 6.0;
-                L.hitchPresentMs = hit[h][0];
-                L.hitchStepMs = hit[h][1];
-                r = run_timer(&L);
-                snprintf(name, sizeof name,
-                         "a display queue, NTSC 90 Hz Frame rate 60 G %.1f, the swap %s, a hitch "
-                         "at the logo",
-                         gs[i], w ? "at the picture before's GPU end" : "at once");
-                printf("%s: %.1f and %.1f ms late, %u drops; presented %.1f a second (0.95 x %.1f "
-                       "without it = %.1f), the game %.2f, %u refused by the allowance\n",
-                       name, r.dropPrevMs, r.dropMs, r.drops, r.fps, base.fps, 0.95 * base.fps,
-                       r.gameFps, r.refusedAllow);
-                cell(base.drops == 0 && base.fps > 33.0, "the cell without a hitch", name);
-                cell(r.drops >= 1 && r.dropPrevMs >= 12.0 && r.dropPrevMs <= 21.0 &&
-                         r.dropMs >= 33.0 && r.dropMs <= 39.0,
-                     "the hitch dropped the allowance", name);
-                cell(r.fps >= 0.95 * base.fps, "the rate after the hitch", name);
-                cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate",
-                     name);
-                cell(r.resyncs == 0, "no lag dropped", name);
-            }
+            L.warmS = warm;
+            L.seconds = warm + runs[m].over;
+            base = run_timer(&L);
+            L = fifo_load(gs[i], w);
+            L.warmS = warm;
+            L.seconds = warm + runs[m].over;
+            L.hitchS = runs[m].at;
+            L.hitchN = runs[m].n;
+            L.hitchPresentMs = hit[h][0];
+            L.hitchStepMs = hit[h][1];
+            r = run_timer(&L);
+            snprintf(name, sizeof name,
+                     "a display queue, NTSC 90 Hz Frame rate 60 G %.1f, the swap %s, %s", gs[i],
+                     w ? "at the picture before's GPU end" : "at once", runs[m].name);
+            printf(
+                "%s: %.1f and %.1f ms late, %u drops; from %.1f s after the last presented %.1f a second "
+                "(%.1f without it, at most %.1f), the game %.2f\n",
+                name, r.hitchMs[0], r.hitchMs[1], r.drops, runs[m].after, r.fps, base.fps, most,
+                r.gameFps);
+            cell(r.hitchMs[0] >= 12.0 && r.hitchMs[0] <= 21.0 && r.hitchMs[1] >= 33.0 &&
+                     r.hitchMs[1] <= 39.0,
+                 "the hitch as late as the logs'", name);
+            cell(r.fps >= 0.95 * base.fps && r.fps >= 0.95 * most, "the rate after the hitch",
+                 name);
+            cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+            cell(r.resyncs == 0, "no lag dropped", name);
         }
     }
 }
@@ -2408,6 +2446,107 @@ static void testFifoOverload(void)
     }
 }
 
+/* The allowance alone over minutes (a display queue, 60 steps a second, a
+   game frame every two, want presents a step): a step takes own ms and
+   presentMs a present, a further present is made while the step has not
+   reached its due time and the allowance lets it, and what a step runs over
+   the next one starts late by.  Until overS a step's presents after its first take overMs; from
+   then on every hitchEvery-th step (0: none) takes hitchMs more. */
+typedef struct Alone {
+    double seconds, overS, overMs, presentMs, gpuMs, fromS;
+    unsigned want, hitchEvery;
+    double hitchMs;
+} Alone;
+
+typedef struct AloneRun {
+    double fps; /* from fromS on */
+    unsigned steps, halfLate, drops;
+} AloneRun;
+
+static AloneRun alone_run(const Alone *A)
+{
+    const double P = (double)NTSC / 1e6, own = 3.0;
+    const unsigned steps = (unsigned)(A->seconds * 1000.0 / P);
+    const unsigned from = (unsigned)(A->fromS * 1000.0 / P);
+    PaceBudget b;
+    AloneRun r = {0};
+    unsigned presents = 0;
+    double late = 0.0;
+
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    for (unsigned k = 0; k < steps; k++) {
+        const bool over = k * P < A->overS * 1000.0;
+        double t = late + own;
+
+        for (unsigned i = 0; i < A->want; i++) {
+            const bool fresh = k % 2 == 0 && i == 0;
+
+            if (!fresh && (t >= P || !pace_budget_allows(&b, false))) {
+                break;
+            }
+            pace_budget_present(&b, fresh);
+            t += over && i > 0 ? A->overMs : A->presentMs;
+            presents += k >= from ? 1u : 0u;
+        }
+        t += !over && A->hitchEvery != 0 && k % A->hitchEvery == 0 ? A->hitchMs : 0.0;
+        late = t > P ? t - P : 0.0;
+        r.halfLate += late >= P / 2.0 ? 1u : 0u;
+        (void)pace_budget_step(&b, (uint64_t)(late * 1e6), NTSC, 11111111ull, 0,
+                               (uint64_t)(A->gpuMs * 1e6), (uint64_t)(own * 1e6), 0);
+    }
+    r.steps = steps;
+    r.drops = b.drops;
+    r.fps = presents / ((steps - from) * P / 1000.0);
+    return r;
+}
+
+/* Held at one a step after 47 s of presents too slow (two a step wanted,
+   a cap of 120: 20 ms for the second), then a scene of 4 ms presents with a hitch of
+   its own every 5 s (299 steps: every second one in a step with a new
+   frame), and every 10 s: within 20 s the presents are back, at least 0.95
+   of the 120 a second the scene makes without the hold. */
+static void testFifoHeldHitches(void)
+{
+    static const unsigned every[] = {299, 599, 0};
+
+    for (unsigned i = 0; i < sizeof every / sizeof every[0]; i++) {
+        const Alone A = {130.0, 47.0, 20.0, 4.0, 17.0, 67.0, 2, every[i], 20.0};
+        const AloneRun r = alone_run(&A);
+        char name[128];
+
+        snprintf(name, sizeof name,
+                 "a display queue, cap 120, held 47 s, then a hitch every %u steps (0: none)",
+                 every[i]);
+        printf("%s: %.1f a second from 20 s after it, %u drops\n", name, r.fps, r.drops);
+        cell(r.drops >= 3, "the slow scene held the presents", name);
+        cell(r.fps >= 0.95 * 2000.0 / ((double)NTSC / 1e6), "back at the scene's rate", name);
+    }
+}
+
+/* Presents a little too slow: each step with one runs 0.05, 0.1 and 0.3 ms
+   over its period, so the lateness needs 28 to 167 steps to reach half a
+   period.  Ten minutes: after the first waits (three) the presents go up
+   and down once every 16 s at most, under 1 step in 200 is half a period
+   late, and the new frames are all there. */
+static void testFifoSlowOverrun(void)
+{
+    static const double over[] = {0.05, 0.1, 0.3};
+
+    for (unsigned i = 0; i < sizeof over / sizeof over[0]; i++) {
+        const double ms = (double)NTSC / 1e6 - 3.0 + over[i];
+        const Alone A = {600.0, 0.0, 0.0, ms, 12.0, 0.0, 1, 0, 0.0};
+        const AloneRun r = alone_run(&A);
+        char name[128];
+
+        snprintf(name, sizeof name, "a display queue, presents %.2f ms a step too slow", over[i]);
+        printf("%s: %u drops in 10 minutes, %u of %u steps half a period late, %.1f a second\n",
+               name, r.drops, r.halfLate, r.steps, r.fps);
+        cell(r.drops <= 600 / 16 + 4, "the rate's changes bounded", name);
+        cell(r.halfLate * 200u < r.steps, "the late steps bounded", name);
+        cell(r.fps >= 29.9, "the new frames presented", name);
+    }
+}
+
 /* The Pixel 4 XL in play at Frame rate 60 (the owner's report of a slight
    judder while steering the camera; rc11's first room in play: 53.5
    pictures a second, the CPU's present returns 18.6 to 18.9 ms apart, the
@@ -2447,7 +2586,7 @@ static void testPhoneJudder(void)
                       false, 0.0, 0u,   refreshes[f], 0.25,  false, true,  false, true,
                       1.0,   0.0, 0.0,  false,        0.0,   0.0,   0.0,   0.0,   false,
                       false, 0u,  0u,   false,        0u,    0.0,   false, false, 0u,
-                      0.0,   0.0, 0.0,  0.0,          false};
+                      NULL,  0u,  0.0,  0.0,          0.0,   0.0,   false};
             char name[160];
             Run r;
             unsigned all;
@@ -2482,6 +2621,8 @@ int main(void)
     testPhoneEsPlay();
     testFifoHitch();
     testFifoOverload();
+    testFifoHeldHitches();
+    testFifoSlowOverrun();
     testPhoneFade();
     testPhoneBackoff();
     testPhoneKeep();

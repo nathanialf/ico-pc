@@ -4337,7 +4337,7 @@ static void perf_drain(void)
         window_perf_hint_picture(&r);
         auto_res_sample(&r);
         if (r.presented && r.gpuValid) {
-            /* the present allowance's GPU gate and budget: a timed
+            /* the present allowance's GPU figure and budget: a timed
                replay's GPU span less its display wait (two replays late;
                gpuIsSpan true; rd.h rd_perf_pace_gpu_ms: the present's own
                list waits for the window's image inside the span), the
@@ -5369,7 +5369,7 @@ void ico_window_pace(int hz)
     if (s_pres.paceEnd != 0 && now > s_pres.paceEnd) {
         const double ms = (double)(now - s_pres.paceEnd) / 1e6;
 
-        s_pres.stepNs = now - s_pres.paceEnd; /* the present allowance's GPU gate */
+        s_pres.stepNs = now - s_pres.paceEnd; /* the present allowance's step time */
         s_pres.stepSumMs += ms;
         s_pres.stepMaxMs = ms > s_pres.stepMaxMs ? ms : s_pres.stepMaxMs;
         s_pres.stepCount++;

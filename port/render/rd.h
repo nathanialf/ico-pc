@@ -2720,7 +2720,7 @@ const char *rd_perf_pass_kind_name(int kind);
 const char *rd_perf_pass_kind_display(int kind, bool tiler);
 
 struct RdPerfRecord;
-/* The GPU time a picture that pacing reads (the present allowance's gate
+/* The GPU time a picture that pacing reads (the present allowance's figure
  * and budget, the step rule, automatic resolution): the record's span
  * (gpuMs) less its display wait (gpuDisplayWaitMs), never below 0; 0 for a
  * record without GPU times.  The present's own list waits for the window's

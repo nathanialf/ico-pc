@@ -18,14 +18,16 @@ the late-present skip left unpresented (`skipped N presents (late L, slow S)`: b
 path's and the lock's together, the lock having the late arm only, [Pacing](DISPLAY.md#pacing)); at Frame
 rate Original `steps late N (frames not presented M)`, the steps that ended past their period and
 the frames its late skip left out ([Pacing](DISPLAY.md#pacing), item 1), then the present
-allowance of the path in use (`presents held to A a step (lowest L, R refused, D drops, C climbs)`, or `presents paced to N.N a step (...)` while the timer path's allowance is
-unbound and [paced by the GPU](DISPLAY.md#the-present-allowance) at under 8 a step (N.N the budget's presents
+allowance of the path in use (`presents held to A a step (lowest L, R refused, D drops, C climbs,
+probes held H, failed F)`, or `presents paced to N.N a step (...)` while the timer path's allowance is
+unbound and [paced by the GPU](DISPLAY_ALLOWANCE.md#the-rule) at under 8 a step (N.N the budget's presents
 a step, `period / G`), or `presents not held (...)` while it is unbound otherwise, or `vsync off,
 uncapped: pictures as made (2 in flight at most[, the GPU's time would pace them to N.N a step])
 (...)` with vsync off, the frame rate uncapped and the render thread on, where the allowance only
 measures ([Further presents and the game step](DISPLAY.md#further-presents-and-the-game-step)), and
 `lowest not held` when it was unbound all block: the allowance now and its lowest in the block, the
-in-between presents it refused and its drops and climbs in the block, and on the paced
+in-between presents it refused and its drops and climbs in the block, the probes back that held and failed in it (a
+probe on the timer path has held 16 s after its climb), and on the paced
 timer path (not as made) `; the balance halved by H steps late, W steps past their due time by the
 wake alone (at most M ms), the wake allowance A ms (from); charged C s for N presents, their own
 O s (T timed), L s lost at its ceiling in S steps (R s where the step rule held, B s of it backed off)` before the closing parenthesis (the ledger of
@@ -36,7 +38,7 @@ them, and the wake allowance in force, measured on the device (the second latest
 steps that slept to their due times, within a floor of 0.05 ms and a ceiling of 4 ms, 0.5 ms
 until 16 are noted) and where it came from (`the second latest of the last 64 sleeps' wakes`,
 `the floor: the sleeps' R ms`, `the ceiling: the sleeps' R ms`, `the start value: N of 16 sleeps
-measured`; [the wake](DISPLAY.md#the-present-allowance)); a block of 600 steps that slept to their
+measured`; [the wake](DISPLAY_ALLOWANCE.md#the-rule)); a block of 600 steps that slept to their
 due times reads about 600 of them and 0 halvings, and halvings in every block mean the presents
 make the steps late or the device's wake runs past the ceiling. The ledger: `charged C s for N
 presents` is the GPU time the steps' ends took from the balance (each present the GPU figure in
@@ -58,7 +60,7 @@ time would read `GPU busy` (`pace_budget_block_text`'s `gpuIsSpan`), and OpenGL'
 only in the replays line's pass-timed replays (the replays line's `GPU` is the mean over the block's replays: issue 130's log had this
 field at 14.1 ms, then named `a presented replay`, beside a block mean of 1.44 ms), or `no
 GPU timestamps` where the backend has none, or `GPU not timed yet`;
-[The present allowance](DISPLAY.md#the-present-allowance)), the longest [replay](ARCHITECTURE.md#terms) and the replay count with how many
+[The present allowance](DISPLAY_ALLOWANCE.md#the-rule)), the longest [replay](ARCHITECTURE.md#terms) and the replay count with how many
 were over their interval (the larger of the refresh and the picture interval in force), the slow
 steps, the frame rate option (with `(held to the display's X Hz)` while a cap above the refresh
 presents once a refresh, [the present gap](DISPLAY.md#pacing)), the present mode with, on Vulkan, the
@@ -88,7 +90,8 @@ lock held (grid G ms, n presents a step, mailbox|fifo, audio rate xR, CLOCK,
   multiple;
 - `lock off`.
 
-**Event lines.** The present allowance writes three, each one line, the first 8 then every 100th
+**Event lines.** The present allowance writes three, each one line, the first 8 then every 100th (failed probes counted
+apart from the drops)
 (`ico_log_limited`; `port/platform/window_present.c` (`budget_lines`), the words from
 `port/platform/pace_policy.c` (`pace_budget_event_text`, unit-tested word for word)):
 
@@ -97,11 +100,12 @@ lock held (grid G ms, n presents a step, mailbox|fifo, audio rate xR, CLOCK,
   display[, the fence waits included: OpenGL]; GPU span G ms a replay); back to H after W steps
   on time: a probe` (K and Lx, Px: the late step that armed it; H `not held` on the timer
   path, `n a step` under the lock; the OpenGL words where the display's wait is the whole wait,
-  below; W the [probe's wait](DISPLAY.md#the-present-allowance));
+  below; W the [probe's wait](DISPLAY_ALLOWANCE.md#the-rule));
 - a failed probe: `window: presents held to A a step: the step ended L ms late after P
   presents, the probe failed after K steps (the last present ...; GPU span G ms a replay); next
-  probe after W steps[, sooner if the GPU has the time]` (K steps since the probe's climb, W the
-  doubled wait; the last words on the timer path while the GPU's figure is trusted);
+  probe after W steps[ (a long game step near it: not doubled)|, sooner if the GPU has the time]` (K
+  steps since the probe's climb, W the wait, doubled but for the first of the last words; both on
+  the timer path, the second while the GPU's figure is trusted);
 - a climb: `window: presents back to H (where they started) after S steps: a probe (GPU span G ms
   a replay, step T ms, period P ms)` (S steps since the drop; the GPU figure reported only). An
   older log's timer path judged the climb by the GPU figure: `... (GPU span G ms x K + step T ms

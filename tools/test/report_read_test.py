@@ -242,8 +242,8 @@ def check_wake():
     sys.path.insert(0, os.path.join(ROOT, "tools"))
     import types
     import report_read  # noqa: E402
-    new = ("; presents paced to 0.6 a step (lowest not held, 93 refused, 0 drops, 0 climbs, climbs "
-           "refused 0; the balance halved by 2 steps late, 598 steps past their due time by the "
+    new = ("; presents paced to 0.6 a step (lowest not held, 93 refused, 0 drops, 0 climbs, probes "
+           "held 0, failed 0; the balance halved by 2 steps late, 598 steps past their due time by the "
            "wake alone (at most 1.42 ms), the wake allowance 1.45 ms (the second latest of the "
            "last 64 sleeps' wakes)); GPU span 26.5 ms")
     old = ("; presents paced to 0.6 a step (lowest not held, 93 refused, 0 drops, 0 climbs, climbs "

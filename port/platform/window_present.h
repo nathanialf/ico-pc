@@ -171,6 +171,7 @@ typedef struct WindowPres {
     PaceWake wake;
     PaceHist gpuHist;
     Uint64 gpuNs, displayWaitNs, fenceWaitNs, stepNs;
+    Uint64 stepOwnNs;       /* stepNs less its waits for a picture's reads (step_note) */
     bool fenceHoldsDisplay; /* RhiStats.fenceWaitsHoldDisplay (OpenGL), vsync on */
     /* a numeric cap above the refresh in mailbox mode held to one present
        a refresh (pace_cap_above_refresh): the refresh at this pace (0: not

@@ -182,7 +182,7 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   `testDefaults`).
 - Pictures as made with vsync off and the frame rate uncapped (`pace_rt_as_made`: the timer path,
   no FIFO lock, the render thread on). The player expects pictures as fast as they are made, as on
-  a PC with vsync off, so neither the [present allowance](DISPLAY.md#the-present-allowance) (kept
+  a PC with vsync off, so neither the [present allowance](DISPLAY_ALLOWANCE.md#the-rule) (kept
   as a measurement: its 10 s part reads `vsync off, uncapped: pictures as made (2 in flight at
   most, the GPU's time would pace them to N.N a step)`) nor `PACE_RT_BEHIND` holds a further
   present there. With the submit thread a blocking present costs the render thread nothing, and
