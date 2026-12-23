@@ -159,3 +159,17 @@ the start-up screen as the renderer draws it, and three entries the first page h
   listed, in that order before the hidden ones, and 15 rows counted. Textures: the counts line, the failed ones by name with why, the replaced ones
   by name, the table bounded at 256. The cost of a busy tick (3000 draws of 300 meshes, 60 box
   drops, 100 skips) over 2000 ticks, printed and under 250 us.
+- `rd_upload_count_test.c` (`rd_upload_count`, `rd_upload_count_gl`; `rd_upload.cmake`): the texture
+  uploads a picture makes, counted as the device's copies between settled pictures (issue 243). Two
+  128x128 textures rewritten each picture in the Original preset: one upload each without
+  mipmapping, four each under a TEX1 of MXL 3; the same bytes given again: none, also as a store of
+  the same authored GS levels, and one for another level; the fog's table: one when it changes, none
+  while it does not; another aspect, Original to Custom and back, two textures rewritten beside each
+  change: those two alone. No device: 77.
+- `rd_upload_ab.cmake` (`rd_upload_levels_ab`, `rd_upload_form_ab`, `rd_upload_form_storage_ab`;
+  `rd_upload.cmake`): the fixtures of `test/fixtures/lists/upload.txt` in the Original preset twice,
+  every PNG of the pass dump the same bytes: every mip chain whole (`ICO_RD_FAKE_ALL_LEVELS=1`)
+  against the levels the draws reach, at the picture that uploads every texture and at the one after
+  it, with fewer copies; the pixel unpack buffer against client memory on llvmpipe's OpenGL
+  (`ICO_GL_FAKE_UPLOAD_MS`), without buffer storage (a 4.3 context) and with it, each run's line
+  naming the form kept. No device: SKIP.

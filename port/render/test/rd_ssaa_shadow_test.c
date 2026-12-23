@@ -25,8 +25,9 @@
  * the shadow commands' size rule (rd__shadow_size_agree, rd_msaa_shadow.c):
  * a scene-sized temporary made at 2x, held across the switch, is made again
  * at SCENE's texels (4096 x 2667 at 5.95349) and agrees, where the rule
- * before skipped every shadow command on it; a named target of another size
- * does not agree. */
+ * before skipped every shadow command on it; so is one of a frame recorded
+ * at another picture shape (GS 512 wide against SCENE's 688); a named target
+ * of another size does not agree. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -304,6 +305,17 @@ static void sizeAgree(void)
     CHECK(shadow0 && !rd__shadow_size_agree(shadow0, ts),
           "size rule: a named target of another size agrees");
     rd__temp_target_free(id);
+    /* a frame recorded at another picture shape: its count target has that
+       frame's GS width, 512 here against SCENE's 688 */
+    const uint32_t nid = rd__temp_target_alloc(512, GH, 0, 1);
+    RdTargetRec *tn = rd__target_rec(nid);
+    const bool wide = tn && rd__shadow_size_agree(tn, ts);
+    printf("  size rule: a temporary of a 512-wide frame against SCENE %ux%u: %s, now %ux%u\n",
+           ts->tw, ts->th, wide ? "made again" : "skipped", tn ? tn->tw : 0, tn ? tn->th : 0);
+    CHECK(wide && tn->w == ts->w && tn->h == ts->h && tn->tw == ts->tw && tn->th == ts->th &&
+              tn->color.id,
+          "size rule: the narrower frame's count target was not made again at SCENE's size");
+    rd__temp_target_free(nid);
 }
 
 int main(void)

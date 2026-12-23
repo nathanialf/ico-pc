@@ -30,16 +30,18 @@
 #include "rd_mesh.h"
 #include "rd_stencil_selftest.h"
 #include "rd_tex.h"
+#include "rd_hold.h" /* a texture changed (the paused scene's hold) */
 #include "rd_upload_late.h"
 #include "rd_why_fake.h"
 #include "rd_price_env.h" /* a release candidate's textures first on OpenGL */
 #include "shader_consts.h"
 #include "texpack.h"
 
-/* The levels a game texture gets: the full chain with power-of-two sides
- * under the Enhanced filter or in the Original preset (where only the draws
- * whose TEX1 mipmaps reach past level 0: rd_replay.c drawGsLevels), else 1. */
-static uint8_t texLevels(const RdTexRec *t)
+/* The levels a game texture can take in the settings in force: the full
+ * chain with power-of-two sides under the Enhanced filter or in the
+ * Original preset, else 1.  What its draws do with its alpha is noted while
+ * this is above 1 (rd_replay.c noteMipUse), made levels or not. */
+uint8_t rd__tex_chain_levels(const RdTexRec *t)
 {
     if (t->replacement) {
         return t->mipLevels; /* texture packs: the image's own levels, whatever the filter */
@@ -57,6 +59,93 @@ static uint8_t texLevels(const RdTexRec *t)
         n++;
     }
     return n;
+}
+
+/* The levels it gets: those a draw can sample.  Under the original filter
+ * only the Original preset's draws whose TEX1 mipmaps read past level 0, at
+ * most level MXL (rd_replay.c drawGsLevels, gsLodWord), so the chain there
+ * ends at the furthest MXL a picture bound the texture with
+ * (RdTexRec.gsNeed, rd__tex_levels_scan), and most textures have level 0
+ * alone: each level is an upload of its own. */
+static uint8_t texLevels(const RdTexRec *t)
+{
+    static int s_all = -1; /* the tests' ICO_RD_FAKE_ALL_LEVELS=1: every chain whole */
+    if (s_all < 0) {
+        const char *e = getenv("ICO_RD_FAKE_ALL_LEVELS");
+        s_all = e && e[0] == '1';
+    }
+    const uint8_t n = rd__tex_chain_levels(t);
+    if (s_all || g_rd.filterUpgrade || t->replacement || (t->gsLevels > 1 && t->gsChain)) {
+        return n;
+    }
+    const uint8_t need = t->gsNeed ? t->gsNeed : 1;
+    return need < n ? need : n;
+}
+
+/* What a game texture's next upload does: its levels and whether a sheet's
+ * texels are baked, and `remake`, a new RHI texture for them.  Levels past
+ * the ones wanted stay as they are while the texels do (no draw samples
+ * them: texSampler, drawGsLevels), so a preset change uploads the textures
+ * that miss a level and no other.  Returns whether it is uploaded. */
+typedef struct TexNext {
+    uint8_t levels, baked;
+    bool remake;
+} TexNext;
+
+static bool texNext(const RdTexRec *t, TexNext *x)
+{
+    x->levels = texLevels(t);
+    x->baked = (uint8_t)rd__sheet_baked(t);
+    x->remake = t->rhi.id && (t->sheetBaked != x->baked ||
+                              (t->dirty ? t->mipLevels != x->levels : t->mipLevels < x->levels));
+    return t->dirty || x->remake;
+}
+
+/* a texture bound under a TEX1: the levels its draws can reach */
+static void levelsNeed(uint32_t id, uint32_t tex1Lod)
+{
+    RdTexRec *t = id && rd_tex1_mipmapped(tex1Lod) ? rd__tex_rec(id) : NULL;
+    if (!t || t->kind != RD_TEXKIND_IMAGE || t->replacement) {
+        return;
+    }
+    const uint8_t need = (uint8_t)(RD_TEX1_MXL(tex1Lod) + 1u);
+    if (need > t->gsNeed) {
+        t->gsNeed = need;
+    }
+    if (!t->dirty && t->rhi.id && t->mipLevels < texLevels(t)) {
+        /* its levels made before this picture's draws */
+        rd__hold_tex_changed(t, RD_HOLD_TEX_LEVELS);
+        g_rd.texDirtyCount++;
+        t->dirty = 1;
+        t->dirtyX0 = t->dirtyY0 = 0;
+        t->dirtyX1 = t->w;
+        t->dirtyY1 = t->h;
+    }
+}
+
+void rd__tex_levels_scan(const RdFrame *f, int keep)
+{
+    if (g_rd.settings.preset != RD_PRESET_ORIGINAL || g_rd.filterUpgrade) {
+        return; /* no draw at the GS's level, or every chain whole */
+    }
+    /* the texture bound with TEX1, whatever draws between (texturing off
+       counts too: a few levels too many, never one too few) */
+    uint32_t tex = f->startState.tex, lod = f->startState.tex1Lod;
+    levelsNeed(tex, lod);
+    for (int l = rd__first_list(keep); l < RD_LIST_COUNT; l++) {
+        const RdCmdList *cl = &f->lists[l];
+        for (uint32_t i = 0; i < cl->count; i++) {
+            const RdCmd *c = &cl->cmds[i];
+            if (c->type == RDC_TEXTURE) {
+                tex = c->u[0];
+            } else if (c->type == RDC_FILTER) {
+                lod = c->u[0];
+            } else {
+                continue;
+            }
+            levelsNeed(tex, lod);
+        }
+    }
 }
 
 /* Texture packs: a replacement's levels as rd__upload_dirty_textures lays them out,
@@ -90,6 +179,60 @@ static uint64_t replacementBytes(const RdTexRec *t)
     uint64_t total = 0;
     for (uint32_t l = 0; p && l < p->levels; l++) {
         total += replacementLevelPitch(t, p->lv[l].w) * ((p->lv[l].h + bw - 1) / bw) + oa;
+    }
+    return total;
+}
+
+/* the ring bytes rd__upload_dirty_textures will take now, as it lays them
+ * out (the changed rectangle of a texture uploaded in place, a whole one
+ * with its levels, a small replacement), so the window the late uploads
+ * take wastes no ring bytes on a replay that re-uploads a rectangle (the
+ * Direct3D 11 backend writes every byte up to the ring's end at a submit,
+ * and the uploads' figure counts them); one it misses takes the ring's
+ * end.  wholeRects: a changed rectangle as the whole texture (the ring's
+ * size) */
+static uint64_t textureBytes(bool wholeRects)
+{
+    const uint64_t pitchA = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
+    const uint64_t offA = rhi_limits()->copyOffsetAlign ? rhi_limits()->copyOffsetAlign : 1u;
+    if (g_rd.texDirtyCount == 0 && g_rd.texLevelsFilter == (int)g_rd.filterUpgrade) {
+        return 0;
+    }
+    uint64_t total = 0;
+    for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
+        const RdTexRec *t = &g_rd.textures[i];
+        if (!t->live || t->kind != RD_TEXKIND_IMAGE) {
+            continue;
+        }
+        if (t->replacement) {
+            const uint64_t b = t->dirty && t->pending ? replacementBytes(t) : 0;
+            total += b <= RD_REPLACEMENT_RING_MAX ? b : 0;
+            continue;
+        }
+        TexNext x;
+        if (!texNext(t, &x)) {
+            continue;
+        }
+        const uint32_t bpp = rd__tex_device_bytes(t);
+        const uint32_t dw = rd__tex_device_w(t), dh = rd__tex_device_h(t);
+        uint32_t rx = 0, ry = 0, rw = dw, rh = dh;
+        if (!wholeRects && t->rhi.id && !x.remake && x.levels <= 1 && t->dirtyX1 > t->dirtyX0 &&
+            t->dirtyY1 > t->dirtyY0 && t->dirtyX1 <= t->w && t->dirtyY1 <= t->h) {
+            rx = t->dirtyX0;
+            ry = t->dirtyY0;
+            rw = t->dirtyX1 - t->dirtyX0;
+            rh = t->dirtyY1 - t->dirtyY0;
+            if (x.baked) {
+                rd__sheet_bake_grow(t, dw, dh, &rx, &ry, &rw, &rh);
+            }
+        }
+        total += ((uint64_t)rw * bpp + pitchA - 1) / pitchA * pitchA * rh + offA;
+        uint32_t w = t->w, h = t->h;
+        for (uint32_t l = 1; l < x.levels; l++) {
+            w = w > 1 ? w / 2 : 1;
+            h = h > 1 ? h / 2 : 1;
+            total += ((uint64_t)w * 4u + pitchA - 1) / pitchA * pitchA * h + offA;
+        }
     }
     return total;
 }
@@ -186,30 +329,10 @@ uint64_t rd__texture_ring_bytes(void)
     /* the decodes in flight into their textures first: their dirty
        rectangles are what the ring holds (rd_tex_decode.h) */
     rdtex_settle();
-    const uint64_t pitchA = rhi_limits()->copyRowPitchAlign;
-    uint64_t total = 0;
-    const bool walk = g_rd.texDirtyCount != 0 || g_rd.texLevelsFilter != (int)g_rd.filterUpgrade;
-    for (uint32_t i = 0; walk && i < RD_MAX_TEXTURES; i++) {
-        const RdTexRec *t = &g_rd.textures[i];
-        if (t->live && t->kind == RD_TEXKIND_IMAGE && t->replacement) {
-            /* texture packs: only the small ones come through the ring */
-            const uint64_t b = t->dirty && t->pending ? replacementBytes(t) : 0;
-            total += b <= RD_REPLACEMENT_RING_MAX ? b : 0;
-            continue;
-        }
-        if (t->live && t->kind == RD_TEXKIND_IMAGE && (t->dirty || t->mipLevels != texLevels(t))) {
-            /* the device's texels: a baked sheet's RGBA8 page and apron */
-            uint64_t pitch =
-                ((uint64_t)rd__tex_device_w(t) * rd__tex_device_bytes(t) + pitchA - 1) / pitchA *
-                pitchA;
-            uint64_t one = pitch * rd__tex_device_h(t) + rhi_limits()->copyOffsetAlign;
-            /* a mip chain adds at most the base again (with the
-             * padding of every level) */
-            total +=
-                texLevels(t) > 1 ? 2 * one + 16 * (pitchA + rhi_limits()->copyOffsetAlign) : one;
-        }
-    }
-    return total;
+    /* as rd__upload_dirty_textures lays them out, but a changed rectangle
+       counted whole (a decode or a draw's mip use can widen it), and the
+       window's alignment (rd__upload_late_reserve) */
+    return textureBytes(true) + 256u;
 }
 
 uint64_t g_rdRingFailOver; /* rd_internal.h: a test's refusal of larger rings */
@@ -555,15 +678,16 @@ void rd__upload_dirty_textures(void)
             }
             continue;
         }
-        const uint8_t levels = texLevels(t);
         /* a sheet's texels baked at 1x, and 2x on the tile-based
          * classes (rd__sheet_baked), its coverage above */
-        const uint8_t baked = (uint8_t)rd__sheet_baked(t);
-        if (t->rhi.id && (t->mipLevels != levels || t->sheetBaked != baked)) {
-            /* the filter option changed, or a sheet's layout (its scale,
-             * ICO_RD_SHEET_SHADER): a new texture with the new level count
-             * or layout (the old one is destroyed after the frames in
-             * flight, rhi_destroy_texture) */
+        TexNext x;
+        (void)texNext(t, &x);
+        const uint8_t levels = x.levels, baked = x.baked;
+        if (x.remake) {
+            /* the filter option changed, or the levels its draws reach, or a
+             * sheet's layout (its scale, ICO_RD_SHEET_SHADER): a new texture
+             * with the new level count or layout (the old one is destroyed
+             * after the frames in flight, rhi_destroy_texture) */
             rhi_destroy_texture(t->rhi);
             t->rhi = (RhiTexture){0};
             t->dirty = 1;
@@ -676,61 +800,6 @@ static uint64_t s_lateBytes; /* the window's size (rd__upload_late_reserve) */
  * in v0.11.2's place (rd__upload_late then records nothing) */
 static bool s_lateDone;
 
-/* the ring bytes rd__upload_dirty_textures will take now, as it lays them
- * out (the changed rectangle of a texture uploaded in place, a whole one
- * with its levels, a small replacement), so the window the late uploads
- * take wastes no ring bytes on a replay that re-uploads a rectangle (the
- * Direct3D 11 backend writes every byte up to the ring's end at a submit,
- * and the uploads' figure counts them); one it misses takes the ring's
- * end */
-static uint64_t lateTextureBytes(void)
-{
-    const uint64_t pitchA = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
-    const uint64_t offA = rhi_limits()->copyOffsetAlign ? rhi_limits()->copyOffsetAlign : 1u;
-    if (g_rd.texDirtyCount == 0 && g_rd.texLevelsFilter == (int)g_rd.filterUpgrade) {
-        return 0;
-    }
-    uint64_t total = 0;
-    for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
-        const RdTexRec *t = &g_rd.textures[i];
-        if (!t->live || t->kind != RD_TEXKIND_IMAGE) {
-            continue;
-        }
-        if (t->replacement) {
-            const uint64_t b = t->dirty && t->pending ? replacementBytes(t) : 0;
-            total += b <= RD_REPLACEMENT_RING_MAX ? b : 0;
-            continue;
-        }
-        const uint8_t levels = texLevels(t);
-        const uint8_t baked = (uint8_t)rd__sheet_baked(t);
-        const bool remade = t->rhi.id && (t->mipLevels != levels || t->sheetBaked != baked);
-        if (!t->dirty && !remade) {
-            continue;
-        }
-        const uint32_t bpp = rd__tex_device_bytes(t);
-        const uint32_t dw = rd__tex_device_w(t), dh = rd__tex_device_h(t);
-        uint32_t rx = 0, ry = 0, rw = dw, rh = dh;
-        if (t->rhi.id && !remade && levels <= 1 && t->dirtyX1 > t->dirtyX0 &&
-            t->dirtyY1 > t->dirtyY0 && t->dirtyX1 <= t->w && t->dirtyY1 <= t->h) {
-            rx = t->dirtyX0;
-            ry = t->dirtyY0;
-            rw = t->dirtyX1 - t->dirtyX0;
-            rh = t->dirtyY1 - t->dirtyY0;
-            if (baked) {
-                rd__sheet_bake_grow(t, dw, dh, &rx, &ry, &rw, &rh);
-            }
-        }
-        total += ((uint64_t)rw * bpp + pitchA - 1) / pitchA * pitchA * rh + offA;
-        uint32_t w = t->w, h = t->h;
-        for (uint32_t l = 1; l < levels; l++) {
-            w = w > 1 ? w / 2 : 1;
-            h = h > 1 ? h / 2 : 1;
-            total += ((uint64_t)w * 4u + pitchA - 1) / pitchA * pitchA * h + offA;
-        }
-    }
-    return total;
-}
-
 static bool texFirstGl(void); /* at the file's end */
 
 uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
@@ -760,7 +829,7 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
     const uint64_t lut = (256u * 4u + pitchA - 1u) / pitchA * pitchA;
     rdtex_settle(); /* the decodes in flight into their textures first, as the uploads do */
     rd_cpu_mark_begin(RD_CPU_UB_SETTLE);
-    s_lateBytes = lateTextureBytes() + (4u + offA) + (lut + offA);
+    s_lateBytes = textureBytes(false) + (4u + offA) + (lut + offA);
     const uint64_t win = rd__ring_alloc(s_lateBytes, 256);
     uploadDummy(); /* the dummy's first upload stays first in the list */
     rd_cpu_mark_begin(RD_CPU_UB_RING);

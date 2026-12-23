@@ -1,0 +1,8 @@
+# rd_upload_ab (test/rd_upload_ab.cmake): each fixture replayed in the Original
+# preset with two forms of the texture uploads; every target byte for byte.
+#
+# the title at frame 300: the castle's walls at the GS's levels (TEX1 MXL 1 to
+# 3), the sea and the fog
+fx-title-0300
+# the opening under the sun: textures with levels beside many without
+fx-opening-sun

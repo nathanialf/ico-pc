@@ -768,15 +768,14 @@ void rdtex__job_finish(RdTexJob *j)
         } else {
             rd_update_texture(t, j->px);
         }
-        /* stored as one level: GS levels an earlier store gave the same
-           texture go (the levels below add them back) */
-        rd__tex_set_levels(t, NULL, 0);
+        /* the levels as stored now, in one step: a store of the same texels
+           and levels again uploads nothing; stored as one level, GS levels
+           an earlier store gave the same texture go */
+        const bool gs = j->n >= 2 && j->chain && j->authored;
+        rd__tex_set_levels(t, gs ? j->chain : NULL, gs ? j->levels : 0);
     }
-    if (j->n >= 2 && j->chain) {
-        if (j->levels > 1) {
-            logAuthored(j->name, j->authored, j->worst, j->levels);
-        }
-        rd__tex_set_levels(t, j->authored ? j->chain : NULL, j->authored ? j->levels : 0);
+    if (j->n >= 2 && j->chain && j->levels > 1) {
+        logAuthored(j->name, j->authored, j->worst, j->levels);
     }
     free(j->px);
     free(j->chain);

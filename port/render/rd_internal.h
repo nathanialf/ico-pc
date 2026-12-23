@@ -757,6 +757,8 @@ typedef struct RdTexRec {
      * as the texture's mips whatever the filter option (uploadMips) and
      * sampled at the GS's level (DF_GS_LOD) */
     uint8_t gsLevels;
+    uint8_t gsNeed; /* the levels the Original preset's draws reach, base included
+                     * (rd__tex_levels_scan, sticky), 0 none seen */
     uint8_t *gsChain;
 } RdTexRec;
 
@@ -4263,6 +4265,12 @@ bool rd__ensure_ring(uint64_t need);
 #define RD_RING_SHRINK_REPLAYS 300u
 #define RD_RING_SHRINK_FLOOR (16ull << 20)
 void rd__upload_dirty_textures(void);
+/* rd_upload.c: before the ring is sized, the image textures a frame's lists
+ * bind with TEX1 mipmapping in the Original preset: the levels they need
+ * noted, and a texture that misses one uploaded again with this replay's */
+void rd__tex_levels_scan(const RdFrame *f, int keep);
+/* the levels a texture can take in the settings in force, made or not */
+uint8_t rd__tex_chain_levels(const RdTexRec *t);
 void rd__upload_meshes(const RdFrame *f, int keep);
 void rd__clear_new_targets(void);
 /* rd_upload.c, the work clear (a diagnostic: ICO_RD_WORK_CLEAR=RRGGBB in
