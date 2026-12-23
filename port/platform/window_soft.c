@@ -19,7 +19,10 @@ int window_soft_case(const struct IcoGpuAccessFacts *facts, int byHand)
         return UI_SOFT_GENERIC;
     }
     if (byHand != CARD_ROUTE_HAND_NO) { /* the player's own step, whatever keeps the node closed */
-        return byHand == CARD_ROUTE_HAND_AUTO ? UI_SOFT_CHOSEN : UI_SOFT_NEXT;
+        return byHand == CARD_ROUTE_HAND_AUTO_UNTRIED   ? UI_SOFT_NOT_TRIED
+               : byHand == CARD_ROUTE_HAND_NEXT_UNTRIED ? UI_SOFT_TRY_NEXT
+               : byHand == CARD_ROUTE_HAND_AUTO         ? UI_SOFT_CHOSEN
+                                                        : UI_SOFT_NEXT;
     }
     switch (facts->kase) {
     case ICO_GPU_ACCESS_NO_NODE:
@@ -52,6 +55,12 @@ static const char *caseWords(int c)
                "(Automatic, then the game started again)";
     case UI_SOFT_NEXT:
         return "the next start may use the chip (the game started again)";
+    case UI_SOFT_NOT_TRIED:
+        return "this start did not try the chip, for Vulkan has no way to it here "
+               "(Automatic, then the game started again)";
+    case UI_SOFT_TRY_NEXT:
+        return "this start did not try the chip, and the setting now lets the next one try it "
+               "(the game started again)";
     case UI_SOFT_UNKNOWN:
         return "the graphics device is there and still the processor draws (cause not known: "
                "send the log)";
@@ -84,6 +93,23 @@ void window_soft_again(void)
     }
     const int rc = noticePush(c);
     fprintf(stderr, "window: the processor's notice asked for again from Options: %s (%s)\n",
+            rc == 0 ? "shown" : "not shown, the popups' queue is full", caseWords(c));
+}
+
+void window_soft_switched(void)
+{
+    static int s_told;
+
+    if (!rhi_soft_device() || s_told) {
+        return;
+    }
+    const int c = window_soft_case(ico_gpu_access_current(), card_route_by_hand());
+    if (c != UI_SOFT_TRY_NEXT) {
+        return; /* the start's notice said what there is to say */
+    }
+    s_told = 1;
+    const int rc = noticePush(c);
+    fprintf(stderr, "window: the processor's notice after the switch: %s (%s)\n",
             rc == 0 ? "shown" : "not shown, the popups' queue is full", caseWords(c));
 }
 

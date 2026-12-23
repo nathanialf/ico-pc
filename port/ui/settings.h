@@ -360,6 +360,10 @@ typedef struct UiGraphicsHost {
        system): the Graphics page's "Why is the game slow?" row
        (UI_OPT_GRAPHICS_SOFT_WHY), shown while software() is 1 */
     void (*softNotice)(void);
+    /* (may be NULL: 0) 1 on a system where a start may miss the graphics
+       chip (ChromeOS's Linux) and this one draws with it: the Graphics API
+       row's note says so (UI_STR_GRAPHICS_API_CHIP_NOTE) */
+    int (*chipDraws)(void);
 } UiGraphicsHost;
 
 void ui_settings_set_graphics_host(const UiGraphicsHost *host);

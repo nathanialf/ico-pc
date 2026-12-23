@@ -31,6 +31,12 @@ const char *ui_soft_notice_body(UiSoftCase c, char *buf, size_t n)
     case UI_SOFT_NEXT:
         snprintf(buf, n, "%s", ui_str(UI_STR_SOFT_NEXT));
         break;
+    case UI_SOFT_NOT_TRIED:
+        snprintf(buf, n, "%s", ui_str(UI_STR_SOFT_NOT_TRIED));
+        break;
+    case UI_SOFT_TRY_NEXT:
+        snprintf(buf, n, "%s", ui_str(UI_STR_SOFT_TRY_NEXT));
+        break;
     case UI_SOFT_UNKNOWN:
         snprintf(buf, n, "%s", ui_str(UI_STR_SOFT_UNKNOWN));
         break;

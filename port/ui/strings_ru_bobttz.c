@@ -1100,4 +1100,11 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = NULL, /* "Keep stage settings between areas" */
     /* "Values you change in the Debug menu's Stage Setting stay when the next area loads. Turning this off forgets them." */
     [UI_STR_OPT_STAGE_KEEP_NOTE] = NULL,
+    /* ---- new since v0.12.7: English until translated ---- */
+    /* "The graphics chip draws the game. Apply switches now; without Apply the choice is used from the next start." */
+    [UI_STR_GRAPHICS_API_CHIP_NOTE] = NULL,
+    /* "The processor is drawing every picture, so the game\nis very slow. This start did not try the graphics\nchip: with Vulkan the game cannot reach it on this\nChromebook. Set Options > Graphics > Graphics API to\nAutomatic, then close the game and start it again:\nit looks for the graphics chip only when it starts." */
+    [UI_STR_SOFT_NOT_TRIED] = NULL,
+    /* "The processor is still drawing every picture, so the\ngame is very slow. The game looks for the graphics\nchip only when it starts, and this start did not.\nClose the game and start it again: it then tries the\ngraphics chip with the Graphics API you chose." */
+    [UI_STR_SOFT_TRY_NEXT] = NULL,
 };

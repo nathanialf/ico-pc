@@ -513,6 +513,8 @@ const char *const
                 [UI_STR_VAL_GRAPHICS_SOFTWARE] = "processore",
                 [UI_STR_GRAPHICS_API_SOFT_NOTE] =
                     "Il processore disegna ogni immagine: nessun chip grafico è in uso, il gioco è molto lento.",
+                [UI_STR_GRAPHICS_API_CHIP_NOTE] =
+                    "Il chip grafico disegna il gioco. Applica cambia subito; senza Applica la scelta vale dal prossimo avvio.",
                 [UI_STR_SOFT_TITLE] =
                     "Il chip grafico non è in uso",
                 [UI_STR_SOFT_GENERIC] =
@@ -525,6 +527,10 @@ const char *const
         "Il processore disegna ogni immagine, quindi il gioco\nè molto lento. Hai scelto tu l'API grafica. Con\nAutomatico il gioco cerca il chip grafico all'avvio e\navvisa se non può usarlo. Imposta Opzioni >\nGrafica > API grafica su Automatico, poi riavvia\nil gioco.",
     [UI_STR_SOFT_NEXT] =
         "Il processore disegna ogni immagine, quindi il gioco\nè molto lento. Il gioco sceglie come disegnare\nall'avvio: il prossimo potrebbe usare il chip grafico.\nRiavvia il gioco per provare.",
+    [UI_STR_SOFT_NOT_TRIED] =
+        "Il processore disegna ogni immagine, quindi il gioco\nè molto lento. Questo avvio non ha provato il chip\ngrafico: con Vulkan il gioco non può usarlo su questo\nChromebook. Imposta Opzioni > Grafica > API grafica su\nAutomatico, poi chiudi e riavvia il gioco: cerca il\nchip grafico solo all'avvio.",
+    [UI_STR_SOFT_TRY_NEXT] =
+        "Il processore disegna ancora ogni immagine, quindi il\ngioco è molto lento. Il gioco cerca il chip grafico\nsolo all'avvio, e questo avvio non lo ha fatto. Chiudi\ne riavvia il gioco: proverà il chip grafico con l'API\ngrafica che hai scelto.",
     [UI_STR_SOFT_UNKNOWN] =
                     "Linux raggiunge il chip grafico, ma il sistema\ndisegna con il processore, quindi il gioco sarà\nmolto lento. La causa qui non è nota: inviaci\nico-pc.log dalla cartella logs.",
                 [UI_STR_OPT_GRAPHICS_ADAPTER] = "Scheda grafica",

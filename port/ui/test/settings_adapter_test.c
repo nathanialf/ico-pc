@@ -588,6 +588,11 @@ static void testAndroidRow(void)
 /* issue 243: the renderer running draws with the processor */
 static int s_soft;
 
+static int fakeChip(void)
+{
+    return 1;
+}
+
 /* a value text v is want, or want cut to its box with an ellipsis */
 static int fitted(const char *v, const char *want)
 {
@@ -672,6 +677,19 @@ static void testSoftware(void)
     v = ui_settings_value_text(UI_OPT_GRAPHICS_API);
     CHECK(strcmp(v, "OpenGL") == 0, "%s", v);
     CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_NOTE, "the note, OpenGL not running");
+    {
+        /* a system where a start may miss the chip: the note says when this
+           one did not; the processor's note goes first */
+        UiGraphicsHost chip = kHostSoft;
+        chip.chipDraws = fakeChip;
+        ui_settings_set_graphics_host(&chip);
+        CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_CHIP_NOTE, "the note, the chip draws");
+        ui_settings_step(UI_OPT_GRAPHICS_API, -1); /* Vulkan, running on the processor */
+        CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_SOFT_NOTE, "the processor's note first");
+        ui_settings_step(UI_OPT_GRAPHICS_API, 1);
+        ui_settings_set_graphics_host(&kHostSoft);
+        CHECK(ui__gfx_api_note() == UI_STR_GRAPHICS_API_NOTE, "a host that does not say");
+    }
     s_soft = 0;
     s_fakeRun = "vulkan";
 
@@ -844,6 +862,17 @@ static void testSoftware(void)
               strstr(body, "Options") == NULL && strstr(body, "Chromebook") == NULL &&
               strstr(body, "ico-pc.log") == NULL,
           "the next start: %s", body);
+    ui_soft_notice_body(UI_SOFT_NOT_TRIED, body, sizeof body);
+    CHECK(strstr(body, "This start did not try the graphics\nchip: with Vulkan") != NULL &&
+              strstr(body, "Options > Graphics > Graphics API to\nAutomatic") != NULL &&
+              strstr(body, "close the game and start it again") != NULL &&
+              strstr(body, "only when it starts") != NULL,
+          "not tried: %s", body);
+    ui_soft_notice_body(UI_SOFT_TRY_NEXT, body, sizeof body);
+    CHECK(strstr(body, "still drawing every picture") != NULL &&
+              strstr(body, "only when it starts, and this start did not") != NULL &&
+              strstr(body, "Close the game and start it again") != NULL,
+          "the next start tries it: %s", body);
     ui_soft_notice_body(UI_SOFT_UNKNOWN, body, sizeof body);
     CHECK(strstr(body, "not known") != NULL && strstr(body, "ico-pc.log") != NULL, "unknown: %s",
           body);
@@ -857,6 +886,9 @@ static void testSoftware(void)
                                    UI_STR_SOFT_NO_GROUP,
                                    UI_STR_SOFT_CHOSEN,
                                    UI_STR_SOFT_NEXT,
+                                   UI_STR_SOFT_NOT_TRIED,
+                                   UI_STR_SOFT_TRY_NEXT,
+                                   UI_STR_GRAPHICS_API_CHIP_NOTE,
                                    UI_STR_SOFT_UNKNOWN,
                                    UI_STR_GRAPHICS_SOFT_WHY,
                                    UI_STR_GRAPHICS_SOFT_WHY_NOTE};

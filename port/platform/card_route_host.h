@@ -53,9 +53,21 @@ typedef enum CardRouteHand {
     CARD_ROUTE_HAND_NEXT,   /* the next start, with the setting as it is now,
                                may use the chip: it takes a setting that is
                                not up yet, or looks where this one could not */
+    /* the same two where this start looked for no way to the chip because
+       the Graphics API it began with, Vulkan, has none on ChromeOS's Linux
+       with the render node closed (issue 243): the words then say so */
+    CARD_ROUTE_HAND_AUTO_UNTRIED, /* and Vulkan is still the setting */
+    CARD_ROUTE_HAND_NEXT_UNTRIED, /* and the setting now is one a start looks
+                                     with: OpenGL, OpenGL ES or Automatic, in
+                                     use by now or not */
 } CardRouteHand;
 
 CardRouteHand card_route_by_hand(void);
+
+/* 1 on ChromeOS's Linux while a graphics chip draws, by whichever way (the
+   Graphics API row's note says it there: whether the chip was reached is
+   the question every start on such a system answers) */
+int card_route_chip_draws(void);
 
 int card_route_check_child_main(void);
 

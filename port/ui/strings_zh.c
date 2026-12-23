@@ -493,6 +493,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_VAL_GRAPHICS_SOFTWARE] = "處理器",
     [UI_STR_GRAPHICS_API_SOFT_NOTE] =
         "處理器正在繪製每個畫面：未使用圖形晶片，因此遊戲會慢到難以遊玩。",
+    [UI_STR_GRAPHICS_API_CHIP_NOTE] =
+        "目前以圖形晶片繪製遊戲。按「套用」會立即切換；不按則從下次啟動起使用您的選擇。",
     [UI_STR_SOFT_TITLE] = "未使用圖形晶片",
     [UI_STR_SOFT_GENERIC] =
         "系統正以處理器繪製每個畫面。沒有使用任何顯示驅動程式，因此遊戲會慢到難以遊玩。",
@@ -506,6 +508,10 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
         "目前以處理器繪製所有畫面，因此遊戲會慢到難以遊玩。您自行選擇了圖形 API。設為自動時，遊戲會在啟動時檢查圖形晶片，若無法使用則會顯示通知。請將選項 > 圖形 > 圖形 API 設為自動，然後重新啟動遊戲。",
     [UI_STR_SOFT_NEXT] =
         "目前以處理器繪製所有畫面，因此遊戲會慢到難以遊玩。遊戲在啟動時選擇繪製方式，因此下次啟動可能會使用圖形晶片。請重新啟動遊戲試試看。",
+    [UI_STR_SOFT_NOT_TRIED] =
+        "目前以處理器繪製所有畫面，因此遊戲會慢到難以遊玩。這次啟動沒有檢查圖形晶片：在這台 Chromebook 上，使用 Vulkan 時無法使用圖形晶片。請將選項 > 圖形 > 圖形 API 設為自動，然後結束遊戲並重新啟動。遊戲只在啟動時檢查圖形晶片。",
+    [UI_STR_SOFT_TRY_NEXT] =
+        "目前仍以處理器繪製所有畫面，因此遊戲會慢到難以遊玩。遊戲只在啟動時檢查圖形晶片，而這次啟動沒有檢查。請結束遊戲並重新啟動，遊戲會以您選擇的圖形 API 檢查圖形晶片。",
     [UI_STR_SOFT_UNKNOWN] =
         "Linux 能存取圖形晶片，但系統仍以處理器繪製，因此遊戲會慢到難以遊玩。這裡無法得知原因：請回報 logs 資料夾中的 ico-pc.log。",
     [UI_STR_OPT_GRAPHICS_ADAPTER] = "顯示卡",

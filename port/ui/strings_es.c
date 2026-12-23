@@ -507,6 +507,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_VAL_GRAPHICS_SOFTWARE] = "procesador",
         [UI_STR_GRAPHICS_API_SOFT_NOTE] =
             "El procesador dibuja cada imagen: no hay chip gráfico en uso, el juego va muy lento.",
+        [UI_STR_GRAPHICS_API_CHIP_NOTE] =
+            "El chip gráfico dibuja el juego. Aplicar cambia ahora; sin Aplicar, la elección se usa en el próximo inicio.",
         [UI_STR_SOFT_TITLE] =
             "El chip gráfico no está en uso",
         [UI_STR_SOFT_GENERIC] =
@@ -519,6 +521,10 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         "El procesador dibuja cada imagen, así que el juego va\nmuy lento. Elegiste tú la API gráfica. En Automático,\nel juego busca el chip gráfico al iniciar y avisa si\nno puede usarlo. Pon Opción > Gráficos >\nAPI gráfica en Automático y vuelve a iniciar el juego.",
     [UI_STR_SOFT_NEXT] =
         "El procesador dibuja cada imagen, así que el juego va\nmuy lento. El juego elige cómo dibujar al iniciar, así\nque el próximo inicio quizá use el chip gráfico.\nVuelve a iniciar el juego para probarlo.",
+    [UI_STR_SOFT_NOT_TRIED] =
+        "El procesador dibuja cada imagen, así que el juego va\nmuy lento. Este inicio no probó el chip gráfico: con\nVulkan, el juego no llega a él en este Chromebook. Pon\nOpción > Gráficos > API gráfica en Automático, cierra\nel juego y vuelve a iniciarlo: solo busca el chip\ngráfico al iniciar.",
+    [UI_STR_SOFT_TRY_NEXT] =
+        "El procesador sigue dibujando cada imagen, así que el\njuego va muy lento. El juego solo busca el chip gráfico\nal iniciar, y este inicio no lo hizo. Cierra el juego\ny vuelve a iniciarlo: entonces probará el chip gráfico\ncon la API gráfica que elegiste.",
     [UI_STR_SOFT_UNKNOWN] =
             "Linux llega al chip gráfico, pero el sistema\ndibuja con el procesador, así que el juego irá muy\nlento. Aquí no se sabe la causa: envíanos\nico-pc.log de la carpeta logs.",
         [UI_STR_OPT_GRAPHICS_ADAPTER] = "Tarjeta gráfica",

@@ -576,7 +576,7 @@ static void testTransient(void)
         static const struct {
             const char *next;
             UiStrId box;
-        } kThen[] = {{"", 0}, {"vulkan", UI_STR_SOFT_CHOSEN}, {"opengl", 0}, {"opengles", 0}};
+        } kThen[] = {{"", 0}, {"vulkan", UI_STR_SOFT_NOT_TRIED}, {"opengl", 0}, {"opengles", 0}};
 
         for (size_t i = 0; i < sizeof kThen / sizeof kThen[0]; i++) {
             forget();
@@ -652,7 +652,7 @@ static void testKinds(void)
         forget();
         world(0, 0, 1);
         start("vulkan");
-        BOX(UI_STR_SOFT_CHOSEN, "Vulkan by hand");
+        BOX(UI_STR_SOFT_NOT_TRIED, "Vulkan by hand");
         start("");
         BOX(k[i].none, "Automatic, both declined");
         start("vulkan");
@@ -831,9 +831,24 @@ static void testSwitch(void)
     }
     forget();
     start("vulkan");
-    BOX(UI_STR_SOFT_CHOSEN, "Vulkan at the start");
+    BOX(UI_STR_SOFT_NOT_TRIED, "Vulkan at the start");
     (void)set("", 1);
-    BOX(UI_STR_SOFT_NEXT, "Automatic applied after Vulkan at the start");
+    BOX(UI_STR_SOFT_TRY_NEXT, "Automatic applied after Vulkan at the start");
+    /* the reporter's run (issue 243): OpenGL or OpenGL ES applied after a
+       start on Vulkan does not reach the chip, and the next start does */
+    for (int a = 1; a < 3; a++) {
+        forget();
+        world(1, 1, 1);
+        start("vulkan");
+        (void)set(kNames[a], 0);
+        BOX(UI_STR_SOFT_TRY_NEXT, "set, not applied");
+        CHECK(set(kNames[a], 1) == 0, "%s applied: the processor still", kNames[a]);
+        BOX(UI_STR_SOFT_TRY_NEXT, "applied");
+        CHECK(card_route_chip_draws() == 0, "the row's note claims the chip");
+        CHECK(run(kNames[a]) == 1, "the next start on %s has the chip", kNames[a]);
+        CHECK(card_route_chip_draws() == 1, "the row's note says the chip draws");
+        CHECK(set("vulkan", 1) == 0 && card_route_chip_draws() == 0, "and not on Vulkan");
+    }
     /* a setting that is known to have no way to the chip is not a reason to
        start again: Vulkan, and an API declined in this Linux */
     forget();
@@ -967,7 +982,7 @@ static void ended(const char *what)
    something, and the way ends on the chip or on a box without a step. */
 static void follow(int c, const char *set1, int closed, const char *what)
 {
-    int next = c == UI_SOFT_NEXT;
+    int next = c == UI_SOFT_NEXT || c == UI_SOFT_TRY_NEXT;
     const char *setting = next ? set1 : "";
     if (seen('f', setting)) {
         return;
@@ -980,7 +995,8 @@ static void follow(int c, const char *set1, int closed, const char *what)
             return;
         }
         (void)box();
-        if (!isBox(UI_STR_SOFT_CHOSEN) && !isBox(UI_STR_SOFT_NEXT)) {
+        if (!isBox(UI_STR_SOFT_CHOSEN) && !isBox(UI_STR_SOFT_NEXT) &&
+            !isBox(UI_STR_SOFT_NOT_TRIED) && !isBox(UI_STR_SOFT_TRY_NEXT)) {
             if (closed) {
                 ended(what);
                 (void)run("vulkan");
@@ -989,7 +1005,7 @@ static void follow(int c, const char *set1, int closed, const char *what)
             }
             return;
         }
-        next = isBox(UI_STR_SOFT_NEXT);
+        next = isBox(UI_STR_SOFT_NEXT) || isBox(UI_STR_SOFT_TRY_NEXT);
         setting = next ? setting : "";
     }
     CHECK(0, "%s: the steps do not end", what);
@@ -1050,6 +1066,7 @@ static void testStates(void)
                                 (now % 4 > 0 && !haveAll(kSet[now % 4]))) {
                                 continue;
                             }
+                            const int bridges = s_bridges;
                             (void)run(kSet[st]);
                             if (set(kSet[now % 4], now / 4)) {
                                 continue; /* the chip: no box */
@@ -1073,7 +1090,11 @@ static void testStates(void)
                                 kSet[st], kSet[now % 4], now / 4 ? " applied" : "", build, c);
                             seen[access][c]++;
                             boxes++;
-                            const int step = c == UI_SOFT_CHOSEN || c == UI_SOFT_NEXT;
+                            const int untried = c == UI_SOFT_NOT_TRIED || c == UI_SOFT_TRY_NEXT;
+                            const int step = c == UI_SOFT_CHOSEN || c == UI_SOFT_NEXT || untried;
+                            CHECK(!untried || (closed && st == 1 && s_bridges == bridges &&
+                                               (c == UI_SOFT_NOT_TRIED) == (now % 4 == 1)),
+                                  "%s: says the start did not try the chip", what);
                             CHECK((c == UI_SOFT_NO_NODE) == (access == 1), "%s", what);
                             if (step) {
                                 CHECK(c != UI_SOFT_CHOSEN || now % 4 > 0, "%s: chosen by hand",
@@ -1130,12 +1151,20 @@ int main(int argc, char **argv)
         start(kVulkan[i]);
         HAS(s_log, "is not tried: the Graphics API chosen is Vulkan");
         HAS(s_log, "Automatic would look for the graphics chip at a start");
-        BOX(UI_STR_SOFT_CHOSEN, "Vulkan by hand");
+        BOX(UI_STR_SOFT_NOT_TRIED, "Vulkan by hand");
     }
     /* the start's own notice, once a run */
     s_body[0] = '\0';
     window_soft_start("vulkan");
-    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_CHOSEN]) == 0, "at the start: %s", s_body);
+    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_NOT_TRIED]) == 0, "at the start: %s", s_body);
+    /* Apply of OpenGL then says by itself that the next start tries the
+       chip, once a run */
+    s_body[0] = '\0';
+    CHECK(set("opengl", 1) == 0, "OpenGL applied: the processor still");
+    CHECK(strcmp(s_body, ui_strings_en[UI_STR_SOFT_TRY_NEXT]) == 0, "after Apply: %s", s_body);
+    s_body[0] = '\0';
+    (void)set("opengles", 1);
+    CHECK(s_body[0] == '\0', "a second Apply: %s", s_body);
     CHECK(s_bridges == 0 && s_children == 0, "nothing was started (%d, %d)", s_bridges, s_children);
 
     /* what else keeps the way shut: Automatic would not help */

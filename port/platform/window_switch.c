@@ -559,6 +559,9 @@ int ico_window_switch_pump(void)
            line with the renderer that is up now, after Apply and after a
            revert alike (card_route.h) */
         card_route_renderer_up(want, rhi_adapter_name());
+        if (s_sw.why == UI_GFX_WHY_APPLY) {
+            window_soft_switched(); /* the chip is looked for at a start alone (issue 243) */
+        }
     }
     s_sw.secs = secs;
     s_sw.result = r == 0    ? UI_GFX_SWITCH_DONE
@@ -750,6 +753,7 @@ void ico_window_switch_install(void)
     h.runningAdapter = hostRunningAdapter;
     h.software = hostSoftware;
     h.softNotice = window_soft_again;
+    h.chipDraws = card_route_chip_draws;
     ui_settings_set_graphics_host(&h);
     installAdapters();
 }

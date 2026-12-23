@@ -510,6 +510,8 @@ const char *const
             [UI_STR_VAL_GRAPHICS_SOFTWARE] = "processeur",
             [UI_STR_GRAPHICS_API_SOFT_NOTE] =
                 "Le processeur dessine chaque image : aucune puce graphique n'est utilisée, le jeu est très lent.",
+            [UI_STR_GRAPHICS_API_CHIP_NOTE] =
+                "La puce graphique dessine le jeu. Appliquer change maintenant ; sinon, le choix sert au prochain démarrage.",
             [UI_STR_SOFT_TITLE] =
                 "La puce graphique n'est pas utilisée",
             [UI_STR_SOFT_GENERIC] =
@@ -522,6 +524,10 @@ const char *const
         "Le processeur dessine toutes les images : le jeu est\ntrès lent. Vous avez choisi vous-même l'API graphique.\nSur Automatique, le jeu cherche la puce graphique au\ndémarrage et le dit s'il ne peut pas l'utiliser.\nMettez Options > Graphismes > API graphique sur\nAutomatique, puis relancez le jeu.",
     [UI_STR_SOFT_NEXT] =
         "Le processeur dessine toutes les images : le jeu est\ntrès lent. Le jeu choisit comment dessiner au\ndémarrage : le prochain utilisera peut-être la puce\ngraphique. Relancez le jeu pour essayer.",
+    [UI_STR_SOFT_NOT_TRIED] =
+        "Le processeur dessine toutes les images : le jeu est\ntrès lent. Ce démarrage n'a pas essayé la puce\ngraphique : avec Vulkan, le jeu ne peut pas l'atteindre\nsur ce Chromebook. Mettez Options > Graphismes >\nAPI graphique sur Automatique, puis fermez et relancez\nle jeu : il ne cherche la puce qu'au démarrage.",
+    [UI_STR_SOFT_TRY_NEXT] =
+        "Le processeur dessine toujours toutes les images : le\njeu est très lent. Le jeu ne cherche la puce graphique\nqu'au démarrage, et celui-ci ne l'a pas fait. Fermez\net relancez le jeu : il essaiera alors la puce\ngraphique avec l'API graphique choisie.",
     [UI_STR_SOFT_UNKNOWN] =
                 "Linux atteint la puce graphique, mais le système\ndessine avec le processeur : le jeu sera très lent.\nLa cause n'est pas connue ici : envoyez-nous\nico-pc.log depuis le dossier logs.",
             [UI_STR_OPT_GRAPHICS_ADAPTER] = "Carte graphique",

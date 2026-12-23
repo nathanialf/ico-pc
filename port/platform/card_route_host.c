@@ -48,6 +48,8 @@ static struct {
     int others;           /* the APIs this build links: HAVE_ */
     int began;            /* card_route_begin ran on a Linux with facts */
     int cros;             /* on ChromeOS's */
+    int choiceAlone;      /* the start looked for no way to the chip for its Graphics API alone */
+    int soft;             /* the renderer up now draws with the processor */
     int first;            /* the start's own renderer: 0 not up, 1 the chip, -1 the processor */
     int said;             /* the last answer logged, plus one */
     int markedUp;         /* the kept mark is "up" */
@@ -561,14 +563,20 @@ static CardRouteHand hand_now(const char *now, char *say1, size_t size)
         return CARD_ROUTE_HAND_NEXT;
     }
     /* set and not up: the next start uses it, unless this one began with it
-       on the processor, or it is known to have no way to the chip */
-    if (strcmp(now, s.up) != 0 && !(strcmp(now, s.startChosen) == 0 && s.first < 0) &&
+       on the processor, or it is known to have no way to the chip.  Applied
+       in a run that began on an API without a way: the way is looked for at
+       a start alone, so the next one looks */
+    const int up = strcmp(now, s.up) == 0;
+    if ((!up || s.choiceAlone) && !(strcmp(now, s.startChosen) == 0 && s.first < 0) &&
         !(closed &&
           (card_route_kept_api(&s.kept, now) == NULL || card_route_kept_closed(&s.kept, now)))) {
         snprintf(say1, size,
-                 "the next start may use the graphics chip: %s is set and not in use, the "
+                 "the next start may use the graphics chip: %s is set and %s, the "
                  "processor draws with %s",
-                 card_route_api_pretty(now), card_route_api_pretty(s.up));
+                 card_route_api_pretty(now),
+                 up ? "in use, applied after a start that looked for no way to the chip"
+                    : "not in use",
+                 card_route_api_pretty(s.up));
         return CARD_ROUTE_HAND_NEXT;
     }
     snprintf(say1, size,
@@ -581,13 +589,23 @@ static CardRouteHand hand_now(const char *now, char *say1, size_t size)
 CardRouteHand card_route_by_hand(void)
 {
     char line[1300];
-    const CardRouteHand h =
-        hand_now(api_name(ico_config_get_string("video.backend", NULL)), line, sizeof line);
+    const char *now = api_name(ico_config_get_string("video.backend", NULL));
+    CardRouteHand h = hand_now(now, line, sizeof line);
+    if (s.choiceAlone) {
+        h = h == CARD_ROUTE_HAND_NEXT                                 ? CARD_ROUTE_HAND_NEXT_UNTRIED
+            : h == CARD_ROUTE_HAND_AUTO && strcmp(now, "vulkan") == 0 ? CARD_ROUTE_HAND_AUTO_UNTRIED
+                                                                      : h;
+    }
     if (line[0] != '\0' && s.said != (int)h + 1) {
         ico_diag_log("window: %s", line);
         s.said = (int)h + 1;
     }
     return h;
+}
+
+int card_route_chip_draws(void)
+{
+    return s.cros && s.up[0] != '\0' && !s.soft;
 }
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name))
@@ -606,7 +624,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     memset(&f, 0, sizeof f);
     memset(&s.kept, 0, sizeof s.kept);
     s.facts = f;
-    s.first = s.said = 0;
+    s.first = s.said = s.choiceAlone = s.soft = 0;
     s.up[0] = s.firstUp[0] = '\0';
     s.began = gf != NULL;
     s.cros = gf != NULL && gf->cros;
@@ -645,6 +663,7 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
         /* the choice alone: what Automatic would do is asked of the
            session and the kept verdict too, for the notice */
         if (card_route_choice_alone(&f, apis, &n)) {
+            s.choiceAlone = 1;
             f.sessionAnswers = session_answers();
             kept_load(&f);
         }
@@ -889,8 +908,9 @@ void card_route_renderer_up(const char *backend, const char *renderer)
     const char *b = api_name(backend);
     const int reach = ico_gpu_reach_of(renderer);
     snprintf(s.up, sizeof s.up, "%s", b);
+    s.soft = reach == ICO_GPU_REACH_PROCESSOR || reach == ICO_GPU_REACH_HOST_SOFT;
     if (s.first == 0) {
-        s.first = reach == ICO_GPU_REACH_PROCESSOR || reach == ICO_GPU_REACH_HOST_SOFT ? -1 : 1;
+        s.first = s.soft ? -1 : 1;
         snprintf(s.firstUp, sizeof s.firstUp, "%s", b);
     }
     route_renderer_up(b, renderer, reach);
@@ -938,6 +958,11 @@ int card_route_check_child_main(void)
 CardRouteHand card_route_by_hand(void)
 {
     return CARD_ROUTE_HAND_NO;
+}
+
+int card_route_chip_draws(void)
+{
+    return 0;
 }
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name))
