@@ -57,7 +57,10 @@ foreach(_line
         string(APPEND _bad "\n  no \"${_line}\" line")
     endif()
 endforeach()
-foreach(_line "ico_pc: WATCHDOG" "ico_pc: CRASH" "FAILED (" "OpenGL does not start")
+# "window: 1x1 pixels": the size of the compile thread's hidden window taken
+# for the game's (issue 243, window_own.h)
+foreach(_line "ico_pc: WATCHDOG" "ico_pc: CRASH" "FAILED (" "OpenGL does not start"
+              "window: 1x1 pixels" "swapchain 1x1:")
     string(FIND "${_text}" "${_line}" _at)
     if(NOT _at LESS 0)
         string(REGEX MATCH "[^\n]*${_line}[^\n]*" _hit "${_text}")

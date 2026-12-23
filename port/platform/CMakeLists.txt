@@ -1372,6 +1372,25 @@ function(_ico_window_video_test)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_video_test)
 
+# The events of the game's other SDL windows (the OpenGL compile thread's
+# hidden 1x1 one) kept from its handlers (window_own.c, issue 243), on SDL's
+# offscreen video driver; as window_video above.
+function(_ico_window_own_test)
+    if(NOT TARGET SDL3::SDL3-shared)
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    add_executable(window_own_test "${_dir}/test/window_own_test.c" "${_dir}/window_own.c")
+    target_compile_options(window_own_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(window_own_test PRIVATE SDL3::SDL3-shared)
+    ico_copy_sdl3_dll(window_own_test)
+    if(ICO_RUN_TESTS)
+        add_test(NAME window_own COMMAND window_own_test)
+        set_tests_properties(window_own PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_own_test)
+
 # SDL's video start with its second try (video_start.c, issue 244): a video
 # driver asked for by name that does not start (SDL_VIDEODRIVER, SDL_VIDEO_DRIVER
 # or the hint naming a driver the library does not hold) does not end the

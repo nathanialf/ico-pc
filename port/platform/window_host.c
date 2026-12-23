@@ -101,6 +101,7 @@
 #include "window_start.h" /* the start-up screen and the change screen */
 #include "window_sweep.h"
 #include "window_lifecycle.h"
+#include "window_own.h"
 #include "window_pump_win.h"
 #include "window_pump.h"
 #include "window_pictures.h"
@@ -3509,7 +3510,7 @@ int ico_window_pump(void)
     /* the RetroAchievements page's field typed into: the text input on, its
        keys the field's (window_text.h) */
     window_text_sync(s_window);
-    while (pump_poll(&e)) {
+    while (pump_poll(&e, s_window)) {
         const Uint64 h0 = SDL_GetTicksNS();
         const char *name = pump_event_name(e.type);
 
@@ -3803,7 +3804,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
     pump_joysticks(); /* SDL_PollEvent no longer does it (ico_window_open) */
 #endif
     if (s_open) {
-        while (pump_poll(&e)) {
+        while (pump_poll(&e, s_window)) {
             progress_event(&e, &cancel, &closing);
         }
     } else {
@@ -3822,7 +3823,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
             pump_slow(PART_POLL, t0);
         }
         for (i = 0; i < sizeof(k_taken) / sizeof(k_taken[0]); i++) {
-            while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, k_taken[i], k_taken[i]) == 1) {
+            while (ico_window_take(&e, k_taken[i], s_window)) {
                 progress_event(&e, &cancel, &closing);
             }
         }

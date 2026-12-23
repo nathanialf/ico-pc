@@ -24,9 +24,10 @@ void pump_describe(char *out, size_t size);
    events before it */
 void pump_slow(const char *part, Uint64 t0);
 
-/* SDL_PollEvent, marked as a wait the system holds (the watchdog does not
+/* SDL_PollEvent without the events of windows that are not game
+   (window_own.h), marked as a wait the system holds (the watchdog does not
    count it, diag_host.h ico_diag_os_wait_enter) and timed */
-bool pump_poll(SDL_Event *e);
+bool pump_poll(SDL_Event *e, SDL_Window *game);
 
 #ifdef _WIN32
 /* SDL_UpdateJoysticks, out of SDL_PollEvent on Windows
