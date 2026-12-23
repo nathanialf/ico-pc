@@ -35,6 +35,9 @@
 #include <stddef.h>
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name));
+/* 1 when this start's window goes on the route, as far as is known before
+   SDL's video start */
+int card_route_in_use(void);
 int card_route_before_video(void);
 void card_route_after_video(const char *driver);
 void card_route_renderer_up(const char *backend, const char *renderer);

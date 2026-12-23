@@ -797,6 +797,11 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
     return backend;
 }
 
+int card_route_in_use(void)
+{
+    return s.use;
+}
+
 int card_route_before_video(void)
 {
     char how[120], fd[24];
@@ -969,6 +974,11 @@ const char *card_route_begin(const char *backend, bool (*have)(const char *name)
 {
     (void)have;
     return backend;
+}
+
+int card_route_in_use(void)
+{
+    return 0;
 }
 
 int card_route_before_video(void)
