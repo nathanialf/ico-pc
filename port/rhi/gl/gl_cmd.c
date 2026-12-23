@@ -335,6 +335,10 @@ static bool gl_host_blend(const GlRaster *w, uint32_t colourCount)
         const char *v = getenv("ICO_GL_FAKE_DUAL_KEPT");
         s_hb.fake = v && v[0] == '1';
         s_hb.fakeRead = true;
+        if (s_hb.fake) {
+            GL_LOG_DIRECT("a draw into several targets behind a dual-source blend is refused "
+                          "(ICO_GL_FAKE_DUAL_KEPT, the tests)");
+        }
     }
     for (uint32_t i = 0; i < RHI_MAX_COLOR_TARGETS && i < colourCount; i++) {
         const GLenum f[4] = {w->src[i], w->dst[i], w->srcA[i], w->dstA[i]};

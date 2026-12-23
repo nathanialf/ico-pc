@@ -197,7 +197,8 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   device. Before a pass of several targets a point is now drawn into a small target of the
   backend's own with a plain function (`gl_warm_plain_draw`), only where a dual-source draw came
   since the last one. virglrenderer's log on the other side names a refused draw (`context error
-  reported ... Unknown 1282`). Test: `rhi_gl_first_draw` with `ICO_GL_FAKE_DUAL_KEPT=1`, under which
+  reported ... Unknown 1282`). Test: `rhi_gl_first_draw` with `ICO_GL_FAKE_DUAL_KEPT=1` (said once in
+  the log), under which
   the backend refuses such a draw as the other side would.
 - **The pre-pass's self-test there** compares two programs that virgl translated apart, without GLSL's
   `precise`: up to one byte in a thousand may be one level off (35 of 98304 on virgl over llvmpipe),
