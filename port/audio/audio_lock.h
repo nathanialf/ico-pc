@@ -36,6 +36,16 @@ typedef void (*IcoAudioLockFn)(void *user);
    take), so the audio thread can say who it waited for. */
 void ico_audio_lock_at(const char *who);
 #define ico_audio_lock() ico_audio_lock_at(__func__)
+/* The same take from a function whose code a released version's save states
+   name (port/state_legacy/README.md, "Before a merge"): lock_for_<fn>(), a
+   call without arguments, as ico_audio_lock was up to v0.12.7, so fn's code
+   stays the release's and the holder is still named after it.  Out of line:
+   inlined, the name's address would be back in fn. */
+#define ICO_AUDIO_LOCK_FOR(fn)                                                                     \
+    __attribute__((noinline)) static void lock_for_##fn(void)                                      \
+    {                                                                                              \
+        ico_audio_lock_at(#fn);                                                                    \
+    }
 void ico_audio_unlock(void);
 /* The function holding the lock now, NULL for none; any thread. */
 const char *ico_audio_lock_holder(void);

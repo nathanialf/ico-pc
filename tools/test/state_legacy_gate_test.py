@@ -5,7 +5,7 @@ ico_fiber_yield), one that makes an indirect call, one that can hold no frame, a
 function, with their symbol files and lld-style link maps naming real game source files.
 The same code passes; a yielding game function changed while its source file did not fails
 naming it and saying what to do; the same change passes when its file is in the changed
-list, or when port/state_legacy/code_changes.txt (a copy under $TMPDIR) records it with
+list (unless a thread is started with the function, iosThreadCreate: every state holds its frame), or when port/state_legacy/code_changes.txt (a copy under $TMPDIR) records it with
 its new hash; a change of the function that can hold no frame is not gated; the indirect
 caller is gated; the new library holding the linker's erratum 843419 patch site where the
 release had the load (the bird's case, v0.11.16-rc8) passes, as rules 3 hash it as the
@@ -59,7 +59,10 @@ and its code took the address of, under another name in the objects (v0.12.7-rc7
 pipeline_progress as window_pipeline_progress), fails; kept under its name with a forward, moved
 to another object given, never taken, or only declared and called in that source, it does not;
 proven in not_held.txt it is listed; a name two files of the release define while its library
-held one is not judged; an object's source by its path under CMakeFiles. The files are written
+held one is not judged; an object's source by its path under CMakeFiles. The sources alone
+(source_cases): a function gone, a second static of its name, one of two gone and both of two
+changed fail; one of two changed, a comment, a prototype, a call, a name proven in not_held.txt
+and a function kept behind an attribute do not. The files are written
 under $TMPDIR."""
 import gzip
 import os
@@ -789,6 +792,43 @@ def gone_cases():
     return bad
 
 
+def source_cases():
+    """state_legacy_table.source_starts, the sources' part of the function pointer rule"""
+    slt = state_legacy_table
+    bad = []
+    core = ("static void remade(void *arg);\n"
+            "static void remade(void *arg)\n{\n    (void)arg;\n    again();\n}\n\n"
+            "void open_it(void)\n{\n    on_host(remade, 0);\n}\n")
+    a = "static void tick(void)\n{\n    one();\n}\n"
+    b = "static void tick(void)\n{\n    two();\n}\n"
+    old = {"port/core.c": core, "port/a.c": a, "port/b.c": b}
+    kept = core.replace("static void remade(void *arg)\n{", "__attribute__((noinline)) static void remade(void *arg)\n{")
+    for name, change, settled, want in (
+            ("unchanged", {}, (), []),
+            ("gone, its prototype and a call left",
+             {"port/core.c": "static void remade(void *arg);\nvoid f(void)\n{\n    remade(0);\n}\n"}, (), ["remade"]),
+            ("gone, settled", {"port/core.c": "void f(void)\n{\n}\n"}, ("remade",), []),
+            ("kept behind an attribute", {"port/core.c": kept}, (), []),
+            ("changed, the name once", {"port/core.c": core.replace("again", "anew")}, (), []),
+            ("moved to another file", {"port/core.c": "", "port/moved.c": core}, (), []),
+            ("a second static of the name", {"port/new.c": "static int remade(int x,\n                  int y)\n{\n}\n"},
+             (), ["remade"]),
+            ("a third namesake", {"port/new.c": a}, (), ["tick"]),
+            ("one of two gone", {"port/b.c": "int x;\n"}, (), ["tick"]),
+            ("one of two changed", {"port/b.c": b.replace("two", "three")}, (), []),
+            ("one of two changed, a comment in the other",
+             {"port/a.c": a.replace("one();", "one(); /* now */"), "port/b.c": b.replace("two", "three")}, (), []),
+            ("both of two changed", {"port/a.c": a.replace("one", "zero"), "port/b.c": b.replace("two", "three")},
+             (), ["tick"])):
+        new = dict(old)
+        new.update(change)
+        got = [nm for nm, _ in slt.source_starts({"remade", "tick", "library_fn"}, slt.source_functions(old.items()),
+                                                 slt.source_functions(new.items()), settled)]
+        if got != want:
+            bad.append("source_starts, %s: %s, want %s" % (name, got, want))
+    return bad
+
+
 def dead_paths_cases():
     """dead_at_make, main's conservative rules (straight-line from the making word, held at any
     conditional branch, at a branch out of the unit and with the value in x0 to x7 or x19 to x30)
@@ -877,6 +917,13 @@ def main():
         rc, out = gate(tmp, root, changed, [files["act_bird.c"]])
         if rc != 0 or "changed with its source %s: gYield" % files["act_bird.c"] not in out:
             bad.append("the same, its file changed: exit %d: %s" % (rc, out))
+        # the same where gYield is a thread's own function: every state holds its frame
+        tree(os.path.join(tmp, "new"), more=[("ico2/t.c", "void f(void)\n{\n    iosThreadCreate(&th, 1, gYield, 0,\n"
+                                              "                    stack, 64, 15);\n}\n")])
+        rc, out = gate(tmp, root, changed, [files["act_bird.c"]])
+        if rc == 0 or "FAIL gYield (%s) is a thread's own function" % files["act_bird.c"] not in out:
+            bad.append("the same, a thread's own function: exit %d: %s" % (rc, out))
+        tree(os.path.join(tmp, "new"))
         new = [h for h in state_legacy_table.unit_hashes(syms(), [l for l in syms().splitlines()
                                                                    if l.startswith("section ")], changed, 3)
                if h[0] == 0x1ff0][0][2]
@@ -931,6 +978,7 @@ def main():
             bad.append("the new library with an erratum patch site: exit %d: %s" % (rc, out))
         bad += namesake_cases(tmp, root, files)
         bad += gone_cases()
+        bad += source_cases()
         table(root, rel)
         tree(os.path.join(tmp, "new"))
         bad += carry_cases(tmp, root, rel)

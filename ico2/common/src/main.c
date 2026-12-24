@@ -136,14 +136,11 @@ int ico_kernel_raise_intc(int cause);
 void ico_vsync(int field_parity);
 /* port/platform/trace_host.c: one Main tick done (trace, --ticks, pad script) */
 void ico_host_main_tick(void);
-
-#ifdef ICO_RD
-
-/* port/render/rd.h: the next frame is open, the closed one's picture goes */
-void rd_frame_go(void);
-
-#endif
-
+/* port/game/frame_go.c: _PopVu0Registers and gsb_UpdateGSSystem, then the
+   closed frame's picture goes.  In the place of the call each takes, so the
+   scheduler's code, which every save state holds a frame of, stays the same. */
+void ico_frame_go_pop(void);
+void ico_frame_go_update(int n);
 /* port/platform/diag_host.c: boot milestones in the log, and the names of
    this file's static thread functions */
 void ico_host_milestone(const char *what);
@@ -643,10 +640,7 @@ static void scheduler_jun26(void)
                     if (gsb_SyncGSSystem() != 0) {
                         goto skip;
                     }
-                    gsb_UpdateGSSystem(0);
-#ifdef ICO_RD
-                    rd_frame_go(); /* PC port */
-#endif
+                    ico_frame_go_update(0); /* PC port: gsb_UpdateGSSystem */
                     if (systemStatus[5] != 0) {
                         if (iosCdvdDiskStatusGet() != 0) {
                             frameReady = 0;
@@ -715,10 +709,7 @@ static void scheduler(void)
                     }
                     _PushVu0Registers();
                     gsb_UpdateGSSystem(0);
-                    _PopVu0Registers();
-#ifdef ICO_RD
-                    rd_frame_go(); /* PC port */
-#endif
+                    ico_frame_go_pop(); /* PC port: _PopVu0Registers */
                     if (systemStatus[5] != 0) {
                         if (iosCdvdDiskStatusGet() != 0) {
                             frameReady = 0;

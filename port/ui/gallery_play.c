@@ -137,10 +137,17 @@ static int s_seLoops;
 #define SE_FIND_FRAMES 96000u /* how long the effect's voices are looked for (2 s) */
 
 /* The SPU2's reads below take its lock (audio_lock.h): the device's
-   thread renders it while this runs on the main thread. */
+   thread renders it while this runs on the main thread.  Out of line
+   (ICO_AUDIO_LOCK_FOR): inlined into tick, whose start save states hold. */
+ICO_AUDIO_LOCK_FOR(audioFrame)
+ICO_AUDIO_LOCK_FOR(voiceSounding)
+ICO_AUDIO_LOCK_FOR(sampleBlocks)
+ICO_AUDIO_LOCK_FOR(findEffectVoices)
+ICO_AUDIO_LOCK_FOR(streamTick)
+
 static unsigned long long audioFrame(void)
 {
-    ico_audio_lock();
+    lock_for_audioFrame();
     const unsigned long long t = (unsigned long long)spu2_time();
     ico_audio_unlock();
     return t;
@@ -502,7 +509,7 @@ static uint16_t voiceEntry(int slot, uint16_t param)
 
 static int voiceSounding(int slot)
 {
-    ico_audio_lock();
+    lock_for_voiceSounding();
     const int on = spu2_sd_get_param(voiceEntry(slot, SPU2_SD_VPARAM_ENVX)) != 0;
     ico_audio_unlock();
     return on;
@@ -526,7 +533,7 @@ static int sampleBlocks(uint32_t addr, int *loops)
     const uint8_t *ram = spu2_ram();
     int n = 0;
     *loops = 0;
-    ico_audio_lock();
+    lock_for_sampleBlocks();
     for (uint32_t a = addr & ~15u; a + 16 <= 0x200000u; a += 16) {
         n++;
         if (ram[a + 1] & 1) {
@@ -547,7 +554,7 @@ static void findEffectVoices(void)
     }
     uint32_t lo = (uint32_t)b->spu.buf.addr, hi = lo + (uint32_t)b->spu.buf.size;
     /* one look at the voices (the reads below nest) */
-    ico_audio_lock();
+    lock_for_findEffectVoices();
     for (int v = 0; v < 48; v++) {
         if ((s_seBusy >> v) & 1 || !voiceSounding(v)) {
             continue;
@@ -717,7 +724,7 @@ static void streamTick(void)
     if (!s_clock.started && st->remain >= st->dataSize) {
         return; /* not keyed on yet */
     }
-    ico_audio_lock();
+    lock_for_streamTick();
     uint32_t ssa = spu2_sd_get_addr(voiceEntry(st->ch[0], SPU2_SD_VADDR_SSA));
     uint32_t nax = spu2_sd_get_addr(voiceEntry(st->ch[0], SPU2_SD_VADDR_NAX));
     ico_audio_unlock();

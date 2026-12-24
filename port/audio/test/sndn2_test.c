@@ -1179,6 +1179,8 @@ static void fake_unlock(void *user)
     }
 }
 
+ICO_AUDIO_LOCK_FOR(named_taker)
+
 static void test_lock(void)
 {
     uint8_t init[0x40];
@@ -1217,12 +1219,19 @@ static void test_lock(void)
     ico_sndn2_host_register();
     CHECK(lock_takes == 3 && lock_depth == 0 && lock_depth_max == 2);
 
+    /* a take out of line is one take, held in the name it was made for */
+    lock_for_named_taker();
+    CHECK(lock_takes == 4 && lock_depth == 1);
+    CHECK(ico_audio_lock_holder() != NULL && strcmp(ico_audio_lock_holder(), "named_taker") == 0);
+    ico_audio_unlock();
+    CHECK(lock_depth == 0 && ico_audio_lock_holder() == NULL);
+
     /* uninstalled: the calls do nothing */
     ico_audio_lock_install(NULL, NULL, NULL);
     ico_audio_lock();
     ico_audio_unlock();
     tick();
-    CHECK(lock_takes == 3 && lock_depth == 0);
+    CHECK(lock_takes == 4 && lock_depth == 0);
     CHECK(lock_unbalanced == 0);
 }
 

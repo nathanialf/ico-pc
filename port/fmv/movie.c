@@ -1013,6 +1013,10 @@ static void close_all(void)
     mv.open = 0;
 }
 
+/* A paused game thread can sit in movie_init: its code stays the release's
+   (audio_lock.h). */
+ICO_AUDIO_LOCK_FOR(movie_init)
+
 int movie_init(char *name, int imageW, int imageH, int dbx, int dby, int mono, int clearCol)
 {
     struct ThreadParam st;
@@ -1078,7 +1082,7 @@ int movie_init(char *name, int imageW, int imageH, int dbx, int dby, int mono, i
     } else {
         /* under the audio lock, as iop_write: the driver's mixer reads IOP
            RAM inside the SPU2's render */
-        ico_audio_lock();
+        lock_for_movie_init();
         memset(ico_iop_ptr((uint32_t)mv.iopBuf), 0, IOP_PCM_SIZE);
         ico_audio_unlock();
         SgStPcmInit();

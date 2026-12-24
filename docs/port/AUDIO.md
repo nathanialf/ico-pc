@@ -74,8 +74,9 @@ included, because the game reads the envelopes and stream offsets the driver rep
 recursive, when it opens on the device's clock (`port/audio/out_sdl.c` (`lock_create`)); with
 nothing installed (the headless build, the game's clock, every unit test that installs none)
 `ico_audio_lock` and `ico_audio_unlock` do nothing. The taker's function name is kept while it
-holds the lock (`ico_audio_lock_holder`), so the log can say who the audio thread waited for. It is
-taken by:
+holds the lock (`ico_audio_lock_holder`), so the log can say who the audio thread waited for.
+`movie_init` and the music gallery, whose code the save states of released versions name, take it
+through a function out of line (`ICO_AUDIO_LOCK_FOR`), which keeps their code. It is taken by:
 
 | site | why |
 | --- | --- |

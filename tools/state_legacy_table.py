@@ -99,6 +99,14 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       or moved away: the gate's "gone here"; the release's sources by git show of the table's
       commit, or --old-tree).
 
+  state_legacy_table.py sources [--against NAME] [--git WT] [--tree DIR]
+      The part of the gate's function pointer rule that the sources alone show (ctest
+      state_legacy_sources, no Android build): of the functions whose start the newest release's
+      states can hold (taken.z), one that the release's sources define and this tree's no longer
+      do, or do fewer or more times (a new static of the name: the load may not tell them apart),
+      or a repeated name with more than one definition changed.  Exit 77 where the repository
+      lacks the release's commit (a shallow clone).
+
   state_legacy_table.py gate --so LIB --syms SYMS.gz --map MAP (--git WT | --changed FILE)
                              [--against NAME] [--root port/state_legacy]
                              [--old-tree DIR] [--new-tree DIR]
@@ -141,6 +149,7 @@ import re
 import struct
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 import zlib
@@ -1799,6 +1808,16 @@ def gate(a):
           (name, commit, len(want), len(differ), len(explained), len(noted), CHANGES, len(bad)))
     for nm in explained:
         print("state_legacy_table: gate:   changed with its source %s: %s" % (game[nm], nm))
+    # a changed source excuses a function a few states sit in, not one that every state does
+    new_root = a.new_tree if a.new_tree is not None else (a.git if a.git is not None else ROOT)
+    threads = thread_functions(new_root)
+    every = [nm for nm in explained if nm in threads and rec.get(nm) != now[nm]]
+    for nm in every:
+        print("state_legacy_table: gate: FAIL %s (%s) is a thread's own function: every state of %s holds a "
+              "frame of it, and each would go to its checkpoint: hash %016x, the release's %016x; keep its code "
+              "(new work inside a function it calls, port/state_legacy/README.md \"Before a merge\"), or record "
+              "'changed %s %s %016x' in port/state_legacy/%s" %
+              (nm, game[nm], name, now[nm], old_by[nm], name, nm, now[nm], CHANGES))
     for nm in noted:
         print("state_legacy_table: gate:   recorded in %s: %s" % (CHANGES, nm))
     for nm in bad:
@@ -1833,13 +1852,25 @@ def gate(a):
               "rebuilt). Only when the game code changed on purpose (a compiler or flag change), add a line "
               "'changed %s <function> <hash>' for each to port/state_legacy/%s, knowing those states then "
               "take the checkpoint path." % (name, name, CHANGES))
-    new_root = a.new_tree if a.new_tree is not None else (a.git if a.git is not None else ROOT)
     h = os.path.join(new_root, "port", "platform", "state_xbuild.h")
     rule = os.path.isfile(h) and NAMESAKE_RULE in open(h, errors="replace").read()
     start_bad = gate_starts(name, root, old_units, old_hash, units, syms, sec_lines, so, rec, rule, game)
     more = gate_carry(a, root, name, commit, old_syms, syms, so)
-    if bad or port_bad or start_bad or more:
+    if bad or every or port_bad or start_bad or more:
         sys.exit(1)
+
+
+def thread_functions(root):
+    """the functions the game's sources under root start a thread with (iosThreadCreate's third
+    argument in ico2/): a thread's own function stays on its stack for the thread's life, so
+    every state of the game holds a frame of it"""
+    out = set()
+    for dp, _, fs in os.walk(os.path.join(root, "ico2")):
+        for f in fs:
+            if f.endswith(".c"):
+                text = open(os.path.join(dp, f), errors="replace").read()
+                out |= set(re.findall(r"\biosThreadCreate\(\s*[^,;()]+,[^,;()]+,\s*([A-Za-z_]\w*)\s*,", text))
+    return out
 
 
 def port_c_files(names):
@@ -2790,6 +2821,115 @@ def gone_starts(taken, old_count, sources, defined, read_old, defining_files, pr
     return out
 
 
+HEAD_LINE = re.compile(r"^[A-Za-z_][^\n;(#=]*?\b([A-Za-z_]\w*)[ \t]*\(", re.M)
+HEAD_END = re.compile(r"[;{}]")
+
+
+def text_functions(text):
+    """the functions a C text defines, [(name, its text up to the closing brace, comments out and
+    white space folded)]: a head starts in a line's first column (attributes before it skipped) and
+    its parameters are followed by a brace, not a semicolon"""
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text, flags=re.S)
+    text = re.sub(r"__attribute__\s*\(\(.*?\)\)\s*", "", text)
+    out = []
+    for m in HEAD_LINE.finditer(text):
+        e = HEAD_END.search(text, m.end())
+        if m[0].split()[0] in ("extern", "typedef") or e is None or e[0] != "{":
+            continue
+        close = text.find("\n}", e.end())
+        out.append((m[1], " ".join(text[m.start():close if close >= 0 else len(text)].split())))
+    return out
+
+
+def source_functions(files):
+    """{name: [(path, text)]} of text_functions over (path, text) pairs"""
+    out = {}
+    for p, text in files:
+        for nm, body in text_functions(text):
+            out.setdefault(nm, []).append((p, body))
+    return out
+
+
+def source_starts(taken, old, new, settled):
+    """the sources' judgment of the functions a state of the release can hold by their start
+    (taken: names), old and new source_functions of the release's tree and of this one: [(name,
+    what is wrong)].  Not judged: a name the release's text defines nowhere (a library's, a
+    macro's) and one in settled (code_changes.txt or not_held.txt)."""
+    out = []
+    for nm in sorted(set(taken) - set(settled)):
+        o, n = old.get(nm, []), new.get(nm, [])
+        if not o:
+            continue
+        where = ", ".join(sorted(p for p, _ in n))
+        if not n:
+            out.append((nm, "gone (it was in %s): keep a function of this name for the states that hold it, "
+                        "out of line, for the moved code to go through" % ", ".join(sorted(p for p, _ in o))))
+        elif len(n) > len(o):
+            out.append((nm, "defined %d times, %d in the release (%s): rename the new one" % (len(n), len(o), where)))
+        elif len(n) < len(o):
+            out.append((nm, "defined %d times, %d in the release (left in %s): keep the one gone under its name" %
+                        (len(n), len(o), where)))
+        elif len(o) > 1:
+            left = list(n)
+            changed = []
+            for x in o:
+                if x in left:
+                    left.remove(x)
+                else:
+                    changed.append(x[0])
+            if len(changed) > 1:
+                out.append((nm, "%d of its %d definitions changed (%s): the load tells one changed function from "
+                            "its namesakes, not more; move the change of all but one into a function they call" %
+                            (len(changed), len(o), ", ".join(sorted(changed)))))
+    return out
+
+
+SOURCE_EXT = (".c", ".cc", ".cpp", ".h")
+SOURCE_TOPS = ("port", "ico2", "ico")
+
+
+def sources(a):
+    """source_starts of this tree against the newest release's sources (git archive of its commit)"""
+    root = os.path.join(a.tree, "port/state_legacy")
+    name = a.against or newest_release(root)
+    commit = [l.split()[3] for l in open(os.path.join(root, "index.txt"))
+              if len(l.split()) == 4 and l.split()[2] == name][0]
+    g = re.search(r"-g([0-9a-f]{7,40})$", commit)
+    base = g.group(1) if g else commit
+    git = ["git", "-C", a.git or a.tree]
+    r = subprocess.run(git + ["ls-tree", "--name-only", base], capture_output=True, text=True)
+    if r.returncode != 0:
+        print("state_legacy_table: sources: not judged: %s's commit %s is not in this repository" % (name, base))
+        sys.exit(77)
+    tops = [t for t in SOURCE_TOPS if t in r.stdout.split()]
+    tar = subprocess.run(git + ["archive", "--format=tar", base, "--"] + tops, capture_output=True, check=True).stdout
+
+    def wanted(p):
+        return p.endswith(SOURCE_EXT) and "/test/" not in p
+
+    with tarfile.open(fileobj=io.BytesIO(tar)) as t:
+        old = source_functions([(m.name, t.extractfile(m).read().decode(errors="replace"))
+                                for m in t if m.isfile() and wanted(m.name)])
+    paths = [os.path.relpath(os.path.join(dp, f), a.tree).replace(os.sep, "/")
+             for top in SOURCE_TOPS for dp, _, fs in os.walk(os.path.join(a.tree, top)) for f in fs]
+    new = source_functions([(p, open(os.path.join(a.tree, p), errors="replace").read())
+                            for p in sorted(paths) if wanted(p)])
+    taken = {nm for _, _, _, nm in taken_unpack(open(os.path.join(root, name, TAKEN), "rb").read())}
+    settled = {k.split("#")[0] for k in not_held(root)}
+    for line in open(os.path.join(root, CHANGES)):
+        t = line.split()
+        if len(t) >= 3 and t[0] == "changed" and t[1] == name:
+            settled.add(t[2].split("#")[0])
+    bad = source_starts(taken, old, new, settled)
+    for nm, why in bad:
+        print("state_legacy_table: sources: FAIL %s's states can hold the start of %s: %s" % (name, nm, why))
+    print("state_legacy_table: sources against %s: %d functions whose start its states can hold, %d of them in "
+          "its sources, %d failures%s" %
+          (name, len(taken), sum(nm in old for nm in taken), len(bad),
+           " (port/state_legacy/README.md, \"Before a merge\")" if bad else ""))
+    sys.exit(1 if bad else 0)
+
+
 def objcheck(a):
     """the gate's port functions and named data, judged from object files alone (a package
     author's check before a merge, README.md "Before a merge"): every function of the objects
@@ -3099,11 +3239,16 @@ def main():
     o.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     o.add_argument("--git", help="the work tree holding the release's commit (default: this repository)")
     o.add_argument("--old-tree", help="a checkout of the release's sources instead of git show")
+    s = sub.add_parser("sources")
+    s.add_argument("--against", help="the table to compare with (default: the newest release's)")
+    s.add_argument("--git", help="the work tree holding the release's commit (default: --tree)")
+    s.add_argument("--tree", default=ROOT, help="the source tree to judge (default: this repository)")
     a = ap.parse_args()
     if not hasattr(a, "old_tree"):
         a.old_tree = None
     {"build": build, "check": check, "apkcheck": apkcheck, "gate": gate, "was": was, "held": held,
-     "taken": taken, "objcheck": objcheck, "jumps": jumps, "namesakes": namesakes}[a.cmd](a)
+     "taken": taken, "objcheck": objcheck, "jumps": jumps, "namesakes": namesakes,
+     "sources": sources}[a.cmd](a)
 
 
 if __name__ == "__main__":

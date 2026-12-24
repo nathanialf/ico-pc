@@ -1844,6 +1844,7 @@ state_guard 0.00
 state_host 0.01
 state_legacy 1.00
 state_legacy_gate 1.30
+state_legacy_sources 1.50  # estimate: 1.0 s local, with git's archive of the release's sources
 state_legacy_tables 0.40
 state_name 1.00
 state_port 0.04
