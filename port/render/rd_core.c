@@ -1796,16 +1796,24 @@ static void texDestroy(RdTex tex)
 
 RdTex rd_target_texture(RdTarget target, RdTexView view)
 {
-    /* a view made already is read beside a picture's walk: the target's id,
-     * its views and the view's record change on the game thread alone */
-    RdTargetRec *tr = rd__target_rec(target.id);
-    if (!tr || (unsigned)view > RD_VIEW_DEPTH) {
-        return (RdTex){0};
+    /* under Original a view made already is read beside a picture's walk:
+     * the id, the views and the views' records of the game's targets change
+     * on the game thread alone (the walk makes and frees targets of its own,
+     * rd_blur_smooth.c); one not made yet is looked for again after the wait */
+    (void)rd__texlock_first();
+    RdTargetRec *tr = NULL;
+    for (int waited = 0; waited < 2; waited++) {
+        tr = rd__target_rec(target.id);
+        if (!tr || (unsigned)view > RD_VIEW_DEPTH) {
+            return (RdTex){0};
+        }
+        if (tr->viewTex[view] && rd__tex_rec(tr->viewTex[view])) {
+            return (RdTex){tr->viewTex[view]};
+        }
+        if (waited == 0) {
+            rd__texlock_own();
+        }
     }
-    if (tr->viewTex[view] && rd__tex_rec(tr->viewTex[view])) {
-        return (RdTex){tr->viewTex[view]};
-    }
-    rd__texlock_own();
     uint32_t id = texAlloc();
     RdTexRec *t = rd__tex_rec(id);
     if (!t) {
@@ -2579,12 +2587,11 @@ static void postOnHost(void *arg)
 
 void rd_begin_frame(void)
 {
+    rd__texlock_own(); /* the picture walked ended: what it left is read below */
     if (rd__fog_probe_pending() || g_rd.settingsPending || g_rd.scenePressure ||
         g_rd.recIndex >= 0) {
         rd__texlock_wait(); /* what changes below is read by a picture kept back */
-    } else {
-        rd__texlock_own(); /* a slot and temporaries no closed frame uses */
-    }
+    } /* else a slot and temporaries no closed frame uses */
     if (!g_rd.inited) {
         return;
     }

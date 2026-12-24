@@ -47,7 +47,10 @@
  *                   writes the open frame alone, a bind that finds its
  *                   texture and a mesh's draw read what only the game
  *                   thread writes, and a mesh rewritten is copied and
- *                   written at the next wait (rd_mesh.c).
+ *                   written at the next wait (rd_mesh.c).  All of this is
+ *                   Original's alone: at the other frame rates each of
+ *                   these calls waits before it looks anything up
+ *                   (rd__texlock_first).
  *   one picture     a picture waits for the one before to finish (the
  *                   drain: the render thread's job, not the submit
  *                   thread's); a picture whose capture or blended dump is
@@ -299,6 +302,13 @@ void rd__texlock_wait(void);
  * the picture kept: for the calls that only take what no closed frame uses
  * (the next frame's slot and its temporary targets). */
 void rd__texlock_own(void);
+/* At the head of a call that under Frame rate Original looks something up
+ * and may go on beside a picture's walk.  At every other frame rate the
+ * picture's reads make, reuse and free meshes on the render thread
+ * (rd_interp.c scratchFor, rd_mesh.c evict), so nothing may be looked up
+ * beside them: the wait is made here, first, and true returned.  Under
+ * Original false: the call decides, and looks up again after a wait. */
+bool rd__texlock_first(void);
 /* The game thread, and a picture's reads are open: a rd__texlock_own now
  * would wait */
 bool rd__reads_open(void);

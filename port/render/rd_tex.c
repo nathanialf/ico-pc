@@ -503,10 +503,12 @@ static void freeEntry(RdTexEntry *e)
 
 RdTex rdtex_find(uint32_t id, uint32_t gen, int texa)
 {
+    (void)rd__texlock_first();
     RdTexEntry *e = entryOf(id, texa);
     if (e != NULL && e->gen == gen && !e->replaced && rd__tex_rec(e->tex.id) != NULL) {
         /* the game's own texture: the cache and the record's id change on
-           this thread alone, so a hit does not wait for a picture's reads */
+           this thread alone, so under Original a hit does not wait for a
+           picture's reads */
         s_tc.stats.hits++;
         return e->tex;
     }

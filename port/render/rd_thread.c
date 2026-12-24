@@ -781,6 +781,15 @@ void rd__texlock_wait(void)
     rd__mesh_updates_apply(); /* the rewrites kept while the reads were open, in their order */
 }
 
+bool rd__texlock_first(void)
+{
+    if (t_onR || !rd_interpolation_active()) {
+        return false;
+    }
+    rd__texlock_wait();
+    return true;
+}
+
 void rd__texlock_own(void)
 {
     if (!s_on || t_onR || __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) == 0) {

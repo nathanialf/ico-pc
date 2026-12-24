@@ -2654,7 +2654,7 @@ void rd__mesh_updates_apply(void)
 
 static bool rewriteLater(const RdMeshRec *m, uint32_t id, const float (*qw)[4])
 {
-    if (!rd__reads_open() || rd_interpolation_active() || s_later.n == MESH_UPDATES_MAX) {
+    if (!m || !rd__reads_open() || rd_interpolation_active() || s_later.n == MESH_UPDATES_MAX) {
         return false;
     }
     uint32_t end = 0; /* what meshRewrite reads of qw */
@@ -2699,17 +2699,29 @@ bool rd__mesh_update_kept(uint32_t id)
     return false;
 }
 
+/* mesh id's record when a packet may rewrite it; NULL for one gone, and for
+ * a replaced mesh, whose stream is not the packet's layout */
+static RdMeshRec *rewritable(uint32_t id)
+{
+    RdMeshRec *m = rd__mesh_rec(id);
+    return m && m->vu && !m->replaced ? m : NULL;
+}
+
 bool rd_update_vu_mesh(RdMesh mesh, const float (*qw)[4])
 {
-    RdMeshRec *m = rd__mesh_rec(mesh.id);
-    if (!m || !m->vu || !qw || m->replaced) {
-        return false; /* a replaced mesh: its stream is not the packet's layout */
+    (void)rd__texlock_first();
+    if (!qw || !rewritable(mesh.id)) {
+        return false;
     }
     rd__picture_go(); /* one kept back reads the mesh as it was: it goes first */
-    if (rewriteLater(m, mesh.id, qw)) {
+    if (rewriteLater(rewritable(mesh.id), mesh.id, qw)) {
         return true;
     }
     rd__texlock_wait();
+    RdMeshRec *m = rewritable(mesh.id); /* as it is after the wait */
+    if (!m) {
+        return false;
+    }
     meshRewrite(m, qw);
     return true;
 }
@@ -2902,6 +2914,7 @@ void rd_drop_vu_meshes(uint32_t savedGenHigh)
 
 void rd__vu_mesh_sweep_stale(void)
 {
+    (void)rd__texlock_first();
     if (s_staleCount == 0 || !g_rd.meshes) {
         return;
     }
@@ -3277,20 +3290,20 @@ static RdCmd *pushVu(uint8_t type, RdKey key, const RdVuPayload *p, const RdVuBl
 
 void rd_draw_vu_mesh(RdMesh mesh, const RdVuDraw *d, RdKey key)
 {
+    const bool waited = rd__texlock_first();
     RdMeshRec *m = rd__mesh_rec(mesh.id);
-    /* a draw reads the record's shape and, for the card verdicts, its
+    /* under Original a draw reads the record's shape and, for the card verdicts, its
      * stream, which this thread alone writes, so it is recorded beside a
      * picture's walk; but the first draw of a range counts the triangles'
      * marks, which the walk may add to (rd_join.c), and a rewrite kept must
-     * be in the stream the verdicts read.  With the interpolation the render
-     * thread makes and evicts meshes of its own in the reads: every draw
-     * waits */
-    if (!m || !d || rd_interpolation_active() ||
-        !rd__ledger_draw_known(mesh.id, d->firstBatch,
-                               d->batchCount == 0 || d->firstBatch + d->batchCount > m->batchCount
-                                   ? m->batchCount - d->firstBatch
-                                   : d->batchCount) ||
-        (m->cardStripCount && rd__vu_extended() && rd__mesh_update_kept(mesh.id))) {
+     * be in the stream the verdicts read */
+    if (!waited &&
+        (!m || !d ||
+         !rd__ledger_draw_known(mesh.id, d->firstBatch,
+                                d->batchCount == 0 || d->firstBatch + d->batchCount > m->batchCount
+                                    ? m->batchCount - d->firstBatch
+                                    : d->batchCount) ||
+         (m->cardStripCount && rd__vu_extended() && rd__mesh_update_kept(mesh.id)))) {
         rd__texlock_wait();
         m = rd__mesh_rec(mesh.id);
     }
