@@ -15,6 +15,9 @@
  *     press, a half pull no full one; its value the latest;
  *   - a stick flick for a direction bound to a button, the stick itself the
  *     latest; the menus' word and a shortcut as the buttons;
+ *   - in time: a tap no read took in 0.5 s, mashing at 100 to 500 ms a read, a
+ *     button held through both; under a progress screen: taps, a press still
+ *     down, one from before it;
  *   - nothing read for long, the focus lost, a controller opened again:
  *     nothing stays down; a state no event told is the polled one;
  *   - the pad recording has what the game read, kept presses at their read's
@@ -45,6 +48,8 @@ static int failures;
     } while (0)
 
 static IcoPadHold h;
+static unsigned long long now; /* ns */
+#define MS 1000000ull
 static IcoPressCount c;
 static IcoBindings b;
 static IcoInputRaw device, sampled; /* what the controller holds; what the pump sampled */
@@ -57,7 +62,7 @@ static void button(int src, int down)
 
     ico_press_count_event(&c, &e, ico_input_pad_reads(0), ico_input_pad_seen());
     device.gp[src] = down ? 1.0f : 0.0f;
-    ico_pad_hold_button(&h, src, down);
+    ico_pad_hold_button(&h, src, down, now);
 }
 
 static void tap(int src)
@@ -69,13 +74,13 @@ static void tap(int src)
 static void trigger(int k, float v)
 {
     device.gp[k ? ICO_GP_RTRIGGER : ICO_GP_LTRIGGER] = v;
-    ico_pad_hold_trigger(&h, k, v, 1);
+    ico_pad_hold_trigger(&h, k, v, 1, now);
 }
 
 static void stick(int a, float v)
 {
     device.axis[a] = v;
-    ico_pad_hold_stick(&h, a, v);
+    ico_pad_hold_stick(&h, a, v, now);
 }
 
 /* the pump's sample */
@@ -85,7 +90,7 @@ static void pump(void)
 
     ico_press_count_sample(&c, ico_input_pad_reads(0), ico_input_pad_seen());
     sampled = device;
-    ico_pad_hold_sample(&h, &sampled, kAxis, ico_input_pad_reads(0));
+    ico_pad_hold_sample(&h, &sampled, kAxis, ico_input_pad_reads(0), now);
     ico_bindings_step(&b, &sampled, &v);
     ico_input_set_vpad(&v);
 }
@@ -134,7 +139,7 @@ static void reads(unsigned bit, const char *want, int line)
 
 static const char *line(void)
 {
-    static char t[480];
+    static char t[640];
 
     t[0] = '\0';
     (void)ico_press_count_block(&c, ico_input_pad_reads(0), ico_input_pad_seen(), t, sizeof t);
@@ -148,13 +153,16 @@ static void test_buttons(void)
         tap(ICO_GP_SOUTH);
         READS(ICO_PAD_CROSS, "10");
     }
-    CHECK(strcmp(line(),
-                 "10 presses arrived (keyboard 0, controllers 10); of 10 on player 1's buttons "
-                 "the game took 10, 10 of them let go before its next read; lost between two "
-                 "reads: 0 on a controller, 0 keys; read past (a menu or a shortcut had them): 0; "
-                 "longest from the press to the program 0 ms") == 0,
-          "the presses' line: %s", line());
-    CHECK(h.kept == 10 && h.folded == 0 && h.dropped == 0, "kept %lu", h.kept);
+    CHECK(
+        strcmp(
+            line(),
+            "10 presses arrived (keyboard 0, controllers 10); of 10 on player 1's buttons "
+            "the game took 10, 10 of them let go before its next read; lost between two "
+            "reads: 0 on a controller, 0 keys; read past (a menu or a shortcut had them): 0; "
+            "longest from the press to the program 0 ms; the controllers' hold: 0 left out behind "
+            "others, 0 dropped") == 0,
+        "the presses' line: %s", line());
+    CHECK(h.kept == 10 && h.leftOut == 0 && h.dropped == 0, "kept %lu", h.kept);
     /* every button and the d-pad */
     for (int s = 1; s < ICO_GP_BUTTONS; s++) {
         const unsigned bit = ico_bindings_gp_default_target(s);
@@ -222,7 +230,7 @@ static void test_between(void)
         tap(ICO_GP_SOUTH);
     }
     READS(ICO_PAD_CROSS, "1010000000");
-    CHECK(h.folded == 18, "folded %lu", h.folded);
+    CHECK(h.leftOut == 18, "left out %lu", h.leftOut);
     for (int i = 0; i < 60; i++) {
         (void)step();
     }
@@ -309,8 +317,8 @@ static void test_sticks(void)
     /* a shortcut on a button */
     reset();
     b.gp[ICO_T_STATE_SAVE][0] = ICO_GP_MISC1;
-    ico_pad_hold_button(&h, ICO_GP_MISC1, 1);
-    ico_pad_hold_button(&h, ICO_GP_MISC1, 0);
+    ico_pad_hold_button(&h, ICO_GP_MISC1, 1, now);
+    ico_pad_hold_button(&h, ICO_GP_MISC1, 0, now);
     pump();
     CHECK((b.shortcut_down & 1u) != 0, "the shortcut's press");
     (void)game();
@@ -347,11 +355,129 @@ static void test_ends(void)
     /* the polled state ahead of its events */
     device.gp[ICO_GP_SOUTH] = 1.0f;
     READS(ICO_PAD_CROSS, "1");
-    ico_pad_hold_button(&h, ICO_GP_SOUTH, 1);
+    ico_pad_hold_button(&h, ICO_GP_SOUTH, 1, now);
     READS(ICO_PAD_CROSS, "1");
     device.gp[ICO_GP_SOUTH] = 0.0f;
-    ico_pad_hold_button(&h, ICO_GP_SOUTH, 0);
+    ico_pad_hold_button(&h, ICO_GP_SOUTH, 0, now);
     READS(ICO_PAD_CROSS, "00");
+}
+
+/* a clock: what waits too long, and mashing past the reads */
+static void test_time(void)
+{
+    /* a tap as the game stops reading, in slow pumps: not seconds later */
+    reset();
+    tap(ICO_GP_SOUTH);
+    pump();
+    now += 250 * MS;
+    pump();
+    CHECK(sampled.gp[ICO_GP_SOUTH] == 1.0f, "0.25 s: kept");
+    now += 251 * MS;
+    pump();
+    CHECK(sampled.gp[ICO_GP_SOUTH] == 0.0f && h.dropped == 1, "over 0.5 s, no read: dropped");
+    READS(ICO_PAD_CROSS, "000");
+    /* one pump blocked for seconds counts as no more than one */
+    tap(ICO_GP_SOUTH);
+    pump();
+    pump();
+    now += 3000 * MS;
+    READS(ICO_PAD_CROSS, "00");
+    /* reads 0.6 s apart, two pumps to a read: a tap still reaches one */
+    for (int i = 0; i < 4; i++) {
+        tap(ICO_GP_SOUTH);
+        pump();
+        now += 300 * MS;
+        CHECK(step() == ICO_PAD_CROSS, "tap %d", i);
+        now += 300 * MS;
+        CHECK(step() == 0, "let go");
+    }
+    /* held through it: never dropped */
+    button(ICO_GP_SOUTH, 1);
+    for (int i = 0; i < 40; i++) {
+        now += 250 * MS;
+        pump();
+    }
+    READS(ICO_PAD_CROSS, "11");
+    button(ICO_GP_SOUTH, 0);
+    READS(ICO_PAD_CROSS, "0");
+    /* a full pull waiting while the trigger rests at half: the half stays */
+    reset();
+    b.trigger_stages = 1;
+    trigger(0, 0.5f);
+    (void)step();
+    trigger(0, 1.0f);
+    trigger(0, 0.5f);
+    pump();
+    pump();
+    now += 600 * MS;
+    CHECK((step() & ICO_PAD_L2) != 0, "half still down");
+    CHECK((sampled.stage[0] & ICO_STAGE_FULL) == 0, "the old full pull gone");
+
+    /* eight taps a second for 3 s, a read every 100 to 500 ms, then none */
+    for (unsigned every = 100; every <= 500; every += 100) {
+        unsigned t, last = 0, lastPress = 0;
+
+        reset();
+        for (t = 0; t < 6000; t += 50) {
+            now += 50 * MS;
+            if (t < 3000 && t % 125 / 50 == 0) {
+                tap(ICO_GP_SOUTH);
+                lastPress = t;
+            }
+            if (t % every == 0 && (step() & ICO_PAD_CROSS) != 0) {
+                last = t;
+            }
+        }
+        CHECK(last <= lastPress + 500 + every, "a read every %u ms: %u ms after the last press",
+              every, last - lastPress);
+        CHECK(every == 100 || h.leftOut > 0, "left out %lu", h.leftOut);
+    }
+}
+
+/* a progress screen over the game, and a loaded state */
+static void test_cover(void)
+{
+    /* two taps under it */
+    reset();
+    tap(ICO_GP_SOUTH);
+    tap(ICO_GP_SOUTH);
+    ico_pad_hold_cover(&h);
+    READS(ICO_PAD_CROSS, "00000");
+    CHECK(h.dropped == 2, "dropped %lu", h.dropped);
+    /* pressed under it and still down: up until let go, then as ever */
+    button(ICO_GP_SOUTH, 1);
+    ico_pad_hold_cover(&h);
+    READS(ICO_PAD_CROSS, "000");
+    button(ICO_GP_SOUTH, 0);
+    tap(ICO_GP_SOUTH);
+    READS(ICO_PAD_CROSS, "10");
+    /* the same, polled down before its event */
+    ico_pad_hold_cover(&h);
+    device.gp[ICO_GP_SOUTH] = 1.0f;
+    READS(ICO_PAD_CROSS, "00");
+    button(ICO_GP_SOUTH, 0);
+    READS(ICO_PAD_CROSS, "0");
+    ico_pad_hold_cover(&h);
+    READS(ICO_PAD_CROSS, "0");
+    ico_pad_hold_cover_press(&h, ICO_GP_SOUTH);
+    device.gp[ICO_GP_SOUTH] = 1.0f;
+    READS(ICO_PAD_CROSS, "00");
+    button(ICO_GP_SOUTH, 0);
+    READS(ICO_PAD_CROSS, "0");
+    /* down before the screen and through it: goes on */
+    button(ICO_GP_RSHOULDER, 1);
+    READS(ICO_PAD_R1, "1");
+    ico_pad_hold_cover(&h);
+    READS(ICO_PAD_R1, "11");
+    button(ICO_GP_RSHOULDER, 0);
+    READS(ICO_PAD_R1, "0");
+    /* a trigger */
+    trigger(1, 1.0f);
+    ico_pad_hold_cover(&h);
+    READS(ICO_PAD_R2, "00");
+    trigger(1, 0.0f);
+    trigger(1, 1.0f);
+    READS(ICO_PAD_R2, "11");
 }
 
 static void test_recording(const char *dir)
@@ -404,6 +530,8 @@ int main(int argc, char **argv)
     test_triggers();
     test_sticks();
     test_ends();
+    test_time();
+    test_cover();
     test_recording(argc > 1 ? argv[1] : ".");
     printf("pad_hold_test: %s\n", failures ? "FAILED" : "ok");
     return failures != 0;

@@ -69,6 +69,7 @@
 #include "../include/ico_credits.h"
 #include "../include/ico_unused.h"
 #include "../include/ico_gamestate.h"
+#include "../input/input.h" /* ico_input_state_loaded */
 #include "../input/input_record.h"
 #include "../input/pad_light.h"
 #include "../ra/ra_host_port.h"
@@ -4742,6 +4743,7 @@ static void perform_load(int slot)
        started over for another build's state made before the block */
     ico_ra_host_state_loaded(xb && state_block_absent(&xv, ICO_RA_HOST_STATE_BLOCK));
     ico_input_record_state_loaded(slot, ico_host_main_ticks());
+    ico_input_state_loaded(); /* no press made before it acts in it */
     ico_fpenv_sim_enter();
 
     {

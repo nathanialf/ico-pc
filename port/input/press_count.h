@@ -7,7 +7,8 @@
  *   input: 14 presses arrived (keyboard 4, controllers 10); of 13 on player
  *     1's buttons the game took 12, 2 of them let go before its next read;
  *     lost between two reads: 1 on a controller, 0 keys; read past (a menu or a
- *     shortcut had them): 0; longest from the press to the program 34 ms
+ *     shortcut had them): 0; longest from the press to the program 34 ms; the
+ *     controllers' hold: 0 left out behind others, 0 dropped
  *
  * Each press on a button of player 1's pad is followed to one of three ends:
  * taken, a read of the pad after it had one of its buttons down; lost, let go
@@ -53,6 +54,7 @@ typedef struct IcoPressCount {
 
     /* the block's; [0] the keyboard, [1] the controllers */
     unsigned arrived[2], lost[2];
+    unsigned leftOut, dropped;  /* the controllers' hold's */
     unsigned taken, kept, past; /* kept: of the taken, let go before the read */
     double waitMaxMs;
 } IcoPressCount;
@@ -66,6 +68,10 @@ void ico_press_count_event(IcoPressCount *c, const IcoPressEvent *e, unsigned lo
                            const unsigned long seen[16]);
 /* Once a pump, before the devices are sampled: the presses whose end is known */
 void ico_press_count_sample(IcoPressCount *c, unsigned long reads, const unsigned long seen[16]);
+/* What the controllers' hold kept from the game since the last call
+   (pad_hold.h leftOut, dropped), every player's and the triggers' and sticks'
+   too */
+void ico_press_count_hold(IcoPressCount *c, unsigned leftOut, unsigned dropped);
 /* The block's line without "input: " (0: nothing to say), and the next block
    begun */
 int ico_press_count_block(IcoPressCount *c, unsigned long reads, const unsigned long seen[16],

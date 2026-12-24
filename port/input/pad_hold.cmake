@@ -21,6 +21,7 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3 AND CMAKE_SYSTEM_NAME STREQUAL "Linux"
                                "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
     target_link_libraries(pad_tap_sdl_test PRIVATE ico_input SDL3::SDL3 m)
     target_compile_options(pad_tap_sdl_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_compile_definitions(pad_tap_sdl_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
     if(ICO_RUN_TESTS)
         add_test(NAME pad_tap_sdl COMMAND pad_tap_sdl_test)
     endif()

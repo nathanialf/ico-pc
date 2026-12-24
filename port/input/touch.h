@@ -401,6 +401,10 @@ static inline int ico_touch_draw_zone(int i)
     return ICO_TOUCH_BUTTONS - 1 - i;
 }
 
+/* The taps that lifted before a step took them, let go (made while a progress
+   screen covered the game) */
+void ico_touch_drop_taps(IcoTouchState *t);
+
 /* The ICO_PAD_* bits the last step's fingers hold on buttons (the touch
    screen's part of the pad alone, before any merge). */
 unsigned int ico_touch_pressed_pad(const IcoTouchState *t, const IcoTouchLayout *l);

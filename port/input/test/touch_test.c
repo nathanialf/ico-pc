@@ -1833,8 +1833,7 @@ static int tap_run(const IcoTouchLayout *l, int z, unsigned int bit, int period,
             *held += (v.buttons & bit) != 0;
             ico_input_set_vpad(&v);
             if (hold) {
-                ico_input_tap_hold(0, merged ? ico_touch_pressed_pad(&t, l) : 0u,
-                                   ICO_PAD_L3 | ICO_PAD_R3);
+                ico_input_tap_hold(0, merged ? ico_touch_pressed_pad(&t, l) : 0u, 0xFFFFu, now);
             }
         }
         if (u >= phase && (u - phase) % period == 0) {
@@ -1845,7 +1844,7 @@ static int tap_run(const IcoTouchLayout *l, int z, unsigned int bit, int period,
     return seen;
 }
 
-/* A touch tap of L3 or R3 held for one vsync reaches exactly one game
+/* A touch tap of a button (L3, R3, Cross, Start) held for one vsync reaches exactly one game
    read (input.h ico_input_tap_hold), at game rates of 50 and 60 Hz on a
    120 Hz display, at every phase of the read against the vsync: without
    the hold some phases miss it (the path matters), with it none does and
@@ -1855,8 +1854,9 @@ static int tap_run(const IcoTouchLayout *l, int z, unsigned int bit, int period,
 static void test_tap_hold(void)
 {
     static const int kPeriod[2] = {12, 10};
-    static const int kZone[2] = {ICO_TOUCH_B_L3, ICO_TOUCH_B_R3};
-    static const unsigned int kBit[2] = {ICO_PAD_L3, ICO_PAD_R3};
+    static const int kZone[4] = {ICO_TOUCH_B_L3, ICO_TOUCH_B_R3, ICO_TOUCH_B_CROSS,
+                                 ICO_TOUCH_B_START};
+    static const unsigned int kBit[4] = {ICO_PAD_L3, ICO_PAD_R3, ICO_PAD_CROSS, ICO_PAD_START};
     IcoTouchLayout l;
     int p, k, phase, held, missed = 0;
     unsigned long kept0;
@@ -1957,29 +1957,40 @@ static void test_tap_drop(void)
     int i;
 
     ico_input_set_live(1);
-    ico_input_tap_hold(0, ICO_PAD_L3, m);
-    ico_input_tap_hold(0, 0, m);
+    ico_input_tap_hold(0, ICO_PAD_L3, m, 0);
+    ico_input_tap_hold(0, 0, m, 0);
     CHECK(ico_input_tap_held(0) == ICO_PAD_L3);
     for (i = 1; i < ICO_INPUT_TAP_MAX_CALLS; i++) {
-        ico_input_tap_hold(0, 0, m);
+        ico_input_tap_hold(0, 0, m, 0);
     }
     CHECK(ico_input_tap_held(0) == ICO_PAD_L3); /* 30 vsyncs after it: still kept */
-    ico_input_tap_hold(0, 0, m);
+    ico_input_tap_hold(0, 0, m, 0);
     CHECK(ico_input_tap_held(0) == 0); /* the 31st: dropped */
+    /* by time: two calls and more than 0.5 s without a read */
+    ico_input_tap_hold(0, ICO_PAD_CROSS, 0xFFFFu, 1 * S);
+    ico_input_tap_hold(0, 0, 0xFFFFu, 4 * S);
+    CHECK(ico_input_tap_held(0) == ICO_PAD_CROSS);
+    ico_input_tap_hold(0, 0, 0xFFFFu, 4 * S + 1);
+    CHECK(ico_input_tap_held(0) == 0);
+    ico_input_tap_hold(0, ICO_PAD_DOWN, 0xFFFFu, 5 * S);
+    /* a save state loaded */
+    ico_input_state_loaded();
+    CHECK(ico_input_tap_held(0) == 0);
+    ico_input_tap_hold(0, 0, 0xFFFFu, 5 * S);
     /* a new press after it is kept again */
-    ico_input_tap_hold(0, ICO_PAD_R3, m);
+    ico_input_tap_hold(0, ICO_PAD_R3, m, 0);
     CHECK(ico_input_tap_held(0) == ICO_PAD_R3);
     /* a pad script on port 0: the hold cleared, nothing kept */
     CHECK(ico_pad_script_parse("0 0000 128 128 128 128\n", "tap_drop") == 0 &&
           ico_pad_script_active());
-    ico_input_tap_hold(0, 0, m);
+    ico_input_tap_hold(0, 0, m, 0);
     CHECK(ico_input_tap_held(0) == 0);
-    ico_input_tap_hold(0, ICO_PAD_L3, m);
+    ico_input_tap_hold(0, ICO_PAD_L3, m, 0);
     CHECK(ico_input_tap_held(0) == 0);
     ico_pad_script_clear();
     /* the script ended: a new press is kept again */
-    ico_input_tap_hold(0, 0, m);
-    ico_input_tap_hold(0, ICO_PAD_L3, m);
+    ico_input_tap_hold(0, 0, m, 0);
+    ico_input_tap_hold(0, ICO_PAD_L3, m, 0);
     CHECK(ico_input_tap_held(0) == ICO_PAD_L3);
     ico_input_set_live(0);
 }

@@ -90,24 +90,45 @@ void ico_input_set_stick_fix(int on);
 int ico_input_stick_fix_enabled(void);
 void ico_input_set_mirror(int on);
 int ico_input_mirror(void);
-/* Short presses kept for the game (the touch screen's L3 and R3, which Look
-   at Yorda and Camera reset compare with the previous game tick, while a
-   touch tap may be held for one vsync only): the bits of mask held in
+/* Short presses kept for the game (the touch screen's buttons: a tap may be
+   held for one vsync only): the bits of mask held in
    buttons now and not at the last call (once a vsync, after the touch
    step) stay on port's live frame until the game's next read of that port
    (scePadRead) has handed them out, so a press shorter than a tick still
    reaches exactly one read. A press held past that read is the live pad's
    from then on. ico_input_set_live(0) drops them; a script's frame never
    carries them, and while a pad script drives the port nothing is kept
-   (the hold cleared). A press no read took within ICO_INPUT_TAP_MAX_CALLS
-   calls (the game stopped reading the pad: a long disc read, the app in
+   (the hold cleared). They are in the menus' word of that read too. A
+   direction of the d-pad lets go of the opposite one kept (a finger sliding
+   across). A press no read took within ICO_INPUT_TAP_MAX_CALLS calls, or
+   ICO_INPUT_HOLD_NS and two calls, (the game stopped reading the pad: a long disc read, the app in
    the background) is dropped, as a real controller's press would be lost
-   ("input: short press 0x200 dropped: no read of port 0 in 30 vsyncs (1 so
+   ("input: short press 0x200 dropped: no read of port 0 in time (1 so
    far)", the first 8 then every 100th). The first 8 presses the hold alone
    carried to a read, then every 100th, are logged ("input: short press
    0x200 kept for the game's next read (1 so far)"). */
 #define ICO_INPUT_TAP_MAX_CALLS 30
-void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask);
+/* the same bound in time, for the presses kept of every device (a key,
+   key_hold.h; a controller, pad_hold.h; the touch screen, here): 30 vsyncs at
+   full speed.  A pump may take 250 ms on a slow machine or block for seconds
+   in a disc read, and a jump must not come seconds after its tap */
+#define ICO_INPUT_HOLD_NS 500000000ull
+
+/* 1: a press kept over `samples` samples after its own with no read, and ageNs
+   old, is let go: past the count, or past the time with two samples gone (one
+   alone would lose a tap to reads 0.5 s apart) */
+static inline int ico_input_hold_over(unsigned samples, unsigned long long ageNs)
+{
+    return samples > ICO_INPUT_TAP_MAX_CALLS || (samples >= 2u && ageNs > ICO_INPUT_HOLD_NS);
+}
+
+/* now: the time, ns */
+void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask, unsigned long long now);
+/* A save state was loaded: no press made before it acts in it.  What
+   ico_input_tap_hold keeps is let go, and the device layer's hook does the
+   same for the keys and the controllers (input_sdl.c; NULL none) */
+void ico_input_state_loaded(void);
+void ico_input_set_state_loaded_hook(void (*hook)(void));
 /* the presses kept for port now, and how many the hold alone carried to a
    read since the start (tests) */
 unsigned int ico_input_tap_held(int port);

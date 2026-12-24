@@ -131,6 +131,12 @@ void ico_press_count_sample(IcoPressCount *c, unsigned long reads, const unsigne
     }
 }
 
+void ico_press_count_hold(IcoPressCount *c, unsigned leftOut, unsigned dropped)
+{
+    c->leftOut += leftOut;
+    c->dropped += dropped;
+}
+
 int ico_press_count_block(IcoPressCount *c, unsigned long reads, const unsigned long seen[16],
                           char *buf, size_t size)
 {
@@ -139,16 +145,19 @@ int ico_press_count_block(IcoPressCount *c, unsigned long reads, const unsigned 
     ico_press_count_sample(c, reads, seen);
     const unsigned lost = c->lost[0] + c->lost[1], judged = c->taken + lost + c->past;
 
-    if (c->arrived[0] + c->arrived[1] + judged != 0) {
+    if (c->arrived[0] + c->arrived[1] + judged + c->leftOut + c->dropped != 0) {
         n = snprintf(buf, size,
                      "%u presses arrived (keyboard %u, controllers %u); of %u on player 1's "
                      "buttons the game took %u, %u of them let go before its next read; lost "
                      "between two reads: %u on a controller, %u keys; read past (a menu or a "
-                     "shortcut had them): %u; longest from the press to the program %.0f ms",
+                     "shortcut had them): %u; longest from the press to the program %.0f ms; the "
+                     "controllers' hold: %u left out behind others, %u dropped",
                      c->arrived[0] + c->arrived[1], c->arrived[0], c->arrived[1], judged, c->taken,
-                     c->kept, c->lost[1], c->lost[0], c->past, c->waitMaxMs);
+                     c->kept, c->lost[1], c->lost[0], c->past, c->waitMaxMs, c->leftOut,
+                     c->dropped);
     }
     c->arrived[0] = c->arrived[1] = c->lost[0] = c->lost[1] = 0;
+    c->leftOut = c->dropped = 0;
     c->taken = c->kept = c->past = 0;
     c->waitMaxMs = 0.0;
     return n;

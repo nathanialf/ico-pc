@@ -33,7 +33,7 @@ static int failures;
     } while (0)
 
 static IcoPressCount c;
-static char t[480];
+static char t[640];
 
 /* the pump's sample, then the game's read */
 static void read_pad(unsigned buttons)
@@ -82,7 +82,7 @@ static void test_ends(void)
     want("10 presses arrived (keyboard 0, controllers 10); of 10 on player 1's buttons the game "
          "took 0, 0 of them let go before its next read; lost between two reads: 10 on a "
          "controller, 0 keys; read past (a menu or a shortcut had them): 0; longest from the "
-         "press to the program 34 ms");
+         "press to the program 34 ms; the controllers' hold: 0 left out behind others, 0 dropped");
     /* the same taps, each kept down for the game's next read: all taken */
     for (int i = 0; i < 10; i++) {
         press(1, 3, 0, 1, ICO_PAD_CROSS, 1.0);
@@ -93,7 +93,7 @@ static void test_ends(void)
     want("10 presses arrived (keyboard 0, controllers 10); of 10 on player 1's buttons the game "
          "took 10, 10 of them let go before its next read; lost between two reads: 0 on a "
          "controller, 0 keys; read past (a menu or a shortcut had them): 0; longest from the "
-         "press to the program 1 ms");
+         "press to the program 1 ms; the controllers' hold: 0 left out behind others, 0 dropped");
     /* a key held over reads; one held while a menu has the pad; a lost key */
     press(0, 0, 30, 1, ICO_PAD_START, 0.0);
     read_pad(ICO_PAD_START);
@@ -107,11 +107,14 @@ static void test_ends(void)
     press(0, 0, 32, 0, 0, 0.0);
     read_pad(0);
     read_pad(0);
+    ico_press_count_hold(&c, 0, 2);
     want("3 presses arrived (keyboard 3, controllers 0); of 3 on player 1's buttons the game took "
          "1, 0 of them let go before its next read; lost between two reads: 0 on a controller, 1 "
          "keys; read past (a menu or a shortcut had them): 1; longest from the press to the "
-         "program 0 ms");
+         "program 0 ms; the controllers' hold: 0 left out behind others, 2 dropped");
     CHECK(block()[0] == '\0');
+    ico_press_count_hold(&c, 3, 0); /* a block with nothing else in it */
+    CHECK(strstr(block(), "0 presses arrived") == t && strstr(t, "3 left out") != NULL);
     /* a controller's button twice between two reads, given one after the other
        (pad_hold.h): two taken; the first alone given: the second lost */
     press(1, 3, 0, 1, ICO_PAD_CROSS, 0.0);
