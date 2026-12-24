@@ -930,9 +930,12 @@ static void testChange(void)
     CHECK(r.draws >= 1 && r.first == 0 && r.upMs == 700 && r.heldMs == 500);
     /* after a window's resize: none, whatever is expected, before 1 s */
     s_resized = 1;
-    CHECK(changeRun(10, 95, 2900.0, 0, 1).draws == 0);
-    r = changeRun(20, 150, 2900.0, 0, 1);
+    CHECK(changeRun(10, 95, 2900.0, 0, 0).draws == 0);
+    r = changeRun(20, 150, 2900.0, 0, 0);
     CHECK(r.draws == 13 && r.first == 7 && r.upMs == 1950);
+    /* but at once where its first compile may hold the device for seconds */
+    r = changeRun(2, 10000, 0.0, 0, 1);
+    CHECK(r.draws == 2 && r.first == 0 && r.upMs == 20000);
     s_resized = 0;
     {
         StartChange c;

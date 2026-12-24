@@ -39,7 +39,7 @@ static void open_at(Win *w, int width, int height, double changeMs, double outMs
     w->outMs = outMs;
 }
 
-/* the window's pump (window_host.c window_size_pump), then the frame */
+/* the window's pump (window_resize.c window_resize_pump), then the frame */
 static void pump(Win *w)
 {
     char said[200];

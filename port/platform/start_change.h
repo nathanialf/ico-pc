@@ -9,7 +9,9 @@
  * measured yet, and the change turns out long after all, the screen comes as
  * soon as the steps done say so.  A change that follows a window's new size
  * was not asked for in a menu: the picture stays, and the screen comes only
- * once it has run START_CHANGE_LATE_MS.  Pure: the caller's clock. */
+ * once it has run START_CHANGE_LATE_MS, unless its first step may hold the
+ * whole device: then it is shown at once, like any other.  Pure: the caller's
+ * clock. */
 #ifndef PORT_PLATFORM_START_CHANGE_H
 #define PORT_PLATFORM_START_CHANGE_H
 

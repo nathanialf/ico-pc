@@ -319,7 +319,8 @@ A drag sends a size for nearly every refresh. Two things follow it at their own 
   checked before costs no check.
 
 The change that follows was not asked for in a menu, so it keeps the picture: the progress screen
-comes only once it has run 1 s (`window_resize_caused`).
+comes only once it has run 1 s (`window_resize_caused`), or at once where the first pipeline may
+hold a virtual graphics device for seconds (`rd_display_progress_now`).
 
 While the player holds the border or the title bar with the mouse, Windows and macOS keep the event
 call until it is let go, and the game's thread is in it: the game stands still for that time. SDL

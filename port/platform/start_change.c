@@ -33,10 +33,13 @@ int start_change_due(const StartChange *c, uint32_t done, uint32_t total, uint64
     if (c->draws > 0) {
         return ms_between(c->lastNs, nowNs) >= START_DRAW_EVERY_MS;
     }
+    if (c->now) {
+        return 1; /* a resize too: the next call may come seconds later */
+    }
     if (c->resized) {
         return ms >= START_CHANGE_LATE_MS;
     }
-    if (c->now || c->expectMs >= START_CHANGE_LONG_MS || ms >= START_CHANGE_LATE_MS) {
+    if (c->expectMs >= START_CHANGE_LONG_MS || ms >= START_CHANGE_LATE_MS) {
         return 1;
     }
     /* the steps left at the pace of the ones done */
