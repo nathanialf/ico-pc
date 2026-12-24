@@ -1302,9 +1302,32 @@ Castle on the ending's signal after it. A stage change in play is not a replacem
 | 27 | 382760 | The Blade Is the Key | flag 329, or the Queen's sword picked up (kind 5) | `st24a.c` `actSt24aSwordChk` |
 | 28 | 382761 | Only One Horned Boy Remains | flag 10 | `st13b.c` `actSt13bSekizoChk` (the altar's idol wall) |
 | 29 | 382762 | Long Live the Queen | the Queen's flag (`gflag_queen_dead`, 338) | `st25a.c` `actSt25aQueenDeadChk` |
-| 30 | 382763 | You Were There | the ending (`ICO_GS_EV_ENDING`) | `end.c` `actEndingSave` |
+| 30 | 382763 | You Were There | the ending (`ICO_GS_EV_ENDING`) | `end.c` `actEndingSave`; the North American disc and the August 2001 preview: `actEndLogoChk_ntscaug6jun26`; not on the June 2001 demo |
 | 31 | 382764 | Watermelon | the beach secret's flag (`gflag_beach_secret`, 354) in a New Game+ | `end.c` `actSt27aEndChk`; not on the three 2001-program discs |
-| 32 | 382765 | Master of the Castle | the ending at 2 hours of play time or less (the save screen's) | `end.c` `actEndingSave` |
+| 32 | 382765 | Master of the Castle | the ending at 2 hours of play time or less (the save screen's) | as row 30 |
+
+The ending runs through the same stages on every disc that has it: the three staff scenes, the
+beach, END (the logo), the title. The European, Japanese, Korean and Asian discs signal it in
+END's save step, before the save is offered; the North American disc and the August 2001 preview
+have no save step, so there the signal comes when the logo has faded out, just before the title is
+asked for. Rows 30 and 32, the `clears` count and with them Extras > Credits come from that signal.
+The June 2001 demo's `DATA.DF` has neither the staff scenes nor END, so rows 30 and 32 cannot be
+earned with it.
+
+The logo's signal and the title's request share a Main tick, and the title's entry starts the hold
+above. The rows are safe because the title is entered at least one vsync later (`StageManager.c`
+waits for the preload request to go first); `achievements_test` `test_ending_then_title` holds the
+order.
+
+An ending reached on those two discs without the signal is counted at the file's read. When its
+`[stats]` visited set names END and `clears` is 0, `ending_from_visit` (`port/game/achievements.c`)
+sets `clears` to 1 and unlocks row 30, with the time of that start, play time 0 and no popup, writes the
+file at once and logs `achievements: the <slug> disc's ending was reached but not counted: ...`. The count then keeps it from happening again. Only play marks END (`update_stats` runs
+neither under the suspension nor in a suspended run, and the Extras credits end before it); a game
+quit during the logo counts too. Row 32 is not given: it needs the play time at the ending, which
+was not kept. All of this is the port's own list. The RetroAchievements client judges the game's memory
+itself and never reads the list's marks but to show them ([RA.md](RA.md#the-achievements-list)), so
+nothing is sent for it.
 
 New Game+ is `gFlagGameClear` set (`ico_gs_game_clear`). On the three 2001-program discs the
 sluice's scene (`actSt06aHeadChk_ntsc`, `_aug6`, `_jun26`) shows one weapon whatever the clear
@@ -1407,7 +1430,7 @@ The game raises signals through one-line calls (`ico_gs_signal(event, arg)`):
 | `STAGE_ENTER`, `CHECKPOINT` | `ico2/common/src/StageManager.c` (`start_stage_Load_thread`, `CheckPoint`) |
 | `ENEMY_KILLED`, `GAME_OVER` | `ico2/fumi/src/commonact.c` |
 | `YORDA_GRABBED` | `ico2/fumi/src/enemy_act.c` |
-| `ENDING` | `ico2/script/src/end.c` (the argument is `gFlagGameClear`) |
+| `ENDING` | `ico2/script/src/end.c` (`actEndingSave`; `actEndLogoChk_ntscaug6jun26` on the North American and August 2001 discs; the argument is `gFlagGameClear`) |
 | `FMV_END` | `ico2/common/src/main.c` |
 | `DEMO_END` | `ico2/script/src/op.c` (three parts), `st13b.c`, `deja.c` |
 | `WEAPON` | `ico2/sugipon/src/weapon.c` |
@@ -1770,7 +1793,7 @@ clear count above 0 (`port/game/credits.c` (`ico_credits_unlocked`)). Under the 
 - `ico2/script/src/end.c` (`actStaff1Chk`) requests the ending's song through
   `ico_credits_song_start`, which opens it where the real ending has it when the roll starts;
 - `end.c` (`actStaff3RollChk`) goes back to the title when the roll ends;
-- `end.c` (`actEndingSave`) saves nothing.
+- `end.c` (`actEndingSave`, `actEndLogoChk_ntscaug6jun26`) saves and signals nothing.
 
 Start leaves the playback (`ico_credits_main_tick`, called at the end of each Main tick by
 `port/platform/trace_host.c`); Escape and Android's Back press Start there (`ico_escape_target`).
@@ -1781,8 +1804,8 @@ faded, and the roll is stopped as the title's load starts, so the names go as th
 roll does not react. Left early or watched to the end, Options opens again on Extras, on the
 Credits row (`ui_settings_reopen_row`), if the title's menu shows within 250 Main ticks of the
 title's stage being up (its load is not counted); if not, or if Options refuse, the title stays and
-the log says so (`credits: failed: Options refused ...` for the refusal). The ending's completion signal and save are in
-`actEndingSave` alone, which no playback reaches.
+the log says so (`credits: failed: Options refused ...` for the refusal). The ending's completion signal and save come
+after the beach and the logo, which no playback reaches.
 
 The engine (`port/game/credits_live.c`) keeps everything a save holds with the game's own
 `gamesysMemorySave`, plus the checkpoint image, `gFlagGameClear` and `systemStatus[2..4]`, changes

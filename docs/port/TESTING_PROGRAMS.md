@@ -256,7 +256,10 @@ Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
   `run.slot_N_*` / `run.jpn_slot_N_*` / `run.kor_slot_N_*`, one set of unlocks), with the disc its
   second argument selects (`achievements`, `achievements_jpn`, `achievements_kor`); the play time
   and the save's sofa are written to each disc's own preview words (literals: `[2]`/`[3]` on the
-  European program's discs, `[1]`/`[2]` on the 2001 discs: issue 160).
+  European program's discs, `[1]`/`[2]` on the 2001 discs: issue 160). `test_ending_then_title`:
+  the ending's rows with the title entered on the next tick. `test_ending_from_visit`: END visited
+  with no ending counted gives the clear count and You Were There once on the North American and
+  August 2001 discs, nothing on the others, and only play marks END.
 - `appearance_disc_test.c`: the characters' colours against the disc's CLUTs (`appearance_disc`).
 - `appearance_test.c`: the recolour on synthetic CLUTs: identity, coverage, swatches, randomize
   (`appearance`).
@@ -264,7 +267,10 @@ Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
   credits row's lock, Start leaving the Extras playback in each scene and the real roll not
   reacting (`credits`); with `jpn` or `kor`, the same on that disc's region: STAFF1 58,
   the song 47, the scene layout 52, the roll offset 151,050 ms (the Korean build is the Japanese
-  program), the roll start's log line, which names the disc (`credits_jpn`, `credits_kor`).
+  program), the roll start's log line, which names the disc (`credits_jpn`, `credits_kor`). The
+  real ending from the roll's end to the title (`end.c`'s own steps) signals the ending once on
+  each disc that has one, before the title is asked for, and the playback never
+  (`test_real_ending`, `test_watched`).
 - `unused_content_test.c`: Extras > Unused content's rows, flag and start and its engine over
   stubs of the game, DATA.DF and Settings, one run per disc (`unused_content`,
   `unused_content_<slug>` for jpn, kor, cn, ntsc, aug6, jun26): each row's stage, which rows the

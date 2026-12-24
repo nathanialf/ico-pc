@@ -1220,6 +1220,12 @@ here (its line says so). The top of the page counts both, for example
   Signing out, or signing in with another account, never clears any.
 - Earning an achievement in the game does not add it to your account.
   Your account only gets achievements you earn while you are signed in.
+- If you reached the ending on the North American disc or the August 2001
+  preview and it was not counted, **You Were There** is marked earned in
+  the game and **Credits** opens on the Extras page the next time you start
+  that disc. **Master of the
+  Castle** is not: the game did not keep how long you had played, so it
+  needs the ending again. Your account does not change.
 - Three achievements cannot be earned on the North American disc, the
   August 2001 preview or the June 2001 demo (**Shortcut, Got It**,
   **Powered by Love** and **Watermelon Sharing**): those versions of the

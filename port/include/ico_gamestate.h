@@ -37,7 +37,8 @@ typedef enum IcoGsEvent {
     ICO_GS_EV_ENEMY_KILLED,  /* arg: the enemy's generator label (commonact.c) */
     ICO_GS_EV_YORDA_GRABBED, /* arg: the enemy's label; an enemy picked her up */
     ICO_GS_EV_GAME_OVER,     /* arg: 0; the game-over layout was requested */
-    ICO_GS_EV_ENDING,        /* arg: gFlagGameClear before the ending's save */
+    ICO_GS_EV_ENDING,        /* arg: gFlagGameClear before the ending's save (the logo's end on
+                                the North American and August 2001 discs, which have no save) */
     ICO_GS_EV_FMV_END,       /* arg: 1 skipped, 0 played out (main.c) */
     ICO_GS_EV_DEMO_END,      /* arg: part * 2, plus 1 skipped with START (op.c, st13b.c, deja.c) */
     ICO_GS_EV_WEAPON,        /* arg: the weapon kind the boy picked up (weapon.c) */

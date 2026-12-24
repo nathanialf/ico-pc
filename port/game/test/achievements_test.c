@@ -8,7 +8,8 @@
  * in a load's tick or after a save state's rebase, New Game vs New Game+,
  * suspension (developer mode, start_stage, the Extras credits; yorda_safe
  * counts), the achievements.toml round trip, the reset of the retired
- * list's file (version 2: unlocks dropped once, counters kept), one popup
+ * list's file (version 2: unlocks dropped once, counters kept), the ending
+ * an earlier version did not count (END visited, no clear), one popup
  * per unlock with RetroAchievements' notice (ICO_ACH_PAIR_SECONDS), the
  * account's unlocks carried over, the popup rate limit and [game]
  * achievements = false, the discs' keys in one file and the writer.
@@ -856,6 +857,33 @@ static void test_each(void)
     CHECK(row(31) == ICO_ACH_UNLOCKED);
 }
 
+/* the ending on a disc without its save step (end.c
+   actEndLogoChk_ntscaug6jun26): the signal's tick asks for the title too, and
+   the title is entered on a later one.  The rows are taken in the signal's
+   own tick, so the title's hold does not cost them; in one tick with the
+   title's entry only the clear count would rise */
+static void test_ending_then_title(void)
+{
+    IcoAchStats a;
+
+    each_start("ending_title");
+    ending(0, 3600);
+    ico_gs_signal(ICO_GS_EV_STAGE_ENTER, R->stage_title);
+    stage(R->stage_title);
+    CHECK(!ico_gs_settled());
+    CHECK(row(29) == ICO_ACH_UNLOCKED && row(31) == ICO_ACH_UNLOCKED);
+    ico_ach_stats(&a);
+    CHECK(a.clears == 1 && ico_credits_unlocked());
+
+    each_start("ending_with_title");
+    ico_gs_signal(ICO_GS_EV_STAGE_ENTER, R->stage_title);
+    g.stage_no = R->stage_title;
+    ending(0, 3600);
+    CHECK(row(29) == ICO_ACH_LOCKED && row(31) == ICO_ACH_LOCKED);
+    ico_ach_stats(&a);
+    CHECK(a.clears == 1);
+}
+
 /* developer mode, start_stage and the Extras credits suspend the rows for
    the rest of the run; yorda_safe does not */
 static void test_suspended(void)
@@ -1090,6 +1118,152 @@ static void test_reset(void)
     /* once: a second start keeps the record as it is */
     ico_ach_init(s_path);
     CHECK(unlocked_count() == 1 && row(0) == ICO_ACH_UNLOCKED);
+}
+
+/* --- an ending an earlier version did not count ------------------------------------ */
+
+/* the visited set with END alone: stage 63 on the European disc, 61 on the
+   others (literals, not read from the region table) */
+static const char *end_bit(int region)
+{
+    return region == ICO_REGION_PAL ? "00000000000000008000000000000000"
+                                    : "00000000000000002000000000000000";
+}
+
+/* a file of the current version with these lines, then a start that reads it */
+static void visit_start(const char *body)
+{
+    FILE *f;
+
+    start("visit");
+    ico_ach_writer_idle();
+    f = fopen(s_path, "wb");
+    CHECK(f != NULL);
+    if (f != NULL) {
+        fprintf(f, "version = 4\n%s", body);
+        fclose(f);
+    }
+    ico_ach_reread_file();
+    ico_ach_init(s_path);
+    ico_gs_reset();
+    ico_gs_set_sampler(sampler);
+    s_pushes = 0;
+    fresh_world();
+}
+
+/* this disc's visited set in the file has END */
+static int end_in_file(void)
+{
+    char key[64];
+    const char *v;
+    IcoToml *t;
+    unsigned long long lo = 0;
+
+    ico_ach_flush();
+    t = ico_toml_load(s_path);
+    if (t == NULL) {
+        return -1;
+    }
+    snprintf(key, sizeof(key), "stats.stages%s", R->key_suffix);
+    v = ico_toml_get(t, key);
+    if (v != NULL && strlen(v) == 32) {
+        lo = strtoull(v + 16, NULL, 16);
+    }
+    ico_toml_free(t);
+    return (lo >> (ico_region == ICO_REGION_PAL ? 63 : 61)) & 1u;
+}
+
+/* The North American disc's and the August 2001 preview's ending gave no
+   signal in earlier versions: a file that has END visited there and no
+   ending counted gets the clear count and the port's own You Were There,
+   once and with no popup.  Not Master of the Castle, not on another disc,
+   not from another disc's set, and END is never marked by developer mode,
+   start_stage or the Extras credits */
+static void test_ending_from_visit(void)
+{
+    const int counted = ico_region == ICO_REGION_NTSC || ico_region == ICO_REGION_AUG6;
+    char body[1024];
+    size_t n;
+    IcoAchStats a;
+    int r;
+
+    snprintf(body, sizeof(body), "[stats]\nclears = 0\nstages%s = \"%s\"\n", R->key_suffix,
+             end_bit(ico_region));
+    visit_start(body);
+    ico_ach_stats(&a);
+    CHECK(a.clears == (unsigned)counted && ico_credits_unlocked() == counted);
+    CHECK(row(29) == (counted ? ICO_ACH_UNLOCKED : ICO_ACH_LOCKED));
+    CHECK(unlocked_count() == counted && row(31) == ICO_ACH_LOCKED);
+    CHECK(!ico_ach_from_account(29) && ico_ach_time(29) == (counted ? fixed_clock() : 0));
+    ticks(200);
+    CHECK(s_pushes == 0 && ico_ach_pending_popups() == 0);
+    ico_ach_flush();
+    CHECK(file_count("[unlocked.ra_382763]") == counted && file_count("clears = 1") == counted);
+    /* the next start: nothing more, the count as it is */
+    ico_ach_init(s_path);
+    ico_ach_stats(&a);
+    CHECK(a.clears == (unsigned)counted && unlocked_count() == counted);
+    CHECK(file_count("[unlocked.") == counted);
+
+    /* an ending counted already: nothing is added */
+    snprintf(body, sizeof(body), "[stats]\nclears = 2\nstages%s = \"%s\"\n", R->key_suffix,
+             end_bit(ico_region));
+    visit_start(body);
+    ico_ach_stats(&a);
+    CHECK(a.clears == 2 && unlocked_count() == 0);
+
+    /* You Were There there already (the account's): kept as it is */
+    snprintf(body, sizeof(body),
+             "[stats]\nstages%s = \"%s\"\n[unlocked.ra_382763]\n"
+             "time = \"2025-01-01T00:00:00Z\"\nplay_time = 0\naccount = true\n",
+             R->key_suffix, end_bit(ico_region));
+    visit_start(body);
+    ico_ach_stats(&a);
+    CHECK(a.clears == (unsigned)counted && row(29) == ICO_ACH_UNLOCKED);
+    CHECK(ico_ach_from_account(29) && ico_ach_time(29) == 1735689600LL);
+
+    /* every stage but END, and every other disc's END */
+    n = (size_t)snprintf(body, sizeof(body), "[stats]\nstages%s = \"000003ff%s\"\n", R->key_suffix,
+                         ico_region == ICO_REGION_PAL ? "ffffffff7fffffffffffffff"
+                                                      : "ffffffffdfffffffffffffff");
+    for (r = 0; r < ICO_REGION_COUNT; r++) {
+        if (r != ico_region) {
+            n += (size_t)snprintf(body + n, sizeof(body) - n, "stages%s = \"%s\"\n",
+                                  ico_region_at(r)->key_suffix, end_bit(r));
+        }
+    }
+    CHECK(n < sizeof(body));
+    visit_start(body);
+    ico_ach_stats(&a);
+    CHECK(a.clears == 0 && unlocked_count() == 0 && !ico_credits_unlocked());
+
+    /* what may not mark END: developer mode (and the rest of its run), the
+       Extras credits, start_stage; play does */
+    each_start("visit_marks");
+    ico_opt_set_developer_mode(1);
+    stage(R->stage_end);
+    ico_opt_set_developer_mode(0);
+    stage(R->stage_end);
+    CHECK(end_in_file() == 0);
+    new_game();
+    play();
+    ico_credits_set_active(1);
+    stage(R->stage_end);
+    ico_credits_set_active(0);
+    CHECK(end_in_file() == 0);
+#ifndef _WIN32
+    new_game();
+    play();
+    setenv("ICO_START_STAGE", "37", 1);
+    stage(R->stage_end);
+    unsetenv("ICO_START_STAGE");
+    CHECK(end_in_file() == 0);
+#endif
+    new_game();
+    play();
+    stage(R->stage_end);
+    CHECK(end_in_file() == 1);
+    remove(s_path);
 }
 
 /* --- the game's state replaced: only play counts --------------------------------- */
@@ -1953,9 +2127,11 @@ int main(int argc, char **argv)
     test_opening();
     test_run_slots();
     test_run_counts();
+    test_ending_then_title();
     test_suspended();
     test_persistence();
     test_reset();
+    test_ending_from_visit();
     test_replaced();
     test_pairing();
     test_carry();
