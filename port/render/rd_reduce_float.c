@@ -22,6 +22,7 @@
 #include "rd_reduce_hw.h"       /* rd__reduce_hw_key_ok, rd__reduce_hw_window */
 #include "rd_replay.h"          /* rd__replay_bind_group */
 #include "rd_sprite_straight.h" /* rd__sstr_case: the TEX and TEX_FADES cases */
+#include "rd_start_checks.h"    /* rd__above1x_now */
 #include "shaders_gen.h"        /* ico_find_shader */
 
 #define RFL_MODS 3
@@ -271,7 +272,7 @@ RhiPipeline rd__reduce_float_turn(RhiPipeline p, const RdPipeKeyInt *k)
 
 uint32_t rd__reduce_float_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
-    if (g_rd.noDual || !made() || !wanted() || s_rf.test == 2) {
+    if (g_rd.noDual || !made() || !wanted() || !rd__above1x_now() || s_rf.test == 2) {
         return n;
     }
     for (uint32_t i = 0; i < n0 && i < max; i++) {

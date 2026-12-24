@@ -211,6 +211,16 @@ uint64_t rd__checks_digest(void);
  * a verdict recorded under one state is never taken under another */
 void rd__checks_digest_fold(uint64_t v);
 
+/* Whether a target the frame draws into is above 1x on either axis (true
+ * where nothing says: no renderer yet).  At 1x the units that draw only
+ * above it keep their pipelines out of the start-up set (their *_keys) and
+ * their checks wait: rd_start_checks.c kAbove1x */
+bool rd__above1x_now(void);
+/* the checks that waited, once a target is above 1x: rd_core.c
+ * displayPipelines, after the new state's pipelines are made and before a
+ * replay draws at it */
+void rd__checks_above1x_run(void);
+
 /* the round's lines (above), once; the first round's end also ends the
  * rule's watch.  Nothing when no check ran since the last */
 void rd__checks_round_end(const char *why);

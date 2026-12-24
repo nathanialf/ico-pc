@@ -29,8 +29,10 @@ set(failures 0)
 set(index fx-phone-4657)
 rd_fixture_expand(${index} "${OUT}/fixtures" dump)
 set(env_F ICO_GL_FAKE_FIRST_PASS_DUAL=1f)
-set(env_T ICO_GL_FAKE_FIRST_PASS_DUAL=5)
-set(env_P ICO_GL_FAKE_FIRST_PASS_DUAL=0)
+# at 1x the fold's check waits for a picture above 1x (rd_start_checks.c kAbove1x) but where the
+# guard is on: arms F and G run it as the game does, T and P are told not to leave it
+set(env_T ICO_GL_FAKE_FIRST_PASS_DUAL=5 ICO_RD_ABOVE1X_WAIT=0)
+set(env_P ICO_GL_FAKE_FIRST_PASS_DUAL=0 ICO_RD_ABOVE1X_WAIT=0)
 # arm F keeps the self-tests' record (rd_check_record.h) and starts a second time on it (arm G):
 # the flat check must ask for the raised level again, and no check be taken at another level
 file(REMOVE "${OUT}/F-checks.txt")

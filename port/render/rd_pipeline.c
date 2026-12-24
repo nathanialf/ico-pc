@@ -76,6 +76,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "attempt_ledger.h" /* the camera rule on the plain set's row */
+#include "rd_compile_sum.h"
 #include "rd_lamps.h"
 #include "rd_start_checks.h"
 #include "rd_glow_blur.h"
@@ -2293,6 +2294,7 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         /* a failed entry: drawn as nothing, not created again */
         const RhiPipeline p = s_cache[entry].pipe;
         if (p.id) {
+            rd__csum_drawn(entry);
             rd__passring_pipeline(p.id, k->vs, k->fs, k->dst);
             rd__list_draws_note(k->fs, k->gs.stencil);     /* rd_list_draws.h */
             rd__checks_note_pipeline(k->vs, k->fs, false); /* rd_start_checks.h */
@@ -2722,6 +2724,9 @@ static void batchTimes(const RdPipeKeyInt *keys, const float *ms, uint32_t n, ui
         hi = j == 0 || ms[j] > hi ? ms[j] : hi;
         slow = ms[j] > ms[slow] ? j : slow;
         sum += ms[j];
+        char nm[64];
+        (keyIsVu(&keys[j]) ? keyVsName : keyFsName)(&keys[j], nm, sizeof(nm));
+        rd__csum_add(nm, ms[j]);
     }
     if (n == 0) {
         return;
@@ -4348,6 +4353,11 @@ void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx)
 {
     s_displayFn = fn;
     s_displayCtx = fn != NULL ? ctx : NULL;
+}
+
+int rd__display_progress(uint32_t done, uint32_t total)
+{
+    return s_displayFn != NULL ? s_displayFn(s_displayCtx, done, total) : 0;
 }
 
 /* A display change (rd_core.c rd_begin_frame, after the settings and the

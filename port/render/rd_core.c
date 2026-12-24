@@ -2175,6 +2175,7 @@ void rd_resume_frame(void)
 static void displayPipelines(void *arg)
 {
     rd__display_pipelines(arg != NULL);
+    rd__checks_above1x_run(); /* the checks a start at 1x left (rd_start_checks.h) */
 }
 
 static void fogSceneRemade(void *arg)

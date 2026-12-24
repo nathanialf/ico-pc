@@ -46,10 +46,12 @@ foreach(w ICO_RD_VU_LEAN ICO_RD_VU_LEAN_NODUAL ICO_RD_VU_PM ICO_RD_SHADOW_ONE
   list(APPEND clean --unset=${w})
 endforeach()
 
+# (at 1x the units that draw above it alone would wait, rd_above1x_wait: everything here)
 macro(check_run arm)
   set(dir "${OUT}/${arm}")
   file(MAKE_DIRECTORY "${dir}")
-  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${clean} "ICO_CHECKS_FILE=${file}" "${only}" ${env}
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${clean} "ICO_CHECKS_FILE=${file}" "${only}"
+                          ICO_RD_ABOVE1X_WAIT=0 ${env}
                           "${TOOL}" "${dump}" "${dir}/picture.png" ${args}
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
   if(rc EQUAL 77)
@@ -132,9 +134,18 @@ foreach(u "mblur gather" "mblur axis")
   endif()
 endforeach()
 want_written(first test-1)
+# the start's one line on the record: no file, then found with every verdict taken
+if(NOT flat MATCHES "the kept results \\([^)]*\\): no file there yet[^\n]*, 0 taken from it, [1-9][0-9]* checks run: [^\n]*vu lean \\(no result kept\\)")
+  message(SEND_ERROR "first: no line saying there was no record (${OUT}/first.txt)")
+  math(EXPR failures "${failures} + 1")
+endif()
 
 # again: each verdict taken
 check_run(again)
+if(NOT flat MATCHES "the kept results \\([^)]*\\): found, [1-9][0-9]* taken from it, 0 checks run")
+  message(SEND_ERROR "again: no line saying the record was taken (${OUT}/again.txt)")
+  math(EXPR failures "${failures} + 1")
+endif()
 foreach(u IN LISTS units)
   want(again "${u}" "on \\(self-test passed on [^)]* under test-1, not rerun"
        "the recorded verdict taken")
