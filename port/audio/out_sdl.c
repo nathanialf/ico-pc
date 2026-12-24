@@ -1318,7 +1318,7 @@ static void pause_raw(int paused)
 void ico_audio_set_rate_ratio(double ratio)
 {
     /* SDL takes 0.01 .. 100; the window's ratios are within 2 % of 1 */
-    const float r = ratio > 0.5 && ratio < 2.0 ? (float)ratio : 1.0f;
+    float r = ratio > 0.5 && ratio < 2.0 ? (float)ratio : 1.0f;
 
     if (r == rate_ratio) {
         return;
