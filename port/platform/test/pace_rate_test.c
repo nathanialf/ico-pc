@@ -131,6 +131,7 @@ static uint64_t spread(double ms, double j)
 
 typedef struct Pic {
     uint64_t post, readsEnd, subStart, subEnd, gpuStart, gpuEnd, gpuNs, free, shown;
+    uint64_t slotEnd;     /* its wait for the next picture's slot ended (free: the job's end) */
     uint64_t cpu, interp; /* its reads of its own (their waits left out), its interpolation */
     bool keep;            /* a keep frame's (Load.keepShare) */
 } Pic;
@@ -167,11 +168,14 @@ typedef struct Run {
        the picture before (1.00 real time): mean and deviation */
     unsigned onScreen[4];
     double speedMean, speedDev;
-    /* the pipe's GPU ends (PaceRtPipe.gpuDoneNs) after every idle ask and
-       every post, mixed into one sum (two runs alike pace alike), and the
-       idle asks whose newer end fell below main's (testOtherBackends) */
+    /* the pipe's ends after every idle ask and every hand-over, mixed into
+       one sum (two runs alike pace alike) */
     uint64_t pipeSum;
-    unsigned pulled;
+    /* the pipe's newer GPU end (PaceRtPipe.gpuDoneNs[1]) ahead of the clock
+       after every idle ask and every hand-over: the most (ms), and how often
+       it was past what the pipe can hold (pipe_note) */
+    double leadMaxMs;
+    unsigned leadOver;
     /* the allowance (PaceBudget) over the whole run: its drops; the steps
        half a period late or more after the warm-up; how late the first
        hitch's two steps ended (Load.hitchS, ms) */
@@ -373,10 +377,11 @@ typedef struct Load {
        PaceRtAsk.backendGles and presentGpu false, as window_present.c's
        rt_ask sets them there */
     bool otherBackend;
-    /* the idle ask's pace_rt_pipe_idle: 0 the ask as made; 1 main's, the
-       cap's own guard off (the ask passed with submitOn true, which main's
-       pace_rt_pipe_idle never read); 2 the sabotage, backendGles forced on */
-    unsigned idleArm;
+    /* the rule before on those backends: the newer GPU end not pulled back
+       at an idle ask (asked with submitOn true, which pace_rt_pipe_idle
+       reads for that alone) and each hand-over posted at the ends as they
+       are (pace_rt_pipe_post alone) */
+    bool pipeBefore;
     /* the hitches (testFifoHitch): in the first step between frames from
        each of hitchS's hitchN seconds on an in-between present, if one is
        made, blocks the game thread hitchPresentMs, and the game's next step
@@ -390,6 +395,24 @@ typedef struct Load {
     bool noAllowance; /* the present allowance not asked (the sabotage) */
     const struct Slow *slow; /* the pictures the processor draws (testSlowPictures) */
 } Load;
+
+/* What testOtherBackends and testUnselected add to a Load (s_more; NULL:
+   nothing): a spell of heavy pictures, the steps from to to: the reads, the
+   interpolation of them and the GPU's time of each, and every waitEvery-th picture's present waiting
+   waitLoMs to waitHiMs on the render thread (a window not selected, whose
+   compositor calls back late); room: the job ends no sooner than the
+   refresh that shows the picture before (Direct3D 11's wait for room in the
+   present queue, rd_thread.c roomAhead); mailbox: the allowance of a surface
+   with one (Vulkan with the submit thread off) */
+typedef struct More {
+    unsigned from, to;
+    double readsMs, interpMs, gpuMs;
+    unsigned waitEvery;
+    double waitLoMs, waitHiMs;
+    bool room, mailbox;
+} More;
+
+static const More *s_more;
 
 /* the wake overshoot's own generator (the cells' spreads keep theirs) */
 static uint32_t s_wake;
@@ -425,16 +448,26 @@ typedef struct TimerModel {
     uint64_t deadline, P, refresh, presentEst, gpuNsMed;
     unsigned sinceClose, frameSteps;
     bool betweenWaited;
-    Run *r; /* the run's pipe sum and pull-backs (Run.pipeSum, pulled) */
+    Run *r; /* the run's pipe sum and leads (pipe_note) */
 } TimerModel;
 
-/* the pipe's ends mixed into the run's sum (Run.pipeSum) */
-static void pipe_mix(Run *r, const PaceRtPipe *p)
+/* The pipe's ends mixed into the run's sum (Run.pipeSum), and the newer GPU
+   end's lead over the clock against what the pipe can hold (Run.leadMaxMs,
+   leadOver): the picture before and this one at the GPU's
+   longest lately, and this one's reads */
+static void pipe_note(Run *r, const PaceRtPipe *p, uint64_t now, uint64_t longNs, uint64_t readsNs)
 {
+    const uint64_t lead = p->gpuDoneNs[1] > now ? p->gpuDoneNs[1] - now : 0;
+
     for (unsigned i = 0; i < 2; i++) {
         r->pipeSum = (r->pipeSum ^ p->gpuDoneNs[i]) * 1099511628211ull;
     }
     r->pipeSum = (r->pipeSum ^ p->submitFreeNs) * 1099511628211ull;
+    if (longNs == 0) {
+        return; /* no GPU record yet: nothing to hold it to */
+    }
+    r->leadMaxMs = fmax(r->leadMaxMs, (double)lead / 1e6);
+    r->leadOver += lead > 2u * longNs + readsNs ? 1u : 0u;
 }
 
 static bool model_plan(void *u, uint64_t *sinceNs)
@@ -495,22 +528,12 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
            where the render thread makes it (Load.gl) */
         const uint64_t before = m->L->gl ? m->last->subEnd : m->last->readsEnd;
 
-        const bool byFence = m->last->free > before + 200000ull;
+        const bool byFence = m->last->slotEnd > before + 200000ull;
         PaceRtAsk qi = q;
-        PaceRtPipe mainPipe = *m->pipe;
-        PaceRtAsk qm = q;
 
-        /* main's idle beside it, for the pull-backs' count */
-        qm.submitOn = true;
-        (void)pace_rt_pipe_idle(&mainPipe, &qm, m->last->free, byFence);
-        if (m->L->idleArm == 1u) {
-            qi = qm;
-        } else if (m->L->idleArm == 2u) {
-            qi.backendGles = true;
-        }
+        qi.submitOn = q.submitOn || m->L->pipeBefore;
         (void)pace_rt_pipe_idle(m->pipe, &qi, m->last->free, byFence);
-        m->r->pulled += m->pipe->gpuDoneNs[1] < mainPipe.gpuDoneNs[1] ? 1u : 0u;
-        pipe_mix(m->r, m->pipe);
+        pipe_note(m->r, m->pipe, nowNs, m->se->gpuLongNs, q.readsNs);
     }
     why = pace_rt_further_trace(&q, m->pipe, &tr);
     if (m->se->backoff != 0 && m->se->judgedFrame == 0) {
@@ -684,7 +707,8 @@ static Run run_timer(const Load *L)
         /* the rule the API runs (window_present.c): vsync off as made, else
            vsync on, a mailbox on Vulkan (rhi_present_mailbox), none where the
            render thread presents (Load.gl: OpenGL, Direct3D 11: FIFO) */
-        bud.paced = pace_budget_paced_mode(!L->asMade, !L->gl);
+        bud.paced =
+            pace_budget_paced_mode(!L->asMade, !L->gl || (s_more != NULL && s_more->mailbox));
         bud.wake = wake;
         bud.presents = 0;
         bool slept = false; /* the pace ended asleep to the deadline */
@@ -835,8 +859,11 @@ static Run run_timer(const Load *L)
             /* slow pictures: in OpenGL's order (gl) the reads are 0.8 of one */
             const double own = sl != NULL && sl->cost.ms > 0.0 ? cost_ms(&sl->cost, made, t) : 0.0;
             const PlayPart *const pp = sl != NULL && sl->play != NULL ? play_at(sl->play, t) : NULL;
+            const More *const spell =
+                s_more != NULL && k >= s_more->from && k < s_more->to ? s_more : NULL;
 
             p->cpu = spread(pp != NULL           ? pp->readsMs
+                            : spell != NULL      ? spell->readsMs
                             : own > 0.0 && L->gl ? 0.8 * own
                                                  : L->readsMs,
                             L->readsJ);
@@ -869,7 +896,8 @@ static Run run_timer(const Load *L)
                 }
                 p->readsEnd = at + (p->cpu - p->interp);
             } else {
-                p->interp = (uint64_t)(0.43 * (double)p->cpu);
+                p->interp = spell != NULL ? (uint64_t)(spell->interpMs * 1e6)
+                                          : (uint64_t)(0.43 * (double)p->cpu);
                 p->readsEnd = t + p->cpu;
             }
             p->subStart = p->readsEnd > subFree ? p->readsEnd : subFree;
@@ -882,6 +910,11 @@ static Run run_timer(const Load *L)
             if ((L->slotsOne || (L->gl && L->glSwap == 1u)) && gpuFree > p->subEnd) {
                 /* the present returns at the picture before's GPU end */
                 p->subEnd = gpuFree;
+            }
+            if (spell != NULL && spell->waitEvery != 0 && made % spell->waitEvery == 0u) {
+                p->subEnd +=
+                    (uint64_t)((spell->waitLoMs + (spell->waitHiMs - spell->waitLoMs) * urand()) *
+                               1e6);
             }
             if (L->keepOrder && made >= 1 && s_pic[(made - 1) % NPIC].keep) {
                 /* the keep frame's deferred present, made as this job
@@ -897,6 +930,7 @@ static Run run_timer(const Load *L)
             r.runPresents += counting && L->keepCycle != 0 && p->keep;
             p->gpuNs = p->keep ? spread(L->keepMs, 0.1)
                                : spread(hitches == 0 && L->hitchN != 0 ? 1.0
+                                        : spell != NULL                ? spell->gpuMs
                                         : own > 0.0                    ? (L->gl ? 0.2 * own : own)
                                                                        : L->gpuMs,
                                         L->gpuJ > 0.0 ? L->gpuJ : 0.1);
@@ -923,6 +957,12 @@ static Run run_timer(const Load *L)
                 const Pic *b = &s_pic[(made - 1) % NPIC];
                 p->free = b->subEnd > p->free ? b->subEnd : p->free;
                 p->free = b->gpuEnd > p->free ? b->gpuEnd : p->free;
+            }
+            p->slotEnd = p->free;
+            if (s_more != NULL && s_more->room && made >= 1) {
+                const uint64_t vb = (s_pic[(made - 1) % NPIC].shown / refresh + 1u) * refresh;
+
+                p->free = vb > p->free ? vb : p->free;
             }
             p->shown = p->gpuEnd > p->subEnd ? p->gpuEnd : p->subEnd;
             if (counting) {
@@ -985,9 +1025,17 @@ static Run run_timer(const Load *L)
                 q.slotAhead = !L->before && !L->slotsOne;
                 q.gpuNs = gpuHist.count != 0 ? pace_rt_fill_gpu_ns(&gpuHist) : gpuNsMed;
                 q.postGpuNs = L->keepBlind ? 0 : pace_rt_post_gpu_ns(p->keep, &tKeep, q.gpuNs);
-                pace_rt_pipe_post(
-                    &pipe, pace_rt_pipe_reads_end(&pipe, t, &q, pace_rt_pipe_behind(&q)), &q);
-                pipe_mix(&r, &pipe);
+                if (q.slotAhead) {
+                    q.gpuTypNs = pace_rt_typ_ns(&se.gpuTyp);
+                    q.gpuLongNs = se.gpuLongNs;
+                }
+                if (L->pipeBefore) {
+                    pace_rt_pipe_post(
+                        &pipe, pace_rt_pipe_reads_end(&pipe, t, &q, pace_rt_pipe_behind(&q)), &q);
+                } else {
+                    (void)pace_rt_pipe_hand(&pipe, t, &q);
+                }
+                pipe_note(&r, &pipe, t, se.gpuLongNs, q.readsNs);
             }
             nextPresent = gap ? pace_next_present(nextPresent, at, gap) : 0;
         }
@@ -2887,27 +2935,28 @@ static void testPhoneGl(void)
 }
 
 /* No submit thread on a backend not OpenGL ES (testOtherBackends): desktop
-   OpenGL (no submit thread), Direct3D 11 (its immediate context
-   single-threaded, RhiLimits.singleThreadCommands) and Vulkan with the
-   submit thread off (ICO_RD_SUBMIT_THREAD=0, or its start failed) on a
-   surface without a mailbox (with one its allowance is paced by the GPU,
-   not modelled in these cells) make the
-   present inside the render thread's job with the slot ahead on,
-   testPhoneGl's shape; they pace exactly as main paced them: the pipe's
-   newer GPU end is pulled back on OpenGL ES alone (PaceRtAsk.backendGles,
-   pace_rt_pipe_cap_ns: the backend it was proven on, the Pixel 4 XL) and
-   the present's wait is read as the presents behind (presentGpu false).  testPhoneGl's cells
-   (G 20, 22.2, 25 and 30 ms, C 12 and 17 ms, the swap returning at once
-   and at the picture before's GPU end, the pipe carried 50 s ahead and
-   not), each run twice: as the ask is made there, and with main's
-   pace_rt_pipe_idle (Load.idleArm 1).  Asserted: the pipe's GPU ends
-   after every idle ask and post (Run.pipeSum), the presents, the shown
-   and the game's rates exactly alike, and no newer end below main's.  The
-   sabotage, the cap applied there (idleArm 2), must pull ends back and
-   differ from main in every cell. */
-static Run other_run(double g, double c, unsigned swap, double aheadMs, unsigned arm)
+   OpenGL, Direct3D 11 (its immediate context single-threaded,
+   RhiLimits.singleThreadCommands; its job also waits for room in the present
+   queue, More.room) and Vulkan with the submit thread off
+   (ICO_RD_SUBMIT_THREAD=0, or its start failed) on a surface with a mailbox
+   (More.mailbox): the present is made inside the render thread's job with
+   the slot ahead on, testPhoneGl's shape, and the present's wait is read as
+   the presents behind (PaceRtAsk.presentGpu false).  testPhoneGl's cells (G
+   20, 22.2, 25 and 30 ms, C 12 and 17 ms, the swap returning at once and at
+   the picture before's GPU end), the pipe carried 50 s ahead and not, each
+   beside the rule before (Load.pipeBefore: no pull-back, the hand-overs
+   posted at the ends as they are).  Asserted: the newer GPU end never
+   further ahead of the clock than the pipe can hold (pipe_note), the rate
+   with the pipe carried ahead that of the same cell without it (0.98 of
+   it), at least the rule before's (0.97 of it), the game's rate within 0.5
+   %, no lag dropped, no more late steps than the rule before by more than 1
+   in 200.  The rule before carried ahead must show one picture a game frame
+   in every cell (the sabotage). */
+static Run other_run(double g, double c, unsigned swap, double aheadMs, const More *more,
+                     bool before)
 {
     Load L;
+    Run r;
 
     memset(&L, 0, sizeof L);
     L.closeMs = 6.5;
@@ -2924,60 +2973,130 @@ static Run other_run(double g, double c, unsigned swap, double aheadMs, unsigned
     L.otherBackend = true;
     L.glSwap = swap;
     L.pipeAheadMs = aheadMs;
-    L.idleArm = arm;
+    L.pipeBefore = before;
     s_rng = 4242u;
     s_wake = 2025u;
-    return run_timer(&L);
+    s_more = more;
+    r = run_timer(&L);
+    s_more = NULL;
+    return r;
 }
 
 static void testOtherBackends(void)
 {
     static const double gs[] = {20.0, 22.2, 25.0, 30.0};
     static const double cs[] = {12.0, 17.0};
-    static const double ahead[] = {0.0, 50000.0};
-    unsigned caught = 0, cells = 0;
+    static const More room = {.room = true}, mailbox = {.mailbox = true};
 
-    for (unsigned a = 0; a < 2; a++) {
-        for (unsigned w = 0; w < 2; w++) {
-            for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
-                for (unsigned j = 0; j < sizeof cs / sizeof cs[0]; j++) {
-                    const Run r = other_run(gs[i], cs[j], w, ahead[a], 0u);
-                    const Run m = other_run(gs[i], cs[j], w, ahead[a], 1u);
-                    const Run b = other_run(gs[i], cs[j], w, ahead[a], 2u);
-                    const bool sabotaged = b.pipeSum != m.pipeSum || b.shownFps != m.shownFps;
-                    char name[288];
+    static const struct {
+        const char *name;
+        const More *more;
+    } kinds[] = {{"desktop OpenGL", NULL},
+                 {"Direct3D 11", &room},
+                 {"Vulkan with the submit thread off", &mailbox}};
 
-                    snprintf(name, sizeof name,
-                             "no submit thread, not OpenGL ES (desktop OpenGL; Direct3D 11; "
-                             "Vulkan with the submit thread off), NTSC 90 Hz Frame rate 60 G "
-                             "%.1f C %.0f, the present "
-                             "%s, the pipe carried %.0f s ahead",
-                             gs[i], cs[j],
-                             w ? "returning at the picture before's GPU end" : "returning at once",
-                             ahead[a] / 1000.0);
-                    printf("%s: shown %5.1f a second (main %5.1f; the cap applied %5.1f), "
-                           "presented %u (main %u), the pipe's ends %s main's, %u newer ends "
-                           "below main's (the cap applied: %u)\n",
-                           name, r.shownFps, m.shownFps, b.shownFps, r.presents, m.presents,
-                           r.pipeSum == m.pipeSum ? "the same as" : "NOT the same as", r.pulled,
-                           b.pulled);
-                    cell(r.pipeSum == m.pipeSum && r.pulled == 0u, "the pipe's GPU ends as main's",
-                         name);
-                    cell(r.presents == m.presents && r.shown == m.shown &&
-                             r.shownFps == m.shownFps && r.gameFps == m.gameFps &&
-                             r.misses == m.misses && r.resyncs == m.resyncs,
-                         "the presents and the rates as main's", name);
-                    cells++;
-                    caught += sabotaged && b.pulled != 0u ? 1u : 0u;
-                }
-            }
-        }
+    for (unsigned n = 0; n < 3u * 2u * 4u * 2u; n++) {
+        const unsigned kind = n / 16u, w = n / 8u % 2u;
+        const double g = gs[n / 2u % 4u], c = cs[n % 2u];
+        const More *const more = kinds[kind].more;
+        const Run a = other_run(g, c, w, 0.0, more, false);
+        const Run r = other_run(g, c, w, 50000.0, more, false);
+        const Run a0 = other_run(g, c, w, 0.0, more, true);
+        const Run r0 = other_run(g, c, w, 50000.0, more, true);
+        char name[192];
+
+        snprintf(name, sizeof name, "%s, NTSC 90 Hz Frame rate 60 G %.1f C %.0f, the present %s",
+                 kinds[kind].name, g, c,
+                 w ? "returning at the picture before's GPU end" : "returning at once");
+        printf("%s: shown %5.1f a second, the pipe carried 50 s ahead %5.1f (the rule before %5.1f "
+               "and %5.1f); the newer GPU end at most %.0f and %.0f ms ahead (before %.0f); late "
+               "steps %u and %u (before %u) of %u; the game %5.2f\n",
+               name, a.shownFps, r.shownFps, a0.shownFps, r0.shownFps, a.leadMaxMs, r.leadMaxMs,
+               a0.leadMaxMs, a.misses, r.misses, a0.misses, a.steps, r.gameFps);
+        cell(a.leadOver == 0u && r.leadOver == 0u, "the GPU's end within what the pipe holds",
+             name);
+        cell(r.shownFps >= 0.98 * a.shownFps, "the rate, the pipe carried ahead", name);
+        cell(a.shownFps >= 0.97 * a0.shownFps, "the rate against the rule before", name);
+        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005 && a.gameFps > 29.97 * 0.995 &&
+                 a.gameFps < 29.97 * 1.005,
+             "the game's rate", name);
+        cell(a.resyncs == 0u && r.resyncs == 0u, "no lag dropped", name);
+        cell(a.misses <= a0.misses + a.steps / 200u && r.misses <= a0.misses + r.steps / 200u,
+             "no more late steps", name);
+        cell(r0.shownFps < 30.5, "the rule before caught, one picture a game frame", name);
     }
-    printf("no submit thread, not OpenGL ES: the cap applied there differs from main in %u of "
-           "%u cells\n",
-           caught, cells);
-    cell(caught == cells, "the cap applied off OpenGL ES caught (the sabotage)",
-         "no submit thread, not OpenGL ES");
+}
+
+/* A window not selected in a heavy place, then a light one (issue 243, a
+   Chromebook on desktop OpenGL at 60 Hz): for 60 s reads of 51 ms (3 of
+   them the interpolation) and 37 ms of GPU a picture, every third present
+   waiting 50 to 60 ms (about 14 pictures a second); then the window selected again and pictures of 14.4
+   ms of GPU and 5.3 ms of reads, which it showed at exactly 30 a second
+   with the GPU idle 19 ms a picture.  The reads and the GPU's time together
+   are longer than the time between hand-overs there, and each picture added
+   the difference to the pipe's newer GPU end.  Asserted from 1 s after the
+   spell, over 10 s: the light place at 0.95 of the 60 asked, a heavy one (G
+   25 ms, C 9.6) at 0.9 of 1000 / G with no more late steps than the same
+   place under the rule before without the spell; the game's rate within 0.5
+   %, the newer GPU end within what the pipe can hold at every ask and
+   hand-over, the spell's too.  The rule before must run it seconds ahead
+   and show one picture a game frame (the sabotage). */
+static void testUnselected(void)
+{
+    static const double gs[] = {14.4, 25.0}, cs[] = {5.3, 9.6};
+    static const double floors[] = {0.95 * 60.0, 0.9 * 1000.0 / 25.0};
+    static const More unselected = {.from = 60u,
+                                    .to = 60u * 61u,
+                                    .readsMs = 51.0,
+                                    .interpMs = 3.0,
+                                    .gpuMs = 37.0,
+                                    .waitEvery = 3u,
+                                    .waitLoMs = 50.0,
+                                    .waitHiMs = 60.0};
+
+    for (unsigned i = 0; i < 2; i++) {
+        Run r[3];
+        char name[128];
+
+        /* the rule, the rule before, and the rule before without the spell */
+        for (unsigned k = 0; k < 3; k++) {
+            Load L;
+
+            memset(&L, 0, sizeof L);
+            L.closeMs = 6.5;
+            L.closeJ = 0.3;
+            L.readsMs = cs[i];
+            L.readsJ = 0.1;
+            L.gpuMs = gs[i];
+            L.warmS = 62.0;
+            L.seconds = 72.0;
+            L.period = NTSC;
+            L.wakeMs = 0.25;
+            L.grid = true;
+            L.gl = true;
+            L.otherBackend = true;
+            L.pipeBefore = k != 0;
+            s_rng = 243u;
+            s_wake = 2025u;
+            s_more = k == 2u ? NULL : &unselected;
+            r[k] = run_timer(&L);
+            s_more = NULL;
+        }
+        snprintf(name, sizeof name,
+                 "desktop OpenGL, 60 Hz, a window not selected for 60 s, then G %.1f C %.1f", gs[i],
+                 cs[i]);
+        printf("%s: shown %5.1f a second (the rule before %5.1f; without the spell %5.1f); the "
+               "newer GPU end at most %.0f ms ahead (before %.0f); late steps %u of %u (before, "
+               "without the spell, %u); the game %5.2f\n",
+               name, r[0].shownFps, r[1].shownFps, r[2].shownFps, r[0].leadMaxMs, r[1].leadMaxMs,
+               r[0].misses, r[0].steps, r[2].misses, r[0].gameFps);
+        cell(r[0].shownFps >= floors[i], "the rate after the spell", name);
+        cell(r[0].gameFps > 29.97 * 0.995 && r[0].gameFps < 29.97 * 1.005, "the game's rate", name);
+        cell(r[0].leadOver == 0u, "the GPU's end within what the pipe holds", name);
+        cell(r[0].misses <= r[2].misses, "no more late steps", name);
+        cell(r[1].leadMaxMs > 2000.0 && r[1].shownFps < 30.5,
+             "the rule before caught, one picture a game frame", name);
+    }
 }
 
 /* OpenGL ES on the phone's own play times (testPhoneEsPlay): the Pixel 4 XL
@@ -3438,6 +3557,7 @@ int main(void)
     testPhoneJudder();
     testPhoneGl();
     testOtherBackends();
+    testUnselected();
     testPhoneEsPlay();
     testFifoHitch();
     testFifoOverload();
