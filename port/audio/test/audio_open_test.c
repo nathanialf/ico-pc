@@ -18,6 +18,11 @@
  *     the fake returns, the next vsync adopts it before it renders: the
  *     device's clock, the watchdog's vsync reset to that vsync, nothing
  *     rendered on it;
+ *   - opened again with a longer period (out_sdl.c, the lead steps) on the
+ *     dummy driver itself, not the fake: the callback fades out, each vsync
+ *     renders while the device closes and opens on its thread and none
+ *     after; the device's period is the longer one, the lead the same; a
+ *     move from Settings gives it its own period again;
  *   - fails at once and fails late: the game's clock, "no device", SDL's
  *     audio closed again;
  *   - never opens: 1201 vsyncs at 60 Hz on the game's clock write the
@@ -179,6 +184,53 @@ static void test_opens_late(void)
     check_closed("late");
 }
 
+static void test_longer_period(void)
+{
+    const Uint64 limit = SDL_GetTicks() + 20000;
+    uint64_t t0, game0;
+    int lead0, i;
+
+    open_hook = NULL;
+    start(1, 0);
+    CHECK(mode == ICO_AUDIO_MODE_PULL && period_ns == 10000000u, "the dummy device: %.1f ms",
+          (double)period_ns / 1e6);
+    lead0 = lead_frames;
+    lead.want = 3; /* as ico_lead_look asks for it */
+    lead.phase = LEAD_LEAVES;
+    lead.from_ns = SDL_GetTicksNS();
+    P_STORE(P.leave, 1);
+    while (lead.phase == LEAD_LEAVES && SDL_GetTicks() < limit) {
+        vsync();
+        SDL_Delay(5);
+    }
+    CHECK(P_LOAD(P.left_ns) != 0, "no callback faded out");
+    CHECK(ico_audio_sdl_active(), "the output counts as gone while it opens again");
+    /* the SPU2 goes on with the game (this thread alone, no callback) */
+    if (lead.phase == LEAD_OPENS) {
+        t0 = spu2_time();
+        game0 = pull_game_seen;
+        i = pull_ahead;
+        ico_audio_sdl_game_step(4800);
+        CHECK(lead.phase != LEAD_OPENS || spu2_time() - t0 == game_frames - game0 - (uint64_t)i,
+              "%llu frames rendered for the game's %llu, %d ahead",
+              (unsigned long long)(spu2_time() - t0), (unsigned long long)(game_frames - game0), i);
+    }
+    while (lead.phase != LEAD_IDLE && SDL_GetTicks() < limit) {
+        vsync();
+        SDL_Delay(5);
+    }
+    CHECK(mode == ICO_AUDIO_MODE_PULL && stream != NULL && lead.l.size == 3 && !lead.l.off,
+          "not open again: mode %d, size %d", mode, lead.l.size);
+    CHECK(period_ns == 50000000u && lead_frames == lead0 && longer_frames == 2400 - lead0,
+          "%.1f ms a callback, %d frames kept ahead, %d longer", (double)period_ns / 1e6,
+          lead_frames, longer_frames);
+    CHECK(ico_audio_sdl_reopen("") == 0 && period_ns == 10000000u && longer_frames == 0,
+          "after a move %.1f ms a callback", (double)period_ns / 1e6);
+    ico_audio_host_shutdown();
+    check_closed("a longer period");
+    open_hook = fake_open;
+}
+
 static void test_fails(void)
 {
     uint64_t n;
@@ -254,6 +306,7 @@ int main(void)
 
     test_opens_at_once();
     test_opens_late();
+    test_longer_period();
     test_fails();
     test_never_opens();
 

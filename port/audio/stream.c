@@ -345,6 +345,19 @@ void st_adpcm_loaded(void)
     }
 }
 
+/* a playing stream has made something up since its key-on */
+static int follow_acts(void)
+{
+    uint32_t slot;
+
+    for (slot = 0; slot < SNDN2_SLOTS; slot++) {
+        if ((st[slot].active & 1) != 0 && ico_follow_acts((int)slot)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static void fill_note(void)
 {
     fill_took[fill_n++ % FILLS] = (uint32_t)(spu2_time() - fill_sent);
@@ -416,12 +429,17 @@ void st_adpcm_follow(const IcoAudioClock *c)
         const StVoice *v = &st[slot];
         const uint32_t pitch = spu2_sd_get_param(vsel(slot, SPU2_SD_VPARAM_PITCH));
         uint32_t voices[2] = {0, 0};
+        unsigned add;
         int due, room;
 
-        if ((v->active & 1) == 0 || done[slot]) {
+        if ((v->active & 1) == 0) {
+            spu2_voice_faster((int)(slot / 24), (int)(slot % 24), 0);
             continue;
         }
-        due = ico_follow_due((int)slot, c, now, pitch == 0);
+        if (done[slot]) {
+            continue;
+        }
+        due = ico_follow_due((int)slot, c, now, pitch, &add);
         room = due;
         /* the stream's channels lie side by side in the IOP ring's sectors:
            they move together or not at all */
@@ -431,6 +449,7 @@ void st_adpcm_follow(const IcoAudioClock *c)
             if ((st[k].active & 1) != 0 && st[k].n == v->n && apart < 0x800) {
                 done[k] = 1;
                 voices[k / 24] |= 1u << (k % 24);
+                spu2_voice_faster((int)(k / 24), (int)(k % 24), add);
                 if (due > 0) {
                     const int r = follow_room(k, pitch);
 
@@ -438,8 +457,8 @@ void st_adpcm_follow(const IcoAudioClock *c)
                 }
             }
         }
-        /* all of it, or a part worth a skip; else when there is room */
-        if (due > 0 && (room == due || room >= ICO_FOLLOW_ANY_FRAMES) &&
+        /* all of it, or a part worth a cut; else when there is room */
+        if (due > 0 && (room == due || room >= ICO_FOLLOW_PART_FRAMES) &&
             spu2_voice_skip(voices, room)) {
             ico_follow_moved((int)slot, room);
         }
@@ -451,7 +470,19 @@ void st_adpcm_follow(const IcoAudioClock *c)
 static void run_queue(void)
 {
     if (spu2_sd_voice_trans_status(1, 0) != 1) {
-        return;
+        IcoAudioClock c;
+
+        ico_audio_sdl_clock(&c);
+        if (!c.longer && !follow_acts()) {
+            return;
+        }
+        /* The SPU2's time stands while the device is not served, and for up
+           to 100 ms between two callbacks of a longer period: one fill a
+           render would come too late for two streams.  On the hardware a
+           transfer is over long before the next tick, so it ends here; the
+           half it fills is not playing.  A device served in time keeps the
+           modelled end, and its output bit for bit. */
+        spu2_sd_voice_trans_status(1, 1);
     }
     if (pending != 0) {
         uint32_t slot = ((pending >> 8) & 0xFF) * 24 + (pending & 0xFF);

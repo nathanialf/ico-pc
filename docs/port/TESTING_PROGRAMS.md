@@ -40,7 +40,8 @@ D3D12 and a Vulkan device without the dynamic state; `rd_mesh_static.1of4` is `r
   accepts); a report is a failure.
 - `audio_follow_test.c` (window build): the ADPCM streams stay with the game when the output device
   is served late, in simulated time over the real sequencer, driver and SPU2, with streams whose
-  blocks carry their own numbers (`audio_follow`; [AUDIO.md](AUDIO.md#tests)).
+  blocks carry their own numbers; the device's period follows a late thread (`audio_follow`;
+  [AUDIO.md](AUDIO.md#tests)).
 - `audio_open_test.c` (window build): the start's device open on its own thread (`out_sdl.c` and
   `audio_host.c` included, the start's wait shortened to 200 ms and the shutdown's to 300 ms, the
   device open replaced by a fake on the dummy driver that hands back a device-less stream when the

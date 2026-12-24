@@ -509,6 +509,15 @@ static int32_t interpolate(const voice *v)
     return clamp16(s);
 }
 
+/* A little added to a stream's pitch while it catches up (spu2_voice_faster).
+   Not in a save state: a load clears it. */
+static uint8_t faster[SPU2_CORES][SPU2_VOICES];
+
+static inline uint32_t voice_pitch(const core *c, int vi)
+{
+    return c->regs[(SPU2_R_VP(vi) + SPU2_VP_PITCH) / 2] + (uint32_t)faster[c - S.c][vi];
+}
+
 /* Run voice vi for one frame; adds into the four bus accumulators. */
 static void voice_frame(core *c, int vi, uint32_t non, uint32_t pmon, int32_t acc[4],
                         uint32_t mix[4])
@@ -545,7 +554,7 @@ static void voice_frame(core *c, int vi, uint32_t non, uint32_t pmon, int32_t ac
     SPU2_LAP(SPU2_PROF_ENVELOPE);
 
     /* pitch counter (psx-spx "Pitch Counter") */
-    step = c->regs[(vp + SPU2_VP_PITCH) / 2];
+    step = voice_pitch(c, vi);
     if (vi > 0 && (pmon & bit)) {
         int32_t factor = c->v[vi - 1].out + 0x8000;
         step = (uint32_t)(((int32_t)(int16_t)(uint16_t)step * factor) >> 15) & 0xFFFFu;
@@ -1590,7 +1599,7 @@ static void voice_chunk(core *c, int vi, int n, uint32_t non, uint32_t pmon, con
     uint32_t bit = 1u << vi;
     uint16_t adsr1 = c->regs[(vp + SPU2_VP_ADSR1) / 2];
     uint16_t adsr2 = c->regs[(vp + SPU2_VP_ADSR2) / 2];
-    uint32_t pitch = c->regs[(vp + SPU2_VP_PITCH) / 2];
+    uint32_t pitch = voice_pitch(c, vi);
     int noise = (non & bit) != 0;
     int pm = vi > 0 && (pmon & bit);
     int sweep0 = (v->vol[0].reg & 0x8000) != 0;
@@ -1877,7 +1886,7 @@ int spu2_voice_skip(const uint32_t voices[2], int frames)
 
         for (vi = 0; vi < SPU2_VOICES; vi++) {
             voice *v = &c->v[vi];
-            uint32_t pitch = c->regs[(SPU2_R_VP(vi) + SPU2_VP_PITCH) / 2];
+            uint32_t pitch = voice_pitch(c, vi);
             uint64_t to;
 
             if ((voices[ci] >> vi & 1u) == 0)
@@ -1898,9 +1907,15 @@ int spu2_voice_skip(const uint32_t voices[2], int frames)
     return 1;
 }
 
+void spu2_voice_faster(int core_no, int vi, unsigned add)
+{
+    faster[core_no & 1][vi] = (uint8_t)(add > 255 ? 255 : add);
+}
+
 void spu2_voice_skip_clear(void)
 {
     skip_fade.n = skip_fade.at = 0;
+    memset(faster, 0, sizeof faster);
 }
 
 void spu2_get_stats(spu2_stats *st)

@@ -309,7 +309,9 @@ static void device_render(int16_t *frames, int count)
 
     /* the streams first: with the game again after the device lost time */
     ico_audio_sdl_clock(&c);
-    st_adpcm_follow(&c);
+    if (!c.rest) {
+        st_adpcm_follow(&c);
+    }
     spu2_render(frames, count);
     ico_audio_pan_mirror(frames, count, __atomic_load_n(&mirror_now, __ATOMIC_RELAXED));
 }

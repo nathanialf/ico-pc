@@ -8,6 +8,7 @@ add_library(ico_audio STATIC
     spu2_sd.c
     spu2_tables.c
     stream_follow.c
+    lead_follow.c
     volume.c
     mix_gain.c)
 target_include_directories(ico_audio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

@@ -7,10 +7,19 @@
  * everything after the hole sounds that much later.  A short effect starts
  * when the game starts it and is over soon; a stream runs for minutes, so
  * the holes add up in it, seconds in one scene.  Here each stream has the
- * game's time and the SPU2's at its key-on; when it is behind the game and
- * the device lost time meanwhile, the stream is moved on by the part it is
- * behind (spu2.h spu2_voice_skip, a short cross-fade), right after a hole
- * once 15 ms are due, else once 60 ms are.
+ * game's time and the SPU2's at its key-on.  What it is behind the game, as
+ * far as the device lost that time since, is its debt:
+ *
+ *   - up to ICO_FOLLOW_ON_FRAMES (40 ms) nothing is done: late callbacks
+ *     now and then on a machine that keeps up change no sample;
+ *   - from there it plays 0.25 % faster (spu2.h spu2_voice_faster, the size
+ *     of ICO_AUDIO_TRIM, 4 cents, which is not heard) until 10 ms are left:
+ *     2.5 ms made up a second;
+ *   - from ICO_FOLLOW_CUT_FRAMES (80 ms) all of it is moved over at once,
+ *     with a 10 ms cross-fade (spu2_voice_skip).  With the 30 ms or so the
+ *     output takes anyway, sound any later is noticeably behind its
+ *     picture (ITU-R BT.1359 puts that at 125 ms), and 0.25 % needs over
+ *     half a minute for it while new holes add to it.
  *
  * Only the device's lost time is made up: with no late callback the lost
  * time is 0 and nothing moves, so the output is what it always was.  How
@@ -36,28 +45,44 @@ typedef struct IcoAudioClock {
                       seconds around that the silence at the output's bound and its trim;
                       in all, 0 with no late callback */
     int gap;       /* this callback came late: the device just played a hole */
+    int rest;      /* this render goes on with a callback that has rendered already */
+    int longer;    /* the device's period was made longer for a late thread */
 } IcoAudioClock;
 
-/* due at once below this only after a hole, and at any time from the next */
-#define ICO_FOLLOW_GAP_FRAMES (48000 * 15 / 1000)
-#define ICO_FOLLOW_ANY_FRAMES (48000 * 60 / 1000)
+#define ICO_FOLLOW_OFF_FRAMES (48000 * 10 / 1000)
+#define ICO_FOLLOW_ON_FRAMES (48000 * 40 / 1000)
+#define ICO_FOLLOW_CUT_FRAMES (48000 * 80 / 1000)
+/* a cut that finds too little of the ring filled is made in parts of at
+   least this */
+#define ICO_FOLLOW_PART_FRAMES (48000 * 60 / 1000)
+/* the pitch register's 1/N is added while a stream plays faster: 0.25 % */
+#define ICO_FOLLOW_FASTER 400
 
 /* The stream whose first voice is slot `slot` (0..47) begins now, at the
    SPU2's time `time`. */
 void ico_follow_start(int slot, const IcoAudioClock *c, uint64_t time);
-/* Once a callback for a playing stream: the frames it is due to move on, 0
-   for none.  `paused` (its pitch is 0): its time stands, and what the game
-   steps meanwhile is not owed. */
-int ico_follow_due(int slot, const IcoAudioClock *c, uint64_t time, int paused);
+/* Once a callback for a playing stream of pitch `pitch`: the frames it is
+   due to be cut on by, 0 for none.  *add: what its pitch gets from here
+   until the next call (0: none).  `pitch` 0 (paused): its time stands, and
+   what the game steps meanwhile is not owed. */
+int ico_follow_due(int slot, const IcoAudioClock *c, uint64_t time, unsigned pitch, unsigned *add);
 /* It moved on by `frames`. */
 void ico_follow_moved(int slot, int frames);
+/* Whether it was cut on or has played faster since its start. */
+int ico_follow_acts(int slot);
 /* After the streams of a callback: the note below is this callback's. */
 void ico_follow_publish(void);
 void ico_follow_reset(void);
 
-/* For the 10 s line, any thread: how far the stream furthest from the game
-   is behind it in ms (negative: ahead; 0 and *playing 0 without a stream),
-   and the ms and the times streams moved on since the start. */
-int ico_follow_note(int *playing, unsigned long long *moved_ms, unsigned long long *moves);
+/* For the 10 s line, any thread. */
+typedef struct IcoFollowNote {
+    int playing;   /* a stream plays */
+    int behind_ms; /* the one furthest from the game (negative: ahead) */
+    /* since the start: moved over in cuts, how many, made up by playing
+       faster, and the time some stream did */
+    unsigned long long cut_ms, cuts, made_ms, faster_ms;
+} IcoFollowNote;
+
+void ico_follow_note(IcoFollowNote *out);
 
 #endif

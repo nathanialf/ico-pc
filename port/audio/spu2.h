@@ -222,7 +222,12 @@ void spu2_render(int16_t *out, int frames);
    armed, or an earlier skip is still fading. */
 #define SPU2_SKIP_FADE 480
 int spu2_voice_skip(const uint32_t voices[2], int frames);
-/* Forget a fade in progress (after a save state's load; spu2_reset does). */
+/* Voice `vi` of a core plays with `add` (at most 255) more on its pitch
+   register from the next frame, 0 to end it; the register stays.  Not for a
+   voice under pitch modulation.  For a stream that catches up inaudibly. */
+void spu2_voice_faster(int core_no, int vi, unsigned add);
+/* Forget a fade in progress and every voice's added pitch (after a save
+   state's load; spu2_reset does). */
 void spu2_voice_skip_clear(void);
 
 /* How spu2_render has rendered since start-up (not reset by spu2_reset):

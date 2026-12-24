@@ -14,7 +14,7 @@
  * address, is the stream's position, and a block played from a half of the
  * ring that was not filled yet shows as a wrong number.
  *
- *   - late: 80 s with a 30 ms hole every 400 ms (about 6 s in all), one
+ *   - late, on a device that takes no longer period: 80 s with a 30 ms hole every 400 ms (about 6 s in all), one
  *     hole of 200 ms and one stall of the game of 150 ms: the stream is
  *     never more than 150 ms from the game's time, both channels play the
  *     same block, no block comes twice or out of order, and a looping
@@ -24,6 +24,17 @@
  *     less of the ring to move in;
  *   - punctual: the same game with no hole renders the frames it always
  *     has (their checksum) and skips nothing, a stall of the game included;
+ *   - late now and then: eight callbacks 5 to 20 ms late in 8 s change no
+ *     frame (the checksum of the same run before streams followed the
+ *     game); one of 20 ms every 6 s for a minute is made up by playing 0.25 %
+ *     faster alone, no cut;
+ *   - the device's period (lead_follow.h), on a device with one buffer
+ *     that asks for the next when it begins to play the last, and a thread
+ *     that is kept away for 20 to 100 ms three times a second: opened again
+ *     with a period that covers it, after which it never runs dry, two
+ *     streams at once unbroken; back to its own period after two punctual
+ *     minutes; opened again once only when it takes no longer period; not
+ *     at all for one bad stretch;
  *   - the join: a slow triangle wave in the stream's place, no step between
  *     two samples much larger than the wave's own;
  *   - the log: the 10 s line of lost device time with the part that was
@@ -37,6 +48,8 @@
 
 static uint64_t sim_now(void);
 #define SDL_GetTicksNS() sim_now()
+static bool sim_format(SDL_AudioSpec *spec, int *frames);
+#define SDL_GetAudioDeviceFormat(dev, spec, frames) sim_format(spec, frames)
 
 #include "../out_sdl.c"
 
@@ -205,8 +218,41 @@ static Stream st_a, st_b;
 static int burst_n = 4; /* the game's vsyncs a picture */
 static int16_t dev[TAKE * CHANNELS];
 
-static void restart(void)
+static int own_only; /* the device takes no longer period than its own */
+static int opens;    /* its opens */
+
+/* the device's own format, the period as the hint asks */
+static bool sim_format(SDL_AudioSpec *spec, int *frames)
 {
+    const char *hint = SDL_GetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES);
+
+    spec->freq = RATE;
+    *frames = own_only || hint == NULL ? TAKE : SDL_atoi(hint);
+    return true;
+}
+
+static SDL_AudioStream *sim_open(SDL_AudioDeviceID *named)
+{
+    const SDL_AudioSpec spec = {SDL_AUDIO_S16LE, CHANNELS, RATE};
+
+    *named = 0;
+    opens++;
+    return SDL_CreateAudioStream(&spec, &spec);
+}
+
+/* the device's open thread done, so nothing depends on its speed */
+static void sim_opened(void)
+{
+    while (open_job != NULL && !__atomic_load_n(&open_job->done, __ATOMIC_ACQUIRE)) {
+        SDL_Delay(1);
+    }
+}
+
+/* `follows`: the device's period may change */
+static void restart(int follows)
+{
+    lead_reset();
+    lead.l.off = !follows;
     SDL_ClearAudioStream(stream);
     pull_setup(TAKE);
 }
@@ -282,7 +328,7 @@ static Run run(int ms, int late, int stall, int second, int triangle)
     SgSetMasterVol(0, 0x3FFF, 0x3FFF);
     SgSetMasterVol(1, 0x3FFF, 0x3FFF);
     SgStAdpcmInit();
-    restart();
+    restart(0);
     SgCalledTickProc();
     stream_open(&st_a, 0, triangle);
     SgCalledTickProc();
@@ -358,6 +404,174 @@ static Run run(int ms, int late, int stall, int second, int triangle)
     return r;
 }
 
+/* --- a device with a buffer --------------------------------------------------------- */
+
+enum { AT_TIMES, EVERY_6S, OFTEN };
+
+typedef struct DevRun {
+    int dry;          /* callbacks that came after the buffer had played out */
+    int dry_after;    /* those after the last open */
+    int late_calls;   /* callbacks that came late at all */
+    double period_ms; /* at the end */
+    double behind;    /* ms a stream was behind the game, at most */
+    int wrong, apart;
+    uint32_t sum;
+    IcoFollowNote f; /* of this run */
+} DevRun;
+
+/* The time a wake of the device's thread at `t` us is served: later while
+   the thread is kept away */
+static long served(int script, long t, long until)
+{
+    static const int often[5] = {20, 60, 100, 40, 80};
+    long at, len;
+
+    if (t >= until) {
+        return t;
+    }
+    if (script == OFTEN) {
+        at = t / 333000 * 333000 + 100000;
+        len = often[t / 333000 % 5] * 1000L;
+    } else if (script == EVERY_6S) {
+        at = t / 6000000 * 6000000 + 3000000;
+        len = 20000;
+    } else {
+        /* one a second, 5 to 20 ms */
+        at = t / 1000000 * 1000000 + 700000;
+        len = 5000 + t / 1000000 % 4 * 5000;
+    }
+    return t >= at && t < at + len ? at + len : t;
+}
+
+static void quiet_render(int16_t *frames, int count)
+{
+    memset(frames, 0, (size_t)count * BYTES_PER_FRAME);
+}
+
+/* `ms` of a run whose thread is kept away as `script` says until `until`
+   ms; from there on the streams' render is left out when `cheap` */
+static DevRun device_run(int ms, int script, int until, int second, int follows, int cheap)
+{
+    static int16_t took[(PULL_MAX_FRAMES + TAKE) * CHANNELS];
+    long wake = 0, due = 0, end = (long)ms * 1000, plays = -1;
+    const uint64_t t0 = sim_ns;
+    const IcoAudioRender render = pull_render;
+    int b, i, opened;
+    DevRun r;
+    Run s;
+    IcoFollowNote f0;
+
+    memset(&r, 0, sizeof r);
+    memset(&s, 0, sizeof s);
+    r.sum = 2166136261u;
+    ico_sif_host_reset();
+    ico_sndn2_host_reset();
+    CHECK(SgSndn2RemoteInit() == 0, "the driver's bind");
+    SgInit();
+    SgSetMasterVol(0, 0x3FFF, 0x3FFF);
+    SgSetMasterVol(1, 0x3FFF, 0x3FFF);
+    SgStAdpcmInit();
+    restart(follows);
+    opened = opens = 0;
+    ico_follow_note(&f0);
+    SgCalledTickProc();
+    stream_open(&st_a, 0, 0);
+    SgCalledTickProc();
+    stream_play(&st_a);
+    memset(&st_b, 0, sizeof st_b);
+    while (due < end) {
+        for (;;) {
+            const long at = served(script, wake, (long)until * 1000);
+            const int n = (int)(period_ns * 48 / 1000000u);
+
+            if (at > due || stream == NULL) {
+                break;
+            }
+            if (opens != opened) {
+                opened = opens;
+                r.dry_after = 0;
+                plays = -1;
+            }
+            sim_ns = t0 + (uint64_t)at * 1000u;
+            CHECK(SDL_GetAudioStreamData(stream, took, n * BYTES_PER_FRAME) == n * BYTES_PER_FRAME,
+                  "a take was not full");
+            for (i = 0; i < n * CHANNELS; i++) {
+                r.sum = (r.sum ^ (uint16_t)took[i]) * 16777619u;
+            }
+            r.late_calls += at > wake;
+            if (plays >= 0 && at > plays) {
+                r.dry++;
+                r.dry_after++;
+            }
+            /* this buffer plays after the last, or at once in a hole; the
+               thread is woken for the next when it begins to */
+            wake = plays > at ? plays : at;
+            plays = wake + n * 1000L / 48;
+            if (pull_render == render) {
+                Run at_call = s;
+
+                at_call.end = 0;
+                check_stream(&st_a, &at_call);
+                r.behind = at_call.end > r.behind ? at_call.end : r.behind;
+                if (st_b.voice != 0) {
+                    at_call.end = 0;
+                    check_stream(&st_b, &at_call);
+                    r.behind = at_call.end > r.behind ? at_call.end : r.behind;
+                }
+                s = at_call;
+            }
+        }
+        if (cheap && due >= (long)until * 1000) {
+            pull_render = quiet_render;
+        }
+        for (b = 0; b < burst_n; b++) {
+            sim_ns = t0 + (uint64_t)due * 1000u;
+            ico_audio_sdl_game_step(ico_audio_host_frames(60, (unsigned)(due / VSYNC_US)));
+            sim_opened();
+            if (stream == NULL) {
+                wake = due + VSYNC_US; /* the next device begins when it is open */
+            }
+            if (second && st_b.voice == 0 && due / 1000 > ms / 2) {
+                stream_open(&st_b, 2, 0);
+                SgCalledTickProc();
+                stream_play(&st_b);
+            }
+            stream_read(&st_a);
+            if (st_b.voice != 0) {
+                stream_read(&st_b);
+            }
+            SgCalledTickProc();
+            stream_begin(&st_a);
+            stream_begin(&st_b);
+            due += VSYNC_US;
+        }
+    }
+    pull_render = render;
+    r.period_ms = (double)period_ns / 1e6;
+    r.wrong = s.wrong;
+    r.apart = s.apart;
+    ico_follow_note(&r.f);
+    r.f.cut_ms -= f0.cut_ms;
+    r.f.cuts -= f0.cuts;
+    r.f.made_ms -= f0.made_ms;
+    r.f.faster_ms -= f0.faster_ms;
+    ico_audio_sdl_game_step(RATE);
+    sim_opened();
+    ico_audio_sdl_game_step(1);
+    SDL_GetAudioStreamData(stream, dev, (int)sizeof dev);
+    ico_audio_sdl_game_step(0);
+    return r;
+}
+
+static void show_device(const char *what, const DevRun *r)
+{
+    printf("%s: dry %d times, %d since the last of %d opens; %.0f ms a callback at the end; a "
+           "stream %.0f ms behind at most, %llu ms cut in %llu, %llu ms made up in %llu ms; %d "
+           "wrong, %d apart; sum %08x\n",
+           what, r->dry, r->dry_after, opens, r->period_ms, r->behind, r->f.cut_ms, r->f.cuts,
+           r->f.made_ms, r->f.faster_ms, r->wrong, r->apart, (unsigned)r->sum);
+}
+
 static void show(const char *what, const Run *r)
 {
     printf("%s: %.0f ms of the device's time lost; the stream %.0f ms from the game at most, "
@@ -407,6 +621,71 @@ static void test_punctual(void)
     r = run(8000, 0, 1, 0, 0);
     show("punctual, the game stalled", &r);
     CHECK(r.jumps == 0 && r.wrong == 0, "%ld blocks passed over, %d wrong", r.jumps, r.wrong);
+}
+
+/* the same run's frames before a stream was ever moved */
+#define AT_TIMES_SUM 0x34CA3A67u
+
+static void test_now_and_then(void)
+{
+    DevRun r;
+
+    burst_n = 2;
+    r = device_run(8000, AT_TIMES, 8000, 0, 1, 0);
+    show_device("late now and then", &r);
+    CHECK(r.late_calls == 8, "%d callbacks were late", r.late_calls);
+    CHECK(r.sum == AT_TIMES_SUM, "the frames changed: sum %08x", (unsigned)r.sum);
+    CHECK(r.f.cuts == 0 && r.f.faster_ms == 0 && opens == 0, "%llu cuts, faster for %llu ms",
+          r.f.cuts, r.f.faster_ms);
+
+    r = device_run(60000, EVERY_6S, 60000, 0, 1, 0);
+    burst_n = 4;
+    show_device("20 ms late every 6 s", &r);
+    CHECK(r.f.cuts == 0 && opens == 0, "%llu cuts, %d opens", r.f.cuts, opens);
+    CHECK(r.f.made_ms > 20, "%llu ms made up", r.f.made_ms);
+    /* 0.25 %, and no more */
+    CHECK(r.f.made_ms * 400 <= r.f.faster_ms + 400, "%llu ms made up in %llu ms", r.f.made_ms,
+          r.f.faster_ms);
+    CHECK(r.behind <= 80, "the stream was %.0f ms behind", r.behind);
+    CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d apart", r.wrong, r.apart);
+}
+
+static void test_period(void)
+{
+    IcoLead l = {0};
+    uint64_t over[ICO_LEAD_SIZES] = {0};
+    DevRun r;
+    int i;
+
+    r = device_run(36000, OFTEN, 36000, 1, 1, 0);
+    show_device("a late thread", &r);
+    CHECK(r.dry > 20, "the script made the device dry %d times only", r.dry);
+    CHECK(r.dry_after == 0, "dry %d times with the longer period", r.dry_after);
+    CHECK(opens >= 1 && opens <= 3 && r.period_ms > 99.0 && r.period_ms < 101.0,
+          "%d opens, %.1f ms a callback", opens, r.period_ms);
+    CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d callbacks with the channels apart",
+          r.wrong, r.apart);
+    CHECK(r.behind <= LIMIT_TWO_MS, "a stream was %.0f ms behind the game", r.behind);
+
+    r = device_run(155000, OFTEN, 24000, 0, 1, 1);
+    show_device("a thread late for 24 s", &r);
+    CHECK(opens == 2 && r.period_ms < 11.0, "%d opens, %.1f ms a callback after two minutes", opens,
+          r.period_ms);
+
+    own_only = 1;
+    r = device_run(30000, OFTEN, 30000, 0, 1, 0);
+    own_only = 0;
+    show_device("a late thread, no longer period to be had", &r);
+    CHECK(opens == 1 && r.period_ms < 11.0, "%d opens, %.1f ms a callback", opens, r.period_ms);
+    /* the cut's 80 ms and the longest hole's 100 on top, at most */
+    CHECK(r.wrong == 0 && r.behind <= 180, "%d wrong, a stream %.0f ms behind", r.wrong, r.behind);
+
+    /* a load's bad stretch: many late callbacks in one window */
+    for (i = 1; i < 600; i++) {
+        over[0] += i > 100 && i < 130;
+        CHECK(ico_lead_look(&l, (uint64_t)i * 100000000u, over, 0) == 0, "one bad stretch at %d",
+              i);
+    }
 }
 
 static void test_join(void)
@@ -505,7 +784,7 @@ static int test_log(void)
           "a lost line after a punctual block");
 
     /* the callback's own run */
-    restart();
+    restart(0);
     for (i = 0; i < 100; i++) {
         const uint64_t at = sim_ns;
 
@@ -558,6 +837,7 @@ int main(void)
         fprintf(stderr, "audio_follow_test: SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
+    open_hook = sim_open;
     stream = SDL_CreateAudioStream(&spec, &spec);
     if (stream == NULL || lock_create() != 0) {
         fprintf(stderr, "audio_follow_test: SDL stream or mutex: %s\n", SDL_GetError());
@@ -569,6 +849,8 @@ int main(void)
 
     test_late();
     test_punctual();
+    test_now_and_then();
+    test_period();
     test_join();
     if (test_log() != 0) {
         ico_check_failures++;
