@@ -80,40 +80,42 @@ void window_long_call_record(const RdPerfRecord *r)
         LongCallKind kind;
         double ms;
     } part[] = {
-        {LONG_CALL_FENCE, r->waitMs},        {LONG_CALL_ACQUIRE, r->acquireMs},
-        {LONG_CALL_READBACK, r->readbackMs}, {LONG_CALL_UPLOAD, r->uploadMs},
-        {LONG_CALL_WALK, r->walkMs},         {LONG_CALL_SUBMIT, r->submitMs},
+        {LONG_CALL_FENCE, r->waitMs},    {LONG_CALL_ACQUIRE, r->acquireMs},
+        {LONG_CALL_UPLOAD, r->uploadMs}, {LONG_CALL_WALK, r->walkMs},
+        {LONG_CALL_SUBMIT, r->submitMs},
     };
 
     const double refreshMs = (double)window_refresh_ns(1000000000ull / 60u) / 1e6;
-    double end = r->startMs + r->interpMs;
+    const size_t parts = sizeof part / sizeof part[0];
+    LongCallKind pk[2];
+    double pms[2], after[2], end = r->startMs;
+    const int presents = r->presented ? long_call_present(r->presentSplit, r->presentMs,
+                                                          r->presentCallMs, pk, pms, after)
+                                      : 0;
     char text[768];
     LongCall l;
     bool line;
 
-    for (size_t i = 0; i < sizeof part / sizeof part[0] + 2u; i++) {
+    /* the reads of the GPU's memory come before the replay's start */
+    for (size_t i = 0; i < parts + 1u + (size_t)presents; i++) {
         LongCallKind kind;
-        double ms;
+        double ms, at;
 
-        if (i < sizeof part / sizeof part[0]) {
+        if (i < parts) {
             kind = part[i].kind;
             ms = part[i].ms;
-            end += ms;
+            at = end += ms;
+        } else if (i == parts) {
+            kind = LONG_CALL_READBACK;
+            ms = r->readbackMs;
+            at = r->startMs;
         } else {
-            /* the present: the driver's call at its end, the rest before it;
-               a present not timed apart is the swap whole */
-            const bool apart = r->presentSplit == 1u || r->presentSplit == 3u;
-            const bool call = i == sizeof part / sizeof part[0] + 1u;
-
-            if (!r->presented || (!call && !apart)) {
-                continue;
-            }
-            kind = call ? LONG_CALL_SWAP : LONG_CALL_PRESENT;
-            end = r->presentEndMs > 0.0 ? r->presentEndMs : r->startMs + r->totalMs;
-            ms = !apart ? r->presentMs : call ? r->presentCallMs : r->presentMs - r->presentCallMs;
-            end -= call || !apart ? 0.0 : r->presentCallMs;
+            kind = pk[i - parts - 1u];
+            ms = pms[i - parts - 1u];
+            at = (r->presentEndMs > 0.0 ? r->presentEndMs : r->startMs + r->totalMs) -
+                 after[i - parts - 1u];
         }
-        if (!long_call_add(&s_calls, kind, ms, end, refreshMs, &l, &line) || !line) {
+        if (!long_call_add(&s_calls, kind, ms, at, refreshMs, &l, &line) || !line) {
             continue;
         }
         (void)long_call_text(&s_calls, &l, r->replay, text, sizeof text);

@@ -132,6 +132,12 @@ bool long_call_add(LongCalls *c, LongCallKind kind, double ms, double endMs, dou
 /* The kind's usual time (the median of the kept), -1 under LONG_CALL_FIRST */
 double long_call_typical(const LongCalls *c, LongCallKind kind, bool selected);
 
+/* A present's calls in their order: `split` is RdPerfRecord.presentSplit (0 not
+   timed apart, 1 and 3 with the driver's call, 2 no driver call made), msAfter
+   the time from each one's end to the present's.  Their count, 0 to 2. */
+int long_call_present(unsigned split, double presentMs, double callMs, LongCallKind kind[2],
+                      double ms[2], double msAfter[2]);
+
 /* The texts, without "window: "; each returns the length, 0 for nothing */
 int long_call_text(const LongCalls *c, const LongCall *l, unsigned replay, char *buf, size_t size);
 int long_call_block_text(const LongCalls *c, char *buf, size_t size);

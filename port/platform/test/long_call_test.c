@@ -12,6 +12,9 @@
  *   focus   the time not selected, covered and minimised, the swap's two
  *           rows, SDL's 50 ms wait counted; nothing for a block selected all
  *           along; the swap's usual times are kept apart by the state;
+ *   present a present's calls by its split: a lock's wait with no driver call
+ *           is no swap;
+ *   kept    a call longer than the steps kept says how much is not known;
  *   bad     a NaN or negative time and a display without a rate.
  */
 #include "long_call.h"
@@ -153,6 +156,41 @@ static void test_focus(void)
     CHECK(strstr(t, "for 10.0 s of the block's 10.0 s") && strstr(t, "while selected no call"));
 }
 
+static void test_present(void)
+{
+    LongCallKind k[2];
+    double ms[2], after[2];
+
+    CHECK(long_call_present(0, 350.0, 0.0, k, ms, after) == 1);
+    CHECK(k[0] == LONG_CALL_SWAP && ms[0] == 350.0 && after[0] == 0.0);
+    /* Vulkan: the lock waited for and no present call made */
+    CHECK(long_call_present(2, 350.0, 0.0, k, ms, after) == 1);
+    CHECK(k[0] == LONG_CALL_PRESENT && ms[0] == 350.0 && after[0] == 0.0);
+    for (unsigned split = 1; split <= 3; split += 2) {
+        CHECK(long_call_present(split, 350.0, 340.0, k, ms, after) == 2);
+        CHECK(k[0] == LONG_CALL_PRESENT && ms[0] == 10.0 && after[0] == 340.0);
+        CHECK(k[1] == LONG_CALL_SWAP && ms[1] == 340.0 && after[1] == 0.0);
+    }
+}
+
+static void test_kept(void)
+{
+    char t[1024];
+
+    memset(&s, 0, sizeof s);
+    for (int i = 0; i < 20; i++) {
+        (void)add(LONG_CALL_SWAP, 1.0, 100.0 + i);
+    }
+    /* 300 steps of 9 ms, 10 ms apart: the last 256 kept, from 1440 on */
+    for (int i = 0; i < 300; i++) {
+        long_call_span(&s, LONG_CALL_STEP, 1000.0 + 10.0 * i, 1009.0 + 10.0 * i);
+    }
+    CHECK(add(LONG_CALL_SWAP, 3000.0, 4000.0));
+    (void)long_call_text(&s, &l, 1, t, sizeof t);
+    CHECK(strstr(t, "256 steps, 2304 ms in them (longest 9.0), 0 ms in the window's events, 256 ms "
+                    "between (its first 440 ms not known)") != NULL);
+}
+
 static void test_bad(void)
 {
     memset(&s, 0, sizeof s);
@@ -169,6 +207,8 @@ int main(void)
     test_limit();
     test_words();
     test_focus();
+    test_present();
+    test_kept();
     test_bad();
     printf("long_call_test: %s\n", failures ? "FAILED" : "ok");
     return failures != 0;

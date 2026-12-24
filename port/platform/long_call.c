@@ -165,6 +165,22 @@ bool long_call_add(LongCalls *c, LongCallKind kind, double ms, double endMs, dou
     return isLong;
 }
 
+int long_call_present(unsigned split, double presentMs, double callMs, LongCallKind kind[2],
+                      double ms[2], double msAfter[2])
+{
+    msAfter[0] = msAfter[1] = 0.0;
+    kind[0] = split == 0u ? LONG_CALL_SWAP : LONG_CALL_PRESENT;
+    ms[0] = presentMs;
+    if (split == 0u || split == 2u) {
+        return 1; /* the whole: the swap where nothing is apart, else no swap */
+    }
+    ms[0] = presentMs - callMs;
+    msAfter[0] = callMs;
+    kind[1] = LONG_CALL_SWAP;
+    ms[1] = callMs;
+    return 2;
+}
+
 /* the window's state in words */
 static const char *state_words(unsigned s)
 {
@@ -181,6 +197,9 @@ int long_call_text(const LongCalls *c, const LongCall *l, unsigned replay, char 
     double in[2] = {0.0, 0.0}, longest = 0.0;
     unsigned steps = 0;
     int at = 0;
+    /* the call's part before the oldest span kept: not known */
+    const double kept0 = c->spans > LONG_CALL_SPANS ? c->span[c->spans % LONG_CALL_SPANS].t0 : t0;
+    const double lost = kept0 > t0 ? (kept0 < l->endMs ? kept0 : l->endMs) - t0 : 0.0;
 
     put(buf, size, &at,
         "long call: %s %.1f ms (typical %.1f, over %.1f; replay %u), with the window %s",
@@ -217,12 +236,15 @@ int long_call_text(const LongCalls *c, const LongCall *l, unsigned replay, char 
         }
     }
     {
-        const double rest = l->ms - in[0] - in[1];
+        const double rest = l->ms - lost - in[0] - in[1];
 
         put(buf, size, &at,
             "; the game thread meanwhile: %u steps, %.0f ms in them (longest %.1f), %.0f ms in the "
             "window's events, %.0f ms between",
             steps, in[LONG_CALL_STEP], longest, in[LONG_CALL_EVENTS_PUMP], rest > 0.0 ? rest : 0.0);
+        if (lost > 0.0) {
+            put(buf, size, &at, " (its first %.0f ms not known)", lost);
+        }
     }
     return at;
 }
