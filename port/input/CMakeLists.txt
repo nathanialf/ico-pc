@@ -244,3 +244,6 @@ target_link_libraries(mouse_camera_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME mouse_camera COMMAND mouse_camera_test)
 endif()
+
+# the presses that arrived against the game's reads (press_count.c)
+include(press_count.cmake)

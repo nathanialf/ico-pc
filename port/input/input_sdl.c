@@ -33,6 +33,7 @@
 #include "pad_kind.h"
 #include "pad_light.h" /* the light bar */
 #include "pointer.h"
+#include "press_count.h" /* the presses against the game's reads */
 #include "touch.h"
 #include "touch_eaten.h"
 #include "touch_edit.h"
@@ -1048,11 +1049,44 @@ static int touch_synth_mouse(SDL_MouseID which)
     return which == SDL_TOUCH_MOUSEID && s_touchDevice && s_bind.touch_mode != ICO_TOUCH_MODE_OFF;
 }
 
+static IcoPressCount s_presses;
+
+/* a key's or a controller button's event into the presses' count */
+static void press_count(const SDL_Event *e)
+{
+    const Uint64 now = SDL_GetTicksNS();
+
+    if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
+        if (!e->key.repeat && (unsigned)e->key.scancode < SDL_SCANCODE_COUNT &&
+            s_sdl_to_key[e->key.scancode] != 0) {
+            ico_press_count_event(
+                &s_presses, 0, 0, (unsigned)e->key.scancode, e->key.down, ico_input_pad_reads(0),
+                now > e->key.timestamp ? (double)(now - e->key.timestamp) / 1e6 : -1.0);
+        }
+    } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        ico_press_count_event(
+            &s_presses, 1, e->gbutton.which, e->gbutton.button, e->gbutton.down,
+            ico_input_pad_reads(0),
+            now > e->gbutton.timestamp ? (double)(now - e->gbutton.timestamp) / 1e6 : -1.0);
+    }
+}
+
+void ico_input_sdl_block_line(void)
+{
+    char text[400];
+
+    if (ico_press_count_block(&s_presses, ico_input_pad_reads(0), ico_input_pad_taken(), text,
+                              sizeof(text)) > 0) {
+        fprintf(stderr, "input: %s\n", text);
+    }
+}
+
 void ico_input_sdl_event(const SDL_Event *e)
 {
     if (!s_ready) {
         return;
     }
+    press_count(e);
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:

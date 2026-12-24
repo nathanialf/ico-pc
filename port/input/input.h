@@ -115,6 +115,9 @@ unsigned long ico_input_tap_kept(void);
 /* the game's reads of port's frame so far (scePadRead while connected): a
    key let go before the next read is kept down until it (key_hold.h) */
 unsigned long ico_input_pad_reads(int port);
+/* Player 1's buttons that went down from one of those reads to the next
+   (press_count.h) */
+unsigned long ico_input_pad_taken(void);
 /* The frame scePadRead hands out now: the script's if one is loaded, else
    the live pad (with the presses ico_input_tap_hold keeps), else a
    centred, released frame. */
