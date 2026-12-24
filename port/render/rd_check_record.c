@@ -129,6 +129,12 @@ static size_t append(char *out, size_t cap, size_t at, const char *s, size_t len
 size_t rd_ckr_put(const char *text, const char *unit, bool pass, const char *date,
                   const char *detail, const char *key, char *out, size_t cap)
 {
+    return rd_ckr_put_held(text, unit, pass, date, detail, key, out, cap, NULL);
+}
+
+size_t rd_ckr_put_held(const char *text, const char *unit, bool pass, const char *date,
+                       const char *detail, const char *key, char *out, size_t cap, RdCkrHeldFn held)
+{
     if (out == NULL || cap == 0) {
         return 0;
     }
@@ -148,13 +154,23 @@ size_t rd_ckr_put(const char *text, const char *unit, bool pass, const char *dat
     }
     size_t at = append(out, cap, 0, line, (size_t)n);
     int mine = 1, lines = 1;
+    for (const char *s = text ? text : ""; held && *s;) {
+        const size_t len = strcspn(s, "\n");
+        if (lineVerdict(s, len) != RD_CKR_RUN && unit && fieldIs(s, len, 0, unit) &&
+            !(key && fieldIs(s, len, 4, key)) && held(s, len)) {
+            mine++; /* its place taken before the others are counted */
+        }
+        s += len + (s[len] == '\n');
+    }
     for (const char *s = text ? text : ""; *s;) {
         const size_t len = strcspn(s, "\n");
         if (lineVerdict(s, len) != RD_CKR_RUN && lines < RD_CKR_LINES) {
             const bool same = unit && fieldIs(s, len, 0, unit);
-            if (!(same && key && fieldIs(s, len, 4, key)) && !(same && mine >= RD_CKR_PER_UNIT)) {
+            const bool stays = same && held && held(s, len);
+            if (!(same && key && fieldIs(s, len, 4, key)) &&
+                (!same || stays || mine < RD_CKR_PER_UNIT)) {
                 at = append(out, cap, at, s, len);
-                mine += same;
+                mine += same && !stays;
                 lines++;
             }
         }
@@ -296,6 +312,70 @@ static struct {
     char ranNames[1100];
 } s_use;
 
+/* The lines this run's start used or wrote (held: rd_ckr_put_held), and the
+ * ones this run wrote at all, each by its unit and key folded */
+#define MARKS_MAX 256
+
+typedef struct Marks {
+    uint64_t at[MARKS_MAX];
+    int n;
+} Marks;
+
+static Marks s_startLines, s_wrote;
+static bool s_startOver;
+static uint32_t s_took, s_ran;
+
+static uint64_t markOf(const char *unit, size_t unitLen, const char *key, size_t keyLen)
+{
+    uint64_t h = 14695981039346656037ull;
+    for (size_t i = 0; i < unitLen; i++) {
+        h = (h ^ (uint8_t)unit[i]) * 1099511628211ull;
+    }
+    h = (h ^ '\t') * 1099511628211ull;
+    for (size_t i = 0; i < keyLen; i++) {
+        h = (h ^ (uint8_t)key[i]) * 1099511628211ull;
+    }
+    return h;
+}
+
+static bool marked(const Marks *m, uint64_t h)
+{
+    for (int i = 0; i < m->n; i++) {
+        if (m->at[i] == h) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void mark(Marks *m, uint64_t h)
+{
+    if (m->n < MARKS_MAX && !marked(m, h)) {
+        m->at[m->n++] = h;
+    }
+}
+
+static bool startLine(const char *line, size_t len)
+{
+    const char *u, *k;
+    size_t ul, kl;
+    return field(line, len, 0, &u, &ul) && field(line, len, 4, &k, &kl) &&
+           marked(&s_startLines, markOf(u, ul, k, kl));
+}
+
+void rd__ckr_counts(uint32_t *took, uint32_t *ran)
+{
+    *took = s_took;
+    *ran = s_ran;
+}
+
+void rd__ckr_forget(void)
+{
+    s_startLines.n = 0;
+    s_wrote.n = 0;
+    s_startOver = false;
+}
+
 static void ranNote(const char *unit, const char *why)
 {
     char has[80];
@@ -336,6 +416,7 @@ void rd__ckr_line(void)
     if (rd__ckr_text(t, sizeof t) > 0u) {
         rd__log("%s", t);
     }
+    s_startOver = true;
     memset(&s_use, 0, sizeof s_use);
 }
 
@@ -362,17 +443,25 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
     char wb[160], why[320];
     const char *lr = getenv("ICO_LOSS_ROW");
     int recorded = RD_CKR_RUN;
-    const int v = rd_ckr_choose(s_text, unit, key, wordSet(wordNames, wb, sizeof wb),
-                                getenv("ICO_RATECARD_SKIP"), lr != NULL ? strtol(lr, NULL, 10) : 0,
-                                &recorded, date, dateCap, detail, detailCap, why, sizeof why);
+    /* a line this run wrote is no line of the run that ended badly */
+    const uint64_t own = markOf(unit, strlen(unit), key, strlen(key));
+    const char *skip = marked(&s_wrote, own) ? NULL : getenv("ICO_RATECARD_SKIP");
+    if (!s_startOver) {
+        mark(&s_startLines, own);
+    }
+    const int v = rd_ckr_choose(s_text, unit, key, wordSet(wordNames, wb, sizeof wb), skip,
+                                lr != NULL ? strtol(lr, NULL, 10) : 0, &recorded, date, dateCap,
+                                detail, detailCap, why, sizeof why);
     if (recorded != RD_CKR_RUN && v == RD_CKR_RUN) {
         rd__log("%s: its recorded self-test (%s on %s) not taken: %s; the test runs", unit,
                 recorded == RD_CKR_PASSED ? "passed" : "failed", date, why);
     }
     if (v != RD_CKR_RUN) {
         s_use.took++;
+        s_took++;
     } else {
         char line[64];
+        s_ran++;
         snprintf(line, sizeof line, "\n%s\t", unit);
         const size_t ul = strlen(unit);
         const bool other =
@@ -412,7 +501,12 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
     }
     (void)readFile(file);
     static char out[sizeof s_text];
-    (void)rd_ckr_put(s_text, unit, pass, now, detail, key, out, sizeof out);
+    const uint64_t own = markOf(unit, strlen(unit), key, strlen(key));
+    mark(&s_wrote, own);
+    if (!s_startOver) {
+        mark(&s_startLines, own);
+    }
+    (void)rd_ckr_put_held(s_text, unit, pass, now, detail, key, out, sizeof out, startLine);
     char tmp[1100];
     snprintf(tmp, sizeof tmp, "%s.tmp", file);
     FILE *f = ico_fopen(tmp, "wb");
