@@ -494,7 +494,17 @@ the caller's bytes, which must stay unchanged until the write is collected, writ
 renames it over the slot (`ico_rename_replace`); a failure removes the `.tmp`. One write is in
 flight at a time: a second gets `ICO_STATE_BUSY` until `ico_state_file_poll` (never waits) or
 `ico_state_file_flush` (joins) collects the result, which carries each section's raw and packed
-size, the file's length and the time the thread took.
+size, the file's length and the time the thread took. `ico_state_file_write_with` runs a callback
+on the thread before the file is opened, to make a section's bytes there; when it fails, nothing
+is written and the state before it stays.
+
+A save stops the game only for the copy of its sections. The `syms` section is made from that
+copy on the writer thread (`save_syms` in `state_host.c`): naming a word that points into
+read-only data searches all of that data, about 30 MB with the shaders, and a state holds hundreds
+of such words, so making the section on the game's thread stopped it for about 3 seconds a save
+on an Intel Jasper Lake Chromebook. Each word's result is kept for the run's later saves (`IcoXbWindows` in
+`state_xbuild.h`), which search only for words no save held before; the section's bytes are the
+same either way.
 
 `ico_state_file_read_header` reads the header, the table and the keys text and refuses a file
 that is not one (`ICO_STATE_BAD_FILE`: a wrong magic, a version outside 1..2, a CRC that does not match, a
@@ -964,6 +974,7 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: save states are off: <reason>` | once, instead of the line above |
 | `state: the game's data ranges are not bracketed on this build (<why>): save states are off` | once, the verify failed |
 | `state: saved slot N (<path>): arena <raw> -> <packed>, gdata ..., gbss ..., reg ..., audio ..., sched ..., fibers ..., pobj ..., ranges ..., syms ...; <k> fibers; copy <ms> ms, write <ms> ms, file <bytes> bytes` | a save written |
+| `state: slot N's save by part: the game stopped for <ms> ms (<ms> waiting for a report's write, <ms> the copy, <ms> the program's symbol file); on the writer thread, the game going on: the symbols record <ms> ms (S windows searched for, K known from an earlier save), the file <ms> ms (<ms> of it the sync to the disk)` | after each `saved` line |
 | `state: slot N can carry over to a later version that keeps U functions (P with a thread inside), D data symbols (M of a repeated name, by their contents), K start-up values and texts (R of them read-only data found by its bytes, T texts), B blocks and the game's data layout (W program words, X of them naming nothing and kept as numbers, first 0x..; G page words of the threads, A ADRPs making them; code from <the symbol file's sections\|the loader's segments>; record <bytes> bytes in <ms> ms)`, or `state: slot N loads only into this build: <why> (W program words, B blocks; X naming nothing, first 0x..)` | after each `saved` line: the `syms` record ([Across versions](SAVE_STATE_VERSIONS.md#across-versions)) |
 | `state: slot N saved: word I of X named by nothing: 0x.., <reason>; section <name\|none named>, <symbol\|no symbol>+0x..; found in <the block B\|the arena\|the game's data\|the game's bss\|the model tables\|the scheduler's table\|fiber slot S's control page\|fiber slot S's stack\|a place not recorded> at 0x..` | after a `loads only into this build` line for words nothing names: the first 16 |
 | `state: slot N refused: word I of X named by nothing: ...` (the same words) | a load refused for words nothing names, from a version 3 state's list, before the `refused` line |

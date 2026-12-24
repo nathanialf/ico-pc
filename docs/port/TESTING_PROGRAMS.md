@@ -1067,7 +1067,10 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   table with its namesakes file in place of the symbol file tells the changed `g_sel` apart (and
   refuses both changed) and judges a function its `taken.z` names that the file does not hold as
   held once, and a held window inside a compiler-private object is found by its object, then
-  refused once its bytes change (`test_legacy_judge`) (`state_name`).
+  refused once its bytes change (`test_legacy_judge`). The windows kept between a run's saves: the
+  second save searches the read-only data for nothing the first one did, a new word alone is
+  searched for, another image's windows are not used, and the bytes are those of a save that
+  searches for them all (`test_kept_windows`) (`state_name`).
 - `state_legacy_test.c`: the committed legacy tables (`port/state_legacy`, the source tree's
   folder as its argument) read by the game's loader (`state_legacy.c`). Each table the index
   names is found by its platform and commit and loads. Its manifest's commit, code hash count and
@@ -1147,7 +1150,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   packing to under an eighth), a skipped section left alone, a second write replacing the first, BUSY
   while one is in flight; each validity field changed alone gives its result and detail; every
   damaged file (magic, version, a header byte, truncation, an appended byte, a flipped packed byte) is
-  `ICO_STATE_BAD_FILE`; a write into a missing folder fails on its thread and leaves no `.tmp`; the
+  `ICO_STATE_BAD_FILE`; a write into a missing folder fails on its thread and leaves no `.tmp`; a
+  section made on the writer thread is made after the caller has its thread back, and one that
+  fails leaves its reason, no `.tmp` and the state before it; the
   build id is stable and changes with the commit and with one more block; no key or hash refuses,
   `ico_state_keys_diff` names each difference (order, a short buffer): a retired key passed over,
   `(now absent)` without the function, a listed key that differs and a key only the state lists
