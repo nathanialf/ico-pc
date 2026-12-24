@@ -151,14 +151,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   Case glow_light (`rd_blur_glow_light_test.inc`): the glow drawn only where it can add light
   ([RENDER_POST.md](RENDER_POST.md#the-glow-where-it-adds-light)) at 1x, Enhanced 2x and the
   phone's 2364 x 1080 with the full height: each frame drawn with the plan off (at 1x and 2x
-  against the CPU model, which has no softening) and replayed with it on (`rd__glow_light_force`), its targets read back
+  against the CPU model) and replayed with it on (`rd__glow_light_force`), its targets read back
   (the plan's lazy clears drawn first): dark with the marked background (the scene's top band)
   and without it, the sun up with its fans off the picture (`s_fanWork2 = 2`: the fans' stand-in
   beside the frame), the fans on it (whole, the fans' reason), the shine drawn into WORK2 after
   the mask (lamps), post mode 4's grey fill (whole), a DATE sprite into SCENE after the paste
-  (whole, SCENE's alpha read), each ending with a sprite that rewrites SCENE's alpha; three with
-  the softening after the paste instead and no rewrite (dark; lamps; whole with a DATE sprite after
-  it, a reader of the alpha it carried back), the alpha free on AA0, AA1 and DISPLAY too; the plan
+  (whole, SCENE's alpha read), each ending with a sprite that rewrites SCENE's alpha; the plan
   each frame takes checked, RGB of every target the chain's, the alpha too but on WORK1, WORK2,
   WORK3 and SCENE in frames with the marked background, under dark at most one pass begun by the
   chain (WORK1's zero draw, after the plan-off replay) and fewer glow passes than the chain's,
