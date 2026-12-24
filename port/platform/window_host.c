@@ -5288,6 +5288,7 @@ void window_pace_log(Uint64 now)
         disp_log(sec, s_pres.lock.refreshNs);
     }
     disp_block_reset();
+    card_route_block();
     slow_scene_check();
     {
         /* the performance lines by scene (window_perf_rank.h), before
