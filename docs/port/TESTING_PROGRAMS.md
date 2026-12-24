@@ -1652,7 +1652,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   backwards, 1 only after the last segment, a skipped pipeline set, OpenGL's shaders, Android's
   data phases, a count past its total), the bar never still while a segment works, the record
   (the same graphics API's weights, an older file read, a cold cache's times kept apart from a
-  cached start's, a broken line refused), the draws' pace and the first draw's time, the layout at
+  cached start's, a broken line refused), the draws' pace and the first draw's time, a display
+  change's screen (nothing for one that ends before it was due, never at its last call), the layout at
   4:3, 16:9, 20:9, portrait and with safe-area insets (bar, centre box, symbol box and its hit
   rectangle, text block, picture fit), the rectangles both drawers draw, the block letters, the
   picture's hand-over and its fade from the word, the drawn bar's floor, the symbol's source,
