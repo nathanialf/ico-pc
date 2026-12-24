@@ -616,6 +616,7 @@ rd_f2b_sabotage 344.86
 rd_fades_fold 0.92
 rd_fades_fold_ab 2381.07
 rd_fades_fold_idle_ab 77  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_idle_ab_gles 40  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fastps 0.01
 rd_fastps_ab 159.40
 rd_fastps_ab_gl 200.69
