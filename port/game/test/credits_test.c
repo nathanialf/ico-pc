@@ -306,6 +306,7 @@ unsigned int ico_host_main_ticks(void)
 static int s_endings, s_changeTo = -1;
 static Act s_act;
 static int s_rollWaits; /* waits left until the roll ends */
+static int s_clearSeen; /* gFlagGameClear seen set in a wait */
 
 static void mainTicks(int n);
 
@@ -338,7 +339,11 @@ void _ACTWait(int frames)
         if (--s_rollWaits == 0) {
             staffRollStartFlag = 0;
         }
+        return;
     }
+    /* the save step waits for its menus to be done: they are */
+    s_clearSeen |= gFlagGameClear;
+    current_layout_id = PAL_JPNKORCN(54, 51);
 }
 
 int scpFadeChk(void)
@@ -705,15 +710,17 @@ static void test_watched(void)
     CHECK(s_endings == 0 && gFlagGameClear == 0);
     if (hasStep) {
         actEndLogoChk(NULL);
+        s_clearSeen = 0;
         s_act.mail[0].func(NULL);
-        CHECK(s_endings == 0 && gFlagGameClear == 0);
+        CHECK(s_endings == 0 && !s_clearSeen);
     }
     backAtTitle();
     CHECK(s_endings == 0);
 
     if (hasStep) {
+        gFlagGameClear = 0;
         s_act.mail[0].func(NULL); /* no playback: the real ending's */
-        CHECK(s_endings == 1);
+        CHECK(s_endings == 1 && s_clearSeen);
         s_endings = 0;
     }
 }
