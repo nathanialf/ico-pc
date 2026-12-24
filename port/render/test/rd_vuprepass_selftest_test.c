@@ -32,7 +32,9 @@
  *      after it) holds, with the pre-pass on, the main shaders' keys
  *      (vu_main_vs, vu_particle_main_vs), the vu_X_pre_vs entries' and the
  *      five record stage keys once each (rule, tick R, tick G, planes,
- *      sprite), and no program entry's; with it off none of
+ *      sprite), and no program entry's, except on a virtual graphics
+ *      device, where the pre-pass is timed in play (rd_pp_judge.h) and
+ *      the set holds the programs' entries too; with it off none of
  *      the pre-passes' keys;
  *   4. a frame drawn after it starts SCENE from its clear (no pixel of the
  *      self-test's block is left);
@@ -110,10 +112,11 @@ static void checkSet(bool on)
            "stages, %u of the programs' entries\n",
            n, main, pre, stage, prog);
     if (on) {
-        CHECK(main > 0 && pre == 10 && stage == 5 && prog == 0,
+        const bool both = rhi_limits()->firstDrawCompiles;
+        CHECK(main > 0 && pre == 10 && stage == 5 && (prog != 0) == both,
               "with the pre-pass: %u main keys, %u pre-pass keys, %u stage keys (5), %u program "
-              "keys",
-              main, pre, stage, prog);
+              "keys (%s)",
+              main, pre, stage, prog, both ? "some: timed in play" : "none");
     } else {
         CHECK(pre == 0 && stage == 0, "without the pre-pass: %u pre-pass keys, %u stage keys", pre,
               stage);
