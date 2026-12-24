@@ -17,3 +17,4 @@ not_position ui_settings_step reaches the yield only by gsResetFunc in its UI_OP
 not_position achInput reaches the yield only by ui_settings_step, which it calls with UI_OPT_ACH_POPUPS alone, whose case makes no wait
 not_position listInput the model viewer's list (Extras' Models, Unused content's art) opens only on the title; its waits are mvStart's and mvToTitle's stage switch
 not_position ico_mv_tick reaches the yield only through the model viewer (mvToTitle, mv_member_load), which runs only after it was opened from the title and turns the pause menu off (enable_game_pause 0) until the title is back; with the viewer off it makes no wait
+not_position ico_host_main_tick reaches the yield only through ico_credits_main_tick's RequestStageChangeSimple (its message send), called only while the Extras credits play, where state_rules.c refuses a save and a load; with no playback it makes no wait
