@@ -829,6 +829,33 @@ def source_cases():
     return bad
 
 
+def thread_cases(tmp):
+    """state_legacy_table.thread_functions: the functions threads are started with, as the game's
+    sources write the call, and the waits the gate names, still in the game's sources"""
+    bad = []
+    path = os.path.join(tmp, "threads")
+    for name, text, want in (
+            ("plain", "    iosThreadCreate(&th, 1, body, 0, stack, 64, 15);\n", {"body"}),
+            ("a cast thread", "    iosThreadCreate((IOSThread *)th, 6, body, 0, stack, 64, 27);\n", {"body"}),
+            ("a member, over two lines", "    iosThreadCreate(&th->th, 4,\n                    body, th, stack, 64, 1);\n",
+             {"body"}),
+            ("another call", "    iosThreadStart(&th);\n    other(&th, 1, body, 0);\n", set())):
+        tree(path, more=[("ico2/t.c", "void f(void)\n{\n" + text + "}\n")])
+        got = state_legacy_table.thread_functions(path)
+        if got != want:
+            bad.append("thread_functions, %s: %s, want %s" % (name, sorted(got), sorted(want)))
+    shutil.rmtree(path, ignore_errors=True)
+    got = state_legacy_table.thread_functions(ROOT)
+    if not {"scheduler", "Main", "iosCdvdManager", "iosCdvdStManager"} <= got:
+        bad.append("thread_functions of the game's sources: %s" % sorted(got))
+    text = "".join(open(os.path.join(ROOT, "ico2/fumi/ios", f), errors="replace").read()
+                   for f in ("message.c", "thread.c"))
+    for nm in state_legacy_table.WAIT_FUNCTIONS:
+        if not state_legacy_table.defines_function(text, nm):
+            bad.append("the wait %s is not in the game's sources" % nm)
+    return bad
+
+
 def dead_paths_cases():
     """dead_at_make, main's conservative rules (straight-line from the making word, held at any
     conditional branch, at a branch out of the unit and with the value in x0 to x7 or x19 to x30)
@@ -923,7 +950,21 @@ def main():
         rc, out = gate(tmp, root, changed, [files["act_bird.c"]])
         if rc == 0 or "FAIL gYield (%s) is a thread's own function" % files["act_bird.c"] not in out:
             bad.append("the same, a thread's own function: exit %d: %s" % (rc, out))
+        bad += thread_cases(tmp)
         tree(os.path.join(tmp, "new"))
+        # the same function under the name of a wait the threads sleep in, no thread started
+        keep = FUNCS[1]
+        for wait in state_legacy_table.WAIT_FUNCTIONS:
+            FUNCS[1] = (wait,) + keep[1:]
+            table(root, rel)
+            rc, out = gate(tmp, root, changed, [files["act_bird.c"]])
+            if rc == 0 or "FAIL %s (%s) is a wait the game's threads sleep in" % (wait, files["act_bird.c"]) not in out:
+                bad.append("a changed wait, %s: exit %d: %s" % (wait, rc, out))
+            rc, out = gate(tmp, root, rel)
+            if rc != 0:
+                bad.append("the wait %s unchanged: exit %d: %s" % (wait, rc, out))
+        FUNCS[1] = keep
+        table(root, rel)
         new = [h for h in state_legacy_table.unit_hashes(syms(), [l for l in syms().splitlines()
                                                                    if l.startswith("section ")], changed, 3)
                if h[0] == 0x1ff0][0][2]
