@@ -2,8 +2,9 @@
  * port/platform/app_icon_image.c
  *
  * The icon's image maths (app_icon_image.h): the two-frame difference
- * matte, the letter's box, the square crop and the resampling.  Pure C on
- * caller buffers; no allocation here.
+ * matte, the letter's box, the square crop, the resampling and the plate
+ * behind the letter.  Pure C on caller buffers; no allocation here but the
+ * plate's shrunk letter.
  *
  * The matte.  The same tick is captured twice with the clear colour black
  * (A) and white (B).  A pixel of colour C and coverage a/255 over a
@@ -360,4 +361,74 @@ int ico_icon_flat(const uint8_t *out256)
         }
     }
     return 1;
+}
+
+/* how much of the pixel (x, y) the plate covers, 0..255: 8 x 8 points
+   against the circle about the image's centre, in sixteenths of a pixel */
+static int plateCover(int x, int y)
+{
+    const int r = ICO_ICON_PLATE_DIAMETER * 8;
+    int in = 0;
+    for (int i = 0; i < 64; i++) {
+        const int dx = x * 16 + (i % 8) * 2 + 1 - ICO_ICON_SIZE * 8;
+        const int dy = y * 16 + (i / 8) * 2 + 1 - ICO_ICON_SIZE * 8;
+        in += dx * dx + dy * dy <= r * r;
+    }
+    return (in * 255 + 32) / 64;
+}
+
+/* where a shrunk image goes on one axis so that its box [lo, lo + len)'s
+   centre falls on the plate's, rounded */
+static int plateOffset(int lo, int len, int d)
+{
+    const int S = ICO_ICON_SIZE;
+    const int t = S * S + S - (2 * lo + len) * d;
+    return t >= 0 ? t / (2 * S) : -((-t + 2 * S - 1) / (2 * S));
+}
+
+int ico_icon_plate(const uint8_t *src256, uint8_t *dst256)
+{
+    static const int plate[3] = {ICO_ICON_PLATE_R, ICO_ICON_PLATE_G, ICO_ICON_PLATE_B};
+    const int S = ICO_ICON_SIZE;
+    IcoIconBox box;
+
+    if (dst256 == NULL || src256 == NULL || src256 == dst256 ||
+        ico_icon_bbox(src256, S, S, ICO_ICON_MIN_ALPHA, &box) != 0) {
+        return -1;
+    }
+    const int bw = box.x1 - box.x0 + 1, bh = box.y1 - box.y0 + 1;
+    const int64_t reach = (int64_t)(2 * ICO_ICON_PLATE_REACH * S) * (2 * ICO_ICON_PLATE_REACH * S);
+    int d = S; /* the whole image's side once the letter fits */
+    while (d > 1 && (int64_t)(bw * bw + bh * bh) * d * d > reach) {
+        d--;
+    }
+    uint8_t *small = malloc((size_t)d * (size_t)d * 4);
+    if (small == NULL || ico_icon_downscale(src256, S, S, small, d, d) != 0) {
+        free(small);
+        return -1;
+    }
+    /* the box's centre onto the plate's */
+    const int ox = plateOffset(box.x0, bw, d), oy = plateOffset(box.y0, bh, d);
+    for (int y = 0; y < S; y++) {
+        for (int x = 0; x < S; x++) {
+            uint8_t *o = dst256 + ((size_t)y * (size_t)S + (size_t)x) * 4;
+            const int cover = plateCover(x, y);
+            const int sx = x - ox, sy = y - oy;
+            const uint8_t *p = NULL;
+            if (cover == 0) {
+                o[0] = o[1] = o[2] = o[3] = 0;
+                continue;
+            }
+            if (sx >= 0 && sy >= 0 && sx < d && sy < d) {
+                p = small + ((size_t)sy * (size_t)d + (size_t)sx) * 4;
+            }
+            for (int c = 0; c < 3; c++) {
+                const int a = p != NULL ? p[3] : 0;
+                o[c] = (uint8_t)((plate[c] * (255 - a) + (p != NULL ? p[c] : 0) * a + 127) / 255);
+            }
+            o[3] = (uint8_t)cover;
+        }
+    }
+    free(small);
+    return 0;
 }

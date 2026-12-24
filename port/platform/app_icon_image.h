@@ -68,6 +68,23 @@ int ico_icon_make256(const uint8_t *matte, int w, int h, uint8_t *out256);
  * corners are clear). */
 int ico_icon_flat(const uint8_t *out256);
 
+/* The icon for a launcher that puts its own background behind a picture: the
+ * letter of a 256 x 256 image (straight alpha) on an opaque dark circle, the
+ * corners clear.  ChromeOS keeps a picture whose visible pixels form a
+ * circle as it is and draws every other one, a square included, on a white
+ * circle (Chromium's ui/gfx/image/icon_standardizer.cc), where the pale
+ * letter cannot be read; up to 176/192 of the width it is not scaled down
+ * either, hence the diameter.  The letter is centred by its box and shrunk
+ * so the box's corners stay ICO_ICON_PLATE_REACH from the centre.  dst256
+ * is another buffer of ICO_ICON_SIZE^2 * 4 bytes.  0, or -1 (a bad
+ * argument, or no letter in the picture). */
+#define ICO_ICON_PLATE_DIAMETER 232
+#define ICO_ICON_PLATE_REACH 92
+#define ICO_ICON_PLATE_R 0x2B /* the Android launcher icon's background */
+#define ICO_ICON_PLATE_G 0x26
+#define ICO_ICON_PLATE_B 0x20
+int ico_icon_plate(const uint8_t *src256, uint8_t *dst256);
+
 #ifdef __cplusplus
 }
 #endif

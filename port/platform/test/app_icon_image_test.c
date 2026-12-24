@@ -15,6 +15,9 @@
  *   downscale  colour kept at transparent edges (alpha weighting)
  *   ghost      the frames shifted 3 px refuse, 0 and 1 px accept
  *   luma       the single-frame key: alpha = brightest channel
+ *   plate      the menu's picture: an opaque circle by ChromeOS's own test,
+ *              which the bare letter and a square fail; clear corners, the
+ *              letter whole, centred and light on dark, at 256 and at 48
  * Exit status 0 on success.
  */
 #include <math.h>
@@ -312,6 +315,106 @@ static void testLuma(void)
     free(m);
 }
 
+/* ChromeOS's test for an icon it draws without a white circle behind it
+   (Chromium's ui/gfx/image/icon_standardizer.cc): the visible pixels against
+   the circle through the farthest one, a band of its edge left out, differ
+   in less than 2 % of the image; and it is not scaled down up to 176/192 */
+static int roundIcon(const uint8_t *p, int w)
+{
+    double far2 = 0;
+    const double c = w / 2.0;
+    int diff = 0;
+    for (int i = 0; i < w * w; i++) {
+        const double dx = i % w + 0.5 - c, dy = i / w + 0.5 - c;
+        if (p[i * 4 + 3] > 0 && dx * dx + dy * dy > far2) {
+            far2 = dx * dx + dy * dy;
+        }
+    }
+    const double r = sqrt(far2);
+    if (2 * r / w < 0.625 || 2 * r / w > 176.0 / 192.0) {
+        return 0;
+    }
+    for (int i = 0; i < w * w; i++) {
+        const double dx = i % w + 0.5 - c, dy = i / w + 0.5 - c, d = sqrt(dx * dx + dy * dy);
+        if (d > r - 0.15 * r && d < r + 0.05 * r) {
+            continue; /* the outline: 0.1 of the diameter wide, a quarter of it out */
+        }
+        diff += (p[i * 4 + 3] > 0) != (d < r);
+    }
+    return diff < 0.02 * w * w;
+}
+
+static double luminance(const uint8_t *p)
+{
+    double v[3];
+    for (int c = 0; c < 3; c++) {
+        const double s = p[c] / 255.0;
+        v[c] = s <= 0.04045 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4);
+    }
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+}
+
+static void testPlate(void)
+{
+    enum { S = ICO_ICON_SIZE };
+
+    uint8_t *src = calloc((size_t)S * S, 4), *out = malloc((size_t)S * S * 4);
+    uint8_t *small = malloc(48 * 48 * 4);
+    /* a pale upright bar as tall as the crop leaves a letter, off centre */
+    for (int y = 21; y < 235; y++) {
+        for (int x = 80; x < 140; x++) {
+            uint8_t *p = src + (y * S + x) * 4;
+            p[0] = 255;
+            p[1] = 240;
+            p[2] = 237;
+            p[3] = 255;
+        }
+    }
+    CHECK(!roundIcon(src, S)); /* the bare letter, which the menu had */
+    CHECK(ico_icon_plate(src, out) == 0);
+    CHECK(roundIcon(out, S));
+    CHECK(out[3] == 0 && out[(S - 1) * 4 + 3] == 0 && out[(S * S - 1) * 4 + 3] == 0);
+    int holes = 0, stray = 0, x0 = S, x1 = -1, y0 = S, y1 = -1;
+    for (int i = 0; i < S * S; i++) {
+        const int x = i % S, y = i / S;
+        const double d = hypot(x + 0.5 - S / 2.0, y + 0.5 - S / 2.0);
+        const uint8_t *p = out + i * 4;
+        holes += d < ICO_ICON_PLATE_DIAMETER / 2.0 - 1 && p[3] != 255;
+        stray += d > ICO_ICON_PLATE_DIAMETER / 2.0 + 1 && p[3] != 0;
+        if (p[3] == 255 && p[0] > 200) {
+            x0 = x < x0 ? x : x0;
+            x1 = x > x1 ? x : x1;
+            y0 = y < y0 ? y : y0;
+            y1 = y > y1 ? y : y1;
+        }
+    }
+    CHECK(holes == 0 && stray == 0);
+    /* the letter: centred, its shape kept, its corners inside the plate */
+    CHECK(near(x0 + x1, S - 1, 3) && near(y0 + y1, S - 1, 3));
+    CHECK(y1 - y0 > 150 && fabs((y1 - y0 + 1.0) / (x1 - x0 + 1) - 214.0 / 60) < 0.15);
+    CHECK(hypot(x1 - x0 + 1, y1 - y0 + 1) / 2 < ICO_ICON_PLATE_REACH + 2);
+    /* readable, and still so at a shelf's size */
+    const uint8_t *in = out + (128 * S + 128) * 4, *by = out + (128 * S + 40) * 4;
+    CHECK((luminance(in) + 0.05) / (luminance(by) + 0.05) > 7);
+    CHECK(ico_icon_downscale(out, S, S, small, 48, 48) == 0);
+    in = small + (24 * 48 + 24) * 4;
+    by = small + (24 * 48 + 8) * 4;
+    CHECK(in[3] == 255 && by[3] == 255);
+    CHECK((luminance(in) + 0.05) / (luminance(by) + 0.05) > 7);
+
+    /* a full square is not round either: why the plate is a circle */
+    for (int i = 0; i < S * S; i++) {
+        out[i * 4 + 3] = 255;
+    }
+    CHECK(!roundIcon(out, S));
+    memset(src, 0, (size_t)S * S * 4);
+    CHECK(ico_icon_plate(src, out) == -1); /* no letter */
+    CHECK(ico_icon_plate(NULL, out) == -1 && ico_icon_plate(src, NULL) == -1);
+    free(src);
+    free(out);
+    free(small);
+}
+
 int main(void)
 {
     testMatte();
@@ -320,6 +423,7 @@ int main(void)
     testDownscale();
     testLuma();
     testClearBackground();
+    testPlate();
     if (fails) {
         printf("app_icon_image_test: %d failure(s)\n", fails);
         return 1;
