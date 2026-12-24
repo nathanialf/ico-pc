@@ -290,8 +290,8 @@ static void rt_pipe_posted(Uint64 now, Uint64 refresh, Uint64 period)
         }
     }
     /* the pipe's ends held to what it can hold first, with no submit thread
-       (pace_policy.h pace_rt_pipe_hand) */
-    (void)pace_rt_pipe_hand(&s_pres.rtPipe, now, &q);
+       (pace_policy.h pace_rt_pipe_hand), the cut counted for the block */
+    ico_render_thread_note_hand(pace_rt_pipe_hand(&s_pres.rtPipe, now, &q));
 }
 
 /* A miss's GPU time for the lines: "the GPU's longest picture around it

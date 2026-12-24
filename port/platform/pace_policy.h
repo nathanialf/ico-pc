@@ -1994,6 +1994,10 @@ typedef struct PaceRtTraceSum {
        (pace_rt_pipe_cap_ns), by how much */
     unsigned caps;
     uint64_t capNs;
+    /* The hand-overs that cut it to what the pipe can hold
+       (pace_rt_pipe_hand), by how much, and the most of one */
+    unsigned hands;
+    uint64_t handNs, handMaxNs;
 } PaceRtTraceSum;
 
 /* One ask of the rule (why its answer: PACE_RT_MISS held by t->test) */
@@ -2010,9 +2014,13 @@ void pace_rt_trace_sum_fix(PaceRtTraceSum *s, uint64_t fixNs);
  * 0 counts nothing): "; the newer GPU end pulled back to the job's end and the
  * GPU's longest picture lately in N asks (X ms on average)" */
 void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs);
+/* A hand-over's cut of the newer GPU end (pace_rt_pipe_hand's; 0 counts
+ * nothing): "; the newer GPU end cut to the pictures the GPU can have at N
+ * hand-overs (X ms on average, at most Y)", with no ask in the block too */
+void pace_rt_trace_sum_hand(PaceRtTraceSum *s, uint64_t cutNs);
 
 /* The block's line after "window: step rule: " (nothing asked: the
- * count alone):
+ * count, the waits and the hand-overs' cuts alone):
  *   in 10 s 1214 further presents asked of the rule, 581 held by a step's
  *   period (575 the next step's start past its slack, by 6.1 ms on
  *   average; 6 the step after's, by 1.2 ms), 633 passed by the rule; the held
@@ -2024,7 +2032,8 @@ void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs);
  *   interpolation), the submit thread's part 7.7 ms, the GPU 21.7 ms a
  *   picture, the present's wait 7.6 ms at the longest lately, the next
  *   step planned at 5.0 ms, the step after at 5.0 ms
- * The length snprintf gives. */
+ * The length snprintf gives; with every part it fits PACE_RT_SUM_TEXT_MAX. */
+#define PACE_RT_SUM_TEXT_MAX 2560
 int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, unsigned len);
 
 /* Vsync off and the frame rate uncapped, the timer path (no FIFO lock),

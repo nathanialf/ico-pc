@@ -2257,10 +2257,11 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
             tb.freshWaits, tb.freshWaitMs, tb.furtherWaits, tb.furtherWaitMs,
             waits > byPresents ? waits - byPresents : 0u, tb.readWaits, tb.readWaitMs,
             tb.readWaitMaxMs, rw, rt, st, cores);
-    if (s_rt.asks.asks != 0 || s_rt.asks.fillWaits != 0) {
+    if (s_rt.asks.asks != 0 || s_rt.asks.fillWaits != 0 || s_rt.asks.hands != 0) {
         /* the step rule's asks in the block: which test held them, by how
-           much, what set the reads' end, the inputs' means */
-        char ask[1536];
+           much, what set the reads' end, the inputs' means; the hand-overs'
+           cuts of the pipe's GPU end */
+        char ask[PACE_RT_SUM_TEXT_MAX];
 
         (void)pace_rt_trace_sum_text(&s_rt.asks, 10.0, ask, sizeof(ask));
         fprintf(stderr, "window: step rule: %s\n", ask);
@@ -2295,4 +2296,9 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
 void ico_render_thread_note_cap(uint64_t capNs)
 {
     pace_rt_trace_sum_cap(&s_rt.asks, capNs);
+}
+
+void ico_render_thread_note_hand(uint64_t cutNs)
+{
+    pace_rt_trace_sum_hand(&s_rt.asks, cutNs);
 }

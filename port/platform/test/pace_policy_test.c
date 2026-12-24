@@ -4429,6 +4429,48 @@ static void testGlPipe(void)
     (void)pace_rt_trace_sum_text(&sum, 10.0, line, sizeof line);
     CHECK(strstr(line, "; the newer GPU end pulled back to the job's end and the GPU's longest "
                        "picture lately in 2 asks (25000.0 ms on average)") != NULL);
+    /* the hand-overs' cuts: none said nothing; two, their mean and the
+       longer, after the asks' parts and with no ask */
+    CHECK(strstr(line, "hand-overs") == NULL);
+    pace_rt_trace_sum_hand(&sum, 0);
+    pace_rt_trace_sum_hand(&sum, 30 * MS);
+    pace_rt_trace_sum_hand(&sum, 10 * MS);
+    CHECK(sum.hands == 2 && sum.handNs == 40 * MS && sum.handMaxNs == 30 * MS);
+    {
+        static const char said[] = "; the newer GPU end cut to the pictures the GPU can have at 2 "
+                                   "hand-overs (20.0 ms on average, at most 30.0)";
+
+        (void)pace_rt_trace_sum_text(&sum, 10.0, line, sizeof line);
+        CHECK(strstr(line, "(25000.0 ms on average)") != NULL && strstr(line, said) != NULL);
+        sum.asks = 0;
+        (void)pace_rt_trace_sum_text(&sum, 10.0, line, sizeof line);
+        CHECK(strstr(line, "in 10 s 0 further presents asked of the rule") == line &&
+              strstr(line, said) != NULL);
+    }
+    {
+        /* every part at once, large counts and times: whole in the log's
+           buffer (render_thread.c) */
+        PaceRtTraceSum full;
+        char all[PACE_RT_SUM_TEXT_MAX];
+
+        memset(&full, 0, sizeof full);
+        full.asks = full.held = full.byNext = full.byAfter = full.byGpu = 6000;
+        full.behind = full.fenceBefore = full.frames = full.framesHeld = 6000;
+        full.fillWaits = full.fillLate = full.fixes = full.caps = full.hands = 6000;
+        for (unsigned k = 0; k < PACE_RT_BOUNDS; k++) {
+            full.bound[k] = 6000;
+        }
+        full.overNextNs = full.overAfterNs = full.overGpuNs = 6000 * (300000 * MS);
+        full.fillWaitNs = full.fixNs = full.capNs = full.handNs = 6000 * (300000 * MS);
+        full.busyLeftNs = full.readsNs = full.cpuNs = full.interpNs = 6000 * (10000 * MS);
+        full.submitNs = full.gpuNs = full.presentNs = 6000 * (10000 * MS);
+        full.stepNs = full.afterNs = 6000 * (10000 * MS);
+        full.handMaxNs = 300000 * MS;
+        CHECK(pace_rt_trace_sum_text(&full, 10.0, all, sizeof all) < (int)sizeof all);
+        CHECK(strstr(all, "hand-overs (300000.0 ms on average, at most 300000.0)") != NULL);
+        printf("the step rule's block line with every part: %u bytes of %u\n",
+               (unsigned)strlen(all), (unsigned)sizeof all);
+    }
 
     /* the presents behind: a swap of 10 ms on a 90 Hz display, paced, not
        as made, no submit thread */

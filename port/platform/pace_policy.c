@@ -1206,6 +1206,17 @@ void pace_rt_trace_sum_fix(PaceRtTraceSum *s, uint64_t fixNs)
     }
 }
 
+/* The hand-overs' cuts (pace_rt_pipe_hand), last in the block's line */
+static void sum_hand_text(const PaceRtTraceSum *s, char *out, unsigned len, int *at)
+{
+    if (s->hands != 0) {
+        trace_put(out, len, at,
+                  "; the newer GPU end cut to the pictures the GPU can have at %u hand-overs "
+                  "(%.1f ms on average, at most %.1f)",
+                  s->hands, ns_ms(s->handNs) / s->hands, ns_ms(s->handMaxNs));
+    }
+}
+
 int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, unsigned len)
 {
     const double n = s->asks != 0 ? (double)s->asks : 1.0;
@@ -1222,6 +1233,7 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
                       "%u not idle by the step's deadline",
                       s->fillWaits, ns_ms(s->fillWaitNs) / s->fillWaits, s->fillLate);
         }
+        sum_hand_text(s, out, len, &at);
         return at;
     }
     trace_put(
@@ -1274,6 +1286,7 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
                   "picture lately in %u asks (%.1f ms on average)",
                   s->caps, ns_ms(s->capNs) / s->caps);
     }
+    sum_hand_text(s, out, len, &at);
     return at;
 }
 
@@ -3038,5 +3051,14 @@ void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs)
     if (capNs != 0) {
         s->caps++;
         s->capNs += capNs;
+    }
+}
+
+void pace_rt_trace_sum_hand(PaceRtTraceSum *s, uint64_t cutNs)
+{
+    if (cutNs != 0) {
+        s->hands++;
+        s->handNs += cutNs;
+        s->handMaxNs = cutNs > s->handMaxNs ? cutNs : s->handMaxNs;
     }
 }
