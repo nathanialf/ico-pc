@@ -26,3 +26,4 @@
 - On computers using OpenGL or Direct3D 11, the game could get stuck at 30 pictures a second after a slow area until you opened the pause menu. It now speeds back up by itself.
 - Saving a state no longer freezes the game for a few seconds on slower computers.
 - You can leave the credits you watch from Extras: press Start (Escape on a keyboard, Back on a phone) and you are back on the Extras page. Credits watched to the end also return there.
+- On the North American disc and the August 2001 preview, finishing the game now counts: You Were There and Master of the Castle can be earned, and Extras > Credits unlocks. If you already reached the ending there, You Were There and the credits unlock by themselves the next time you start that disc. This is the game's own list; your RetroAchievements account does not change. Master of the Castle needs the ending again, because the game did not keep how long you had played.
