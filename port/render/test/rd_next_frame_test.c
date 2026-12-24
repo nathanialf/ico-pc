@@ -249,6 +249,7 @@ static void orderRun(uint8_t *px, size_t cap, bool go, const char *name)
         meshQw((uint32_t)(200 + k)); /* and the old mesh */
         CHECK(rd_update_vu_mesh(s_mesh[(k + 2) % MESHES], (const float (*)[4])s_qw),
               "%s: step %d: the mesh was not rewritten", name, k);
+        (void)rd_thread_drain(); /* a read of a target is the renderer's own */
         CHECK(rd__read_target(rd_target(RD_TARGET_DISPLAY), px + (size_t)k * cap, cap, &w, &h),
               "%s: picture %d: DISPLAY not read", name, k);
     }
