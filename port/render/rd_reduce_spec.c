@@ -643,6 +643,7 @@ bool rd__reduce_spec_selftest(void)
         IcoDrawCB cb;
         rsCb(&cb, b, 96u, 56u, 96u, 112u, false);
         if (rd__reduce_spec_why(&cb, &kg, &kg) != RD_REDUCE_SPEC_WHY_NONE) {
+            rd__kept_decided();
             snprintf(s_rs.words, sizeof(s_rs.words), "not run: band %u refused by the gate", b);
             rd__log("reduce: self-test not run (band %u refused by the gate): fx_sprite_ps draws "
                     "the reduction",

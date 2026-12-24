@@ -17,6 +17,9 @@ are [RHI.md](RHI.md).
 | `port/platform/window_host.h`, `window_host.c` | the SDL window, the device on it, the pacing loop, the 10 s stats lines, F11 |
 | `port/platform/window_pictures.h`, `window_pictures.c` | F12, the bug report's picture, photo mode's captures |
 | `port/platform/upscale_pictures.h`, `upscale_pictures.c`, `upscale_pictures_arm.c` | F12's and the bug-report row's upscaler pictures: the request, the line naming them, the zip under its cap ([FSR 3.1 upscaling](#fsr-31-upscaling), "The upscaler's pictures") |
+| `port/platform/resize_settle.h`, `resize_settle.c` | a window being resized: when the output and when the scene's size follow, free of SDL ([A window being resized](#a-window-being-resized)) |
+| `port/platform/window_resize.h`, `window_resize.c` | the window's side of it: the size events, the pump, the picture while the system holds the window |
+| `port/platform/start_change.h`, `start_change.c` | when a display change shows its progress screen and how long it stays, free of SDL ([A display change](#a-display-change)) |
 | `port/platform/window_video.h`, `window_video.c` | window mode requests (windowed, borderless over the display, fullscreen at the desktop's mode) and their readback |
 | `port/platform/video_start.h`, `video_start.c` | starting SDL's video system: the driver asked for by name, the Linux x86-64 order, the second try and the failed start's sentence ([BACKENDS.md](BACKENDS.md#the-video-driver)) |
 | `port/platform/pace_policy.h`, `pace_policy.c` | the pacing decisions, free of SDL: slow presents, the gap, the vsync lock, the display's intervals, Auto resolution |
@@ -37,6 +40,8 @@ are [RHI.md](RHI.md).
 | `port/platform/perf_block.h`, `perf_block.c` | a 10 s block of replays by phase (the replays line and its maxima) |
 | `port/platform/hotkeys.h`, `hotkeys.c` | F11, F12, Shift+F12 and the stats period |
 | `port/render/rd_present.c` | DISPLAY to the output: the box, line doubling, the overlay, the display options as scales |
+| `port/render/rd_change_plan.h`, `rd_change_plan.c` | what a display change will take, known before it starts: the states this renderer was in, the time expected of any other |
+| `port/render/rd_layout_epoch.h`, `rd_layout_epoch.c` | the layout each frame was recorded for: none of an older one is shown after a change |
 | `port/render/rd_prerotate.c` | the present into a swapchain made in the surface's own turn ([The turned swapchain](#the-turned-swapchain)) |
 | `port/render/rd_interp.c` | presenting between ticks |
 | `port/render/rd_present_clock.c` | the present clock (`rd_present_clock_alpha`), what it notes for `rd_present`, Motion blur: Smooth's presents a tick |
@@ -251,20 +256,83 @@ also logs one `window: display changed:` line naming only the fields that differ
 height, Downsampling, CRT filter, Upscaling and its quality, Window mode) is chosen, not applied, at
 each press (`ico_video_choose`): the row, and the options the file is written from
 (`ico_video_get`), have the value at once. When it comes into force (`ico_video_in_force`, what the
-window and the game read) goes by how long the last change that made the targets again held the game
-on this renderer, from its settings to its last check (`rd_display_change_ms`, handed over at each
-pump, `ico_video_change_took`). Under 250 ms (`ICO_VIDEO_QUICK_MS`, the time from which the progress
-screen is drawn): at the next pump. Otherwise, and before the first change measured: 600 ms after
+window and the game read) goes by what the change has to prepare. Going back to a state this
+renderer was in before (its settings and the window's size, the last 32 kept) makes the targets
+again and nothing else: at the next pump. Any other: 600 ms after
 the last press (`ICO_VIDEO_SETTLE_MS`), or as soon as the cursor leaves the row, the page closes or
 the game does (`ico_video_settle_now`), so stepping through six resolutions is one change, not six.
-Each switch between the two is logged with the time (`video: the last display change took 180 ms
-(under 250): the display rows are in force at the press`). The pause is longer than the gap between
+How long the last change took plays no part: with that rule a change of 251 ms on a busy machine
+turned the rows the other way until the next one. A renderer made again was in no state yet.
+Each switch between the two is logged (`video: a display row pressed: in force at the press (this
+setting was in force before in this run, nothing to prepare)`). The pause is longer than the gap between
 the presses of a player who reads each value on the way. The window's pump counts it (`ico_video_settle_tick`), so it
 ends as well where no page is left to (a state loaded over the menu). Presses that come back to the
 value in force change nothing. The Window mode row steps from its waiting choice and shows the
 window's own mode again once it was asked. Every other row (Vsync, Frame rate, Full pixel, the
 sharpness, the colours, the effects) is in force at the press as before, and so is every row without
 a window. Several presses taken as one log `video: 5 presses on the display rows, applied as one`.
+
+#### A display change
+
+The renderer makes the targets, then the pipelines and checks the new state lacks
+([RENDER_PERF_4.md](RENDER_PERF_4.md)). What it will cost is known before the first of them runs:
+
+- A state this renderer was in has nothing to prepare: no check, no pipeline, no screen
+  (`port/render/rd_change_plan.c`).
+- For any other, each check about to run counts what it took at the last two sizes it ran at (a fixed
+  part and one by the texels; with one size measured, half of it is taken as the texels'), and each
+  missing pipeline the time one took in the last change (`rd_display_expected_ms`).
+
+**The progress screen** (`port/platform/start_change.c`). A change expected to take 500 ms or more
+shows it from the first step to the last. A shorter one shows none; if it turns out long after all,
+the screen comes once 250 ms are over and the steps done say that 500 are left, or after 1 s
+whatever they say. A screen that came up stays 700 ms at least, so it can be read. Every graphics
+API follows the same rule. One line a change: `window: display change: the progress screen ...`,
+with when it was first drawn and removed and what was expected.
+
+On a phone held sideways the picture's box blit can draw the turned image itself (`s_folded`,
+`port/render/rd_present.c`). `presentAcquire` clears that mark at each image: left over from the
+last picture, it made the progress screen's own present skip its turn, the image kept the old menu,
+and the screen was never seen on Vulkan.
+
+**No picture of the layout before** (`port/render/rd_layout_epoch.c`). The game's flip hands over the
+new settings with its last frame still open, recorded for the old width and preset. Replayed at the
+new targets that frame shows the old layout for one picture. Each frame carries the number of the
+layout it was recorded for; after a change of the GS size, the preset or the aspect an older frame
+is neither walked nor presented, at Frame rate Original or above, and the screen keeps the picture
+before the change until the first frame recorded after it. One line: `display change: frame N,
+recorded for the layout before it (WxH), is not shown: ...`. A change of the resolution alone
+leaves the layout, and its frame is shown.
+
+#### A window being resized
+
+A drag sends a size for nearly every refresh. Two things follow it at their own pace
+(`port/platform/resize_settle.c`, called at each pump, `window_resize.c`'s `window_resize_pump`):
+
+- **The output** (the swapchain and the box the picture is fitted to) follows each size at the next
+  pump, so the picture always fills the window, scaled from the size the scene is made at. Making it
+  again takes a quarter of the time at most, on any device: after a rebuild of 40 ms the next one
+  waits 120 ms.
+- **The scene's size** (Resolution = Window, Auto aspect; `rd_set_layout_size`), with its checks and
+  pipelines, follows once, 500 ms after the last size, and never in the middle of a drag, whose
+  pictures it would hold up. A series that ends at the size it began at changes nothing, and a size
+  checked before costs no check.
+
+The change that follows was not asked for in a menu, so it keeps the picture: the progress screen
+comes only once it has run 1 s (`window_resize_caused`), or at once where the first pipeline may
+hold a virtual graphics device for seconds (`rd_display_progress_now`).
+
+While the player holds the border or the title bar with the mouse, Windows and macOS keep the event
+call until it is let go, and the game's thread is in it: the game stands still for that time. SDL
+asks for the picture from inside the call (`SDL_EVENT_WINDOW_EXPOSED` with `data1` 1, delivered to an
+event watch, `window_resize_watch`), so the output follows there too and the last picture is shown
+again at each size (`rd_present_again`: DISPLAY fitted to the output under the frame's own exact
+width, no draw of the game run; not one of the layout before a change). On
+Linux the game goes on during a drag.
+
+At the start, back from the background and on a renderer just made both follow at once. One line a
+series: `window: resized: ...`, with the sizes received, the output's rebuilds and the scene's own;
+the change's line then ends `; for a window's new size)`.
 
 What a display change derives again, as a fresh start at the new options would (a PowerVR
 DXT-48 phone's log, below):

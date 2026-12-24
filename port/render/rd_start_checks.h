@@ -232,16 +232,24 @@ bool rd__above1x_now(void);
  * some had waited: "start-up checks: the first picture above 1x prepared in
  * ... ms: 35 pipelines ... ms, 30 checks ... ms, 8 of them waited ..." */
 typedef struct RdDisplayChecks {
-    uint32_t run, kept; /* drawn; or their verdict taken from a kept one */
+    uint32_t run, kept; /* drawn; or their verdict taken from a kept one.  Neither: a check
+                           with nothing to run here (not asked for, not at this size) */
     double ms, longestMs;
     const char *longest; /* the check that took longest (NULL: none) */
 } RdDisplayChecks;
 
 uint32_t rd__checks_display_due(void);
 /* the check begun runs (no kept result was taken): a display change's is
- * named to the window's crash record now.  Called where a kept result is
- * asked for and there is none (rd_check_kept.c, rd_check_record.c) */
-void rd__check_will_run(void);
+ * named to the window's crash record now, with why for the change's line
+ * (NULL: nothing to say).  Called where a kept result is asked for and there
+ * is none (rd_check_kept.c, rd_check_record.c) */
+void rd__check_will_run(const char *why);
+/* a check bracketed outside the table (the blend's, the fog's, the count's
+ * under MSAA) took a kept verdict, or not */
+void rd__checks_kept_note(bool kept);
+/* how long the checks a change has due would take if each ran, in ms: each
+ * one's last run here, scaled up by SCENE's texels; 0 with nothing measured */
+double rd__checks_expect_ms(void);
 void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesMs,
                             RdDisplayChecks *out);
 /* how many wait and can run now (0 at 1x) */

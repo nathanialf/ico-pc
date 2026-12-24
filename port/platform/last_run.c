@@ -1028,16 +1028,33 @@ void last_run_selftest_name(const char *name)
 
 void last_run_late_check(const char *name)
 {
+    /* The next start reads this after a run that ended in a check.  A process
+       that crashed, was killed or hung leaves its plain writes with the
+       system, so there the name is always the check that was running.  Only
+       a whole machine gone down loses them, and has what was confirmed
+       last: that a change's checks were running from the first one on, or,
+       after them, that none was.  Two writes the disc confirms a change
+       that runs any, not one a check, which held the picture for 10 to 20 ms
+       each. */
+    static int s_open;
+
     if (s_path[0] == '\0') {
         return;
     }
-    if (name != NULL) {
-        snprintf(s_playStep, sizeof s_playStep, "the start-up check %s, run at a display change",
-                 name);
-    } else {
+    if (name == NULL) {
         s_playStep[0] = '\0';
+        write_all(s_open);
+        s_open = 0;
+        return;
     }
-    write_all(1);
+    if (!s_open) {
+        s_open = 1;
+        snprintf(s_playStep, sizeof s_playStep,
+                 "the start-up checks of a display change, from %s on", name);
+        write_all(1);
+    }
+    snprintf(s_playStep, sizeof s_playStep, "the start-up check %s, run at a display change", name);
+    write_all(0);
 }
 
 void last_run_set_pipelines_over(unsigned made)

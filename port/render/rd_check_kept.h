@@ -27,7 +27,7 @@ typedef struct RdKeptPart {
 
 #define RD_KEPT_PARTS 4
 #define RD_KEPT_BYTES 448 /* a unit's parts together */
-#define RD_KEPT_SLOTS 128 /* verdicts kept, the oldest given up for a new one */
+#define RD_KEPT_SLOTS 512 /* verdicts kept, the oldest given up for a new one */
 
 /* true: the unit's state is as its check left it under the same key, *ok
  * what the check returned; the unit logs its state line and returns *ok.
@@ -38,9 +38,26 @@ bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok);
 
 /* rd__checks_run's bracket around a check's function */
 void rd__kept_begin(int check);
+/* the bracket of a check the start calls by name (the blend's, the fog's):
+ * it runs whatever is kept, and its verdict is kept */
+void rd__kept_begin_fresh(int check);
 /* returns whether the verdict was taken from here.  A check that says "not
- * run" in its words, or that a lost device ended, decided nothing: not kept */
+ * run" in its words, or that a lost device ended, decided nothing: not kept,
+ * unless the check called rd__kept_decided */
 bool rd__kept_end(int check, bool ok);
+/* inside a check: it has nothing to run at this size and state (SCENE at 1x,
+ * another path drawn), which its key holds, so asking again at the same key
+ * gives the same answer: kept.  Not for a frame, a buffer or a readback that
+ * failed: that may work the next time */
+void rd__kept_decided(void);
+/* inside a check: what it leaves is not to be taken again (it changed more
+ * than its parts say) */
+void rd__kept_not(void);
+/* a check's kept verdicts, all given up */
+void rd__kept_drop(int check);
+/* the targets' sizes and the settings a check's frame is drawn under, as one
+ * number: a display change back to one was made before (rd_change_plan.h) */
+uint64_t rd__kept_state(void);
 void rd__kept_forget(void);
 
 #define RD_KEPT_P(x) {&(x), sizeof(x)}

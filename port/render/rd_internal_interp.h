@@ -284,6 +284,9 @@ uint64_t rd__interp_frame_hash(bool *ok);
 bool rd__present_blended(const RdFrame *rf, int first, bool present);
 void rd__reshow_block(void);        /* the 10 s summary's line (rd_interp.c presentLog) */
 uint64_t rd__reshow_count(int why); /* presents counted so far in this block, per RD_RESHOW_* */
+/* rd_reshow.c: shown takes rf's head (its number, exact width, aspect, sizes and camera), for a
+ * replay of no list that shows DISPLAY again */
+void rd__reshow_head(RdFrame *shown, const RdFrame *rf);
 void rd__overlay_reshow_text(const RdFrame *f); /* rd_present.c: lay the deferred text out from f */
 void rd__perf_reshown(void); /* rd_perf.c: the next replay is a re-shown present */
 

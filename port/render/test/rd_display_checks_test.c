@@ -8,7 +8,10 @@
  *   kept    2x -> 1x -> 2x: the checks that draw at SCENE's size draw
  *           nothing the second time at a size: the ones with a record line
  *           take it (rd_check_record.h), the others are kept in memory, a
- *           record file or none (rd_check_kept.h)
+ *           record file or none (rd_check_kept.h).  Nor does any other check
+ *           of the change, the blend's and the fog's among them, and none is
+ *           named to the crash record; the renderer says the change is quick
+ *           before it starts (rd_display_expected_ms)
  *   again   a change of what a verdict is judged under (the build's name in
  *           the record's key) draws again: a kept verdict is not taken
  *   start   a start at 1x, a run through more sizes than a unit keeps lines
@@ -20,8 +23,10 @@
  *           once, behind one screen, and is decided before that frame is
  *           replayed
  *   back    a flip with Frame rate Original's picture still kept
- *           back: walked at its own size before the first check, the checks
- *           no busy renderer to the gate, the change's time told to the pace
+ *           back: walked at its own size before the first check; the frame
+ *           that closes, recorded for the layout before, not asked for and
+ *           not walked (rd_layout_epoch.h); the checks no busy renderer to
+ *           the gate at the next one, the change's time told to the pace
  *   verdict a kept verdict leaves each unit as the check it stands for did:
  *           on where it passed, off where it failed (argv[2] "failing": a run
  *           of its own, every one failing by its tests' word)
@@ -38,6 +43,7 @@
 #include "rd_const_spec.h"
 #include "rd_fog_straight.h"
 #include "rd_glow_box.h"
+#include "rd_change_plan.h"
 #include "rd_internal.h"
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
@@ -69,6 +75,7 @@ static struct {
     int named[NR + NK];
     int unnamed; /* checks that drew before they were named */
     uint64_t allAt;
+    uint64_t allDraws; /* every check's of the change */
     int all, shut, together;
     int depth;
 } s_w;
@@ -78,6 +85,8 @@ static struct {
     bool open;
     int opens, ends, back, steps, stepsAtCheck;
     uint32_t last;
+    bool known;      /* the renderer's word at the first call: made before */
+    double expectMs; /* and what it expects the change to take */
 } s_p;
 
 static uint64_t drawsNow(void)
@@ -122,6 +131,9 @@ static void watch(int what, const char *name)
             s_w.at = drawsNow();
         }
     } else if (what == RD_CHECK_PROGRESS_END) {
+        if (s_w.depth == 1) {
+            s_w.allDraws += drawsNow() - s_w.allAt;
+        }
         if (--s_w.depth == 0 && s_p.open && drawsNow() != s_w.allAt &&
             strcmp(s_lastNamed, name) != 0) {
             s_w.unnamed++;
@@ -138,6 +150,7 @@ static int progress(void *ctx, uint32_t done, uint32_t total)
     (void)ctx;
     if (done == 0u) {
         s_p.opens += s_p.open ? 0 : 1;
+        s_p.expectMs = rd_display_expected_ms(&s_p.known);
         s_p.open = true;
     } else {
         s_p.back += done < s_p.last ? 1 : 0;
@@ -151,7 +164,8 @@ static int progress(void *ctx, uint32_t done, uint32_t total)
     return 0;
 }
 
-static int s_named, s_namedEnd;
+static int s_named, s_namedEnd, s_namedFog;
+static int s_loseAt; /* the device is lost in the change's check of this number */
 
 static void late(const char *name)
 {
@@ -162,13 +176,17 @@ static void late(const char *name)
     snprintf(s_lastNamed, sizeof(s_lastNamed), "%s", name != NULL ? name : "");
     s_named += name != NULL;
     s_namedEnd += name == NULL;
+    s_namedFog += name != NULL && strcmp(name, "fog") == 0;
+    if (s_loseAt != 0 && s_named == s_loseAt) {
+        rhi__test_lost_fake(true);
+    }
 }
 
 static void watchReset(void)
 {
     memset(&s_w, 0, sizeof(s_w));
     memset(&s_p, 0, sizeof(s_p));
-    s_named = s_namedEnd = 0;
+    s_named = s_namedEnd = s_namedFog = 0;
 }
 
 static void settings(RdSettings *st, float scale)
@@ -219,6 +237,16 @@ static void expect(const char *what, int from, int to, bool want)
         }
     }
     CHECK(s_w.unnamed == 0, "%s: %d checks drew unnamed", what, s_w.unnamed);
+}
+
+/* a size of this run again: nothing of it is checked */
+static void again(const char *what)
+{
+    CHECK(s_w.allDraws == 0u, "%s: the change's checks drew %llu times", what,
+          (unsigned long long)s_w.allDraws);
+    CHECK(s_named == 0, "%s: %d checks named to the crash record", what, s_named);
+    CHECK(s_p.known && s_p.expectMs == 0.0, "%s: the renderer expected %.1f ms of it (known %d)",
+          what, s_p.expectMs, s_p.known);
 }
 
 /* what the kept units decided: on or off, the test's result and its words */
@@ -349,6 +377,9 @@ static void keptBack(bool sized)
           was);
     CHECK(rd_display_change_take_ns() > 0u && rd_display_change_take_ns() == 0u,
           "kept: the change's time is not told once");
+    rd_end_frame(0); /* recorded for the width before */
+    CHECK(s_k.asks == 0, "kept: the frame of the layout before was asked for %d times", s_k.asks);
+    rd_begin_frame();
     rd_end_frame(0);
     CHECK(s_k.asks == 1 && s_k.busy == 0,
           "kept: the close after the checks asked %d times, %d of them busy", s_k.asks, s_k.busy);
@@ -360,7 +391,7 @@ static void keptBack(bool sized)
           "kept: %u pictures handed over, %u and %u left out, %u in the step", post.posts,
           post.busySkips, post.lateSkips, post.inlines);
     CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 2 && s_k.w[1] == was + 64,
-          "kept: the closing frame was walked at %u wide", s_k.w[1]);
+          "kept: the first frame after the change was walked at %u wide", s_k.w[1]);
     rd_end_frame(0);
     rd__picture_go(); /* none left for the next round */
     (void)rd_thread_drain();
@@ -435,16 +466,75 @@ static void order(void)
     rd_shutdown();
 }
 
+/* the time expected of a check at a size, from one and from two others */
+static void costs(void)
+{
+    struct {
+        double texels, ms, at, wasMs, wasAt, want;
+    } k[] = {{100.0, 40.0, 100.0, 0.0, 0.0, 40.0},    {400.0, 40.0, 100.0, 0.0, 0.0, 100.0},
+             {50.0, 40.0, 100.0, 0.0, 0.0, 40.0},     {400.0, 60.0, 200.0, 40.0, 100.0, 100.0},
+             {100.0, 60.0, 200.0, 40.0, 100.0, 40.0}, {400.0, 40.0, 200.0, 60.0, 100.0, 60.0},
+             {1.0, 100.0, 200.0, 1.0, 100.0, 25.0}};
+
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        const double got = rd__check_cost_at(k[i].texels, k[i].ms, k[i].at, k[i].wasMs, k[i].wasAt);
+        CHECK(got > k[i].want - 0.01 && got < k[i].want + 0.01,
+              "the cost at %.0f texels (case %zu): %.2f ms, %.2f expected", k[i].texels, i, got,
+              k[i].want);
+    }
+}
+
+/* a replay of the fog's test that failed once: not that size's answer */
+static void fogError(void)
+{
+    const int path = g_rd.fogPath;
+    char name[16];
+    snprintf(name, sizeof(name), "%s", rd__fog_path_name(path));
+    word("ICO_RD_FOG_ERROR", name);
+    change(2.25f);
+    word("ICO_RD_FOG_ERROR", "");
+    CHECK(s_namedFog == 1 && g_rd.fogPath != path, "fog error: the check named %d times, path %s",
+          s_namedFog, rd__fog_path_name(g_rd.fogPath));
+    change(1.0f);
+    CHECK(s_namedFog == 0 && g_rd.fogPath == path, "fog error: 1x: named %d times, path %s",
+          s_namedFog, rd__fog_path_name(g_rd.fogPath));
+    change(2.25f);
+    CHECK(s_namedFog == 1 && g_rd.fogPath == path,
+          "fog error: the size of the failed replay again: the check named %d times, path %s",
+          s_namedFog, rd__fog_path_name(g_rd.fogPath));
+    change(1.0f);
+    change(2.25f);
+    CHECK(s_namedFog == 0, "fog error: a sound answer not kept: named %d times", s_namedFog);
+}
+
+/* the device lost in a change's third check: that name stays; the renderer
+   made again ends it, once */
+static void lostInside(void)
+{
+    s_loseAt = 3;
+    change(2.75f);
+    s_loseAt = 0;
+    CHECK(s_named >= 3 && s_namedEnd == 0, "lost: %d checks named, the end %d times", s_named,
+          s_namedEnd);
+    rd_shutdown();
+    rhi__test_lost_fake(false);
+    CHECK(start(1.0f), "lost: no start after it");
+    CHECK(s_namedEnd == 1, "lost: the end came %d times with the renderer made again", s_namedEnd);
+    change(2.0f);
+    CHECK(s_named == 0 || s_namedEnd == 1, "lost: the next change's end came %d times", s_namedEnd);
+}
+
 int main(int argc, char **argv)
 {
+    costs();
     char file[600];
     snprintf(file, sizeof(file), "%s", argc > 1 ? argv[1] : "rd_display_checks_test.txt");
     (void)remove(file);
     word("ICO_CHECKS_FILE", file);
     word("ICO_RATECARD_VERSION", "test 1");
     word("ICO_RD_CHECKS_ONLY",
-         "shadow count,crack fill swap,lamps,paste,const,mask,tail depth,glow box,"
-         "volume pairs");
+         "shadow count,crack fill swap,lamps,paste,const,mask,aa0 pairs,aa0 quads,"
+         "count straight,fog straight,tail depth,glow box,volume pairs,fog ztest");
     const bool failing = argc > 2 && strcmp(argv[2], "failing") == 0;
     if (failing) {
         /* read once a run by some of the units: so a run of its own */
@@ -475,6 +565,8 @@ int main(int argc, char **argv)
           s_w.together);
     CHECK(s_p.opens == 1 && s_p.ends == 1 && s_p.back == 0,
           "the screen opened %d times, ended %d, went back %d", s_p.opens, s_p.ends, s_p.back);
+    CHECK(!s_p.known && s_p.expectMs > 0.0, "a new size: the renderer expected %.1f ms (known %d)",
+          s_p.expectMs, s_p.known);
     CHECK(s_named >= NR + NK && s_named <= s_w.all && s_namedEnd == 1,
           "%d of %d checks named, the end %d times", s_named, s_w.all, s_namedEnd);
     CHECK(rd_display_change_ms() > 0.0, "the change has no time (%g)", rd_display_change_ms());
@@ -483,8 +575,10 @@ int main(int argc, char **argv)
     /* kept */
     change(1.0f);
     expect("1x again after its start", 0, NR + NK, false);
+    again("1x again after its start");
     change(2.0f);
     expect("2x again", 0, NR + NK, false);
+    again("2x again");
     word("ICO_CHECKS_FILE", "");
     change(1.0f);
     expect("1x again without a record", NR, NR + NK, false);
@@ -510,6 +604,8 @@ int main(int argc, char **argv)
     CHECK(rd_display_change_ms() < 0.0, "a new renderer has a change's time (%g)",
           rd_display_change_ms());
     verdicts("passing", true);
+    fogError();
+    lostInside();
     rd_shutdown();
 
     /* order */
@@ -524,6 +620,10 @@ int main(int argc, char **argv)
         change(kSizes[i]);
         expect("a new size", 0, 1, true);
     }
+    /* more sizes than the record keeps for a unit: this run still has them */
+    change(kSizes[0]);
+    expect("the first of nine sizes again", 0, 1, false);
+    again("the first of nine sizes again");
     rd_shutdown();
     watchReset();
     CHECK(start(1.0f), "no third start");

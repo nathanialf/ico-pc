@@ -227,12 +227,27 @@ the start-up screen as the renderer draws it, and three entries the first page h
   has checked they draw nothing (their record line, or kept in memory); under another build's name they
   draw again; new settings with a new GS size over an open frame run each check once, behind one
   screen, all decided before that frame is replayed; the same with Frame rate Original's picture still
-  kept back: it is walked at its own size before the first check, the checks are no busy renderer to
-  the closing frame's gate, and the change's time is told once to the window's pace; a kept verdict leaves its unit on or off, with
+  kept back: it is walked at its own size before the first check, the closing frame, recorded for the
+  width before, is neither asked for nor walked, the checks are no busy renderer to the next frame's
+  gate, and the change's time is told once to the window's pace; back at a size, the first of nine
+  among them, no check of the change draws at all (the blend's and the fog's too), none is named and
+  the renderer expects 0 ms of it; the time expected of a check from one and from two sizes; a fog replay that failed once is asked
+  again at that size (`ICO_RD_FOG_ERROR`); a device lost in a change's third check leaves that name
+  until the renderer is made again; a kept verdict leaves its unit on or off, with
   the same words, as its check did, passing and failing; a check that draws is named to the crash
   record first and a kept one is not; the background set's list holds every pipeline the verdicts
   reach (Vulkan); and a start after more sizes than a unit keeps lines for takes its own lines of
   `checks.txt`. What a check drew is the RHI's own draw count across it. No device: SKIP.
+- `rd_display_shown_test.c` (ctests `rd_display_shown`, `rd_display_shown_turned`;
+  `rd_start_1x.cmake`): the output read back around a display change made with a frame open: after a
+  change between Enhanced's width and Original's the screen keeps the picture before it, byte for
+  byte, and the first other picture is the one a renderer started at the new state shows, at Frame
+  rate Original and above it; a change of the resolution alone shows its open frame; the last picture
+  shown again is the same bytes under a frame head of its own, and none of an older layout; six output sizes with the layout's size held
+  show the last picture again at each, run no check and leave SCENE as it is, which follows the
+  settled size. `turned`
+  (`ICO_VK_FAKE_TRANSFORM=90`): a progress screen's present after a picture whose box blit drew the
+  turned image itself is turned into the image too. About 20 s and 8 s. No device: SKIP.
 - `rd_check_apart_test.c`, `rd_compile_sum_test.c` (ctests `rd_check_apart`, `rd_compile_sum`; CPU
   only): the words of a failed self-test's two pictures (counts by channel and level, the first
   texels, the blend's exact sum and its distance from a tie) and of the compile time by shader.

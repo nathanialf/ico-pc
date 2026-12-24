@@ -592,14 +592,17 @@ bool rd__fog_zt_selftest(void)
         why = "SCENE at 1x, where fog_straight_ps does not draw the fog: run again at the next "
               "size";
         s_fz.test = 0;
+        rd__kept_decided();
     } else if (!rd__fog_straight_on()) {
         why = st == 0 ? "fog_straight_ps's self-test not run yet: run again with it"
                       : "fog_straight_ps is off here, the form it is of";
         s_fz.test = st == 0 ? 0 : 2;
         s_fz.offPath = st != 0;
+        rd__kept_decided(); /* that entry's check and the depth path are in its key */
     } else if (!rd__fog_early_on()) {
         why = "the fog inside SCENE's pass is off here: the fog's pass binds no depth";
         s_fz.offPath = true;
+        rd__kept_decided();
     }
     /* its module made here, in its own check: nothing of it existed on the
        device before (the two-pass build alone on a device without

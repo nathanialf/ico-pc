@@ -105,6 +105,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_internal.h"
 #include "rd_start_checks.h"
 
@@ -318,7 +319,8 @@ static void blockOrigin(uint32_t w, uint32_t h, int32_t *bx, int32_t *by)
     *by = 2048 - (int32_t)(h / 2) + (int32_t)(h - BT_H) / 2;
 }
 
-static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, RdTex leaf, RdTex sheet)
+static bool buildBlendFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, RdTex leaf,
+                            RdTex sheet)
 {
     static const uint8_t kClear[4] = {0, 0, 0, 0x80};
     memset(f, 0, sizeof(*f));
@@ -560,6 +562,20 @@ static bool runSelftest(void)
     s_bt.h = t->h;
     s_bt.tw = t->tw;
     s_bt.th = t->th;
+    /* the plain case alone is kept: nothing asked for, nothing given up, so its
+       whole answer is the blend as it stands and the words */
+    static char s_words[sizeof g_rdSumBlend];
+    const bool plain = asked <= 0 && !s_bt.sabotage && !s_bt.fellBack && !g_rd.uber;
+    if (!plain) {
+        rd__kept_not();
+        rd__check_will_run(NULL);
+    } else {
+        bool keptOk;
+        if (RD_CHECK_KEPT(&keptOk, RD_KEPT_P(s_words))) {
+            memcpy(g_rdSumBlend, s_words, sizeof g_rdSumBlend);
+            return keptOk; /* this size, before in this run */
+        }
+    }
     buildSamples();
     uint8_t cov[SHEET_W * SHEET_H];
     memset(cov, 0, sizeof(cov));
@@ -591,12 +607,13 @@ static bool runSelftest(void)
     }
     static RdFrame f;
     if (!leaf.id || !sheet.id ||
-        !buildFrame(&f, rd_target(RD_TARGET_SCENE).id, t->w, t->h, leaf, sheet)) {
+        !buildBlendFrame(&f, rd_target(RD_TARGET_SCENE).id, t->w, t->h, leaf, sheet)) {
         rd__frame_free(&f);
         rd_destroy_texture(leaf);
         rd_destroy_texture(sheet);
         snprintf(g_rdSumBlend, sizeof g_rdSumBlend, "%s (self-test: could not build its frame)",
                  rd__blend_exact_name(g_rd.dstMode));
+        rd__kept_not();
         rd__log("blend: self-test: could not build its frame");
         return false;
     }
@@ -687,6 +704,10 @@ static bool runSelftest(void)
                                           "attachment|storage tries one";
     snprintf(g_rdSumBlend, sizeof g_rdSumBlend, "%s (self-test: %s%s)",
              rd__blend_exact_name(chosen), res, askedEntry >= 0 ? why : "");
+    memcpy(s_words, g_rdSumBlend, sizeof s_words);
+    if (s_bt.fellBack || uberDrop || v[fixedEntry].result == R_ERROR) {
+        rd__kept_not();
+    }
     rd__log("blend: %s (self-test: %s%s) on SCENE %ux%u at %ux%u texels (the glyph through %s) "
             "in %.1f ms",
             rd__blend_exact_name(chosen), res, why, t->w, t->h, t->tw, t->th,
@@ -745,7 +766,9 @@ bool rd_blend_selftest(void)
     readSabotage();
     s_bt.armed = true;
     rd__check_begin(RD_CHECK_BLEND); /* the first of the start-up checks (rd_start_checks.h) */
+    rd__kept_begin_fresh(RD_CHECK_BLEND);
     const bool ok = runSelftest();
+    (void)rd__kept_end(RD_CHECK_BLEND, ok);
     rd__check_end(RD_CHECK_BLEND);
     return ok;
 }
@@ -765,7 +788,9 @@ void rd__blend_scene_remade(void)
         return;
     }
     rd__check_begin(RD_CHECK_BLEND);
-    (void)runSelftest();
+    rd__kept_begin(RD_CHECK_BLEND);
+    const bool ok = runSelftest();
+    rd__checks_kept_note(rd__kept_end(RD_CHECK_BLEND, ok));
     rd__check_end(RD_CHECK_BLEND);
 }
 

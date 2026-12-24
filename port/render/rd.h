@@ -634,6 +634,14 @@ void rd_resume_frame(void);
 void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight);
 /* Settings menu: applies at the next rd_begin_frame. */
 void rd_set_settings(const RdSettings *settings);
+/* The output size the scene is made for (Auto aspect's box, the "window"
+ * resolution, supersampling): another one than the output's while a window
+ * is being resized, whose picture is drawn at the size in use and scaled to
+ * the output until it settles.  0: the output's.  Comes into force with the
+ * settings given after it (rd_init, rd_set_settings).  Not in RdSettings,
+ * whose size the save states' code tables hold
+ * (port/state_legacy/README.md). */
+void rd_set_layout_size(uint32_t width, uint32_t height);
 /* Before rd_init: the fallback's program entries take the plain variants
  * (issue 107; docs/port/PIPELINES.md, "The fallback entries"), reason saying
  * why for the log; NULL clears it; ICO_RD_VU_EXTENDED=1 overrides it.  No
@@ -830,6 +838,12 @@ void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx);
  * compiling a program, RhiLimits.firstDrawCompiles), so a screen that waits
  * to see whether the change is quick has to be drawn at once. */
 bool rd_display_progress_now(void);
+/* Inside that function's first call: how long the change is expected to take,
+ * in ms, from what is about to run and what each piece took when it last ran
+ * here; 0 also where nothing was measured yet.  *known (may be NULL): this
+ * renderer was at the new size under the new settings before, so its checks
+ * and pipelines are kept and the change is quick (rd_change_plan.h). */
+double rd_display_expected_ms(bool *known);
 /* How long the last display change that made the targets again held the game,
  * in ms: from its settings to its last check, on this renderer; below 0 with
  * none yet.  The game's thread. */
@@ -1584,6 +1598,10 @@ RdRect rd_ui_box(void);
 void rd_set_present_overlay(RdOverlayFn fn, void *user);
 RdOverlayFn rd_get_present_overlay(void **user);
 bool rd_present_blank(void);
+/* The last picture once more, fitted to the output as it is now (a window
+ * whose border the player holds, while the system keeps the game's thread):
+ * no draw of it is run again.  False with none, or a movie's. */
+bool rd_present_again(void);
 void rd_set_present_overlay_top(RdOverlayFn fn, void *user);
 RdOverlayFn rd_get_present_overlay_top(void **user);
 void rd_overlay_prims(RdPrim type, const RdScreenVtx *v, uint32_t n, RdTex tex, RdBlend blend);

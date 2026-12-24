@@ -175,7 +175,7 @@ endif()
 # (start_screen_draw.c) and the OpenGL backend's shaderless screen
 # (port/rhi/gl/gl_start_screen.c) share, so the bar goes on from one to the
 # other
-add_library(ico_start_screen STATIC start_screen.c)
+add_library(ico_start_screen STATIC start_screen.c start_change.c resize_settle.c)
 target_compile_options(ico_start_screen PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(ico_start_screen PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 if(UNIX)
@@ -659,6 +659,15 @@ target_compile_options(report_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WA
 target_link_libraries(report_test PRIVATE ico_platform ico_host_fs ico_miniz)
 if(ICO_RUN_TESTS)
     add_test(NAME report COMMAND report_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# resize_settle_test: a window being resized (resize_settle.c): on a fake clock the output follows,
+# the scene's size once when the sizes stop and at a bounded distance in a long drag. CPU only.
+add_executable(resize_settle_test test/resize_settle_test.c)
+target_compile_options(resize_settle_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(resize_settle_test PRIVATE ico_start_screen)
+if(ICO_RUN_TESTS)
+    add_test(NAME resize_settle COMMAND resize_settle_test)
 endif()
 
 # logs/last-run.txt (last_run.c, issue 215): the slots' text and parse, a

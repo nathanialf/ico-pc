@@ -7,8 +7,10 @@
 #include "rd_start_checks.h"
 
 typedef struct Kept {
-    uint64_t key;
-    uint32_t age; /* 0: a free slot */
+    uint64_t key;  /* the check, the sizes, the settings and the digest */
+    uint64_t size; /* the targets' sizes and scales alone */
+    uint64_t set;  /* the sizes and the settings */
+    uint32_t age;  /* 0: a free slot */
     int check;
     bool ok;
     uint8_t bytes[RD_KEPT_BYTES];
@@ -21,9 +23,12 @@ static uint32_t s_age;
 static struct {
     int check; /* -1 none */
     bool taken;
+    bool fresh;   /* the start's: runs whatever is kept, and is kept */
+    bool decided; /* "not run", and it could not be otherwise at this size */
+    bool drop;    /* what it left is not to be kept */
     int parts;
     RdKeptPart part[RD_KEPT_PARTS];
-    uint64_t key;
+    uint64_t key, size, set;
 } s_cur = {.check = -1};
 
 static uint64_t fold(uint64_t h, const void *p, size_t n)
@@ -35,13 +40,12 @@ static uint64_t fold(uint64_t h, const void *p, size_t n)
     return h;
 }
 
-/* everything a verdict of this run can depend on */
-static uint64_t keyNow(int check)
+/* the targets' sizes and scales */
+static uint64_t sizeNow(void)
 {
     static const RdTargetId kT[] = {RD_TARGET_SCENE, RD_TARGET_DISPLAY, RD_TARGET_AA0,
                                     RD_TARGET_WORK0, RD_TARGET_WORK2};
     uint64_t h = 14695981039346656037ull;
-    h = fold(h, &check, sizeof(check));
     for (size_t i = 0; i < sizeof(kT) / sizeof(kT[0]); i++) {
         const RdTargetRec *t = rd__target_rec(rd_target(kT[i]).id);
         if (t != NULL) {
@@ -51,11 +55,50 @@ static uint64_t keyNow(int check)
             h = fold(h, f, sizeof(f));
         }
     }
-    const uint32_t s[4] = {(uint32_t)g_rd.settings.preset, (uint32_t)g_rd.filterUpgrade,
-                           rd__shadow_disc_step(), g_rd.noDual ? 1u : 0u};
-    h = fold(h, s, sizeof(s));
+    return h;
+}
+
+/* and the settings a check's frame is drawn under */
+static uint64_t setOf(uint64_t h)
+{
+    const uint32_t s[6] = {(uint32_t)g_rd.settings.preset,
+                           (uint32_t)g_rd.filterUpgrade,
+                           rd__shadow_disc_step(),
+                           g_rd.noDual ? 1u : 0u,
+                           rd_aa_samples(rd__aa_requested()),
+                           g_rd.profile.fogLocal ? 1u : 0u};
+    return fold(h, s, sizeof(s));
+}
+
+uint64_t rd__kept_state(void)
+{
+    return setOf(sizeNow());
+}
+
+/* everything a verdict of this run can depend on */
+static void keyNow(int check)
+{
     const uint64_t d = rd__checks_digest();
-    return fold(h, &d, sizeof(d));
+    s_cur.size = sizeNow();
+    s_cur.set = setOf(s_cur.size);
+    s_cur.key = fold(fold(s_cur.set, &check, sizeof(check)), &d, sizeof(d));
+}
+
+/* why no verdict is taken, for the change's line */
+static const char *missWhy(int check)
+{
+    const char *why = "the first time at this size";
+    for (int i = 0; i < RD_KEPT_SLOTS; i++) {
+        const Kept *k = &s_kept[i];
+        if (k->age == 0u || k->check != check || k->size != s_cur.size) {
+            continue;
+        }
+        if (k->set == s_cur.set) {
+            return "again: another check before it came out differently";
+        }
+        why = "again: other display settings at this size";
+    }
+    return why;
 }
 
 void rd__kept_begin(int check)
@@ -64,10 +107,35 @@ void rd__kept_begin(int check)
     s_cur.check = check;
 }
 
+void rd__kept_begin_fresh(int check)
+{
+    rd__kept_begin(check);
+    s_cur.fresh = true;
+}
+
+void rd__kept_decided(void)
+{
+    s_cur.decided = true;
+}
+
+void rd__kept_not(void)
+{
+    s_cur.drop = true;
+}
+
+void rd__kept_drop(int check)
+{
+    for (int i = 0; i < RD_KEPT_SLOTS; i++) {
+        if (s_kept[i].check == check) {
+            memset(&s_kept[i], 0, sizeof(s_kept[i]));
+        }
+    }
+}
+
 bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
 {
     if (s_cur.check < 0 || s_cur.parts != 0 || n > RD_KEPT_PARTS) {
-        rd__check_will_run();
+        rd__check_will_run(NULL);
         return false;
     }
     size_t all = 0;
@@ -75,13 +143,13 @@ bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
         all += parts[i].size;
     }
     if (all > RD_KEPT_BYTES) {
-        rd__check_will_run();
+        rd__check_will_run(NULL);
         return false;
     }
     memcpy(s_cur.part, parts, sizeof(parts[0]) * (size_t)n);
     s_cur.parts = n;
-    s_cur.key = keyNow(s_cur.check);
-    for (int i = 0; i < RD_KEPT_SLOTS; i++) {
+    keyNow(s_cur.check);
+    for (int i = 0; i < RD_KEPT_SLOTS && !s_cur.fresh; i++) {
         Kept *k = &s_kept[i];
         if (k->age != 0u && k->check == s_cur.check && k->key == s_cur.key) {
             size_t at = 0;
@@ -95,32 +163,38 @@ bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
             return true;
         }
     }
-    rd__check_will_run();
+    rd__check_will_run(missWhy(s_cur.check));
     return false;
 }
 
 bool rd__kept_end(int check, bool ok)
 {
-    const bool taken = s_cur.taken;
+    const bool taken = s_cur.taken, decided = s_cur.decided, drop = s_cur.drop;
     const int n = s_cur.check == check ? s_cur.parts : 0;
     s_cur.check = -1;
     s_cur.parts = 0;
-    s_cur.taken = false;
+    s_cur.taken = s_cur.fresh = s_cur.decided = s_cur.drop = false;
     if (taken || n == 0) {
         return taken;
     }
     const char *words = s_cur.part[n - 1].at;
-    if (strncmp(words, "not run", 7) == 0 || rhi_device_lost()) {
+    if (drop || (!decided && strncmp(words, "not run", 7) == 0) || rhi_device_lost()) {
         return false;
     }
-    Kept *k = &s_kept[0];
-    for (int i = 1; i < RD_KEPT_SLOTS && k->age != 0u; i++) {
+    Kept *k = &s_kept[0]; /* the same key's slot, else a free one, else the oldest */
+    for (int i = 0; i < RD_KEPT_SLOTS; i++) {
+        if (s_kept[i].age != 0u && s_kept[i].check == check && s_kept[i].key == s_cur.key) {
+            k = &s_kept[i];
+            break;
+        }
         if (s_kept[i].age < k->age) {
             k = &s_kept[i];
         }
     }
     k->age = ++s_age;
     k->key = s_cur.key;
+    k->size = s_cur.size;
+    k->set = s_cur.set;
     k->check = check;
     k->ok = ok;
     size_t at = 0;

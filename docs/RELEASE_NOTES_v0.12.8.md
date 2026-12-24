@@ -34,7 +34,10 @@
 - Emptying the logs folder no longer makes the next start slower.
 - On Linux devices with little memory the game sizes its graphics memory to what is free.
 - Changing the resolution, the preset or the window size no longer freezes the game silently while it checks the new picture; where that takes time it now happens behind the progress screen, and going back to a resolution you already used is quicker.
-- On Options > Graphics, stepping through several values of Resolution and the rows like it changes the picture once, when you stop, on devices where each change takes time. Before, every press changed it.
+- With Resolution set to Window, the picture stays on screen while you resize the window, and is sharp again a moment after you stop. Before, the game could stand still for many seconds.
+- After a change of the preset or the aspect ratio, one picture in the old shape no longer flashes up.
+- On phones using Vulkan, the progress screen now appears when changing the preset or the resolution takes long. It used to stay hidden.
+- On Options > Graphics, stepping through several values of Resolution and the rows like it changes the picture once, when you stop. A value you already used since the game started applies at once. Before, every press changed the picture.
 - On a Chromebook that draws with its graphics chip, the game now measures while you play which of two ways of drawing the 3D scenes is quicker there, and keeps the quicker one. Not yet tried on a Chromebook.
 - On slower devices, busy rooms no longer hold the game up while each picture is being prepared, so more pictures reach the screen at Frame rate Original.
 - On handhelds without a desktop, copying the game data on the first run now shows its progress. It was a blank screen.

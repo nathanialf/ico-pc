@@ -10,6 +10,7 @@
 #include "host_fs.h"         /* ico_fopen */
 #include "start_lettering.h" /* port/ui: the lines in the white menu lettering */
 #include "start_letters.h"   /* start_letters_reap, _screen_over */
+#include "start_change.h"
 #include "start_screen.h"
 #include "strings.h" /* port/ui: Android's "Press Back to stop" (UI_STR_START_BACK) */
 
@@ -291,6 +292,43 @@ void window_start_drawn(void)
     } else {
         start_pace_drawn(pace_of(), now_ns());
     }
+}
+
+/* the change's progress screen: start_change.h's rule on SDL's clock */
+static StartChange s_change;
+
+void window_start_change_plan(double expectMs, int known, int now, int resized)
+{
+    start_change_open(&s_change, now_ns(), expectMs, known, now, resized);
+}
+
+int window_start_change_due(uint32_t done, uint32_t total)
+{
+    return start_change_due(&s_change, done, total, now_ns()) ||
+           (s_change.draws > 0 && done < total && start_screen_redraw_asked());
+}
+
+void window_start_change_drew(void)
+{
+    start_change_drawn(&s_change, now_ns());
+}
+
+uint64_t window_start_change_hold(void)
+{
+    const uint64_t ns = start_change_hold_ns(&s_change, now_ns());
+
+    if (ns > 0 && !(s_change.heldMs > 0.0)) {
+        s_change.heldMs = (double)ns / 1e6;
+    }
+    return ns;
+}
+
+void window_start_change_said(void)
+{
+    char text[400];
+
+    start_change_text(&s_change, now_ns(), text, sizeof(text));
+    fprintf(stderr, "window: display change: %s\n", text);
 }
 
 int window_start_due(void)

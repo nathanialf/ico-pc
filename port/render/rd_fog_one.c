@@ -801,6 +801,7 @@ bool rd__fog_fill_selftest(void)
         notRun = "no SCENE target to run it on";
     } else if (!(t->sx > 1.0f || t->sy > 1.0f)) {
         notRun = "SCENE at 1x, no crack fill to draw: run again at the next size";
+        rd__kept_decided();
     }
     if (notRun) {
         snprintf(s_ff.words, sizeof(s_ff.words), "not run: %s", notRun);

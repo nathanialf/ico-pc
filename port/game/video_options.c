@@ -26,9 +26,16 @@ static struct {
     int started;      /* since is the tick after the last choice */
     int ticked;       /* a window settles the choices (ico_video_settle_tick) */
     unsigned choices; /* the presses since the last apply */
-    int quick;        /* the last display change was: no pause (ico_video_change_took) */
+    int said;         /* the last line's answer, 1 more than it (0: none yet) */
     uint64_t since;
 } s_settle;
+
+/* The display states this renderer was in, each as its settings and the
+   window's size folded: going back to one makes its targets again and
+   nothing else, whatever the machine is busy with.  The oldest gives way. */
+#define SEEN_MAX 32
+static uint64_t s_seen[SEEN_MAX];
+static unsigned s_seenN;
 
 static int s_read;
 
@@ -878,36 +885,92 @@ void ico_video_settle_now(void)
     }
 }
 
-void ico_video_change_took(double ms)
+/* what a display change's cost depends on, of o at the window's size */
+static uint64_t state_of(const IcoVideoOptions *o)
 {
-    const int quick = ms >= 0.0 && ms < ICO_VIDEO_QUICK_MS;
+    const int v[] = {o->resW,
+                     o->resH,
+                     o->resScale,
+                     o->aspect,
+                     o->filter,
+                     o->fullHeight,
+                     o->fullPixel,
+                     o->antiAlias,
+                     o->downsample,
+                     o->upscale,
+                     o->upscaleQuality,
+                     o->crt && o->crtStrength > 0.0f,
+                     s_autoScale,
+                     s_winW,
+                     s_winH,
+                     ico_video_preset_rows(o)};
+    uint64_t h = 14695981039346656037ull; /* FNV-1a 64's basis */
 
-    if (quick != s_settle.quick) {
-        s_settle.quick = quick;
-        if (ms < 0.0) {
-            fprintf(stderr, "video: no display change measured on this renderer yet: the display "
-                            "rows wait for the presses to stop\n");
-        } else {
-            fprintf(stderr,
-                    "video: the last display change took %.0f ms (%s %.0f): the display rows are "
-                    "in force %s\n",
-                    ms, quick ? "under" : "not under", ICO_VIDEO_QUICK_MS,
-                    quick ? "at the press" : "once the presses stop");
+    for (size_t i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
+        h = (h ^ (uint64_t)(uint32_t)v[i]) * 1099511628211ull;
+    }
+    return h != 0 ? h : 1;
+}
+
+static int seen(uint64_t state)
+{
+    for (unsigned i = 0; i < SEEN_MAX; i++) {
+        if (s_seen[i] == state) {
+            return 1;
         }
     }
+    return 0;
+}
+
+void ico_video_change_took(double ms)
+{
+    if (ms < 0.0) {
+        /* no change made on this renderer: the settings in force are the only
+           ones it was in (the next tick notes them) */
+        memset(s_seen, 0, sizeof(s_seen));
+        s_seenN = 0;
+    }
+}
+
+/* whether the waiting choice is in force at the press: a state seen before;
+   not the Window mode row's, whose change is the system's */
+static int choice_quick(void)
+{
+    const int quick = !s_settle.windowMode && seen(state_of(&s_opt));
+
+    if (s_settle.said != quick + 1) {
+        s_settle.said = quick + 1;
+        fprintf(stderr, "video: a display row pressed: %s\n",
+                quick ? "in force at the press (this setting was in force before in this run, "
+                        "nothing to prepare)"
+                      : "in force once the presses stop (a setting not prepared yet)");
+    }
+    return quick;
 }
 
 void ico_video_settle_tick(uint64_t nowMs)
 {
     s_settle.ticked = 1;
+    if (!s_read) {
+        read_config();
+    }
+    {
+        /* the state in force was applied at the last pump and drawn since */
+        const uint64_t now = state_of(&s_live);
+
+        if (!seen(now)) {
+            s_seen[s_seenN++ % SEEN_MAX] = now;
+        }
+    }
     if (!s_settle.pending) {
         return;
     }
-    if (s_settle.quick) {
-        ico_video_settle_now();
-    } else if (!s_settle.started) {
+    if (!s_settle.started) {
         s_settle.started = 1;
         s_settle.since = nowMs;
+        if (choice_quick()) {
+            ico_video_settle_now();
+        }
     } else if (nowMs - s_settle.since >= ICO_VIDEO_SETTLE_MS) {
         ico_video_settle_now();
     }

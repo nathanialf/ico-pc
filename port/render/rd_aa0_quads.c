@@ -298,6 +298,7 @@ bool rd__aa0_quads_selftest(void)
     }
     if (t->sx == a->sx && t->sy == a->sy) {
         s_aq.test = 0;
+        rd__kept_decided(); /* the scales and the checks before it are in its key */
         snprintf(s_aq.words, sizeof(s_aq.words),
                  "not run: SCENE at AA0's scale (no area box to fetch by quads)");
         rd__log("aa0 quads: off for the run (%s)", s_aq.words);
@@ -305,6 +306,7 @@ bool rd__aa0_quads_selftest(void)
     }
     if (!rd__a1x_hw_on()) {
         s_aq.test = 0;
+        rd__kept_decided(); /* the scales and the checks before it are in its key */
         snprintf(s_aq.words, sizeof(s_aq.words),
                  "not run: sprite_a1x_ps does not draw the decimation (the quads are its alone)");
         rd__log("aa0 quads: off for the run (%s)", s_aq.words);

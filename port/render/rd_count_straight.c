@@ -360,9 +360,11 @@ bool rd__count_straight_selftest(void)
     s_cst.test = -1;
     s_cst.words[0] = '\0';
     if (!g_rd.profile.shadowOne || !g_rd.fs[RD_FS_SHADOW_COUNT].id) {
+        rd__kept_decided();
         return cstFail("not run: the count is not drawn in one draw here");
     }
     if (g_rd.shadowLoad || !rhi_limits()->stencilGather || rhi_limits()->stencilViewChannel != 0u) {
+        rd__kept_decided();
         return cstFail("not run: the count reads its stencil by loads, or not in red, here");
     }
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
@@ -380,9 +382,11 @@ bool rd__count_straight_selftest(void)
         char w[160];
         snprintf(w, sizeof(w), "not run: no window holds the scale %.3f x %.3f",
                  (double)cb.param[0], (double)cb.param[1]);
+        rd__kept_decided();
         return cstFail(w);
     }
     if (!moduleMake(n)) {
+        rd__kept_decided();
         return cstFail("not run: its entry is not in this build");
     }
     static uint32_t owed[RD_MAX_TARGETS];

@@ -12,9 +12,9 @@
  * - Window mode: the row steps from its own waiting choice, not from what
  *   the window still is
  * - a row that remakes nothing (Vsync) is in force at the press
- * - the pause is for slow changes: a press is in force at the next pump once
- *   a change was measured quick, waits again after a slow one, and waits
- *   with none measured
+ * - the pause is for what has to be prepared: a setting in force before on
+ *   this renderer is in force at the next pump, another waits, whatever the
+ *   changes before took
  * - no window (nothing ticks): in force at the press
  *
  * argv[1]: the work folder. */
@@ -169,37 +169,47 @@ int main(int argc, char **argv)
           ui_settings_value_text(UI_OPT_WINDOW_MODE));
     ui_settings_set_window_mode_query(NULL);
 
-    /* the last change's own time decides: under ICO_VIDEO_QUICK_MS no pause */
-    static const struct {
-        double ms;
-        int wait;
-    } kTook[] = {{-1.0, 1},
-                 {ICO_VIDEO_QUICK_MS - 1.0, 0},
-                 {ICO_VIDEO_QUICK_MS, 1},
-                 {40.0, 0},
-                 {5800.0, 1},
-                 {40.0, 0},
-                 {-1.0, 1}};
+    /* a setting not in force before on this renderer waits, one that was is
+       in force at the next pump; the last change's time decides nothing (a
+       busy machine's 251 ms, an idle one's 40 ms) */
+    static const double kTook[] = {40.0, 249.0, 251.0, 5800.0};
 
     for (size_t i = 0; i < sizeof(kTook) / sizeof(kTook[0]); i++) {
-        ico_video_change_took(kTook[i].ms);
+        ico_video_change_took(-1.0); /* a renderer made again */
         start(UI_OPT_RESOLUTION);
+        ico_video_change_took(kTook[i]);
         press(LT_PAD_RIGHT);
         pump(20);
-        CHECK(s_applied == (kTook[i].wait ? 0u : 1u) && live() == (kTook[i].wait ? 1 : 2),
-              "last change %.0f ms: %u changes at the next pump (%dx)", kTook[i].ms, s_applied,
-              live());
+        CHECK(s_applied == 0 && live() == 1, "a new setting after %.0f ms: %u changes at the press",
+              kTook[i], s_applied);
         pump(ICO_VIDEO_SETTLE_MS + 40);
-        CHECK(s_applied == 1 && live() == 2, "last change %.0f ms: %u changes in all (%dx)",
-              kTook[i].ms, s_applied, live());
+        CHECK(s_applied == 1 && live() == 2, "a new setting after %.0f ms: %u changes in all",
+              kTook[i], s_applied);
+        for (int k = 0; k < 4; k++) {
+            ico_video_change_took(kTook[(i + (size_t)k) % 4]);
+            press(k % 2 ? LT_PAD_RIGHT : LT_PAD_LEFT);
+            pump(20);
+            CHECK(s_applied == (unsigned)k + 2u && live() == (k % 2 ? 2 : 1),
+                  "back and forth %d after %.0f ms: %u changes (%dx)", k,
+                  kTook[(i + (size_t)k) % 4], s_applied, live());
+        }
     }
-    /* two presses waiting when a quick time comes in: one change */
-    start(UI_OPT_RESOLUTION);
+    /* two presses before a pump, the last on a setting seen before: one change */
     press(LT_PAD_RIGHT);
-    press(LT_PAD_RIGHT);
-    ico_video_change_took(40.0);
+    press(LT_PAD_LEFT);
+    press(LT_PAD_LEFT);
+    s_applied = 0;
     pump(20);
-    CHECK(s_applied == 1 && live() == chosen(), "waiting presses at a quick time: %u", s_applied);
+    CHECK(s_applied == 1 && live() == chosen() && live() == 1, "three presses: %u (%dx)", s_applied,
+          live());
+    /* the window at another size: the setting is not prepared for it */
+    ico_video_set_window(1000, 700);
+    pump(20);
+    press(LT_PAD_RIGHT);
+    s_applied = 0;
+    pump(20);
+    CHECK(s_applied == 0, "another window size: in force at the press");
+    pump(ICO_VIDEO_SETTLE_MS + 40);
     ico_video_change_took(-1.0);
 
     /* a row that makes no target */

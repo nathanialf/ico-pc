@@ -27,7 +27,8 @@
  *            its copy to last-run-previous.txt, a run that ended without a
  *            word, the clean end after a loss, a run without the file
  *            (its first picture still told once, last-run-previous.txt
- *            kept);
+ *            kept); a display change's checks named by two writes the
+ *            disc confirms (Linux: fsync counted);
  *   sync     issue 215's records across a device restart: the boot id's
  *            short form, this boot's id in the start slot and parsed back
  *            (asserted read on Linux), the self-tests named in the phase
@@ -60,6 +61,28 @@
 #endif
 #include "host_fs.h"
 #include "last_run.h"
+
+#ifdef __linux__
+#include <sys/syscall.h>
+/* the C library's in this program: what the file asks the disc to confirm */
+#define COUNTS_FLUSHES 1
+static unsigned s_flushes;
+static char s_synced[4096]; /* and what the file held at the last one */
+
+int fsync(int fd)
+{
+    char name[64];
+    s_flushes++;
+    s_synced[0] = '\0';
+    snprintf(name, sizeof name, "/proc/self/fd/%d", fd);
+    FILE *f = fopen(name, "rb");
+    if (f != NULL) {
+        s_synced[fread(s_synced, 1, sizeof s_synced - 1, f)] = '\0';
+        fclose(f);
+    }
+    return (int)syscall(SYS_fsync, fd);
+}
+#endif
 
 static int fails;
 
@@ -543,6 +566,30 @@ static void run(const char *base)
                    24.0);
     }
     last_run_late_check(NULL);
+#ifdef COUNTS_FLUSHES
+    {
+        /* a display change of 23 checks holds the picture for two writes the
+           disc confirms, not 24: that its checks run, and that they ended;
+           what the file says in between is the running one all the same */
+        static const char *const names[] = {"blend", "shadow count", "paste", "const", "mask"};
+        for (int change = 0; change < 2; change++) {
+            const unsigned was = s_flushes;
+            for (int i = 0; i < 23; i++) {
+                last_run_late_check(names[i % 5]);
+            }
+            CHECK(s_flushes - was == 1u);
+            CHECK(strstr(s_synced, "the start-up checks of a display change, from blend on") !=
+                  NULL);
+            (void)read_file(cur, buf, sizeof buf, &s_f);
+            CHECK(strstr(s_f.value[LAST_RUN_PHASE], "the start-up check paste,") != NULL);
+            last_run_late_check(NULL);
+            printf("last_run: %u flushes for a change of 23 checks\n", s_flushes - was);
+            CHECK(s_flushes - was == 2u);
+            CHECK(strstr(s_synced, "stage 1") != NULL &&
+                  strstr(s_synced, "start-up check") == NULL);
+        }
+    }
+#endif
     (void)read_file(cur, buf, sizeof buf, &s_f);
     CHECK(s_f.phase == LAST_RUN_PHASE_PLAY &&
           strstr(s_f.value[LAST_RUN_PHASE], "the last step") == NULL);

@@ -595,6 +595,7 @@ bool rd__fog_straight_selftest(void)
         why =
             "SCENE at 1x, where the fog reads its table at its entries: run again at the next size";
         s_fst.test = 0;
+        rd__kept_decided();
     } else if (g_rd.fogPath == RD_FOG_LOCAL || g_rd.fogPath == RD_FOG_BUFFER) {
         /* the depth path chosen before this check (rd_fog_path.c: the fog's
            own check, then the local probe): its fogs draw fog_lut_local_ps
@@ -615,6 +616,7 @@ bool rd__fog_straight_selftest(void)
                   : "the fog's depth path is buffer: its fog drawn by fog_lut_buffer_ps, of which "
                     "fog_straight_ps has no form";
         s_fst.offPath = true;
+        rd__kept_decided(); /* the depth path is in its key (rd__checks_digest) */
     }
     /* its module made here, in its own check: nothing of it existed on the
        device before (the two-pass build alone on a device without

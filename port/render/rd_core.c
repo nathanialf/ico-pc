@@ -32,6 +32,8 @@
 #include "rd_glass.h"    /* rd_glass_reset */
 #include "rd_lamps.h"
 #include "rd_log_line.h"
+#include "rd_change_plan.h"
+#include "rd_layout_epoch.h"
 #include "rd_made_outside.h" /* what play makes outside the key cache, named */
 #include "rd_internal.h"
 #include "rd_glow_source.h"
@@ -1843,6 +1845,7 @@ static void initCommon(uint32_t gsW, uint32_t gsH, const RdSettings *settings)
     g_rd.gsH = gsH ? gsH : 512;
     if (settings) {
         g_rd.settings = *settings;
+        rd__layout_size_take();
     }
     sceneScaleEnv(&g_rd.settings); /* ICO_RD_SCENE_SCALE (a release candidate's switch) */
     g_rd.textures = calloc(RD_MAX_TEXTURES, sizeof(RdTexRec));
@@ -2215,8 +2218,10 @@ static void displayPipelines(void *arg)
     const uint32_t had = rd__pipeline_count();
     const double t0 = rd__now_ms();
     const uint32_t due = rd__checks_display_due();
+    rd__plan_begin(); /* long or quick, for the progress screen's first call */
     const uint32_t at = rd__display_pipelines(arg != NULL, due);
     const double pipeMs = rd__now_ms() - t0;
+    rd__plan_made(rd__pipeline_count() - had, pipeMs);
     rd__checks_display_run(at, rd__pipeline_count() - had, pipeMs, &ck);
     if (due > 0u) {
         const double t1 = rd__now_ms();
@@ -2227,6 +2232,7 @@ static void displayPipelines(void *arg)
     rd__pipelines_background_again(); /* a background set's list, the verdicts in */
     rd__change_pipelines(rd__pipeline_count() - had, pipeMs);
     rd__change_checks(&ck);
+    rd__plan_known();
 }
 
 /* A new SCENE size: the fog's probe, the checks due.
@@ -2618,8 +2624,12 @@ static bool applySettings(bool resized)
     const bool aaChanged = g_rd.settings.antiAlias != g_rd.pendingSettings.antiAlias;
     rd__tone_log(&g_rd.settings, &g_rd.pendingSettings); /* from the next present */
     g_rd.settings = g_rd.pendingSettings;
+    rd__layout_size_take();
     sceneScaleEnv(&g_rd.settings);
     g_rd.settingsPending = false;
+    if (rd__layout_note()) { /* a frame recorded before this is not shown after it */
+        g_rd.interpFloor = g_rd.frameCounter + 1;
+    }
     if (packOff) {
         rdtex_revert_replacements();
     }
@@ -2702,11 +2712,14 @@ void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
            left to rd_begin_frame the checks ran twice, the first time at a
            size no picture has; and leaving the checks to it instead would
            replay the closing frame (rd_end_frame, Frame rate Original)
-           through units not checked at its size.  The frame closing now is
-           replayed at the new state, as rd_present replays it after a
-           change rd_begin_frame made. */
+           through units not checked at its size.  The frame closing now was
+           recorded for the state before: where the layout changed it is not
+           shown (rd_layout_epoch.h). */
         s_resetMade = applySettings(true);
         return;
+    }
+    if (rd__layout_note()) {
+        g_rd.interpFloor = g_rd.frameCounter + 1; /* nor blended with the first one after */
     }
     rd__change_begin();
     if (g_rd.hasDevice) {
@@ -2781,6 +2794,8 @@ void rd_begin_frame(void)
     f->startState = g_rd.persistent;
     f->gsW = g_rd.gsW;
     f->gsH = g_rd.gsH;
+    (void)rd__layout_note(); /* the first frame's: nothing was noted before it */
+    f->layout = rd__layout_now();
     f->aspect = 4.0f / 3.0f;
     /* 0 until a frame head gives it (rd_frame.c): the presenter then takes
      * the camera's or the option's aspect (rd__frame_wexact), and a dump
@@ -2979,6 +2994,9 @@ static void originalPicture(const RdFrame *f)
 {
     const bool goComes = s_goComes;
     s_goComes = false;
+    if (rd__layout_stale(f)) {
+        return; /* recorded for the layout before the change at this flip */
+    }
     /* what is busy (rd.h RD_BUSY_*): the 10 s line's skips by cause */
     int busyBy, gate;
     do {

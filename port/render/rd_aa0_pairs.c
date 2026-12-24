@@ -276,6 +276,7 @@ bool rd__aa0_pairs_selftest(void)
     }
     if (t->sx == a->sx && t->sy == a->sy) {
         s_ap.test = 0;
+        rd__kept_decided(); /* the scales are in its key */
         snprintf(s_ap.words, sizeof(s_ap.words),
                  "not run: SCENE at AA0's scale (no area box to fetch by pairs)");
         rd__log("aa0 pairs: off for the run (%s)", s_ap.words);

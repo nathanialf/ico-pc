@@ -337,9 +337,9 @@ void ico_video_in_force(IcoVideoOptions *o);
 void ico_video_set(const IcoVideoOptions *o);
 /* A menu row whose change makes the picture's targets again (Resolution,
    Aspect, ...): each press is only chosen, so the row and the saved file
-   have it at once.  Where the last display change was quick on this device
-   (ico_video_change_took) it comes into force at the window's next pump;
-   otherwise once the player has not pressed for ICO_VIDEO_SETTLE_MS, or
+   have it at once.  A setting that was in force before on this renderer has
+   its targets' checks and pipelines kept, so going back to it is quick: it
+   comes into force at the window's next pump; otherwise once the player has not pressed for ICO_VIDEO_SETTLE_MS, or
    leaves the row or the page
    (ico_video_settle_now), as one change however many presses there were.
    windowMode is 1 for the Window mode row.  Without a window (nothing calls
@@ -348,12 +348,11 @@ void ico_video_choose(const IcoVideoOptions *o, int windowMode);
 /* The pause: longer than the gap between the presses of a player who reads
    each value on the way, short enough that the picture follows the last. */
 #define ICO_VIDEO_SETTLE_MS 600u
-/* A change under this is quick: the time from which its progress screen is
-   drawn (start_screen.h START_DRAW_AFTER_MS), so one that shows no screen */
-#define ICO_VIDEO_QUICK_MS 250.0
 /* How long the last display change held the game (rd.h
-   rd_display_change_ms), before each tick; below 0 with none measured yet:
-   the pause is kept */
+   rd_display_change_ms), before each tick; below 0 with none made yet on
+   this renderer: the settings seen on the one before are forgotten.  The
+   time itself decides nothing: a loaded machine took 230 ms and 270 ms for
+   the same change, and the rows went from one way to the other with it */
 void ico_video_change_took(double ms);
 /* The window's pump, every pass, with a clock in milliseconds */
 void ico_video_settle_tick(uint64_t nowMs);

@@ -8,6 +8,7 @@
 #include "ico_thread.h"
 #include "rd_even.h"
 #include "rd_internal.h"
+#include "rd_layout_epoch.h"
 #include "rd_loss_test.h"
 #include "rd_shape.h"
 #include "rd_pace_even.h"
@@ -1413,7 +1414,7 @@ bool rd_present_post(float alpha)
     }
     const RdFrame *cur = rd__last_frame();
     if (!rd_interpolation_active() || !g_rd.hasDevice || g_rd.videoShown || cur == NULL ||
-        !cur->closed) {
+        !cur->closed || rd__layout_stale(cur)) {
         /* nothing to hand over: its answer here, the render thread idle */
         return rd_present(alpha);
     }
