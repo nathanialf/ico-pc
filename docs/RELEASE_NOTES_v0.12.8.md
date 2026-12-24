@@ -24,3 +24,4 @@
 - On Linux, switching the Graphics API several times no longer uses more and more memory on computers that draw with the processor.
 - On a Chromebook's shelf and in Linux menus, the game's icon is a light letter on a dark circle. It was barely visible on white. If you already added the game to the applications menu, the icon changes by itself the next time you start the game.
 - On computers using OpenGL or Direct3D 11, the game could get stuck at 30 pictures a second after a slow area until you opened the pause menu. It now speeds back up by itself.
+- Saving a state no longer freezes the game for a few seconds on slower computers.
