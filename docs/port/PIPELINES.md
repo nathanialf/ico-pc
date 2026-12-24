@@ -2219,6 +2219,62 @@ them, so a log shows the pre-passes' own GPU time next to the lists' ([Performan
 records](RENDER.md#performance-records)).
 
 
+### The pre-pass timed in play
+
+The pre-pass evaluates each vertex once and costs passes and copies of its own. On a device's own
+driver the gain is known. Behind a virtual graphics device (Mesa's virgl, ChromeOS's Linux
+environment: `RhiLimits.firstDrawCompiles`) it is not: on a replica whose host drew with its
+processor the pre-pass took 76 to 110 ms of a picture of about 205 ms for some 3,000 vertices, and
+what a graphics chip does there nobody has measured. So there, and nowhere else, the game times
+both forms while it is played and keeps the quicker (`rd_pp_judge.{h,c}` the rule, pure;
+`rd_pp_judge_run.{h,c}` the renderer's side; issue 243).
+
+**Where** (`rd_pp_wanted`): the pre-pass is on, the device compiles behind a virtual one, nothing
+asked for the pre-pass by name (`ICO_RD_VU_PREPASS=on`), and its self-test's pictures were the same
+to the byte (one a level apart somewhere: the forms are never exchanged). A driver of the device's
+own is never timed, on Vulkan, Direct3D, OpenGL or OpenGL ES: nothing of this runs and nothing
+is logged.
+
+**The rule.** The pre-pass starts on. A trial begins 2 s into a stage's scenery (play or a
+cutscene; not the title, a menu or a movie, nor within 2 s of a loaded save state), once pictures
+have work for the pre-pass and both forms' pipelines are made. Its pictures go in spans of four:
+with it, without, without, with. The first of a span is left out (it waits for the other form's
+picture), the median of the rest is the span's cost: the larger of the GPU's work and the render
+thread's own time. Two spans are a pair, left out where their triangles differ by over 10 %. Eight
+pairs all one way with the median pair at least 5 % settle it; else sixteen pairs, the median at
+least 5 % and thirteen of them one way; else the form in force stays. The answer holds until
+another stage's: at most one trial a stage, 60 s from one answer to the next trial, eight a run. A
+scenery that ends or a save state loaded ends a trial without an answer, and it is taken again
+later. A renderer made again forgets the answers; a device loss ends the trials. No other attempt
+is timed in play meanwhile ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull-timed-in-play)),
+and no twin pipeline is asked for.
+
+**The picture is the same.** Without the pre-pass every command goes through its program's own
+entry, as under `[dev] vu_prepass_min`. A frame whose record a velocity draw reads (temporal
+upscaling) is drawn with it. **Nothing is made in play:** the start-up set holds both forms'
+pipelines on such a device, behind the start-up screen (303 against 261 in the Original preset on
+llvmpipe), which makes the first start there longer.
+A pipeline a picture asks for that is missing all the same is named in the log (eight times at
+most) and holds the trial back.
+
+**The lines.** At the start `VU pre-pass: timed in play on this device (...)`. One line an answer,
+with both costs:
+
+    rd: VU pre-pass timed in play, stage 10: 8 pairs (all one way: the early answer), a picture with it 115.0 ms (GPU 115.0, render thread 20.0), without it 100.1 ms (GPU 100.1, render thread 20.0); the median pair 14.7 % dearer with it, 8 of 8 dearer, 0 left out: off from here (it was on)
+
+It ends `it stays on` or `it stays off` where nothing changed, `no clear difference (...)` before
+that where neither form was clearly quicker, and reads `no answer (<why>, N pairs, M left out)`
+where the trial could not settle it. A run with the start's line and no answer never had 2 s of
+scenery with work for the pre-pass and all its pipelines. Every 10 s each form's pictures apart:
+
+    rd: VU pre-pass in play: off (stage 10's answer); pictures with it: 2, GPU 205.0 ms, of it the pre-pass 91.0 (2.5k vertices, 10.1k triangle slots), render thread 31.0 ms, 32.0k triangles; without it: 48, GPU 120.0 ms, render thread 28.0 ms, 32.0k triangles
+
+The figures are means a picture. The pre-pass's part is what it costs; the slots are the triangles
+it took over, whose corners the draws evaluate three times each without it. `being timed` stands
+in it while a trial runs. Tests: `rd_pp_judge` (the rule and the lines), `rd_pp_judge_ab`, `_alt`,
+`_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
+timed).
+
 ### The plain path
 
 The plain path is the way a VU command can be drawn without the vertex pre-pass: the CPU

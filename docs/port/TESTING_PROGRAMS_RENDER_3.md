@@ -578,3 +578,16 @@ the start-up screen as the renderer draws it, and three entries the first page h
   in play (the rule on the least call kept the buffer, at 0.005 against 0.004 ms). At 0 none waits
   and the buffer is kept. Every time is made up, the start's too (`ICO_GL_FAKE_UPLOAD_MS`), so a
   busy machine's own waits decide nothing.
+- `rd_pp_judge_test.c` (`rd_pp_judge`; `rd_pp_judge.cmake`, CPU): the VU pre-pass timed in play
+  ([PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)) on made-up pictures: quicker with it by
+  15 % it stays on, slower it goes off and stays off in the next stage, within 5 % the form in force
+  stays, long pictures now and then change nothing; pictures 15 % either way at random turn it off in
+  at most 10 of 1000 runs; the lines whole; no trial in a movie or a menu, within 2 s of a loaded
+  save state, on a device's own driver, with a pipeline missing or beside another attempt's; once a
+  stage, eight a run; a renderer made again, a device loss; the 10 s line.
+- `rd_vu_env_ab.cmake` as `rd_pp_judge_ab`, `rd_pp_judge_alt` and `rd_pp_judge_same`, and
+  `rd_pp_judge_keys.cmake` (`rd_pp_judge_keys`): the fixtures of `test/fixtures/lists/pp_judge.txt`
+  on llvmpipe's OpenGL as a virtual graphics device (`ICO_GL_FAKE_LATE_COMPILE_MS`): every target the
+  same bytes with the pre-pass and without it, and after replays with, without, without and with it;
+  every pipeline either form asks for in the start-up set. `_same` leaves the fake out: the switch
+  changes nothing, the pre-pass draws. No device: SKIP.

@@ -1040,6 +1040,11 @@ rd_post_cost_ab 107.42
 rd_post_lean 0.04
 rd_post_lean_ab 739.34
 rd_post_lean_sabotage 672.66
+rd_pp_judge 0.20  # estimate: 0.1 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_ab 50.80  # estimate: 25.4 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_alt 53.20  # estimate: 26.6 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_keys 56.20  # estimate: 28.1 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_same 49.40  # estimate: 24.7 s on the build PC (linux-x64, gcc) times 2
 rd_present 165.23
 rd_present_attachment 187.06
 rd_present_attachment_gl 394.59
