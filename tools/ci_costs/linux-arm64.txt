@@ -606,7 +606,8 @@ rd_display_change_2x_legacy 4.39
 rd_display_change_2x_sinks 5.07
 rd_display_change_2x_vk11 5.82
 rd_display_change_gl 4.01
-rd_display_checks 14  # estimate: 7.2 s on the build PC (linux-x64, gcc) times 2
+rd_display_checks 38  # estimate: 19 s on the build PC (linux-x64, gcc) times 2
+rd_display_checks_fail 11  # estimate: 5.4 s on the build PC (linux-x64, gcc) times 2
 rd_draw_pattern_adreno 78.82
 rd_draw_pattern_desktop 79.26
 rd_draw_pattern_mali 28.82

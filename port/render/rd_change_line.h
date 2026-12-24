@@ -22,6 +22,8 @@ void rd__change_targets(void);
 void rd__change_pipelines(uint32_t made, double ms);
 void rd__change_checks(const RdDisplayChecks *c);
 void rd__change_end(void);
+/* a renderer begins: no change measured on it yet */
+void rd__change_forget(void);
 /* a replay ended, on the thread that replays (one atomic load where no
  * change waits for its first picture) */
 void rd__change_picture(void);

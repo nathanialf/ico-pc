@@ -67,6 +67,7 @@ void rd__kept_begin(int check)
 bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
 {
     if (s_cur.check < 0 || s_cur.parts != 0 || n > RD_KEPT_PARTS) {
+        rd__check_will_run();
         return false;
     }
     size_t all = 0;
@@ -74,6 +75,7 @@ bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
         all += parts[i].size;
     }
     if (all > RD_KEPT_BYTES) {
+        rd__check_will_run();
         return false;
     }
     memcpy(s_cur.part, parts, sizeof(parts[0]) * (size_t)n);
@@ -93,6 +95,7 @@ bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
             return true;
         }
     }
+    rd__check_will_run();
     return false;
 }
 

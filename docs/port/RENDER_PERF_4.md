@@ -1375,6 +1375,19 @@ the change's pipelines, in the start's order, inside the change's progress scree
 verdict of another size. Before, the ones of a new size ran as the targets were made, ahead of the
 screen, on a still picture.
 
+A preset, aspect or height change brings new settings and a new GS size together: the game's flip
+calls `rd_reset_scene` with the settings still waiting. It takes them there (`applySettings`), so
+the targets, the pipelines and the checks are made once, at the size that will be drawn. Leaving
+them to `rd_begin_frame` ran every check twice, first at the new GS size under the old scale.
+Leaving the checks alone to it is no way out: between the two the flip closes its frame
+(`rd_end_frame`), which Frame rate Original replays there and then, at a size nothing was checked at.
+
+The screen's last progress call closes it and never draws (`start_change_draws`), so a change that
+ends before the screen was due shows nothing. A check is named to `last-run.txt` when it is about to
+run (`rd__check_will_run`), not when a kept result is taken: each name is a write the disk confirms.
+On a run without a start-up set whose rest is made in the background, that list is made again after
+the verdicts (`rd__pipelines_background_again`), so it has the pipelines they reach.
+
 Within a run each such verdict is kept in memory (`rd_check_kept.h`) under the check, the targets'
 sizes and scales, the settings its drawing reads, and the verdicts in force of the checks before it
 (`rd__checks_digest`). A change back to a size already checked takes them; the pipelines are made

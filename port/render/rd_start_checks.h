@@ -238,6 +238,10 @@ typedef struct RdDisplayChecks {
 } RdDisplayChecks;
 
 uint32_t rd__checks_display_due(void);
+/* the check begun runs (no kept result was taken): a display change's is
+ * named to the window's crash record now.  Called where a kept result is
+ * asked for and there is none (rd_check_kept.c, rd_check_record.c) */
+void rd__check_will_run(void);
 void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesMs,
                             RdDisplayChecks *out);
 /* how many wait and can run now (0 at 1x) */

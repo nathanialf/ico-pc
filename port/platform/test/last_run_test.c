@@ -54,6 +54,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifndef _WIN32
 #include <unistd.h>
 #endif
@@ -523,6 +524,18 @@ static void run(const char *base)
         CHECK(last_run_previous_line(&s_f, LAST_RUN_PHASE, said, sizeof said) &&
               strstr(said, "the previous run: phase: play: stage 1") != NULL &&
               strstr(said, "the start-up check a1x") != NULL);
+    }
+    {
+        /* what naming a check costs (a write the disk confirms): printed */
+        struct timespec t0, t1;
+        (void)timespec_get(&t0, TIME_UTC);
+        for (int i = 0; i < 24; i++) {
+            last_run_late_check("a1x");
+        }
+        (void)timespec_get(&t1, TIME_UTC);
+        printf("last_run_late_check: %.2f ms each over 24\n",
+               ((double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e6) /
+                   24.0);
     }
     last_run_late_check(NULL);
     (void)read_file(cur, buf, sizeof buf, &s_f);

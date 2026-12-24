@@ -17,6 +17,8 @@ static struct {
     RdDisplayChecks ck;
 } s_chg;
 
+static double s_tookMs = -1.0; /* the last whole change's (rd_display_change_ms) */
+
 static int s_waits; /* a change's line waits for its first picture */
 
 static void line(double pictureMs)
@@ -71,9 +73,23 @@ void rd__change_checks(const RdDisplayChecks *c)
 void rd__change_end(void)
 {
     s_chg.tEnd = rd__now_ms();
+    if (s_chg.targets && s_chg.ck.run + s_chg.ck.kept > 0u) {
+        s_tookMs = s_chg.tEnd - s_chg.t0; /* before the checks' first round it says nothing */
+    }
     if (s_chg.targets || s_chg.pipes > 0u || s_chg.ck.run + s_chg.ck.kept > 0u) {
         __atomic_store_n(&s_waits, 1, __ATOMIC_RELEASE);
     }
+}
+
+double rd_display_change_ms(void)
+{
+    return s_tookMs;
+}
+
+void rd__change_forget(void)
+{
+    __atomic_store_n(&s_waits, 0, __ATOMIC_RELEASE);
+    s_tookMs = -1.0;
 }
 
 void rd__change_picture(void)

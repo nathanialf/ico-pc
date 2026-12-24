@@ -431,6 +431,7 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
     }
     const char *file = fileName();
     if (file == NULL || !g_rd.hasDevice) {
+        rd__check_will_run();
         return RD_CKR_RUN; /* no record (the tests' tools) */
     }
     char key[700];
@@ -461,6 +462,7 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
         s_took++;
     } else {
         char line[64];
+        rd__check_will_run();
         s_ran++;
         snprintf(line, sizeof line, "\n%s\t", unit);
         const size_t ul = strlen(unit);

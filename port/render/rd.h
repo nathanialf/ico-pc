@@ -820,6 +820,10 @@ void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx);
  * compiling a program, RhiLimits.firstDrawCompiles), so a screen that waits
  * to see whether the change is quick has to be drawn at once. */
 bool rd_display_progress_now(void);
+/* How long the last display change that made the targets again held the game,
+ * in ms: from its settings to its last check, on this renderer; below 0 with
+ * none yet.  The game's thread. */
+double rd_display_change_ms(void);
 /* The longest single compile of the start-up set so far, in ms, as the
  * worker measured it (updated after each batch; 0 before the first). */
 float rd_precreate_longest_ms(void);

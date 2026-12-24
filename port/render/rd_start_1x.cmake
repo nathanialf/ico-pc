@@ -7,7 +7,8 @@
 # ICO_RD_ABOVE1X_WAIT=0 (the tests' way) everything at the start, as before. No device: SKIP.
 # rd_display_checks (test/rd_display_checks_test.c): a display change's checks all behind its progress
 # screen, one step each; a size chosen again takes the verdicts it had; a start after a run through
-# many sizes finds its own lines in the record. No device: SKIP.
+# many sizes finds its own lines in the record. rd_display_checks_fail: the same units failing, off
+# after a kept verdict as after their check. No device: SKIP.
 # rd_fades_fold_idle_ab (test/rd_fades_fold_idle_ab.cmake): the fades fold's steps of factor 0 left
 # out of the reduction at scale 1 against the same steps run (ICO_RD_FOLD_IDLE=0), every target byte
 # for byte. No device: SKIP.
@@ -45,9 +46,14 @@ if(ICO_RUN_TESTS)
     set_tests_properties(rd_above1x_wait PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     add_test(NAME rd_display_checks
              COMMAND rd_display_checks_test "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_test.txt")
-    set_tests_properties(rd_display_checks PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    add_test(NAME rd_display_checks_fail
+             COMMAND rd_display_checks_test
+                     "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_fail_test.txt" failing)
+    set_tests_properties(rd_display_checks rd_display_checks_fail PROPERTIES SKIP_RETURN_CODE 77
+                         TIMEOUT 600)
     if(_dc_env)
-        set_tests_properties(rd_above1x_wait rd_display_checks PROPERTIES ENVIRONMENT "${_dc_env}")
+        set_tests_properties(rd_above1x_wait rd_display_checks rd_display_checks_fail
+                             PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
 endif()
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)

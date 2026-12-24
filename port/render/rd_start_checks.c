@@ -2,6 +2,7 @@
  * SCENE size, and the rule that no unit makes or draws anything outside its
  * turn (rd_start_checks.h). */
 #include "rd_start_checks.h"
+#include "rd_change_line.h" /* rd__change_forget */
 #include "rd_check_kept.h"
 #include "rd_check_record.h" /* the kept results, the start's line */
 
@@ -565,6 +566,7 @@ void rd__checks_init(void)
     memset(s_verdict, 0, sizeof(s_verdict)); /* a renderer made again: its checks again */
     rd__kept_forget();
     rd__ckr_forget();
+    rd__change_forget();
     s_c.last = -1;
     s_c.probe = -1;
     s_c.watch = watchAsked();
@@ -907,6 +909,40 @@ void rd_set_late_check_fn(void (*fn)(const char *name))
     s_lateFn = fn;
 }
 
+/* the check of a display change about to begin, until it is known to run:
+   each name is a write the disk confirms, so a kept result says nothing */
+static const char *s_lateName;
+static bool s_lateSaid;
+
+void rd__check_will_run(void)
+{
+    if (s_lateName != NULL && s_lateFn != NULL) {
+        s_lateFn(s_lateName); /* a run that ends in it: named at the next start */
+        s_lateSaid = true;
+    }
+    s_lateName = NULL;
+}
+
+/* the checks a display change runs with no kept result to ask for (neither
+   rd_check_kept.h nor rd_check_record.h, which say when one runs) */
+static bool alwaysRuns(int i)
+{
+    switch (i) {
+    case RD_CHECK_BLEND:
+    case RD_CHECK_FOG:
+    case RD_CHECK_A1X_FORM:
+    case RD_CHECK_AA0_FIXED:
+    case RD_CHECK_FX_BOX:
+    case RD_CHECK_AA0_ROWS:
+    case RD_CHECK_AURA_ROWS:
+        return true;
+    case RD_CHECK_MSAA_SHADOW:
+        return rd_aa_samples(rd__aa_requested()) > 1u; /* one sample: nothing to check */
+    default:
+        return false;
+    }
+}
+
 uint32_t rd__checks_display_due(void)
 {
     const bool above = rd__checks_above1x_waiting() > 0u;
@@ -947,8 +983,9 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
         const double t = rd__now_ms();
         waited += s_waits[i] ? 1u : 0u;
         s_waits[i] = false;
-        if (s_lateFn != NULL) {
-            s_lateFn(kChecks[i].name); /* a run that ends in it: named at the next start */
+        s_lateName = kChecks[i].name;
+        if (alwaysRuns(i)) {
+            rd__check_will_run();
         }
         uint32_t took0 = 0, ran0 = 0, took1 = 0, ran1 = 0;
         rd__ckr_counts(&took0, &ran0);
@@ -958,6 +995,7 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
         } else {
             rd__checks_run((RdCheckId)i, (RdCheckId)i, NULL);
         }
+        s_lateName = NULL;
         rd__ckr_counts(&took1, &ran1);
         const bool kept = s_keptOne || (took1 != took0 && ran1 == ran0);
         out->kept += kept ? 1u : 0u;
@@ -976,8 +1014,9 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
             stop = rd__display_progress(base + out->run + out->kept, base + n) != 0 || stop;
         }
     }
-    if (s_lateFn != NULL && !rhi_device_lost()) {
+    if (s_lateSaid && s_lateFn != NULL && !rhi_device_lost()) {
         s_lateFn(NULL);
+        s_lateSaid = false;
     }
     out->ms = rd__now_ms() - t0;
     if (waited) {

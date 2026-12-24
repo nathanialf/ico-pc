@@ -160,7 +160,7 @@ int main(void)
           s_opens, s_ends, s_back, s_last, s_total);
     /* with them the checks a new size runs that ICO_RD_CHECKS_ONLY does not
        hold back: the fog's depth path and the shadow count under MSAA */
-    CHECK(strcmp(s_late, "soft fold;a1x;a1x forms;fog;shadow count under MSAA;-;") == 0,
+    CHECK(strcmp(s_late, "soft fold;a1x;a1x forms;fog;-;") == 0,
           "the checks named to the crash record: \"%s\"", s_late);
     (void)setOf(&units2x);
     CHECK(s_total >= units2x + 5u, "the count shown, %u, is not the pipelines and five checks",
