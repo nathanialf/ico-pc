@@ -1457,7 +1457,9 @@ static int aaBlocked(void)
    Original, ico_video_anti_alias), whether the renderer draws it or not */
 static int aaStored(void)
 {
-    const int aa = ico_video_anti_alias();
+    IcoVideoOptions o;
+    ico_video_get(&o); /* the row's own, waiting or not (ico_video_choose) */
+    const int aa = ico_video_preset_rows(&o) == ICO_VIDEO_ORIGINAL ? ICO_AA_OFF : o.antiAlias;
     return aa <= ICO_AA_OFF || aa >= ICO_AA_COUNT ? ICO_AA_OFF : aa;
 }
 
@@ -1728,6 +1730,14 @@ static int charsEnter(void)
     return pg->layout;
 }
 
+/* the Window mode row's value: a choice still waiting, else what the window
+   is when the host answers, else the option */
+static int windowModeShown(const IcoVideoOptions *o)
+{
+    const int chosen = ico_video_window_mode_chosen();
+    return chosen >= 0 ? chosen : s_windowModeQuery ? s_windowModeQuery() : o->windowMode;
+}
+
 static const char *rawValue(int opt, char *buf, unsigned size)
 {
     IcoVideoOptions o;
@@ -1787,7 +1797,7 @@ static const char *rawValue(int opt, char *buf, unsigned size)
     }
     case UI_OPT_WINDOW_MODE: {
         /* the window's own answer when the host installed one */
-        const int m = s_windowModeQuery ? s_windowModeQuery() : o.windowMode;
+        const int m = windowModeShown(&o);
 
         return ui_str(m == ICO_WINDOW_BORDERLESS   ? UI_STR_VAL_BORDERLESS
                       : m == ICO_WINDOW_FULLSCREEN ? UI_STR_OPT_FULLSCREEN
@@ -2445,8 +2455,7 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
             return; /* the window is the display: nothing to choose (issue 253) */
         }
         /* from what the window is: Windowed, Borderless, Fullscreen */
-        o.windowMode = stepIndex(s_windowModeQuery ? s_windowModeQuery() : o.windowMode,
-                                 ICO_WINDOW_COUNT, dir);
+        o.windowMode = stepIndex(windowModeShown(&o), ICO_WINDOW_COUNT, dir);
         video = 1;
         break;
     case UI_OPT_FILTER:
@@ -2879,7 +2888,7 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     }
     if (video) {
-        ico_video_set(&o);
+        ui__video_choose(opt, &o); /* now, or once the player stops pressing */
         s_dirtyVideo = 1;
     }
 }
@@ -2887,6 +2896,7 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
 int ui_settings_save(void)
 {
     int r = 0;
+    ico_video_settle_now(); /* the page closes, or the program: the last press in force */
     if (s_dirtyBindings) {
         IcoBindings *b = ico_input_live_bindings();
         if (ico_input_write_bindings(b) < 0) {
@@ -6195,6 +6205,7 @@ static int settingsProc(int first, int item)
             ui__gfx_page_entered(); /* Revert's values: as the page is found now */
         }
     }
+    ui__video_row(first, lay->curItem);
     refreshPage(pg, id, lay->curItem);
     if (lt_fade_status() != 2) {
         return -1;

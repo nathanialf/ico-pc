@@ -371,7 +371,7 @@ static void video_settings(RdSettings *rs, int w, int h)
 {
     IcoVideoOptions o;
 
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     ico_video_set_window(w, h);
     memset(rs, 0, sizeof(*rs));
     /* the renderer's flag: Original only when the four rows are the PS2's */
@@ -696,7 +696,7 @@ static void video_apply(int force)
         s_pres.clockGone = 0;
         s_pres.vblankGone = 0;
     }
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     /* on a change of the options only (never a resize's forced call: a
        refused request would be made again at every size event), and
        compared against the window, not the last request: an option that
@@ -3750,6 +3750,7 @@ int ico_window_pump(void)
     {
         const Uint64 t1 = SDL_GetTicksNS();
 
+        ico_video_settle_tick(t1 / 1000000u); /* a menu row's choice, once the presses stop */
         video_apply(rd_output_followed(NULL, NULL) ? 1 : 0);
         s_pres.pumpSettingsMs = (double)(SDL_GetTicksNS() - t1) / 1e6;
         pump_slow("settings (video_apply)", t1);

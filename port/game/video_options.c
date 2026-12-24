@@ -14,7 +14,20 @@
 #define ASPECT_32_9 (32.0f / 9.0f)
 #define ASPECT_48_9 (48.0f / 9.0f)
 
-static IcoVideoOptions s_opt;
+static IcoVideoOptions s_opt; /* what the menu shows and the file keeps */
+
+/* what the window and the game draw with: s_opt, but for a choice still
+   waiting for the player to stop (ico_video_choose) */
+static IcoVideoOptions s_live;
+
+static struct {
+    int pending;      /* s_opt holds a choice s_live does not have yet */
+    int windowMode;   /* one of the choices was the Window mode row's */
+    int started;      /* since is the tick after the last choice */
+    int ticked;       /* a window settles the choices (ico_video_settle_tick) */
+    unsigned choices; /* the presses since the last apply */
+    uint64_t since;
+} s_settle;
 
 static int s_read;
 
@@ -762,7 +775,9 @@ static void read_config(void)
         o.fullPixel = ico_video_preset_rows(&o) == ICO_VIDEO_ENHANCED;
     }
     sanitize(&o);
-    s_opt = o;
+    s_opt = s_live = o;
+    s_settle.pending = s_settle.windowMode = 0;
+    s_settle.choices = 0;
     s_read = 1;
     s_serial++;
     preset = ico_video_preset(&o);
@@ -793,13 +808,87 @@ void ico_video_get(IcoVideoOptions *o)
     *o = s_opt;
 }
 
+void ico_video_in_force(IcoVideoOptions *o)
+{
+    if (!s_read) {
+        read_config();
+    }
+    *o = s_live;
+}
+
 void ico_video_set(const IcoVideoOptions *o)
 {
     s_opt = *o;
     sanitize(&s_opt);
+    s_live = s_opt;
+    s_settle.pending = s_settle.windowMode = 0;
+    s_settle.choices = 0;
     s_read = 1;
     s_serial++;
-    note_effects_off(&s_opt);
+    note_effects_off(&s_live);
+}
+
+void ico_video_choose(const IcoVideoOptions *o, int windowMode)
+{
+    if (!s_read) {
+        read_config();
+    }
+    s_opt = *o;
+    sanitize(&s_opt);
+    s_settle.pending = 1;
+    s_settle.windowMode |= windowMode != 0;
+    s_settle.started = 0;
+    s_settle.choices++;
+    if (!s_settle.ticked) {
+        ico_video_settle_now(); /* no window (the headless build): at once */
+    }
+}
+
+int ico_video_pending(void)
+{
+    return s_settle.pending;
+}
+
+int ico_video_window_mode_chosen(void)
+{
+    return s_settle.pending && s_settle.windowMode ? s_opt.windowMode : -1;
+}
+
+void ico_video_settle_now(void)
+{
+    if (!s_settle.pending) {
+        return;
+    }
+    const IcoVideoOptions o = s_opt;
+    const unsigned choices = s_settle.choices;
+    /* the Window mode row's choice is asked of the window even when the
+       option already said so (a request the system refused before) */
+    const int same = !s_settle.windowMode && memcmp(&s_opt, &s_live, sizeof(s_opt)) == 0;
+
+    if (same) {
+        s_settle.pending = 0;
+        s_settle.choices = 0;
+    } else {
+        ico_video_set(&o);
+    }
+    if (choices > 1) {
+        fprintf(stderr, "video: %u presses on the display rows, %s\n", choices,
+                same ? "back on the settings in force: nothing to apply" : "applied as one");
+    }
+}
+
+void ico_video_settle_tick(uint64_t nowMs)
+{
+    s_settle.ticked = 1;
+    if (!s_settle.pending) {
+        return;
+    }
+    if (!s_settle.started) {
+        s_settle.started = 1;
+        s_settle.since = nowMs;
+    } else if (nowMs - s_settle.since >= ICO_VIDEO_SETTLE_MS) {
+        ico_video_settle_now();
+    }
 }
 
 unsigned ico_video_serial(void)
@@ -899,6 +988,8 @@ int ico_video_save(void)
 void ico_video_reload(void)
 {
     s_read = 0;
+    s_settle.pending = s_settle.windowMode = 0;
+    s_settle.choices = 0;
 }
 
 void ico_video_set_window(int w, int h)
@@ -912,7 +1003,7 @@ float ico_video_aspect(void)
     IcoVideoOptions o;
     float a;
 
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     switch (o.aspect) {
     case ICO_ASPECT_16_10:
         return 16.0f / 10.0f;
@@ -958,7 +1049,7 @@ int ico_video_effect_glow(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectGlow;
+    return s_live.effectGlow;
 }
 
 int ico_video_effect_depth_of_field(void)
@@ -966,7 +1057,7 @@ int ico_video_effect_depth_of_field(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectDepthOfField;
+    return s_live.effectDepthOfField;
 }
 
 int ico_video_effect_softening(void)
@@ -974,7 +1065,7 @@ int ico_video_effect_softening(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectSoftening;
+    return s_live.effectSoftening;
 }
 
 int ico_video_effect_motion_blur(void)
@@ -982,7 +1073,7 @@ int ico_video_effect_motion_blur(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectMotionBlur;
+    return s_live.effectMotionBlur;
 }
 
 int ico_video_effect_motion_blur_smooth(void)
@@ -990,7 +1081,7 @@ int ico_video_effect_motion_blur_smooth(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectMotionBlur && s_opt.effectMotionBlurSmooth;
+    return s_live.effectMotionBlur && s_live.effectMotionBlurSmooth;
 }
 
 int ico_video_effect_motion_blur_strength(void)
@@ -998,7 +1089,7 @@ int ico_video_effect_motion_blur_strength(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectMotionBlurStrength;
+    return s_live.effectMotionBlurStrength;
 }
 
 int ico_video_motion_blur_strength_clamp(int v)
@@ -1023,7 +1114,7 @@ int ico_video_effect_glow_smooth(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectGlow && s_opt.effectGlowSmooth;
+    return s_live.effectGlow && s_live.effectGlowSmooth;
 }
 
 const char *ico_video_glow_name(const IcoVideoOptions *o)
@@ -1054,7 +1145,7 @@ int ico_video_effect_fog(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectFog;
+    return s_live.effectFog;
 }
 
 int ico_video_effect_cinematic_bars(void)
@@ -1062,7 +1153,7 @@ int ico_video_effect_cinematic_bars(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectCinematicBars;
+    return s_live.effectCinematicBars;
 }
 
 int ico_video_effects_depth(void)
@@ -1070,7 +1161,7 @@ int ico_video_effects_depth(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.effectsDepth;
+    return s_live.effectsDepth;
 }
 
 int ico_video_original(void)
@@ -1078,7 +1169,7 @@ int ico_video_original(void)
     if (!s_read) {
         read_config();
     }
-    return ico_video_preset_rows(&s_opt) == ICO_VIDEO_ORIGINAL;
+    return ico_video_preset_rows(&s_live) == ICO_VIDEO_ORIGINAL;
 }
 
 int ico_video_anti_alias(void)
@@ -1086,7 +1177,7 @@ int ico_video_anti_alias(void)
     if (!s_read) {
         read_config();
     }
-    return ico_video_preset_rows(&s_opt) == ICO_VIDEO_ORIGINAL ? ICO_AA_OFF : s_opt.antiAlias;
+    return ico_video_preset_rows(&s_live) == ICO_VIDEO_ORIGINAL ? ICO_AA_OFF : s_live.antiAlias;
 }
 
 void ico_video_set_anti_alias(int aa)
@@ -1103,7 +1194,7 @@ int ico_video_model_pack(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.modelPack;
+    return s_live.modelPack;
 }
 
 int ico_video_dump_models(void)
@@ -1111,7 +1202,7 @@ int ico_video_dump_models(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.dumpModels;
+    return s_live.dumpModels;
 }
 
 int ico_video_show_fps(void)
@@ -1119,7 +1210,7 @@ int ico_video_show_fps(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.showFps;
+    return s_live.showFps;
 }
 
 int ico_video_downsample(void)
@@ -1127,7 +1218,7 @@ int ico_video_downsample(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.downsample;
+    return s_live.downsample;
 }
 
 int ico_video_upscale(void)
@@ -1135,7 +1226,7 @@ int ico_video_upscale(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.upscale;
+    return s_live.upscale;
 }
 
 int ico_video_upscale_quality(void)
@@ -1143,7 +1234,7 @@ int ico_video_upscale_quality(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.upscaleQuality;
+    return s_live.upscaleQuality;
 }
 
 int ico_video_upscale_sharpness(void)
@@ -1151,14 +1242,14 @@ int ico_video_upscale_sharpness(void)
     if (!s_read) {
         read_config();
     }
-    return s_opt.upscaleSharpness;
+    return s_live.upscaleSharpness;
 }
 
 int ico_video_framerate(void)
 {
     IcoVideoOptions o;
 
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     /* whatever the preset: the Original picture is the PS2's per tick,
        and "uncapped" presents it between ticks too */
     return o.framerate;
