@@ -22,3 +22,4 @@
 - Switching the Graphics API to OpenGL or OpenGL ES no longer flashes the whole window in one colour.
 - On a Chromebook, choosing OpenGL while playing now tells you that the graphics chip is only used after you start the game again.
 - On Linux, switching the Graphics API several times no longer uses more and more memory on computers that draw with the processor.
+- On a Chromebook's shelf and in Linux menus, the game's icon is a light letter on a dark circle. It was barely visible on white. If you already added the game to the applications menu, the icon changes by itself the next time you start the game.
