@@ -525,11 +525,6 @@ typedef struct RdSettings {
     uint8_t _crtPad[3];
     float crtStrength;
     float crtScanlines, crtMask, crtHalation, crtBloom, crtCurvature;
-    /* the output size the scene is made for where it follows the output (the
-     * "window" resolution, supersampling): another one than the output's
-     * while a window is being resized, whose picture is drawn at the size in
-     * use and scaled to the output until it settles.  0: the output's */
-    uint32_t layoutWidth, layoutHeight;
 } RdSettings;
 
 /* RdSettings.crtMode: what each imitates */
@@ -639,6 +634,14 @@ void rd_resume_frame(void);
 void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight);
 /* Settings menu: applies at the next rd_begin_frame. */
 void rd_set_settings(const RdSettings *settings);
+/* The output size the scene is made for (Auto aspect's box, the "window"
+ * resolution, supersampling): another one than the output's while a window
+ * is being resized, whose picture is drawn at the size in use and scaled to
+ * the output until it settles.  0: the output's.  Comes into force with the
+ * settings given after it (rd_init, rd_set_settings).  Not in RdSettings,
+ * whose size the save states' code tables hold
+ * (port/state_legacy/README.md). */
+void rd_set_layout_size(uint32_t width, uint32_t height);
 /* Before rd_init: the fallback's program entries take the plain variants
  * (issue 107; docs/port/PIPELINES.md, "The fallback entries"), reason saying
  * why for the log; NULL clears it; ICO_RD_VU_EXTENDED=1 overrides it.  No

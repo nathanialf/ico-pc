@@ -56,7 +56,7 @@ void window_start_change_close(void);
    progress call gives what the renderer expects; _due whether a call draws,
    _drew after its draw, _hold at the last call how long the screen has to
    stay up yet to be read, _said the change's line in the log. */
-void window_start_change_plan(double expectMs, int known, int now);
+void window_start_change_plan(double expectMs, int known, int now, int resized);
 int window_start_change_due(uint32_t done, uint32_t total);
 void window_start_change_drew(void);
 uint64_t window_start_change_hold(void);

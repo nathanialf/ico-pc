@@ -12,13 +12,15 @@ static double ms_between(uint64_t from, uint64_t to)
     return to > from ? (double)(to - from) / 1e6 : 0.0;
 }
 
-void start_change_open(StartChange *c, uint64_t nowNs, double expectMs, int known, int now)
+void start_change_open(StartChange *c, uint64_t nowNs, double expectMs, int known, int now,
+                       int resized)
 {
     memset(c, 0, sizeof(*c));
     c->openNs = nowNs;
     c->expectMs = expectMs;
     c->known = known;
     c->now = now;
+    c->resized = resized;
 }
 
 int start_change_due(const StartChange *c, uint32_t done, uint32_t total, uint64_t nowNs)
@@ -30,6 +32,9 @@ int start_change_due(const StartChange *c, uint32_t done, uint32_t total, uint64
     }
     if (c->draws > 0) {
         return ms_between(c->lastNs, nowNs) >= START_DRAW_EVERY_MS;
+    }
+    if (c->resized) {
+        return ms >= START_CHANGE_LATE_MS;
     }
     if (c->now || c->expectMs >= START_CHANGE_LONG_MS || ms >= START_CHANGE_LATE_MS) {
         return 1;
@@ -57,7 +62,7 @@ uint64_t start_change_hold_ns(const StartChange *c, uint64_t nowNs)
 
 void start_change_text(const StartChange *c, uint64_t nowNs, char *out, unsigned cap)
 {
-    char why[96];
+    char why[128];
 
     if (c->known) {
         snprintf(why, sizeof(why), "made before in this run, expected quick");
@@ -65,6 +70,11 @@ void start_change_text(const StartChange *c, uint64_t nowNs, char *out, unsigned
         snprintf(why, sizeof(why), "expected %.0f ms", c->expectMs);
     } else {
         snprintf(why, sizeof(why), "nothing measured to expect a time from");
+    }
+    if (c->resized) {
+        const size_t n = strlen(why);
+
+        snprintf(why + n, sizeof(why) - n, "; for a window's new size");
     }
     if (c->draws == 0) {
         snprintf(out, cap, "no progress screen: %.0f ms (%s)", ms_between(c->openNs, nowNs), why);

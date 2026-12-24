@@ -18,6 +18,7 @@ are [RHI.md](RHI.md).
 | `port/platform/window_pictures.h`, `window_pictures.c` | F12, the bug report's picture, photo mode's captures |
 | `port/platform/upscale_pictures.h`, `upscale_pictures.c`, `upscale_pictures_arm.c` | F12's and the bug-report row's upscaler pictures: the request, the line naming them, the zip under its cap ([FSR 3.1 upscaling](#fsr-31-upscaling), "The upscaler's pictures") |
 | `port/platform/resize_settle.h`, `resize_settle.c` | a window being resized: when the output and when the scene's size follow, free of SDL ([A window being resized](#a-window-being-resized)) |
+| `port/platform/window_resize.h`, `window_resize.c` | the window's side of it: the size events, the pump, the picture while the system holds the window |
 | `port/platform/start_change.h`, `start_change.c` | when a display change shows its progress screen and how long it stays, free of SDL ([A display change](#a-display-change)) |
 | `port/platform/window_video.h`, `window_video.c` | window mode requests (windowed, borderless over the display, fullscreen at the desktop's mode) and their readback |
 | `port/platform/video_start.h`, `video_start.c` | starting SDL's video system: the driver asked for by name, the Linux x86-64 order, the second try and the failed start's sentence ([BACKENDS.md](BACKENDS.md#the-video-driver)) |
@@ -279,7 +280,8 @@ The renderer makes the targets, then the pipelines and checks the new state lack
 - A state this renderer was in has nothing to prepare: no check, no pipeline, no screen
   (`port/render/rd_change_plan.c`).
 - For any other, each check about to run counts what it took at the last two sizes it ran at (a fixed
-  part and one by the texels; with one size measured, half of it is taken as the texels'), and each missing pipeline the time one took in the last change (`rd_display_expected_ms`).
+  part and one by the texels; with one size measured, half of it is taken as the texels'), and each
+  missing pipeline the time one took in the last change (`rd_display_expected_ms`).
 
 **The progress screen** (`port/platform/start_change.c`). A change expected to take 500 ms or more
 shows it from the first step to the last. A shorter one shows none; if it turns out long after all,
@@ -305,26 +307,31 @@ leaves the layout, and its frame is shown.
 #### A window being resized
 
 A drag sends a size for nearly every refresh. Two things follow it at their own pace
-(`port/platform/resize_settle.c`, called at each pump, `window_size_pump`):
+(`port/platform/resize_settle.c`, called at each pump, `window_resize.c`'s `window_resize_pump`):
 
 - **The output** (the swapchain and the box the picture is fitted to) follows each size at the next
   pump, so the picture always fills the window, scaled from the size the scene is made at. Making it
   again takes a quarter of the time at most, on any device: after a rebuild of 40 ms the next one
   waits 120 ms.
-- **The scene's size** (Resolution = Window, Auto aspect), with its checks and pipelines, follows
-  once, 250 ms after the last size. A drag that does not stop is followed at most once a second,
-  and never sooner than five times what the last display change took here. A series that ends at the
-  size it began at changes nothing, and a size checked before costs no check.
+- **The scene's size** (Resolution = Window, Auto aspect; `rd_set_layout_size`), with its checks and
+  pipelines, follows once, 500 ms after the last size, and never in the middle of a drag, whose
+  pictures it would hold up. A series that ends at the size it began at changes nothing, and a size
+  checked before costs no check.
+
+The change that follows was not asked for in a menu, so it keeps the picture: the progress screen
+comes only once it has run 1 s (`window_resize_caused`).
 
 While the player holds the border or the title bar with the mouse, Windows and macOS keep the event
 call until it is let go, and the game's thread is in it: the game stands still for that time. SDL
 asks for the picture from inside the call (`SDL_EVENT_WINDOW_EXPOSED` with `data1` 1, delivered to an
-event watch, `live_resize_watch`), so the output follows there too and the last picture is shown
-again at each size (`rd_present_again`: DISPLAY fitted to the output, no draw of the game run). On
+event watch, `window_resize_watch`), so the output follows there too and the last picture is shown
+again at each size (`rd_present_again`: DISPLAY fitted to the output under the frame's own exact
+width, no draw of the game run; not one of the layout before a change). On
 Linux the game goes on during a drag.
 
 At the start, back from the background and on a renderer just made both follow at once. One line a
-series: `window: resized: ...`, with the sizes received, the output's rebuilds and the rounds.
+series: `window: resized: ...`, with the sizes received, the output's rebuilds and the scene's own;
+the change's line then ends `; for a window's new size)`.
 
 What a display change derives again, as a fresh start at the new options would (a PowerVR
 DXT-48 phone's log, below):

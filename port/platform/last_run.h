@@ -248,8 +248,10 @@ void last_run_selftest_name(const char *name);
 /* A start-up check a display change runs in play, before it runs
    (rd.h rd_set_late_check_fn): the phase stays and names it ("play: stage 1,
    Main tick 4 (since 14.2 s); the last step: the start-up check a1x, run at
-   a display change").  The first name of a change is written and synced,
-   the others written; NULL: over, taken out again */
+   a display change").  A change's
+   first name is written and synced as "the start-up checks of a display
+   change, from a1x on", then each name is written as it comes; NULL: over,
+   taken out again, synced */
 void last_run_late_check(const char *name);
 /* The start-up set over with made of its total made (diag_host.h
    ico_diag_set_pipelines_over): a set still open is closed with that

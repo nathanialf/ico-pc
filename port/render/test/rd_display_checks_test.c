@@ -164,7 +164,8 @@ static int progress(void *ctx, uint32_t done, uint32_t total)
     return 0;
 }
 
-static int s_named, s_namedEnd;
+static int s_named, s_namedEnd, s_namedFog;
+static int s_loseAt; /* the device is lost in the change's check of this number */
 
 static void late(const char *name)
 {
@@ -175,13 +176,17 @@ static void late(const char *name)
     snprintf(s_lastNamed, sizeof(s_lastNamed), "%s", name != NULL ? name : "");
     s_named += name != NULL;
     s_namedEnd += name == NULL;
+    s_namedFog += name != NULL && strcmp(name, "fog") == 0;
+    if (s_loseAt != 0 && s_named == s_loseAt) {
+        rhi__test_lost_fake(true);
+    }
 }
 
 static void watchReset(void)
 {
     memset(&s_w, 0, sizeof(s_w));
     memset(&s_p, 0, sizeof(s_p));
-    s_named = s_namedEnd = 0;
+    s_named = s_namedEnd = s_namedFog = 0;
 }
 
 static void settings(RdSettings *st, float scale)
@@ -479,6 +484,46 @@ static void costs(void)
     }
 }
 
+/* a replay of the fog's test that failed once: not that size's answer */
+static void fogError(void)
+{
+    const int path = g_rd.fogPath;
+    char name[16];
+    snprintf(name, sizeof(name), "%s", rd__fog_path_name(path));
+    word("ICO_RD_FOG_ERROR", name);
+    change(2.25f);
+    word("ICO_RD_FOG_ERROR", "");
+    CHECK(s_namedFog == 1 && g_rd.fogPath != path, "fog error: the check named %d times, path %s",
+          s_namedFog, rd__fog_path_name(g_rd.fogPath));
+    change(1.0f);
+    CHECK(s_namedFog == 0 && g_rd.fogPath == path, "fog error: 1x: named %d times, path %s",
+          s_namedFog, rd__fog_path_name(g_rd.fogPath));
+    change(2.25f);
+    CHECK(s_namedFog == 1 && g_rd.fogPath == path,
+          "fog error: the size of the failed replay again: the check named %d times, path %s",
+          s_namedFog, rd__fog_path_name(g_rd.fogPath));
+    change(1.0f);
+    change(2.25f);
+    CHECK(s_namedFog == 0, "fog error: a sound answer not kept: named %d times", s_namedFog);
+}
+
+/* the device lost in a change's third check: that name stays; the renderer
+   made again ends it, once */
+static void lostInside(void)
+{
+    s_loseAt = 3;
+    change(2.75f);
+    s_loseAt = 0;
+    CHECK(s_named >= 3 && s_namedEnd == 0, "lost: %d checks named, the end %d times", s_named,
+          s_namedEnd);
+    rd_shutdown();
+    rhi__test_lost_fake(false);
+    CHECK(start(1.0f), "lost: no start after it");
+    CHECK(s_namedEnd == 1, "lost: the end came %d times with the renderer made again", s_namedEnd);
+    change(2.0f);
+    CHECK(s_named == 0 || s_namedEnd == 1, "lost: the next change's end came %d times", s_namedEnd);
+}
+
 int main(int argc, char **argv)
 {
     costs();
@@ -559,6 +604,8 @@ int main(int argc, char **argv)
     CHECK(rd_display_change_ms() < 0.0, "a new renderer has a change's time (%g)",
           rd_display_change_ms());
     verdicts("passing", true);
+    fogError();
+    lostInside();
     rd_shutdown();
 
     /* order */

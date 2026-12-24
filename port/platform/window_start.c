@@ -297,9 +297,9 @@ void window_start_drawn(void)
 /* the change's progress screen: start_change.h's rule on SDL's clock */
 static StartChange s_change;
 
-void window_start_change_plan(double expectMs, int known, int now)
+void window_start_change_plan(double expectMs, int known, int now, int resized)
 {
-    start_change_open(&s_change, now_ns(), expectMs, known, now);
+    start_change_open(&s_change, now_ns(), expectMs, known, now, resized);
 }
 
 int window_start_change_due(uint32_t done, uint32_t total)

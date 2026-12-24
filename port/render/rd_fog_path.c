@@ -1347,6 +1347,14 @@ static bool stRun(const RdFrame *f, RdTargetRec *t, int *maxErr, int *worst, boo
     return true;
 }
 
+/* the tests' ICO_RD_FOG_ERROR=<path>: while it is set that path's replay
+   counts as failed */
+static bool errorAsked(int path)
+{
+    const char *e = getenv("ICO_RD_FOG_ERROR");
+    return e != NULL && e[0] != '\0' && pathOf(e, strlen(e)) == path;
+}
+
 static bool runSelftest(void)
 {
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
@@ -1428,8 +1436,9 @@ static bool runSelftest(void)
         }
         rd__set_fog_path(p);
         bool drewLocal = false;
-        if (!stRun(&f, t, &err[p], &worst[p], &drewLocal)) {
+        if (errorAsked(p) || !stRun(&f, t, &err[p], &worst[p], &drewLocal)) {
             result[p] = ST_ERROR;
+            rd__kept_not(); /* a replay or its readback failed: asked again */
             /* under MSAA nothing says the local read itself was at fault */
             localMsaa = localMsaa || (p == RD_FOG_LOCAL && s_st.samples > 1u);
         } else {

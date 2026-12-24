@@ -28,4 +28,9 @@ uint32_t rd__layout_now(void);
  * change. */
 bool rd__layout_stale(const struct RdFrame *f);
 
+/* The output size the scene is made for (rd.h rd_set_layout_size): into force
+ * with the settings; false: the output's own (*w, *h left as they are) */
+void rd__layout_size_take(void);
+bool rd__layout_size(uint32_t *w, uint32_t *h);
+
 #endif

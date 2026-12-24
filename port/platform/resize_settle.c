@@ -21,7 +21,7 @@ void resize_settle_event(ResizeSettle *r, int w, int h, uint64_t nowNs)
     if (!r->open) {
         r->open = 1;
         r->received = r->outputs = r->layouts = 0;
-        r->seriesNs = r->layoutNs = nowNs;
+        r->seriesNs = nowNs;
     }
     r->received++;
     r->wantW = w;
@@ -48,27 +48,16 @@ void resize_settle_output_done(ResizeSettle *r, uint64_t startNs, uint64_t endNs
     r->outputs++;
 }
 
-int resize_settle_layout_due(const ResizeSettle *r, uint64_t nowNs, double changeMs)
+int resize_settle_layout_due(const ResizeSettle *r, uint64_t nowNs)
 {
-    uint64_t follow = RESIZE_FOLLOW_MS * 1000000ull;
-    const uint64_t dear =
-        changeMs > 0.0 ? (uint64_t)(changeMs * 1e6 * (double)RESIZE_FOLLOW_TIMES) : 0;
-
-    if (r->wantW == r->useW && r->wantH == r->useH) {
-        return 0;
-    }
-    if (dear > follow) {
-        follow = dear;
-    }
-    return since(r->eventNs, nowNs) >= RESIZE_QUIET_MS * 1000000ull ||
-           since(r->layoutNs, nowNs) >= follow;
+    return (r->wantW != r->useW || r->wantH != r->useH) &&
+           since(r->eventNs, nowNs) >= RESIZE_QUIET_MS * 1000000ull;
 }
 
-void resize_settle_layout_done(ResizeSettle *r, uint64_t nowNs)
+void resize_settle_layout_done(ResizeSettle *r)
 {
     r->useW = r->wantW;
     r->useH = r->wantH;
-    r->layoutNs = nowNs;
     r->layouts++;
 }
 

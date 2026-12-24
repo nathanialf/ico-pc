@@ -319,7 +319,8 @@ static void blockOrigin(uint32_t w, uint32_t h, int32_t *bx, int32_t *by)
     *by = 2048 - (int32_t)(h / 2) + (int32_t)(h - BT_H) / 2;
 }
 
-static bool buildFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, RdTex leaf, RdTex sheet)
+static bool buildBlendFrame(RdFrame *f, uint32_t scene, uint32_t w, uint32_t h, RdTex leaf,
+                            RdTex sheet)
 {
     static const uint8_t kClear[4] = {0, 0, 0, 0x80};
     memset(f, 0, sizeof(*f));
@@ -606,7 +607,7 @@ static bool runSelftest(void)
     }
     static RdFrame f;
     if (!leaf.id || !sheet.id ||
-        !buildFrame(&f, rd_target(RD_TARGET_SCENE).id, t->w, t->h, leaf, sheet)) {
+        !buildBlendFrame(&f, rd_target(RD_TARGET_SCENE).id, t->w, t->h, leaf, sheet)) {
         rd__frame_free(&f);
         rd_destroy_texture(leaf);
         rd_destroy_texture(sheet);

@@ -1384,10 +1384,12 @@ Leaving the checks alone to it is no way out: between the two the flip closes it
 
 The screen's last progress call closes it and never draws ([DISPLAY.md](DISPLAY.md#a-display-change)
 has the rule). A check is named to `last-run.txt` when it is about to run (`rd__check_will_run`), not
-when a kept result is taken. The first name of a change is a write the disk confirms, the rest are
-plain writes (`last_run_late_check`): the next start reads the name after a run that ended inside a
-check, and a process that crashed or hung leaves its plain writes with the system. Only a machine
-that went down whole can lose them, and then the confirmed one still says a change's checks ran.
+when a kept result is taken. The disk confirms two writes a change that runs any: "the start-up
+checks of a display change, from X on" before the first, and their end after the last. The names in
+between are plain writes (`last_run_late_check`): the next start reads the name after a run that
+ended inside a check, and a process that crashed or hung leaves its plain writes with the system.
+Only a machine that went down whole can lose them, and then the confirmed words still say a change's
+checks were running. After a lost device the name stays until a renderer is made again.
 A confirmed write for each cost 10 to 20 ms a check on a hard disk.
 On a run without a start-up set whose rest is made in the background, that list is made again after
 the verdicts (`rd__pipelines_background_again`), so it has the pipelines they reach.

@@ -1845,6 +1845,7 @@ static void initCommon(uint32_t gsW, uint32_t gsH, const RdSettings *settings)
     g_rd.gsH = gsH ? gsH : 512;
     if (settings) {
         g_rd.settings = *settings;
+        rd__layout_size_take();
     }
     sceneScaleEnv(&g_rd.settings); /* ICO_RD_SCENE_SCALE (a release candidate's switch) */
     g_rd.textures = calloc(RD_MAX_TEXTURES, sizeof(RdTexRec));
@@ -2623,6 +2624,7 @@ static bool applySettings(bool resized)
     const bool aaChanged = g_rd.settings.antiAlias != g_rd.pendingSettings.antiAlias;
     rd__tone_log(&g_rd.settings, &g_rd.pendingSettings); /* from the next present */
     g_rd.settings = g_rd.pendingSettings;
+    rd__layout_size_take();
     sceneScaleEnv(&g_rd.settings);
     g_rd.settingsPending = false;
     if (rd__layout_note()) { /* a frame recorded before this is not shown after it */

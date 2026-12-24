@@ -567,8 +567,14 @@ static struct {
     double ms, texels, wasMs, wasTexels;
 } s_cost[RD_CHECK_COUNT];
 
+/* A display change that lost the device sent no end: its last name stays for
+   the next start.  A renderer made again ends it, so that the next change's
+   first name is a change's first again. */
+static void lateEnd(void);
+
 void rd__checks_init(void)
 {
+    lateEnd();
     memset(s_waits, 0, sizeof(s_waits));
     memset(&s_c, 0, sizeof(s_c));
     memset(s_verdict, 0, sizeof(s_verdict)); /* a renderer made again: its checks again */
@@ -940,6 +946,15 @@ void rd_set_late_check_fn(void (*fn)(const char *name))
    a kept result says nothing */
 static const char *s_lateName;
 static bool s_lateSaid;
+
+static void lateEnd(void)
+{
+    if (s_lateSaid && s_lateFn != NULL) {
+        s_lateFn(NULL);
+    }
+    s_lateSaid = false;
+}
+
 static bool s_lateRan;        /* the check of a display change ran */
 static const char *s_lateWhy; /* and why no kept result was taken for it */
 
@@ -1088,9 +1103,8 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
         }
     }
     rd__ckr_hold(false);
-    if (s_lateSaid && s_lateFn != NULL && !rhi_device_lost()) {
-        s_lateFn(NULL);
-        s_lateSaid = false;
+    if (!rhi_device_lost()) {
+        lateEnd();
     }
     out->ms = rd__now_ms() - t0;
     if (ran[0] != '\0') {

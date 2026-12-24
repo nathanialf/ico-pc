@@ -10,7 +10,10 @@
  *           above it (rd_present shows)
  *   same    a change of the scene's resolution alone, which leaves the layout
  *           as it was: the frame recorded before it is shown
- *   resize  an output of another size with RdSettings.layoutWidth set: the last
+ *   again   the last picture shown again at the same output (rd_present_again)
+ *           is that picture byte for byte, whatever its exact width; one of
+ *           the layout before a change is not shown
+ *   resize  an output of another size with rd_set_layout_size: the last
  *           picture shown again (rd_present_again) is the one before it at
  *           its new place, the scene's targets stay as they are, no check
  *           runs, and the next frame is drawn at the size in use; the new
@@ -208,6 +211,36 @@ static void same(void)
     rd_shutdown();
 }
 
+static void shownAgain(void)
+{
+    /* 16:9 with another exact width than the options' own */
+    static const RdFrameHead head = {.rgba = {8, 8, 8, 0x80},
+                                     .gsW = 688,
+                                     .gsH = GS_H,
+                                     .aspect = 1.6f,
+                                     .wExact = 614.4f,
+                                     .clear = 1};
+    RdSettings st;
+    CHECK(start(688, true, 1.0f, false), "again: no start");
+    rd_begin_frame();
+    rd_frame_head(&head);
+    record(1, 688);
+    show(false);
+    grab(&s_before, "again");
+    CHECK(rd_present_again(), "again: not shown");
+    grab(&s_flip, "again");
+    CHECK(differ(&s_flip, &s_before) == 0u, "again: %zu pixels of the picture shown again differ",
+          differ(&s_flip, &s_before));
+    rd_begin_frame();
+    record(2, 688);
+    settings(&st, false, 1.0f, false);
+    rd_set_settings(&st);
+    rd_reset_scene(512, GS_H);
+    show(false);
+    CHECK(!rd_present_again(), "again: a picture of the layout before the change shown");
+    rd_shutdown();
+}
+
 static int s_named;
 
 static void named(const char *name)
@@ -237,8 +270,7 @@ static void resized(void)
     uint32_t w = 0, h = 0, at = 0, n = 0;
     uint8_t *px = malloc((size_t)OUT_W * OUT_H * 4u);
     settings(&st, true, 0.0f, false); /* the window's size */
-    st.layoutWidth = OUT_W;
-    st.layoutHeight = OUT_H;
+    rd_set_layout_size(OUT_W, OUT_H);
     if (!px || !rd_init(688, GS_H, &st, NULL)) {
         CHECK(false, "resize: no start");
         free(px);
@@ -269,8 +301,9 @@ static void resized(void)
               "resize: the scene's size followed the output");
     }
     CHECK(s_named == 0, "resize: %d checks ran", s_named);
-    st.outputWidth = st.layoutWidth = 400;
-    st.outputHeight = st.layoutHeight = 240;
+    st.outputWidth = 400;
+    st.outputHeight = 240;
+    rd_set_layout_size(400, 240);
     rd_set_settings(&st);
     rd_begin_frame();
     record(1, 688);
@@ -278,6 +311,7 @@ static void resized(void)
     CHECK(rd__target_rec(rd_target(RD_TARGET_SCENE).id)->th != th,
           "resize: the scene did not follow the settled size");
     rd_set_late_check_fn(NULL);
+    rd_set_layout_size(0, 0);
     rd_shutdown();
     free(px);
 }
@@ -332,6 +366,7 @@ int main(int argc, char **argv)
     layout("Enhanced to Original, pictures between", false, true);
     layout("Original to Enhanced, pictures between", true, true);
     same();
+    shownAgain();
     resized();
     return ico_check_summary("rd_display_shown_test");
 }

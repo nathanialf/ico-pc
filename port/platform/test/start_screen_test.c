@@ -882,13 +882,15 @@ typedef struct {
     unsigned heldMs; /* the hold */
 } ChangeScreen;
 
+static int s_resized; /* the change follows a window's new size */
+
 static ChangeScreen changeRun(uint32_t steps, unsigned stepMs, double expectMs, int known, int now)
 {
     StartChange c;
     ChangeScreen r = {0, 0, 0, 0};
     uint64_t t = MS(1000), shown = 0;
 
-    start_change_open(&c, t, expectMs, known, now);
+    start_change_open(&c, t, expectMs, known, now, s_resized);
     for (uint32_t i = 0; i <= steps; i++, t += MS(stepMs)) {
         if (start_change_due(&c, i, steps, t)) {
             start_change_drawn(&c, t);
@@ -926,14 +928,21 @@ static void testChange(void)
     /* shorter than expected: up long enough to be read (0.2 s was a flash) */
     r = changeRun(4, 50, 600.0, 0, 0);
     CHECK(r.draws >= 1 && r.first == 0 && r.upMs == 700 && r.heldMs == 500);
+    /* after a window's resize: none, whatever is expected, before 1 s */
+    s_resized = 1;
+    CHECK(changeRun(10, 95, 2900.0, 0, 1).draws == 0);
+    r = changeRun(20, 150, 2900.0, 0, 1);
+    CHECK(r.draws == 13 && r.first == 7 && r.upMs == 1950);
+    s_resized = 0;
     {
         StartChange c;
         char t[400];
 
-        start_change_open(&c, MS(10), 0.0, 1, 0);
+        start_change_open(&c, MS(10), 0.0, 1, 0, 1);
         start_change_text(&c, MS(60), t, sizeof(t));
-        CHECK(strstr(t, "no progress screen: 50 ms (made before") != NULL);
-        start_change_open(&c, MS(10), 1500.0, 0, 0);
+        CHECK(strstr(t, "no progress screen: 50 ms (made before") != NULL &&
+              strstr(t, "; for a window's new size)") != NULL);
+        start_change_open(&c, MS(10), 1500.0, 0, 0, 0);
         start_change_drawn(&c, MS(20));
         start_change_text(&c, MS(1520), t, sizeof(t));
         CHECK(strstr(t, "first drawn 10 ms after") != NULL &&

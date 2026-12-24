@@ -46,3 +46,31 @@ bool rd__layout_stale(const RdFrame *f)
     }
     return true;
 }
+
+/* rd_set_layout_size: in force, and waiting for the settings after it */
+static struct {
+    uint32_t w, h;
+} s_size, s_sizeNext;
+
+void rd_set_layout_size(uint32_t width, uint32_t height)
+{
+    s_sizeNext.w = width;
+    s_sizeNext.h = height;
+}
+
+void rd__layout_size_take(void)
+{
+    s_size = s_sizeNext;
+}
+
+bool rd__layout_size(uint32_t *w, uint32_t *h)
+{
+    if (s_size.w == 0u || s_size.h == 0u) {
+        return false;
+    }
+    if (w != NULL && h != NULL) {
+        *w = s_size.w;
+        *h = s_size.h;
+    }
+    return true;
+}

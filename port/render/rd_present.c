@@ -94,6 +94,7 @@
 #include <string.h>
 #include "rd_try_rows.h" /* the rc bench's scale rows */
 #include "rd_internal.h"
+#include "rd_layout_epoch.h"
 #include "rd_cpu_phase.h"   /* a release candidate's split of the begin */
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_diag_notes.h"  /* the display line once more at the width's first change */
@@ -361,8 +362,8 @@ bool rd__apply_display(void)
     const float aspect = clampAspect(st->aspect);
     /* the output the scene is made for (a window being resized: the size it
      * had when it last settled) */
-    const uint32_t outW = st->layoutWidth ? st->layoutWidth : st->outputWidth;
-    const uint32_t outH = st->layoutHeight ? st->layoutHeight : st->outputHeight;
+    uint32_t outW = st->outputWidth, outH = st->outputHeight;
+    (void)rd__layout_size(&outW, &outH);
     const float gw = (float)g_rd.gsW, gh = (float)g_rd.gsH;
     float w, h;
     /* the CRT filter shows the PS2's pixels, so the scene
@@ -1437,12 +1438,17 @@ bool rd_present_blank(void)
 
 bool rd_present_again(void)
 {
-    if (!g_rd.hasDevice || g_rd.videoShown || rd__last_frame() == NULL) {
+    const RdFrame *f = rd__last_frame();
+    if (!g_rd.hasDevice || g_rd.videoShown || f == NULL || !f->closed || rd__layout_stale(f)) {
         return false;
     }
-    static RdFrame empty; /* as rd_present shows a keep frame's DISPLAY again */
     (void)rd_thread_drain();
-    return rd__replay_frame(&empty, 1, true);
+    static RdFrame shown; /* lists 11..12 of nothing: DISPLAY again, under the frame's head */
+    rd__reshow_head(&shown, f);
+    rd__overlay_reshow_text(f);
+    const bool ok = rd__replay_frame(&shown, 1, true);
+    rd__overlay_reshow_text(NULL);
+    return ok;
 }
 
 void rd_set_deferred_text_fn(RdDeferredTextFn fn, void *user)
@@ -3272,8 +3278,8 @@ static void resizeOutputHere(void *arg)
      * Enhanced flag) follows it at the next rd_begin_frame
      * (rd__apply_display recreates the targets if their scale changed; a
      * fixed scale or size never changes); one that is told its size
-     * (RdSettings.layoutWidth) follows the next settings instead */
-    g_rd.settingsPending |= g_rd.settings.layoutWidth == 0u;
+     * (rd_set_layout_size) follows the next settings instead */
+    g_rd.settingsPending |= !rd__layout_size(NULL, NULL);
 }
 
 void rd_resize_output(uint32_t width, uint32_t height)
@@ -3313,7 +3319,7 @@ void rd__output_follow_swapchain(void)
     rd__log("output follows the swapchain %ux%u (was %ux%u)", sw, sh, g_rd.settings.outputWidth,
             g_rd.settings.outputHeight);
     setOutputSize(sw, sh);
-    g_rd.settingsPending |= g_rd.settings.layoutWidth == 0u;
+    g_rd.settingsPending |= !rd__layout_size(NULL, NULL);
     s_followed = true;
     s_followW = sw;
     s_followH = sh;

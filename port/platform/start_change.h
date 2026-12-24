@@ -7,7 +7,9 @@
  * the renderer says what is about to run and what that took when it last ran
  * (rd.h rd_display_expected_ms).  Where that says quick, or nothing was
  * measured yet, and the change turns out long after all, the screen comes as
- * soon as the steps done say so.  Pure: the caller's clock. */
+ * soon as the steps done say so.  A change that follows a window's new size
+ * was not asked for in a menu: the picture stays, and the screen comes only
+ * once it has run START_CHANGE_LATE_MS.  Pure: the caller's clock. */
 #ifndef PORT_PLATFORM_START_CHANGE_H
 #define PORT_PLATFORM_START_CHANGE_H
 
@@ -29,14 +31,16 @@ extern "C" {
 typedef struct StartChange {
     uint64_t openNs, shownNs, lastNs;
     double expectMs;
-    int known; /* made before on this renderer: nothing of it runs again */
-    int now;   /* its first step may hold the whole device: shown at once */
+    int known;   /* made before on this renderer: nothing of it runs again */
+    int now;     /* its first step may hold the whole device: shown at once */
+    int resized; /* it follows a window's new size */
     int draws;
     double heldMs; /* what the last draw was kept up past the work */
 } StartChange;
 
 /* the change's first progress call */
-void start_change_open(StartChange *c, uint64_t nowNs, double expectMs, int known, int now);
+void start_change_open(StartChange *c, uint64_t nowNs, double expectMs, int known, int now,
+                       int resized);
 /* whether the call for step done of total draws the screen; the last one
  * (done == total) never does */
 int start_change_due(const StartChange *c, uint32_t done, uint32_t total, uint64_t nowNs);

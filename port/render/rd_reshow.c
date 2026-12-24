@@ -110,6 +110,20 @@ static struct {
 static uint64_t s_why[RD_RESHOW_COUNT];
 static uint64_t s_capture; /* of RD_RESHOW_OFF: an upscaler capture waiting */
 
+void rd__reshow_head(RdFrame *shown, const RdFrame *rf)
+{
+    shown->number = rf->number;
+    shown->keep = 1;
+    shown->wExact = rf->wExact;
+    shown->aspect = rf->aspect;
+    shown->gsW = rf->gsW;
+    shown->gsH = rf->gsH;
+    shown->cullW = rf->cullW;
+    shown->hasCamera = rf->hasCamera;
+    shown->camera = rf->camera;
+    shown->startState = rf->startState;
+}
+
 bool rd__present_blended(const RdFrame *rf, int first, bool present)
 {
     bool hashOk = false;
@@ -141,16 +155,7 @@ bool rd__present_blended(const RdFrame *rf, int first, bool present)
             return true; /* nothing drawn: the targets are as the last present left them */
         }
         static RdFrame shown; /* lists 11..12 of nothing, with the frame's head */
-        shown.number = rf->number;
-        shown.keep = 1;
-        shown.wExact = rf->wExact;
-        shown.aspect = rf->aspect;
-        shown.gsW = rf->gsW;
-        shown.gsH = rf->gsH;
-        shown.cullW = rf->cullW;
-        shown.hasCamera = rf->hasCamera;
-        shown.camera = rf->camera;
-        shown.startState = rf->startState;
+        rd__reshow_head(&shown, rf);
         rd__overlay_reshow_text(rf);
         rd__perf_reshown();
         const bool ok = rd__replay_frame_async(&shown, 1, true);
