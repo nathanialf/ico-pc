@@ -12,16 +12,30 @@ static IcoAudioLockFn lock_fn;
 static IcoAudioLockFn unlock_fn;
 static void *lock_user;
 
-void ico_audio_lock(void)
+static int lock_depth;          /* of nested takes; under the lock */
+static const char *lock_holder; /* written under the lock, read by any thread */
+
+void ico_audio_lock_at(const char *who)
 {
     if (lock_fn != NULL) {
         lock_fn(lock_user);
+        if (lock_depth++ == 0) {
+            __atomic_store_n(&lock_holder, who, __ATOMIC_RELEASE);
+        }
     }
+}
+
+const char *ico_audio_lock_holder(void)
+{
+    return __atomic_load_n(&lock_holder, __ATOMIC_ACQUIRE);
 }
 
 void ico_audio_unlock(void)
 {
     if (unlock_fn != NULL) {
+        if (lock_depth > 0 && --lock_depth == 0) {
+            __atomic_store_n(&lock_holder, NULL, __ATOMIC_RELEASE);
+        }
         unlock_fn(lock_user);
     }
 }
@@ -31,6 +45,8 @@ void ico_audio_lock_install(IcoAudioLockFn lock, IcoAudioLockFn unlock, void *us
     lock_fn = lock;
     unlock_fn = unlock;
     lock_user = user;
+    lock_depth = 0;
+    __atomic_store_n(&lock_holder, NULL, __ATOMIC_RELEASE);
 }
 
 /* the driver's ticks: written by the serve and read by the take, both

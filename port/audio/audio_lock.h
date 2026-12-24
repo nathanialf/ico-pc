@@ -31,9 +31,14 @@
 
 typedef void (*IcoAudioLockFn)(void *user);
 
-/* Take and release the lock; nothing when none is installed. */
-void ico_audio_lock(void);
+/* Take and release the lock; nothing when none is installed.  The taker's
+   function is kept while it holds the lock (the outermost of a nested
+   take), so the audio thread can say who it waited for. */
+void ico_audio_lock_at(const char *who);
+#define ico_audio_lock() ico_audio_lock_at(__func__)
 void ico_audio_unlock(void);
+/* The function holding the lock now, NULL for none; any thread. */
+const char *ico_audio_lock_holder(void);
 /* Install the lock's functions (both NULL: none).  On the main thread,
    with no audio thread running and the lock not held. */
 void ico_audio_lock_install(IcoAudioLockFn lock, IcoAudioLockFn unlock, void *user);
