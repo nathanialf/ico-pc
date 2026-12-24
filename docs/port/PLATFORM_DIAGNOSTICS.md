@@ -2365,7 +2365,8 @@ before it.
 
 `input: 14 presses arrived (keyboard 4, controllers 10); of 13 on player 1's buttons the game took
 12, 2 of them let go before its next read; lost between two reads: 1 on a controller, 0 keys; read past
-(a menu or a shortcut had them): 0; longest from the press to the program 34 ms`
+(a menu or a shortcut had them): 0; longest from the press to the program 34 ms; the controllers' hold: 0
+left out behind others, 0 dropped`
 (`port/input/press_count.c`), once a 10 s block with a press in it.
 
 - Each press on a button of player 1's pad is followed to its end: `took`, a read of the pad after it had
@@ -2374,8 +2375,11 @@ before it.
   presses on player 1's buttons.
 - `lost ... on a controller`: a press let go between two reads is kept for the next one, and several of
   one button are given one after the other (`port/input/pad_hold.c`, [INPUT.md](INPUT.md#devices)), so
-  this is 0 but for a button mashed faster than the game reads the pad, or a stretch with no reads. With
-  none lost and none read past, the game took every press.
+  this is 0 but for the presses the hold gave up. With none lost and none read past, the game took every
+  press.
+- `the controllers' hold`: the presses it gave up in the block, of every controller, triggers and stick
+  directions too: `left out behind others`, a button mashed faster than the game reads the pad;
+  `dropped`, no read came in time, or a progress screen, a loaded state or a lost focus came between.
 - `let go before its next read`: a short press that was kept down until the game read the pad.
 - A long time from the press to the program says the events waited behind a long step or pump (by the
   event's own time, where the system gives one).
