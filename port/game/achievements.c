@@ -134,7 +134,8 @@ static int c_long_live_the_queen(void)
 
 static int c_you_were_there(void)
 {
-    /* the ending's save step (end.c actEndingSave) */
+    /* the ending's last step: its save (end.c actEndingSave), or its logo on
+       the discs without that save (actEndLogoChk_ntscaug6jun26) */
     return ico_gs_signaled(ICO_GS_EV_ENDING) != 0;
 }
 

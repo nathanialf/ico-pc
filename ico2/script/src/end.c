@@ -3491,6 +3491,11 @@ static void actEndLogoChk_ntscaug6jun26(GObj *volatile self)
             _ACTWait(1);
         }
 
+        /* PC port: these discs' ending is over here (no save step, where the
+           others signal it); the Extras credits end before it */
+        if (!ico_credits_active()) {
+            ico_gs_signal(ICO_GS_EV_ENDING, gFlagGameClear);
+        }
         RequestStageChange(1, boyGObj, 0, 255.0f, 8.0f);
     }
 }

@@ -28,7 +28,10 @@
  * no other button leaves it, and the real ending's roll does not react.  The
  * roll's end is the game's own (ico2/script/src/end.c, linked whole with
  * credits_end_stubs.c): watched to the end, the playback raises no ending
- * signal and sets no clear flag, where the real ending's save step does.  On a disc without the staff scenes'
+ * signal and sets no clear flag.  Then the real ending from the roll's end
+ * on, by each disc's own steps: the ending signal once, before the title is
+ * asked for, from the save step on the discs that have one and from the logo
+ * on the North American and August 2001 discs.  On a disc without the staff scenes'
  * packs (the June 2001 demo) the start is refused and nothing changes.
  */
 #include <stdio.h>
@@ -303,7 +306,8 @@ unsigned int ico_host_main_ticks(void)
 
 /* end.c's side: the ending signal, the scenes' stage change, the actor its
    mail table is hung on, and the wait its threads sleep in */
-static int s_endings, s_changeTo = -1;
+static int s_endings, s_endingArg, s_changeTo = -1;
+static int s_changes, s_changeEndings; /* stage changes, endings by the last */
 static Act s_act;
 static int s_rollWaits; /* waits left until the roll ends */
 static int s_clearSeen; /* gFlagGameClear seen set in a wait */
@@ -312,8 +316,10 @@ static void mainTicks(int n);
 
 void ico_gs_signal(int event, int arg)
 {
-    (void)arg;
-    s_endings += event == ICO_GS_EV_ENDING;
+    if (event == ICO_GS_EV_ENDING) {
+        s_endings++;
+        s_endingArg = arg;
+    }
 }
 
 int RequestStageChange(int no, struct GObj *g, struct GObj *girl, float speed, float wait)
@@ -323,6 +329,8 @@ int RequestStageChange(int no, struct GObj *g, struct GObj *girl, float speed, f
     (void)speed;
     (void)wait;
     s_changeTo = no;
+    s_changes++;
+    s_changeEndings = s_endings;
     return 1;
 }
 
@@ -693,9 +701,8 @@ static void backAtTitle(void)
 
 /* the last scene's own thread (end.c actStaff3RollChk) until the roll ends:
    the title requested, no ending signal, no clear flag; then the game's
-   save step, reached by hand: silent under the playback, and raising both
-   without it (the discs whose ending has the step: the 2001 discs' ending
-   goes from its logo to the title) */
+   logo and, on the discs that have it, save step, reached by hand: silent
+   under the playback */
 static void test_watched(void)
 {
     const int hasStep = !ICO_NTSCAUG6JUN26;
@@ -708,21 +715,53 @@ static void test_watched(void)
     actStaff3RollChk(NULL);
     CHECK(s_simpleTo == ICO_CREDITS_TITLE_STAGE && s_simpleCalls == 1 && s_changeTo == -1);
     CHECK(s_endings == 0 && gFlagGameClear == 0);
+    actEndLogoChk(NULL);
     if (hasStep) {
-        actEndLogoChk(NULL);
         s_clearSeen = 0;
         s_act.mail[0].func(NULL);
-        CHECK(s_endings == 0 && !s_clearSeen);
+        CHECK(!s_clearSeen);
     }
+    CHECK(s_endings == 0);
     backAtTitle();
     CHECK(s_endings == 0);
+}
 
-    if (hasStep) {
-        gFlagGameClear = 0;
-        s_act.mail[0].func(NULL); /* no playback: the real ending's */
-        CHECK(s_endings == 1 && s_clearSeen);
-        s_endings = 0;
+/* the real ending from the roll's end to the title, each disc's own steps
+   (end.c), in a first journey and in a New Game+: the roll's end asks for the
+   beach and signals nothing; the END stage's logo, then the save step where
+   the disc has one, signal the ending once, with the clear flag as it was,
+   before they ask for the title.  The clear flag is set by the save step only
+   and so never on the discs without it */
+static void test_real_ending(void)
+{
+    const int hasStep = !ICO_NTSCAUG6JUN26;
+
+    if (!ico_region_cur()->credits_staff_packs) {
+        return; /* the June 2001 demo: no staff scene and no END stage on the disc */
     }
+    for (int clear = 0; clear < 2; clear++) {
+        CHECK(!ico_credits_active());
+        gFlagGameClear = clear;
+        s_endings = s_changes = s_clearSeen = 0;
+        s_endingArg = s_changeTo = -1;
+        staffRollStartFlag = 1;
+        s_rollWaits = 200;
+        actStaff3RollChk(NULL);
+        CHECK(s_endings == 0 && s_changes == 1 && s_changeTo == 1);
+
+        actEndLogo(NULL);
+        CHECK(s_act.mail[0].func == actEndLogoChk);
+        s_act.mail[0].func(NULL);
+        if (hasStep) {
+            CHECK(s_endings == 0 && s_changes == 1 && s_act.mail[0].func != actEndLogoChk);
+            s_act.mail[0].func(NULL);
+        }
+        CHECK(s_endings == 1 && s_endingArg == clear);
+        CHECK(s_changes == 2 && s_changeTo == 1 && s_changeEndings == 1);
+        CHECK(s_clearSeen == (hasStep || clear));
+        CHECK(gFlagGameClear == clear);
+    }
+    gFlagGameClear = 0;
 }
 
 static void test_leave(void)
@@ -925,6 +964,7 @@ int main(int argc, char **argv)
     test_lock(argc > 1 ? argv[1] : ".", argc > 2 ? argv[2] : "pal");
     test_engine_failure();
     test_leave();
+    test_real_ending();
     if (failures) {
         fprintf(stderr, "credits_test: %d failure(s)\n", failures);
         return 1;
