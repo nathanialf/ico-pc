@@ -286,13 +286,15 @@ static void check_frames(const Dir *d)
 {
     char why[200];
     IcoLegacyTable *t = ico_legacy_load(dir_read, (void *)d, "v0.12.7-android", why, sizeof why);
-    IcoLegacyTable *o = ico_legacy_load(dir_read, (void *)d, "v0.12.6-android", why, sizeof why);
+    IcoLegacyTable *p = ico_legacy_load(dir_read, (void *)d, "v0.12.6-android", why, sizeof why);
+    IcoLegacyTable *o = ico_legacy_load(dir_read, (void *)d, "v0.12.4-android", why, sizeof why);
     IcoSymTab *tab;
     IcoSymTabEnv e;
     size_t i, yield = 0, th = 0, sn = 0, sn_held = 0, held = 0;
 
-    CHECK(t != NULL && t->holds != NULL && o != NULL && o->holds == NULL,
-          "v0.12.7's table says where a thread can sit, v0.12.6's does not");
+    CHECK(t != NULL && t->holds != NULL && p != NULL && p->holds != NULL && o != NULL &&
+              o->holds == NULL,
+          "v0.12.7's and v0.12.6's tables say where a thread can sit, v0.12.4's does not");
     memset(&e, 0, sizeof e);
     e.image_lo = e.text_lo = 0x7000000000ull;
     e.image_hi = e.text_hi = e.image_lo + 0x10000000u;
@@ -315,6 +317,7 @@ static void check_frames(const Dir *d)
           held, yield, th, sn_held, sn);
     ico_symtab_free(tab);
     ico_legacy_free(t);
+    ico_legacy_free(p);
     ico_legacy_free(o);
 }
 

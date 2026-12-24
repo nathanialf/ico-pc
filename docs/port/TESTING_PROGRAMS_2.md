@@ -499,7 +499,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   before it, which keeps none, gives none and loads; a `jumps.z` row the test adds beside it is
   merged in address order; either file cut short is refused, naming it. `frames.z`
   (`check_frames`): the newest table's names the yield and both `thStart` and none of 479 `snprintf`
-  copies; the table before it has none.
+  copies; the table before it has the file too, a table without it gives none.
 - `state_leftover_test.c` (`state_leftover`): a word inside a function that differs here
   (`ICO_XB_STALE_RULE`, `ICO_XB_NUMBER_RULE`), builds A (it saved) and B (it loads) with statics
   `g_sel`, saved, checked and put through the restore's own scan. In live stack (`test_cases`): one
