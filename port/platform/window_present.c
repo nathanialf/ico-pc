@@ -159,9 +159,9 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
         /* OpenGL ES's swap: its wait the GPU's on the picture before, which
            the slot ahead plans (pace_policy.h PaceRtAsk.presentGpu) */
         q->presentGpu = rt_present_gpu();
-        /* the pipe's newer GPU end pulled back on OpenGL ES alone
-           (pace_policy.h PaceRtAsk.backendGles), not switched by the above:
-           desktop OpenGL paces as every other backend, as before */
+        /* OpenGL ES's hand-overs keep the pipe's ends, corrected at its idle
+           asks alone (pace_policy.h PaceRtAsk.backendGles), not switched by
+           the above */
         q->backendGles = rhi_backend() == RHI_BACKEND_OPENGL_ES;
         if (q->slotAhead) {
             q->gpuTypNs = pace_rt_typ_ns(&s_pres.stepEst.gpuTyp);
@@ -283,14 +283,15 @@ static void rt_pipe_posted(Uint64 now, Uint64 refresh, Uint64 period)
                         "window: step rule: the submit thread off: the further pictures "
                         "planned with the picture before's fence while the presents wait "
                         "half a refresh or more (held then on the paced path: mailbox, or vsync "
-                        "off with a cap)\n");
+                        "off with a cap); the GPU's predicted ends held to the pictures it can "
+                        "have, at its longest picture lately, at each idle ask%s\n",
+                        q.backendGles ? "" : " and each hand-over");
             }
         }
     }
-    /* the fence of the picture before only with the submit thread off
-       (pace_policy.h pace_rt_pipe_behind) */
-    pace_rt_pipe_post(&s_pres.rtPipe,
-                      pace_rt_pipe_reads_end(&s_pres.rtPipe, now, &q, pace_rt_pipe_behind(&q)), &q);
+    /* the pipe's ends held to what it can hold first, with no submit thread
+       (pace_policy.h pace_rt_pipe_hand), the cut counted for the block */
+    ico_render_thread_note_hand(pace_rt_pipe_hand(&s_pres.rtPipe, now, &q));
 }
 
 /* A miss's GPU time for the lines: "the GPU's longest picture around it

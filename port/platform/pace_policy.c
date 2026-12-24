@@ -796,6 +796,32 @@ void pace_rt_pipe_post(PaceRtPipe *p, uint64_t readsEndNs, const PaceRtAsk *q)
     }
 }
 
+uint64_t pace_rt_pipe_hand(PaceRtPipe *p, uint64_t postNs, const PaceRtAsk *q)
+{
+    const uint64_t longNs = q->gpuLongNs > q->gpuNs ? q->gpuLongNs : q->gpuNs;
+    uint64_t cut = 0;
+
+    if (!q->submitOn && q->submitNs == 0 && !q->backendGles && longNs != 0) {
+        /* what the pipe can hold as this picture goes in: its job before
+           done, and the pictures still on the GPU at their longest */
+        const uint64_t older = postNs + (q->slotAhead ? 0u : longNs);
+        const uint64_t newer = older + longNs;
+
+        if (p->submitFreeNs > postNs) {
+            p->submitFreeNs = postNs;
+        }
+        if (p->gpuDoneNs[0] > older) {
+            p->gpuDoneNs[0] = older;
+        }
+        if (p->gpuDoneNs[1] > newer) {
+            cut = p->gpuDoneNs[1] - newer;
+            p->gpuDoneNs[1] = newer;
+        }
+    }
+    pace_rt_pipe_post(p, pace_rt_pipe_reads_end(p, postNs, q, pace_rt_pipe_behind(q)), q);
+    return cut;
+}
+
 uint64_t pace_rt_post_gpu_ns(bool keep, const PaceRtTyp *keepTyp, uint64_t gpuNs)
 {
     const uint64_t k = keep ? pace_rt_typ_ns(keepTyp) : 0;
@@ -1180,6 +1206,17 @@ void pace_rt_trace_sum_fix(PaceRtTraceSum *s, uint64_t fixNs)
     }
 }
 
+/* The hand-overs' cuts (pace_rt_pipe_hand), last in the block's line */
+static void sum_hand_text(const PaceRtTraceSum *s, char *out, unsigned len, int *at)
+{
+    if (s->hands != 0) {
+        trace_put(out, len, at,
+                  "; the newer GPU end cut to the pictures the GPU can have at %u hand-overs "
+                  "(%.1f ms on average, at most %.1f)",
+                  s->hands, ns_ms(s->handNs) / s->hands, ns_ms(s->handMaxNs));
+    }
+}
+
 int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, unsigned len)
 {
     const double n = s->asks != 0 ? (double)s->asks : 1.0;
@@ -1196,6 +1233,7 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
                       "%u not idle by the step's deadline",
                       s->fillWaits, ns_ms(s->fillWaitNs) / s->fillWaits, s->fillLate);
         }
+        sum_hand_text(s, out, len, &at);
         return at;
     }
     trace_put(
@@ -1242,12 +1280,13 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
                   s->fillLate, s->fixes, s->fixes != 0 ? ns_ms(s->fixNs) / s->fixes : 0.0);
     }
     if (s->caps != 0) {
-        /* OpenGL with no submit thread (pace_rt_pipe_idle, pace_rt_pipe_cap_ns) */
+        /* no submit thread (pace_rt_pipe_idle, pace_rt_pipe_cap_ns) */
         trace_put(out, len, &at,
                   "; the newer GPU end pulled back to the job's end and the GPU's longest "
                   "picture lately in %u asks (%.1f ms on average)",
                   s->caps, ns_ms(s->capNs) / s->caps);
     }
+    sum_hand_text(s, out, len, &at);
     return at;
 }
 
@@ -1302,10 +1341,9 @@ uint64_t pace_rt_pipe_idle(PaceRtPipe *p, const PaceRtAsk *q, uint64_t jobEndNs,
             /* its slot was free when its reads ended: that GPU end is past */
             p->gpuDoneNs[0] = end;
         }
-        /* OpenGL with no submit thread: the newer picture went to the GPU
-           inside the job, the older one done by its end; the newer ends no
-           later than the GPU's longest picture lately after it (pace_policy.h;
-           every other backend keeps it) */
+        /* no submit thread: the newer picture went to the GPU inside the
+           job, the older one done by its end; the newer ends no later than
+           the GPU's longest picture lately after it (pace_policy.h) */
         p->gpuDoneNs[1] -= pace_rt_pipe_cap_ns(p, q, jobEndNs);
     }
     return abs_diff(was.submitFreeNs, p->submitFreeNs) +
@@ -3002,8 +3040,7 @@ uint64_t pace_rt_pipe_cap_ns(const PaceRtPipe *p, const PaceRtAsk *q, uint64_t j
     const uint64_t end = jobEndNs != 0 && jobEndNs <= q->nowNs ? jobEndNs : q->nowNs;
     const uint64_t longNs = q->gpuLongNs > q->gpuNs ? q->gpuLongNs : q->gpuNs;
 
-    if (!q->backendGles || !q->slotAhead || q->submitOn || longNs == 0 ||
-        p->gpuDoneNs[1] <= end + longNs) {
+    if (!q->slotAhead || q->submitOn || longNs == 0 || p->gpuDoneNs[1] <= end + longNs) {
         return 0;
     }
     return p->gpuDoneNs[1] - (end + longNs);
@@ -3014,5 +3051,14 @@ void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs)
     if (capNs != 0) {
         s->caps++;
         s->capNs += capNs;
+    }
+}
+
+void pace_rt_trace_sum_hand(PaceRtTraceSum *s, uint64_t cutNs)
+{
+    if (cutNs != 0) {
+        s->hands++;
+        s->handNs += cutNs;
+        s->handMaxNs = cutNs > s->handMaxNs ? cutNs : s->handMaxNs;
     }
 }

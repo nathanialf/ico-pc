@@ -848,14 +848,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the game's own too, `testFifoOverloadLong`;
   `testFifoSlowOverrun`: 0.05 to 0.3 ms too slow a step, the rate changing once in 16 s at most)
   and let go again (`testFifoHeldHitches`: held at one a step, a hitch every 5 s;
-  `testLockHitches`: the lock at two a step, too slow and light, with hitches). No submit thread on a backend not OpenGL ES (`testOtherBackends`: desktop
-  OpenGL, Direct3D 11, Vulkan with the submit thread off; `PaceRtAsk.backendGles` and `presentGpu`
-  false), the same
-  32 cells: the pipe's GPU ends after every idle ask and post mixed into one sum, the presents,
-  the shown and the game's rates and the late steps exactly as with the idle ask before the
-  pull-back (`pace_rt_pipe_idle` asked with the cap's own guard off), no newer end below it; the
-  pull-back applied there (the sabotage) pulls ends back and differs in all 32 cells. On the
-  pull-back keyed on no submit thread alone it fails 60 checks.
+  `testLockHitches`: the lock at two a step, too slow and light, with hitches). No submit thread on a
+  backend not OpenGL ES (`testOtherBackends`: desktop OpenGL, Direct3D 11 with its wait for room in
+  the present queue, Vulkan with the submit thread off and a mailbox; 48 cells, each with the pipe
+  carried 50 s ahead and not): the newer GPU end within two of the GPU's longest pictures lately and
+  the reads after every idle ask and hand-over, 0.98 of the rate without the lead, 0.97 of the rule
+  before's, no more late steps (even pictures); the rule before shows 30.0 in every carried cell.
+  Uneven ones (`testOtherSpikes`: G 30 ms, 2 % of the reads 20 ms longer, forty seeds, the three
+  backends' shapes): late steps within 0.25 % of the steps of OpenGL ES's rule in the same cell, 0.97
+  of its rate, no lower than the rule before's rate. A window not
+  selected (`testUnselected`: a minute of reads of 51 ms and 37 ms of GPU, every third present
+  waiting 50 to 60 ms, then G 14.4 and 25 ms at 60 Hz): 0.95 of 60 and 0.9 of `1000 / G` from 1 s
+  after it (the idle ask's pull-back's work), no late step more, where the rule before runs 8 s ahead
+  and shows 30.0; the hand-over's bound by the lead alone, which passes 7 s without it.
 - `rd_submit_queue_test.c`, its hand-overs (`rd_submit_queue`, `testHand`): the pictures on the GPU
   at each hand-over by 0, 1 and 2 (more as 2), the reads that could not tell counted apart (`not
   known`, its words after the others'), the waits and their mean, the 10 s clause word for word,

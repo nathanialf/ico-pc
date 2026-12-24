@@ -4298,12 +4298,76 @@ static void testStepBackoffOwnMisses(void)
     CHECK(e.backoffs == 4 && e.backoff != 0 && e.ownMisses == 0);
 }
 
-/* OpenGL ES's pipe (the Pixel 4 XL: no submit thread, the slot ahead on):
-   the newer GPU end, carried 50 s ahead of the clock, pulled back at an
-   idle ask to the job's end and the GPU's longest picture lately, with the
-   submit thread on not, and on no backend but OpenGL ES (desktop OpenGL,
-   Direct3D 11 and Vulkan with the submit thread off: the same shape, kept
-   as before, the byFence raise alone); the block's clause; the swap's wait read as the
+/* The hand-over (pace_rt_pipe_hand): with no submit thread the pipe's ends
+   held to what it can hold (the job before done, the pictures on the GPU at
+   its longest lately) before the picture is posted, so a run of hand-overs
+   closer together than its predicted cost stays within that; OpenGL ES and
+   the submit thread's as pace_rt_pipe_post alone */
+static void testPipeHand(void)
+{
+    PaceRtAsk q = fillAsk();
+    PaceRtPipe p = {50 * MS, {50000 * MS, 50025 * MS}};
+
+    q.submitOn = false;
+    q.refreshNs = 16666667ull;
+    /* two before done at 90, the one before at most 30 ms (the longest) on:
+       this one's reads end at 98, its GPU time 20 after 120 */
+    CHECK(pace_rt_pipe_hand(&p, 90 * MS, &q) == 50025 * MS - 120 * MS);
+    CHECK(p.submitFreeNs == 98 * MS && p.gpuDoneNs[0] == 120 * MS && p.gpuDoneNs[1] == 140 * MS);
+    /* ends the pipe can hold: untouched */
+    p = (PaceRtPipe){80 * MS, {85 * MS, 110 * MS}};
+    CHECK(pace_rt_pipe_hand(&p, 90 * MS, &q) == 0);
+    CHECK(p.submitFreeNs == 98 * MS && p.gpuDoneNs[0] == 110 * MS && p.gpuDoneNs[1] == 130 * MS);
+    /* without the slot ahead two pictures may still be on the GPU */
+    q.slotAhead = false;
+    p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
+    CHECK(pace_rt_pipe_hand(&p, 90 * MS, &q) == 50025 * MS - 150 * MS);
+    CHECK(p.gpuDoneNs[0] == 150 * MS && p.gpuDoneNs[1] == 170 * MS);
+    q.slotAhead = true;
+
+    /* the presents behind, a picture every 21 ms of 8 ms of reads and 20 of
+       GPU: by the post alone 4 ms more each, 4 s after 1000 (interpolation
+       3); the hand-over's never past the longest, the reads and the GPU's
+       time */
+    q.presentNs = 50 * MS;
+    CHECK(pace_rt_pipe_behind(&q));
+    for (unsigned es = 0; es < 2; es++) {
+        PaceRtPipe a = {0, {0, 0}}, b = {0, {0, 0}};
+
+        q.backendGles = es != 0;
+        for (unsigned k = 1; k <= 1000; k++) {
+            const uint64_t t = k * 21 * MS;
+
+            (void)pace_rt_pipe_hand(&a, t, &q);
+            pace_rt_pipe_post(&b, pace_rt_pipe_reads_end(&b, t, &q, true), &q);
+            if (!es) {
+                CHECK(a.gpuDoneNs[1] <= t + q.gpuLongNs + q.cpuNs + q.gpuNs);
+            } else {
+                CHECK(memcmp(&a, &b, sizeof a) == 0); /* OpenGL ES's as posted */
+            }
+        }
+        CHECK(b.gpuDoneNs[1] > 21000 * MS + 3900 * MS);
+    }
+    q.backendGles = false;
+    /* the submit thread on, or its job before the next picture: as posted */
+    for (unsigned k = 0; k < 2; k++) {
+        PaceRtPipe a = {500 * MS, {50000 * MS, 50025 * MS}}, b = a;
+
+        q.submitOn = k == 0;
+        q.submitNs = k == 0 ? 0 : 7 * MS;
+        CHECK(pace_rt_pipe_hand(&a, 90 * MS, &q) == 0);
+        pace_rt_pipe_post(&b, pace_rt_pipe_reads_end(&b, 90 * MS, &q, false), &q);
+        CHECK(memcmp(&a, &b, sizeof a) == 0);
+    }
+}
+
+/* The pipe with no submit thread and the slot ahead on (OpenGL ES on the
+   Pixel 4 XL; desktop OpenGL, Direct3D 11 and Vulkan with the submit thread
+   off, the same shape: window_present.c rt_ask leaves backendGles and
+   presentGpu false there): the newer GPU end, carried 50 s ahead of the
+   clock, pulled back at an idle ask to the job's end and the GPU's longest
+   picture lately, whatever backendGles and presentGpu say, and not with the
+   submit thread on; the block's clause; the swap's wait read as the
    GPU's (PaceRtAsk.presentGpu): no PACE_RT_BEHIND and no fence before
    from it with the slot ahead, both without it */
 static void testGlPipe(void)
@@ -4339,33 +4403,22 @@ static void testGlPipe(void)
     p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
     CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 0);
     q.slotAhead = true;
-    /* not OpenGL ES (desktop OpenGL, Direct3D 11, Vulkan with the submit
-       thread off: window_present.c rt_ask leaves backendGles and presentGpu
-       false there, main's ask): no
-       submit thread and the slot ahead on, kept as before, whatever
-       presentGpu says; blocked on the slot, raised to a picture later
-       only where it was sooner (the raise before the cap) */
-    q.backendGles = false;
-    for (unsigned k = 0; k < 2; k++) {
-        q.presentGpu = k != 0;
-        p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
-        CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 0);
-        (void)pace_rt_pipe_idle(&p, &q, 96 * MS, false);
-        CHECK(p.gpuDoneNs[0] == 96 * MS && p.gpuDoneNs[1] == 50025 * MS);
-        p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
-        (void)pace_rt_pipe_idle(&p, &q, 96 * MS, true);
-        CHECK(p.gpuDoneNs[0] == 96 * MS && p.gpuDoneNs[1] == 50025 * MS);
+    /* every backend's reading (backendGles, presentGpu): pulled back alike;
+       blocked on the slot, an end sooner than a picture later raised to it */
+    for (unsigned k = 0; k < 4; k++) {
+        q.backendGles = (k & 1u) != 0;
+        q.presentGpu = (k & 2u) != 0;
+        for (unsigned fence = 0; fence < 2; fence++) {
+            p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
+            CHECK(pace_rt_pipe_cap_ns(&p, &q, 96 * MS) == 50025 * MS - 126 * MS);
+            (void)pace_rt_pipe_idle(&p, &q, 96 * MS, fence != 0);
+            CHECK(p.gpuDoneNs[0] == 96 * MS && p.gpuDoneNs[1] == 126 * MS);
+        }
         p = (PaceRtPipe){0, {50 * MS, 60 * MS}};
         (void)pace_rt_pipe_idle(&p, &q, 96 * MS, true);
         CHECK(p.gpuDoneNs[0] == 96 * MS && p.gpuDoneNs[1] == 116 * MS);
     }
-    /* OpenGL ES with the swap's reading switched off (ICO_PACE_GL_SWAP_GPU=0:
-       presentGpu false): still pulled back */
-    q.backendGles = true;
     q.presentGpu = false;
-    p = (PaceRtPipe){0, {50000 * MS, 50025 * MS}};
-    (void)pace_rt_pipe_idle(&p, &q, 96 * MS, false);
-    CHECK(p.gpuDoneNs[1] == 126 * MS);
 
     memset(&sum, 0, sizeof sum);
     sum.asks = 1;
@@ -4376,6 +4429,48 @@ static void testGlPipe(void)
     (void)pace_rt_trace_sum_text(&sum, 10.0, line, sizeof line);
     CHECK(strstr(line, "; the newer GPU end pulled back to the job's end and the GPU's longest "
                        "picture lately in 2 asks (25000.0 ms on average)") != NULL);
+    /* the hand-overs' cuts: none said nothing; two, their mean and the
+       longer, after the asks' parts and with no ask */
+    CHECK(strstr(line, "hand-overs") == NULL);
+    pace_rt_trace_sum_hand(&sum, 0);
+    pace_rt_trace_sum_hand(&sum, 30 * MS);
+    pace_rt_trace_sum_hand(&sum, 10 * MS);
+    CHECK(sum.hands == 2 && sum.handNs == 40 * MS && sum.handMaxNs == 30 * MS);
+    {
+        static const char said[] = "; the newer GPU end cut to the pictures the GPU can have at 2 "
+                                   "hand-overs (20.0 ms on average, at most 30.0)";
+
+        (void)pace_rt_trace_sum_text(&sum, 10.0, line, sizeof line);
+        CHECK(strstr(line, "(25000.0 ms on average)") != NULL && strstr(line, said) != NULL);
+        sum.asks = 0;
+        (void)pace_rt_trace_sum_text(&sum, 10.0, line, sizeof line);
+        CHECK(strstr(line, "in 10 s 0 further presents asked of the rule") == line &&
+              strstr(line, said) != NULL);
+    }
+    {
+        /* every part at once, large counts and times: whole in the log's
+           buffer (render_thread.c) */
+        PaceRtTraceSum full;
+        char all[PACE_RT_SUM_TEXT_MAX];
+
+        memset(&full, 0, sizeof full);
+        full.asks = full.held = full.byNext = full.byAfter = full.byGpu = 6000;
+        full.behind = full.fenceBefore = full.frames = full.framesHeld = 6000;
+        full.fillWaits = full.fillLate = full.fixes = full.caps = full.hands = 6000;
+        for (unsigned k = 0; k < PACE_RT_BOUNDS; k++) {
+            full.bound[k] = 6000;
+        }
+        full.overNextNs = full.overAfterNs = full.overGpuNs = 6000 * (300000 * MS);
+        full.fillWaitNs = full.fixNs = full.capNs = full.handNs = 6000 * (300000 * MS);
+        full.busyLeftNs = full.readsNs = full.cpuNs = full.interpNs = 6000 * (10000 * MS);
+        full.submitNs = full.gpuNs = full.presentNs = 6000 * (10000 * MS);
+        full.stepNs = full.afterNs = 6000 * (10000 * MS);
+        full.handMaxNs = 300000 * MS;
+        CHECK(pace_rt_trace_sum_text(&full, 10.0, all, sizeof all) < (int)sizeof all);
+        CHECK(strstr(all, "hand-overs (300000.0 ms on average, at most 300000.0)") != NULL);
+        printf("the step rule's block line with every part: %u bytes of %u\n",
+               (unsigned)strlen(all), (unsigned)sizeof all);
+    }
 
     /* the presents behind: a swap of 10 ms on a 90 Hz display, paced, not
        as made, no submit thread */
@@ -4544,6 +4639,7 @@ int main(void)
     testGridPeriod();
     testVblankLaws();
     testFillParts();
+    testPipeHand();
     testGlPipe();
 
     if (fails) {

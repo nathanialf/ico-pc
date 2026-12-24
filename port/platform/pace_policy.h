@@ -1735,10 +1735,9 @@ typedef struct PaceRtAsk {
     bool presentGpu;
     /* The backend is OpenGL ES (RHI_BACKEND_OPENGL_ES: window_present.c
        rt_ask), whatever the release candidate's switch for presentGpu says:
-       the pipe's newer GPU end is pulled back there alone
-       (pace_rt_pipe_cap_ns), the backend it was proven on (the Pixel 4 XL).
-       Desktop OpenGL, Direct3D 11 and Vulkan with the submit thread off
-       have no submit thread either, and pace with that end as before */
+       its hand-overs keep the pipe's ends as they are (pace_rt_pipe_hand),
+       corrected at the idle asks alone (pace_rt_pipe_cap_ns), the pacing
+       measured on the Pixel 4 XL */
     bool backendGles;
 } PaceRtAsk;
 
@@ -1752,6 +1751,36 @@ uint64_t pace_rt_pipe_reads_end(const PaceRtPipe *p, uint64_t postNs, const Pace
  * (postGpuNs where set: a keep frame's) after the later of those reads and
  * the picture before it (gpuNs 0: the GPU's ends kept) */
 void pace_rt_pipe_post(PaceRtPipe *p, uint64_t readsEndNs, const PaceRtAsk *q);
+
+/* A picture really handed over at postNs (window_present.c rt_pipe_posted):
+ * the pipe's ends first held to what the pipe can hold, then the picture's
+ * reads' end predicted (pace_rt_pipe_reads_end, pace_rt_pipe_behind) and
+ * posted.  The rule: the prediction never runs further ahead of the clock
+ * than the pictures in flight take, at their measured times, so a rate the
+ * device can make is never refused for work the GPU does not have.
+ *   With no submit thread (q->submitOn false, submitNs 0) the render thread
+ * hands each picture to the GPU and presents it inside its own job, and a
+ * hand-over drains the job before.  So at postNs that job is done
+ * (submitFreeNs no later than postNs); with the slot ahead the GPU is done
+ * with the picture before that one (gpuDoneNs[0] no later than postNs) and
+ * has the job before's at most (gpuDoneNs[1] no later than its longest
+ * picture lately after postNs); without the slot ahead both may still be on
+ * it, one longest picture more each.  After the post the newer end is at
+ * most that, the picture's own reads and its GPU time ahead.
+ *   Before, each post started at the newer end the posts before it had
+ * predicted, and with the presents behind (pace_rt_pipe_behind) put the
+ * picture's reads after it too: wherever the reads and the GPU's time
+ * together were longer than the time between hand-overs, every picture added
+ * the difference.  A Chromebook on desktop OpenGL (reads of 51 ms, 37 ms of
+ * GPU, some presents waiting 50 to 60 ms with its window not selected) ran
+ * the prediction up by 35 s in 144 s, 276 s at the most, and every light
+ * scene after it was held at one picture a game frame until the clock had
+ * caught up (pace_rate_test testUnselected).
+ *   OpenGL ES (q->backendGles) keeps its ends here and is corrected at its
+ * idle asks, as measured on the phone; with the submit thread on the ends
+ * are that thread's too, and are kept.  Returns how far the newer end was
+ * cut (ns; 0: not at all). */
+uint64_t pace_rt_pipe_hand(PaceRtPipe *p, uint64_t postNs, const PaceRtAsk *q);
 
 /* The GPU's time a keep frame's picture is planned by (PaceRtAsk.postGpuNs):
  * keep, the picture handed over is a keep frame's (rd_last_frame_keep), and
@@ -1965,6 +1994,10 @@ typedef struct PaceRtTraceSum {
        (pace_rt_pipe_cap_ns), by how much */
     unsigned caps;
     uint64_t capNs;
+    /* The hand-overs that cut it to what the pipe can hold
+       (pace_rt_pipe_hand), by how much, and the most of one */
+    unsigned hands;
+    uint64_t handNs, handMaxNs;
 } PaceRtTraceSum;
 
 /* One ask of the rule (why its answer: PACE_RT_MISS held by t->test) */
@@ -1981,9 +2014,13 @@ void pace_rt_trace_sum_fix(PaceRtTraceSum *s, uint64_t fixNs);
  * 0 counts nothing): "; the newer GPU end pulled back to the job's end and the
  * GPU's longest picture lately in N asks (X ms on average)" */
 void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs);
+/* A hand-over's cut of the newer GPU end (pace_rt_pipe_hand's; 0 counts
+ * nothing): "; the newer GPU end cut to the pictures the GPU can have at N
+ * hand-overs (X ms on average, at most Y)", with no ask in the block too */
+void pace_rt_trace_sum_hand(PaceRtTraceSum *s, uint64_t cutNs);
 
 /* The block's line after "window: step rule: " (nothing asked: the
- * count alone):
+ * count, the waits and the hand-overs' cuts alone):
  *   in 10 s 1214 further presents asked of the rule, 581 held by a step's
  *   period (575 the next step's start past its slack, by 6.1 ms on
  *   average; 6 the step after's, by 1.2 ms), 633 passed by the rule; the held
@@ -1995,7 +2032,8 @@ void pace_rt_trace_sum_cap(PaceRtTraceSum *s, uint64_t capNs);
  *   interpolation), the submit thread's part 7.7 ms, the GPU 21.7 ms a
  *   picture, the present's wait 7.6 ms at the longest lately, the next
  *   step planned at 5.0 ms, the step after at 5.0 ms
- * The length snprintf gives. */
+ * The length snprintf gives; with every part it fits PACE_RT_SUM_TEXT_MAX. */
+#define PACE_RT_SUM_TEXT_MAX 2560
 int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, unsigned len);
 
 /* Vsync off and the frame rate uncapped, the timer path (no FIFO lock),
@@ -2066,18 +2104,20 @@ uint64_t pace_rt_gpu_long(uint64_t estNs, uint64_t sampleNs);
  *     picture whose slot the next picture takes (gpuDoneNs[0]) was then,
  *     and the picture after it (gpuDoneNs[1]) ends at least q->gpuNs later;
  *     not byFence: that GPU end was no later than then;
- *   - on OpenGL ES (q->backendGles) with the slot ahead and no submit
- *     thread (q->submitOn false: the render thread hands each picture to
- *     the GPU and presents it inside its own job; desktop OpenGL, Direct3D
- *     11 and Vulkan with the submit thread off, the same shape, keep the
- *     newer end as it was), the newer picture (gpuDoneNs[1]) went to the GPU before
+ *   - with the slot ahead and no submit thread (q->submitOn false: the
+ *     render thread hands each picture to the GPU and presents it inside its
+ *     own job: OpenGL, OpenGL ES, Direct3D 11, whose job may end later still
+ *     by its wait for room in the present queue, and Vulkan with the submit
+ *     thread off), the newer picture (gpuDoneNs[1]) went to the GPU before
  *     the job ended and the older one was done by then: it ends no later
  *     than the GPU's longest picture lately (q->gpuLongNs, at least
  *     q->gpuNs) after that end, and is pulled back to it
- *     (pace_rt_pipe_cap_ns: by how much).  Without it the newer end was never pulled back and each post
- *     started the next picture there: on OpenGL ES the Pixel 4 XL's pipe ran
- *     40 to 55 s ahead of the clock and the GPU test held every further
- *     present (one picture a game frame, pace_rate_test testPhoneGl).
+ *     (pace_rt_pipe_cap_ns: by how much).  Without it the newer end was
+ *     never pulled back and each post started the next picture there: on
+ *     OpenGL ES the Pixel 4 XL's pipe ran 40 to 55 s ahead of the clock, on
+ *     desktop OpenGL a Chromebook's up to 276 s, and the GPU test held every
+ *     further present (one picture a game frame, pace_rate_test testPhoneGl,
+ *     testOtherBackends).
  * The pipe predicts by the median GPU time and the typical reads; the
  * GPU's own times run longer than the median (rc33 :884: the median 20.5
  * ms, the mean 21.9, the worst 37), so its ends drift early under a
