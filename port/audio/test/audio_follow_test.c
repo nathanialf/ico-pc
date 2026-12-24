@@ -761,7 +761,8 @@ static int plan_run(const Plan *p)
     plan_first = -1;
     pull_render = plan_render;
     while (due < end) {
-        while (dev <= (double)due) {
+        /* a block's callbacks at their own time: none ahead of this vsync */
+        while (dev + (block & 1 ? p->jitter_us : 0) <= (double)due) {
             const int n =
                 size > TAKE && p->new_block == 0 ? TAKE : (int)(period_ns * 48 / 1000000u);
             const int asks = p->new_block != 0 && due > end / 2 ? p->new_block : n;
@@ -899,6 +900,9 @@ static void test_when(void)
           "%d opens, %.0f ms a callback, phase %d", n, (double)period_ns / 1e6, lead.phase);
     plan_render = quiet_render;
     plan_hole = 30000;
+    /* a callback's stamp may be newer than the vsync's clock */
+    CHECK(!lead_past(1000, 1001, 100) && !lead_past(1000, 900, 100) && lead_past(1000, 899, 100),
+          "a stamp from after the look counts as old");
 }
 
 /* A longer period's render goes in parts; the lock taken by the game's side
