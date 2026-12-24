@@ -332,6 +332,10 @@ typedef struct IcoInputRaw {
        filled them (a test's snapshot, the headless build): the trigger then
        reads at half as without the option */
     unsigned char stage[2];
+    /* the stick directions as buttons (bit ICO_GP_* - ICO_GP_LX_NEG), when
+       dir_set: the device layer keeps a flick for a read (pad_hold.h); not
+       set, axis past half */
+    unsigned char dir, dir_set;
 } IcoInputRaw;
 
 #define ICO_BIND_MAX 4

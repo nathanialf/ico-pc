@@ -149,6 +149,8 @@ void ico_input_raw_merge_pad(IcoInputRaw *merged, const IcoInputRaw *pad)
         }
     }
     ico_trigger_stages_merge(merged, pad);
+    merged->dir |= pad->dir;
+    merged->dir_set |= pad->dir_set;
 }
 
 void ico_kb2_player1_raw(const IcoBindings *b, const IcoInputRaw *merged, const IcoInputRaw *slot0,
@@ -161,6 +163,8 @@ void ico_kb2_player1_raw(const IcoBindings *b, const IcoInputRaw *merged, const 
     memcpy(out->gp, slot0->gp, sizeof(out->gp));
     memcpy(out->axis, slot0->axis, sizeof(out->axis));
     memcpy(out->stage, slot0->stage, sizeof(out->stage));
+    out->dir = slot0->dir;
+    out->dir_set = slot0->dir_set;
 }
 
 void ico_kb2_player2(const IcoBindings *b, const IcoInputRaw *pad, const unsigned char *key,
@@ -175,6 +179,8 @@ void ico_kb2_player2(const IcoBindings *b, const IcoInputRaw *pad, const unsigne
     memcpy(raw.gp, pad->gp, sizeof(raw.gp));
     memcpy(raw.axis, pad->axis, sizeof(raw.axis));
     memcpy(raw.stage, pad->stage, sizeof(raw.stage)); /* its triggers' stages */
+    raw.dir = pad->dir;
+    raw.dir_set = pad->dir_set;
     raw.gamepads = pad->gamepads;
     raw.dt = pad->dt;
     p2.keyboard = 0;

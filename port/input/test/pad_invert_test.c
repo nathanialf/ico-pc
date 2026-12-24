@@ -731,9 +731,11 @@ static void test_scans(void)
 
     CHECK(f != NULL && end != NULL);
     if (f != NULL && end != NULL) {
-        const char *axis = strstr(f, "s_raw.axis[a]");
+        const char *axis = strstr(f, "source_value(&s_raw, j)");
+        const char *value = strstr(t, "static float source_value(");
 
         CHECK(axis != NULL && axis < end);
+        CHECK(value != NULL && strstr(value, "-raw->axis[d / 2] : raw->axis[d / 2]") != NULL);
         const char *note = strstr(f, "ico_input_note_pad_press(&s_bind, j);");
 
         CHECK(note != NULL && note < end);
