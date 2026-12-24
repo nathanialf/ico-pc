@@ -1980,7 +1980,7 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   and white: the matte's alpha within 2 and colour within 2 (where alpha >= 192), the box of alpha
   >= 8, the square with its 10 % margin and its shift and shrink at the frame's edge, the 256 x 256
   crop when shrinking and growing, the 48/32/16 downscales keeping colour at clear edges, the ghost
-  refusal at 3 px and acceptance at 0 and 1 px, and the single-frame luma key (`app_icon_image`); the clear background (matte and luma key: corner texels alpha 0, the letter's centre opaque) and `ico_icon_flat` (a flat alpha-215 wash is recognised).
+  refusal at 3 px and acceptance at 0 and 1 px, and the single-frame luma key (`app_icon_image`); the clear background (matte and luma key: corner texels alpha 0, the letter's centre opaque) and `ico_icon_flat` (a flat alpha-215 wash is recognised); the menu's round plate (`ico_icon_plate`) by ChromeOS's circle test, which the bare letter and a square fail, with clear corners and the letter centred and light on dark at 256 and 48.
 - `ico_icon_test.c`: `ico_icon_write` read back: the header (count 4), `dwBytesInRes = 40 + w*h*4 +
   mask`, the bottom-up BGRA rows, the clear column kept clear, the zero mask, the 256 entry holding
   the PNG byte for byte, contiguous offsets ending at the file's end, no `.tmp` (`ico_icon`).
@@ -2018,8 +2018,10 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   Unix hosts): the entry's exact text, the `Exec` quoting for `/games/my dir/ico_pc` and for `$`, `"`,
   `\`, a backtick and `%`, the refusals (empty, a control character, too small a buffer), the data
   folder rule (`XDG_DATA_HOME` absolute, else `HOME/.local/share`), and an install over a fake data
-  folder: the PNG copied byte for byte, both files under the app id's name, no `.tmp`, a second
-  install replacing the first, nothing written for a missing PNG (`desktop_entry`).
+  folder: the PNG byte for byte, both files under the app id's name, no `.tmp`, a second install
+  replacing the first; and the start's refresh (`desktop_icon.c`): an entry without the
+  keywords line and a bare icon brought up to date with the program's path kept, nothing written at the
+  next start, for no entry (no folder either), for a changed entry or for the player's own picture (`desktop_entry`).
 - `steam_shortcut_test.c`: Add to Steam's CRC and id, a sample `shortcuts.vdf` appended byte-true,
   the duplicate check, `loginusers.vdf`, and the recorded program path: the AppImage file when
   `APPIMAGE` names one and the program lies under `APPDIR`, else the program itself

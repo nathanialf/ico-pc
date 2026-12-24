@@ -126,6 +126,7 @@
 #include "steam_shortcut.h"
 #if defined(__linux__) && !defined(__ANDROID__)
 #include "desktop_entry.h"
+#include "desktop_icon.h"
 #endif
 #endif
 #include "upscale_pictures.h"
@@ -541,14 +542,16 @@ static int steam_add_handler(void)
 /* Extras > Add to the applications menu: Linux only (a desktop entry for the
    freedesktop menus; port/platform/desktop_entry.h). The program is the one
    Add to Steam starts: the AppImage file when run from one. The picture is
-   the icon the title screen's capture made; before it exists the entry is
+   the icon the title screen's capture made, on its plate (desktop_icon.h);
+   before it exists the entry is
    written without one (the menu then shows its generic icon) and the log
    says so. */
 #if defined(__linux__) && !defined(__ANDROID__)
 static int desktop_add_handler(void)
 {
     char exe[1024], home[1024], png[1024];
-    const char *picture = NULL;
+    uint8_t *picture = NULL;
+    size_t pictureN = 0;
     int r;
 
     if (ico_steam_self_exe(exe, sizeof(exe)) != 0 ||
@@ -557,12 +560,25 @@ static int desktop_add_handler(void)
         return UI_DESKTOP_FAILED;
     }
     if (ico_app_icon_current_path(png, sizeof(png), 0) == 0 && png[0] != '\0') {
-        picture = png;
+        (void)ico_desktop_icon_png(png, &picture, &pictureN);
     }
-    r = ico_desktop_entry_install(home, exe, picture);
+    r = ico_desktop_entry_install(home, exe, picture, pictureN);
     fprintf(stderr, "ico_pc: applications menu: %s in %s (%s): %s\n", exe, home,
             picture != NULL ? "with the icon" : "no icon made yet", r == 0 ? "written" : "failed");
+    free(picture);
     return r == 0 ? UI_DESKTOP_DONE : UI_DESKTOP_FAILED;
+}
+
+/* an entry an earlier press wrote gets the present icon, at the start and
+   when the title's capture has just made one; nothing without an entry */
+static void desktop_icon_refresh(void)
+{
+    char home[1024], png[1024];
+
+    if (ico_desktop_entry_data_home(home, sizeof(home)) == 0 &&
+        ico_app_icon_current_path(png, sizeof(png), 0) == 0) {
+        (void)ico_desktop_icon_refresh(home, png);
+    }
 }
 #endif
 
@@ -2836,6 +2852,7 @@ open_window:
 #if defined(__linux__) && !defined(__ANDROID__)
     /* Extras > Add to the applications menu (Linux only; desktop_add_handler) */
     ui_settings_set_desktop_handler(desktop_add_handler);
+    desktop_icon_refresh();
 #endif
     ui_settings_set_texture_export_host(&s_texExportHost);
     /* Graphics > Graphics API lists the renderers this build links (the page
@@ -3539,6 +3556,9 @@ int ico_window_pump(void)
        (SDL_SetWindowIcon: the main thread, this one) */
     if (ico_app_icon_changed_take()) {
         (void)ico_app_icon_apply(s_window);
+#if defined(__linux__) && !defined(__ANDROID__)
+        desktop_icon_refresh();
+#endif
     }
     rd_pipelines_lazy_tick();
     ico_diag_set_pipelines_made(rd_pipeline_count());

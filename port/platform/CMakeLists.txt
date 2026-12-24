@@ -505,13 +505,14 @@ if(WIN32)
 endif()
 
 # Extras > Add to the applications menu (desktop_entry.c): the entry's text
-# and the install over a fake data folder under the build folder
+# and the install over a fake data folder under the build folder, and its
+# picture and the start's refresh of an earlier entry (desktop_icon.c)
 # (Linux and the other Unixes: the test sets environment variables with setenv)
 if(UNIX)
-    add_executable(desktop_entry_test test/desktop_entry_test.c desktop_entry.c)
+    add_executable(desktop_entry_test test/desktop_entry_test.c desktop_entry.c desktop_icon.c)
     target_include_directories(desktop_entry_test PRIVATE .)
     target_compile_options(desktop_entry_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-    target_link_libraries(desktop_entry_test PRIVATE ico_host_fs)
+    target_link_libraries(desktop_entry_test PRIVATE ico_render ico_platform ico_miniz ico_host_fs)
     if(ICO_RUN_TESTS)
         add_test(NAME desktop_entry COMMAND desktop_entry_test "${CMAKE_CURRENT_BINARY_DIR}")
     endif()
