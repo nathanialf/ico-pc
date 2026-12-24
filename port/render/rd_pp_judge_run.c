@@ -163,9 +163,11 @@ void rd__ppj_end(void)
                 }
             }
             s_ownN = n;
-            rd__log("VU pre-pass timed in play: ready: the %u pipelines without it that the "
-                    "pictures ask for are made, %.1f s after the first was asked for",
-                    s_ownN, s_ownN ? (rd__now_ms() - s_ownMs) / 1000.0 : 0.0);
+            if (s_ownN != 0u) { /* none asked for: nothing to say */
+                rd__log("VU pre-pass timed in play: ready: the %u pipelines without it that the "
+                        "pictures ask for are made, %.1f s after the first was asked for",
+                        s_ownN, (rd__now_ms() - s_ownMs) / 1000.0);
+            }
         }
     } else if (g_rdPerf.ppUnmade) {
         s_ready = 0;
