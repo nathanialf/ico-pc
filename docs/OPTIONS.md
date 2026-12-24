@@ -1356,15 +1356,17 @@ and Achievement pop-ups. The rows that change how the game plays are under
 - **Add to the applications menu** (on the title screen's Extras page only;
   on Linux only): puts the game in your desktop's applications menu, with
   its icon, so you can start it from there. It writes two files in your
-  user folder, never anywhere else and never before you press the row:
+  user folder, never anywhere else and never before you press the row
+  (once you have, the game keeps the icon up to date when it starts):
   `com.defnf.icopc.desktop` in `~/.local/share/applications` and the icon
   in `~/.local/share/icons/hicolor/256x256/apps` (if you have set
   `XDG_DATA_HOME`, that folder replaces `~/.local/share`). The menu entry
   starts the program you are running now: the AppImage file when you run
   one, so if you move or rename the game, press the row again from there.
-  The icon is the I from the title, once the game has made it; until then
-  the entry is written without it, and pressing the row again after the
-  next title screen adds it. To remove the entry, delete those two files.
+  The icon is the I from the title on a dark circle, once the game has
+  made it; until then the entry is written without it, and the game adds
+  it by itself at the next title screen. An entry or icon you changed
+  yourself is left as it is. To remove the entry, delete those two files.
   Some desktops show a new entry only after you log in again. On Wayland
   desktops the entry is also what gives the game's window its icon.
   [Details](port/APP_ICON.md#the-applications-menu). On Windows and the Mac

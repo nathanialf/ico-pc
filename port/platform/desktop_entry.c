@@ -8,11 +8,27 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "app_icon.h" /* ico_app_icon_png_flat */
 #include "host_fs.h"
 
 #define PATH_MAX_ICO 4096
 
-int ico_desktop_entry_text(char *out, size_t size, const char *exe)
+/* the entry's text around the quoted program path */
+#define ENTRY_HEAD                                                                                 \
+    "[Desktop Entry]\n"                                                                            \
+    "Type=Application\n"                                                                           \
+    "Name=ICO\n"                                                                                   \
+    "Exec=\""
+#define ENTRY_TAIL                                                                                 \
+    "\"\n"                                                                                         \
+    "Icon=" ICO_DESKTOP_APP_ID "\n"                                                                \
+    "Categories=Game;\n"                                                                           \
+    "Terminal=false\n"                                                                             \
+    "StartupWMClass=" ICO_DESKTOP_APP_ID "\n"
+/* the last line of an entry whose icon is in place (desktop_entry.h) */
+#define ENTRY_KEYWORDS "Keywords=ICO;\n"
+
+int ico_desktop_entry_text(char *out, size_t size, const char *exe, int icon)
 {
     char q[PATH_MAX_ICO * 4 + 8];
     size_t n = 0;
@@ -49,16 +65,7 @@ int ico_desktop_entry_text(char *out, size_t size, const char *exe)
         q[n++] = (char)*p;
     }
     q[n] = '\0';
-    w = snprintf(out, size,
-                 "[Desktop Entry]\n"
-                 "Type=Application\n"
-                 "Name=ICO\n"
-                 "Exec=\"%s\"\n"
-                 "Icon=" ICO_DESKTOP_APP_ID "\n"
-                 "Categories=Game;\n"
-                 "Terminal=false\n"
-                 "StartupWMClass=" ICO_DESKTOP_APP_ID "\n",
-                 q);
+    w = snprintf(out, size, ENTRY_HEAD "%s" ENTRY_TAIL "%s", q, icon ? ENTRY_KEYWORDS : "");
     if (w < 0 || (size_t)w >= size) {
         out[0] = '\0';
         return -1;
@@ -175,47 +182,132 @@ static unsigned char *slurp(const char *path, size_t *n)
     return buf;
 }
 
-int ico_desktop_entry_install(const char *dataHome, const char *exe, const char *pngPath)
+/* the two files' paths under dataHome, and the icon's folder; 0, or -1 */
+static int entry_path(char *out, size_t size, const char *dataHome)
+{
+    const int w = snprintf(out, size, "%s/applications/" ICO_DESKTOP_APP_ID ".desktop", dataHome);
+    return w < 0 || (size_t)w >= size ? -1 : 0;
+}
+
+#define ICON_DIR "icons/hicolor/256x256/apps"
+
+static int icon_path(char *out, size_t size, const char *dataHome)
+{
+    const int w = snprintf(out, size, "%s/" ICON_DIR "/" ICO_DESKTOP_APP_ID ".png", dataHome);
+    return w < 0 || (size_t)w >= size ? -1 : 0;
+}
+
+/* the icon through its folder (made when missing) */
+static int write_icon(const char *dataHome, const unsigned char *png, size_t pngN)
+{
+    char dir[PATH_MAX_ICO], file[PATH_MAX_ICO];
+
+    if (snprintf(dir, sizeof(dir), "%s/" ICON_DIR, dataHome) >= (int)sizeof(dir) ||
+        icon_path(file, sizeof(file), dataHome) != 0 || make_dirs(dir) != 0) {
+        return -1;
+    }
+    return write_atomic(file, png, pngN);
+}
+
+int ico_desktop_entry_install(const char *dataHome, const char *exe, const unsigned char *png,
+                              size_t pngN)
 {
     char text[PATH_MAX_ICO * 2 + 256];
-    char appDir[PATH_MAX_ICO], iconDir[PATH_MAX_ICO], file[PATH_MAX_ICO];
-    int haveIcon = pngPath != NULL && pngPath[0] != '\0';
-    unsigned char *png = NULL;
-    size_t pngN = 0;
+    char appDir[PATH_MAX_ICO], file[PATH_MAX_ICO];
+    const int haveIcon = png != NULL && pngN > 0;
 
     if (dataHome == NULL || dataHome[0] == '\0' ||
-        ico_desktop_entry_text(text, sizeof(text), exe)) {
+        ico_desktop_entry_text(text, sizeof(text), exe, haveIcon) != 0 ||
+        snprintf(appDir, sizeof(appDir), "%s/applications", dataHome) >= (int)sizeof(appDir) ||
+        entry_path(file, sizeof(file), dataHome) != 0) {
         return -1;
     }
-    if (haveIcon) {
-        /* read first: a missing picture refuses before anything is written */
-        png = slurp(pngPath, &pngN);
-        if (png == NULL || pngN == 0) {
-            free(png);
-            return -1;
+    if (haveIcon && write_icon(dataHome, png, pngN) != 0) {
+        return -1;
+    }
+    return make_dirs(appDir) == 0 ? write_atomic(file, text, strlen(text)) : -1;
+}
+
+/* the entry's bytes when it is one this game wrote, else NULL; *keywords:
+   its last line is the keywords' */
+static unsigned char *own_entry(const char *dataHome, size_t *n, int *keywords)
+{
+    const size_t head = strlen(ENTRY_HEAD), tail = strlen(ENTRY_TAIL), kw = strlen(ENTRY_KEYWORDS);
+    char file[PATH_MAX_ICO];
+    unsigned char *t;
+    size_t end;
+
+    if (dataHome == NULL || dataHome[0] == '\0' || entry_path(file, sizeof(file), dataHome) != 0 ||
+        (t = slurp(file, n)) == NULL) {
+        return NULL;
+    }
+    end = *n;
+    *keywords = end > kw && memcmp(t + end - kw, ENTRY_KEYWORDS, kw) == 0;
+    end -= *keywords ? kw : 0;
+    /* one line of a path between the two: more lines are somebody's change */
+    if (end <= head + tail || memcmp(t, ENTRY_HEAD, head) != 0 ||
+        memcmp(t + end - tail, ENTRY_TAIL, tail) != 0 ||
+        memchr(t + head, '\n', end - tail - head) != NULL) {
+        free(t);
+        return NULL;
+    }
+    return t;
+}
+
+int ico_desktop_entry_ours(const char *dataHome)
+{
+    size_t n = 0;
+    int keywords = 0;
+    unsigned char *t = own_entry(dataHome, &n, &keywords);
+
+    free(t);
+    return t != NULL;
+}
+
+int ico_desktop_entry_refresh(const char *dataHome, const unsigned char *png, size_t pngN)
+{
+    char file[PATH_MAX_ICO];
+    unsigned char *entry, *old;
+    size_t n = 0, oldN = 0;
+    int keywords = 0, same, r = 0;
+
+    if (png == NULL || pngN == 0 || (entry = own_entry(dataHome, &n, &keywords)) == NULL) {
+        return 0;
+    }
+    if (icon_path(file, sizeof(file), dataHome) != 0) {
+        free(entry);
+        return -1;
+    }
+    old = slurp(file, &oldN);
+    if (old == NULL && ico_path_kind(file, NULL, NULL) != -1) {
+        free(entry); /* there, but not to be read: not known to be the game's */
+        return 0;
+    }
+    same = old != NULL && oldN == pngN && memcmp(old, png, pngN) == 0;
+    if (old != NULL && !same && ico_app_icon_png_flat(old, oldN, NULL) < 0) {
+        free(old);
+        free(entry); /* a picture the player put there */
+        return 0;
+    }
+    free(old);
+    if (!same) {
+        r = write_icon(dataHome, png, pngN) == 0 ? 1 : -1;
+    }
+    /* the entry after its icon: its change is what makes ChromeOS look */
+    if (r >= 0 && !keywords) {
+        const size_t kw = strlen(ENTRY_KEYWORDS);
+        unsigned char *t = realloc(entry, n + kw);
+
+        r = -1;
+        if (t != NULL) {
+            entry = t;
+            memcpy(entry + n, ENTRY_KEYWORDS, kw);
+            if (entry_path(file, sizeof(file), dataHome) == 0 &&
+                write_atomic(file, entry, n + kw) == 0) {
+                r = 1;
+            }
         }
     }
-    if (snprintf(appDir, sizeof(appDir), "%s/applications", dataHome) >= (int)sizeof(appDir) ||
-        snprintf(iconDir, sizeof(iconDir), "%s/icons/hicolor/256x256/apps", dataHome) >=
-            (int)sizeof(iconDir)) {
-        free(png);
-        return -1;
-    }
-    if (haveIcon) {
-        if (make_dirs(iconDir) != 0 ||
-            snprintf(file, sizeof(file), "%s/" ICO_DESKTOP_APP_ID ".png", iconDir) >=
-                (int)sizeof(file) ||
-            write_atomic(file, png, pngN) != 0) {
-            free(png);
-            return -1;
-        }
-    }
-    free(png);
-    if (make_dirs(appDir) != 0 ||
-        snprintf(file, sizeof(file), "%s/" ICO_DESKTOP_APP_ID ".desktop", appDir) >=
-            (int)sizeof(file) ||
-        write_atomic(file, text, strlen(text)) != 0) {
-        return -1;
-    }
-    return 0;
+    free(entry);
+    return r;
 }
