@@ -36,3 +36,6 @@
 - Changing the resolution, the preset or the window size no longer freezes the game silently while it checks the new picture; where that takes time it now happens behind the progress screen, and going back to a resolution you already used is quicker.
 - On Options > Graphics, stepping through several values of Resolution and the rows like it changes the picture once, when you stop, on devices where each change takes time. Before, every press changed it.
 - On a Chromebook that draws with its graphics chip, the game now measures while you play which of two ways of drawing the 3D scenes is quicker there, and keeps the quicker one. Not yet tried on a Chromebook.
+- On slower devices, busy rooms no longer hold the game up while each picture is being prepared, so more pictures reach the screen at Frame rate Original.
+- On handhelds without a desktop, copying the game data on the first run now shows its progress. It was a blank screen.
+- If the game data on the storage was damaged, the game now says so while it copies it again.
