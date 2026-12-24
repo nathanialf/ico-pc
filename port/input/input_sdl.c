@@ -1457,8 +1457,8 @@ static void pad_hold_lines(void)
     static const char *const what[3] = {
         " let go between two reads of the pad kept for the game's next read",
         " behind others, faster than the game reads the pad, left out",
-        " dropped: the game did not read the pad in time, or a screen or a loaded state came "
-        "between"};
+        (" dropped: the game did not read the pad in time, or a screen or a loaded state came "
+         "between")};
     static unsigned long s_said[3];
     unsigned long now[3] = {0, 0, 0};
 
