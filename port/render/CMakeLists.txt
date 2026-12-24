@@ -635,9 +635,10 @@ target_link_libraries(rd_display_change_test PRIVATE ico_render)
 # beside the walk of the picture before (rd_thread.h "the next frame"): the
 # step's rate with a slow walk, every picture's bytes with meshes rewritten
 # and textures updated meanwhile, and a caller without rd_frame_go.
-add_executable(rd_next_frame_test test/rd_next_frame_test.c)
+add_executable(rd_next_frame_test test/rd_next_frame_test.c ../platform/pace_policy.c)
 target_compile_options(rd_next_frame_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-target_include_directories(rd_next_frame_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
+target_include_directories(rd_next_frame_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
+                           "${CMAKE_SOURCE_DIR}/port/platform")
 target_link_libraries(rd_next_frame_test PRIVATE ico_render)
 
 # start_screen_present_test: the start-up screen drawn by the renderer

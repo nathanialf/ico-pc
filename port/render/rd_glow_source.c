@@ -247,6 +247,9 @@ static RdGlowTri s_tri[RD_GLOW_LAYER_TRIS];
    with those before them: RD_GLOW_LAYER_ONE while no two overlap */
 static int layerMesh(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, uint32_t *n)
 {
+    if (c->type == RDC_MESH && rd__mesh_update_kept(c->u[0])) {
+        rd__texlock_wait(); /* rewritten in this tick: its new shape is the one drawn */
+    }
     const RdMeshRec *m = c->type == RDC_MESH ? rd__mesh_rec(c->u[0]) : NULL;
     if (!m || !m->vu || !m->stream || !m->index || !m->qwPerVertex || !st->gsW || !st->gsH ||
         c->u[2] < sizeof(RdVuPayload) + sizeof(RdVuBlock) ||

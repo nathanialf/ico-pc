@@ -10,13 +10,24 @@
  *   rate      walk W ms, the step's own work G ms, G < W: a step takes about
  *             the longer of the two.  Handed over at the close (a caller
  *             without rd_frame_go), the next rd_begin_frame waits for the
- *             whole walk and a step takes G + W.  The median step is at least
- *             0.6 G shorter, and the frame's opening waits for nothing
+ *             whole walk and a step takes G + W.  The median step's waits for
+ *             the reads are at least 0.5 G shorter, and the frame's opening
+ *             waits for nothing
+ *   pictures  the window's own gate and pace (pace_policy.h
+ *             pace_original_ask), W and T of light and heavy ticks: the
+ *             pictures and the game's speed a second not under those of the
+ *             picture handed over at the close
  *   order     per step, a mesh rewritten and a texture updated (every third
  *             step, before rd_frame_go) while the picture of the frame
  *             before is kept back or walked: DISPLAY of every picture byte
  *             for byte the one of the replay inside the step
- *             (RD_THREAD_OFF)
+ *             (RD_THREAD_OFF); again with a skinned mesh, a grid, particles,
+ *             a shadow volume, a render-to-texture block and a text item's
+ *             quads recorded beside the walk (rd_next_frame_scene.inc), each
+ *             shown to be on the picture
+ *   kept      a glow source's mesh rewritten in its own tick is judged by its
+ *             new shape; rd_reset_scene hands over a picture kept back
+ *             first; rd_shutdown leaves no rewrite for the next renderer
  *   no call   a caller without rd_frame_go: each picture is handed over at
  *             the close, the same bytes
  *
@@ -25,6 +36,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ico_thread.h"
+#include "pace_policy.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_thread.h"
@@ -76,11 +88,49 @@ static void walkHold(int at)
     }
 }
 
+/* every frame shown (the bytes' runs) */
 static int gateAll(int keep, bool busy)
 {
     (void)keep;
     (void)busy;
     return RD_GATE_PRESENT;
+}
+
+/* the window's gate (window_lines.c window_orig_gate, window_host.c): its
+ * rule on the real clock, the pace below.  once: asked once, no wait */
+#define VSYNC_NS 16683333ull
+
+static struct {
+    PaceOrigAsk ask;
+    uint64_t due;
+    bool once;
+    unsigned asked, shown;
+} s_g;
+
+static uint64_t nowNs(void)
+{
+    return (uint64_t)(ico_thread_now_ms() * 1e6);
+}
+
+static int gateWindow(int keep, bool busy)
+{
+    const uint64_t now = nowNs();
+    PaceOrig g;
+    if (s_g.once) {
+        g = pace_original_gate(keep != 0, busy, now, s_g.due, VSYNC_NS);
+    } else {
+        g = pace_original_ask(&s_g.ask, keep != 0, busy, now, s_g.due, VSYNC_NS,
+                              rd_original_reads_ago_ns(), rd_thread_read_wait_ns());
+    }
+    if (g == PACE_ORIG_WAIT) {
+        spin(0.2);
+        return RD_GATE_WAIT;
+    }
+    s_g.asked++;
+    s_g.shown += g == PACE_ORIG_PRESENT;
+    return g == PACE_ORIG_PRESENT ? RD_GATE_PRESENT
+           : g == PACE_ORIG_LATE  ? RD_GATE_LATE
+                                  : RD_GATE_BUSY;
 }
 
 static void meshQw(uint32_t seed)
@@ -111,6 +161,8 @@ static void texels(uint8_t *px, uint32_t seed)
     }
 }
 
+static void makeSkin(void);
+
 static void makeAssets(void)
 {
     static uint8_t px[64 * 64 * 4];
@@ -131,10 +183,14 @@ static void makeAssets(void)
         texels(px, t);
         s_tex[t] = rd_create_texture(64, 64, px, RD_TEXA_80_80, "next frame texture");
     }
+    makeSkin();
 }
+
+static RdMesh s_skin;
 
 static void freeAssets(void)
 {
+    rd_destroy_vu_mesh(s_skin);
     for (int i = 0; i < MESHES; i++) {
         rd_destroy_vu_mesh(s_mesh[i]);
     }
@@ -157,6 +213,8 @@ static RdScreenVtx vtx(int x, int y, uint32_t z, float s, float t, uint8_t c)
     v.rgba[3] = 0x80;
     return v;
 }
+
+#include "rd_next_frame_scene.inc"
 
 /* the frame's opening: rd_begin_frame and its head's temporary target */
 static RdTarget openFrame(void)
@@ -204,6 +262,7 @@ static void body(int step, RdTarget temp)
         rd_texture(s_tex[i & 1], RD_TEXFN_MODULATE, RD_TCC_RGBA);
         rd_draw_vu_mesh(s_mesh[i % MESHES], &d, RD_KEY(1, (uint32_t)i, 0));
     }
+    sceneParts(step, scene);
     rd_select_list(11);
     rd_set_target(scene, scene, W, H, RD_TARGET_OFFSET);
     rd_test_gs(0x30000);
@@ -299,6 +358,146 @@ static void order(void)
     free(got);
 }
 
+/* --------------------------------------------- what is kept, elsewhere */
+
+/* the commands list 7 holds after a glow source's marks (rd_glow_source_end):
+ * one mesh far off the picture, rewritten over it in the tick of its draw.
+ * Its triangles then overlap and it is recorded twice, its depth first */
+static uint32_t sourceCommands(bool on)
+{
+    static const uint8_t bg[4] = {16, 24, 32, 0x80};
+    const RdTarget scene = rd_target(RD_TARGET_SCENE);
+    if (on && !rd_thread_local_start(RD_THREAD_ON)) {
+        CHECK(0, "glow source: the renderer's own thread could not start");
+        return 0;
+    }
+    makeAssets();
+    meshQw(1);
+    for (int v = 0; v < MESH_VERTS; v++) {
+        s_qw[1 + v * QPV][0] += 9000.0f;
+    }
+    CHECK(rd_update_vu_mesh(s_mesh[0], (const float (*)[4])s_qw), "glow source: not rewritten");
+    s_holdMs = 40.0;
+    rd__thread_test_hook(on ? walkHold : NULL);
+    body(1, openFrame());
+    (void)openFrame();
+    rd_frame_go();
+    meshQw(1);
+    CHECK(rd_update_vu_mesh(s_mesh[0], (const float (*)[4])s_qw), "glow source: not rewritten");
+    CHECK(rd__mesh_update_kept(s_mesh[0].id) == on, "glow source: the rewrite kept %d, thread %d",
+          !on, on);
+    rd_select_list(7);
+    rd_glow_source_begin();
+    rd_set_target(scene, scene, W, H, RD_TARGET_OFFSET);
+    rd_test_gs(0x50000);
+    rd_blend(RD_BLEND_LERP_AS, 0x80, 1);
+    rd_glow_source_ready();
+    RdVuDraw d;
+    memset(&d, 0, sizeof(d));
+    d.prog = RD_PROG_PRELIT;
+    d.code = 32;
+    d.clip = RD_VU_CLIP_REGION;
+    for (int at = 4; at <= 16; at += 12) { /* the program's matrix, and the draw's */
+        d.vu.mem[at][0] = 1.0f;
+        d.vu.mem[at + 1][1] = 1.0f;
+        d.vu.mem[at + 2][2] = 1.0f;
+        d.vu.mem[at + 3][0] = d.vu.mem[at + 3][1] = 2048.0f;
+        d.vu.mem[at + 3][3] = 1.0f;
+    }
+    d.batchCount = 1;
+    rd_texture(s_tex[0], RD_TEXFN_MODULATE, RD_TCC_RGBA);
+    rd_draw_vu_mesh(s_mesh[0], &d, RD_KEY(1, 0u, 0));
+    rd_glow_source_close();
+    CHECK(rd_glow_source_end(), "glow source: none recorded");
+    const uint32_t n = rd__rec_frame()->lists[7].count;
+    rd_select_list(0);
+    rd_clear_target(scene, bg, 1, 0);
+    rd_discard_frame();
+    (void)rd_thread_drain();
+    rd__thread_test_hook(NULL);
+    freeAssets();
+    if (on) {
+        rd_thread_local_stop();
+    }
+    return n;
+}
+
+/* a picture kept back and the scene's size set again before the next frame
+ * opens: it goes first, at the size it was recorded for */
+static void resetScene(void)
+{
+    if (!rd_thread_local_start(RD_THREAD_ON)) {
+        CHECK(0, "scene reset: the renderer's own thread could not start");
+        return;
+    }
+    makeAssets();
+    s_holdMs = 0.0;
+    body(0, openFrame());
+    const RdTarget t = openFrame();
+    rd_frame_go();
+    body(1, t);
+    CHECK(rd__picture_held(), "scene reset: the picture is not kept back");
+    rd_reset_scene(W, H);
+    CHECK(!rd__picture_held(), "scene reset: the picture is still kept back");
+    (void)rd_thread_drain();
+    freeAssets();
+    rd_thread_local_stop();
+}
+
+/* the shutdown with a rewrite kept: none of it left for the next renderer */
+static void shutDown(void)
+{
+    if (rd_thread_local_start(RD_THREAD_ON)) {
+        makeAssets();
+        s_holdMs = 40.0;
+        rd__thread_test_hook(walkHold);
+        body(0, openFrame());
+        (void)openFrame();
+        rd_frame_go();
+        meshQw(3);
+        CHECK(rd_update_vu_mesh(s_mesh[0], (const float (*)[4])s_qw), "shutdown: not rewritten");
+        CHECK(rd__mesh_updates_held(), "shutdown: the rewrite is not kept");
+    }
+    rd_shutdown();
+    CHECK(!rd__mesh_updates_held(), "shutdown: a mesh's rewrite is left for the next renderer");
+    rd__thread_test_hook(NULL);
+}
+
+/* each part of the second scene is on the picture: without it the same step's
+ * DISPLAY differs */
+static void partsShow(void)
+{
+    static const char *const names[] = {"the skinned mesh", "the grid",  "the particles",
+                                        "the shadow",       "the block", "the text"};
+    const size_t cap = (size_t)W * H * 4u;
+    uint8_t *all = calloc(1, cap), *px = calloc(1, cap);
+    uint32_t w = 0, h = 0;
+    if (!all || !px) {
+        CHECK(0, "parts: memory");
+        free(all);
+        free(px);
+        return;
+    }
+    makeAssets();
+    for (int k = -1; k < 6; k++) {
+        s_parts = k < 0 ? PART_ALL : PART_ALL & ~(1u << k);
+        body(1, openFrame());
+        CHECK(rd__read_target(rd_target(RD_TARGET_DISPLAY), k < 0 ? all : px, cap, &w, &h),
+              "parts: DISPLAY not read");
+        size_t diff = 0;
+        for (size_t i = 0; k >= 0 && i < cap; i++) {
+            diff += all[i] != px[i];
+        }
+        if (k >= 0) {
+            CHECK(diff > 200, "parts: %s changes %zu bytes of the picture", names[k], diff);
+        }
+    }
+    s_parts = 0;
+    freeAssets();
+    free(all);
+    free(px);
+}
+
 /* ------------------------------------------------------------- the rate */
 
 static int byMs(const void *a, const void *b)
@@ -307,10 +506,15 @@ static int byMs(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-/* the median step and the median opening, each picture's walk held */
-static bool rateRun(bool go, double *ms, double *op)
+/* the medians of a step, its frame's opening and its waits for the picture's
+ * reads, each picture's walk held */
+typedef struct Rate {
+    double step, open, reads;
+} Rate;
+
+static bool rateRun(bool go, Rate *r)
 {
-    double step[RATE_FRAMES], open[RATE_FRAMES];
+    double step[RATE_FRAMES], open[RATE_FRAMES], reads[RATE_FRAMES];
     if (!rd_thread_local_start(RD_THREAD_ON)) {
         CHECK(0, "rate: the renderer's own thread could not start");
         return false;
@@ -322,6 +526,7 @@ static bool rateRun(bool go, double *ms, double *op)
     body(0, t);
     for (int k = 0; k < RATE_FRAMES; k++) {
         const double t0 = ico_thread_now_ms();
+        const uint64_t w0 = rd_thread_read_wait_ns();
         t = openFrame();
         open[k] = ico_thread_now_ms() - t0;
         if (go) {
@@ -330,6 +535,7 @@ static bool rateRun(bool go, double *ms, double *op)
         spin(GAME_MS);
         body(k + 1, t);
         step[k] = ico_thread_now_ms() - t0;
+        reads[k] = (double)(rd_thread_read_wait_ns() - w0) / 1e6;
     }
     (void)rd_thread_drain();
     rd__thread_test_hook(NULL);
@@ -338,27 +544,126 @@ static bool rateRun(bool go, double *ms, double *op)
     const int n = RATE_FRAMES - RATE_WARM;
     qsort(step + RATE_WARM, (size_t)n, sizeof(double), byMs);
     qsort(open + RATE_WARM, (size_t)n, sizeof(double), byMs);
-    *ms = step[RATE_WARM + n / 2];
-    *op = open[RATE_WARM + n / 2];
-    printf("rate: %s: walk %.0f ms and more, the step's own work %.0f ms: a step %.1f ms (%.1f a "
-           "second), its frame's opening %.2f ms\n",
-           go ? "kept back" : "handed over at the close", WALK_MS, GAME_MS, *ms, 1000.0 / *ms, *op);
+    qsort(reads + RATE_WARM, (size_t)n, sizeof(double), byMs);
+    *r = (Rate){step[RATE_WARM + n / 2], open[RATE_WARM + n / 2], reads[RATE_WARM + n / 2]};
+    printf("rate: %s: walk %.0f ms and more, the step's own work %.0f ms: a step %.1f ms, its "
+           "waits for the reads %.1f ms, its frame's opening %.2f ms\n",
+           go ? "kept back" : "handed over at the close", WALK_MS, GAME_MS, r->step, r->reads,
+           r->open);
     return true;
 }
 
 static void rate(void)
 {
-    double ms = 0.0, op = 0.0, msClose = 0.0, opClose = 0.0;
+    Rate c, n;
     s_span = 0.05f;
-    if (!rateRun(false, &msClose, &opClose) || !rateRun(true, &ms, &op)) {
+    if (!rateRun(false, &c) || !rateRun(true, &n)) {
         return;
     }
-    /* the step's own work runs beside the walk: most of it is saved */
-    CHECK(ms < msClose - 0.6 * GAME_MS,
-          "rate: a step takes %.1f ms, handed over at the close %.1f: the game waits for the walk",
-          ms, msClose);
-    CHECK(op < WALK_MS / 4.0, "rate: the next frame's opening takes %.1f ms: it waits for the walk",
-          op);
+    /* the step's own work runs beside the walk: most of it is saved (the
+       waits, not the step's length: a loaded machine's rest of the picture's
+       job, the software device's, is waited for too) */
+    CHECK(n.reads < c.reads - 0.5 * GAME_MS,
+          "rate: a step waits %.1f ms for the reads, handed over at the close %.1f: the game waits "
+          "for the walk",
+          n.reads, c.reads);
+    CHECK(n.open < WALK_MS / 4.0,
+          "rate: the next frame's opening takes %.1f ms: it waits for the walk", n.open);
+}
+
+/* The pictures and the game's speed: a walk of W ms and a tick of T ms on the
+ * real renderer under the window's gate and pace (two steps a frame, a sleep
+ * to each due time), as handed over at the close (no rd_frame_go: the order
+ * before it), and kept back with the gate asked once and as the window asks
+ * it.  Required: the last gives at least the pictures and the speed of the
+ * first, within the clock's noise (5 %; another program's load on the machine
+ * falls on one run and not the other, so a cell has three tries: an order
+ * that loses pictures loses them in each).  35/3 asked once is printed: the
+ * fault this is here for, which pace_rate_test holds on a simulated clock */
+enum { FPS_CLOSE, FPS_ONCE, FPS_WINDOW };
+
+#define FPS_FRAMES 60
+#define FPS_WARM 12
+#define FPS_TRIES 3
+
+typedef struct Fps {
+    double game, pictures;
+} Fps;
+
+static bool fpsRun(double walk, double tick, int order, Fps *out)
+{
+    if (!rd_thread_local_start(RD_THREAD_ON)) {
+        CHECK(0, "pictures: the renderer's own thread could not start");
+        return false;
+    }
+    memset(&s_g, 0, sizeof(s_g));
+    s_g.once = order != FPS_WINDOW;
+    makeAssets();
+    s_holdMs = walk;
+    rd__thread_test_hook(walkHold);
+    rd_set_replay_gate(gateWindow);
+    s_g.due = nowNs();
+    double from = 0.0;
+    RdTarget t = openFrame();
+    for (int k = 0; k < FPS_FRAMES; k++) {
+        if (k == FPS_WARM) {
+            s_g.asked = s_g.shown = 0;
+            from = ico_thread_now_ms();
+        }
+        body(k, t); /* ends in the close */
+        t = openFrame();
+        if (order != FPS_CLOSE) {
+            rd_frame_go();
+        }
+        spin(tick);
+        for (int v = 0; v < 2; v++) { /* the pace, a step at a time */
+            const uint64_t now = nowNs();
+            s_g.due += VSYNC_NS;
+            if (now < s_g.due) {
+                spin((double)(s_g.due - now) / 1e6);
+                pace_original_slept(&s_g.ask, nowNs() - now);
+            } else if (now - s_g.due > 100000000ull) {
+                s_g.due = now;
+            }
+        }
+    }
+    const double s = (ico_thread_now_ms() - from) / 1000.0;
+    *out = (Fps){s_g.asked / s, s_g.shown / s};
+    rd_discard_frame();
+    (void)rd_thread_drain();
+    rd_set_replay_gate(gateAll);
+    rd__thread_test_hook(NULL);
+    freeAssets();
+    rd_thread_local_stop();
+    return true;
+}
+
+static void pictures(void)
+{
+    static const double cells[][2] = {{35, 3}, {45, 3}, {35, 27}, {10, 27}, {40, 25}, {50, 28}};
+    s_span = 0.05f;
+    for (size_t i = 0; i < sizeof(cells) / sizeof(cells[0]); i++) {
+        const double w = cells[i][0], g = cells[i][1];
+        Fps c, n;
+        bool ok = false;
+        for (int k = 0; k < FPS_TRIES && !ok; k++) {
+            if (!fpsRun(w, g, FPS_CLOSE, &c) || !fpsRun(w, g, FPS_WINDOW, &n)) {
+                return;
+            }
+            ok = n.pictures >= 0.95 * c.pictures && n.game >= 0.95 * c.game;
+            printf("pictures: walk %.0f ms, tick %.0f ms: game / pictures a second %.1f/%.1f "
+                   "(handed over at the close %.1f/%.1f)\n",
+                   w, g, n.game, n.pictures, c.game, c.pictures);
+        }
+        CHECK(ok,
+              "walk %.0f tick %.0f: fewer pictures or a slower game than handed over at the "
+              "close, %d times",
+              w, g, FPS_TRIES);
+        if (i == 0 && fpsRun(w, g, FPS_ONCE, &n)) {
+            printf("pictures: walk %.0f ms, tick %.0f ms, asked once: %.1f/%.1f\n", w, g, n.game,
+                   n.pictures);
+        }
+    }
 }
 
 int main(void)
@@ -382,8 +687,20 @@ int main(void)
     }
     rd_set_replay_gate(gateAll);
     order();
+    partsShow();
+    s_parts = PART_ALL;
+    order();
+    s_parts = 0;
+    {
+        const uint32_t ref = sourceCommands(false), got = sourceCommands(true);
+        CHECK(ref != 0 && got == ref,
+              "glow source: %u commands beside a walk, %u inside the step: the mesh's old shape",
+              got, ref);
+    }
+    resetScene();
     rate();
-    rd_shutdown();
+    pictures();
+    shutDown();
     if (s_fail) {
         printf("rd_next_frame_test: %d failures\n", s_fail);
         return 1;

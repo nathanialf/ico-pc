@@ -3478,6 +3478,8 @@ void rd__picture_go(void);
  * order (rd__texlock_wait) */
 bool rd__mesh_updates_held(void);
 void rd__mesh_updates_apply(void);
+/* mesh id's own rewrite is among them: its record still holds the old shape */
+bool rd__mesh_update_kept(uint32_t id);
 
 /* ---------------------------------------------------- replay / present */
 bool rd__gpu_init(void *sdlWindow);

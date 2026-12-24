@@ -2689,7 +2689,7 @@ static bool rewriteLater(const RdMeshRec *m, uint32_t id, const float (*qw)[4])
     return true;
 }
 
-static bool rewriteKept(uint32_t id)
+bool rd__mesh_update_kept(uint32_t id)
 {
     for (uint32_t i = 0; i < s_later.n; i++) {
         if (s_later.e[i].mesh == id) {
@@ -2917,6 +2917,9 @@ void rd__vu_mesh_sweep_stale(void)
 
 void rd__mesh_shutdown(void)
 {
+    /* the rewrites kept: their ids may name the next renderer's meshes */
+    free(s_later.mem);
+    memset(&s_later, 0, sizeof(s_later));
     if (!g_rd.meshes) {
         return;
     }
@@ -3287,7 +3290,7 @@ void rd_draw_vu_mesh(RdMesh mesh, const RdVuDraw *d, RdKey key)
                                d->batchCount == 0 || d->firstBatch + d->batchCount > m->batchCount
                                    ? m->batchCount - d->firstBatch
                                    : d->batchCount) ||
-        (m->cardStripCount && rd__vu_extended() && rewriteKept(mesh.id))) {
+        (m->cardStripCount && rd__vu_extended() && rd__mesh_update_kept(mesh.id))) {
         rd__texlock_wait();
         m = rd__mesh_rec(mesh.id);
     }

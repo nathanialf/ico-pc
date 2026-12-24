@@ -2213,6 +2213,7 @@ static void fogSceneRemade(void *arg)
 
 void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
 {
+    rd__texlock_wait();      /* a picture kept back replays at the size it was recorded for */
     (void)rd_thread_drain(); /* the render thread idle while the scene's size changes */
     if (!g_rd.inited) {
         return;

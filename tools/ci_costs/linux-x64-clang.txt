@@ -950,7 +950,7 @@ rd_native_share_ab 166.11
 rd_native_vtxpos_ab 124.58
 rd_native_vtxpos_sabotage 10.38
 rd_native_vtxpos_selftest 22.00
-rd_next_frame 6  # estimate: 3.8 s on a build PC (linux-x64, gcc, lavapipe)
+rd_next_frame 45  # estimate: 36 s on a build PC (linux-x64, gcc, lavapipe)
 rd_no_volume 0.00
 rd_no_volume_ab 260.80
 rd_no_volume_ab_gl 34.61
