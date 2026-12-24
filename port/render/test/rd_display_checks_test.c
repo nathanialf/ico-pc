@@ -309,7 +309,9 @@ static int gate(int keep, bool busy)
     return RD_GATE_PRESENT;
 }
 
-static void keptBack(void)
+/* sized: the frame's size alone changes (no rd_set_settings, whose own wait
+ * hands the picture over already) */
+static void keptBack(bool sized)
 {
     RdSettings st;
     RdFramePost post;
@@ -334,7 +336,9 @@ static void keptBack(void)
     (void)rd_display_change_take_ns();
     rd_frame_post_take(&post);
     s_k.asks = s_k.busy = 0;
-    rd_set_settings(&st);
+    if (!sized) {
+        rd_set_settings(&st);
+    }
     rd_reset_scene(was + 64, 224);
     s_wantWalks = 0;
     CHECK(s_w.all > 0 && s_early == 0,
@@ -358,6 +362,7 @@ static void keptBack(void)
     CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 2 && s_k.w[1] == was + 64,
           "kept: the closing frame was walked at %u wide", s_k.w[1]);
     rd_end_frame(0);
+    rd__picture_go(); /* none left for the next round */
     (void)rd_thread_drain();
     rd_set_replay_gate(NULL);
     rd__thread_test_hook(NULL);
@@ -496,7 +501,8 @@ int main(int argc, char **argv)
     flip(320, 1.5f);
     flip(256, 1.0f);
 
-    keptBack();
+    keptBack(false);
+    keptBack(true);
     rd_shutdown();
 
     /* verdict: passing (failing: the run with the word "failing") */
