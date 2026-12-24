@@ -289,6 +289,56 @@ static bool readFile(const char *path)
     return true;
 }
 
+/* this start's use of the record, for its one line (rd__ckr_line) */
+static struct {
+    bool looked, found;
+    int took, ran, writeFailed;
+    char ranNames[1100];
+} s_use;
+
+static void ranNote(const char *unit, const char *why)
+{
+    char has[80];
+    s_use.ran++;
+    /* a unit with more than one test asks once for each: named once */
+    snprintf(has, sizeof has, "%s (", unit);
+    const char *p = strstr(s_use.ranNames, has);
+    if (p != NULL && (p == s_use.ranNames || p[-1] == ' ')) {
+        return;
+    }
+    const size_t at = strlen(s_use.ranNames);
+    snprintf(s_use.ranNames + at, sizeof s_use.ranNames - at, "%s%s (%s)", at ? ", " : "", unit,
+             why);
+}
+
+size_t rd__ckr_text(char *out, size_t cap)
+{
+    if (cap > 0u) {
+        out[0] = '\0';
+    }
+    if (!s_use.looked || cap == 0u) {
+        return 0;
+    }
+    const int n = snprintf(
+        out, cap,
+        "start-up checks: the kept results (%s): %s; %d taken from it, %d checks run%s%s%s",
+        fileName() != NULL ? fileName() : "no file",
+        s_use.found ? "found" : "no file there yet: the first start, or it was removed", s_use.took,
+        s_use.ran, s_use.ran ? ": " : "", s_use.ranNames,
+        s_use.writeFailed ? "; their results could NOT be written: the next start runs them again"
+                          : "");
+    return n < 0 ? 0u : (size_t)n < cap ? (size_t)n : cap - 1u;
+}
+
+void rd__ckr_line(void)
+{
+    char t[2400];
+    if (rd__ckr_text(t, sizeof t) > 0u) {
+        rd__log("%s", t);
+    }
+    memset(&s_use, 0, sizeof s_use);
+}
+
 int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *inputs, char *date,
                    size_t dateCap, char *detail, size_t detailCap)
 {
@@ -304,8 +354,10 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
     }
     char key[700];
     keyOf(inputs, key, sizeof key);
-    if (!readFile(file)) {
-        s_text[0] = '\0';
+    const bool found = readFile(file);
+    if (!s_use.looked) {
+        s_use.looked = true;
+        s_use.found = found; /* as the start found it: the checks write it */
     }
     char wb[160], why[320];
     const char *lr = getenv("ICO_LOSS_ROW");
@@ -316,6 +368,18 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
     if (recorded != RD_CKR_RUN && v == RD_CKR_RUN) {
         rd__log("%s: its recorded self-test (%s on %s) not taken: %s; the test runs", unit,
                 recorded == RD_CKR_PASSED ? "passed" : "failed", date, why);
+    }
+    if (v != RD_CKR_RUN) {
+        s_use.took++;
+    } else {
+        char line[64];
+        snprintf(line, sizeof line, "\n%s\t", unit);
+        const size_t ul = strlen(unit);
+        const bool other =
+            strstr(s_text, line) != NULL || (strncmp(s_text, unit, ul) == 0 && s_text[ul] == '\t');
+        ranNote(unit, recorded != RD_CKR_RUN ? "kept result not taken"
+                      : other                ? "kept for another driver, build or size"
+                                             : "no result kept");
     }
     return v;
 }
@@ -354,6 +418,7 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
     FILE *f = ico_fopen(tmp, "wb");
     if (f == NULL) {
         rd__log("%s: its self-test's record %s could not be written", unit, file);
+        s_use.writeFailed++;
         return;
     }
     const bool ok = fputs(out, f) >= 0 && fflush(f) == 0;
@@ -361,6 +426,7 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
     fclose(f);
     if (!ok || ico_rename_replace(tmp, file) != 0) {
         rd__log("%s: its self-test's record %s could not be written", unit, file);
+        s_use.writeFailed++;
     }
 }
 
