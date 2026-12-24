@@ -39,8 +39,8 @@
  * Defaults: the pattern of rd_fog_early.h: on in release candidates
  * (ICO_RC_TOOLS) on every device with the local read, held until the
  * self-test passes; a release reads the device table's MBLUR_LOCAL choice,
- * which no row sets (off until the owner rules); off for a start after a
- * lost one (ICO_LOSS_ROW).  ICO_RD_MBLUR_LOCAL=0|1|sabotage (the tests'
+ * set by the row mali alone (issue 253); off for a start after a lost one
+ * (ICO_LOSS_ROW).  ICO_RD_MBLUR_LOCAL=0|1|sabotage (the tests'
  * word, no config key) over all of them.  Not applicable (test state 2)
  * where the device has no local read: there the motion blur takes
  * fx_mblur_ps or rd_mblur_pass.c's constant blend. */

@@ -211,6 +211,27 @@ uint64_t rd__checks_digest(void);
  * a verdict recorded under one state is never taken under another */
 void rd__checks_digest_fold(uint64_t v);
 
+/* Whether a target the frame draws into is above 1x on either axis (true
+ * where nothing says: no renderer yet).  At 1x the units that draw only
+ * above it keep their pipelines out of the start-up set (their *_keys) and
+ * their checks wait: rd_start_checks.c kAbove1x */
+bool rd__above1x_now(void);
+/* the checks that waited, once a target is above 1x: rd_core.c
+ * displayPipelines, after the new state's pipelines are made and before a
+ * replay draws at it.  One count on the display change's progress screen:
+ * base the steps it already shows (the pipelines, rd__display_pipelines),
+ * then one a check; each check named to rd_set_late_check_fn's function
+ * before it runs.  pipelines and pipelinesMs for the line that gives the
+ * time by part: "start-up checks: the first picture above 1x prepared in
+ * ... ms: 35 pipelines ... ms, 8 of the 8 checks ... ms (soft fold ..., a1x
+ * ...)" */
+void rd__checks_above1x_run(uint32_t base, uint32_t pipelines, double pipelinesMs);
+/* how many wait and can run now (0 at 1x) */
+uint32_t rd__checks_above1x_waiting(void);
+/* whether this check waits: a new SCENE size's run (rd_fog_path.c) leaves it
+ * to rd__checks_above1x_run */
+bool rd__check_waits(RdCheckId id);
+
 /* the round's lines (above), once; the first round's end also ends the
  * rule's watch.  Nothing when no check ran since the last */
 void rd__checks_round_end(const char *why);

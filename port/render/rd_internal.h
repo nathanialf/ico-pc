@@ -2262,8 +2262,16 @@ void rd__pipe_finish_tick(double pictureMs);
  * in batches as the start-up set's are, with the display change's progress
  * function (rd_set_display_progress); "display change: N pipelines of the
  * new state made in M batches, X ms (...)".  Nothing on a run without a
- * start-up set.  logAlways: the line when nothing was missing too. */
-void rd__display_pipelines(bool logAlways);
+ * start-up set.  logAlways: the line when nothing was missing too.  after:
+ * the steps of the caller's own that follow behind the same progress screen
+ * (rd__display_progress): they are part of the count shown, and the screen
+ * is left open for them.  Returns the count the screen stands at (0: not
+ * opened). */
+uint32_t rd__display_pipelines(bool logAlways, uint32_t after);
+/* the display change's progress function for work of its own after the
+ * pipelines (rd_start_checks.c rd__checks_above1x_run): nonzero stops it;
+ * 0 without a function */
+int rd__display_progress(uint32_t done, uint32_t total);
 /* The time the pipelines made at first use took, in all, ms
  * (rd__get_pipeline; the replay's walk breakdown). */
 double rd__pipeline_create_ms(void);

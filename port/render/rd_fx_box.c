@@ -21,7 +21,8 @@
 #include "rd_fx_box.h"
 #include "rd_fx_plain.h"
 #include "rd_replay.h"
-#include "rd_thread.h" /* rd__stats_here */
+#include "rd_start_checks.h" /* rd__above1x_now */
+#include "rd_thread.h"       /* rd__stats_here */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -253,7 +254,8 @@ RdPipeKeyInt rd__fx_box_twin(const RdPipeKeyInt *k)
 
 uint32_t rd__fx_box_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
-    if (!g_rd.fs[RD_FS_FX_BOX].id || !g_rd.fs[RD_FS_FX_PLAIN].id || !wanted()) {
+    if (!g_rd.fs[RD_FS_FX_BOX].id || !g_rd.fs[RD_FS_FX_PLAIN].id || !wanted() ||
+        !rd__above1x_now()) {
         return n;
     }
     for (uint32_t i = 0; i < n0 && i < max; i++) {

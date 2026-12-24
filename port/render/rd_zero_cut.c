@@ -936,7 +936,7 @@ int rd__zc_stats_text(char *out, size_t cap)
  * A frame on SCENE: its clear (colour 20 30 40 80, depth 0); in list 5 a
  * band mesh at FIX 0 (Cs FIX + Cd, Z write off) over the top rows; in list 6
  * a particle command of 24 sprites (a 6 x 4 grid, 60 GS pixels across, Z
- * write off, GEQUAL against the clear) of a 32 x 32 puff (RGB 255 and A 128
+ * write off, GEQUAL against the clear) of a 16 x 16 puff (RGB 255 and A 128
  * at its centre, falling off outward, A 128 only near the centre) under Cs
  * As + Cd at grey 128 and alphas 0 .. 23 (sprite k alpha k; grey 0 at every
  * seventh from 3: a sprite that adds nothing though shown); in list 7
@@ -946,7 +946,9 @@ int rd__zc_stats_text(char *out, size_t cap)
  * where the three agree, the mesh was not drawn, sprites were left out and
  * at least one run was boxed; "not run" where its frame did not reach it. */
 #define ZC_SPR 24
-#define ZC_TEX 32
+/* under half the sprite's 60 pixels, so at 1x no sprite samples a smaller level where the
+   texture has them (cutSprites' minified): the cut has its runs to box at every scale */
+#define ZC_TEX 16
 #define ZC_MAKE_ROUNDS 5
 
 static void qw4(float *d, float x, float y, float z, float w)

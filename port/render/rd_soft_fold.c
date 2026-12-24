@@ -55,6 +55,7 @@
 #include "rd_floor.h"   /* the floor rows' quiet switch */
 #include "rd_hold.h"
 #include "rd_layer.h"
+#include "rd_start_checks.h" /* rd__above1x_now */
 #include "rd_replay.h"
 #include "rd_soft_fold.h"
 #include "rd_sprite_straight.h" /* rd__sstr_fold_pipe */
@@ -569,7 +570,8 @@ static int globalWhy(void)
         return RD_SF_WHY_MODULE;
     }
     if (s_sf.test != 1) {
-        return RD_SF_WHY_TEST;
+        /* at 1x no frame has its form and its check waits: say that */
+        return rd__above1x_now() ? RD_SF_WHY_TEST : RD_SF_WHY_SCALE1;
     }
     if (s_sf.off) {
         return RD_SF_WHY_DRAW;

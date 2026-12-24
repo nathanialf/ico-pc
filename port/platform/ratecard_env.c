@@ -9,7 +9,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "host_fs.h"
 #include "vu_zero_mark.h"
+
+static char s_user[1024];
+
+void ratecard_env_user_dir(const char *dir)
+{
+    const size_t n = dir != NULL ? strlen(dir) : 0u;
+    s_user[0] = '\0';
+    if (n > 0u && n < sizeof s_user) {
+        memcpy(s_user, dir, n + 1u);
+    }
+}
 
 void ratecard_env_begin(const char *activityPath, const char *version)
 {
@@ -22,8 +34,17 @@ void ratecard_env_begin(const char *activityPath, const char *version)
         return;
     }
     snprintf(p, sizeof p, "%.*sratecard.txt", (int)dir, activityPath);
-    /* the start-up self-tests' record beside it (port/render/rd_check_record.h) */
+    /* the start-up self-tests' record (port/render/rd_check_record.h): in the
+       user folder, which emptying the logs does not touch */
     snprintf(k, sizeof k, "%.*schecks.txt", (int)dir, activityPath);
+    if (s_user[0] != '\0') {
+        char old[1100];
+        memcpy(old, k, sizeof old);
+        snprintf(k, sizeof k, "%s/checks.txt", s_user);
+        if (strcmp(old, k) != 0) {
+            (void)ico_remove(old); /* an older version's: its key named that version */
+        }
+    }
     const char *v = version != NULL ? version : "";
     /* no card on a start after a bad end of any kind (REV4R N3): the end as
        the cull's step classed it (vu_zero_mark_end_read, diag_host.c runs

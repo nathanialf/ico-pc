@@ -1033,6 +1033,11 @@ bool rd_fog_selftest(void);
  * inside one names it in logs/last-run.txt (issue 215).  NULL (the
  * default): none.  Kept until cleared. */
 void rd_set_selftest_fn(void (*fn)(const char *name));
+/* The name of each check a start at 1x left for the first picture above it
+ * (rd_start_checks.h rd__checks_above1x_run, in play), to fn before it runs,
+ * then NULL after the last; the window passes last_run.h
+ * last_run_late_check.  NULL (the default): none.  Kept until cleared. */
+void rd_set_late_check_fn(void (*fn)(const char *name));
 /* The window's start-up screen drawn between two of the start's self-tests:
  * fn(next) on the calling thread before each step of rd_fog_selftest's first
  * run and of rd_vuprepass_selftest, with no check open (next the step about

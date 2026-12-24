@@ -42,6 +42,7 @@
 #include "pointer.h"
 #include "pump_watch.h"
 #include "rd_ratecard.h" /* rd_rate_card: the device's unit costs at start-up */
+#include "ratecard_env.h"
 #include "rd.h"
 #include "rd_bisect_plan.h"
 #include "rd_pass_order.h" /* every piece in its order, the 10 s line */
@@ -2143,6 +2144,8 @@ int ico_window_open(unsigned int gsH)
 
         if (ico_host_logs_dir(logs, sizeof(logs)) == 0 &&
             ico_path_join(act, sizeof(act), logs, "startup-activity.txt") == 0) {
+            char user[ICO_PATH_MAX]; /* the self-tests' record lies there (ratecard_env.h) */
+            ratecard_env_user_dir(ico_host_pref_dir(user, sizeof(user)) == 0 ? user : NULL);
             exit_info_begin(logs, act); /* "the previous run ended: ..." (issue 215) */
             lazyStart = ico_diag_startup_activity_begin(act, retry != STARTUP_RETRY_NONE) != 0;
         }

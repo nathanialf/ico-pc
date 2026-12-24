@@ -511,6 +511,23 @@ static void run(const char *base)
     (void)read_file(cur, buf, sizeof buf, &s_f);
     CHECK(s_f.phase == LAST_RUN_PHASE_PLAY &&
           strncmp(s_f.value[LAST_RUN_PHASE], "play: stage 1, Main tick 4 (since ", 34) == 0);
+    /* a check put off at the start, run in play (rd.h rd_set_late_check_fn):
+       named beside the phase, in the next start's line too; gone after it */
+    last_run_late_check("a1x");
+    (void)read_file(cur, buf, sizeof buf, &s_f);
+    CHECK(s_f.phase == LAST_RUN_PHASE_PLAY && s_f.stage == 1 &&
+          strstr(s_f.value[LAST_RUN_PHASE], "; the last step: the start-up check a1x, put off "
+                                            "until the picture went above 1x") != NULL);
+    {
+        char said[600];
+        CHECK(last_run_previous_line(&s_f, LAST_RUN_PHASE, said, sizeof said) &&
+              strstr(said, "the previous run: phase: play: stage 1") != NULL &&
+              strstr(said, "the start-up check a1x") != NULL);
+    }
+    last_run_late_check(NULL);
+    (void)read_file(cur, buf, sizeof buf, &s_f);
+    CHECK(s_f.phase == LAST_RUN_PHASE_PLAY &&
+          strstr(s_f.value[LAST_RUN_PHASE], "the last step") == NULL);
     CHECK(s_f.background == 1 &&
           strncmp(s_f.value[LAST_RUN_APP], "in the background since ", 24) == 0);
     CHECK(s_f.trimLevel == 15 &&

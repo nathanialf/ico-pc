@@ -76,6 +76,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "attempt_ledger.h" /* the camera rule on the plain set's row */
+#include "rd_compile_sum.h"
 #include "rd_lamps.h"
 #include "rd_start_checks.h"
 #include "rd_glow_blur.h"
@@ -2293,6 +2294,7 @@ RhiPipeline rd__get_pipeline(const RdPipeKeyInt *k)
         /* a failed entry: drawn as nothing, not created again */
         const RhiPipeline p = s_cache[entry].pipe;
         if (p.id) {
+            rd__csum_drawn(entry);
             rd__passring_pipeline(p.id, k->vs, k->fs, k->dst);
             rd__list_draws_note(k->fs, k->gs.stencil);     /* rd_list_draws.h */
             rd__checks_note_pipeline(k->vs, k->fs, false); /* rd_start_checks.h */
@@ -2722,6 +2724,9 @@ static void batchTimes(const RdPipeKeyInt *keys, const float *ms, uint32_t n, ui
         hi = j == 0 || ms[j] > hi ? ms[j] : hi;
         slow = ms[j] > ms[slow] ? j : slow;
         sum += ms[j];
+        char nm[64];
+        (keyIsVu(&keys[j]) ? keyVsName : keyFsName)(&keys[j], nm, sizeof(nm));
+        rd__csum_add(nm, ms[j]);
     }
     if (n == 0) {
         return;
@@ -4350,6 +4355,22 @@ void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx)
     s_displayCtx = fn != NULL ? ctx : NULL;
 }
 
+int rd__display_progress(uint32_t done, uint32_t total)
+{
+    return s_displayFn != NULL ? s_displayFn(s_displayCtx, done, total) : 0;
+}
+
+/* rd__display_pipelines' own progress with steps to come after it: the
+   caller's (s_displayAfter) in the total, so the screen neither ends nor
+   starts again between the two */
+static uint32_t s_displayAfter, s_displayAt;
+
+static int displayPart(void *ctx, uint32_t done, uint32_t total)
+{
+    s_displayAt = done;
+    return s_displayFn(ctx, done, total + s_displayAfter);
+}
+
 /* A display change (rd_core.c rd_begin_frame, after the settings and the
  * targets): the reachable set of the new state (rd__enumerate_reachable:
  * the preset, the scene scale and with it the no-planes twins, rd_pixel_plan.c)
@@ -4363,18 +4384,18 @@ void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx)
  * on first use at 640-700 ms each on the main thread and the game stopped.
  * logAlways: a line when nothing was missing too (the targets were made
  * again). */
-void rd__display_pipelines(bool logAlways)
+uint32_t rd__display_pipelines(bool logAlways, uint32_t after)
 {
     static RdPipeKeyInt keys[RD_PIPELINE_CACHE_MAX];
     static RdPipeKeyInt miss[RD_PIPELINE_CACHE_MAX];
     if (!g_rd.hasDevice || !s_startupSet || s_lazy.on) {
         if (g_rd.hasDevice && s_lazy.on && finRestart()) {
-            return; /* the background set goes on with the new state's keys */
+            return 0; /* the background set goes on with the new state's keys */
         }
         if (logAlways && g_rd.hasDevice && s_lazy.on) {
             rd__log("display change: pipelines made on first use (no start-up set on this run)");
         }
-        return;
+        return 0;
     }
     const double t0 = rd__now_ms();
     const uint32_t n = rd__enumerate_reachable(keys, RD_PIPELINE_CACHE_MAX);
@@ -4394,7 +4415,7 @@ void rd__display_pipelines(bool logAlways)
                     "%u keys made already)",
                     rd__now_ms() - t0, n);
         }
-        return;
+        return 0;
     }
     const uint32_t before = s_count;
     const RdPipelineProgressFn fn = s_progressFn;
@@ -4403,7 +4424,9 @@ void rd__display_pipelines(bool logAlways)
     PreCounts c;
     memset(&times, 0, sizeof(times));
     s_setSavedMs = t0;
-    s_progressFn = s_displayFn;
+    s_displayAfter = after;
+    s_displayAt = 0;
+    s_progressFn = s_displayFn != NULL ? displayPart : NULL;
     s_progressCtx = s_displayCtx;
     createKeys(miss, k, false, &times, &c);
     s_progressFn = fn;
@@ -4423,6 +4446,7 @@ void rd__display_pipelines(bool logAlways)
     if (!c.stop && cacheKeptPerBatch()) {
         (void)rhi_pipeline_cache_save(); /* the next change, or start, finds them */
     }
+    return s_displayAt;
 }
 
 uint32_t rd__pipeline_count(void)

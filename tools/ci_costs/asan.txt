@@ -268,6 +268,7 @@ layout_asserts 0.01
 layout_asserts_fresh 0.15
 libsd_irx 0.01
 lifecycle 0.01
+linux_clocks 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 log_cost 0.02
 long_call 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 macho_image_check 0.05
@@ -380,6 +381,7 @@ pump_watch 0.01
 ra_client 0.01
 ra_host 2.00
 ra_net 0.01
+ratecard_env 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rc_tools_binary 0.31
 rc_tools_gate 0.61
 rd_a1x_form_ab 344.86
@@ -402,6 +404,7 @@ rd_aa0_rows_sabotage 517.29
 rd_ab 0.01
 rd_ab_zero_ab 224.76
 rd_ab_zero_stop 26.56
+rd_above1x_wait 31  # estimate: a run on a build PC (linux-x64, gcc)
 rd_adreno_ab 20.60
 rd_adreno_edge_ab 26.31
 rd_adreno_mbprobes_ab 37.75
@@ -466,6 +469,7 @@ rd_blur_glow_off_static 26.68  # estimate: 14.5 s in the build guest x 1.84 (rd_
 rd_boot_present 0.03
 rd_boot_present_gl 0.05
 rd_cache_name 0.05
+rd_check_apart 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_check_diag 0.10
 rd_check_record 0.01
 rd_check_record_runs 15.42
@@ -481,6 +485,7 @@ rd_comp_spec_selftest_mali 4.64
 rd_comp_spec_selftest_mali_lossrow 5.19
 rd_comp_spec_selftest_mali_sabotage 5.19
 rd_comp_spec_selftest_sabotage 5.19
+rd_compile_sum 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_const_spec 0.05
 rd_const_spec_ab 225.26
 rd_const_spec_sabotage 441.97
@@ -611,6 +616,8 @@ rd_f2b_ab 344.86
 rd_f2b_sabotage 344.86
 rd_fades_fold 0.92
 rd_fades_fold_ab 2381.07
+rd_fades_fold_idle_ab 77  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_idle_ab_gles 40  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fastps 0.01
 rd_fastps_ab 159.40
 rd_fastps_ab_gl 200.69
@@ -1310,6 +1317,7 @@ rd_vu_early 0.50
 rd_vu_early_ab 1034.57
 rd_vu_early_sabotage 30.88
 rd_vu_early_selftest 24.67
+rd_vu_early_selftest1x 64  # estimate: a run on a build PC (linux-x64, gcc)
 rd_vu_flat0 0.05
 rd_vu_flat0_ab 960.32
 rd_vu_flat0_ab_pixel 289.84
@@ -1504,6 +1512,7 @@ rd_zero_cut 0.50
 rd_zero_cut_ab 854.03
 rd_zero_cut_sabotage 66.12
 rd_zero_cut_selftest 60.87
+rd_zero_cut_selftest1x 66  # estimate: a run on a build PC (linux-x64, gcc)
 rd_zfirst 0.50
 rd_zfirst_ab 344.86
 rd_zfirst_sabotage 344.86

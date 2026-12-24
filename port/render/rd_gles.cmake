@@ -603,6 +603,20 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set_tests_properties(rd_flat_hw_gles_probe PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                              TIMEOUT 900 LABELS "gl;gles"
                              ENVIRONMENT "ICO_RHI_BACKEND=opengles;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_DUAL_LOST=sprite_ps")
+        # rd_fades_fold_idle_ab_gles (test/rd_fades_fold_idle_ab.cmake, GLES):
+        # the fold's steps of factor 0 left out against run, where the
+        # reduction moves from fx_sprite_ps to fx_plain_ps with them
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/fades_fold_idle_ab")
+        add_test(NAME rd_fades_fold_idle_ab_gles
+                 COMMAND "${CMAKE_COMMAND}" -DGLES=1 -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/fades_fold_idle.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/fades_fold_idle_ab"
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_fades_fold_idle_ab.cmake")
+        set_tests_properties(rd_fades_fold_idle_ab_gles PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 600 LABELS "gl;gles"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         # rd_first_pass_gles (test/rd_first_pass.cmake): a list's first pass
         # blending by the first output where it has no depth
         # (ICO_GL_FAKE_FIRST_PASS_DUAL): the flat self-test's probe names it

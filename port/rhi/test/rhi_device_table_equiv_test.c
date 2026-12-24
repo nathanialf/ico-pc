@@ -606,9 +606,11 @@ static void compare(const RefIn *in, bool withRun)
         /* no rule before the table (rd_aura_move.c rd__aura_move_asked):
            set by no row, off on every identity until the owner rules */
         SAME(in, "AURA_MOVE", false, v[RHI_DC_AURA_MOVE]);
-        /* no rule before the table (rd_mblur_local.c rd__mblur_local_asked):
-           set by no row, off on every identity until the owner rules */
-        SAME(in, "MBLUR_LOCAL", false, v[RHI_DC_MBLUR_LOCAL]);
+        /* no rule before the table: v0.12.8's setting of the row mali
+           (rd_mblur_local.c rd__mblur_local_asked), the same identities as
+           NATIVE_DRAW; no vendor fake read */
+        SAME(in, "MBLUR_LOCAL", vulkan && !in->moltenvk && in->vendor == 0x13B5u,
+             v[RHI_DC_MBLUR_LOCAL]);
         /* no rule before the table: v0.12.0's setting of the row mali
            (rd_native_share.c rd__native_share_asked), the same identities
            as NATIVE_DRAW; no vendor fake read */

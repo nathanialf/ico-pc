@@ -214,6 +214,21 @@ the start-up screen as the renderer draws it, and three entries the first page h
   both phone settings, and each fixture's declared `constant_reads_served` on every default run;
   each pair's counts printed (`rd_constant_reads_ab`;
   [WORK_BUFFERS.md](WORK_BUFFERS.md#a-cleared-source-read-as-its-colour)). SKIP as `rd_vustage_ab`.
+- `rd_above1x_wait_test.c` (ctest `rd_above1x_wait`; `rd_start_1x.cmake`): the units that draw only
+  above 1x (`rd_start_checks.c` `kAbove1x`): a start at Original 1x with everything
+  (`ICO_RD_ABOVE1X_WAIT=0`) and one without: none of their pipelines in the start-up set and the a1x
+  forms' check not run; a switch to Enhanced 2x makes those pipelines and runs the check, with the
+  whole start's verdict, before the replay, which makes none; the progress screen opens once and
+  counts through the pipelines and the checks to its end, and each check is named to the window's
+  crash record before it runs. No device: SKIP.
+- `rd_check_apart_test.c`, `rd_compile_sum_test.c` (ctests `rd_check_apart`, `rd_compile_sum`; CPU
+  only): the words of a failed self-test's two pictures (counts by channel and level, the first
+  texels, the blend's exact sum and its distance from a tie) and of the compile time by shader.
+- `rd_fades_fold_idle_ab.cmake` (ctest `rd_fades_fold_idle_ab`): the fades fold's steps of factor 0
+  left out of the reduction at scale 1 against the same steps run (`ICO_RD_FOLD_IDLE=0`) on
+  `port/render/test/fixtures/lists/fades_fold_idle.txt`, every target byte for byte under both blends.
+  `rd_fades_fold_idle_ab_gles` (`rd_gles.cmake`, labels `gl` and `gles`): the same on llvmpipe's
+  OpenGL ES, as a desktop's GPU and as a phone's, where the reduction moves to `fx_plain_ps`.
 - `rd_fades_fold_ab.cmake`: the fixtures of `port/render/test/fixtures/lists/fades_fold.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): the PowerVR phone's F12 frame, issue 106's drained
   room, issue 164's paused frame, a 4:3 capture; the path ran: each fixture's declared
@@ -433,7 +448,7 @@ the start-up screen as the renderer draws it, and three entries the first page h
   and `gles`): a command list's first render pass blending by the first output where it has no
   depth, faked (`ICO_GL_FAKE_FIRST_PASS_DUAL`, `port/rhi/gl/gl_cmd.c`), and the back end's
   second-source guard (`rhi.h` `rhi_guard_dual_no_depth`) as the flat self-test asks for it, on
-  `fx-phone-4657` through `rd_replay_tool --stats --game-selftests` at Original 4:3 1x in three
+  `fx-phone-4657` through `rd_replay_tool --stats --game-selftests` at Original 4:3 1x in five
   arms. `=1f` (every level makes a list's first pass right; a pass on a target 1100 to 1600
   texels wide is wrong anywhere in its list below level 3): the flat self-test fails drawn once,
   the probe's four lines and its verdict "the first pass's fault", the guard on at level 1 with
@@ -444,8 +459,10 @@ the start-up screen as the renderer draws it, and three entries the first page h
   list 11's. `=5` (no level makes it right): each level's "does not make it right" line, the
   guard off, the flat self-test passed with each arm drawn twice, the fold's check and list 11's
   check each run a second time. `=0`: no probe line, no guard line, the flat self-test's plain
-  pass. In all three the fold's check holds its gate; the `=5` arm's fold numbers are the
-  unfaked arm's; the final pictures of the three are the same bytes
+  pass. These two are told to run the fold's check at 1x (`ICO_RD_ABOVE1X_WAIT=0`); two arms more
+  run them as the game does, the check named as waiting and not run. Where it runs, the fold's check
+  holds its gate; the `=5` arm's fold numbers are the
+  unfaked arm's; the final pictures of all arms are the same bytes
   ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-lamps-exact-cuts-looked-for-and-the-opengl-es-gap)).
   No test prints the guard's 10 s line (it needs presents) or runs the guard's bench rows on a
   device. No device: SKIP.

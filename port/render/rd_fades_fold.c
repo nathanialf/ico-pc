@@ -560,6 +560,9 @@ const char *rd__fades_fold_plan(const RdFrame *f, int keep, const RdFadesFoldEnv
 /* this replay's fold (rd__fades_fold_scan) */
 static RdFadesFold s_fold;
 static uint32_t s_applied; /* the reduction sprites that took it in this replay */
+/* since the last 10 s line: reductions at scale 1 with steps, those whose
+ * steps' factors were all 0 */
+static uint64_t s_blkSteps, s_blkIdle;
 
 /* the frame number of the replay planned (the log lines) */
 static uint32_t s_frame;
@@ -791,6 +794,56 @@ static void notTaken(const char *why)
     s_fold.on = false;
 }
 
+bool rd__fades_fold_idle(const RdFadesFold *p, IcoDrawCB *cb)
+{
+    if (p->n == 0u || p->n > RD_FADES_FOLD_STEPS || (p->meta & 0xF0u) != 0u) {
+        return false; /* no step, or one of the bars' rows alone */
+    }
+    for (uint32_t m = 0; m < p->n; m++) {
+        if ((p->steps[m] >> 24) != 0u) {
+            return false;
+        }
+    }
+    const uint32_t tfx = (cb->mode[0] >> RD_FXF_TFX_SHIFT) & 3u;
+    if (tfx > 1u) {
+        return false; /* HIGHLIGHT adds the sprite's alpha to the colour */
+    }
+    if ((cb->mode[0] & RD_FXF_TCC) != 0u) {
+        /* the four taps' alpha would be the last step's: so is their filter's */
+        const uint32_t al = (p->alphas >> (8u * (p->n - 1u))) & 255u;
+        const uint32_t a = (al * cb->col[3]) >> 7;
+        cb->col[3] = tfx == 1u ? al : (a > 255u ? 255u : a);
+        cb->mode[0] &= ~(uint32_t)RD_FXF_TCC;
+    }
+    return true;
+}
+
+/* the tests' way to draw such steps as every other (no config key): the
+ * two pictures compared byte for byte (rd_fades_fold_idle_ab) */
+static bool idleOff(void)
+{
+    static int s_v = -1;
+    if (s_v < 0) {
+        const char *e = getenv("ICO_RD_FOLD_IDLE");
+        s_v = e != NULL && strcmp(e, "0") == 0 ? 1 : 0;
+    }
+    return s_v != 0;
+}
+
+void rd__fades_fold_line(void)
+{
+    const uint64_t n = __atomic_exchange_n(&s_blkSteps, 0, __ATOMIC_RELAXED);
+    const uint64_t idle = __atomic_exchange_n(&s_blkIdle, 0, __ATOMIC_RELAXED);
+    if (n == 0u) {
+        return;
+    }
+    fprintf(stderr,
+            "window: fades fold: %llu reductions at scale 1 with the fold's steps, %llu of them "
+            "with every factor 0 (%s)\n",
+            (unsigned long long)n, (unsigned long long)idle,
+            idleOff() ? "their steps run: ICO_RD_FOLD_IDLE=0" : "their steps left out of the draw");
+}
+
 void rd__fades_fold_fx(IcoDrawCB *cb, uint8_t kind, const RdTargetRec *src)
 {
     if (!active() || kind != RD_POST_REDUCTION || g_rdStoreOrd != s_fold.reductionOrd) {
@@ -803,12 +856,30 @@ void rd__fades_fold_fx(IcoDrawCB *cb, uint8_t kind, const RdTargetRec *src)
         notTaken("the GS sprite model, not as planned");
         return;
     }
+    s_applied++;
+    __atomic_fetch_add(&s_blkSteps, 1u, __ATOMIC_RELAXED);
+    IcoDrawCB plain = *cb;
+    if (rd__fades_fold_idle(&s_fold, &plain)) {
+        __atomic_fetch_add(&s_blkIdle, 1u, __ATOMIC_RELAXED);
+        static bool said; /* once a run */
+        if (!said) {
+            said = true;
+            rd__log("fades fold: every step's factor is 0 (%u step%s, frame %u): %s (reported "
+                    "once)",
+                    s_fold.n, s_fold.n == 1u ? "" : "s", s_frame,
+                    idleOff() ? "run all the same (ICO_RD_FOLD_IDLE=0)"
+                              : "the reduction is drawn without them, the same bytes");
+        }
+        if (!idleOff()) {
+            *cb = plain; /* the steps change nothing: the reduction without them */
+            return;
+        }
+    }
     cb->mode[0] |= RD_FXF_FOLD;
     memcpy(cb->aux0, s_fold.steps, sizeof(cb->aux0));
     cb->blend[0] = s_fold.meta;
     cb->blend[1] = s_fold.alphas;
     cb->blend[2] = s_fold.bars;
-    s_applied++;
 }
 
 void rd__fades_fold_screen(const Replay *r, const RdDrawPass *dp, const DrawSetup *ds,

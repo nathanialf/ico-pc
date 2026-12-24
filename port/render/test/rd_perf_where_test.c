@@ -151,7 +151,9 @@ int main(void)
     const RdPerfWhereExtra x = {post_name,
                                 "ahead on; zero-area cull on (kept 1, without 0, trials 1)",
                                 "thermal 1/0.67/46.5/1200:1800,2000:1500; battery -812 mA",
-                                "12, most in list 0 (8)", &rates};
+                                "12, most in list 0 (8)",
+                                &rates,
+                                false};
     static const char *const want[RD_PERF_WHERE_LINES] = {
         "where: stage 42 play: limit GPU-bound; 9.5 of 25.0 fps (the game 25.0 of 25.0); GPU work "
         "103.9 ms (99 % of the 105.3 ms between presents); render thread 20.1 ms (19 %); game "
@@ -222,6 +224,15 @@ int main(void)
         CHECK(near(e.cardMs, 12100.0 * 541.76e-6));              /* the triangles alone */
         CHECK(!rd_perf_where_explained(b, &in, &rates, 12, &e)); /* no triangles */
         CHECK(!rd_perf_where_explained(b, &in, NULL, 0, &e));
+    }
+
+    {
+        /* a tile-based GPU: list 0 and the pre-pass as one figure too */
+        RdPerfWhereExtra xt = x;
+        xt.tiler = true;
+        (void)rd_perf_where_text(b, &in, &v, &xt, 1, t, sizeof t);
+        CHECK(strstr(t, "present 2.7 ms 3 %; list 0 and the pre-pass together 56.1 ms (a "
+                        "tile-based GPU does not time where one ends); effects (inside") != NULL);
     }
 
     /* no rate card figure, each way */

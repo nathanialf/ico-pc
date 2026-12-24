@@ -235,6 +235,14 @@ static void gpu_line(Out *o, const RdPerfRankBlock *b, const RdPerfWhereExtra *x
             }
         }
     }
+    if (x != NULL && x->tiler && piece_ms(b, RD_LIST_COUNT) > 0.0) {
+        /* such a GPU works on both at once: the time stamp between them says
+           when one was let go, not what each took */
+        put(o,
+            "; list 0 and the pre-pass together %.1f ms (a tile-based GPU does not time where "
+            "one ends)",
+            piece_ms(b, 0) + piece_ms(b, RD_LIST_COUNT));
+    }
     bool any = false;
     for (int p = 0; p < RD_PERF_POST_COUNT; p++) {
         const double ms = per(b->postMs[p], g);

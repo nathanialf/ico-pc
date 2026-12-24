@@ -26,7 +26,8 @@
 #include "rd_check_record.h"   /* the self-test's verdict kept between starts */
 #include "rd_onepass_screen.h" /* RD_NODUAL_ONEPASS, rd__ops_lean_pipe */
 #include "rd_replay.h"
-#include "rd_soft_hw.h" /* the key's form, a note's run */
+#include "rd_soft_hw.h"      /* the key's form, a note's run */
+#include "rd_start_checks.h" /* rd__above1x_now */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -182,7 +183,7 @@ static uint32_t formKeys(RdPipeKeyInt *out, uint32_t max, uint32_t n, const RdPi
 
 uint32_t rd__a1x_hw_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
-    if (!module().id || !wanted()) {
+    if (!module().id || !wanted() || !rd__above1x_now()) {
         return n;
     }
     for (uint32_t i = 0; i < n0 && i < max; i++) {

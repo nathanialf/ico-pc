@@ -1732,6 +1732,9 @@ void rd__fog_scene_remade(void)
         rerunMark(1); /* no start-up screen pulse inside these (rd__start_pulse_nested) */
         for (size_t i = 0; i < sizeof(kSceneRerun) / sizeof(kSceneRerun[0]); i++) {
             const RdCheckId id = kSceneRerun[i];
+            if (rd__check_waits(id) && rd__checks_above1x_waiting() > 0u) {
+                continue; /* first run behind the progress screen (rd__checks_above1x_run) */
+            }
             if (id == RD_CHECK_FOG) {
                 rd__check_begin(RD_CHECK_FOG);
                 (void)runSelftest();

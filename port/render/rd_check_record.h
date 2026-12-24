@@ -9,8 +9,8 @@
  * last step without SCENE's dead depth, the early twins, the shadows over the
  * volumes' rectangles) run once per key, as the rate card measures once per
  * key (rd_ratecard.h): the verdict, passed or failed, is written to the
- * record file (ICO_CHECKS_FILE, logs/checks.txt beside the rate card's,
- * from the platform: ratecard_env.c) under a key of everything the verdict
+ * record file (ICO_CHECKS_FILE, checks.txt in the user folder, from the
+ * platform: ratecard_env.c) under a key of everything the verdict
  * can depend on, and a later start with the same key takes it instead of
  * running the test:
  *   key  the device as the rate card names it (the adapter, the driver and
@@ -106,6 +106,12 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
  * no file, or the device was lost by now, which is no verdict: logged) */
 void rd__ckr_store(const char *unit, const char *const *wordNames, const char *inputs, bool pass,
                    const char *detail);
+/* What the start did with the record, once (rd_start_checks.c, the first round's
+ * end): the file and whether it was there, the verdicts taken, the units whose
+ * test ran and why, a result that could not be written; then forgotten.  The
+ * words apart (0 where no unit looked: the tests' tools) */
+size_t rd__ckr_text(char *out, size_t cap);
+void rd__ckr_line(void);
 /* the version words the key holds, for the log ("?" when not given) */
 const char *rd__ckr_version(void);
 /* The units recorded after the first three, in one form: the record's

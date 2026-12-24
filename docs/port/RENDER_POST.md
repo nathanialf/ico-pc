@@ -825,6 +825,18 @@ rd: fades fold: the reduction took another way (the hardware sprite, not as plan
 rd: fades fold: a bench row's walk did not take the planned fold (no reduction sprite reached): that row's picture lacks what the fold applies; the fold stays on for the frame's other rows and its baseline, as in play (reported once a bench frame)
 ```
 
+Where every step has the factor 0 over the whole frame (a fade's sprite at rest: the game draws it
+in many scenes all along), the reduction at scale 1 is drawn without the steps
+(`rd__fades_fold_idle`), the same bytes: such a step gives back each texel's colour, and its alpha,
+the texture's from then on, goes into the sprite's vertex colour. The plain reduction then takes its
+own entry: on Vulkan `fx_reduce_ps` either way; on OpenGL ES, where that entry is not made, the
+reduction moves from `fx_sprite_ps` to `fx_plain_ps` where that entry is on (its own start-up check
+passed), and OpenGL and Direct3D, which do not make `fx_reduce_ps` either, follow the same rule. The log says so once (`rd: fades fold: every step's factor is 0 (1 step, frame N):
+the reduction is drawn without them, the same bytes (reported once)`) and each 10 s line counts them:
+`window: fades fold: 300 reductions at scale 1 with the fold's steps, 296 of them with every factor 0
+(their steps left out of the draw)`. Tests: `rd_fades_fold`, `rd_fades_fold_idle_ab`,
+`rd_fades_fold_idle_ab_gles`.
+
 ctest `rd_fades_fold` (the step against the GS blend, rd_gsbase's fade, brightness and letterbox
 cases stepped texel by texel against the sprites' bytes, the plan on recorded frames) and
 `rd_fades_fold_ab` (the fade fixtures with and without the fold,
