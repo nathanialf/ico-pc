@@ -33,6 +33,7 @@
 #include <string.h>
 
 #include "rd_const_spec.h"
+#include "rd_fog_straight.h"
 #include "rd_glow_box.h"
 #include "rd_internal.h"
 #include "rd_mask_spec.h"
@@ -302,7 +303,9 @@ static int memoryFine(char *why, size_t size)
 static void order(void)
 {
     static RdPipeKeyInt keys[RD_PIPELINE_CACHE_MAX];
-    word("ICO_RD_CHECKS_ONLY", "soft fold,a1x,a1x forms,aa0 fixed");
+    /* the fog's straight entry: undecided at 1x, its pipelines in the set
+       only once its check above 1x passed */
+    word("ICO_RD_CHECKS_ONLY", "fog straight");
     CHECK(start(1.0f), "no start for the background set");
     rd__pipeline_cache_clear();
     rd_set_low_memory_fn(stopAfterFirstBatch);
@@ -320,6 +323,7 @@ static void order(void)
     for (uint32_t i = 0; i < n; i++) {
         left += rd__pipeline_in_background(&keys[i]) ? 0u : 1u;
     }
+    CHECK(rd__fog_straight_on(), "the fog's straight entry off after the change");
     CHECK(rd_pipelines_background_on() && n > was, "the change reached no new pipeline (%u, %u)",
           was, n);
     CHECK(left == 0u, "%u of %u pipelines the verdicts reach not in the background set's list",
