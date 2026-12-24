@@ -67,9 +67,7 @@
 #define RD_PP_FAVOUR 13u    /* of RD_PP_PAIRS, those that must agree */
 #define RD_PP_GIVE_UP 320u  /* a trial's pictures at most */
 
-#define RD_PP_RATE_MS 10000.0       /* the pictures a second before a trial: its last window */
-#define RD_PP_RATE_LEAST_MS 1000.0  /* the least such window */
-#define RD_PP_RATE_AFTER_MS 30000.0 /* and after an answer, in the same scenery */
+#define RD_PP_RATE_AFTER_MS 30000.0 /* the pictures a second after an answer, in its scenery */
 
 #define RD_PP_STAGES 16 /* stages' answers kept (RD_PP_TRIALS keeps it under) */
 #define RD_PP_LINES 4
@@ -127,12 +125,13 @@ typedef struct RdPpJudge {
         double v[2][3][RD_PP_PAIRS]; /* [without][cost, gpu, cpu] */
     } t;
 
-    /* the pictures a second the player sees, outside the trials: a window in
-       one stage's scenery and its forerunner; before the trial; after it */
+    /* the pictures a second the player sees: in the trial by form, [1] without
+       the pre-pass; after the answer in the same stage's scenery */
     struct {
-        double sinceMs, last, before;
-        uint32_t n;
-        bool after, beforeOff;
+        double ms[2], atMs, afterMs;
+        uint32_t n[2], afterN;
+        bool open, after; /* the last picture is one to count */
+        int off;
         int32_t stage;
     } rate;
 

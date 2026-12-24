@@ -121,37 +121,34 @@ static void endUnanswered(RdPpJudge *j, const char *why, bool counted, bool time
     capCheck(j);
 }
 
-/* the window of the pictures a second begun anew */
-static void rateFrom(RdPpJudge *j, double nowMs)
+/* the picture before this one lasted until now: its time to its form's (in a
+   trial, but the first of a span, which waits for the other form's) */
+static void ratePicture(RdPpJudge *j, double nowMs, const RdPpTag *tag, bool keep)
 {
-    j->rate.sinceMs = nowMs;
-    j->rate.n = 0;
-    j->rate.after = false;
-    j->rate.last = 0.0;
-}
-
-static double rateNow(const RdPpJudge *j, double nowMs)
-{
-    const double ms = nowMs - j->rate.sinceMs;
-    return ms >= RD_PP_RATE_LEAST_MS ? j->rate.n * 1000.0 / ms : j->rate.last;
-}
-
-/* a picture of the scenery outside a trial */
-static void ratePicture(RdPpJudge *j, double nowMs)
-{
-    if (j->rate.after && nowMs - j->rate.sinceMs >= RD_PP_RATE_AFTER_MS) {
-        line(j,
-             "VU pre-pass timed in play, stage %ld: pictures a second: %.1f before the trial (%s), "
-             "%.1f in the %.0f s after the answer (%s)",
-             (long)j->rate.stage, j->rate.before, word(j->rate.beforeOff), rateNow(j, nowMs),
-             RD_PP_RATE_AFTER_MS / 1000.0, word(j->off));
-        rateFrom(j, nowMs);
-    } else if (!j->rate.after && nowMs - j->rate.sinceMs >= RD_PP_RATE_MS) {
-        const double r = rateNow(j, nowMs);
-        rateFrom(j, nowMs);
-        j->rate.last = r;
+    if (j->rate.open && j->t.active) {
+        j->rate.ms[j->rate.off] += nowMs - j->rate.atMs;
+        j->rate.n[j->rate.off]++;
     }
-    j->rate.n++;
+    j->rate.open = tag->trial != 0u && tag->seq % RD_PP_SPAN != 0u;
+    j->rate.off = tag->off != 0u ? 1 : 0;
+    j->rate.atMs = nowMs;
+    if (!j->rate.after) {
+        return;
+    }
+    if (nowMs - j->rate.afterMs < RD_PP_RATE_AFTER_MS) {
+        j->rate.afterN += keep ? 0u : 1u;
+        return;
+    }
+    j->rate.after = false;
+    double r[2];
+    for (int k = 0; k < 2; k++) {
+        r[k] = j->rate.ms[k] > 0.0 ? j->rate.n[k] * 1000.0 / j->rate.ms[k] : 0.0;
+    }
+    line(j,
+         "VU pre-pass timed in play, stage %ld: pictures a second: in the trial %.1f with it, %.1f "
+         "without it; in the %.0f s after the answer %.1f (%s)",
+         (long)j->rate.stage, r[0], r[1], RD_PP_RATE_AFTER_MS / 1000.0,
+         j->rate.afterN * 1000.0 / (nowMs - j->rate.afterMs), word(j->off));
 }
 
 static void answer(RdPpJudge *j, double nowMs)
@@ -201,8 +198,9 @@ static void answer(RdPpJudge *j, double nowMs)
     j->t.active = false;
     j->answered = true;
     j->answerMs = nowMs;
-    rateFrom(j, nowMs);
     j->rate.after = true;
+    j->rate.afterMs = nowMs;
+    j->rate.afterN = 0;
     j->rate.stage = j->t.stage;
     memPut(j, j->t.stage);
     capCheck(j);
@@ -242,7 +240,7 @@ RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool r
         endUnanswered(j, "the stage ended", false, false);
         j->stage = stage;
         j->stageMs = nowMs;
-        rateFrom(j, nowMs);
+        j->rate.after = false;
         const int m = memFind(j, stage);
         if (m >= 0) {
             j->off = j->mem[m].off;
@@ -263,13 +261,9 @@ RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool r
         j->t.stage = stage;
         j->t.serial = ++j->serial;
         j->trials++;
-        j->rate.before = rateNow(j, nowMs);
-        j->rate.beforeOff = j->off;
+        memset(&j->rate, 0, sizeof(j->rate));
         line(j, "VU pre-pass timed in play, stage %ld: a trial begins (it is %s)", (long)stage,
              word(j->off));
-    }
-    if (!j->t.active && j->scenery && !keep) {
-        ratePicture(j, nowMs);
     }
     RdPpTag tag = {0, 0, stage, j->epoch, j->off};
     if (j->t.active && !keep) {
@@ -277,6 +271,7 @@ RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool r
         tag.seq = j->t.seq++;
         tag.off = spanOff(tag.seq / RD_PP_SPAN);
     }
+    ratePicture(j, nowMs, &tag, keep);
     return tag;
 }
 
@@ -361,7 +356,7 @@ void rd_pp_break(RdPpJudge *j, const char *why, double nowMs)
 {
     endUnanswered(j, why, false, false);
     j->stageMs = nowMs;
-    rateFrom(j, nowMs);
+    j->rate.after = false;
 }
 
 void rd_pp_scenery(RdPpJudge *j, bool scenery, double nowMs)

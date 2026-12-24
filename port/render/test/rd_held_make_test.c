@@ -211,6 +211,14 @@ int main(void)
     (void)picture(false);
     CHECK(!play(4, true, 2u, &miss, 1u) && play(4, true, 2u, &miss, 1u),
           "the command once its pipeline is made: learnt with it, then without");
+    /* one the pictures ask for no more is not waited for */
+    const RdPipeKeyInt gone = s_second[2];
+    CHECK(!play(4, true, 3u, &gone, 1u) && rd__ppj_own_left() == 1u, "not asked for");
+    for (int i = 0; i < 8; i++) {
+        CHECK(rd__ppj_own_left() == 1u, "given up after %d pictures", i);
+        (void)play(4, true, 1u, own, 2u);
+    }
+    CHECK(rd__ppj_own_left() == 0u && !cached(&gone), "still waited for");
     printf("rd_held_make_test: 3 of %u made in %u held pictures, %.1f s\n", m, pictures, heldS);
     rd_shutdown();
     if (failures) {

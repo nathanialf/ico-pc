@@ -585,14 +585,15 @@ the start-up screen as the renderer draws it, and three entries the first page h
   at most 10 of 1000 runs; the lines whole; no trial in a movie or a menu, within 2 s of a loaded
   save state, on a device's own driver, with a pipeline missing or beside another attempt's; once a
   stage, eight a run; a renderer made again, a device loss; the 10 s line;
-  the trial's beginning, the pictures a second before it and after the answer; `rd_held_make.h`: none
+  the trial's beginning, the pictures a second in it by form and after the answer; `rd_held_make.h`: none
   in play nor in a hold's first half second, then a quarter of the hold at most.
 - `rd_held_make_test.c` (`rd_held_make`): on llvmpipe's OpenGL as a virtual graphics device, the
   start-up set holds no pipeline of the draws without the VU pre-pass and has the native forms of each
   VU draw it holds; 200 pictures of play and the start-up screen make none though three were asked
   for; a load makes the three one a picture, those of the draws without the pre-pass first, and no
   other; after an answer for off a picture with a new command, or one whose pipeline is missing, is
-  drawn with the pre-pass and makes none. No device: SKIP.
+  drawn with the pre-pass and makes none; one eight pictures did not ask for is not waited for. No
+  device: SKIP.
 - `rd_vu_env_ab.cmake` as `rd_pp_judge_ab`, `rd_pp_judge_alt` and `rd_pp_judge_same`, and
   `rd_pp_judge_keys.cmake` (`rd_pp_judge_keys`): the fixtures of `test/fixtures/lists/pp_judge.txt`
   on llvmpipe's OpenGL as a virtual graphics device (`ICO_GL_FAKE_LATE_COMPILE_MS`): every target the

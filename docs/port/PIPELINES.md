@@ -2267,7 +2267,8 @@ while making them has taken at most a quarter of the hold so far. Each is drawn 
 is made, however small, because such a device compiles at the first draw with everything standing
 still. The lean, premultiplied and early entries of the VU passes, which elsewhere are made between
 two pictures of play, are made in the same way there; a pass keeps its stand-in, the same picture,
-until then. A trial may begin once eight pictures in a row missed none.
+until then. A trial may begin once eight pictures in a row missed none; one they do not ask for is
+not waited for.
 
 A picture without the pre-pass makes none either. Each command the pre-pass would take is known by
 what its draws' pipelines follow from: its state, targets, program and mesh (`rd__ppj_cmd_sig`).
@@ -2288,8 +2289,8 @@ with both costs:
 It ends `it stays on` or `it stays off` where nothing changed, `no clear difference (...)` before
 that where neither form was clearly quicker, and reads `no answer (<why>, N pairs, M left out)`
 where the trial could not settle it. Then
-what the answer did to the rate, in the same stage's pictures: `VU pre-pass timed in play, stage 10:
-pictures a second: 5.0 before the trial (on), 6.2 in the 30 s after the answer (off)`. Every 10 s
+the rate the player sees, in the same stage: `VU pre-pass timed in play, stage 10: pictures a
+second: in the trial 5.0 with it, 6.2 without it; in the 30 s after the answer 6.2 (off)`. Every 10 s
 each form's pictures apart:
 
     rd: VU pre-pass in play: off (stage 10's answer); pictures with it: 2, GPU 205.0 ms, of it the pre-pass 91.0 (2.5k vertices, 10.1k triangle slots), render thread 31.0 ms, 32.0k triangles; without it: 48, GPU 120.0 ms, render thread 28.0 ms, 32.0k triangles; now: this stage was timed

@@ -9,6 +9,7 @@
 
 #include "rd_internal.h" /* first: rd_vu_compact.h asks for it */
 #include "rd_ab.h"
+#include "rd_ab_run.h"      /* rd__ab_in_game */
 #include "rd_bench_pipes.h" /* rd__pipeline_cached */
 #include "rd_nodiscard.h"   /* rd__pipeline_twin */
 #include "rd_pp_judge.h"
@@ -143,8 +144,18 @@ void rd__ppj_end(void)
     s_passes[s_off ? 1 : 0] += g_rdPerf.vuPrePasses;
     if (g_rdPerf.ppUsed && !g_rdPerf.ppUnmade) {
         s_ready = s_ready < PPJ_READY ? s_ready + 1u : s_ready;
-        if (s_ready == PPJ_READY && s_auto && !s_readySaid) {
+        if (s_ready == PPJ_READY && s_auto && !s_readySaid && rd__ab_in_game()) {
             s_readySaid = true;
+            /* one the pictures ask for no more (the start-up's, before the
+               paths were settled) is not waited for */
+            uint32_t n = 0;
+            for (uint32_t i = 0; i < s_ownN; i++) {
+                RdPipeKeyInt norm;
+                if (rd__pipeline_cached(&s_own[i], &norm).id != 0u) {
+                    s_own[n++] = s_own[i];
+                }
+            }
+            s_ownN = n;
             rd__log("VU pre-pass timed in play: ready: the %u pipelines without it that the "
                     "pictures ask for are made, %.1f s after the first was asked for",
                     s_ownN, s_ownN ? (rd__now_ms() - s_ownMs) / 1000.0 : 0.0);

@@ -319,7 +319,7 @@ static void testHold(void)
    none runs: a picture 200 ms with it, 160 without */
 static void testLog(void)
 {
-    printf("the rate before and after:\n");
+    printf("the rate in the trial and after:\n");
     start();
     s_rate[0] = '\0';
     s_nBegun = 0;
@@ -345,8 +345,9 @@ static void testLog(void)
         lines();
     }
     CHECK(s_nBegun == 1, "%d trials begun", s_nBegun);
-    CHECK(strcmp(s_rate, "VU pre-pass timed in play, stage 10: pictures a second: 5.0 before the "
-                         "trial (on), 6.2 in the 30 s after the answer (off)") == 0,
+    CHECK(strcmp(s_rate,
+                 "VU pre-pass timed in play, stage 10: pictures a second: in the trial "
+                 "5.0 with it, 6.2 without it; in the 30 s after the answer 6.2 (off)") == 0,
           "%s", s_rate);
     none = rd_pp_why_none(&s_j, t, true);
     CHECK(strcmp(none, "this stage was timed") == 0, "%s", none);
