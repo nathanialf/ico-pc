@@ -527,12 +527,17 @@ static void run(const char *base)
     }
     {
         /* what naming a check costs (a write the disk confirms): printed */
-        struct timespec t0, t1;
-        (void)timespec_get(&t0, TIME_UTC);
+        struct timespec t0 = {0}, t1 = {0};
+#ifndef _WIN32
+        /* not timespec_get, which Android has from API 29 */
+        (void)clock_gettime(CLOCK_MONOTONIC, &t0);
+#endif
         for (int i = 0; i < 24; i++) {
             last_run_late_check("a1x");
         }
-        (void)timespec_get(&t1, TIME_UTC);
+#ifndef _WIN32
+        (void)clock_gettime(CLOCK_MONOTONIC, &t1);
+#endif
         printf("last_run_late_check: %.2f ms each over 24\n",
                ((double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e6) /
                    24.0);
