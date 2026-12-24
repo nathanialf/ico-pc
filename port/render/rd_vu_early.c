@@ -1263,7 +1263,9 @@ bool rd__vez_selftest(void)
                  "its arms; %llu passes through the twins)",
                  (unsigned long long)r.kept[RD_VEZ_UNMADE], r.rounds, r.tries,
                  (unsigned long long)total);
-    } else if (r.drawn == 0u || total < 2u || r.kept[RD_VEZ_ZWRITE] == 0u) {
+    } else if (r.drawn == 0u || total < (rd__vl_on() ? 2u : 1u) || r.kept[RD_VEZ_ZWRITE] == 0u) {
+        /* (with the lean entries off its frame has one pass for a twin, the
+           premultiplied entry's: that twin alone is judged, and taken) */
         /* nothing reached the twins, or no pass with the Z write met the
            rule: no verdict on them, "not run", never "failed" (the lesson of
            the checks that did not draw an entry) */

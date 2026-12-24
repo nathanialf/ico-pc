@@ -11,6 +11,9 @@
 # --game-selftests with ICO_RD_ZERO_CUT=held: its self-test passed ("zero cut: ... on (self-test
 # passed"), A's bytes.  MODE=sabotage: the same with ICO_RD_ZERO_CUT=sabotage: refused ("off for the
 # run (self-test failed"), nothing left out, A's bytes.
+# MODE=selftest1x: MODE=selftest at 1x (640x480) with the trilinear filter, whose textures have their
+# mip levels: the unit's own frame has to box a run there too, so a device played at 1x gets a
+# verdict.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> -DMODE=<mode>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -24,6 +27,12 @@ if(NOT MODE STREQUAL "ab")
   list(GET names 0 names)
 endif()
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --stats)
+set(at1x FALSE)
+if(MODE STREQUAL "selftest1x")
+  set(at1x TRUE)
+  set(MODE selftest)
+  set(args --present 640x480 --filter trilinear --stats)
+endif()
 # the start-up checks of the table: the crack fill's swap (the tool's own in run A, the game's
 # order's in run B) and the unit's alone (ICO_RD_CHECKS_ONLY: the others cost about 25 s a run, a
 # minute under --game-selftests, and leave their units off in both runs alike)
@@ -120,7 +129,8 @@ endforeach()
 if(i EQUAL 0)
   message(FATAL_ERROR "rd_zero_cut_ab: no fixture ran from ${LIST}")
 endif()
-if(NOT MODE STREQUAL "sabotage" AND total EQUAL 0)
+# (at 1x the check's verdict alone: a fixture's own sprites are minified there and drawn whole)
+if(NOT MODE STREQUAL "sabotage" AND NOT at1x AND total EQUAL 0)
   message(FATAL_ERROR "rd_zero_cut_ab: no command was left out or cut over the list")
 endif()
 if(failures GREATER 0)

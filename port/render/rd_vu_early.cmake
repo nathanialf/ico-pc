@@ -14,8 +14,9 @@
 # ICO_RD_VU_EARLY=1 against =0: the pictures byte for byte, passes through the twins above 0 over
 # the list with dual-source blending (the path ran), none without it; rd_vu_early_selftest
 # (MODE=selftest): both units =held under --game-selftests, the twins' self-test passed, the same
-# bytes; rd_vu_early_sabotage (MODE=sabotage): refused, nothing through the twins, the same bytes
-# (those two on the list's first fixture alone).
+# bytes; rd_vu_early_selftest1x (MODE=selftest1x): the same at Original 1x with the lean entries off;
+# rd_vu_early_sabotage (MODE=sabotage): refused, nothing through the twins, the same bytes (those
+# three on the list's first fixture alone).
 # No device: SKIP.
 target_sources(ico_render PRIVATE rd_vu_early.c)
 
@@ -36,7 +37,7 @@ endif()
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    foreach(_vez ab selftest sabotage)
+    foreach(_vez ab selftest selftest1x sabotage)
         add_test(NAME rd_vu_early_${_vez}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                          -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
