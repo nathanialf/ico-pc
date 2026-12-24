@@ -45,7 +45,8 @@
 #include "rd_native.h"      /* the native draw's keys in the start-up set */
 #include "rd_nodiscard.h"   /* RD_NODUAL_NODISCARD */
 #include "rd_mesh.h"
-#include "rd_occ_pay.h" /* rd__occ_pay_forget: a save state loaded */
+#include "rd_occ_pay.h"      /* rd__occ_pay_forget: a save state loaded */
+#include "rd_pp_judge_run.h" /* the pre-pass timed in play: the second set */
 #include "rd_vu_rec_early.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
@@ -2794,6 +2795,7 @@ void rd_drop_vu_meshes(uint32_t savedGenHigh)
     /* the exact load's renderer half (its one caller, game/state_host.c):
        the occlusion test's verdicts are measured again (rd_occ_pay.h) */
     rd__occ_pay_forget("a save state was loaded");
+    rd__ppj_jump(); /* no trial of the pre-pass across it (rd_pp_judge.h) */
     const uint32_t high = rd_vu_mesh_gen_high();
     rd_vu_mesh_retire(NULL, NULL);
     s_genFloor = (savedGenHigh > high ? savedGenHigh : high) & 0xFFFF;
@@ -3447,7 +3449,9 @@ uint32_t rd__lamps_ms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
  * field (the dumps' materials take 0x01, 0x30, 0x40, 0x46 and 0x5A) */
 #define VU_TEST_AT_GT64_RGBONLY 0x5340Dull
 
-static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
+/* second: the keys of the draws without the pre-pass on a device that draws
+   with it (rd__vu_second_raw), not the start-up set's */
+static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n, bool second)
 {
     static const uint64_t kTests[] = {RD_TEST_Z_GEQUAL, RD_TEST_AT_GT64_FBONLY,
                                       RD_TEST_DATE1_Z_GEQUAL, RD_TEST_Z_ALWAYS};
@@ -3455,7 +3459,7 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                                   RD_BLEND_CD_SUB_CS_AS};
     uint8_t vsList[RD_VS_VU_PARTICLE - RD_VS_VU_PRELIT + 1], progList[sizeof(vsList)];
     uint32_t nv = 0;
-    if (g_rd.vuPrepass) {
+    if (g_rd.vuPrepass && !second) {
         vsList[nv] = RD_VS_VU_MAIN;
         progList[nv++] = RD_PROG_PRELIT;
         vsList[nv] = RD_VS_VU_PARTICLE_MAIN;
@@ -3504,7 +3508,7 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
        native draw takes off cleared), not from the state matrix; the
        skinned, grid and marks forms without the Z ALWAYS and DATE keys
        (the record path's and the shadows' states) */
-    if (rd_native_draw_on()) {
+    if (rd_native_draw_on() && !second) {
         const uint32_t end = n < max ? n : max;
         uint32_t ref = 0, perVs[RD_VS_COUNT];
         memset(perVs, 0, sizeof(perVs));
@@ -3549,8 +3553,24 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
         }
     }
     /* the lamps' meshes in their 4-sample pass (rd__lamps_ms_keys) */
+    const uint32_t lamps = n < max ? n : max;
     n = rd__lamps_ms_keys(out, max, n);
+    if (second) {
+        uint32_t kept = lamps;
+        for (uint32_t i = lamps; i < n && i < max; i++) {
+            if (out[i].vs == RD_VS_VU_MAIN) {
+                out[i].vs = RD_VS_VU_PRELIT;
+                out[kept++] = out[i]; /* the native draw's are the start-up set's */
+            }
+        }
+        n = kept;
+    }
     return n;
+}
+
+uint32_t rd__vu_second_raw(RdPipeKeyInt *out, uint32_t max)
+{
+    return enumerateVuDraws(out, max, 0u, true);
 }
 
 /* With the pre-pass the pre-pass's ten entries (rd__vu_pre_key) and the
@@ -3578,5 +3598,6 @@ uint32_t rd__enumerate_reachable_vu(RdPipeKeyInt *out, uint32_t max, uint32_t n)
             n = rd__add_pipe_key(out, max, n, &k);
         }
     }
-    return enumerateVuDraws(out, max, n);
+    rd__ppj_set_changed(); /* the keys may be others: what the draws ask for learnt again */
+    return enumerateVuDraws(out, max, n, false);
 }

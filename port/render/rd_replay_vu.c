@@ -18,6 +18,7 @@
 #include "rd_mesh.h"
 #include "rd_onepass.h" /* the one-pass blend (issue 179) */
 #include "rd_passring.h"
+#include "rd_pp_judge_run.h"
 #include "rd_perf_hooks.h"
 #include "rd_plain_ab.h" /* the tests' plain path A/B */
 #include "rd_native.h"   /* the tests' native draw */
@@ -1746,6 +1747,7 @@ static bool vuRefPipes(const Replay *r, int np, RdDrawPass *dp, RdPipeKeyInt *ke
 {
     bool own = false;
     for (int i = 0; i < np; i++) {
+        rd__ppj_pipeline(&keys[i], recorded, progVs, prog); /* rd_pp_judge_run.h */
         pipes[i] = rd__get_pipeline(&keys[i]);
         if (!pipes[i].id && recorded && !rd__pipeline_gathering()) {
             static bool logged; /* once a run */
@@ -1764,8 +1766,9 @@ static bool vuRefPipes(const Replay *r, int np, RdDrawPass *dp, RdPipeKeyInt *ke
         /* the discard-free twin (rd_nodiscard.h): a pass the CPU proved
            none of the *_nodual build's discards can fire for takes its
            twin's pipeline once that is made (asked for in the background,
-           never waited for); not the skin check's draws */
-        if (!g_rdSkinArm && !g_rdSkinTwin) {
+           never waited for); not the skin check's draws, nor while the
+           pre-pass is timed (neither form asks for a build then) */
+        if (!g_rdSkinArm && !g_rdSkinTwin && !rd__ppj_busy()) {
             rd__nd_pass(&keys[i], &pipes[i], &dp[i], vcb->draw[2], vcb->batch[2] != 0u,
                         prog == RD_PROG_PARTICLE, r->dateStNow != 0, prog == RD_PROG_PRELIT,
                         s_ndFront);
@@ -1790,7 +1793,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
     const bool indexed = ix->buf.id != 0;
     const bool recorded = vs == RD_VS_VU_MAIN || vs == RD_VS_VU_PARTICLE_MAIN;
     if (g_rd.vuPrepass && !recorded && (rd__vu_pre_vs(progVs) || progVs == RD_VS_VU_PARTICLE) &&
-        !(g_rdVun.on && g_rdVun.why < 0)) {
+        !(g_rdVun.on && g_rdVun.why < 0) && !rd__ppj_off()) {
         g_rdPerf.vuPreFallbacks++; /* a VU draw the pre-passes did not record */
     }
     /* one group per stream buffer; the stream's place in it
@@ -1823,7 +1826,7 @@ static void vuDraw(Replay *r, const RdStateBlock *s, const DrawSetup *ds, RhiBin
        checked by the native draw's own start-up check: review M3) */
     const bool nativeLikely = g_rdVun.on && g_rdVun.why < 0 &&
                               rd_native_draw_mode() == RD_NATIVE_DRAW_ON && vuNativeHeld() < 0;
-    if (!g_rdSkinArm && !g_rdSkinTwin && !nativeLikely) {
+    if (!g_rdSkinArm && !g_rdSkinTwin && !nativeLikely && !rd__ppj_busy()) {
         /* the one-pass blend (rd_onepass.h): a proven pair whose class is in
            use and whose pipeline is made drawn in one pass; not the skin
            check's draws (their twins read keys[0]) */
@@ -2712,6 +2715,7 @@ typedef struct VuPre {
     uint8_t nativeHave, nativeForm;
     int8_t nativeWhy;
     uint32_t nativeSaved;
+    uint64_t ppSig; /* rd__ppj_cmd_sig */
 } VuPre;
 
 static VuPre *s_pre;
@@ -3962,6 +3966,11 @@ static void vuPrepassRun(const RdFrame *f, int keep)
             if (!e->frame.group.id) {
                 e->count = 0; /* no FrameCB for its target: the old way */
             }
+            if (e->count) {
+                e->ppSig =
+                    rd__ppj_command(f, c, &st, e->src.p.prog, e->src.vs,
+                                    e->src.p.clip == RD_VU_CLIP_SCISSOR, e->src.m, &e->src.vcb);
+            }
             s_preN++;
         }
     }
@@ -3972,6 +3981,7 @@ static void vuPrepassRun(const RdFrame *f, int keep)
      * from the least */
     uint64_t nv = 0, nt = 0;
     uint32_t taken = 0;
+    bool vel = false;
     for (uint32_t i = 0; i < s_preN; i++) {
         const VuPre *e = &s_pre[i];
         if (!e->count) {
@@ -3983,6 +3993,7 @@ static void vuPrepassRun(const RdFrame *f, int keep)
         }
         nv = v;
         nt = t;
+        vel = vel || e->vel != 0u;
         taken = i + 1u;
     }
     /* the memory line's figures (rd_vu_rec_early.h rd_vu_record_memory):
@@ -4003,6 +4014,13 @@ static void vuPrepassRun(const RdFrame *f, int keep)
     }
     if (rd__vu_record_skip(nv + nt)) {
         return; /* [dev] vu_prepass_min: every entry keeps rec 0, the old way */
+    }
+    bool known = true; /* no command would make a pipeline without the record */
+    for (uint32_t i = 0; i < s_preN && known; i++) {
+        known = !s_pre[i].count || rd__ppj_cmd_known(s_pre[i].ppSig);
+    }
+    if (rd__ppj_skip(vel, known)) {
+        return; /* left out while it is timed or once it was the slower (rd_pp_judge.h) */
     }
     const uint32_t rowsV = vuRows(nv), rowsT = vuRows(nt);
     uint32_t rows = s_recRows > RD_VU_REC_ROWS_MIN ? s_recRows : RD_VU_REC_ROWS_MIN;
@@ -4481,11 +4499,6 @@ bool rd__vu_prepass_maybe(const RhiLimits *lim)
     return !(lim && (lim->vuPrepassOff || lim->vuPrepassLoss) && !forced);
 }
 
-bool rd_vu_prepass_on(void)
-{
-    return g_rd.vuPrepass;
-}
-
 /* how the pre-pass draws (rd__vu_prepass_init's line) */
 static char s_preBatchWhy[192];
 
@@ -4854,6 +4867,7 @@ void rd__replay_vu(Replay *r, const RdFrame *f, const RdCmd *c)
     vuVelMaybe(r);                             /* the walk past list 0: the velocity pass first */
     const bool half = rd__sheet_half_enter(r); /* lists 4-6's sheets reduced (rd_sheet_half.h) */
     doVuDraw(r, f, c);
+    rd__ppj_cmd_end();
     rd__sheet_half_leave(r, half);
     s_velArm = NULL;
     g_rdVun.on = false;
@@ -5034,6 +5048,9 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     const VuSource *src = pre ? &pre->src : &local;
     if (!pre && !vuSource(f, c, &local)) {
         return;
+    }
+    if (pre && pre->count) {
+        rd__ppj_cmd_begin(pre->ppSig); /* its pipelines without the pre-pass (rd_pp_judge_run.h) */
     }
     /* lists 4-6's zero work (rd_zero_cut.h): a FIX 0 mesh or a particle
        command none of whose sprites adds a level not drawn, where SCENE's

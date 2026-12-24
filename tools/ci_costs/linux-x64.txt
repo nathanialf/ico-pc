@@ -800,6 +800,7 @@ rd_gsbase_gl 8.80
 rd_gsbase_mali 7.55
 rd_hash 0.00
 rd_health 0.00
+rd_held_make 10.60  # estimate: 5.3 s on the build PC (linux-x64, gcc) times 2
 rd_hold 0.00
 rd_hold_ab 96.49
 rd_hold_ab_late 58.37
@@ -1052,6 +1053,11 @@ rd_post_cost_ab 624.35
 rd_post_lean 0.20
 rd_post_lean_ab 1226.78
 rd_post_lean_sabotage 674.07
+rd_pp_judge 0.20  # estimate: 0.1 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_ab 50.80  # estimate: 25.4 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_alt 53.20  # estimate: 26.6 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_keys 56.20  # estimate: 28.1 s on the build PC (linux-x64, gcc) times 2
+rd_pp_judge_same 49.40  # estimate: 24.7 s on the build PC (linux-x64, gcc) times 2
 rd_present 173.84
 rd_present_attachment 163.13
 rd_present_attachment_gl 520.52

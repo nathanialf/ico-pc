@@ -609,6 +609,10 @@ typedef struct RhiPipelineDesc {
      * report RhiLimits.vertexStores: the shader's position lies outside the
      * clip volume, so nothing would be drawn there either) */
     bool noRaster;
+    /* drawn with once when it is made, whatever its programs' size, where
+     * RhiLimits.firstDrawCompiles (OpenGL on a virtual device, gl/gl_warm.c:
+     * otherwise only the large ones are); ignored elsewhere */
+    bool drawOnce;
     /* a compute pipeline: this shader (RHI_STAGE_COMPUTE) and the layouts
      * alone; vertex, fragment and every fixed-function field are ignored
      * (left zero).  The same RhiPipeline handle, cache and naming as a

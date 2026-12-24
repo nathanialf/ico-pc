@@ -377,7 +377,7 @@ RdAbTag rd_ab_begin(RdAb *a, int32_t stage, double nowMs, bool keep)
        a menu or a movie: rd_ab_set_scenery), 2 s of it into the stage, for a
        subject with no verdict this run that had work in this stage and
        gave no answer here before */
-    if (!t->active && stage >= 0 && a->scenery && a->trials < RD_AB_TRIALS &&
+    if (!t->active && !a->held && stage >= 0 && a->scenery && a->trials < RD_AB_TRIALS &&
         nowMs - a->stageMs >= RD_AB_START_MS) {
         /* of those, the one with the fewest trials begun this run (the
            registry's order among equals): a subject with no trial yet goes
@@ -481,6 +481,11 @@ void rd_ab_collect(RdAb *a, const RdAbIn *in)
     } else if (t->pairs == RD_AB_PAIRS) {
         trialEnd(a, NULL, false, true);
     }
+}
+
+void rd_ab_hold(RdAb *a, bool held)
+{
+    a->held = held;
 }
 
 void rd_ab_set_scenery(RdAb *a, bool scenery)

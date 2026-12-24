@@ -4,6 +4,7 @@
 # port/render/CMakeLists.txt after rd_vu_zero.cmake (a file of its own:
 # port/render/CMakeLists.txt is near the 256 KiB cap, tools/check_no_rom.sh).
 target_sources(ico_render PRIVATE rd_ab.c rd_ab_run.c)
+include(rd_pp_judge.cmake) # the VU pre-pass timed in play (issue 243)
 
 # rd_ab_test (test/rd_ab_test.c, CPU): made-up streams of replays with two
 # or three pictures in flight: the verdicts (5 % cheaper on, 3 % dearer off,

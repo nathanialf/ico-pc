@@ -22,6 +22,7 @@
 # fixture so skipped at every setting fails, unchecked)]
 # [-DFORBID_B=<regex>: the B run's output must have no line matching it
 # (rd_vu_rec_size_ab: no growth in play past the record made at start-up)]
+# [-DARGS=<arg[|arg]>: more arguments for both runs (rd_pp_judge_alt)]
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_inputs.cmake")
 set(dumps "")
@@ -41,6 +42,7 @@ if(ndumps EQUAL 0)
 endif()
 string(REPLACE "|" ";" envA "${ENV_A}")
 string(REPLACE "|" ";" envB "${ENV_B}")
+string(REPLACE "|" ";" more "${ARGS}")
 
 set(settings "orig" "enh2x169")
 set(args_orig --aspect 4:3)
@@ -56,7 +58,7 @@ foreach(dump IN LISTS dumps)
     file(REMOVE_RECURSE "${dirA}" "${dirB}")
     file(MAKE_DIRECTORY "${dirA}" "${dirB}")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed ${envA}
-                            "${TOOL}" "${dump}" /dev/null --pass-dump "${dirA}" --stats ${args_${s}}
+                            "${TOOL}" "${dump}" /dev/null --pass-dump "${dirA}" --stats ${args_${s}} ${more}
                     RESULT_VARIABLE rcA OUTPUT_VARIABLE outA ERROR_VARIABLE errA)
     if(rcA EQUAL 77)
       message(STATUS "SKIP: no device: ${errA}")
@@ -73,7 +75,7 @@ foreach(dump IN LISTS dumps)
       continue()
     endif()
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_BLEND=fixed ${envB}
-                            "${TOOL}" "${dump}" /dev/null --pass-dump "${dirB}" --stats ${args_${s}}
+                            "${TOOL}" "${dump}" /dev/null --pass-dump "${dirB}" --stats ${args_${s}} ${more}
                     RESULT_VARIABLE rcB OUTPUT_VARIABLE outB ERROR_VARIABLE errB)
     if(NOT rcA EQUAL 0 OR NOT rcB EQUAL 0)
       message(SEND_ERROR "${dump} ${s}: exit ${rcA} (${ENV_A}) and ${rcB} (${ENV_B}):\n${errA}\n${errB}")

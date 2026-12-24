@@ -34,6 +34,8 @@ void rd__submit_drain_kept(void);
  * on the render thread nothing waits (the acquire is the picture's own
  * slot's; rd_submit_thread.h "the slots") */
 void rd__submit_drain_acquire(void);
+/* a picture was presented, a held one or not (rd_held_make.h; rd_pipeline.c) */
+void rd__held_picture_note(bool keep);
 /* rd__pipe_finish_tick(pictureMs) after a presented replay: at once, or,
  * while the render thread keeps the replay's list for the submit thread
  * (its graphics calls would wait for that thread, and the walk's end would

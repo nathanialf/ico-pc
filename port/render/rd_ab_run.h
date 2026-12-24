@@ -56,6 +56,7 @@ struct RdPerfRecord;
 
 /* the scene ledger's stage switch (any thread): stage from frame first on */
 void rd__ab_scene(int stage, uint32_t first);
+bool rd__ab_in_game(void); /* a stage was named: the start-up screen is over */
 /* a replay's record begins (rd__perf_begin, r its record with replay,
    frame and keep set): its arms into r */
 void rd__ab_begin(struct RdPerfRecord *r);
