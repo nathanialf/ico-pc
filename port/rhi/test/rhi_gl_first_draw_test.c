@@ -306,6 +306,43 @@ int main(void)
     d[0] = desc(vs, fs[0], names[0]);
     CHECK(rhi_create_pipelines(d, 1, p, NULL) == 1 && !rhi_device_lost(), "a skipped first draw");
     rhi_shutdown();
+
+    /* the longest call of a picture: the first draw in play of the pipeline
+       left out, 120 ms in its call, named with its shaders; its second draw
+       is a quick one */
+    setVar("ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS", "120");
+    if (!up("1", NULL)) {
+        printf("FAIL: OpenGL did not start again\n");
+        return 1;
+    }
+    rhi_wait_frame();
+    vs = shader(RHI_STAGE_VERTEX, kVs, "first_draw_vs");
+    fs[0] = colour(0);
+    d[0] = desc(vs, fs[0], names[0]);
+    CHECK(rhi_create_pipelines(d, 1, p, NULL) == 1, "the pipeline left out");
+    t[0] = rhi_create_texture(&(RhiTextureDesc){W, H, 1, RHI_FMT_RGBA8_UNORM,
+                                                RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC,
+                                                "slow call target", 0});
+    RhiStats st;
+    memset(&st, 0, sizeof(st));
+    rhi_get_stats(&st);
+    CHECK(st.slowCallTake != NULL, "no slowest call on a virtual device");
+    for (int i = 0; i < 2 && st.slowCallTake; i++) {
+        char call[128];
+        (void)st.slowCallTake(NULL, 0);
+        cl = rhi_begin_commands();
+        drawInto(cl, t[0], p[0], NULL, NULL);
+        rhi_end_commands(cl);
+        rhi_submit(cl);
+        rhi_wait_idle();
+        const double call0 = st.slowCallTake(call, sizeof(call));
+        CHECK(strcmp(call, "a draw by first_draw_vs, first_draw_0_ps, not drawn with when it was "
+                           "made") == 0,
+              "draw %d: \"%s\"", i, call);
+        CHECK(i == 0 ? call0 >= 120.0 : call0 < 100.0, "draw %d: %.1f ms", i, call0);
+    }
+    rhi_shutdown();
+    setVar("ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS", "0");
     setVar("ICO_GL_FIRST_DRAW_SKIP", "");
 
     /* a draw whose call itself blocks: another thread sees it the whole time */

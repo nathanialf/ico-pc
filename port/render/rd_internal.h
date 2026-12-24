@@ -2268,13 +2268,20 @@ void rd__pipe_finish_tick(double pictureMs);
  * is left open for them.  Returns the count the screen stands at (0: not
  * opened). */
 uint32_t rd__display_pipelines(bool logAlways, uint32_t after);
+/* the pipelines the checks' new verdicts reach and the first pass did not
+ * (nothing on a run without a start-up set): the steps shown go on from
+ * base, the last of them left to the caller; returns the steps added */
+uint32_t rd__display_pipelines_more(uint32_t base);
 /* the display change's progress function for work of its own after the
- * pipelines (rd_start_checks.c rd__checks_above1x_run): nonzero stops it;
+ * pipelines (rd_start_checks.c rd__checks_display_run): nonzero stops it;
  * 0 without a function */
 int rd__display_progress(uint32_t done, uint32_t total);
 /* The time the pipelines made at first use took, in all, ms
  * (rd__get_pipeline; the replay's walk breakdown). */
 double rd__pipeline_create_ms(void);
+/* whether the nth slow walk's line is written (rd_perf.c walkBreakdown): the
+ * first 8, every 100th, and any over 2 s */
+bool rd__walk_line_due(double walkMs, uint32_t nth);
 /* The draw list the replay is walking (0 .. RD_LIST_COUNT - 1), -1 outside
  * the lists (the vertex pre-pass, the present, outside a replay) (rd_perf.c,
  * from the lists' timestamps and rd__passring_list). */
