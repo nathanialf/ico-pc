@@ -177,6 +177,7 @@ typedef struct RdAb {
     RdAbTrial t;
     uint32_t serial, trials;
     uint16_t epoch; /* rd_ab_forget's count: a record of an earlier renderer is not measured */
+    bool held;      /* no trial begins (rd_ab_hold) */
     bool scenery;   /* the replays are game scenery (rd_ab_set_scenery) */
     bool capSaid;
     uint32_t altSeq;
@@ -219,6 +220,9 @@ double rd_ab_scene_ms(double spanMs, double displayWaitMs, double presentMs);
    trial running ends with no verdict when it goes false (true from
    rd_ab_init: the tests' streams) */
 void rd_ab_set_scenery(RdAb *a, bool scenery);
+/* no trial begins while held (the VU pre-pass is being timed,
+   rd_pp_judge.h: one thing timed at a time); one running goes on */
+void rd_ab_hold(RdAb *a, bool held);
 /* the renderer's word for rd_ab_set_scenery: the game's layout is play or a
    cutscene's (playOrScene) in a stage that is not the boot logo and title's
    (titleStage: region.h stage_title, the stage the perf lines name "logo",
