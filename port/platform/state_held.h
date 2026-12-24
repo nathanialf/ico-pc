@@ -29,7 +29,9 @@
  * only in plain data (IcoXbRegion.data: the arena, the game's data, the
  * blocks, the model tables; none on a fiber, none in the scheduler's table)
  * and its end on no fiber: a value some code stored, no frame a thread
- * returns to, kept as it is.  Any other finding keeps the refusal, and the
+ * returns to, kept as it is (translated to itself, so the restore's count of
+ * words without a translation agrees with this verdict).  A function gone
+ * here is settled the same way.  Any other finding keeps the refusal, and the
  * log says where the state holds the word.
  */
 #ifndef ICO_PLATFORM_STATE_HELD_H

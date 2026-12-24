@@ -392,8 +392,9 @@ those as notes. Against an older table it says that no contents are compared.
 
 A word inside a changed port function that only the saved plain data holds
 (the arena, the game's data, the blocks, the model tables: no thread's frame)
-does not refuse a state. The load keeps it as it is, so the gate does not
-check those functions.
+does not refuse a state. The load keeps it as it is, so this gate does not
+check those functions; `state_carry_check.py legacy` (below) checks that the
+load does what this says, for a word inside every function of the release.
 
 ## Texts and the literal rule
 
@@ -586,7 +587,15 @@ the tree's own `state_legacy.c`, `state_xbuild.c` and
 loader maps it, every start `taken.z` lists (`ico_xb_unit_verdict`, the
 function `ico_xb_check` calls for every unit of a record) and every
 `rohold.z` window inside a `locals.z` or `jumps.z` object
-(`ico_xb_local_find`, the object rule's lookup). For the newest release (its
+(`ico_xb_local_find`, the object rule's lookup). It also makes states of the
+release that hold a word inside each of its functions in their arena alone
+(all of them for the newest release, the repeated names' for an earlier one),
+through the save's own record, the load's own check and the restore's own scan
+and count of words without a translation: a function changed, gone or at
+another number of its name must not cost such a state its exact resume, and
+one that does (`inside refused`) fails the package for any release. v0.12.8-rc4
+passed the gate and refused such a state over a word inside a copy of
+`snprintf`: 1149 of v0.12.7's 19807 functions would have done it. For the newest release (its
 states are the promised ones), a table the load cannot read fails the
 package, and so does every refusal that `not_held.txt` does not prove or
 `code_changes.txt` does not record (`changed` for a start, `window` for a
@@ -602,7 +611,11 @@ last release, its states promised | an earlier release | a release candidate's,
 listed)`, `<table>: functions whose start its states can hold, by the load: N
 same N unique N told N refused N from taken.z`, `... read-only windows its
 states hold by construction, by the load's object rule: windows N inside N
-found N refused N objects N` and `... N refusals neither proven nor recorded`
+found N refused N objects N`, `<table>: functions its states' saved data can
+hold a word inside, saved, checked and restored by the load: N, N refused; of N
+of a repeated name a thread's stack may hold one inside, N found at another
+number, N refused though their code is here` (the last count does not fail: such a
+state takes its checkpoint, `ICO_XB_MOVED_RULE`) and `... N refusals neither proven nor recorded`
 (and, for an earlier one, `N listed`), with a `FAIL` line for each failure;
 the last line `N tables judged, ...`. `state_name`'s `test_legacy_judge` runs
 the same code on a synthetic table (two symbol parts, a changed namesake told

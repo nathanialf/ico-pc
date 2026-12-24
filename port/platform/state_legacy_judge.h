@@ -29,6 +29,14 @@
 typedef struct IcoLegacyJudge {
     unsigned long long starts, same, unique, told, refused;
     unsigned long long windows, inside, found, local_refused;
+    /* a word inside each of the release's functions, in the saved plain data
+       (state_held.h): judged through the save's record, the load's check and
+       the restore's own scan; those that would cost the exact resume */
+    unsigned long long insides, inside_refused;
+    /* of the functions of a repeated name, a word inside one on a thread's
+       stack: found at another number of its name (ICO_XB_MOVED_RULE), and
+       refused although a function of its name here has its code hash */
+    unsigned long long repeated, moved, elsewhere;
 } IcoLegacyJudge;
 
 /* The release whose states carry `commit` on `platform`, judged against
@@ -47,6 +55,9 @@ typedef struct IcoLegacyJudge {
      starts N same N unique N told N refused N from WHAT
      local refused OFF KEY ORDINAL WHY   a window the object rule refuses
      locals windows N inside N found N refused N objects N
+     inside refused KEY WHY              a word inside the function, held by
+                                         the arena alone, stops the resume
+     insides N refused N repeated N moved N elsewhere N
    0 judged (*res filled), 1 when the table cannot be read as the load
    reads it, 2 when no memory. */
 int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const char *commit,

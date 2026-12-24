@@ -62,9 +62,14 @@ proven in not_held.txt it is listed; a name two files of the release define whil
 held one is not judged; an object's source by its path under CMakeFiles. The sources alone
 (source_cases): a function gone, a second static of its name, one of two gone and both of two
 changed fail; one of two changed, a comment, a prototype, a call, a name proven in not_held.txt
-and a function kept behind an attribute do not. The files are written
+and a function kept behind an attribute do not. The load's own answer (inside_cases): a word
+inside a function that a state's saved data alone holds and the load refuses fails
+state_carry_check.py legacy for a release and is listed for a release candidate. The files are written
 under $TMPDIR."""
+import argparse
+import contextlib
 import gzip
+import io
 import os
 import shutil
 import struct
@@ -76,6 +81,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TOOL = os.path.join(ROOT, "tools", "state_legacy_table.py")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import code_hash_a64  # noqa: E402
+import state_carry_check  # noqa: E402
 import state_legacy_table  # noqa: E402
 
 TEXT_LO, TEXT_HI = 0x1000, 0x4000
@@ -856,6 +862,45 @@ def thread_cases(tmp):
     return bad
 
 
+def inside_cases(tmp):
+    """state_carry_check.py legacy on the load's answer for a word inside a function that the saved
+    data alone holds (state_legacy_judge.c judge_insides): one refused fails for the last release and
+    for an earlier one, is listed for a release candidate; none refused passes; an answer without
+    the count is an error, not a pass"""
+    bad = []
+    counts = ("starts 1 same 1 unique 0 told 0 refused 0 from taken.z\n"
+              "locals windows 0 inside 0 found 0 refused 0 objects 0\n")
+    refused = "inside refused snprintf#133 1 program words in live memory had no translation\n"
+    clean = "insides 9 refused 0 repeated 3 moved 1 elsewhere 0\n"
+    args = argparse.Namespace(records=os.path.join(tmp, "none"), binary="lib.so")
+    keep = state_carry_check.run_legacy_probe
+
+    def judge(answer, kind, newest):
+        state_carry_check.run_legacy_probe = lambda *_a, **_k: (0, answer)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            n = state_carry_check.legacy_one(args, None, None, tmp, None, None, kind, "v9.9.9-android", "c", newest)
+        return n, out.getvalue()
+
+    try:
+        lost = counts + refused + clean.replace("refused 0", "refused 1")
+        for kind, newest, want in (("release", True, 1), ("release", False, 1), ("rc", False, 0)):
+            n, out = judge(lost, kind, newest)
+            if n != want or ("FAIL" in out) != bool(want) or "snprintf#133" not in out:
+                bad.append("a word inside a function refused (%s, newest %s): %d: %s" % (kind, newest, n, out))
+        n, out = judge(counts + clean, "release", True)
+        if n != 0 or "FAIL" in out or "9, 0 refused; of 3 of a repeated name" not in out:
+            bad.append("no word inside a function refused: %d: %s" % (n, out))
+        try:
+            judge(counts, "release", True)
+            bad.append("an answer without the count of words inside a function passes")
+        except state_carry_check.Fail:
+            pass
+    finally:
+        state_carry_check.run_legacy_probe = keep
+    return bad
+
+
 def dead_paths_cases():
     """dead_at_make, main's conservative rules (straight-line from the making word, held at any
     conditional branch, at a branch out of the unit and with the value in x0 to x7 or x19 to x30)
@@ -951,6 +996,7 @@ def main():
         if rc == 0 or "FAIL gYield (%s) is a thread's own function" % files["act_bird.c"] not in out:
             bad.append("the same, a thread's own function: exit %d: %s" % (rc, out))
         bad += thread_cases(tmp)
+        bad += inside_cases(tmp)
         tree(os.path.join(tmp, "new"))
         # the same function under the name of a wait the threads sleep in, no thread started
         keep = FUNCS[1]

@@ -2736,6 +2736,12 @@ static void test_legacy_judge(void)
     CHECK(r.inside == 1 && r.found == 1 && r.local_refused == 0,
           "the held window in .Ltab found by its object: %llu %llu %llu", r.inside, r.found,
           r.local_refused);
+    /* a word inside each function, held by the saved data alone: saved,
+       checked and restored, the changed g_sel's and the moved ones' too */
+    CHECK(r.insides >= 8 && r.inside_refused == 0 && r.repeated == 2 && r.elsewhere == 0 &&
+              strstr(out, "inside refused") == NULL,
+          "a stored word inside a function never stops the resume: %llu of %llu refused\n%s",
+          r.inside_refused, r.insides, out);
     lj_free(&d);
 
     /* an earlier release's table: its namesakes file in place of the symbol
@@ -4520,10 +4526,45 @@ static int ac_check(const void *sec, size_t n, const Pg *b, const Pg *a, int byt
     return ico_xb_check(sec, n, &now, v);
 }
 
+/* What the load does after a check that says the state loads: the arena goes
+   through the restore's own scan with the verdict's translation, and its own
+   rule on the words left without one decides.  The two must agree: a word
+   the verdict kept (arena[1]) is there after it as it was, and none is
+   counted as without a translation (v0.12.8-rc4 said "it resumes exactly",
+   then refused the state for the very word it had kept). */
+static void ac_restore(const IcoXbVerdict *v, const Pg *a, const uint64_t *arena, int na,
+                       const char *what)
+{
+    IcoStateXlate xl;
+    IcoStateReloc rel;
+    IcoStateMiss miss;
+    uint64_t now[4];
+    char why[400];
+
+    memset(&xl, 0, sizeof xl);
+    memset(&rel, 0, sizeof rel);
+    memset(&miss, 0, sizeof miss);
+    memcpy(now, arena, (size_t)na * 8u);
+    xl.span = v->span;
+    xl.n_span = v->n_span;
+    xl.point = v->point;
+    xl.n_point = v->n_point;
+    xl.miss = &miss;
+    rel.xlate = &xl;
+    rel.range[ICO_RELOC_MODULE].lo = a->lo;
+    rel.range[ICO_RELOC_MODULE].hi = a->hi;
+    ico_state_miss_at(&miss, "the arena", (uint64_t)(uintptr_t)now, 0, 0);
+    (void)ico_state_reloc_scan(&rel, now, (size_t)na * 8u, NULL);
+    CHECK(!ico_state_miss_refuses(&miss, a->lo, why, sizeof why),
+          "%s: the check says it loads, the restore refuses it: %s", what, why);
+    CHECK(now[1] == arena[1], "%s: kept as it is: 0x%llx, then 0x%llx", what,
+          (unsigned long long)arena[1], (unsigned long long)now[1]);
+}
+
 static void test_after_call(void)
 {
     static const char extra[] = "0000000000004000 T g_end\n0000000000004008 T g_next\n";
-    Pg a, b;
+    Pg a, b, c;
     IcoXbVerdict v;
     uint64_t arena[2];
     void *sec;
@@ -4622,18 +4663,29 @@ static void test_after_call(void)
               "a word inside g_end only in plain data: loads: %d %s / %s", k, v.why,
               v.not_held_txt);
         if (k == ICO_XB_OK) {
-            /* no span maps g_end: the arena's word is left as the state holds it */
-            uint64_t w = arena[1];
-            size_t i;
-            int moved = 0;
-
-            for (i = 0; i < v.n_span; i++) {
-                moved |= w >= v.span[i].lo && w <= v.span[i].hi;
-            }
-            CHECK(!moved, "the word inside g_end is kept as it is (no span holds 0x%llx)",
-                  (unsigned long long)w);
+            ac_restore(&v, &a, arena, 2, "the word inside g_end");
         }
         ico_xb_verdict_free(&v);
+        /* g_end gone in B (a later version removed it): the same; a word
+           inside it in a region not said to be plain data: refused */
+        s_pg_extra = "0000000000004008 T g_next\n";
+        if (pg_make(&c, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) == 0) {
+            ac_code(&c, 0);
+            k = ac_check(sec, n, &c, &a, 1, arena, 2, &v);
+            CHECK(k == ICO_XB_OK && v.not_held == 1,
+                  "a word inside g_end, gone in B, only in plain data: loads: %d %s", k, v.why);
+            if (k == ICO_XB_OK) {
+                ac_restore(&v, &a, arena, 2, "the word inside g_end, gone in B");
+            }
+            ico_xb_verdict_free(&v);
+            s_ac_data = 0;
+            k = ac_check(sec, n, &c, &a, 1, arena, 2, &v);
+            CHECK(k == ICO_XB_CODE && strstr(v.why, "the function g_end is missing here") != NULL,
+                  "the same, the arena not said to be plain data: refused: %d %s", k, v.why);
+            ico_xb_verdict_free(&v);
+        }
+        s_pg_extra = NULL;
+        pg_free(&c);
         s_ac_data = 0;
     }
     free(sec);
@@ -4656,6 +4708,270 @@ static void test_after_call(void)
     free(sec);
     pg_free(&a);
     pg_free(&b);
+}
+
+/* --- a function at another number of its name (ICO_XB_MOVED_RULE) --------------- */
+
+/* one g_sel: mov x0, #imm; bl to; ret.  The return address a thread or a
+   stale stack word holds is 8 bytes in */
+typedef struct MvFn {
+    unsigned imm;
+    unsigned to; /* the callee's offset in the image */
+} MvFn;
+
+typedef struct MvCase {
+    const char *what;
+    MvFn a[3], b[3];
+    int na, nb;
+    int held;  /* A's g_sel whose inside the state holds */
+    int stack; /* held on a fiber's stack, else in the arena alone */
+    int table; /* A's functions given (its legacy table) */
+    int start; /* its start held in the arena too */
+    int kind;  /* the verdict's kind */
+    int to;    /* B's g_sel the word goes to; -1: left as it is */
+} MvCase;
+
+#define MV_A 0x2000u
+#define MV_B 0x2040u
+#define MV_STEP 0x40u
+
+static int mv_make(Pg *g, uint64_t at, const MvFn *f, int n, int b)
+{
+    char syms[200];
+    size_t sn = 0;
+    int i, k;
+
+    for (i = 0; i < n; i++) {
+        sn += (size_t)snprintf(syms + sn, sizeof syms - sn, "%016llx t g_sel\n",
+                               (unsigned long long)(at + MV_STEP * (unsigned)i));
+    }
+    (void)snprintf(syms + sn, sizeof syms - sn, "0000000000002200 T f_after\n");
+    s_pg_extra = syms;
+    k = b ? pg_make(g, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000)
+          : pg_make(g, 0x1000, 0x1100, PG_BSS, 0x13000);
+    s_pg_extra = NULL;
+    for (i = 0; k == 0 && i < n; i++) {
+        const uint64_t o = at + MV_STEP * (unsigned)i;
+
+        put32le(g->mem + o, 0xD2800000u | (uint32_t)f[i].imm << 5);
+        put32le(g->mem + o + 4, pf_bl(g->lo + o + 4, g->lo + f[i].to));
+        put32le(g->mem + o + 8, 0xD65F03C0u);
+    }
+    return k;
+}
+
+/* A static of a name other files' statics share is recorded by its number
+   among them, and one more of that name in an earlier file moves every later
+   number: v0.12.8-rc4 held 21 more copies of bionic's inline snprintf than
+   rc3, so the number a v0.12.7 state gave its own named another copy, whose
+   code differs.  The function is found by its code: with the saving
+   version's functions at hand a word inside it on a stack goes to the same
+   offset in it.  Refused: two here with its code that call different
+   functions (the hash masks callees), fewer here with its code than there
+   (one of them changed: which is not known), its code nowhere, its start
+   held too (the namesake rule's alone).  Held only in plain data and the
+   saving version's functions not at hand: kept as it is, and the restore
+   agrees. */
+static void test_moved(void)
+{
+    static const MvCase kCase[] = {
+        {"one more in front",
+         {{1, 0x1800}, {2, 0x1800}},
+         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
+         2,
+         3,
+         1,
+         1,
+         1,
+         0,
+         ICO_XB_OK,
+         2},
+        {"the same, A's functions not given",
+         {{1, 0x1800}, {2, 0x1800}},
+         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
+         2,
+         3,
+         1,
+         1,
+         0,
+         0,
+         ICO_XB_CODE,
+         -1},
+        {"the same, in the arena alone",
+         {{1, 0x1800}, {2, 0x1800}},
+         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
+         2,
+         3,
+         1,
+         0,
+         0,
+         0,
+         ICO_XB_OK,
+         -1},
+        {"two copies of one code, one more in front",
+         {{2, 0x1800}, {2, 0x1800}},
+         {{5, 0x1800}, {2, 0x1800}, {2, 0x1800}},
+         2,
+         3,
+         0,
+         1,
+         1,
+         0,
+         ICO_XB_OK,
+         1},
+        {"held once in A, two in B",
+         {{2, 0x1800}},
+         {{5, 0x1800}, {2, 0x1800}},
+         1,
+         2,
+         0,
+         1,
+         0,
+         0,
+         ICO_XB_OK,
+         1},
+        {"A's number is past B's last",
+         {{1, 0x1800}, {2, 0x1800}},
+         {{2, 0x1800}},
+         2,
+         1,
+         1,
+         1,
+         1,
+         0,
+         ICO_XB_OK,
+         0},
+        {"two here with its code calling two functions",
+         {{2, 0x1800}, {2, 0x1880}},
+         {{5, 0x1800}, {2, 0x1800}, {2, 0x1880}},
+         2,
+         3,
+         0,
+         1,
+         1,
+         0,
+         ICO_XB_CODE,
+         -1},
+        {"one of A's two of one code changed",
+         {{2, 0x1800}, {2, 0x1880}},
+         {{5, 0x1800}, {2, 0x1880}},
+         2,
+         2,
+         0,
+         1,
+         1,
+         0,
+         ICO_XB_CODE,
+         -1},
+        {"its code nowhere here",
+         {{1, 0x1800}, {2, 0x1800}},
+         {{1, 0x1800}, {3, 0x1800}},
+         2,
+         2,
+         1,
+         1,
+         1,
+         0,
+         ICO_XB_CODE,
+         -1},
+        {"its start held too",
+         {{1, 0x1800}, {2, 0x1800}},
+         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
+         2,
+         3,
+         1,
+         1,
+         1,
+         1,
+         ICO_XB_CODE,
+         -1},
+    };
+    size_t i;
+
+    for (i = 0; i < sizeof kCase / sizeof kCase[0]; i++) {
+        const MvCase *c = &kCase[i];
+        Pg a, b;
+        IcoXbStats st;
+        IcoXbVerdict v;
+        IcoXbNow now;
+        IcoXbFiber f;
+        IcoXbRegion rg;
+        uint64_t slot[64], arena[2], rows[3 * 32], w;
+        size_t n = 0, nrow;
+        void *sec;
+        int k = mv_make(&a, MV_A, c->a, c->na, 0);
+
+        memset(&b, 0, sizeof b);
+        if (k != 0 || mv_make(&b, MV_B, c->b, c->nb, 1) != 0) {
+            pg_free(&a);
+            pg_free(&b);
+            continue;
+        }
+        w = a.lo + MV_A + MV_STEP * (unsigned)c->held + 8;
+        memset(slot, 0, sizeof slot);
+        slot[AC_REGS + 12] = (uint64_t)(uintptr_t)(slot + 32); /* sp */
+        slot[34] = c->stack ? w : 0;
+        arena[0] = c->start ? w - 8 : a.lo + 0x13000;
+        arena[1] = c->stack ? 0 : w;
+        sec = pg_save(&a, slot, 32, slot + 32, 32, arena, 2, &n, &st);
+        nrow = ns_rows(&a, rows, 32);
+        memset(&now, 0, sizeof now);
+        now.tab = b.tab;
+        pg_image(&b, &now.image);
+        now.game_lo[1] = b.lo + b.bss;
+        now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
+        now.old_game_lo[1] = a.lo + a.bss;
+        now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
+        now.old_image_lo = a.lo;
+        now.android = 1;
+        if (c->table) {
+            now.old_tab = a.tab;
+            now.old_hash = rows;
+            now.n_old_hash = nrow;
+        }
+        memset(&f, 0, sizeof f);
+        f.slot_base = (uint64_t)(uintptr_t)slot;
+        f.ctrl = (const unsigned char *)slot;
+        f.ctrl_bytes = 256u;
+        f.regs_off = AC_REGS * 8u;
+        f.stack = (const unsigned char *)(slot + 32);
+        f.stack_off = 256u;
+        f.stack_bytes = 256u;
+        now.fibers = &f;
+        now.n_fibers = 1;
+        memset(&rg, 0, sizeof rg);
+        rg.name = "the arena";
+        rg.p = (const unsigned char *)arena;
+        rg.n = sizeof arena;
+        rg.data = 1;
+        now.regions = &rg;
+        now.n_regions = 1;
+        k = sec != NULL ? ico_xb_check(sec, n, &now, &v) : -1;
+        CHECK(k == c->kind, "%s: %d, not %d: %s", c->what, k, c->kind, sec != NULL ? v.why : "");
+        if (k == ICO_XB_OK) {
+            const uint64_t want = c->to < 0 ? w : b.lo + MV_B + MV_STEP * (unsigned)c->to + 8;
+
+            CHECK(pg_xlate(&v, w, c->stack) == want && v.moved == (c->to >= 0) &&
+                      v.not_held == (c->to < 0),
+                  "%s: the word goes to 0x%llx, not 0x%llx (moved %u, kept %u)", c->what,
+                  (unsigned long long)pg_xlate(&v, w, c->stack), (unsigned long long)want, v.moved,
+                  v.not_held);
+            if (c->to < 0) {
+                ac_restore(&v, &a, arena, 2, c->what);
+            }
+        } else if (sec != NULL) {
+            CHECK(v.want_namesakes == !c->table && strstr(v.why, "g_sel") != NULL,
+                  "%s: refused by name, asking for A's functions only without them: %d %s", c->what,
+                  v.want_namesakes, v.why);
+        }
+        if (sec != NULL) {
+            ico_xb_verdict_free(&v);
+        }
+        free(sec);
+        pg_free(&a);
+        pg_free(&b);
+    }
+    printf("state_name: a function at another number of its name found by its code\n");
 }
 
 /* --- a word into a merged constant pool (XW_PIECE) ------------------------------- */
@@ -5534,6 +5850,7 @@ int main(void)
     test_page_place();
     test_page_cold();
     test_after_call();
+    test_moved();
     test_piece();
     test_grown();
     test_was();

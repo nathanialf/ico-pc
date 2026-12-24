@@ -3848,26 +3848,195 @@ static int namesake_told(const IcoXbNow *now, IcoSymTab *t, uint64_t name_hash, 
     return 1;
 }
 
+/* whether this build's function w has the code hash of the record's u */
+static int unit_same(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u, const IcoSymUnit *w)
+{
+    if (u->xlated == 1) {
+        return legacy_hash_at(now->xlate, now->n_xlate, u->old_start - now->old_image_lo)[2] ==
+               ico_symtab_unit_hash(t, w);
+    }
+    return ico_symtab_unit_hash_rules(t, w, u->rules) == u->hash;
+}
+
+/* An arm64 word whose immediate is an address (a branch, ADR, ADRP, LDR
+   literal) at pc: 1, the address (an ADRP's page) and the word without the
+   immediate; else 0. */
+static int a64_target(uint32_t w, uint64_t pc, uint64_t *to, uint32_t *rest)
+{
+    uint32_t mask;
+    int64_t imm;
+
+    if ((w & 0x7C000000u) == 0x14000000u) { /* B, BL */
+        mask = 0x03FFFFFFu;
+        imm = (int64_t)((uint64_t)(w & mask) << 38) >> 36;
+    } else if ((w & 0xFF000010u) == 0x54000000u || (w & 0x7E000000u) == 0x34000000u ||
+               (w & 0x3B000000u) == 0x18000000u) { /* B.cond, CBZ, CBNZ, LDR (literal) */
+        mask = 0x7FFFFu << 5;
+        imm = (int64_t)((uint64_t)(w & mask) << 40) >> 43;
+        imm &= ~(int64_t)3;
+    } else if ((w & 0x7E000000u) == 0x36000000u) { /* TBZ, TBNZ */
+        mask = 0x3FFFu << 5;
+        imm = (int64_t)((uint64_t)(w & mask) << 45) >> 48;
+        imm &= ~(int64_t)3;
+    } else if ((w & 0x1F000000u) == 0x10000000u) { /* ADR, ADRP */
+        mask = 0x7FFFFu << 5 | 3u << 29;
+        imm = (int64_t)((uint64_t)((w >> 5 & 0x7FFFFu) << 2 | (w >> 29 & 3u)) << 43) >> 43;
+        if ((w >> 31) != 0) {
+            pc &= ~(uint64_t)0xFFF;
+            imm *= 4096;
+        }
+    } else {
+        return 0;
+    }
+    *to = pc + (uint64_t)imm;
+    *rest = w & ~mask;
+    return 1;
+}
+
+/* this build's two functions, word for word the same code with every
+   target resolved (one inside the function: by its offset there) */
+static int code_alike(const IcoSymTab *t, const IcoSymUnit *a, const IcoSymUnit *b)
+{
+    const IcoSymUnit *const u[2] = {a, b};
+    uint32_t *ws[2] = {NULL, NULL};
+    size_t n[2], k;
+    IcoA64Text tx;
+    int i, alike = 1;
+
+    tx.bytes = (const void *)(uintptr_t)t->env.text_lo;
+    tx.lo = t->env.text_lo;
+    tx.hi = t->env.text_hi;
+    for (i = 0; i < 2; i++) {
+        n[i] = (size_t)(u[i]->size / 4);
+        ws[i] = (uint32_t *)malloc((n[i] ? n[i] : 1) * sizeof **ws);
+        if (ws[i] == NULL) {
+            alike = 0;
+            break;
+        }
+        (void)ico_code_a64_unpatch((const void *)(uintptr_t)u[i]->start, n[i], u[i]->start, &tx,
+                                   ws[i]);
+        /* the padding before the next function is not its code (code_hash.h) */
+        while (n[i] > 0 && (ws[i][n[i] - 1] == 0 || ws[i][n[i] - 1] == 0xD503201Fu)) {
+            n[i]--;
+        }
+    }
+    alike = alike && n[0] == n[1];
+    for (k = 0; alike && k < n[0]; k++) {
+        uint64_t to[2] = {0, 0};
+        uint32_t rest[2] = {ws[0][k], ws[1][k]};
+        int has[2], in[2];
+
+        for (i = 0; i < 2; i++) {
+            has[i] = a64_target(ws[i][k], u[i]->start + 4u * k, &to[i], &rest[i]);
+            in[i] = has[i] && to[i] >= u[i]->start && to[i] - u[i]->start < u[i]->size;
+        }
+        if (in[0] && in[1]) {
+            to[0] -= u[0]->start;
+            to[1] -= u[1]->start;
+        }
+        alike = has[0] == has[1] && in[0] == in[1] && rest[0] == rest[1] && to[0] == to[1];
+    }
+    free(ws[0]);
+    free(ws[1]);
+    return alike;
+}
+
+/* how many functions of u's name the saving build held with its code: 0
+   when its table does not tell, -1 when it was not given */
+static long old_alike(const IcoXbNow *now, const IcoXbUnitIn *u)
+{
+    const IcoSymUnit *o;
+    const uint64_t *mine;
+    uint32_t k;
+    long n = 0;
+
+    if (u->unique) {
+        return 1;
+    }
+    if (now->old_tab == NULL || now->old_hash == NULL || now->old_image_lo == 0) {
+        return -1;
+    }
+    o = ico_symtab_unit_named(now->old_tab, u->name_hash, u->name, u->ordinal);
+    mine = old_row(now, o);
+    /* the table is the saving build's: the function there with the record's hash */
+    if (mine == NULL || o->start != u->old_start || (mine[1] != u->hash && mine[2] != u->hash)) {
+        return 0;
+    }
+    for (k = 0; (o = ico_symtab_unit_named(now->old_tab, u->name_hash, u->name, k)) != NULL; k++) {
+        const uint64_t *row = old_row(now, o);
+
+        if (row == NULL) {
+            return 0;
+        }
+        n += row[2] == mine[2];
+    }
+    return n;
+}
+
+/* ICO_XB_MOVED_RULE: 1 and *to, 0, or -1 when the saving build's functions
+   must be given to tell */
+static int unit_moved(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
+                      const IcoSymUnit **to)
+{
+    const IcoSymUnit *w, *first = NULL;
+    uint32_t k;
+    long n = 0, n_old;
+
+    if (t->env.arch != ICO_CODE_A64) {
+        return 0;
+    }
+    for (k = 0; (w = ico_symtab_unit_named(t, u->name_hash, u->name, k)) != NULL; k++) {
+        if (!unit_same(now, t, u, w)) {
+            continue;
+        }
+        if (first == NULL) {
+            first = w;
+        } else if (!code_alike(t, first, w)) {
+            return 0;
+        }
+        n++;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    n_old = old_alike(now, u);
+    if (n_old < 0) {
+        return -1;
+    }
+    if (n_old == 0 || n < n_old) {
+        return 0;
+    }
+    *to = first;
+    return 1;
+}
+
 int ico_xb_unit_verdict(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
                         const IcoSymUnit **w_out)
 {
     const IcoSymUnit *w = ico_symtab_unit_named(t, u->name_hash, u->name, u->ordinal);
-    int same, ns;
+    const IcoSymUnit *to = NULL;
+    int ns;
 
     if (w_out != NULL) {
         *w_out = w;
     }
+    if (w != NULL && unit_same(now, t, u, w)) {
+        return ICO_XB_UNIT_SAME;
+    }
+    if (u->inside && !u->start) {
+        ns = unit_moved(now, t, u, &to);
+        if (ns > 0) {
+            if (w_out != NULL) {
+                *w_out = to;
+            }
+            return ICO_XB_UNIT_MOVED;
+        }
+        if (ns < 0) {
+            return ICO_XB_UNIT_ASK;
+        }
+    }
     if (w == NULL) {
         return ICO_XB_UNIT_MISSING;
-    }
-    if (u->xlated == 1) {
-        same = legacy_hash_at(now->xlate, now->n_xlate, u->old_start - now->old_image_lo)[2] ==
-               ico_symtab_unit_hash(t, w);
-    } else {
-        same = ico_symtab_unit_hash_rules(t, w, u->rules) == u->hash;
-    }
-    if (same) {
-        return ICO_XB_UNIT_SAME;
     }
     /* the name says which function it is: held once in both builds, or
        told apart from its namesakes (ICO_XB_NAMESAKE_RULE) */
@@ -3928,7 +4097,10 @@ static int code_patch_of(const IcoSymTab *t, const IcoSymUnit *w, int rules)
    function pointer (no word of the state inside
    it, its end word on the fibers only in a control page outside the saved
    registers, no cold part: `cold`), so no paused thread sits in it (a
-   START flag beside it is judged by the caller as ever); 0: a word holds it
+   START flag beside it is judged by the caller as ever); 2: words lie inside
+   it in plain data alone, which the load keeps as they are: the caller must
+   give them a translation to themselves, or the restore counts each as a
+   word without one and refuses what this verdict let through; 0: a word holds it
    (txt says where); -1: the bytes were not given. */
 static int held_check(const IcoXbNow *now, uint64_t start, uint64_t size, unsigned f, int cold,
                       char *txt, size_t tn)
@@ -3977,7 +4149,7 @@ static int held_check(const IcoXbNow *now, uint64_t start, uint64_t size, unsign
                      "a word inside it (+0x%llx) lies only in %s, plain data (a value some code "
                      "stored, no thread's frame): kept as it is",
                      (unsigned long long)(h.word - start), at);
-            return 1;
+            return 2;
         }
         ico_xb_held_text(&h, at, sizeof at);
         snprintf(txt, tn,
@@ -4275,7 +4447,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         const char *nm = NAME_AT(get32(r + 32));
         const IcoSymUnit *w = NULL;
         int strict = (f & (XU_START | XU_POSITION)) != 0;
-        int same = 0, named, vd;
+        int same = 0, named, vd, kept = 0;
         IcoXbUnitIn in;
 
         /* the unit's verdict (ico_xb_unit_verdict: the package's check runs
@@ -4287,17 +4459,24 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         in.hash = get64(r + 24);
         in.rules = (int)get32(sec + H_RULES);
         in.start = (f & XU_START) != 0;
+        in.inside = (f & XU_POSITION) != 0;
         in.unique = (f & XU_UNIQUE) != 0;
         in.xlated = v->xlated;
         vd = ico_xb_unit_verdict(now, t, &in, &w);
-        if (vd == ICO_XB_UNIT_MISSING) {
-            if (strict) {
-                BLOCK(v, ICO_XB_CODE, "the function %s is missing here", nm);
+        if (vd == ICO_XB_UNIT_MOVED) {
+            if (v->moved++ == 0) {
+                snprintf(v->moved_txt, sizeof v->moved_txt, "%.60s (number %u, here %u)", nm,
+                         (unsigned)get32(r + 36) + 1u, (unsigned)w->ordinal + 1u);
             }
+        }
+        if (w == NULL && !strict) {
             v->soft_left++;
             continue;
         }
-        same = vd == ICO_XB_UNIT_SAME;
+        if (w == NULL && (f & XU_START) != 0) {
+            BLOCK(v, ICO_XB_CODE, "the function %s is missing here", nm);
+        }
+        same = vd == ICO_XB_UNIT_SAME || vd == ICO_XB_UNIT_MOVED;
         named = vd == ICO_XB_UNIT_UNIQUE || vd == ICO_XB_UNIT_TOLD;
         if (vd == ICO_XB_UNIT_TOLD) {
             if (v->namesakes++ == 0) {
@@ -4322,9 +4501,10 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 cold = strncmp(o, nm, nml) == 0 && strncmp(o + nml, ".cold", 5) == 0;
             }
             hk = held_check(now, start, size, f, cold, held, sizeof held);
-            if (hk == 1) {
-                /* no paused thread in it, nothing points into it: as a
-                   function no word needs */
+            if (hk > 0) {
+                /* no paused thread in it, nothing points into it but a
+                   stored value (kept): as a function no word needs */
+                kept = hk == 2;
                 if (v->not_held++ == 0) {
                     snprintf(v->not_held_txt, sizeof v->not_held_txt, "%.60s: %.190s", nm, held);
                 }
@@ -4336,6 +4516,9 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             } else if (v->held[0] == '\0') {
                 snprintf(v->held, sizeof v->held, "%.60s: %.190s", nm, held);
             }
+        }
+        if (w == NULL && (f & XU_POSITION) != 0) {
+            BLOCK(v, ICO_XB_CODE, "the function %s is missing here", nm);
         }
         if (!same && ((f & XU_POSITION) != 0 || ((f & XU_START) != 0 && !named))) {
             v->code_patch = code_patch_of(
@@ -4357,8 +4540,13 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             span_add(&spans, start, start + size - 1, w->start);
         } else if ((f & XU_START) != 0) {
             span_add(&points, start, start, w->start);
-        } else {
+        } else if (!kept) {
             v->soft_left++;
+        }
+        if (kept) {
+            /* the words inside it stay as they are, said to the restore as
+               it reads every other word: by a translation */
+            span_add(&spans, start + 1, start + size - 1, start + 1);
         }
         v->units++;
     }

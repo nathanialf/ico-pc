@@ -135,7 +135,7 @@ unchanged. Each distinct word is classed:
 
 | the word points | recorded as | a later build needs |
 | --- | --- | --- |
-| inside a code unit, past its start (a return address) | the unit: name, ordinal, old start and size, code hash; POSITION | the unit by name and ordinal, with the same code hash |
+| inside a code unit, past its start (a return address) | the unit: name, ordinal, old start and size, code hash; POSITION | the unit by name and ordinal, with the same code hash (one of a repeated name at another ordinal: found by its code, below) |
 | on a fiber, at a unit's start right after a call (BL, BLR) that ends the unit before it, in its stack or saved registers (the return address of a call that does not return) | the unit before it; POSITION | as above |
 | at a unit's start (a function pointer) | the unit; START | the unit; repeated: the same hash or [its namesakes'](../../port/state_legacy/README.md#function-pointers) |
 | into the game's data or bss range (the end included) | nothing: the range moves whole | the same layout hash |
@@ -181,7 +181,25 @@ fiber's stack, saved registers or control page, nor the scheduler's table, and t
 on no fiber. That word is a value some code stored (a texture finder's last address, for one),
 not a frame a thread returns to. The load keeps it as it is and names it in the not-a-position
 line: `... a word inside it (+0x..) lies only in <region>, plain data (a value some code stored,
-no thread's frame): kept as it is`.
+no thread's frame): kept as it is`. The verdict's translation takes every word inside that function
+to itself, because the restore refuses a state for any live word that has no translation: until
+v0.12.8 the kept word had none, so the log said `it resumes exactly` and the restore then sent the
+same state to its checkpoint over that word. A function that is gone here is settled the same way.
+
+**A function at another number of its name** (`ICO_XB_MOVED_RULE`). The record gives a function of a
+repeated name by its number among them in address order, so one more static of that name in an
+earlier file moves every later number. The copies of bionic's inline `snprintf`, one for each file
+that calls it, move so in every release (479 in v0.12.7). When the recorded number holds other code
+here, or none, and the state holds a word inside the function but not its start, the load looks for
+its code under its name: every function here with its code hash must be the same code word for
+word once the target of each branch, ADR and ADRP is resolved, and there must be at least as many
+as the saving version had (from its legacy table; a name held once there needs none). The word then
+goes to the same offset in it, logged as `state: N functions of a name other functions share lie at
+another number of that name here and were found by their unchanged code; the first, <function>
+(number N, here N)`. The hash alone does not do: it leaves the targets out, so two files' thread
+functions can hash alike and run different threads. Copies that differ in a target (a format string
+the compiler folded in) stay refused on a thread's stack. A state that needs only the plain-data
+rule above does not read the table: its word is kept as it is.
 
 **The windows.** A text is the bytes from the word to the first NUL inside its read-only range, none
 of them a control character but tab, newline, carriage return and escape: what C's string

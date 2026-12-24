@@ -91,6 +91,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes. A game
   function changed with its file fails when a thread is started with it (`iosThreadCreate`,
   its first argument cast or not: `thread_cases`) or it is a wait the threads sleep in.
+  `state_carry_check.py legacy` on the load's answer for a word inside a function held by the
+  saved data alone (`inside_cases`): one refused fails for a release and is listed for a release
+  candidate, an answer without the count is an error.
   The read-only windows a state holds by construction (`port/state_legacy/README.md`): which
   addresses the code makes no state can hold (`dead_at_make`), on hand-built code: left in x9
   at a return or a `blr`, or with fewer than 64 words before the call, dead; at a `cbz`, `tbz`
@@ -556,7 +559,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (as older saves did) names g_end a position: refused without the state's bytes (`want_regions`), loaded with them (`not_held`
   1, the control page offset named); g_next in a live stack word too: refused, the place named
   (`a return address after a call`, `sp+0x8`), and the save names it a position too;
-  a word inside g_end in the arena: refused, named (`inside it (+0x4) in the arena at +0x8`).
+  a word inside g_end in the arena: refused, named (`inside it (+0x4) in the arena at +0x8`);
+  the arena said to be plain data: B loads, and the restore's own scan with the verdict's
+  translation leaves the word as it was and counts none without a translation (the check's
+  yes and the restore's no over one word is what v0.12.8-rc4 did); the same with g_end gone in B.
+  A function at another number of its name (`test_moved`, `ICO_XB_MOVED_RULE`): B holds one more
+  g_sel in front of A's. A word inside A's on a stack goes to B's with its code, two copies of one
+  code to the first, a name A held once without A's functions given, and one whose number is past
+  B's last; without A's functions it is refused, asking for them, and held in the arena alone it is
+  kept as it is. Refused: two here with its code that call different functions, fewer here than
+  A had, its code nowhere, its start held too.
   A word inside a compiler-private switch table no symbol names (`test_local`, the load's
   object rule `ICO_XB_LOCAL_RULE`): A's 24-byte table follows a 2-byte constant and another
   table repeats its first 20 bytes, so the word's window grows into the constant; B pads the

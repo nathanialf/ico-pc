@@ -668,7 +668,8 @@ typedef struct IcoXbVerdict {
     /* a changed function of a repeated name whose start alone the state
        holds was refused because the saving version's functions were not
        given (IcoXbNow.old_tab): the caller reads its legacy table and checks
-       again (ICO_XB_NAMESAKE_RULE) */
+       again (ICO_XB_NAMESAKE_RULE); so also a function with a word inside it
+       whose code lies here at another number (ICO_XB_MOVED_RULE) */
     int want_namesakes;
     /* changed functions of a repeated name whose start alone the state
        holds, told apart from their namesakes by those namesakes' unchanged
@@ -683,6 +684,11 @@ typedef struct IcoXbVerdict {
        name and where its end word is held */
     unsigned not_held;
     char not_held_txt[256];
+    /* functions with a word inside them that lie at another number of their
+       name here, found by their unchanged code (ICO_XB_MOVED_RULE): their
+       count, the first's name */
+    unsigned moved;
+    char moved_txt[128];
     /* window points found again as a whole piece of a merged constant pool
        (XW_PIECE) */
     unsigned pieces;
@@ -779,6 +785,23 @@ typedef struct IcoXbVerdict {
    NAMESAKE_MAX (tools/state_legacy_table.py) */
 #define ICO_XB_NAMESAKE_MAX 16
 
+/* A word inside a function of a repeated name (XU_POSITION, no word at its
+   start) whose own number here holds other code, or nothing: a file with one
+   more static of that name moves every later one's number, and the out of
+   line copies of an inline libc function (bionic's snprintf: 479 in
+   v0.12.7) move in every release.  The function is then found by its code:
+   every function of its name here with the saving build's code hash must be
+   the same code word for word once each branch's, ADR's and ADRP's target is
+   resolved (they call and read the same things: which of them is taken makes
+   no difference), and there must be at least as many of them as the saving
+   build had of that name and hash.  The hash alone is not enough: it masks
+   the targets, so two files' thread_start hash alike and run different
+   threads; had one of them changed here, the other would otherwise take its
+   frame.  The saving build's count comes from its legacy table
+   (IcoXbNow.old_tab, old_hash; not needed for a name held once there).
+   arm64 alone.  Else refused as before. */
+#define ICO_XB_MOVED_RULE 1
+
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
 
 /* The load's verdict on one function a state's record names (its name,
@@ -792,8 +815,12 @@ enum {
     ICO_XB_UNIT_TOLD,     /* changed; a repeated name told apart (ICO_XB_NAMESAKE_RULE) */
     ICO_XB_UNIT_MISSING,  /* no function of that name and ordinal here */
     ICO_XB_UNIT_CHANGED,  /* changed and not named: a word at it is refused */
-    ICO_XB_UNIT_ASK       /* as CHANGED, the saving version's functions not given
-                             (IcoXbNow.old_tab): the caller gives them and asks again */
+    ICO_XB_UNIT_ASK,      /* as CHANGED (or MISSING: no function given), the saving version's
+                             functions not given (IcoXbNow.old_tab): the caller gives them and
+                             asks again */
+    ICO_XB_UNIT_MOVED,    /* its code is the saving build's, at another number of its name here
+                             (ICO_XB_MOVED_RULE): that function given */
+    ICO_XB_UNIT_VERDICTS
 };
 
 typedef struct IcoXbUnitIn {
@@ -804,6 +831,7 @@ typedef struct IcoXbUnitIn {
     uint64_t hash;      /* its code hash under `rules`, as the record holds it */
     int rules;
     int start;  /* a word at its start (a function pointer) is held: the namesake rule applies */
+    int inside; /* a word inside it is held: without one at its start, the moved rule applies */
     int unique; /* its name was unique in the saving build */
     /* 1: compare through IcoXbNow.xlate (IcoXbVerdict.xlated), else by
        hash under rules */
@@ -811,7 +839,7 @@ typedef struct IcoXbUnitIn {
 } IcoXbUnitIn;
 
 /* ICO_XB_UNIT_*; *w (when not NULL) this build's function of that name and
-   ordinal, or NULL */
+   ordinal (MOVED: the one that holds its code), or NULL */
 int ico_xb_unit_verdict(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
                         const IcoSymUnit **w);
 

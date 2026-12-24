@@ -2831,6 +2831,12 @@ static void xb_log_extra(const IcoXbVerdict *v)
                 "thread may sit in, and its saved bytes show none can; the first, %s\n",
                 v->not_held, v->not_held_txt);
     }
+    if (v->moved > 0) {
+        fprintf(stderr,
+                "state: %u functions of a name other functions share lie at another number of that "
+                "name here and were found by their unchanged code; the first, %s\n",
+                v->moved, v->moved_txt);
+    }
     if (v->namesakes > 0) {
         fprintf(stderr,
                 "state: %u functions that differ here, of a name another function shares, are "
@@ -2844,8 +2850,9 @@ static void xb_log_extra(const IcoXbVerdict *v)
 static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow *now,
                            IcoXbVerdict *v);
 
-/* ICO_XB_NAMESAKE_RULE (state_xbuild.h): a check that refused a changed
-   function of a repeated name it holds by its start alone, the saving
+/* ICO_XB_NAMESAKE_RULE and ICO_XB_MOVED_RULE (state_xbuild.h): a check that
+   refused a changed function of a repeated name it holds by its start alone,
+   or one that lies at another number here, the saving
    version's functions not given, checked again with them (its legacy table,
    lt when already read, else read here; the state's ranges rg place its
    symbols).  The verdict's kind. */
@@ -2890,7 +2897,8 @@ static int xb_check_namesakes(const char *path, const char *commit, const StateR
     if (ot == NULL) {
         fprintf(stderr,
                 "state: a changed function of a name another function shares is held by its start "
-                "alone, and its namesakes cannot be read to tell it apart (%s): refused\n",
+                "alone, or one with a word inside it lies at another number of its name here, and "
+                "its namesakes cannot be read to tell which it is (%s): refused\n",
                 why);
         ico_legacy_free(own);
         return k;
@@ -2903,9 +2911,9 @@ static int xb_check_namesakes(const char *path, const char *commit, const StateR
     fprintf(stderr,
             "state: the saving version's functions read from its legacy table %s%s in %.1f ms to "
             "tell a changed function of a name another function shares from its namesakes: %u "
-            "told apart\n",
+            "told apart, %u found at another number\n",
             lt->name, lt->namesakes_only ? " (its namesakes file)" : "", ico_thread_now_ms() - t0,
-            v->namesakes);
+            v->namesakes, v->moved);
     now->old_tab = NULL;
     now->old_hash = NULL;
     now->n_old_hash = 0;

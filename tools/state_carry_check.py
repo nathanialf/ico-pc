@@ -1092,7 +1092,7 @@ def legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, newes
               "name it holds by its start, ICO_XB_NAMESAKE_RULE) takes its checkpoint here" % (pre, name))
         return 1
     bad, listed = [], 0
-    starts = locals_line = None
+    starts = locals_line = insides = None
     for line in out.splitlines():
         t = line.split()
         if not t:
@@ -1133,15 +1133,34 @@ def legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, newes
                 listed += 1
                 print("%s:   listed: the load refuses a state of %s holding the read-only window 0x%x in %s "
                       "(number %d)" % (pre, name, x, t[3], int(t[4]) + 1))
+        elif t[:2] == ["inside", "refused"] and len(t) > 3:
+            why = line.split(None, 3)[3]
+            if newest or kind == "release":
+                bad.append(t[2])
+                print("%s: FAIL a state%s whose saved data (the arena) holds a word inside %s is not resumed "
+                      "exactly: %s" % (pre, "" if newest else " of %s" % name, t[2], why))
+            else:
+                listed += 1
+                print("%s:   listed: a state of %s whose saved data holds a word inside %s is not resumed "
+                      "exactly: %s" % (pre, name, t[2], why))
+        elif t[0] == "insides":
+            insides = line
         elif t[0] == "starts":
             starts = line
         elif t[0] == "locals":
             locals_line = line
-    if starts is None or locals_line is None:
+    if starts is None or locals_line is None or insides is None:
         raise Fail("the probe's answer lacks its counts:\n" + out)
     print("%s: %s: functions whose start its states can hold, by the load: %s" % (pre, name, starts[7:]))
     print("%s: %s: read-only windows its states hold by construction, by the load's object rule: %s" % (
         pre, name, locals_line[7:]))
+    n = dict(zip(insides.split()[::2], insides.split()[1::2]))
+    print("%s: %s: functions its states' saved data can hold a word inside, saved, checked and restored by "
+          "the load: %s, %s refused; of %s of a repeated name a thread's stack may hold one inside, %s found "
+          "at another number, %s refused though their code is here" % (
+              pre, name, n["insides"], n["refused"], n["repeated"], n["moved"], n["elsewhere"]))
+    if int(n["refused"]) > len([1 for l in out.splitlines() if l.startswith("inside refused ")]):
+        print("%s: %s:   the first of the %s named" % (pre, name, n["refused"]))
     print("%s: %s: %d refusals neither proven nor recorded%s%s" % (
         pre, name, len(bad), "" if not bad else " (FAIL)",
         "" if newest else ", %d listed (a state that held one takes its checkpoint)" % listed))
