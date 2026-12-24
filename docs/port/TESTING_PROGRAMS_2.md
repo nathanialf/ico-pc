@@ -88,7 +88,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`pWait`): changed, it fails naming it (`FAIL the port's pWait`); recorded in
   `code_changes.txt` with its new hash, it passes; listed in `not_positions.txt`, it passes,
   named with its proof. A port function ending in a call right before
-  one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes.
+  one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes. A game
+  function changed with its file fails when a thread is started with it (`iosThreadCreate`).
   The read-only windows a state holds by construction (`port/state_legacy/README.md`): which
   addresses the code makes no state can hold (`dead_at_make`), on hand-built code: left in x9
   at a return or a `blr`, or with fewer than 64 words before the call, dead; at a `cbz`, `tbz`

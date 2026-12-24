@@ -1808,6 +1808,16 @@ def gate(a):
           (name, commit, len(want), len(differ), len(explained), len(noted), CHANGES, len(bad)))
     for nm in explained:
         print("state_legacy_table: gate:   changed with its source %s: %s" % (game[nm], nm))
+    # a changed source excuses a function a few states sit in, not one that every state does
+    new_root = a.new_tree if a.new_tree is not None else (a.git if a.git is not None else ROOT)
+    threads = thread_functions(new_root)
+    every = [nm for nm in explained if nm in threads and rec.get(nm) != now[nm]]
+    for nm in every:
+        print("state_legacy_table: gate: FAIL %s (%s) is a thread's own function: every state of %s holds a "
+              "frame of it, and each would go to its checkpoint: hash %016x, the release's %016x; keep its code "
+              "(new work inside a function it calls, port/state_legacy/README.md \"Before a merge\"), or record "
+              "'changed %s %s %016x' in port/state_legacy/%s" %
+              (nm, game[nm], name, now[nm], old_by[nm], name, nm, now[nm], CHANGES))
     for nm in noted:
         print("state_legacy_table: gate:   recorded in %s: %s" % (CHANGES, nm))
     for nm in bad:
@@ -1842,13 +1852,25 @@ def gate(a):
               "rebuilt). Only when the game code changed on purpose (a compiler or flag change), add a line "
               "'changed %s <function> <hash>' for each to port/state_legacy/%s, knowing those states then "
               "take the checkpoint path." % (name, name, CHANGES))
-    new_root = a.new_tree if a.new_tree is not None else (a.git if a.git is not None else ROOT)
     h = os.path.join(new_root, "port", "platform", "state_xbuild.h")
     rule = os.path.isfile(h) and NAMESAKE_RULE in open(h, errors="replace").read()
     start_bad = gate_starts(name, root, old_units, old_hash, units, syms, sec_lines, so, rec, rule, game)
     more = gate_carry(a, root, name, commit, old_syms, syms, so)
-    if bad or port_bad or start_bad or more:
+    if bad or every or port_bad or start_bad or more:
         sys.exit(1)
+
+
+def thread_functions(root):
+    """the functions the game's sources under root start a thread with (iosThreadCreate's third
+    argument in ico2/): a thread's own function stays on its stack for the thread's life, so
+    every state of the game holds a frame of it"""
+    out = set()
+    for dp, _, fs in os.walk(os.path.join(root, "ico2")):
+        for f in fs:
+            if f.endswith(".c"):
+                text = open(os.path.join(dp, f), errors="replace").read()
+                out |= set(re.findall(r"\biosThreadCreate\(\s*[^,;()]+,[^,;()]+,\s*([A-Za-z_]\w*)\s*,", text))
+    return out
 
 
 def port_c_files(names):

@@ -5,7 +5,7 @@ ico_fiber_yield), one that makes an indirect call, one that can hold no frame, a
 function, with their symbol files and lld-style link maps naming real game source files.
 The same code passes; a yielding game function changed while its source file did not fails
 naming it and saying what to do; the same change passes when its file is in the changed
-list, or when port/state_legacy/code_changes.txt (a copy under $TMPDIR) records it with
+list (unless a thread is started with the function, iosThreadCreate: every state holds its frame), or when port/state_legacy/code_changes.txt (a copy under $TMPDIR) records it with
 its new hash; a change of the function that can hold no frame is not gated; the indirect
 caller is gated; the new library holding the linker's erratum 843419 patch site where the
 release had the load (the bird's case, v0.11.16-rc8) passes, as rules 3 hash it as the
@@ -917,6 +917,13 @@ def main():
         rc, out = gate(tmp, root, changed, [files["act_bird.c"]])
         if rc != 0 or "changed with its source %s: gYield" % files["act_bird.c"] not in out:
             bad.append("the same, its file changed: exit %d: %s" % (rc, out))
+        # the same where gYield is a thread's own function: every state holds its frame
+        tree(os.path.join(tmp, "new"), more=[("ico2/t.c", "void f(void)\n{\n    iosThreadCreate(&th, 1, gYield, 0,\n"
+                                              "                    stack, 64, 15);\n}\n")])
+        rc, out = gate(tmp, root, changed, [files["act_bird.c"]])
+        if rc == 0 or "FAIL gYield (%s) is a thread's own function" % files["act_bird.c"] not in out:
+            bad.append("the same, a thread's own function: exit %d: %s" % (rc, out))
+        tree(os.path.join(tmp, "new"))
         new = [h for h in state_legacy_table.unit_hashes(syms(), [l for l in syms().splitlines()
                                                                    if l.startswith("section ")], changed, 3)
                if h[0] == 0x1ff0][0][2]
