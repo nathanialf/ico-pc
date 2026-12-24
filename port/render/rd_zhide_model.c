@@ -87,7 +87,7 @@ typedef struct ZhL0Acc {
     RdZhideGeo geo;             /* the draw's triangles by what reaches the raster */
 } ZhL0Acc;
 
-static bool grow(void **p, uint32_t *cap, uint32_t n, size_t size)
+static bool zhide_grow(void **p, uint32_t *cap, uint32_t n, size_t size)
 {
     if (n < *cap) {
         return true;
@@ -768,7 +768,7 @@ static void zhVu(Zm *m, int wr, const RdCmd *c, const RdStateBlock *st, RdZhideC
         bool hid = ok ? !m->tPass : !inside;
         frags += m->tFrags;
         all = all && hid;
-        if (hid && grow((void **)&m->hid, &m->capHid, m->nHid, sizeof(ZhHid))) {
+        if (hid && zhide_grow((void **)&m->hid, &m->capHid, m->nHid, sizeof(ZhHid))) {
             m->hid[m->nHid++] = (ZhHid){m->out->nCmd, first + 3u * i, m->tFrags};
             m->out->trisHidden++;
             m->out->triFrags += m->tFrags;
@@ -891,7 +891,7 @@ static void zhCmd(void *user, int l, uint32_t idx, const RdCmd *c, const RdState
         if (mr && mr->batchCount && (uint64_t)c->u[1] + sizeof(p) <= m->f->payloadSize) {
             memcpy(&p, m->f->payload + c->u[1], sizeof(p));
             if (meshRange(mr, &p, &first, &n) &&
-                grow((void **)&m->use, &m->capUse, m->nUse, sizeof(ZhUse))) {
+                zhide_grow((void **)&m->use, &m->capUse, m->nUse, sizeof(ZhUse))) {
                 m->use[m->nUse++] = (ZhUse){c->u[0], first, n};
             }
         }
@@ -909,7 +909,7 @@ static void zhCmd(void *user, int l, uint32_t idx, const RdCmd *c, const RdState
         return;
     }
     if (!o->stopped && isCandidate(l, c, st)) {
-        if (!grow((void **)&o->cmd, &m->capCmd, o->nCmd, sizeof(RdZhideCmd))) {
+        if (!zhide_grow((void **)&o->cmd, &m->capCmd, o->nCmd, sizeof(RdZhideCmd))) {
             o->oom = true;
             return;
         }
@@ -1334,7 +1334,7 @@ static void l0Collect(void *user, int l, uint32_t idx, const RdCmd *c, const RdS
     if (l != 0 || w->oom || rd__cmd_is_state(c->type) || c->type == RDC_NOP) {
         return;
     }
-    if (!grow((void **)&w->rec, &w->cap, w->n, sizeof(ZhL0Rec))) {
+    if (!zhide_grow((void **)&w->rec, &w->cap, w->n, sizeof(ZhL0Rec))) {
         w->oom = true;
         return;
     }

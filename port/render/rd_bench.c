@@ -1674,8 +1674,8 @@ void rd_bench_variants_rows(int (*taken)(const char *name, unsigned fam))
     s_rowsNamed = taken;
 }
 
-static void put(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes,
-                uint32_t lists, int sw, int knock, int sum)
+static void bench_put(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes,
+                      uint32_t lists, int sw, int knock, int sum)
 {
     if (s_rowsNamed && *n > 0) {
         /* a row the host's rows do not take, by its words or its families: not listed, so
@@ -1720,28 +1720,28 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
     char name[96];
-    put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
+    bench_put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
     /* the lists, each whole */
     for (int l = 0; l < RD_LIST_COUNT; l++) {
         if (b->listActions[l]) {
             snprintf(name, sizeof(name), "without list %d", l);
-            put(out, max, &n, name, 0, 1u << l, RD_BENCH_S_NONE, 1, 1);
+            bench_put(out, max, &n, name, 0, 1u << l, RD_BENCH_S_NONE, 1, 1);
         }
     }
     /* the parts (sum 2: disjoint; the volumes and the levels lie inside the
        window's knock-out, list 0's alpha and large draws inside list 0's) */
     if (HAS(RD_BENCH_C_VOLUMES)) {
-        put(out, max, &n, "without the shadow volumes' draws", BIT(RD_BENCH_C_VOLUMES), 0,
-            RD_BENCH_S_NONE, 1, 0);
+        bench_put(out, max, &n, "without the shadow volumes' draws", BIT(RD_BENCH_C_VOLUMES), 0,
+                  RD_BENCH_S_NONE, 1, 0);
     }
     if (HAS(RD_BENCH_C_WINDOW)) {
-        put(out, max, &n, "without the shadow window (reset, volumes, count, levels)",
-            BIT(RD_BENCH_C_WINDOW) | BIT(RD_BENCH_C_VOLUMES) | BIT(RD_BENCH_C_LEVELS), 0,
-            RD_BENCH_S_NONE, 1, 2);
+        bench_put(out, max, &n, "without the shadow window (reset, volumes, count, levels)",
+                  BIT(RD_BENCH_C_WINDOW) | BIT(RD_BENCH_C_VOLUMES) | BIT(RD_BENCH_C_LEVELS), 0,
+                  RD_BENCH_S_NONE, 1, 2);
     }
     if (HAS(RD_BENCH_C_LEVELS)) {
-        put(out, max, &n, "without the shadow levels", BIT(RD_BENCH_C_LEVELS), 0, RD_BENCH_S_NONE,
-            1, 0);
+        bench_put(out, max, &n, "without the shadow levels", BIT(RD_BENCH_C_LEVELS), 0,
+                  RD_BENCH_S_NONE, 1, 0);
     }
 
     /* the shadow chain a draw at a time (not in the parts' sum): the count's
@@ -1764,7 +1764,7 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
 
     for (size_t i = 0; i < sizeof(kChain) / sizeof(kChain[0]); i++) {
         if (HAS(kChain[i].c)) {
-            put(out, max, &n, kChain[i].name, BIT(kChain[i].c), 0, RD_BENCH_S_NONE, 1, 0);
+            bench_put(out, max, &n, kChain[i].name, BIT(kChain[i].c), 0, RD_BENCH_S_NONE, 1, 0);
         }
     }
 
@@ -1789,19 +1789,19 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
 
     for (size_t i = 0; i < sizeof(kParts) / sizeof(kParts[0]); i++) {
         if (HAS(kParts[i].c)) {
-            put(out, max, &n, kParts[i].name, BIT(kParts[i].c), 0, RD_BENCH_S_NONE, 1, 2);
+            bench_put(out, max, &n, kParts[i].name, BIT(kParts[i].c), 0, RD_BENCH_S_NONE, 1, 2);
         }
     }
     if (HAS(RD_BENCH_C_FOG) && g_rd.hasDevice) {
-        put(out, max, &n, "without the crack fill", 0, 0, RD_BENCH_S_NO_CRACK, 1, 0);
+        bench_put(out, max, &n, "without the crack fill", 0, 0, RD_BENCH_S_NO_CRACK, 1, 0);
     }
     if (HAS(RD_BENCH_C_L0_ALPHA)) {
-        put(out, max, &n, "list 0 without its alpha-tested and blended draws",
-            BIT(RD_BENCH_C_L0_ALPHA), 0, RD_BENCH_S_NONE, 1, 0);
+        bench_put(out, max, &n, "list 0 without its alpha-tested and blended draws",
+                  BIT(RD_BENCH_C_L0_ALPHA), 0, RD_BENCH_S_NONE, 1, 0);
     }
     if (HAS(RD_BENCH_C_L0_LARGE)) {
-        put(out, max, &n, "list 0 without its draws over a quarter of the picture",
-            BIT(RD_BENCH_C_L0_LARGE), 0, RD_BENCH_S_NONE, 1, 0);
+        bench_put(out, max, &n, "list 0 without its draws over a quarter of the picture",
+                  BIT(RD_BENCH_C_L0_LARGE), 0, RD_BENCH_S_NONE, 1, 0);
     }
     /* the structural switches (no device: none) */
     if (!g_rd.hasDevice) {
@@ -1809,99 +1809,100 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
     }
     if (HAS(RD_BENCH_C_WINDOW)) {
         const int mode = rd__no_volume_bench_mode();
-        put(out, max, &n,
-            mode == 1 ? "the no-volume break mode off" : "the no-volume break mode on", 0, 0,
-            RD_BENCH_S_NV_BREAK, 0, 0);
+        bench_put(out, max, &n,
+                  mode == 1 ? "the no-volume break mode off" : "the no-volume break mode on", 0, 0,
+                  RD_BENCH_S_NV_BREAK, 0, 0);
         if (mode != 2) {
-            put(out, max, &n,
-                "the open no-volume mode (SCENE's pass not ended; pictures not "
-                "kept)",
-                0, 0, RD_BENCH_S_NV_OPEN, 0, 0);
+            bench_put(out, max, &n,
+                      "the open no-volume mode (SCENE's pass not ended; pictures not "
+                      "kept)",
+                      0, 0, RD_BENCH_S_NV_OPEN, 0, 0);
         }
     }
     if (HAS(RD_BENCH_C_COMPOSITES)) {
-        put(out, max, &n,
-            rd__date_one_mode() ? "DATE's shared set-up off" : "DATE's shared set-up on", 0, 0,
-            RD_BENCH_S_DATE_ONE, 0, 0);
+        bench_put(out, max, &n,
+                  rd__date_one_mode() ? "DATE's shared set-up off" : "DATE's shared set-up on", 0,
+                  0, RD_BENCH_S_DATE_ONE, 0, 0);
     }
     if (HAS(RD_BENCH_C_VOLUMES) && rd__shadow_merge_on()) {
-        put(out, max, &n, "the shadow volumes in a pass of their own", 0, 0, RD_BENCH_S_OWN_PASS, 0,
-            0);
+        bench_put(out, max, &n, "the shadow volumes in a pass of their own", 0, 0,
+                  RD_BENCH_S_OWN_PASS, 0, 0);
     }
     if (HAS(RD_BENCH_C_LAMPS)) {
         const uint32_t bits = rd__lamps_bits();
         if (bits & (RD_LAMPS_LOWRESMS | RD_LAMPS_LOWRESMS8)) {
-            put(out, max, &n, "the lamps' pass at 1 sample", 0, 0, RD_BENCH_S_LAMPS_1X, 0, 0);
+            bench_put(out, max, &n, "the lamps' pass at 1 sample", 0, 0, RD_BENCH_S_LAMPS_1X, 0, 0);
         }
         if (bits & RD_LAMPS_LOWRES_ANY) {
-            put(out, max, &n, "the lamps' target at full size (not the GS size)", 0, 0,
-                RD_BENCH_S_LAMPS_FULL, 0, 0);
+            bench_put(out, max, &n, "the lamps' target at full size (not the GS size)", 0, 0,
+                      RD_BENCH_S_LAMPS_FULL, 0, 0);
         }
     }
     if (g_rd.filterUpgrade == RD_FILTER_UPGRADE_TRILINEAR ||
         g_rd.filterUpgrade == RD_FILTER_UPGRADE_ANISOTROPIC) {
-        put(out, max, &n,
-            g_rd.filterUpgrade == RD_FILTER_UPGRADE_ANISOTROPIC
-                ? "the texture filter trilinear (not anisotropic)"
-                : "the texture filter anisotropic (not trilinear)",
-            0, 0, RD_BENCH_S_FILTER, 0, 0);
+        bench_put(out, max, &n,
+                  g_rd.filterUpgrade == RD_FILTER_UPGRADE_ANISOTROPIC
+                      ? "the texture filter trilinear (not anisotropic)"
+                      : "the texture filter anisotropic (not trilinear)",
+                  0, 0, RD_BENCH_S_FILTER, 0, 0);
     }
     if (HAS(RD_BENCH_C_REDUCTION)) {
-        put(out, max, &n,
-            rd__present_scene_on() ? "the present from DISPLAY (the reduction drawn)"
-                                   : "the present from SCENE (no reduction where it may)",
-            0, 0, RD_BENCH_S_SCENE, 0, 0);
+        bench_put(out, max, &n,
+                  rd__present_scene_on() ? "the present from DISPLAY (the reduction drawn)"
+                                         : "the present from SCENE (no reduction where it may)",
+                  0, 0, RD_BENCH_S_SCENE, 0, 0);
     }
     /* the volumes' stencil-only entry (rd_volume_fs.c) and the glow's paste
        by its own entry (rd_paste_spec.c), each the other way, where its
        self-test passed (a force cannot take either past its self-test) */
     if (HAS(RD_BENCH_C_VOLUMES) && rd__volume_fs_test_state(NULL) == 1) {
-        put(out, max, &n,
-            rd__volume_fs_on() ? "the shadow volumes by sprite_ps (not the stencil-only entry)"
-                               : "the shadow volumes by the stencil-only entry (date_clear_ps)",
-            0, 0, RD_BENCH_S_VOLUME_FS, 0, 0);
+        bench_put(out, max, &n,
+                  rd__volume_fs_on()
+                      ? "the shadow volumes by sprite_ps (not the stencil-only entry)"
+                      : "the shadow volumes by the stencil-only entry (date_clear_ps)",
+                  0, 0, RD_BENCH_S_VOLUME_FS, 0, 0);
     }
     if (HAS(RD_BENCH_C_PASTE) && rd__paste_spec_test_state(NULL) == 1) {
-        put(out, max, &n,
-            rd__paste_spec_on() ? "the glow paste by fx_frame_ps (not its own entry)"
-                                : "the glow paste by its own entry (fx_paste_ps)",
-            0, 0, RD_BENCH_S_PASTE_SPEC, 0, 0);
+        bench_put(out, max, &n,
+                  rd__paste_spec_on() ? "the glow paste by fx_frame_ps (not its own entry)"
+                                      : "the glow paste by its own entry (fx_paste_ps)",
+                  0, 0, RD_BENCH_S_PASTE_SPEC, 0, 0);
     }
     /* the reduction by its own entry at scale 1 (rd_reduce_spec.c), the
      * other way, where its self-test passed: exact, so its picture must be
      * the baseline's */
     if (HAS(RD_BENCH_C_REDUCTION) && rd__reduce_spec_test_state(NULL) == 1) {
-        put(out, max, &n,
-            rd__reduce_spec_on() ? "the reduction by fx_sprite_ps (not its own entry)"
-                                 : "the reduction by its own entry (fx_reduce_ps)",
-            0, 0, RD_BENCH_S_REDUCE_SPEC, 0, 0);
+        bench_put(out, max, &n,
+                  rd__reduce_spec_on() ? "the reduction by fx_sprite_ps (not its own entry)"
+                                       : "the reduction by its own entry (fx_reduce_ps)",
+                  0, 0, RD_BENCH_S_REDUCE_SPEC, 0, 0);
     }
     /* the constant fold's alpha alone by its own entry (rd_const_spec.c: the
      * aura's paste over the rows proven alpha 0), the other way, where its
      * self-test passed: exact, so its picture must be the baseline's */
     if (HAS(RD_BENCH_C_AURA) && rd__const_spec_test_state(NULL) == 1) {
-        put(out, max, &n,
-            rd__const_spec_on() ? "the alpha alone by fx_sprite_ps (not its own entry)"
-                                : "the alpha alone by its own entry (fx_const_ps)",
-            0, 0, RD_BENCH_S_CONST_SPEC, 0, 0);
+        bench_put(out, max, &n,
+                  rd__const_spec_on() ? "the alpha alone by fx_sprite_ps (not its own entry)"
+                                      : "the alpha alone by its own entry (fx_const_ps)",
+                  0, 0, RD_BENCH_S_CONST_SPEC, 0, 0);
     }
     /* the shadow composites' alpha passes not drawn where proven
      * (rd_alpha_drop.c), the other way, on a device without dual-source
      * blending: exact, so its picture must be the baseline's */
     if (HAS(RD_BENCH_C_COMPOSITES) && g_rd.noDual) {
-        put(out, max, &n,
-            rd__adrop_on() ? "the shadow composites' alpha passes all drawn"
-                           : "the shadow composites' alpha passes not drawn where proven",
-            0, 0, RD_BENCH_S_ALPHA_DROP, 0, 0);
+        bench_put(out, max, &n,
+                  rd__adrop_on() ? "the shadow composites' alpha passes all drawn"
+                                 : "the shadow composites' alpha passes not drawn where proven",
+                  0, 0, RD_BENCH_S_ALPHA_DROP, 0, 0);
     }
     /* the shadow composites' and levels' own entry (rd_comp_spec.c), the
      * other way, where its self-test passed */
     if ((HAS(RD_BENCH_C_COMPOSITES) || HAS(RD_BENCH_C_LEVELS)) &&
         rd__comp_spec_test_state(NULL) == 1) {
-        put(out, max, &n,
-            rd__comp_spec_on() ? "the shadow composites by sprite_ps (not their own entry)"
-                               : "the shadow composites by their own entry (sprite_comp_ps)",
-            0, 0, RD_BENCH_S_COMP_SPEC, 0, 0);
+        bench_put(out, max, &n,
+                  rd__comp_spec_on() ? "the shadow composites by sprite_ps (not their own entry)"
+                                     : "the shadow composites by their own entry (sprite_comp_ps)",
+                  0, 0, RD_BENCH_S_COMP_SPEC, 0, 0);
     }
     /* what the composites' cost follows (the phone's bench: the volumes' knock-out took
      * the composites with it, the empty composites skipped): DATE's set-ups
@@ -1909,19 +1910,20 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
      * picture (the box off, so nothing is skipped: the composites then read
      * levels of zeros and discard every fragment); the box off alone */
     if (HAS(RD_BENCH_C_COMPOSITES)) {
-        put(out, max, &n, "without DATE's stencil set-ups (each DATE draw tests the bit as it was)",
-            0, 0, RD_BENCH_S_NO_DATE_SETUP, 1, 0);
-        put(out, max, &n, "the shadow box off (the count and the composites drawn whole)", 0, 0,
-            RD_BENCH_S_NO_BOX, 0, 0);
+        bench_put(out, max, &n,
+                  "without DATE's stencil set-ups (each DATE draw tests the bit as it was)", 0, 0,
+                  RD_BENCH_S_NO_DATE_SETUP, 1, 0);
+        bench_put(out, max, &n, "the shadow box off (the count and the composites drawn whole)", 0,
+                  0, RD_BENCH_S_NO_BOX, 0, 0);
         if (HAS(RD_BENCH_C_VOLUMES)) {
-            put(out, max, &n,
-                "without the shadow volumes' draws, the composites drawn whole (the box off)",
-                BIT(RD_BENCH_C_VOLUMES), 0, RD_BENCH_S_NO_BOX, 1, 0);
+            bench_put(out, max, &n,
+                      "without the shadow volumes' draws, the composites drawn whole (the box off)",
+                      BIT(RD_BENCH_C_VOLUMES), 0, RD_BENCH_S_NO_BOX, 1, 0);
         }
     }
     /* another package's switch is a row here: an RD_BENCH_S_* value
        (rd_bench.h), its case in switchSet (the variant's value) and in
-       rd_bench_switches_restore (its force back to -1), and a put() here
+       rd_bench_switches_restore (its force back to -1), and a bench_put() here
        when the frame has the class it acts on */
     return n;
 }
@@ -1929,7 +1931,7 @@ int rd_bench_variants(const RdBenchFrame *b, RdBenchVariant *out, int max)
 /* a candidate (exact: its picture must be the baseline's; else priced) */
 static void cand(RdBenchVariant *out, int max, int *n, const char *name, int sw, int exact)
 {
-    put(out, max, n, name, 0, 0, sw, 0, 0);
+    bench_put(out, max, n, name, 0, 0, sw, 0, 0);
     if (*n > 0 && out[*n - 1].sw == sw) {
         out[*n - 1].exact = (uint8_t)(exact != 0);
         out[*n - 1].priced = (uint8_t)(exact == 0);
@@ -1941,7 +1943,7 @@ static void cand(RdBenchVariant *out, int max, int *n, const char *name, int sw,
 static void candKnock(RdBenchVariant *out, int max, int *n, const char *name, uint32_t classes)
 {
     const int was = *n;
-    put(out, max, n, name, classes, 0, RD_BENCH_S_NONE, 0, 0);
+    bench_put(out, max, n, name, classes, 0, RD_BENCH_S_NONE, 0, 0);
     if (*n > was) {
         out[*n - 1].priced = 1;
     }
@@ -1957,7 +1959,7 @@ static void candTr(RdBenchVariant *out, int max, int *n, int k)
     /* RD_TR_V125_LISTS12: lists 1 and 2 knocked out (pinned) */
     const uint32_t lists = k == RD_TR_V125_LISTS12 ? (1u << 1) | (1u << 2) : 0u;
     const int was = *n;
-    put(out, max, n, rd__tr_name(k), classes, lists, RD_BENCH_S_TR0 + k, 0, 0);
+    bench_put(out, max, n, rd__tr_name(k), classes, lists, RD_BENCH_S_TR0 + k, 0, 0);
     if (*n > was) {
         out[*n - 1].priced = rd__tr_exact(k) ? 0 : 1;
     }
@@ -2043,7 +2045,7 @@ static void zhideApply(RdBenchFrame *b, int sw)
 int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
-    put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
+    bench_put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
     if (!g_rd.hasDevice) {
         return n;
     }
@@ -3325,8 +3327,8 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  RD_BENCH_S_HOLD_MOVING, 1);
         }
         const int was = n;
-        put(out, max, &n, "list 11 not drawn (the pause menu, priced: the picture changes)", 0,
-            1u << 11, RD_BENCH_S_NONE, 0, 0);
+        bench_put(out, max, &n, "list 11 not drawn (the pause menu, priced: the picture changes)",
+                  0, 1u << 11, RD_BENCH_S_NONE, 0, 0);
         if (n > was) {
             out[n - 1].priced = 1;
         }
@@ -3605,7 +3607,7 @@ bool rd_bench_one_applies(const RdBenchFrame *b, int sw)
 static int oneSet(const RdBenchFrame *b, RdBenchVariant *out, int max)
 {
     int n = 0;
-    put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
+    bench_put(out, max, &n, "baseline", 0, 0, RD_BENCH_S_NONE, 0, 0);
     if (g_rd.hasDevice && s_one.sw > RD_BENCH_S_NONE && rd_bench_one_applies(b, s_one.sw)) {
         cand(out, max, &n, s_one.name, s_one.sw, s_one.exact);
     }

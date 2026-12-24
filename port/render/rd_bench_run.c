@@ -61,7 +61,7 @@ static IcoBenchRun s_run;
 static IcoBenchResult s_res[ICO_BENCH_VARIANTS];
 static RdBenchVariant s_var[ICO_BENCH_VARIANTS];
 
-/* each variant's timed records as collect() met them and why one was left
+/* each variant's timed records as bench_run_collect() met them and why one was left
    out (a pipeline made in its replay, its picture not presented, no picture
    time): the line under a row with no timed replay kept (emit), so a log
    says which of them took the row's every sample, or that no timed record
@@ -125,7 +125,7 @@ static struct {
 /* the frame's baseline replays timed piece by piece (rd_pass_order.h), reset at its start */
 static RdPassOrder s_order;
 
-static void collect(const RdBenchFrame *b)
+static void bench_run_collect(const RdBenchFrame *b)
 {
     RdPerfRecord r;
     while (rd_perf_pop(&r)) {
@@ -472,7 +472,7 @@ static bool post(RdBenchFrame *b, int block, int timed)
     if (!rd_bench_post(b)) {
         return false;
     }
-    collect(b);
+    bench_run_collect(b);
     return true;
 }
 
@@ -1310,7 +1310,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     while (rd_perf_pop(NULL)) {}
     {
         /* the threads idle: the last replay's number is final (its record
-           may still be pending in its slot; collect() passes over it) */
+           may still be pending in its slot; bench_run_collect() passes over it) */
         RdReplayWork lw;
         s_replayBefore = rd_perf_last_replay_work(&lw) ? lw.replay : 0u;
     }
@@ -1335,7 +1335,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
            now and waited for, with the variant's switch still in force, then
            the variant drawn once more with them, so its timed replays draw
            through them.  Left to the background, a batch lands on a later
-           row's replay, whose record then holds a pipeline made (collect():
+           row's replay, whose record then holds a pipeline made (bench_run_collect():
            excluded), and with the tool's one timed replay a row that row
            "did not run" (the host check's lavapipe runs: the row after the
            no-dual rows' batches, every other row timed) */
@@ -1423,7 +1423,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
     for (int bl = 0; bl < s_run.nBlocks && !stopped; bl++) {
         const int v = s_run.block[bl].variant;
         (void)rd_bench_apply(b, &s_var[v]); /* the threads idle first */
-        collect(b);
+        bench_run_collect(b);
         if (cb && cb->status) {
             snprintf(text, sizeof(text), "Measuring the picture: frame %d of %d, %d %%", frame,
                      frames, (bl * 100) / s_run.nBlocks);
@@ -1474,7 +1474,7 @@ int rd_bench_run_frame(RdBenchFrame *b, int frame, int frames, int kind, const R
         }
     }
     rd_bench_settle();
-    collect(b);
+    bench_run_collect(b);
     rd_bench_switches_restore();
     rd__shadow_count_bench_hold(false);
     rd__gpuclock_hold(false);

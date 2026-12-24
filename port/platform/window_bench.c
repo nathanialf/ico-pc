@@ -660,7 +660,7 @@ static void csv_open(void)
 
 /* the kept frames first .. s_nKept - 1, run now: the pump held until the
    bench ends; the pacer moved past the time, as for a swapchain rebuilt */
-static void run(const char *where)
+static void window_bench_kept(const char *where)
 {
     char pref[ICO_PATH_MAX], tmp[ICO_PATH_MAX];
     const int first = s_firstHeld, count = s_nKept - s_firstHeld;
@@ -1104,7 +1104,7 @@ void window_bench_pump(void)
     }
     if (s_titleSince && now - s_titleSince >= BENCH_TITLE_HOLD_NS && !s_remoteDrives &&
         !s_remoteKeeps && (s_firstHeld < s_nKept || window_live_held() > 0) && !benchOff()) {
-        run("at the title");
+        window_bench_kept("at the title");
         s_titleSince = 0;
         return;
     }
@@ -1123,7 +1123,7 @@ void window_bench_pump(void)
             s_pick.used |= 1u << ICO_BENCH_PAUSE;
             (void)keep(ICO_BENCH_PAUSE, rd_frame_number());
         }
-        run("at the pause");
+        window_bench_kept("at the pause");
     }
 }
 
@@ -1313,7 +1313,7 @@ int window_bench_run_rows(const IcoBenchRows *rows)
                 rows->text, ico_bench_rows_words(rows, words, sizeof(words)));
     }
     snprintf(s_rep.rowsChosen, sizeof(s_rep.rowsChosen), "%s", s_rowsSet ? rows->text : "all");
-    run("by a command");
+    window_bench_kept("by a command");
     s_rowsSet = 0;
     return 1;
 }
