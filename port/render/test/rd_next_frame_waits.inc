@@ -263,6 +263,7 @@ static void waits(bool original)
     body(1, openFrame());
     CHECK(rd_interpolation_active() == !original, "waits: the interpolation is %d",
           rd_interpolation_active());
+    (void)rd_thread_drain(); /* the hook is set beside no job */
     rd__thread_test_hook(holdUntilGo);
     /* under Original the next frame's opening is made with the picture kept
        back, before any reads: nothing of it to hold here */
