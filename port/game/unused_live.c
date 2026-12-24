@@ -122,9 +122,10 @@ extern void *TopCameraSetDataOfCurrentStage;                 /* camera-set-manag
 #define REACH_TICKS 1500
 #define REACH_LIMIT 4500
 #define RETURN_TICKS 1500
-/* the title's menu after the return (10 s at 25 ticks a second, the
-   model viewer's RETURN_TIMEOUT_TICKS): past this Settings is not opened
-   again (a log line) */
+/* the title's menu once the title's stage is up (10 s at 25 ticks a second,
+   the model viewer's RETURN_TIMEOUT_TICKS; the load is not counted: it takes
+   as long as the storage does): past this Settings is not opened again (a
+   log line) */
 #define REOPEN_TICKS 250u
 
 enum {
@@ -156,6 +157,8 @@ static unsigned int s_upTick;
 static unsigned int s_nextProbe;
 /* the camera-zone check (startInZone) has run in this room */
 static int s_zoneDone;
+/* back at the title: its stage has been seen up, and the tick it was */
+static int s_reopenUp;
 static unsigned int s_reopenTick;
 /* the movie's start in wall seconds: Main runs no tick while a film plays,
    so its length is not read from the Main ticks */
@@ -713,7 +716,7 @@ static void movieFinish(const char *why)
     s_stage = -1;
     ui_settings_title_return(UI_PAGE_UNUSED);
     s_reopen = 1;
-    s_reopenTick = ico_host_main_ticks();
+    s_reopenUp = 0;
 }
 
 static void movieEnter(void)
@@ -825,7 +828,7 @@ static void finish(const char *why)
        has decided, then Settings opens on the page (the poll) */
     ui_settings_title_return(UI_PAGE_UNUSED);
     s_reopen = 1;
-    s_reopenTick = ico_host_main_ticks();
+    s_reopenUp = 0;
 }
 
 void ico_unused_stage_enter(int stage)
@@ -866,17 +869,36 @@ static void failStart(void)
 static void reopenPoll(void)
 {
     const IcoRegionInfo *ri = ico_region_cur();
+    const unsigned int now = ico_host_main_ticks();
+
+    if (!s_reopenUp) {
+        if (stage_no != TITLE_STAGE || systemStatus[6] != 0) {
+            return;
+        }
+        s_reopenUp = 1;
+        s_reopenTick = now;
+    }
     if (stage_no == TITLE_STAGE && systemStatus[6] == 0 && lt_fade_status() == 2 &&
         ui_settings_title_decided() &&
         (current_layout_id == ri->layout_title_continue ||
          current_layout_id == ri->layout_title_new)) {
         s_reopen = 0;
         const int to = ui_settings_reopen_page(UI_PAGE_UNUSED);
-        if (to >= 0) {
-            lt_switch_layout(to);
+        if (to < 0) {
+            /* or the title's own rows would stay hidden */
+            ui_settings_title_return(-1);
+            fprintf(stderr,
+                    "unused: failed: Options refused to open on Unused content; the title's menu "
+                    "shown (layout %d)\n",
+                    current_layout_id);
+            return;
         }
-        fprintf(stderr, "unused: Options open again on Unused content (layout %d)\n", to);
-    } else if (ico_host_main_ticks() - s_reopenTick > REOPEN_TICKS) {
+        lt_switch_layout(to);
+        fprintf(stderr,
+                "unused: Options open again on Unused content (layout %d), %u Main ticks after the "
+                "title came up\n",
+                to, now - s_reopenTick);
+    } else if (now - s_reopenTick > REOPEN_TICKS) {
         s_reopen = 0;
         ui_settings_title_return(-1);
         fprintf(stderr,

@@ -19,9 +19,9 @@ scene to the title.  The log must show, in order:
 
 then 1,500 Main ticks of the title (the boy's records put back: without
 them its camera fell through a null boy), exit code 0, and no "credits:
-failed".  No save is written: the saves folder after the run holds
-what a boot-only run of the same length leaves (nothing, on an empty card
-folder), compared by name and content.
+failed" (a refused reopening of Options among them).  No save is written:
+the saves folder after the run holds what a boot-only run of the same length
+leaves (nothing, on an empty card folder), compared by name and content.
 
 A second playback is left with Start during the roll: the title is requested,
 the state put back, Options open on Extras, and no save is written either.

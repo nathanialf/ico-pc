@@ -1397,10 +1397,13 @@ endif()
 # unlock_credits through the ini) and a start with no engine; then
 # credits_live.c's failure paths and the ways out (Start in each scene, the
 # roll's end, back to Extras' Credits row; the real ending's roll does not
-# react) over stubs of the game and Settings. CPU only.
-ico_include_dirs(common _ico_credits_incs)
-add_executable(credits_test test/credits_test.c credits.c credits_live.c game_state_keep.c
-    "${CMAKE_SOURCE_DIR}/ico2/common/src/staffroll.c" ../platform/host_config.c)
+# react) over stubs of the game and Settings, the roll's end and the ending's
+# save step the game's own (ico2/script/src/end.c, linked whole, the rest of
+# the game it names stubbed by credits_end_stubs.c). CPU only.
+ico_include_dirs(script _ico_credits_incs)
+add_executable(credits_test test/credits_test.c test/credits_end_stubs.c credits.c credits_live.c
+    game_state_keep.c "${CMAKE_SOURCE_DIR}/ico2/common/src/staffroll.c"
+    "${CMAKE_SOURCE_DIR}/ico2/script/src/end.c" ../platform/host_config.c)
 target_include_directories(credits_test PRIVATE ${_ico_credits_incs} "${_ico_gs_include}"
                            "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_definitions(credits_test PRIVATE ICO_HOST=1)

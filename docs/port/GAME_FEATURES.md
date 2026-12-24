@@ -1774,12 +1774,14 @@ clear count above 0 (`port/game/credits.c` (`ico_credits_unlocked`)). Under the 
 
 Start leaves the playback (`ico_credits_main_tick`, called at the end of each Main tick by
 `port/platform/trace_host.c`); Escape and Android's Back press Start there (`ico_escape_target`).
-The press is kept until the scene can be left: no stage change under way, the scene up for 30 Main
-ticks, no sound request pending (a stream opened after the fade would play on over the title) and
+A press counts from the tick after the one that opened the row, during STAFF1's load too, and is
+kept until the scene can be left: no stage change under way, the scene up for 30 Main ticks, no sound request pending (a stream opened after the fade would play on over the title) and
 the roll running. The title is then requested as `actStaff3RollChk` requests it, every stream
-faded, and the roll is stopped as the title is entered. The real ending never sets the flag, so its
+faded, and the roll is stopped as the title's load starts, so the names go as the fade begins. The real ending never sets the flag, so its
 roll does not react. Left early or watched to the end, Options opens again on Extras, on the
-Credits row (`ui_settings_reopen_row`). The ending's completion signal and save are in
+Credits row (`ui_settings_reopen_row`), if the title's menu shows within 250 Main ticks of the
+title's stage being up (its load is not counted); if not, or if Options refuse, the title stays and
+the log says so (`credits: failed: Options refused ...` for the refusal). The ending's completion signal and save are in
 `actEndingSave` alone, which no playback reaches.
 
 The engine (`port/game/credits_live.c`) keeps everything a save holds with the game's own

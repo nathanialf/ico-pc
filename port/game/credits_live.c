@@ -20,12 +20,13 @@
  *
  * Start leaves the playback, as it skips the game's films and scenes
  * (ico_credits_main_tick, on the Main thread at a tick's end): the title is
- * requested the way actStaff3RollChk does it, every stream faded.  The press
+ * requested the way actStaff3RollChk does it, every stream faded.  A press
+ * counts from the tick after the row's own, so during STAFF1's load too, and
  * is kept until the scene can be left: no stage change under way, the scene
  * up for SETTLE_TICKS (its own sound request is made by then), no sound
  * request pending (the game's own skips wait for that too) and the roll
- * running.  The roll keeps drawing under the fade and is stopped as the
- * title is entered.  The real ending never sets the flag, so none of this
+ * running.  The roll is stopped as the title's load starts, which does not
+ * wait for the fade: the names go as the fade begins.  The real ending never sets the flag, so none of this
  * runs there.  Either way out, Options opens again on Extras, on the Credits
  * row (as Extras > Unused content's page does after its film).
  *
@@ -112,8 +113,9 @@ extern PadState pad[16];                 /* main.c */
 #define REACH_TICKS 1500
 #define REACH_LIMIT 4500
 #define RETURN_TICKS 1500
-/* the title's menu after the return, as unused_live.c's: past this Options
-   is not opened again (a log line) */
+/* the title's menu once the title's stage is up (its load is not counted:
+   it takes as long as the storage does), as unused_live.c's: past this
+   Options is not opened again (a log line) */
 #define REOPEN_TICKS 250u
 
 /* Start in pad[0].flags, the button that skips the game's scenes */
@@ -150,6 +152,8 @@ static int s_sceneStage;
 static unsigned int s_sceneTick;
 /* back at the title: Options opens on Extras once its menu is up */
 static int s_reopen;
+/* the title's stage has been seen up since, and the tick it was */
+static int s_reopenUp;
 static unsigned int s_reopenTick;
 
 static int begin(void)
@@ -209,7 +213,7 @@ static void finish(const char *why, int restore)
        decided, then Options opens on Extras (the poll) */
     ui_settings_title_return(UI_PAGE_EXTRAS);
     s_reopen = 1;
-    s_reopenTick = ico_host_main_ticks();
+    s_reopenUp = 0;
 }
 
 void ico_credits_stage_enter(int stage)
@@ -241,13 +245,18 @@ static void failStart(void)
 
 void ico_credits_main_tick(void)
 {
-    if (s_phase != PH_PLAYING || s_leaving) {
+    if ((s_phase != PH_SWITCHING && s_phase != PH_PLAYING) || s_leaving) {
         return;
     }
-    if ((pad[0].flags & PAD_START) != 0 && !s_leaveAsked) {
+    /* the tick the row was opened on ends here with its own press still in
+       the flags: that one is not counted */
+    if ((pad[0].flags & PAD_START) != 0 && !s_leaveAsked && ico_host_main_ticks() != s_startTick) {
         s_leaveAsked = 1;
         fprintf(stderr, "credits: Start pressed at Main tick %u (stage %d)\n",
                 ico_host_main_ticks(), stage_no);
+    }
+    if (s_phase != PH_PLAYING) {
+        return;
     }
     if (systemStatus[6] != 0) {
         s_sceneStage = -1;
@@ -277,7 +286,15 @@ void ico_credits_main_tick(void)
 static void reopenPoll(void)
 {
     const IcoRegionInfo *ri = ico_region_cur();
+    const unsigned int now = ico_host_main_ticks();
 
+    if (!s_reopenUp) {
+        if (stage_no != ICO_CREDITS_TITLE_STAGE || systemStatus[6] != 0) {
+            return;
+        }
+        s_reopenUp = 1;
+        s_reopenTick = now;
+    }
     if (stage_no == ICO_CREDITS_TITLE_STAGE && systemStatus[6] == 0 && lt_fade_status() == 2 &&
         ui_settings_title_decided() &&
         (current_layout_id == ri->layout_title_continue ||
@@ -285,11 +302,21 @@ static void reopenPoll(void)
         const int to = ui_settings_reopen_row(UI_PAGE_EXTRAS, UI_OPT_EXTRAS_CREDITS);
 
         s_reopen = 0;
-        if (to >= 0) {
-            lt_switch_layout(to);
+        if (to < 0) {
+            /* or the title's own rows would stay hidden */
+            ui_settings_title_return(-1);
+            fprintf(stderr,
+                    "credits: failed: Options refused to open on Extras; the title's menu shown "
+                    "(layout %d)\n",
+                    current_layout_id);
+            return;
         }
-        fprintf(stderr, "credits: Options open again on Extras (layout %d)\n", to);
-    } else if (ico_host_main_ticks() - s_reopenTick > REOPEN_TICKS) {
+        lt_switch_layout(to);
+        fprintf(stderr,
+                "credits: Options open again on Extras (layout %d), %u Main ticks after the title "
+                "came up\n",
+                to, now - s_reopenTick);
+    } else if (now - s_reopenTick > REOPEN_TICKS) {
         s_reopen = 0;
         ui_settings_title_return(-1);
         fprintf(stderr,
