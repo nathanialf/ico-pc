@@ -523,7 +523,8 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   (taken once from play to the pause menu, kept over the pages, dropped on play); after a load the
   loaded slot's picture copied to `pause.png` with its size from the PNG header (none without a
   picture, no size for a header that is not a PNG's) and on to a later save's slot; the next save's
-  buffers made ahead (`state_ready.h`: sizes, pages touched, taken once, dropped); a Permadeath
+  buffers made ahead (`state_ready.h`: sizes, pages touched, taken once, dropped; with their
+  thread held midway: the page closed, a save, low memory, each freeing them after); a Permadeath
   journey in force (`IcoStateConds.locked`): a load and a save refused as `ICO_STATE_PERMADEATH`
   right after "off", before every other condition, with their own log words; a state's own
   difficulty record read by its bytes (`ico_state_record_permadeath`): Permadeath on refuses it,
@@ -1193,7 +1194,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   one at 20, the places as offsets from the data's own, the rows lettered as Options; Square doing nothing there) and the
   Continue screen's Square prompt ([UI.md](UI.md#save-states)), the pictures' box at their own
   shape, and the Save states page shortcut (the page from play and from the pause menu, back to the
-  game, a late press, each ignore, on Android as elsewhere), on a Permadeath journey (the pause row greyed and still shown, the page's line
+  game, a late press, each ignore, on Android as elsewhere), the host told once at each close, on a Permadeath journey (the pause row greyed and still shown, the page's line
   "cannot be made", the Continue screen's prompt hidden with its line and Square opening nothing,
   all back with Normal), after a load the hold type, language and Debug menu set back to this
   run's, and the status line's every text in every language (the note, the title's hint, the

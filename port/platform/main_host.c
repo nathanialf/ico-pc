@@ -2334,7 +2334,8 @@ static void apply_restore(void)
 static void setup_states(const IcoIni *ini)
 {
 #ifndef ICO_HEADLESS
-    static const UiStatesHost host = {states_list, states_request, ico_state_can_save_here};
+    static const UiStatesHost host = {states_list, states_request, ico_state_can_save_here,
+                                      ico_state_page_closed};
 
     ico_state_set_done_callback(states_done, NULL);
     ui_settings_set_states_host(&host);

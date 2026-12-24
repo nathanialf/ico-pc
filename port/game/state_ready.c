@@ -5,6 +5,7 @@
  */
 #include "state_ready.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -18,7 +19,13 @@ static struct {
     int count;
     size_t n[ICO_STATE_READY_MAX];
     void *p[ICO_STATE_READY_MAX];
+    int off; /* a low-memory signal was taken: none are made any more */
 } s;
+
+/* the system's low-memory signal, set on any thread (atomic); this file's
+   own, so nothing else can take it first */
+static int s_low;
+static void (*s_hold)(void);
 
 static void free_all(void)
 {
@@ -36,6 +43,9 @@ static void make(void *arg)
     int i;
 
     (void)arg;
+    if (s_hold != NULL) {
+        s_hold();
+    }
     for (i = 0; i < s.count; i++) {
         if (s.n[i] != 0 && (s.p[i] = malloc(s.n[i])) != NULL) {
             /* every page touched; not with 0, which a compiler may turn
@@ -68,7 +78,7 @@ void ico_state_ready_begin(const size_t *n, int count)
 {
     int i;
 
-    if (count > ICO_STATE_READY_MAX) {
+    if (count > ICO_STATE_READY_MAX || s.off || __atomic_load_n(&s_low, __ATOMIC_ACQUIRE) != 0) {
         return;
     }
     if (running()) {
@@ -91,7 +101,11 @@ int ico_state_ready_take(void **p, uint64_t *cap, int count)
 {
     int i;
 
-    if (running() || !s.ready || count < s.count) {
+    if (running()) {
+        s.unwanted = 1;
+        return 0;
+    }
+    if (!s.ready || count < s.count) {
         return 0;
     }
     for (i = 0; i < s.count; i++) {
@@ -112,6 +126,34 @@ void ico_state_ready_drop(void)
     if (s.ready) {
         free_all();
     }
+}
+
+void ico_state_ready_low_memory(void)
+{
+    __atomic_store_n(&s_low, 1, __ATOMIC_RELEASE);
+}
+
+int ico_state_ready_poll(int can_save, char *line, size_t n)
+{
+    const int making = running();
+    const double mb = (double)ico_state_ready_held() / (1024.0 * 1024.0);
+    int said = 0;
+
+    if (__atomic_exchange_n(&s_low, 0, __ATOMIC_ACQ_REL) != 0 && !s.off) {
+        s.off = 1;
+        said = 1;
+        snprintf(line, n,
+                 "state: the system is low on memory: no buffers are made ahead of a save for the "
+                 "rest of this run (%.1f MB held for the next one%s)",
+                 mb,
+                 mb == 0.0 ? ""
+                 : making  ? ", freed once they are made"
+                           : ", freed now");
+    }
+    if (s.off || !can_save) {
+        ico_state_ready_drop();
+    }
+    return said;
 }
 
 void ico_state_ready_end(void)
@@ -135,4 +177,35 @@ uint64_t ico_state_ready_bytes(void)
         t += s.p[i] != NULL ? s.n[i] : 0;
     }
     return t;
+}
+
+uint64_t ico_state_ready_held(void)
+{
+    uint64_t t = 0;
+    int i;
+
+    if (!running()) {
+        return ico_state_ready_bytes();
+    }
+    for (i = 0; i < s.count; i++) {
+        t += s.n[i]; /* the thread owns the pointers: what it was asked for */
+    }
+    return t;
+}
+
+int ico_state_ready_making(void)
+{
+    return running();
+}
+
+void ico_state_ready_test_hold(void (*hold)(void))
+{
+    s_hold = hold;
+}
+
+void ico_state_ready_test_reset(void)
+{
+    ico_state_ready_end();
+    memset(&s, 0, sizeof s);
+    __atomic_store_n(&s_low, 0, __ATOMIC_RELEASE);
 }

@@ -1327,9 +1327,6 @@ static void flush_at_exit(void)
 #endif
 }
 
-static int s_anchor_low; /* the system is low on memory (atomic) */
-static int s_ready_off;  /* it was: no buffers made ahead in this run any more */
-
 /* The Save states page is open (ico_state_list): the next save's buffers
    made on a thread (state_ready.h), the large sections, at the sizes every
    copy has; the threads' stacks and the small sections are left to the
@@ -1338,7 +1335,7 @@ static void ready_begin(void)
 {
     size_t n[SEC_COUNT] = {0};
 
-    if (!s_on || s_ready_off || s_save.slot != 0 || !ico_state_can_save_here()) {
+    if (!s_on || s_save.slot != 0 || !ico_state_can_save_here()) {
         return;
     }
     n[SEC_ARENA] = ico_arena_size();
@@ -1349,17 +1346,18 @@ static void ready_begin(void)
     ico_state_ready_begin(n, SEC_COUNT);
 }
 
-/* each poll: they go when the pause menu is left, and for good when the
-   system is low on memory (the anchor's signal, read before anchor_poll
-   takes it) */
 static void ready_poll(void)
 {
-    if (__atomic_load_n(&s_anchor_low, __ATOMIC_ACQUIRE) != 0) {
-        s_ready_off = 1;
+    char line[240];
+
+    if (ico_state_ready_poll(ico_state_can_save_here(), line, sizeof line)) {
+        fprintf(stderr, "%s\n", line);
     }
-    if (s_ready_off || !ico_state_can_save_here()) {
-        ico_state_ready_drop();
-    }
+}
+
+void ico_state_page_closed(void)
+{
+    ico_state_ready_drop();
 }
 
 static void perform_save(int slot)
@@ -1477,6 +1475,7 @@ static struct {
 } s_anchor;
 
 static int s_anchor_req; /* a write asked for (atomic) */
+static int s_anchor_low; /* the system is low on memory (atomic) */
 static IcoCapsuleSched s_capsched;
 
 static int capsule_path(char *out, size_t n, int set, const char *what)
@@ -1501,6 +1500,7 @@ int ico_state_anchor_busy(void)
 void ico_state_anchor_low_memory(void)
 {
     __atomic_store_n(&s_anchor_low, 1, __ATOMIC_RELEASE);
+    ico_state_ready_low_memory(); /* its own flag: anchor_poll takes the one above */
 }
 
 static void anchor_release(const char *why)

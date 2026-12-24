@@ -54,6 +54,15 @@
  *   ready        the next save's buffers made ahead (state_ready.h): their
  *                sizes, every page touched, taken once, freed when
  *                dropped (also while they are being made) and at the end
+ *   ready policy the same buffers with their thread held in the middle of
+ *                the work: polls leave them alone while the page is open;
+ *                the page closed, the pause menu left, a save and the
+ *                low-memory signal each free them once they are done (the
+ *                page opened again keeps them); a closed page frees ready
+ *                ones and not a save's; the low-memory signal is taken
+ *                once, with its line and size, frees them and ends the
+ *                making for the run, also when it comes between two polls
+ *                with a listing after it
  *
  * The full save and load is the headless round trip's (A5,
  * state_roundtrip_headless).
@@ -827,6 +836,122 @@ static void test_ready(void)
     free(p[2]);
 }
 
+/* the buffers' thread stands here while the test holds the lock */
+static IcoMutex *s_readyGate;
+
+static void ready_gate(void)
+{
+    ico_mutex_lock(s_readyGate);
+    ico_mutex_unlock(s_readyGate);
+}
+
+/* the thread let go and its end seen, by polls alone */
+static void ready_let_go(int can_save)
+{
+    const double t0 = ico_thread_now_ms();
+    char line[240];
+    int said = 0;
+
+    ico_mutex_unlock(s_readyGate);
+    do {
+        said |= ico_state_ready_poll(can_save, line, sizeof line);
+    } while (ico_state_ready_making() && ico_thread_now_ms() - t0 < 10000.0);
+    said |= ico_state_ready_poll(can_save, line, sizeof line);
+    CHECK(!ico_state_ready_making() && !said, "the thread's end, with no line of its own");
+}
+
+static void test_ready_policy(void)
+{
+    const size_t n[2] = {5u << 20, 1u << 20};
+    const uint64_t all = 6u << 20;
+    void *p[2] = {NULL}, *q[2] = {NULL};
+    uint64_t cap[2] = {0};
+    char line[240] = "";
+
+    s_readyGate = ico_mutex_create();
+    ico_state_ready_test_reset();
+    ico_state_ready_test_hold(ready_gate);
+
+    /* the page open: polls leave them alone, being made and made */
+    ico_mutex_lock(s_readyGate);
+    ico_state_ready_begin(n, 2);
+    CHECK(!ico_state_ready_poll(1, line, sizeof line) && ico_state_ready_making() &&
+              ico_state_ready_bytes() == 0 && ico_state_ready_held() == all,
+          "being made: held, not ready");
+    ready_let_go(1);
+    CHECK(ico_state_ready_bytes() == all, "ready while the page is open");
+    /* a save has them: the page closing then frees nothing of its */
+    CHECK(ico_state_ready_take(p, cap, 2) && cap[0] == n[0]);
+    ico_state_ready_drop();
+    CHECK(p[0] != NULL && ((unsigned char *)p[0])[n[0] - 1] != 0, "the save's stay");
+    free(p[0]);
+    free(p[1]);
+    /* ready, and the page closed */
+    ico_state_ready_begin(n, 2);
+    CHECK(ready_wait() == all);
+    ico_state_ready_drop();
+    CHECK(ico_state_ready_held() == 0, "the page closed: freed at once");
+    /* ready, and the pause menu left with no word from the page */
+    ico_state_ready_begin(n, 2);
+    CHECK(ready_wait() == all);
+    CHECK(!ico_state_ready_poll(0, line, sizeof line) && ico_state_ready_held() == 0,
+          "no save possible here: freed at the poll");
+
+    /* closed in the middle: gone once done; opened again: kept */
+    ico_mutex_lock(s_readyGate);
+    ico_state_ready_begin(n, 2);
+    ico_state_ready_drop();
+    ready_let_go(1);
+    CHECK(ico_state_ready_held() == 0, "closed while being made: freed after");
+    ico_mutex_lock(s_readyGate);
+    ico_state_ready_begin(n, 2);
+    ico_state_ready_drop();
+    ico_state_ready_begin(n, 2);
+    ready_let_go(1);
+    CHECK(ico_state_ready_bytes() == all, "opened again in time: kept");
+    ico_state_ready_drop();
+
+    /* a save in the middle: it makes its own, these go once done */
+    ico_mutex_lock(s_readyGate);
+    ico_state_ready_begin(n, 2);
+    CHECK(!ico_state_ready_take(q, cap, 2) && q[0] == NULL, "a save does not wait");
+    ready_let_go(1);
+    CHECK(ico_state_ready_held() == 0, "a second set beside the save's: freed");
+
+    /* low on memory in the middle: one line, freed once done, no more */
+    ico_mutex_lock(s_readyGate);
+    ico_state_ready_begin(n, 2);
+    ico_state_ready_low_memory();
+    CHECK(ico_state_ready_poll(1, line, sizeof line) && strstr(line, "low on memory") != NULL &&
+              strstr(line, "6.0 MB") != NULL && strstr(line, "once they are made") != NULL,
+          "the line: \"%s\"", line);
+    ready_let_go(1);
+    CHECK(ico_state_ready_held() == 0, "low on memory while being made: freed after");
+    ico_state_ready_begin(n, 2);
+    CHECK(!ico_state_ready_making() && ready_wait() == 0, "none for the rest of the run");
+    ico_state_ready_low_memory();
+    CHECK(!ico_state_ready_poll(1, line, sizeof line), "said once a run");
+
+    /* with buffers ready; a listing between the signal and the poll */
+    ico_state_ready_test_reset();
+    ico_state_ready_begin(n, 2);
+    CHECK(ready_wait() == all);
+    ico_state_ready_low_memory();
+    CHECK(ico_state_ready_poll(1, line, sizeof line) && strstr(line, "freed now") != NULL &&
+              ico_state_ready_held() == 0,
+          "low on memory, ready ones: \"%s\"", line);
+    ico_state_ready_test_reset();
+    ico_state_ready_low_memory();
+    ico_state_ready_begin(n, 2);
+    CHECK(!ico_state_ready_making(), "none begun after the signal");
+    CHECK(ico_state_ready_poll(1, line, sizeof line) && strstr(line, "(0.0 MB") != NULL,
+          "nothing held: \"%s\"", line);
+
+    ico_state_ready_test_hold(NULL);
+    ico_state_ready_test_reset();
+    ico_mutex_destroy(s_readyGate);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(base, sizeof base, "%s", argc > 1 ? argv[1] : ".");
@@ -841,5 +966,6 @@ int main(int argc, char **argv)
     test_record();
     test_fibers();
     test_ready();
+    test_ready_policy();
     return ico_check_summary("state_host");
 }

@@ -553,6 +553,9 @@ typedef struct UiStatesHost {
     int (*request)(int action, int slot, int *refusal_str);
     /* 1 when saves are allowed from here (the pause menu; 0 on the title) */
     int (*can_save)(void);
+    /* the page closed, however it was left: once for each time it opened
+       (NULL: not told) */
+    void (*closed)(void);
 } UiStatesHost;
 
 void ui_settings_set_states_host(const UiStatesHost *host);

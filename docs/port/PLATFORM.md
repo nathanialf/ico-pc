@@ -506,13 +506,28 @@ hundreds of such words: reading all of the data for each, on the game's thread, 
 about 3 seconds a save on an Intel Jasper Lake Chromebook. A record with more than a few words to
 search for makes an index of the data first (`ro_index_make` in `state_xbuild.c`, freed with the
 record), and each word's result is kept for the run's later records (`IcoXbWindows` in
-`state_xbuild.h`); the section's bytes are the same as without either.
+`state_xbuild.h`); the section's bytes are the same as without either. The index is held only while
+the record is made, on the writer thread, and takes about as much memory as the read-only data plus
+4 MB: 34 MB measured with the Linux build's 31.5 MB (the process's peak while a record was made, 43.8
+MB over its start with the index and 9.6 MB without). A later save of the run mostly finds its words
+in the kept results and makes none.
 
 Most of the copy's time is the system giving new buffers their pages. While the Save states page
 is open on the pause menu, a thread makes the next save's buffers and touches their pages
-(`state_ready.h`); a save takes them when they are ready and else makes its own. They are freed
-when the pause menu is left, at a load, and for the rest of the run when the system is low on
-memory.
+(`state_ready.h`); a save takes them when they are ready and else makes its own.
+
+What is held, and when: one set, about 54 MB (the size of the copy: 53.8 to 54.6 MB in one player's
+log), from the moment the page opens from the pause menu. The page closing frees it, however it is
+left (`ui__states_release` tells the host: `UiStatesHost.closed`, `ico_state_page_closed`), and so do
+a load and, as a second guard, any poll at which no save can be made. A set still being made then is
+freed at the first poll after its thread is done. A save that took the set keeps it until its write
+is collected, as it keeps its own; a save that comes while the set is being made does not wait for
+it, and the set is freed once it is done, so for that moment both are held (about 108 MB). With the
+page still open after a save, the next one's set is made. The system's low-memory signal (Android)
+frees the set and none is made again in that run: saves then make their own buffers, and the log
+says so once (`state: the system is low on memory: no buffers are made ahead ...`). The signal has a
+flag of its own in `state_ready.c`, apart from the replay capsule's anchor's, so neither can take it
+from the other.
 
 `ico_state_file_read_header` reads the header, the table and the keys text and refuses a file
 that is not one (`ICO_STATE_BAD_FILE`: a wrong magic, a version outside 1..2, a CRC that does not match, a
@@ -844,7 +859,8 @@ pointer and stack guard). The header gets the identity, the disc,
 the simulation keys, the time, the play time, the stage, the Main tick and the vsync count.
 `ico_state_file_write` packs and writes on its thread; the next polls collect the result (the
 popup and the `saved` line come then). The copy is about 55 MB at most and is freed when the
-write is collected. In the window build the slot's picture is the pause picture, copied to
+write is collected; its buffers may have been made before the save, while the Save states page was
+open ([above](#the-file)). In the window build the slot's picture is the pause picture, copied to
 `slot<n>.png` on a thread (`ico_state_copy_file`, through `slot<n>.png.tmp` and a rename), or, when
 there is none, the next frame presented after the save.
 
@@ -983,6 +999,7 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: the game's data ranges are not bracketed on this build (<why>): save states are off` | once, the verify failed |
 | `state: saved slot N (<path>): arena <raw> -> <packed>, gdata ..., gbss ..., reg ..., audio ..., sched ..., fibers ..., pobj ..., ranges ..., syms ...; <k> fibers; copy <ms> ms, write <ms> ms, file <bytes> bytes` | a save written |
 | `state: slot N's save by part: the game stopped for <ms> ms (<ms> waiting for a report's write, <ms> the copy into <buffers made ahead\|new buffers>); on the writer thread, the game going on: the symbols record <ms> ms (S windows searched for in R readings of the read-only data, K known from an earlier save), the file <ms> ms (<ms> of it the sync to the disk)` | after each `saved` line |
+| `state: the system is low on memory: no buffers are made ahead of a save for the rest of this run (<MB> MB held for the next one[, freed now\|, freed once they are made])` | once a run, at the first low-memory signal of the system |
 | `state: slot N can carry over to a later version that keeps U functions (P with a thread inside), D data symbols (M of a repeated name, by their contents), K start-up values and texts (R of them read-only data found by its bytes, T texts), B blocks and the game's data layout (W program words, X of them naming nothing and kept as numbers, first 0x..; G page words of the threads, A ADRPs making them; code from <the symbol file's sections\|the loader's segments>; record <bytes> bytes in <ms> ms)`, or `state: slot N loads only into this build: <why> (W program words, B blocks; X naming nothing, first 0x..)` | after each `saved` line: the `syms` record ([Across versions](SAVE_STATE_VERSIONS.md#across-versions)) |
 | `state: slot N saved: word I of X named by nothing: 0x.., <reason>; section <name\|none named>, <symbol\|no symbol>+0x..; found in <the block B\|the arena\|the game's data\|the game's bss\|the model tables\|the scheduler's table\|fiber slot S's control page\|fiber slot S's stack\|a place not recorded> at 0x..` | after a `loads only into this build` line for words nothing names: the first 16 |
 | `state: slot N refused: word I of X named by nothing: ...` (the same words) | a load refused for words nothing names, from a version 3 state's list, before the `refused` line |

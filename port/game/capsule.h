@@ -182,7 +182,8 @@ uint64_t ico_capsule_reserve(void **p, uint64_t *cap, const void *const *src, co
    the inputs start there).  0 when the anchor's tick is too early. */
 unsigned ico_capsule_load_tick(unsigned anchor_tick);
 
-/* The anchors' cost for the window's 10 s line: each anchor's copy on the host loop's thread is noted; the line takes the block's
+/* The anchors' cost for the window's 10 s line: each anchor's copy on the
+   host loop's thread is noted; the line takes the block's
    count, total, longest and its stage, then starts again.  Any thread
    (atomics). */
 void ico_capsule_cost_note(double ms, unsigned long long bytes, int stage);
@@ -193,7 +194,8 @@ int ico_capsule_cost_line(char *out, size_t cap);
 
 /* The low-memory signal (Android's onLowMemory, window_host.c's lifecycle
    step; any thread): the anchor held in memory is released at the next
-   poll (state_host.c). */
+   poll (state_host.c), and so are a save's buffers made ahead
+   (state_ready.h). */
 void ico_state_anchor_low_memory(void);
 /* A report is being made in the running session (Settings > Save a picture
    for a bug report, F12, an rc build's Share a bug report; any thread): the

@@ -81,7 +81,14 @@ static void fakeDestroy(unsigned int tex)
     s_lastDestroyed = (int)tex;
 }
 
-static const UiStatesHost kHost = {fakeList, fakeRequest, fakeCanSave};
+static int s_closed; /* the host told that the page closed */
+
+static void fakeClosed(void)
+{
+    s_closed++;
+}
+
+static const UiStatesHost kHost = {fakeList, fakeRequest, fakeCanSave, fakeClosed};
 static const UiStatesTexFuncs kTex = {fakeLoad, fakeDestroy};
 
 /* slot 1 in use and loadable, 2 empty, 3 in use but from another version
@@ -127,6 +134,7 @@ static void resetFakes(void)
     s_listCalls = s_requests = s_reqAct = s_reqSlot = s_reqRet = s_reqRefusal = 0;
     s_listFrame = s_reqFrame = 0;
     s_loads = s_destroys = s_lastDestroyed = 0;
+    s_closed = 0;
     s_lastLoaded[0] = '\0';
 }
 
@@ -757,11 +765,14 @@ static void testCards(void)
               strcmp(txt(c[2][5]), "Empty") == 0,
           "an emptied slot: no picture (%d destroys), \"%s\"", s_destroys, txt(c[2][5]));
 
-    /* Back: every picture released, the rows empty */
+    /* Back: every picture released, the rows empty, the host told once */
+    CHECK(s_closed == 0, "the page open: not closed (%d)", s_closed);
     press(0x10);
     CHECK(settle(fxLayout(57), 60), "Back to the pause menu");
     CHECK(s_destroys == 4 && lt_ext_row_image(c[3][0], &w, &h) == 0,
           "closing the page released the last picture (%d destroys)", s_destroys);
+    idle(5);
+    CHECK(s_closed == 1, "Back: the host told once (%d)", s_closed);
 }
 
 /* the actions: Save, Load, Delete stepped by Left and Right, the hidden ones */
@@ -1301,11 +1312,13 @@ static void testBackAndLoad(void)
     const int sl = pauseToStates();
     cardRows(3, c);
     CHECK(lt_ext_row_image(c[0], &w, &h) != 0, "the picture is up");
+    const int told = s_closed;
     ui_settings_sync_after_state_load();
     const int sounds = s_sounds[2];
     idle(3);
     CHECK(current_layout_id == fxLayout(57) || settle(fxLayout(57), 60),
           "the page closes after a load (%d, was %d)", current_layout_id, sl);
+    CHECK(s_closed == told + 1, "a load: the host told once (%d)", s_closed - told);
     CHECK(texLayout[fxLayout(57)].curItem == ui_settings_states_row() &&
               lt_ext_row_image(c[0], &w, &h) == 0 && s_sounds[2] == sounds,
           "the pause menu on the Save states row, the picture released, no sound");
@@ -1408,7 +1421,7 @@ static void testStatesKey(void)
     CHECK(keyPress(0, log, sizeof(log)) == 0 && strstr(log, "ignored") == NULL,
           "the pause menu: no Start, nothing ignored (\"%s\")", log);
     CHECK(settle(sl, 60), "the pause menu: the page (%d)", current_layout_id);
-    const int resumes = s_resumes;
+    const int resumes = s_resumes, told = s_closed;
     CHECK(keyPress(0, log, sizeof(log)) == 0, "the page: no Start");
     errCapture();
     const int closed = settle(play, 60);
@@ -1419,6 +1432,7 @@ static void testStatesKey(void)
           s_resumes - resumes, log);
     idle(3);
     CHECK(current_layout_id == play, "and it stays in the game (%d)", current_layout_id);
+    CHECK(s_closed == told + 1, "its shortcut: the host told once (%d)", s_closed - told);
 
     /* a press the pause menu does not take in time: dropped */
     CHECK(keyPress(1, log, sizeof(log)) == 1, "in play again: Start asked for");
