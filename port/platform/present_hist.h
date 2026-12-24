@@ -50,13 +50,16 @@ int present_hist_text(const PresentHist *h, char *buf, size_t size);
  * the present-signal submit, a retired swapchain's destruction, a rebuild).
  * The lock taken but no call made (split 2) reads "no present call made:
  * the swapchain lock 351.5 ms, other 0.5 ms"; the call not timed apart
- * (no split: OpenGL, Direct3D) reads "the call not timed apart on this
+ * (no split: Direct3D) reads "the call not timed apart on this
  * graphics API"; no GPU span "the replay's GPU
  * span not timed"; none in the block before it "(the block's first timed
  * replay)"; the gap: "the GPU idle X ms before it", "begun X ms before the
  * one before ended" (under 0) or "the GPU's time before it not measured",
  * with " (across K untimed replays)" when replays without timestamps came
  * between (rd_perf_gap.h).
+ *
+ * On OpenGL (glSwap) the split reads "inside SDL_GL_SwapWindow 351.6 ms, the
+ * copy to the window before it 0.4 ms".
  *
  * present_after_text: the record popped next, the replay after the one
  * that blocked ("window: " before it):
@@ -74,7 +77,8 @@ int present_hist_text(const PresentHist *h, char *buf, size_t size);
 typedef struct PresentStallRec {
     unsigned replay;
     double presentMs;
-    int split; /* 1: lockMs, callMs, pollMs valid; 2: lockMs only, no present call made; 0 none */
+    int glSwap; /* split 1 or 3 on OpenGL: callMs is SDL_GL_SwapWindow, no lock and no poll */
+    int split;  /* 1: lockMs, callMs, pollMs valid; 2: lockMs only, no present call made; 0 none */
     double lockMs, callMs, pollMs;
     double waitMs, fenceMs, acquireMs; /* the frame slot's wait, of it the fence, the acquire */
     int gpuValid;

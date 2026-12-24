@@ -103,6 +103,17 @@ static void split_texts(void)
     r.lockMs = 0.0;
     present_split_text(&r, 0, 0.0, line, sizeof line);
     CHECK(strstr(line, "the surface poll 0.0 ms, other 0.0 ms;") != NULL);
+    /* OpenGL: the swap and the copy before it, no lock and no poll */
+    r.glSwap = 1;
+    r.presentMs = 912.8;
+    r.callMs = 912.4;
+    r.pollMs = 0.0;
+    present_split_text(&r, 0, 0.0, line, sizeof line);
+    CHECK(strncmp(line,
+                  "inside SDL_GL_SwapWindow 912.4 ms, the copy to the window before it 0.4 ms; ",
+                  76) == 0);
+    r.glSwap = 0;
+    r.presentMs = 10.0;
     /* not timed apart, no gap */
     r.split = 0;
     r.gapValid = 0;

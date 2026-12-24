@@ -1377,7 +1377,8 @@ void rd__present_split_take(RdSubmitJob *j, bool presented)
         j->glassId = (uint32_t)id;
     }
     if (g_rd.hasDevice && rhi_present_split(&sp)) {
-        j->presentSplit = sp.called ? 1u : 2u; /* 2: the lock only, no present call made */
+        /* 2: the lock only, no present call made; 3: timed for the log alone */
+        j->presentSplit = !sp.called ? 2u : sp.logOnly ? 3u : 1u;
         j->presentLockMs = (double)sp.lockNs / 1e6;
         j->presentCallMs = (double)sp.callNs / 1e6;
         j->presentPollMs = (double)sp.pollNs / 1e6;
@@ -1771,7 +1772,8 @@ void rd__perf_collect_gpu(void)
     }
     /* the even cadence's self-check: the presents' acquire and present
        call with a desired time against those without (rd_pace_even.h) */
-    rd_pace_even_note_present(r->acquireMs + r->presentCallMs, r->desiredMs > 0.0);
+    rd_pace_even_note_present(r->acquireMs + (r->presentSplit == 3u ? 0.0 : r->presentCallMs),
+                              r->desiredMs > 0.0);
     if (r->glassId != 0) {
         /* the content's speed on the glass (rd_glass.h): the display's
            times read back since, then this picture */

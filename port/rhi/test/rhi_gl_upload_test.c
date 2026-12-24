@@ -5,10 +5,12 @@
  * is there; the start's rounds (an outlier in either form, a long first
  * round), and desktop OpenGL's watch in play: the project's replica of
  * ChromeOS's Linux as measured, quick drivers held up, waits that are no
- * form's. */
+ * form's; the 10 s line by form: its words, none for a period without an
+ * upload, the period begun again. */
 #include <stdio.h>
 
 #include "gl/gl_upload.h"
+#include "gl/gl_upload_tally.h"
 
 static int failures;
 
@@ -239,9 +241,40 @@ static void inPlay(void)
     want("40 sizes a picture", r.w.kept == 1, &r);
 }
 
+/* the 10 s line by form (gl_upload_tally.h) */
+static void tally(void)
+{
+    static const char want_[] =
+        "3 in 2 of 11 pictures: from the upload buffer 2 calls, 31.0 ms, longest 21.0; from client "
+        "memory 1 calls, 0.5 ms, longest 0.5; the dearest picture 21.5 ms; client memory kept";
+    GlUploadTally t = {0};
+    char line[400] = "";
+    int n = 0;
+    for (uint32_t p = 0; p <= 10u; p++) {
+        if (p == 2u) {
+            gl_upload_tally_add(&t, 0, 21 * MS);
+            gl_upload_tally_add(&t, 1, MS / 2u);
+        } else if (p == 5u) {
+            gl_upload_tally_add(&t, 0, 10 * MS);
+        }
+        n += gl_upload_tally_picture(&t, 5000 * MS + p * 1000 * MS, 1, line, sizeof line);
+    }
+    if (n != (int)strlen(want_) || strcmp(line, want_)) {
+        printf("FAIL the 10 s line: %s\n", line);
+        failures++;
+    }
+    for (uint32_t p = 1; p <= 30u; p++) {
+        if (gl_upload_tally_picture(&t, 15000 * MS + p * 1000 * MS, 1, line, sizeof line)) {
+            printf("FAIL a line without an upload: %s\n", line);
+            failures++;
+        }
+    }
+}
+
 int main(void)
 {
     startRounds();
+    tally();
     inPlay();
     if (gl_upload_may_move(true, false) || !gl_upload_may_move(true, true) ||
         !gl_upload_may_move(false, false) || !gl_upload_may_move(false, true)) {

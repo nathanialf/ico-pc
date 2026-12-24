@@ -70,7 +70,8 @@ typedef struct RdSubmitJob {
     double submitMs;  /* the end and the submit (rhi_end_commands, rhi_submit) */
     double presentMs; /* the present (rhi_present) */
     /* the present timed apart (rhi.h rhi_present_split; presentSplit 0
-       where the backend does not, 1 timed with the driver's call, 2 the
+       where the backend does not, 1 timed with the driver's call, 3 the
+       same for the log alone (OpenGL), 2 the
        lock's wait only, no present call made): the swapchain lock's wait,
        the driver's present call, the surface poll after it; and presentEndMs the
        present's end on rd's monotonic ms clock (rd__now_ms: the window's
