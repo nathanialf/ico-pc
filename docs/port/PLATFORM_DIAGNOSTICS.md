@@ -2356,23 +2356,29 @@ couch; the others read `no name on the save screen (the last named: Windmill, st
 `window: system event: system theme changed (now dark) at vsync 5120` (`port/platform/window_events.c`):
 the events that had no line: the light or dark theme, the language and keyboard layout, the window's
 scale, HDR state and colour profile, maximised, fullscreen entered or left by the desktop, sound
-devices added, removed or changed, low memory. The first 64, then every 100th. The long call line
+devices added, removed or changed (output or microphone and a number, never the name: it may hold its
+owner's), low memory. The first 64, then every 100th. The long call line
 ([DISPLAY_STATS.md](DISPLAY_STATS.md#a-long-call-and-a-window-not-selected)) names the last one
 before it.
 
 ### Presses the game never saw
 
-`input: 14 presses arrived (keyboard 4, controllers 10), 13 buttons went down in the game's 212 reads
-of the pad; let go before a read: 1 on a controller (the game did not see it), 0 keys; longest from
-the press to the program 34 ms` (`port/input/press_count.c`), once a 10 s block with a press in it.
+`input: 14 presses arrived (keyboard 4, controllers 10); of 13 on player 1's buttons the game took
+12, 2 of them let go before its next read; lost between two reads: 1 on a controller, 0 keys; read past
+(a menu or a shortcut had them): 0; longest from the press to the program 34 ms`
+(`port/input/press_count.c`), once a 10 s block with a press in it.
 
-- `on a controller (the game did not see it)`: pressed and let go with no read of the pad between.
-  The controllers' buttons are sampled once a pump, so such a press is lost; it comes with long
-  steps. `keys (kept for the next read)` reached the game a read late.
+- Each press on a button of player 1's pad is followed to its end: `took`, a read of the pad after it had
+  the button; `lost`, let go before any read and in none of the reads after; `read past`, held over a read
+  that did not have it (a menu of the port's was open, or a shortcut took it). The three add up to the
+  presses on player 1's buttons.
+- `lost ... on a controller`: the controllers' buttons are sampled once a pump, so a press let go within
+  one is not seen; it comes with long steps. With none lost and none read past, the game took every press.
+- `let go before its next read`: a short press that was kept down until the game read the pad.
 - A long time from the press to the program says the events waited behind a long step or pump (by the
   event's own time, where the system gives one).
-- The two counts need not agree: one press can be two of the game's buttons or none (a shortcut, a
-  key with no binding), and the triggers and sticks give buttons without a press.
+- Not on player 1's buttons: another controller's, a key or button with no binding or bound to a stick or
+  an action. A press still held is told in the block it ends in.
 
 ### A voice cut short or said twice
 
@@ -2392,6 +2398,8 @@ the press to the program 34 ms` (`port/input/press_count.c`), once a 10 s block 
   looping effect of any bank whose voice was taken: it falls silent until the game starts it again.
 - `audio: voices: 3 cut short, 1 loops lost, 2 called again within 5 s; 2 not written`: the block's
   count; four lines a block are written.
+
+The names are taken as the voice ends. Loading a save state forgets the sounds begun before it.
 
 A sound that was heard cut with no line here ended whole in the sequencer: look at the output's
 lines for the same block ([AUDIO.md](AUDIO.md)).

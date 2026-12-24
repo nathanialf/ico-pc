@@ -447,7 +447,10 @@ replays' records.
   `window: long calls: 4 in the block, 3 written: the swap 3 (longest 912.4 ms), ...`.
   - The game thread's part: steps that went on through the call mean the game ran and only the
     picture stood; one step as long as the call means the game waited for it; most of it `between`
-    means the game thread was waiting for its next step's time.
+    means the game thread was waiting for its next step's time. The last 256 steps and event reads are
+    kept (about 2 s); a longer call ends with `(its first 440 ms not known)`.
+  - `the present before the swap` with no swap beside it: the present's lock was waited for and the driver's
+    call not made.
   - A swap that long is the window system or the driver behind it: SDL's own wait is 50 ms at most.
 - `window: not selected for 6.2 s of the block's 10.0 s (covered 0.0, minimised 0.0, hidden 0.0):
   the swap while selected 210 calls, 0.4 ms average, longest 3.1; while not 118 calls, 50.9 ms

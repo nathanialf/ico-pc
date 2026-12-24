@@ -1825,10 +1825,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `window_events_test.c`: the window system's events that get a line, their words, and the ones that
   get none (`window_events`; the window build).
 - `shot_note_test.c`: a capture's `scene.txt`, word for word (`shot_note`).
-- `press_count_test.c`: presses let go between two of the game's reads, on a controller and the
-  keyboard, held ones, two pads, the line word for word (`press_count`).
+- `press_count_test.c`: what became of the presses, through the pad host's real reads: taps lost between two
+  reads and the same taps kept for the next, held ones, ones a menu had, two pads, the bindings, the line
+  word for word (`press_count`).
 - `voice_note_test.c`: the voices cut short and called again, through the real sequencer, driver and
   SPU2 over a synthetic bank at half speed: a stop half way, a sound played out, a repeat inside and
-  past 5 s, a loop's voice taken, an effect not noted, nothing before the install (`voice_note`).
+  past 5 s, a loop's voice taken, a name kept from the voice's end, a save state loaded in between, an effect
+  not noted, nothing before the install (`voice_note`).
 - `place_line_test.c`: the save screen's name for each stage or none, the line word for word in two
   languages (`place_line`).
