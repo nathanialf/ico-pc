@@ -422,8 +422,17 @@ static uint32_t sourceCommands(bool on)
     return n;
 }
 
-/* a picture kept back and the scene's size set again before the next frame
- * opens: it goes first, at the size it was recorded for */
+/* a picture kept back and another scene size set before the next frame
+ * opens: it goes first, walked at the size it was recorded for */
+static uint32_t s_walkW;
+
+static void walkWidth(int at)
+{
+    if (at == RD_READ_WALK) {
+        s_walkW = g_rd.gsW; /* the render thread; read after the drain */
+    }
+}
+
 static void resetScene(void)
 {
     if (!rd_thread_local_start(RD_THREAD_ON)) {
@@ -437,9 +446,16 @@ static void resetScene(void)
     rd_frame_go();
     body(1, t);
     CHECK(rd__picture_held(), "scene reset: the picture is not kept back");
-    rd_reset_scene(W, H);
+    (void)rd_thread_drain();
+    s_walkW = 0;
+    rd__thread_test_hook(walkWidth);
+    rd_reset_scene(W + 128, H);
     CHECK(!rd__picture_held(), "scene reset: the picture is still kept back");
     (void)rd_thread_drain();
+    CHECK(s_walkW == W, "scene reset: the picture kept back walked at a scene %u wide, not %d",
+          s_walkW, W);
+    rd__thread_test_hook(NULL);
+    rd_reset_scene(W, H);
     freeAssets();
     rd_thread_local_stop();
 }
