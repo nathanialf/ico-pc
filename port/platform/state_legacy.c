@@ -446,6 +446,27 @@ hashes:
             goto fail;
         }
     }
+    if (manifest_lists((const char *)man, man_n, ICO_LEGACY_FRAMES)) {
+        /* the functions a paused thread can sit in (state_legacy.h frames.z) */
+        void *fz = NULL, *fb = NULL;
+        size_t fz_n = 0, fb_n = 0, j;
+
+        if (read_file(rd, user, name, ICO_LEGACY_FRAMES, &fz, &fz_n, why, why_n) != 0) {
+            goto fail;
+        }
+        fb = inflate_raw(fz, fz_n, &fb_n);
+        free(fz);
+        t->holds = (uint8_t *)malloc(t->n_hash);
+        if (fb == NULL || t->holds == NULL || fb_n != (t->n_hash + 7u) / 8u) {
+            free(fb);
+            say(why, why_n, "its " ICO_LEGACY_FRAMES " does not hold a bit per code hash");
+            goto fail;
+        }
+        for (j = 0; j < t->n_hash; j++) {
+            t->holds[j] = ((const uint8_t *)fb)[j / 8u] >> (j % 8u) & 1u;
+        }
+        free(fb);
+    }
     free(man);
     free(sec);
     free(idx);
@@ -476,6 +497,7 @@ void ico_legacy_free(IcoLegacyTable *t)
     free(t->carry);
     free(t->carry_at);
     free(t->carry_n);
+    free(t->holds);
     free(t);
 }
 

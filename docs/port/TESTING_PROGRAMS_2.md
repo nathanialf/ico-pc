@@ -91,6 +91,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   one whose address the code takes (`pEnd` before `pNext`): changed, it is noted and passes. A game
   function changed with its file fails when a thread is started with it (`iosThreadCreate`,
   its first argument cast or not: `thread_cases`) or it is a wait the threads sleep in.
+  `state_carry_check.py legacy` on the load's answer for a word inside a function held by the
+  saved data alone (`inside_cases`): one refused fails for a release and is listed for a release
+  candidate, an answer without the count is an error; one on a waiting thread's stack fails for
+  a release whose table has `frames.z` and is listed for one whose table has not; a table without `frames.z` fails for the last.
+  The functions a paused thread can sit in (`frame_cases`, `frame_words`), on hand-made code: the
+  yield and what reaches it by a call, a tail, `b.cond` or `tbz` branch or by running on; a call
+  or jump through a register; an import that calls back or is not known; stdio once `funopen` is
+  imported; two of one name judged apart.
+  A repeated name's function from another file at the same number with the same code (`home_cases`,
+  `gate_homes`): fails naming both objects; recorded in `code_changes.txt` with the object here it
+  passes, with another it fails; its code changed too, it is not judged; the last release's table
+  without `homes.z` fails; a file moved to another target is the same (`same_home`).
   The read-only windows a state holds by construction (`port/state_legacy/README.md`): which
   addresses the code makes no state can hold (`dead_at_make`), on hand-built code: left in x9
   at a return or a `blr`, or with fewer than 64 words before the call, dead; at a `cbz`, `tbz`
@@ -485,7 +497,22 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   table's `locals.z` gives 561 in address order, `pac_MakePacket`'s two switch tables at
   0x41cad0 and 0x41cae8 and `file_LoadFile`'s jump tables at 0x41c4cc among them; the table
   before it, which keeps none, gives none and loads; a `jumps.z` row the test adds beside it is
-  merged in address order; either file cut short is refused, naming it.
+  merged in address order; either file cut short is refused, naming it. `frames.z`
+  (`check_frames`): the newest table's names the yield and both `thStart` and none of 479 `snprintf`
+  copies; the table before it has the file too, a table without it gives none.
+- `state_leftover_test.c` (`state_leftover`): a word inside a function that differs here
+  (`ICO_XB_STALE_RULE`, `ICO_XB_NUMBER_RULE`), builds A (it saved) and B (it loads) with statics
+  `g_sel`, saved, checked and put through the restore's own scan. In live stack (`test_cases`): one
+  more in front, changed or gone, kept as it is when A's table says no thread sits there; refused
+  when one can, when the table does not say or is another build's, or when there is none (asking for it when it was not
+  read). Refused: A's own edited while another file brings one of its shape that calls something
+  else, its name held once or twice in A; one of the same shape in front, whose number and hash
+  agree, held inside or by its start, also by the record's count alone. As many in both: the word
+  goes to its number, by the table, the record's count, or an older record that names them all. In
+  the arena with a copy in dead stack it is kept without a table; with one in live stack the table
+  decides. A page start inside such a function (`test_pages`): refused in live stack, kept in dead
+  stack; the page its own ADRP makes is kept with it. The package's judge (`test_judge`) on a table
+  whose `frames.z` says no, says yes, is missing or is cut short.
 - `state_name_test.c`, its later cases (`state_name`): a legacy table kept at rules 2 is read
   (its record says rules 2) and B loads the state; a table of rules 1 is not read
   (`test_legacy`). A format 3 record of rules 2 whose functions hash apart from B's under those
@@ -556,7 +583,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (as older saves did) names g_end a position: refused without the state's bytes (`want_regions`), loaded with them (`not_held`
   1, the control page offset named); g_next in a live stack word too: refused, the place named
   (`a return address after a call`, `sp+0x8`), and the save names it a position too;
-  a word inside g_end in the arena: refused, named (`inside it (+0x4) in the arena at +0x8`).
+  a word inside g_end in the arena: refused, named (`inside it (+0x4) in the arena at +0x8`);
+  the arena said to be plain data: B loads, and the restore's own scan with the verdict's
+  translation leaves the word as it was and counts none without a translation (the check
+  and the restore agree over the word); the same with g_end gone in B.
   A word inside a compiler-private switch table no symbol names (`test_local`, the load's
   object rule `ICO_XB_LOCAL_RULE`): A's 24-byte table follows a 2-byte constant and another
   table repeats its first 20 bytes, so the word's window grows into the constant; B pads the

@@ -77,6 +77,7 @@
 
 #include "../../test/ico_check.h"
 #include "code_hash.h"
+#include "legacy_dir.h"
 #include "miniz.h"
 #include "state_legacy.h"
 #include "state_legacy_judge.h"
@@ -2477,96 +2478,6 @@ static int ns_check(const void *sec, size_t n, const Pg *b, const Pg *a, const u
 
 /* --- the package's check of a release's states (state_legacy_judge.h) ---------- */
 
-/* a legacy table's files in memory, read as the game reads its assets */
-typedef struct LjFile {
-    char path[64];
-    void *data;
-    size_t n;
-} LjFile;
-
-typedef struct LjDir {
-    LjFile f[12];
-    int n;
-} LjDir;
-
-static int lj_read(void *user, const char *path, void **data, size_t *n, char *err, size_t err_n)
-{
-    const LjDir *d = (const LjDir *)user;
-    int i;
-
-    for (i = 0; i < d->n; i++) {
-        if (strcmp(d->f[i].path, path) == 0) {
-            *data = malloc(d->f[i].n + 1);
-            if (*data == NULL) {
-                break;
-            }
-            memcpy(*data, d->f[i].data, d->f[i].n);
-            *n = d->f[i].n;
-            return 0;
-        }
-    }
-    snprintf(err, err_n, "no such file");
-    return -1;
-}
-
-static void lj_put(LjDir *d, const char *path, const void *b, size_t n)
-{
-    LjFile *f = &d->f[d->n++];
-
-    snprintf(f->path, sizeof f->path, "%s", path);
-    f->data = malloc(n ? n : 1);
-    if (f->data != NULL) {
-        memcpy(f->data, b, n);
-    }
-    f->n = n;
-}
-
-static void lj_put_z(LjDir *d, const char *path, const void *b, size_t n)
-{
-    size_t zn = 0;
-    void *z = tdefl_compress_mem_to_heap(b, n, &zn, TDEFL_DEFAULT_MAX_PROBES);
-
-    lj_put(d, path, z, zn);
-    free(z);
-}
-
-static void lj_free(LjDir *d)
-{
-    int i;
-
-    for (i = 0; i < d->n; i++) {
-        free(d->f[i].data);
-    }
-    d->n = 0;
-}
-
-/* text gzipped into gz (at most 4096 bytes): its size */
-static size_t lj_gzip(const char *text, size_t n, uint8_t *gz)
-{
-    size_t zn = 0, gn;
-    void *z = tdefl_compress_mem_to_heap(text, n, &zn, TDEFL_DEFAULT_MAX_PROBES);
-    const mz_ulong crc = mz_crc32(MZ_CRC32_INIT, (const unsigned char *)text, n);
-    int k;
-
-    static const uint8_t head[10] = {0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff};
-
-    if (z == NULL || zn > 4096 - 18) {
-        free(z);
-        return 0;
-    }
-    memcpy(gz, head, sizeof head);
-    memcpy(gz + 10, z, zn);
-    gn = 10 + zn;
-    for (k = 0; k < 4; k++) {
-        gz[gn++] = (uint8_t)(crc >> (8 * k));
-    }
-    for (k = 0; k < 4; k++) {
-        gz[gn++] = (uint8_t)(n >> (8 * k));
-    }
-    free(z);
-    return gn;
-}
-
 /* the release's legacy table as tools/state_legacy_table.py writes a format 3
    one: its symbol file (A's lines) gzipped and cut in two parts when `split`
    (syms.gzip, syms.gzip.1), its code hashes, taken.z naming the start at
@@ -2736,6 +2647,13 @@ static void test_legacy_judge(void)
     CHECK(r.inside == 1 && r.found == 1 && r.local_refused == 0,
           "the held window in .Ltab found by its object: %llu %llu %llu", r.inside, r.found,
           r.local_refused);
+    /* a word inside each function, held by the saved data and in dead stack:
+       saved, checked and restored, the changed g_sel's too; one in a live
+       stack: where the code is here (state_leftover_test.c has the rest) */
+    CHECK(r.insides >= 8 && r.inside_refused == 0 && r.stack_refused == 0 && r.gone >= 1 &&
+              strstr(out, " refused g_sel") == NULL && strstr(out, " no-frames\n") != NULL,
+          "a stored word inside a function never stops the resume: %llu of %llu refused\n%s",
+          r.inside_refused, r.insides, out);
     lj_free(&d);
 
     /* an earlier release's table: its namesakes file in place of the symbol
@@ -4520,10 +4438,45 @@ static int ac_check(const void *sec, size_t n, const Pg *b, const Pg *a, int byt
     return ico_xb_check(sec, n, &now, v);
 }
 
+/* What the load does after a check that says the state loads: the arena goes
+   through the restore's own scan with the verdict's translation, and its own
+   rule on the words left without one decides.  The two must agree: a word
+   the verdict kept (arena[1]) is there after it as it was, and none is
+   counted as without a translation (v0.12.8-rc4 said "it resumes exactly",
+   then refused the state for the very word it had kept). */
+static void ac_restore(const IcoXbVerdict *v, const Pg *a, const uint64_t *arena, int na,
+                       const char *what)
+{
+    IcoStateXlate xl;
+    IcoStateReloc rel;
+    IcoStateMiss miss;
+    uint64_t now[4];
+    char why[400];
+
+    memset(&xl, 0, sizeof xl);
+    memset(&rel, 0, sizeof rel);
+    memset(&miss, 0, sizeof miss);
+    memcpy(now, arena, (size_t)na * 8u);
+    xl.span = v->span;
+    xl.n_span = v->n_span;
+    xl.point = v->point;
+    xl.n_point = v->n_point;
+    xl.miss = &miss;
+    rel.xlate = &xl;
+    rel.range[ICO_RELOC_MODULE].lo = a->lo;
+    rel.range[ICO_RELOC_MODULE].hi = a->hi;
+    ico_state_miss_at(&miss, "the arena", (uint64_t)(uintptr_t)now, 0, 0);
+    (void)ico_state_reloc_scan(&rel, now, (size_t)na * 8u, NULL);
+    CHECK(!ico_state_miss_refuses(&miss, a->lo, why, sizeof why),
+          "%s: the check says it loads, the restore refuses it: %s", what, why);
+    CHECK(now[1] == arena[1], "%s: kept as it is: 0x%llx, then 0x%llx", what,
+          (unsigned long long)arena[1], (unsigned long long)now[1]);
+}
+
 static void test_after_call(void)
 {
     static const char extra[] = "0000000000004000 T g_end\n0000000000004008 T g_next\n";
-    Pg a, b;
+    Pg a, b, c;
     IcoXbVerdict v;
     uint64_t arena[2];
     void *sec;
@@ -4622,18 +4575,29 @@ static void test_after_call(void)
               "a word inside g_end only in plain data: loads: %d %s / %s", k, v.why,
               v.not_held_txt);
         if (k == ICO_XB_OK) {
-            /* no span maps g_end: the arena's word is left as the state holds it */
-            uint64_t w = arena[1];
-            size_t i;
-            int moved = 0;
-
-            for (i = 0; i < v.n_span; i++) {
-                moved |= w >= v.span[i].lo && w <= v.span[i].hi;
-            }
-            CHECK(!moved, "the word inside g_end is kept as it is (no span holds 0x%llx)",
-                  (unsigned long long)w);
+            ac_restore(&v, &a, arena, 2, "the word inside g_end");
         }
         ico_xb_verdict_free(&v);
+        /* g_end gone in B (a later version removed it): the same; a word
+           inside it in a region not said to be plain data: refused */
+        s_pg_extra = "0000000000004008 T g_next\n";
+        if (pg_make(&c, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000) == 0) {
+            ac_code(&c, 0);
+            k = ac_check(sec, n, &c, &a, 1, arena, 2, &v);
+            CHECK(k == ICO_XB_OK && v.not_held == 1,
+                  "a word inside g_end, gone in B, only in plain data: loads: %d %s", k, v.why);
+            if (k == ICO_XB_OK) {
+                ac_restore(&v, &a, arena, 2, "the word inside g_end, gone in B");
+            }
+            ico_xb_verdict_free(&v);
+            s_ac_data = 0;
+            k = ac_check(sec, n, &c, &a, 1, arena, 2, &v);
+            CHECK(k == ICO_XB_CODE && strstr(v.why, "the function g_end is missing here") != NULL,
+                  "the same, the arena not said to be plain data: refused: %d %s", k, v.why);
+            ico_xb_verdict_free(&v);
+        }
+        s_pg_extra = NULL;
+        pg_free(&c);
         s_ac_data = 0;
     }
     free(sec);

@@ -55,7 +55,9 @@ use for the object rule below (its functions' jump tables among them; a table
 whose `locals.z` was recorded before the jump-table rule can have them in a
 `jumps.z` of its own, added by `jumps`), and `taken.z`: the functions whose address
 the release's code or data takes, which the package gate judges by the load's
-rule for a function pointer (below). `check` enforces all of this.
+rule for a function pointer (below), and `frames.z`: the functions a paused
+thread can sit in (below), and `homes.z`: the source of each of its functions
+of a repeated name (below). `check` enforces all of this.
 
 `index.txt` lists the tables. Each line gives the platform, the kind, the
 folder and the commit text that the version's states carry.
@@ -191,7 +193,8 @@ package gate compares with it, and its states compare through it when the
 rules change again. The previous newest release's table then drops its symbol
 file for its namesakes file (`build --hashes-only` again, which writes it) and
 keeps its `taken.z` (`taken --apk` from its APK when the rebuild dropped it).
-Its `ro.z`, `rohold.z`, `locals.z` and `jumps.z` go too, so from then on a load
+Its `frames.z` stays (`build` writes it).
+Its `ro.z`, `rohold.z`, `locals.z`, `jumps.z` and `homes.z` go too, so from then on a load
 finds its states' words in compiler-private objects by their windows alone
 (against v0.12.7's library, one of v0.12.6's 2,155 held windows is lost that
 way: the `"D"` of `pac_MakePacket`'s switch table, below);
@@ -392,8 +395,9 @@ those as notes. Against an older table it says that no contents are compared.
 
 A word inside a changed port function that only the saved plain data holds
 (the arena, the game's data, the blocks, the model tables: no thread's frame)
-does not refuse a state. The load keeps it as it is, so the gate does not
-check those functions.
+does not refuse a state. The load keeps it as it is, so this gate does not
+check those functions; `state_carry_check.py legacy` (below) checks that the
+load does what this says, for a word inside every function of the release.
 
 ## Texts and the literal rule
 
@@ -586,7 +590,20 @@ the tree's own `state_legacy.c`, `state_xbuild.c` and
 loader maps it, every start `taken.z` lists (`ico_xb_unit_verdict`, the
 function `ico_xb_check` calls for every unit of a record) and every
 `rohold.z` window inside a `locals.z` or `jumps.z` object
-(`ico_xb_local_find`, the object rule's lookup). For the newest release (its
+(`ico_xb_local_find`, the object rule's lookup). It also makes states of the
+release that hold a word inside each of its functions in their arena alone
+(all of them for the newest release, the repeated names' for an earlier one),
+with a copy in a waiting thread's dead stack, through the save's own record,
+the load's own check and the restore's own scan and count of words without a
+translation: a function changed, gone or at another number of its name must
+not cost such a state its exact resume, and one that does (`inside refused`)
+fails the package for any release. v0.12.8-rc4 passed the gate and refused
+such a state over a word inside a copy of `snprintf`: 1149 of v0.12.7's 19807
+functions would have done it. It makes the same states with the word in the
+thread's live stack, for every function whose code is here or that no thread
+can sit in (`frames.z`): one refused (`stack refused`) fails the package for
+every release whose table has `frames.z` (v0.12.5 on) and is listed for an
+earlier one. A newest table without `frames.z` fails too. For the newest release (its
 states are the promised ones), a table the load cannot read fails the
 package, and so does every refusal that `not_held.txt` does not prove or
 `code_changes.txt` does not record (`changed` for a start, `window` for a
@@ -602,7 +619,12 @@ last release, its states promised | an earlier release | a release candidate's,
 listed)`, `<table>: functions whose start its states can hold, by the load: N
 same N unique N told N refused N from taken.z`, `... read-only windows its
 states hold by construction, by the load's object rule: windows N inside N
-found N refused N objects N` and `... N refusals neither proven nor recorded`
+found N refused N objects N`, `<table>: functions its states can hold a word
+inside, saved, checked and restored by the load: in the saved data with a copy
+in dead stack N, N refused; in a waiting thread's stack N whose code is here or
+that no thread can sit in, N refused (N changed, moved or gone, their word a
+leftover); N a thread can sit in whose code is not here (refused on a stack)`
+and `... N refusals neither proven nor recorded`
 (and, for an earlier one, `N listed`), with a `FAIL` line for each failure;
 the last line `N tables judged, ...`. `state_name`'s `test_legacy_judge` runs
 the same code on a synthetic table (two symbol parts, a changed namesake told
@@ -617,7 +639,54 @@ that release's by its symbol file. v0.12.6-android's was added so. `taken
 --name <table> --apk <its APK>` adds an earlier release's from the released
 APK (v0.11.7 to v0.12.5's were added so).
 
-The rule takes part with the changed one's own code: its row must be in the
+**The functions a paused thread can sit in.** `frames.z` holds one bit for
+each row of `hashes.z`, in its order (byte i / 8, bit i % 8), deflated. Set: a
+paused thread's frame can lie in the function, by the release library's own
+code (`frame_words`): it is `ico_fiber_yield`, or calls or jumps through a
+register, or branches to no function the symbol file names or to an import
+that is not on a short list of plain ones (`PLAIN_IMPORT`), or it reaches one
+of those by a call, a branch or by running on into the next function. It is
+decided for each function by its address, not by its name. The load keeps a
+word inside any other function as it is (`ICO_XB_STALE_RULE`,
+`port/platform/state_xbuild.h`). `build --record 3` writes it; it is added to
+an existing table, no other file of it changed but the manifest's line, by
+
+```
+python3 -I tools/state_legacy_table.py frames --name <table> \
+    (--so <the release's libmain.so> --syms <its libmain.syms.gz> | --apk <its APK>)
+```
+
+`check` wants it in the newest release's table. v0.12.5's and v0.12.6's were
+added from their released APKs (`--apk`). A table without it means what it
+meant before: the load keeps no such word by it.
+
+**The files of the repeated names.** The code hash leaves out what a function
+calls. When a release drops a static and gains one of the same name and shape
+in an earlier file, count, number and hash all stay as they were, and a thread
+waiting in the first would go on in the other file's function; nothing in a
+state shows it. So the newest release's table has `homes.z`: each function of a
+name held more than once that a state can hold (a paused thread's frame, or
+its start by `taken.z`), with the object its link map gives it. The gate
+(`gate_homes`) fails for each one that the load would find here by its number
+(as many of the name, the same hash; or its start, told apart from its
+namesakes) and that this build's link map gives another source file:
+`FAIL <name#N> is <object>'s here and <object>'s in <table>`. The same file
+name in another target or folder counts as the same file when no other
+function of that name comes from a file so called. Give the new static another
+name; only for the same function in a renamed file add
+`home <table> <name#N> <the object here>` to `code_changes.txt`. The count
+line: `gate against <table>: N functions of a repeated name its states can hold
+and the load finds by their number, N from another file (...)`. `build --map`
+writes the file; v0.12.7's was added by
+
+```
+python3 -I tools/state_legacy_table.py homes --name <table> --so <the release's libmain.so> \
+    --syms <its libmain.syms.gz> --map <its link map>
+```
+
+A name held once in both builds is taken by its name alone and not judged so.
+
+The namesake rule takes part with the changed one's own code: its row must be in the
 table and its code there must differ from every namesake's there. Two
 namesakes of one masked code (statics that differ only in the globals or
 callees they touch) cannot be told apart in the saving build, so a later

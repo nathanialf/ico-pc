@@ -135,7 +135,7 @@ unchanged. Each distinct word is classed:
 
 | the word points | recorded as | a later build needs |
 | --- | --- | --- |
-| inside a code unit, past its start (a return address) | the unit: name, ordinal, old start and size, code hash; POSITION | the unit by name and ordinal, with the same code hash |
+| inside a code unit, past its start (a return address) | the unit: name, ordinal, old start and size, code hash; POSITION | the unit by name and ordinal, with the same code hash, both builds holding as many of that name (below); one no paused thread can sit in: kept as it is, below |
 | on a fiber, at a unit's start right after a call (BL, BLR) that ends the unit before it, in its stack or saved registers (the return address of a call that does not return) | the unit before it; POSITION | as above |
 | at a unit's start (a function pointer) | the unit; START | the unit; repeated: the same hash or [its namesakes'](../../port/state_legacy/README.md#function-pointers) |
 | into the game's data or bss range (the end included) | nothing: the range moves whole | the same layout hash |
@@ -181,7 +181,39 @@ fiber's stack, saved registers or control page, nor the scheduler's table, and t
 on no fiber. That word is a value some code stored (a texture finder's last address, for one),
 not a frame a thread returns to. The load keeps it as it is and names it in the not-a-position
 line: `... a word inside it (+0x..) lies only in <region>, plain data (a value some code stored,
-no thread's frame): kept as it is`.
+no thread's frame): kept as it is`. The verdict's translation takes every word inside that function
+to itself, because the restore refuses a state for any live word that has no translation: a word
+kept without one would make the log say `it resumes exactly` and the restore then send the same
+state to its checkpoint. A function that is gone here is settled the same way.
+
+**A word inside a function no paused thread sits in** (`ICO_XB_STALE_RULE`). Such a word is a
+leftover: a return address some finished call left in a buffer, or in a stack slot the waiting
+functions never wrote. Nothing jumps to it, so it is kept as it is wherever it lies, whatever
+became of the function here: changed, gone or at another number of its name. Which functions those
+are comes from the saving version's own code, `frames.z` of its legacy table
+([port/state_legacy/README.md](../../port/state_legacy/README.md)): none that can reach the fiber
+switch, or call or jump through a pointer, by its own branches or its callees'. Not covered: a
+page address inside such a function that a fiber holds live, which a waiting function's ADRP may
+have made. The log: `state: N functions that differ here have a word inside them that no paused
+thread returns to (by the saving version's code none can sit there), kept as it is; the first,
+<function> (number N)`. A table without `frames.z` allows none of this.
+
+**A function's number among its name** (`ICO_XB_NUMBER_RULE`). The record gives a function of a
+repeated name by its number among them in address order, so one more static of that name in an
+earlier file moves every later number. The copies of bionic's inline `snprintf`, one for each file
+that calls it, about 500, move so in every release. The code hash leaves out what a function
+calls, so two files' thread functions can hash alike and run different threads: an equal hash at
+an equal number is the same function only when both builds hold as many of that name. The saving
+build's count is in the record (each function's flags, from bit 8), or 1 for a name held once, or
+in its legacy table when the record is older. With none of these the function is refused, except
+for an older record of a build that has no legacy table at all (a desktop program, or a build that
+was never released): it is taken at its number when the record itself names as many of them as are
+here, or when one function alone of that name has that code here, which is likely and not proven.
+One static gone and another of its shape added in an earlier file keep count, number and hash
+alike, which no record shows; the package gate compares the source files of such functions with
+the last release's and fails (`gate_homes`, `homes.z`).
+A function that a thread may sit in is never looked for at another number: nothing in a record
+says which of several alike was the saver's.
 
 **The windows.** A text is the bytes from the word to the first NUL inside its read-only range, none
 of them a control character but tab, newline, carriage return and escape: what C's string
