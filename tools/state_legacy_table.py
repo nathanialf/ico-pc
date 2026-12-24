@@ -1808,16 +1808,18 @@ def gate(a):
           (name, commit, len(want), len(differ), len(explained), len(noted), CHANGES, len(bad)))
     for nm in explained:
         print("state_legacy_table: gate:   changed with its source %s: %s" % (game[nm], nm))
-    # a changed source excuses a function a few states sit in, not one that every state does
+    # a changed source excuses a function a few states sit in, not one that every state does: a
+    # thread's own function, and the waits the threads sleep in
     new_root = a.new_tree if a.new_tree is not None else (a.git if a.git is not None else ROOT)
     threads = thread_functions(new_root)
-    every = [nm for nm in explained if nm in threads and rec.get(nm) != now[nm]]
+    every = [nm for nm in explained if (nm in threads or nm in WAIT_FUNCTIONS) and rec.get(nm) != now[nm]]
     for nm in every:
-        print("state_legacy_table: gate: FAIL %s (%s) is a thread's own function: every state of %s holds a "
+        print("state_legacy_table: gate: FAIL %s (%s) is %s: every state of %s holds a "
               "frame of it, and each would go to its checkpoint: hash %016x, the release's %016x; keep its code "
               "(new work inside a function it calls, port/state_legacy/README.md \"Before a merge\"), or record "
               "'changed %s %s %016x' in port/state_legacy/%s" %
-              (nm, game[nm], name, now[nm], old_by[nm], name, nm, now[nm], CHANGES))
+              (nm, game[nm], "a thread's own function" if nm in threads else "a wait the game's threads sleep in",
+               name, now[nm], old_by[nm], name, nm, now[nm], CHANGES))
     for nm in noted:
         print("state_legacy_table: gate:   recorded in %s: %s" % (CHANGES, nm))
     for nm in bad:
@@ -1860,6 +1862,11 @@ def gate(a):
         sys.exit(1)
 
 
+# the game's own waits its sleeping threads sit in (ico2/fumi/ios/message.c, thread.c): iosMsgRecv
+# for a thread on its message queue, iosThreadSleep for one that waits to be woken
+WAIT_FUNCTIONS = ("iosMsgRecv", "iosThreadSleep")
+
+
 def thread_functions(root):
     """the functions the game's sources under root start a thread with (iosThreadCreate's third
     argument in ico2/): a thread's own function stays on its stack for the thread's life, so
@@ -1869,7 +1876,7 @@ def thread_functions(root):
         for f in fs:
             if f.endswith(".c"):
                 text = open(os.path.join(dp, f), errors="replace").read()
-                out |= set(re.findall(r"\biosThreadCreate\(\s*[^,;()]+,[^,;()]+,\s*([A-Za-z_]\w*)\s*,", text))
+                out |= set(re.findall(r"\biosThreadCreate\(\s*(?:\([^,;()]*\)\s*)?[^,;()]+,[^,;()]+,\s*([A-Za-z_]\w*)\s*,", text))
     return out
 
 

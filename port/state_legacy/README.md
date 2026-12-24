@@ -228,7 +228,8 @@ change made on purpose, knowing those states then take the checkpoint path.
 
 A changed source file excuses a function that some states sit in, but not a
 thread's own function (`iosThreadCreate`'s third argument, `scheduler` or
-`Main`): every state holds a frame of it, so any change of its code sends all
+`Main`) or a wait the threads sleep in (`iosMsgRecv`, `iosThreadSleep`):
+every state holds a frame of it, so any change of its code sends all
 of the release's states to their checkpoint. The gate fails on one unless
 `code_changes.txt` records it. Put the new work in a function that takes the
 place of one it already called (`port/game/frame_go.c`).
