@@ -2229,6 +2229,16 @@ static void displayPipelines(void *arg)
     rd__change_checks(&ck);
 }
 
+/* A new SCENE size: the fog's probe, the checks due.
+ * Kept as a function of this name, out of line: v0.12.7 passed its address to
+ * rd__on_host, so a save state can hold it, and the load finds a function by
+ * its name (port/state_legacy/README.md, "Before a merge"). */
+__attribute__((noinline)) static void fogSceneRemade(void *arg)
+{
+    (void)arg;
+    rd__scene_checks_note();
+}
+
 void rd_set_settings(const RdSettings *settings)
 {
     rd__texlock_wait();
@@ -2492,6 +2502,17 @@ void rd__target_remake_one(int named)
     rd__temp_target_pool_clear();
 }
 
+/* The sample count may have changed: the fog's self-test due, or the block
+ * lifted.
+ * Kept as a function of this name, out of line: v0.12.7 passed its address to
+ * rd__on_host, so a save state can hold it, and the load finds a function by
+ * its name (port/state_legacy/README.md, "Before a merge"). */
+__attribute__((noinline)) static void fogAaReconcile(void *arg)
+{
+    (void)arg;
+    rd__scene_aa_note();
+}
+
 static void fogProbeFinish(void *arg)
 {
     (void)arg;
@@ -2636,7 +2657,7 @@ static bool applySettings(bool resized)
     /* the sample count may have changed without a new scene size: the
      * fog's self-test on the MSAA scene due, or the block lifted */
     if (g_rd.hasDevice) {
-        rd__scene_aa_note();
+        fogAaReconcile(NULL);
     }
     /* the occlusion test's verdicts were measured at the old scene
        resolution, preset or sample count (rd_occ_pay.h) */
@@ -2696,7 +2717,7 @@ void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
     rd__temp_target_pool_clear(); /* the parked ones have the old scene size */
     viewsFollow();
     if (g_rd.hasDevice) {
-        rd__scene_checks_note(); /* a new SCENE size: the fog's probe, the checks due */
+        fogSceneRemade(NULL);
         /* the scale the new width gives (aspect auto at the window's
            resolution): the pipelines it reaches and the checks, before a
            replay draws at it (a line only when it made some) */

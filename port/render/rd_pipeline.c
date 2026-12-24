@@ -4467,8 +4467,10 @@ static int displayPart(void *ctx, uint32_t done, uint32_t total)
  * Original -> Enhanced at 2364x1080 (2.8125 x 2.41) made the vu_np_ps twins
  * on first use at 640-700 ms each on the main thread and the game stopped.
  * logAlways: a line when nothing was missing too (the targets were made
- * again). */
-static uint32_t displayPipelines(bool logAlways, uint32_t base, uint32_t after)
+ * again).  Not named displayPipelines: rd_core.c's function of that name is
+ * one a save state can hold the address of, and the load finds it by its
+ * name alone (port/state_legacy/README.md, "Function pointers"). */
+static uint32_t displayKeysMake(bool logAlways, uint32_t base, uint32_t after)
 {
     static RdPipeKeyInt keys[RD_PIPELINE_CACHE_MAX];
     static RdPipeKeyInt miss[RD_PIPELINE_CACHE_MAX];
@@ -4536,7 +4538,7 @@ static uint32_t displayPipelines(bool logAlways, uint32_t base, uint32_t after)
 
 uint32_t rd__display_pipelines(bool logAlways, uint32_t after)
 {
-    return displayPipelines(logAlways, 0u, after);
+    return displayKeysMake(logAlways, 0u, after);
 }
 
 void rd__pipelines_background_again(void)
@@ -4558,7 +4560,7 @@ bool rd__pipeline_in_background(const RdPipeKeyInt *key)
 
 uint32_t rd__display_pipelines_more(uint32_t base)
 {
-    return s_startupSet && !s_lazy.on ? displayPipelines(false, base, 1u) : 0u;
+    return s_startupSet && !s_lazy.on ? displayKeysMake(false, base, 1u) : 0u;
 }
 
 uint32_t rd__pipeline_count(void)

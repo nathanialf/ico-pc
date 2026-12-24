@@ -132,7 +132,7 @@ static int active(void)
     return ico_opt_stage_tool_keep() && ico_opt_developer_mode();
 }
 
-static int onDisc(int i)
+static int rowOnDisc(int i)
 {
     return !ICO_NTSCAUG6JUN26 || kFields[i].offset < RECORD_2001;
 }
@@ -335,7 +335,7 @@ void ico_stage_tool_after(void)
     s_armed = 0;
     readRecord(&now);
     for (int i = 0; i < N_FIELDS; i++) {
-        if (!onDisc(i) || untouched(&s_before, &now, i)) {
+        if (!rowOnDisc(i) || untouched(&s_before, &now, i)) {
             continue;
         }
         if (!s_ownUnknown[i] && backTo(&now, &s_own, i)) {
