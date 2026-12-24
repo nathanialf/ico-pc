@@ -260,7 +260,10 @@ Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
   credits row's lock, Start leaving the Extras playback in each scene and the real roll not
   reacting (`credits`); with `jpn` or `kor`, the same on that disc's region: STAFF1 58,
   the song 47, the scene layout 52, the roll offset 151,050 ms (the Korean build is the Japanese
-  program), the roll start's log line, which names the disc (`credits_jpn`, `credits_kor`).
+  program), the roll start's log line, which names the disc (`credits_jpn`, `credits_kor`). The
+  real ending from the roll's end to the title (`end.c`'s own steps) signals the ending once on
+  each disc that has one, before the title is asked for, and the playback never
+  (`test_real_ending`, `test_watched`).
 - `unused_content_test.c`: Extras > Unused content's rows, flag and start and its engine over
   stubs of the game, DATA.DF and Settings, one run per disc (`unused_content`,
   `unused_content_<slug>` for jpn, kor, cn, ntsc, aug6, jun26): each row's stage, which rows the
