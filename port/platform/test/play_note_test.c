@@ -90,6 +90,18 @@ static void mounts(void)
     CHECK(!storage_mount_of("", "/roms", &m) && !storage_mount_of("nonsense\n", "/roms", &m));
 }
 
+static void game(void)
+{
+    char t[96];
+
+    play_game_memory_text(12, 37 * 1024 + 5, t, sizeof(t));
+    CHECK(strcmp(t, "; the game: major page faults 12, 37 MB swapped out") == 0);
+    play_game_memory_text(12, 0, t, sizeof(t));
+    CHECK(strcmp(t, "; the game: major page faults 12, 0 MB swapped out") == 0);
+    play_game_memory_text(12, -1, t, sizeof(t)); /* no VmSwap line */
+    CHECK(strcmp(t, "; the game: major page faults 12") == 0);
+}
+
 static void logs(void)
 {
     const size_t n = 96 * 1024;
@@ -121,8 +133,8 @@ static void logs(void)
     CHECK(c.bad == 6000 && c.blocks == 2 && c.first == 65536 && c.bytes == n);
     CHECK(storage_log_text(&c, "x.log", t, sizeof(t)) > 0 &&
           strcmp(t, "the log of the run before (x.log, 96 KB) reads back damaged: 6000 bytes that "
-                    "no log line has in 2 of its 24 blocks of 4 KB, the first at byte 65536: the "
-                    "card or its file system loses data") == 0);
+                    "no log line has in 2 of its 24 blocks of 4 KB, the first at byte 65536; "
+                    "the game writes no such bytes") == 0);
     free(log);
 }
 
@@ -132,6 +144,7 @@ int main(void)
     faults();
     mounts();
     logs();
+    game();
     if (failures) {
         printf("play_note_test: %d failures\n", failures);
         return 1;

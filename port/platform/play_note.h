@@ -33,6 +33,9 @@ void play_skips_take(PlaySkips *s, char *out, size_t cap);
 
 /* field 12 (majflt) of /proc/self/stat's text; false when it is not there */
 bool play_majflt_parse(const char *stat, unsigned long long *out);
+/* "; the game: major page faults 12, 37 MB swapped out" (swapKb: VmSwap of
+   /proc/self/status; under 0, not there: the clause left out) */
+void play_game_memory_text(unsigned long long faults, long swapKb, char *out, size_t cap);
 /* the block's line after "window: ", 0 when there is nothing to say (the
    first block, another system, no /proc/vmstat) */
 size_t play_memory_events(char *out, size_t cap);

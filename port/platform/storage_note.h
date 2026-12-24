@@ -7,8 +7,10 @@
  *     at /roms2; rw,relatime,errors=remount-ro)
  *   ico_pc: storage: the log of the run before (ico-pc-previous.log, 7207 KB)
  *     reads back damaged: 12473 bytes that no log line has in 21 of its 1802
- *     blocks of 4 KB, the first at byte 229376: the card or its file system
- *     loses data
+ *     blocks of 4 KB, the first at byte 229376; the game writes no such bytes
+ *
+ * (what was found, not why: a power cut, a copy cut short and failing
+ * storage leave the same bytes)
  *
  * The parser and the check are pure (test/storage_note_test.c). */
 #ifndef ICO_PLATFORM_STORAGE_NOTE_H

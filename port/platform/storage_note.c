@@ -101,8 +101,8 @@ size_t storage_log_text(const StorageLogCheck *c, const char *name, char *out, s
     const int n = snprintf(
         out, cap,
         "the log of the run before (%s, %llu KB) reads back damaged: %llu bytes that no "
-        "log line has in %u of its %llu blocks of 4 KB, the first at byte %llu: the card "
-        "or its file system loses data",
+        "log line has in %u of its %llu blocks of 4 KB, the first at byte %llu; "
+        "the game writes no such bytes",
         name, (unsigned long long)(c->bytes >> 10), (unsigned long long)c->bad, c->blocks,
         (unsigned long long)((c->bytes + BLOCK - 1u) / BLOCK), (unsigned long long)c->first);
     return n > 0 ? (size_t)n : 0u;

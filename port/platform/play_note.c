@@ -54,6 +54,16 @@ bool play_majflt_parse(const char *stat, unsigned long long *out)
     return true;
 }
 
+void play_game_memory_text(unsigned long long faults, long swapKb, char *out, size_t cap)
+{
+    if (swapKb < 0) {
+        snprintf(out, cap, "; the game: major page faults %llu", faults);
+    } else {
+        snprintf(out, cap, "; the game: major page faults %llu, %ld MB swapped out", faults,
+                 swapKb / 1024);
+    }
+}
+
 #if defined(__linux__) && !defined(__ANDROID__)
 
 static size_t read_text(const char *path, char *buf, size_t cap)
@@ -93,8 +103,7 @@ size_t play_memory_events(char *out, size_t cap)
             read_text("/proc/self/status", buf, sizeof(buf)) > 0 ? strstr(buf, "VmSwap:") : NULL;
         const long kb = swap != NULL ? strtol(swap + 7, NULL, 10) : -1;
 
-        snprintf(out + len, cap - len, "; the game: major page faults %llu, %ld MB swapped out",
-                 faults - faultsBefore, kb >= 0 ? kb / 1024 : -1);
+        play_game_memory_text(faults - faultsBefore, kb, out + len, cap - len);
     }
     faultsBefore = faults;
     have = true;

@@ -2473,11 +2473,13 @@ At each start on Linux (`port/platform/storage_note.h`): `ico_pc: storage: <the 
 exfat (/dev/mmcblk1p3 at /roms2; rw,relatime)`, from `/proc/self/mountinfo`; then a thread of its own
 reads the log of the run before once, and only when that log holds bytes no log line has:
 `ico_pc: storage: the log of the run before (ico-pc-previous.log, 7207 KB) reads back damaged: 12473
-bytes that no log line has in 21 of its 1802 blocks of 4 KB, the first at byte 229376: the card or
-its file system loses data` (fewer than 8 such bytes is no damage).
+bytes that no log line has in 21 of its 1802 blocks of 4 KB, the first at byte 229376; the
+game writes no such bytes` (fewer than 8 such bytes is no damage; the line says what was found, not
+why: a power cut, a copy cut short and failing storage leave the same bytes).
 
 Each 10 s block on Linux from the second on: `window: memory events in the block (/proc/vmstat):
 direct reclaim stalls 0, compaction stalls 0, major page faults 123, swap-ins 40, swap-outs 0,
 refaults 45; the game: major page faults 12, 37 MB swapped out` (`port/platform/play_note.h`; three
-small files of `/proc` read once a block; the system's counts, then the process's own). Android has
+small files of `/proc` read once a block; the system's counts, then the process's own, the swap left out where the kernel
+does not say it). Android has
 its own reading of them ([ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md)).
