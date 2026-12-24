@@ -5,6 +5,8 @@
  */
 #include "key_hold.h"
 
+#include "input.h" /* ico_input_hold_over */
+
 #include <string.h>
 
 void ico_key_hold_init(IcoKeyHold *h)
@@ -12,7 +14,7 @@ void ico_key_hold_init(IcoKeyHold *h)
     memset(h, 0, sizeof(*h));
 }
 
-int ico_key_hold_event(IcoKeyHold *h, int key, int down, unsigned long reads)
+int ico_key_hold_event(IcoKeyHold *h, int key, int down, unsigned long reads, unsigned long long at)
 {
     if (key <= 0 || key >= ICO_KEY_HOLD_KEYS) {
         return down != 0;
@@ -21,6 +23,7 @@ int ico_key_hold_event(IcoKeyHold *h, int key, int down, unsigned long reads)
         if (!h->down[key]) {
             /* a new press (a repeat keeps the first one's count) */
             h->pressReads[key] = reads;
+            h->at[key] = at;
         }
         h->down[key] = 1;
         h->held[key] = 0;
@@ -43,7 +46,7 @@ int ico_key_hold_event(IcoKeyHold *h, int key, int down, unsigned long reads)
 }
 
 int ico_key_hold_sample(IcoKeyHold *h, unsigned char *keys, int n, unsigned long reads,
-                        int maxSamples)
+                        unsigned long long now)
 {
     int released = 0;
 
@@ -56,7 +59,7 @@ int ico_key_hold_sample(IcoKeyHold *h, unsigned char *keys, int n, unsigned long
             h->held[k] = 0;
             keys[k] = 0;
             released++;
-        } else if (++h->age[k] > maxSamples) {
+        } else if (ico_input_hold_over(++h->age[k], now > h->at[k] ? now - h->at[k] : 0)) {
             h->held[k] = 0;
             keys[k] = 0;
             h->dropped++;
@@ -65,6 +68,18 @@ int ico_key_hold_sample(IcoKeyHold *h, unsigned char *keys, int n, unsigned long
         }
     }
     return released;
+}
+
+void ico_key_hold_drop(IcoKeyHold *h, unsigned char *keys, int n)
+{
+    for (int k = 1; k < n && k < ICO_KEY_HOLD_KEYS; k++) {
+        if (h->held[k]) {
+            h->held[k] = 0;
+            keys[k] = 0;
+            h->dropped++;
+        }
+        h->pressReads[k]--; /* one still down: its release needs no read now */
+    }
 }
 
 void ico_key_hold_clear(IcoKeyHold *h)

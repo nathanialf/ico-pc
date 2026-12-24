@@ -74,7 +74,9 @@ static unsigned short s_rumble_high[ICO_INPUT_PLAYERS], s_rumble_low[ICO_INPUT_P
 /* ico_input_tap_hold: the masked buttons at the last call, the presses kept
    for the next read, and how many the hold alone carried to one */
 static unsigned int s_tap_prev[ICO_INPUT_PLAYERS], s_tap_held[ICO_INPUT_PLAYERS];
-static unsigned int s_tap_age[ICO_INPUT_PLAYERS]; /* calls since the held press, no read */
+static unsigned int s_tap_age[ICO_INPUT_PLAYERS];      /* calls since the held press, no read */
+static unsigned long long s_tap_at[ICO_INPUT_PLAYERS]; /* and its time */
+static void (*s_stateLoadedHook)(void);
 static unsigned long s_tap_kept, s_tap_dropped;
 /* the game's reads of each connected port (ico_input_pad_reads) */
 static unsigned long s_reads[ICO_INPUT_PLAYERS];
@@ -134,8 +136,33 @@ void ico_input_set_vpad_for_port(int port, const IcoVirtualPad *v)
     }
 }
 
-void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask)
+void ico_input_set_state_loaded_hook(void (*hook)(void))
 {
+    s_stateLoadedHook = hook;
+}
+
+void ico_input_state_loaded(void)
+{
+    memset(s_tap_held, 0, sizeof(s_tap_held));
+    memset(s_tap_age, 0, sizeof(s_tap_age));
+    if (s_stateLoadedHook != NULL) {
+        s_stateLoadedHook();
+    }
+}
+
+/* the d-pad's directions opposite to the ones in b */
+static unsigned int opposite(unsigned int b)
+{
+    return ((b & ICO_PAD_UP) != 0 ? ICO_PAD_DOWN : 0u) |
+           ((b & ICO_PAD_DOWN) != 0 ? ICO_PAD_UP : 0u) |
+           ((b & ICO_PAD_LEFT) != 0 ? ICO_PAD_RIGHT : 0u) |
+           ((b & ICO_PAD_RIGHT) != 0 ? ICO_PAD_LEFT : 0u);
+}
+
+void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask, unsigned long long now)
+{
+    unsigned int pressed;
+
     if ((unsigned int)port >= ICO_INPUT_PLAYERS) {
         return;
     }
@@ -146,20 +173,21 @@ void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask)
         s_tap_age[port] = 0;
         return;
     }
-    if (s_tap_held[port] != 0 && ++s_tap_age[port] > ICO_INPUT_TAP_MAX_CALLS) {
+    if (s_tap_held[port] != 0 && ico_input_hold_over(++s_tap_age[port], now - s_tap_at[port])) {
         s_tap_dropped++;
         if (s_tap_dropped <= 8 || s_tap_dropped % 100 == 0) {
             fprintf(stderr,
-                    "input: short press %#x dropped: no read of port %d in %d vsyncs (%lu so "
-                    "far)\n",
-                    s_tap_held[port], port, ICO_INPUT_TAP_MAX_CALLS, s_tap_dropped);
+                    "input: short press %#x dropped: no read of port %d in time (%lu so far)\n",
+                    s_tap_held[port], port, s_tap_dropped);
         }
         s_tap_held[port] = 0;
     }
     if (s_tap_held[port] == 0) {
         s_tap_age[port] = 0;
+        s_tap_at[port] = now;
     }
-    s_tap_held[port] |= buttons & mask & ~s_tap_prev[port];
+    pressed = buttons & mask & ~s_tap_prev[port];
+    s_tap_held[port] = (s_tap_held[port] & ~opposite(pressed)) | pressed;
     s_tap_prev[port] = buttons & mask;
 }
 
@@ -650,6 +678,10 @@ int scePadRead(int port, int slot, void *data)
     unsigned int menu = (port == 0 || pad2) && script ? f.buttons
                         : pad2                        ? s_vpad[0].menu_buttons
                                                       : s_vpad[port].menu_buttons;
+    if (s_live && (unsigned int)port < ICO_INPUT_PLAYERS && !(script && (port == 0 || pad2)) &&
+        !(port == 1 && ico_pad_script_port1())) {
+        menu |= pad2 ? s_tap_held[0] : s_tap_held[port]; /* a short press kept, as in f */
+    }
     if (port == 0) {
         pad2_port0(&f, &menu);
     }

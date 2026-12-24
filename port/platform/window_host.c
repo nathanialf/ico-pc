@@ -3875,6 +3875,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
     pump_joysticks(); /* SDL_PollEvent no longer does it (ico_window_open) */
 #endif
     if (s_open) {
+        ico_input_sdl_covered(); /* what is pressed under it is not the game's */
         while (pump_poll(&e, s_window)) {
             progress_event(&e, &cancel, &closing);
         }

@@ -166,6 +166,8 @@ IcoTouchEditor *ico_input_sdl_touch_editor(void)
     return NULL;
 }
 
+void ico_input_sdl_covered(void) {}
+
 int ico_photo_active(void)
 {
     return 0;

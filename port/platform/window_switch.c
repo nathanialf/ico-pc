@@ -511,6 +511,7 @@ int ico_window_switch_pump(void)
         ico_window_switch_backend(want, wantAdapter, !restart && s_sw.why == UI_GFX_WHY_APPLY);
     s_force = false;
     ico_diag_watchdog_switch(0, NULL);
+    ico_input_sdl_covered(); /* with no screen drawn too */
     const double secs = (double)(SDL_GetTicksNS() - t0) / 1e9;
     if (restart) {
         /* the renderer made again in place: its own line; the Graphics

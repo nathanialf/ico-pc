@@ -376,6 +376,7 @@ present_hist 0.00
 present_latency 0.00
 present_stall_block 0.00
 press_count 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+pad_hold 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 pump_watch 0.00
 ra_client 0.01
 ra_host 1.00

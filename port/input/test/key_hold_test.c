@@ -40,15 +40,16 @@ static int fails;
 static IcoKeyHold h;
 static unsigned char keys[KEYS];
 static unsigned long reads;
+static unsigned long long now;
 
 static void ev(int key, int down)
 {
-    keys[key] = (unsigned char)ico_key_hold_event(&h, key, down, reads);
+    keys[key] = (unsigned char)ico_key_hold_event(&h, key, down, reads, now);
 }
 
 static int sample(void)
 {
-    return ico_key_hold_sample(&h, keys, KEYS, reads, MAXS);
+    return ico_key_hold_sample(&h, keys, KEYS, reads, now);
 }
 
 static void reset(void)
@@ -117,6 +118,21 @@ int main(void)
     }
     CHECK(sample() == 0 && keys[ENTER] == 0, "past the bound: let go");
     CHECK(h.dropped == 1, "counted dropped (%lu)", h.dropped);
+
+    /* by time: slow pumps, no read */
+    reset();
+    ev(ENTER, 1);
+    ev(ENTER, 0);
+    (void)sample();
+    now += 3000000000ull;
+    CHECK(sample() == 0 && keys[ENTER] == 0, "3 s and two samples without a read: let go");
+    CHECK(h.dropped == 1, "counted dropped (%lu)", h.dropped);
+    ev(ENTER, 1);
+    ev(ENTER, 0);
+    (void)sample();
+    now += 500000000ull;
+    reads++;
+    CHECK(sample() == 1, "reads 0.5 s apart take it");
 
     /* the focus lost */
     reset();

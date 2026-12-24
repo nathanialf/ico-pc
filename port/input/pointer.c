@@ -42,6 +42,11 @@ void ico_pointer_button(int down)
     s_p.activity = 1;
 }
 
+void ico_pointer_drop_clicks(void)
+{
+    s_p.clicks = 0;
+}
+
 void ico_pointer_other_button(void)
 {
     s_p.activity = 1;

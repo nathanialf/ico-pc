@@ -576,6 +576,9 @@ static float gp_value(const IcoInputRaw *raw, int src)
         /* the plain trigger's value: the menus' word reads it at half */
         return raw->gp[src == ICO_GP_LTRIGGER_FULL ? ICO_GP_LTRIGGER : ICO_GP_RTRIGGER];
     }
+    if (raw->dir_set) {
+        return (raw->dir >> (src - ICO_GP_LX_NEG) & 1) != 0 ? 1.0f : 0.0f;
+    }
     v = raw->axis[(src - ICO_GP_LX_NEG) >> 1];
     return ((src - ICO_GP_LX_NEG) & 1) ? (v > 0.0f ? v : 0.0f) : (v < 0.0f ? -v : 0.0f);
 }
