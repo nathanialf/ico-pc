@@ -69,6 +69,9 @@ enum {
 #define XU_POSITION 2u /* a strict word inside it (a return address) */
 #define XU_SOFT 4u     /* a word of a dead stack frame */
 #define XU_UNIQUE 8u   /* its name is unique in the saving build */
+/* from this bit on: how many functions of its name the saving build holds
+   (0: a record from before it was kept) */
+#define XU_COUNT_SHIFT 8
 /* a data record's flags */
 #define XD_EXACT 1u
 #define XD_SECTION 2u /* the input section holding it: its size and the symbol's offset */
@@ -2240,6 +2243,17 @@ static int put_window(Out *points, Out *pool, Out *strs, const IcoSymTab *t, int
     return 0;
 }
 
+/* how many functions of that name the table holds */
+static uint32_t named_count(const IcoSymTab *t, uint64_t name_hash, const char *nm)
+{
+    uint32_t n = 0;
+
+    while (n < 0xFFFFFFu && ico_symtab_unit_named(t, name_hash, nm, n) != NULL) {
+        n++;
+    }
+    return n;
+}
+
 int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
 {
     const IcoXbProc *p = &r->p;
@@ -2516,6 +2530,7 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
         if (u->unique) {
             f |= XU_UNIQUE;
         }
+        f |= named_count(t, u->name_hash, ico_symtab_name(t, u->name)) << XU_COUNT_SHIFT;
         npos += (f & XU_POSITION) != 0;
         q = out_grow(&units, UNIT_BYTES);
         if (q == NULL) {
@@ -3800,17 +3815,13 @@ static int namesake_told(const IcoXbNow *now, IcoSymTab *t, uint64_t name_hash, 
     const IcoSymUnit *o;
     const uint64_t *mine;
     uint64_t seen[ICO_XB_NAMESAKE_MAX], hw;
-    uint32_t k, q, n_old = 0, n_new = 0;
+    uint32_t k, q, n_old, n_new;
 
     if (now->old_tab == NULL || now->old_hash == NULL || now->old_image_lo == 0) {
-        return -1;
+        return now->no_table ? 0 : -1;
     }
-    while (ico_symtab_unit_named(now->old_tab, name_hash, nm, n_old) != NULL) {
-        n_old++;
-    }
-    while (ico_symtab_unit_named(t, name_hash, nm, n_new) != NULL) {
-        n_new++;
-    }
+    n_old = named_count(now->old_tab, name_hash, nm);
+    n_new = named_count(t, name_hash, nm);
     o = ico_symtab_unit_named(now->old_tab, name_hash, nm, ord);
     if (n_old < 2 || n_old != n_new || n_old > ICO_XB_NAMESAKE_MAX || o == NULL ||
         o->start != old_start) {
@@ -3848,11 +3859,86 @@ static int namesake_told(const IcoXbNow *now, IcoSymTab *t, uint64_t name_hash, 
     return 1;
 }
 
+/* whether this build's function w has the code hash of the record's u */
+static int unit_same(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u, const IcoSymUnit *w)
+{
+    if (u->xlated == 1) {
+        return legacy_hash_at(now->xlate, now->n_xlate, u->old_start - now->old_image_lo)[2] ==
+               ico_symtab_unit_hash(t, w);
+    }
+    return ico_symtab_unit_hash_rules(t, w, u->rules) == u->hash;
+}
+
+/* ICO_XB_NUMBER_RULE: whether the number of the record's u among the
+   functions of its name means the same function here: 1, 0, or -1 when the
+   saving version's functions must be given to tell */
+static int number_holds(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u)
+{
+    const uint32_t n_new = named_count(t, u->name_hash, u->name);
+    const IcoSymUnit *w;
+    uint32_t k, alike = 0;
+
+    if (u->unique || u->count != 0) {
+        return n_new == (u->unique ? 1u : u->count);
+    }
+    if (now->old_tab != NULL) {
+        return n_new == named_count(now->old_tab, u->name_hash, u->name);
+    }
+    if (!now->no_table) {
+        return -1;
+    }
+    /* a build without a legacy table: the record alone.  It names as many
+       of them as are here, or one alone here has that code */
+    if (u->seen >= n_new) {
+        return u->seen == n_new;
+    }
+    for (k = 0; (w = ico_symtab_unit_named(t, u->name_hash, u->name, k)) != NULL; k++) {
+        alike += (uint32_t)unit_same(now, t, u, w);
+    }
+    return alike == 1;
+}
+
+int ico_xb_unit_stale(const IcoXbNow *now, const IcoXbUnitIn *u)
+{
+    const uint64_t *row;
+
+    if (now->old_hash == NULL || now->old_image_lo == 0) {
+        return now->no_table ? 0 : -1;
+    }
+    row = u->old_start >= now->old_image_lo
+              ? legacy_hash_at(now->old_hash, now->n_old_hash, u->old_start - now->old_image_lo)
+              : NULL;
+    /* the table is the saving build's: its function there has the record's
+       hash (under the record's rules, or this build's) */
+    if (now->old_holds == NULL || row == NULL || (row[1] != u->hash && row[2] != u->hash)) {
+        return 0;
+    }
+    return now->old_holds[(size_t)(row - now->old_hash) / 3u] == 0;
+}
+
+/* whether a live 8-aligned word of the fibers is the address of a page
+   inside [lo, hi): an ADRP of the function that waits there may have made
+   it, whatever function lies at it */
+static int page_inside(const IcoXbNow *now, uint64_t lo, uint64_t hi)
+{
+    uint64_t p;
+
+    for (p = (lo + 0xFFFu) & ~(uint64_t)0xFFF; p < hi; p += 0x1000u) {
+        IcoXbHeld fr, out;
+
+        if (ico_xb_held_fibers(now->fibers, now->n_fibers, p, &fr, &out) > 0 ||
+            out.place != ICO_HELD_NONE) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int ico_xb_unit_verdict(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
                         const IcoSymUnit **w_out)
 {
     const IcoSymUnit *w = ico_symtab_unit_named(t, u->name_hash, u->name, u->ordinal);
-    int same, ns;
+    int ns;
 
     if (w_out != NULL) {
         *w_out = w;
@@ -3860,14 +3946,12 @@ int ico_xb_unit_verdict(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
     if (w == NULL) {
         return ICO_XB_UNIT_MISSING;
     }
-    if (u->xlated == 1) {
-        same = legacy_hash_at(now->xlate, now->n_xlate, u->old_start - now->old_image_lo)[2] ==
-               ico_symtab_unit_hash(t, w);
-    } else {
-        same = ico_symtab_unit_hash_rules(t, w, u->rules) == u->hash;
-    }
-    if (same) {
-        return ICO_XB_UNIT_SAME;
+    if (unit_same(now, t, u, w)) {
+        ns = u->start || u->inside ? number_holds(now, t, u) : 1;
+        if (ns != 0) {
+            return ns > 0 ? ICO_XB_UNIT_SAME : ICO_XB_UNIT_ASK;
+        }
+        return ICO_XB_UNIT_CHANGED;
     }
     /* the name says which function it is: held once in both builds, or
        told apart from its namesakes (ICO_XB_NAMESAKE_RULE) */
@@ -3928,7 +4012,10 @@ static int code_patch_of(const IcoSymTab *t, const IcoSymUnit *w, int rules)
    function pointer (no word of the state inside
    it, its end word on the fibers only in a control page outside the saved
    registers, no cold part: `cold`), so no paused thread sits in it (a
-   START flag beside it is judged by the caller as ever); 0: a word holds it
+   START flag beside it is judged by the caller as ever); 2: words lie inside
+   it in plain data alone, which the load keeps as they are: the caller must
+   give them a translation to themselves, or the restore counts each as a
+   word without one and refuses what this verdict let through; 0: a word holds it
    (txt says where); -1: the bytes were not given. */
 static int held_check(const IcoXbNow *now, uint64_t start, uint64_t size, unsigned f, int cold,
                       char *txt, size_t tn)
@@ -3977,7 +4064,7 @@ static int held_check(const IcoXbNow *now, uint64_t start, uint64_t size, unsign
                      "a word inside it (+0x%llx) lies only in %s, plain data (a value some code "
                      "stored, no thread's frame): kept as it is",
                      (unsigned long long)(h.word - start), at);
-            return 1;
+            return 2;
         }
         ico_xb_held_text(&h, at, sizeof at);
         snprintf(txt, tn,
@@ -4025,6 +4112,8 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
     size_t dbytes, pbytes, hbytes, n_umap = 0;
     const unsigned char *u, *d, *pt, *bl, *ls, *pg, *prd, *pool;
     UMap *umap = NULL;
+    uint64_t *smap = NULL; /* the functions the record's words inside are leftovers of */
+    size_t n_smap = 0;
     Spans *fsp = NULL; /* per fiber slot (fiber id - 1): its page words' points */
     size_t n_fsp = 0, f_i;
     const char *str;
@@ -4265,7 +4354,8 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
     }
     /* the units */
     umap = (UMap *)malloc((nu ? nu : 1) * sizeof *umap);
-    if (umap == NULL) {
+    smap = (uint64_t *)malloc((nu ? nu : 1) * sizeof *smap);
+    if (umap == NULL || smap == NULL) {
         FAIL(v, ICO_XB_BAD, "no memory for the units' map");
     }
     for (i = 0; i < nu; i++) {
@@ -4275,7 +4365,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         const char *nm = NAME_AT(get32(r + 32));
         const IcoSymUnit *w = NULL;
         int strict = (f & (XU_START | XU_POSITION)) != 0;
-        int same = 0, named, vd;
+        int same = 0, named, vd, kept = 0, ask = 0;
         IcoXbUnitIn in;
 
         /* the unit's verdict (ico_xb_unit_verdict: the package's check runs
@@ -4287,15 +4377,30 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
         in.hash = get64(r + 24);
         in.rules = (int)get32(sec + H_RULES);
         in.start = (f & XU_START) != 0;
+        in.inside = (f & XU_POSITION) != 0;
         in.unique = (f & XU_UNIQUE) != 0;
+        in.count = f >> XU_COUNT_SHIFT;
+        f &= (1u << XU_COUNT_SHIFT) - 1u;
+        in.seen = 0;
+        if (now->no_table && !in.unique && in.count == 0) {
+            uint32_t q;
+
+            for (q = 0; q < nu; q++) {
+                const unsigned char *o = u + (size_t)q * UNIT_BYTES;
+
+                if (get64(o + 16) == in.name_hash && get32(o + 36) >= in.seen) {
+                    in.seen = get32(o + 36) + 1u;
+                }
+            }
+        }
         in.xlated = v->xlated;
         vd = ico_xb_unit_verdict(now, t, &in, &w);
-        if (vd == ICO_XB_UNIT_MISSING) {
-            if (strict) {
-                BLOCK(v, ICO_XB_CODE, "the function %s is missing here", nm);
-            }
+        if (w == NULL && !strict) {
             v->soft_left++;
             continue;
+        }
+        if (w == NULL && (f & XU_START) != 0) {
+            BLOCK(v, ICO_XB_CODE, "the function %s is missing here", nm);
         }
         same = vd == ICO_XB_UNIT_SAME;
         named = vd == ICO_XB_UNIT_UNIQUE || vd == ICO_XB_UNIT_TOLD;
@@ -4306,6 +4411,43 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             }
         } else if (vd == ICO_XB_UNIT_ASK) {
             v->want_namesakes = 1;
+        }
+        if (vd == ICO_XB_UNIT_ASK && unit_same(now, t, &in, w)) {
+            /* its code at its number, which may be another function's here:
+               the saving version's functions settle it before any byte of
+               the state is read */
+            BLOCK(v, ICO_XB_CODE,
+                  "the function %s: whether number %u of its name is the same function here is not "
+                  "known",
+                  nm, (unsigned)get32(r + 36) + 1u);
+        }
+        if (!same && (f & XU_POSITION) != 0) {
+            /* a function no paused thread can sit in: the words inside it
+               are leftovers wherever they lie (ICO_XB_STALE_RULE) */
+            int stale = ico_xb_unit_stale(now, &in);
+
+            if (stale < 0) {
+                ask = 1; /* unless its bytes settle it below */
+            } else if (stale && (start + 1 + 0xFFFu) >> 12 << 12 < start + size) {
+                /* a page starts inside it */
+                if (now->fibers == NULL) {
+                    v->want_fibers = 1;
+                    v->want_regions = 1;
+                    stale = 0;
+                } else {
+                    stale = !page_inside(now, start + 1, start + size);
+                }
+            }
+            if (stale > 0) {
+                if (v->stale++ == 0) {
+                    snprintf(v->stale_txt, sizeof v->stale_txt, "%.60s (number %u)", nm,
+                             (unsigned)get32(r + 36) + 1u);
+                }
+                smap[n_smap++] = start;
+                kept = 1;
+                f &= ~XU_POSITION;
+                strict = (f & XU_START) != 0;
+            }
         }
         if (!same && ((f & XU_POSITION) != 0 || ((f & XU_START) != 0 && !named))) {
             char held[256];
@@ -4322,9 +4464,10 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 cold = strncmp(o, nm, nml) == 0 && strncmp(o + nml, ".cold", 5) == 0;
             }
             hk = held_check(now, start, size, f, cold, held, sizeof held);
-            if (hk == 1) {
-                /* no paused thread in it, nothing points into it: as a
-                   function no word needs */
+            if (hk > 0) {
+                /* no paused thread in it, nothing points into it but a
+                   stored value (kept): as a function no word needs */
+                kept |= hk == 2;
                 if (v->not_held++ == 0) {
                     snprintf(v->not_held_txt, sizeof v->not_held_txt, "%.60s: %.190s", nm, held);
                 }
@@ -4336,6 +4479,10 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             } else if (v->held[0] == '\0') {
                 snprintf(v->held, sizeof v->held, "%.60s: %.190s", nm, held);
             }
+        }
+        v->want_namesakes |= ask && (f & XU_POSITION) != 0;
+        if (w == NULL && (f & XU_POSITION) != 0) {
+            BLOCK(v, ICO_XB_CODE, "the function %s is missing here", nm);
         }
         if (!same && ((f & XU_POSITION) != 0 || ((f & XU_START) != 0 && !named))) {
             v->code_patch = code_patch_of(
@@ -4357,8 +4504,13 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             span_add(&spans, start, start + size - 1, w->start);
         } else if ((f & XU_START) != 0) {
             span_add(&points, start, start, w->start);
-        } else {
+        } else if (!kept) {
             v->soft_left++;
+        }
+        if (kept) {
+            /* the words inside it stay as they are, said to the restore as
+               it reads every other word: by a translation */
+            span_add(&spans, start + 1, start + size - 1, start + 1);
         }
         v->units++;
     }
@@ -4690,7 +4842,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
             uint64_t q = 0, to = 0, k;
             const char *nm0 = "";
             uint32_t off0 = 0;
-            int have_q = 0, have_n;
+            int have_q = 0, have_n, left_over = 0;
 
             size_t nc = 0, j;
             int split = 0, ord_apart;
@@ -4704,6 +4856,13 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                     continue;
                 }
                 m = umap_find(umap, n_umap, get64(pp));
+                for (j = 0; m == NULL && j < n_smap && smap[j] != get64(pp); j++) {}
+                if (m == NULL && j < n_smap) {
+                    /* a function no paused thread sits in made no page one
+                       holds (ICO_XB_STALE_RULE) */
+                    left_over = 1;
+                    continue;
+                }
                 if (m == NULL && v->blocked > 0) {
                     continue; /* its function was refused above */
                 }
@@ -4932,6 +5091,12 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
                 }
                 span_add(&fsp[fib - 1], w, w, q);
                 v->pages++;
+            } else if (left_over) {
+                /* no waiting function makes it: an address of its own, or a
+                   leftover too, kept as it is */
+                if (!have_n) {
+                    span_add(&fsp[fib - 1], w, w, w);
+                }
             } else if (v->blocked == 0) {
                 FAIL(v, ICO_XB_BAD, "the symbols record's page word has no producer");
             }
@@ -4998,6 +5163,7 @@ int ico_xb_check(const void *secv, size_t n, const IcoXbNow *now, IcoXbVerdict *
     pl_free(&pc);
     free(cand);
     free(umap);
+    free(smap);
     free(fsp);
     return ICO_XB_OK;
 fail:
@@ -5006,6 +5172,7 @@ fail:
     pl_free(&pc);
     free(cand);
     free(umap);
+    free(smap);
     for (f_i = 0; f_i < n_fsp; f_i++) {
         free(fsp[f_i].p);
     }

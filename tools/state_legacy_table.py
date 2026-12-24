@@ -83,6 +83,20 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       with "-" for the game column, which the package's check of every table
       (tools/state_carry_check.py legacy) reads as the functions its states can hold.
 
+  state_legacy_table.py frames --name TABLE (--so LIB --syms SYMS.gz | --apk APK) [--root DIR]
+      Adds frames.z to an existing table from its release's staged library or its released APK,
+      checked to be that release's by every function's code hash: one bit per hashes.z row, set when a
+      paused thread can sit in that function (frame_words), by which the load knows a word
+      inside any other for a leftover (state_xbuild.h ICO_XB_STALE_RULE).  build --record 3
+      writes it for a new table; a table without it does not say, and its states load as before.
+
+  state_legacy_table.py homes --name TABLE --so LIB --syms SYMS.gz --map MAP [--root DIR]
+      Adds homes.z to the newest release's table from its staged library: each function of a
+      repeated name that its states can hold (a paused frame, or its start), with the object the
+      link map says it came from (home_rows).  The gate fails when one the load finds by its
+      number and code hash comes from another source file here (gate_homes).  build --map writes
+      it for a new table.
+
   state_legacy_table.py jumps --name TABLE --so LIB --syms SYMS.gz --map MAP [--root DIR]
       Adds jumps.z to an existing table with locals.z from its release's staged library: its
       functions' jump tables (.rodata.<function> input sections that hold no symbol), which a
@@ -506,6 +520,10 @@ def build(a):
     cz = deflate(carry_rows(gzip.decompress(syms).decode(), sec_lines, so))
     if a.record == 3:
         files = {"hashes.z": hz, "carry.z": cz}
+        # the functions a paused thread can sit in (the load's leftover rule)
+        files[FRAMES], held, units = frames_bytes(so, gzip.decompress(syms).decode(), sec_lines)
+        print("state_legacy_table: %s: a paused thread can sit in %d of its %d functions (%s)" %
+              (a.name, held, units, FRAMES))
         if a.map is not None and not a.hashes_only:
             # the read-only windows its states hold by construction (the next package gate's)
             rows, dead = rohold_rows(so, gzip.decompress(syms).decode(), a.map, a.root_tree,
@@ -516,7 +534,11 @@ def build(a):
             lrows = local_rows(a.map, so)
             files["locals.z"] = locals_pack(lrows)
             # the functions whose start its states can hold (the next package gate's)
-            files[TAKEN] = taken_pack(taken_rows(so, gzip.decompress(syms).decode(), a.map, a.root_tree))
+            trows = taken_rows(so, gzip.decompress(syms).decode(), a.map, a.root_tree)
+            files[TAKEN] = taken_pack(trows)
+            # the source of each function of a repeated name its states can hold (the same gate's)
+            files[HOMES] = homes_pack(home_rows(so, gzip.decompress(syms).decode(), a.map,
+                                                {r[0] for r in trows}))
             print("state_legacy_table: %s: %d compiler-private read-only objects (locals.z), %d of the windows "
                   "lie in one" % (a.name, len(lrows), sum(1 for r in rows if local_at(lrows, r[1]) is not None)))
             print("state_legacy_table: %s: %d read-only windows its states hold by construction (%d texts), "
@@ -661,9 +683,22 @@ def check(a):
                 want = ["carry.z", "hashes.z", "syms.gzip"] if d == newest_release(root) else \
                     ["carry.z", "hashes.z", NAMESAKES, TAKEN] if m["kind"] == "release" or NAMESAKES in m["files"] \
                     else ["carry.z", "hashes.z"]
+                if FRAMES in m["files"]:
+                    # where a thread can sit (tables from v0.12.7's on)
+                    want.append(FRAMES)
+                    if len(inflate(open(os.path.join(p, FRAMES), "rb").read())) != (len(offs) + 7) // 8:
+                        bad.append("%s: %s does not hold a bit per code hash" % (d, FRAMES))
+                elif newest_kept(want):
+                    bad.append("%s: no %s (the functions a thread can sit in: the frames subcommand)" % (d, FRAMES))
                 if not newest_kept(want) and TAKEN in m["files"]:
                     taken_unpack(open(os.path.join(p, TAKEN), "rb").read())
                 newest = newest_kept(want)
+                if newest and HOMES in m["files"]:
+                    want.append(HOMES)  # its repeated names' source files (build --map)
+                    if any(r[0] not in offs for r in homes_unpack(open(os.path.join(p, HOMES), "rb").read())):
+                        bad.append("%s: %s names an address no code hash has" % (d, HOMES))
+                elif newest:
+                    bad.append("%s: no %s (the sources of its repeated names: the homes subcommand)" % (d, HOMES))
                 if newest and "ro.z" in m["files"]:
                     want.insert(2, "ro.z")  # its read-only contents (tables built from v0.12.2 on)
                 if newest and "rohold.z" in m["files"]:
@@ -870,6 +905,286 @@ def frame_holders(units, so, loads, indirect=True):
     return seen
 
 
+FRAMES = "frames.z"  # port/platform/state_legacy.h ICO_LEGACY_FRAMES
+# the library's imports that return without running any code of the game's: no callback, no
+# signal, no thread switch (stdio among them: the library imports no funopen; frame_words checks)
+PLAIN_IMPORT = re.compile(
+    r"^(?:__(?:v?s?n?printf|mem\w+|str\w+|fread|fwrite)_chk\d?|__stack_chk_fail|abort|__errno|"
+    r"v?[sf]?n?printf|vasprintf|sscanf|fputs|fputc|puts|fwrite|fread|fgets|fflush|fopen|fclose|"
+    r"fseeko?|ftello?|feof|ferror|fileno|rewind|mem(?:cpy|move|set|cmp|chr)|"
+    r"str(?:len|cmp|ncmp|casecmp|ncasecmp|cpy|ncpy|cat|chr|rchr|str|spn|cspn|pbrk|tok|to\w+|dup|"
+    r"error|ftime)|ato[if]|malloc|calloc|realloc|free|a?(?:sin|cos|tan)f?|sincosf|atan2f?|"
+    r"exp2?f?|log(?:10)?|powf?|fmodf|hypotf?|ldexpf?|frexp|clock_gettime|clock|time|gmtime|"
+    r"localtime(?:_r)?|difftime|getenv|pthread_(?:mutex_(?:un)?lock|self|equal|getspecific)|"
+    r"gettid|getpid)$")
+
+
+def frame_words(units, so, loads):
+    """the starts of the units a paused thread can have a word of its own inside: a frame's
+    return address.  Stricter than frame_holders, for the load takes a word inside any other unit
+    for a leftover (state_xbuild.h ICO_XB_STALE_RULE), so whatever is not known counts as one that
+    can: ico_fiber_yield and the switch itself; every unit with an indirect call or an indirect
+    jump (a tail call through a pointer returns to its caller's caller, which it must reach); one
+    that calls an import not known to be plain (PLAIN_IMPORT: qsort calls back) or branches to an
+    address in no unit; and every unit that reaches one of these by a branch of any kind, by
+    running on into the next unit, or through the PLT by the name it binds.  By unit, not by
+    name."""
+    starts = [a for a, _, _ in units]
+    plt = plt_names(so)
+    by_name = {}
+    for a, _, nm in units:
+        by_name.setdefault(nm, []).append(a)
+    stdio = not any(re.match(r"^(?:funopen(?:64)?|fopencookie)$", n) for n in plt.values())
+    sx, callers, seeds = code_hash_a64.sext, {}, set()
+    for i, (a, e, nm) in enumerate(units):
+        if nm in ("ico_fiber_yield", "mco_yield", "_mco_switch"):
+            seeds.add(a)
+        c = va_bytes(so, loads, a, e)
+        last = 0
+        for k in range(len(c) // 4):
+            w = code_hash_a64.rd32(c, 4 * k)
+            if w not in (0, 0xD503201F):
+                last = w
+            if w & 0xFE000000 == 0xD6000000:
+                if (w >> 21) & 3 != 2:  # BR, BLR (and their authenticated kin), not RET
+                    seeds.add(a)
+                continue
+            if w & 0x7C000000 == 0x14000000:  # B, BL
+                t = a + 4 * k + sx(w & 0x3FFFFFF, 26) * 4
+            elif w & 0x7E000000 == 0x36000000:  # TBZ, TBNZ
+                t = a + 4 * k + sx((w >> 5) & 0x3FFF, 14) * 4
+            elif w & 0x7E000000 == 0x34000000 or w & 0xFF000000 == 0x54000000:  # CBZ, CBNZ, B.cond
+                t = a + 4 * k + sx((w >> 5) & 0x7FFFF, 19) * 4
+            else:
+                continue
+            if a <= t < e:
+                continue
+            if t in plt:
+                to = by_name.get(plt[t], [])
+                if not to and not (PLAIN_IMPORT.match(plt[t]) and (stdio or not re.search(
+                        r"^(?:v?f?printf|f\w+|puts|__f\w+|rewind)$", plt[t]))):
+                    seeds.add(a)
+            else:
+                j = bisect.bisect_right(starts, t) - 1
+                to = [units[j][0]] if j >= 0 and units[j][0] <= t < units[j][1] else []
+                if not to:
+                    seeds.add(a)
+            for x in to:
+                callers.setdefault(x, set()).add(a)
+        if i + 1 < len(units) and not (last & 0x7C000000 == 0x14000000 or last & 0xFE000000 == 0xD6000000 or
+                                       last & 0xFFE00000 == 0xD4200000):
+            callers.setdefault(units[i + 1][0], set()).add(a)  # it runs on
+    seen, work = set(seeds), list(seeds)
+    while work:
+        for x in callers.get(work.pop(), ()):
+            if x not in seen:
+                seen.add(x)
+                work.append(x)
+    return seen
+
+
+def frames_bytes(so, syms_text, sec_lines):
+    """frames.z's bytes (state_legacy.h): a bit per hashes.z row, set when a paused thread can sit
+    in that unit (frame_words); with the counts of the set ones and of all"""
+    lo, hi = code_range(sec_lines)
+    units = unit_starts(syms_text, lo, hi)
+    held = frame_words(units, so, load_map(so))
+    if not any(nm == "ico_fiber_yield" for _, _, nm in units):
+        sys.exit("state_legacy_table: the library names no ico_fiber_yield: where a thread waits is not known")
+    bits = bytearray((len(units) + 7) // 8)
+    for i, (a, _, _) in enumerate(units):
+        if a in held:
+            bits[i // 8] |= 1 << (i % 8)
+    return deflate(bytes(bits)), len(held), len(units)
+
+
+def frames(a):
+    """adds frames.z to an existing table from its release's own library: the package's staged
+    libmain.so and libmain.syms.gz, or the released APK's (its SHA-256 the manifest's), checked to
+    be that release's by the code hashes of every function (hashes.z)"""
+    d = os.path.join(a.root, a.name)
+    m = manifest(d)
+    if a.apk is not None:
+        apk = open(a.apk, "rb").read()
+        if sha(apk) != m.get("apk_sha256"):
+            sys.exit("state_legacy_table: frames: %s is not the APK %s was built from (its SHA-256 differs)" %
+                     (a.apk, a.name))
+        with zipfile.ZipFile(io.BytesIO(apk)) as z:
+            so = z.read("lib/arm64-v8a/libmain.so")
+            st = gzip.decompress(z.read("assets/libmain.syms.gz")).decode()
+    elif a.so is None or a.syms is None:
+        sys.exit("state_legacy_table: frames: give --apk, or --so and --syms")
+    else:
+        so = open(a.so, "rb").read()
+        st = gzip.decompress(open(a.syms, "rb").read()).decode()
+    if not any(l.startswith("section ") for l in st.splitlines()) and \
+            os.path.isfile(os.path.join(d, "sections.txt")):
+        st += open(os.path.join(d, "sections.txt")).read()  # a format 2 table's (before v0.11.9)
+    sec_lines = [l for l in st.splitlines() if l.startswith("section ")]
+    rows = b"".join(struct.pack("<IQQ", a0, h1, h) for a0, h1, h in
+                    unit_hashes(st, sec_lines, so, int(m.get("hash_verify_rules", "1"))))
+    if rows != inflate(open(os.path.join(d, "hashes.z"), "rb").read()):
+        sys.exit("state_legacy_table: frames: %s is not the library of %s (its code hashes differ from the "
+                 "table's)" % (a.apk or a.so, a.name))
+    b, held, units = frames_bytes(so, st, sec_lines)
+    with open(os.path.join(d, FRAMES), "wb") as f:
+        f.write(b)
+    lines = [l for l in open(os.path.join(d, "manifest.txt")) if not l.startswith("file %s " % FRAMES)]
+    lines.append("file %s %d %s\n" % (FRAMES, len(b), sha(b)))
+    head = [l for l in lines if not l.startswith("file ")]
+    with open(os.path.join(d, "manifest.txt"), "w") as f:
+        f.write("".join(head + sorted(l for l in lines if l.startswith("file "))))
+    print("state_legacy_table: %s: a paused thread can sit in %d of its %d functions (%s)" %
+          (a.name, held, units, FRAMES))
+
+
+HOMES = "homes.z"  # a table's functions of a repeated name a state can hold, each with its object
+MAP_CODE = re.compile(r"^\s*([0-9a-f]+)\s+[0-9a-f]+\s+([0-9a-f]+)\s+\d+\s{9}(\S.*):\(\.text[^()]*\)$")
+
+
+def map_objects(map_path):
+    """lld's link map's code input sections in address order: [(start, end, object)], an object by
+    its archive's and its own file name ("libico_game.a:way_tool.c") or by its path from its
+    target's directory ("port/data/tables.c")"""
+    out = []
+    for line in open(map_path, errors="replace"):
+        m = MAP_CODE.match(line)
+        if m is None or int(m.group(2), 16) == 0:
+            continue
+        obj = m.group(3)
+        g = re.search(r"([^/()]+)\(([^()]+)\)$", obj)
+        obj = "%s:%s" % g.groups() if g else re.sub(r"^.*?\.dir/", "", obj)
+        lo = int(m.group(1), 16)
+        out.append((lo, lo + int(m.group(2), 16), re.sub(r"\.o$", "", obj).replace(" ", "_")))
+    return sorted(out)
+
+
+def object_at(objs, x):
+    """the object of map_objects whose code holds address x, "-" for none"""
+    i = bisect.bisect_right(objs, (x, float("inf"), "")) - 1
+    return objs[i][2] if i >= 0 and objs[i][0] <= x < objs[i][1] else "-"
+
+
+def home_rows(so, syms_text, map_path, taken):
+    """homes.z's rows [(start, taken, object, name)]: the functions of a name the library holds
+    more than once that a state can hold, by a paused thread's frame (frame_words) or by their
+    start (taken: the starts of taken.z), each with the object the link map says it came from.
+    The code hash leaves out what a function calls, so two files' statics can hash alike: the
+    next package gate tells by the objects whether a number still means the same one (gate_homes)"""
+    lo, hi = code_range([l for l in syms_text.splitlines() if l.startswith("section ")])
+    units = unit_starts(syms_text, lo, hi)
+    count = {}
+    for _, _, nm in units:
+        count[nm] = count.get(nm, 0) + 1
+    held = frame_words(units, so, load_map(so))
+    objs = map_objects(map_path)
+    return [(st, int(st in taken), object_at(objs, st), nm) for st, _, nm in units
+            if count[nm] > 1 and (st in held or st in taken)]
+
+
+def homes_pack(rows):
+    return deflate("".join("%x %d %s %s\n" % r for r in rows).encode())
+
+
+def homes_unpack(b):
+    return [(int(t[0], 16), int(t[1]), t[2], t[3]) for t in
+            (l.split() for l in inflate(b).decode().splitlines())]
+
+
+def same_home(old, now, olds, nows):
+    """whether two objects are one source: the same object, or (a file moved to another target or
+    folder) the same file name, held by no other of that name's functions in either build"""
+    def base(o):
+        return re.split(r"[/:]", o)[-1]
+    if old == "-" or now == "-":
+        return False
+    return old == now or (base(old) == base(now) and
+                          [base(o) for o in olds].count(base(old)) == 1 and
+                          [base(o) for o in nows].count(base(now)) == 1)
+
+
+def gate_homes(name, root, old_units, old_hash, units, syms, sec_lines, so, map_path):
+    """fails for each function of a repeated name that the release's states can hold (homes.z) and
+    that the load takes for the function of its number here, when that one comes from another
+    source file: as many of the name in both builds and the same code hash there (state_xbuild.h
+    ICO_XB_NUMBER_RULE), or its start held and told apart from its namesakes.  One static gone and
+    another of its shape in an earlier file leave both as they were, and a paused thread would go
+    on in the other file's function.  code_changes.txt's 'home <table> <name#N> <object here>'
+    records one that is the same function (its file renamed).  The failing keys."""
+    p = os.path.join(root, name, HOMES)
+    if not os.path.isfile(p):
+        print("state_legacy_table: gate:%s %s has no %s: which file each function of a repeated name came from "
+              "is not judged (the homes subcommand adds it)" %
+              (" FAIL" if name == newest_release(root) else "  ", name, HOMES))
+        return [HOMES] if name == newest_release(root) else []
+    old_by, now_by = {}, {}
+    rows = {r[0]: r for r in homes_unpack(open(p, "rb").read())}
+    names = {r[3] for r in rows.values()}
+    for by, us in ((old_by, old_units), (now_by, units)):
+        for st, _, nm in us:
+            if nm in names:
+                by.setdefault(nm, []).append(st)
+    now_h = {st: h for st, _, h in unit_hashes(syms, sec_lines, so, HASH_RULES, names)}
+    objs = map_objects(map_path)
+    rec = recorded_lines(root, name, "home")
+    bad, noted, judged = [], 0, 0
+    for nm in sorted(names):
+        ost, nst = old_by.get(nm, []), now_by.get(nm, [])
+        if len(ost) != len(nst):
+            continue  # its number is no proof: the load refuses it, or keeps a leftover
+        olds, nows = [old_hash.get(x) for x in ost], [now_h.get(x) for x in nst]
+        ohome = [rows[x][2] if x in rows else "" for x in ost]
+        nhome = [object_at(objs, x) for x in nst]
+        for j, x in enumerate(ost):
+            if x not in rows or start_verdict(olds, nows, j, True) not in (
+                    ("same", "told apart") if rows[x][1] else ("same",)):
+                continue
+            judged += 1
+            if same_home(ohome[j], nhome[j], ohome, nhome):
+                continue
+            key = "%s#%d" % (nm, j)
+            if rec.get(key) == nhome[j]:
+                noted += 1
+                print("state_legacy_table: gate:   recorded in %s: %s is %s's, in %s's %s" %
+                      (CHANGES, key, nhome[j], name, ohome[j]))
+                continue
+            bad.append(key)
+            print("state_legacy_table: gate: FAIL %s is %s's here and %s's in %s, with the same number and "
+                  "code hash: a state holding it would go on in the other file's function. Give the new "
+                  "static another name; only if it is the same function (its file renamed), record "
+                  "'home %s %s %s' in port/state_legacy/%s" %
+                  (key, nhome[j], ohome[j], name, name, key, nhome[j], CHANGES))
+    print("state_legacy_table: gate against %s: %d functions of a repeated name its states can hold and the "
+          "load finds by their number, %d from another file (%d recorded in %s, %d unrecorded)" %
+          (name, judged, noted + len(bad), noted, CHANGES, len(bad)))
+    return bad
+
+
+def homes(a):
+    """adds homes.z to an existing table with taken.z from its release's staged library and link
+    map, checked to be that release's by its symbol file (the table's own)"""
+    d = os.path.join(a.root, a.name)
+    m = manifest(d)
+    syms = gzip.decompress(open(a.syms, "rb").read())
+    if "syms.gzip" not in m["files"] or gzip.decompress(read_syms(d)) != syms:
+        sys.exit("state_legacy_table: homes: %s is not the library of %s (its symbol file differs from the "
+                 "table's)" % (a.syms, a.name))
+    if TAKEN not in m["files"]:
+        sys.exit("state_legacy_table: homes: %s has no %s" % (a.name, TAKEN))
+    starts = {r[0] for r in taken_unpack(open(os.path.join(d, TAKEN), "rb").read())}
+    rows = home_rows(open(a.so, "rb").read(), syms.decode(), a.map, starts)
+    b = homes_pack(rows)
+    with open(os.path.join(d, HOMES), "wb") as f:
+        f.write(b)
+    lines = [l for l in open(os.path.join(d, "manifest.txt")) if not l.startswith("file %s " % HOMES)]
+    lines.append("file %s %d %s\n" % (HOMES, len(b), sha(b)))
+    head = [l for l in lines if not l.startswith("file ")]
+    with open(os.path.join(d, "manifest.txt"), "w") as f:
+        f.write("".join(head + sorted(l for l in lines if l.startswith("file "))))
+    print("state_legacy_table: %s: %d functions of a repeated name its states can hold, %d without an object "
+          "(%s)" % (a.name, len(rows), sum(r[2] == "-" for r in rows), HOMES))
+
+
 def relative_holders(so):
     """{target: [the data addresses holding it]} by the library's dynamic relocations (rela_pairs):
     a pointer the library's data holds from its start (a table's function pointer), held by every
@@ -1071,7 +1386,7 @@ def start_verdict(olds, nows, j, rule):
     """the load's verdict on a word at the start of the release's function number j of a name
     (state_xbuild.c ico_xb_check's units, ICO_XB_NAMESAKE_RULE), olds and nows that name's units in
     address order, each its hash under the current rules (None: not known): "same" (its code is the
-    release's: translated), "unique" (changed, the name held once in both: translated by it),
+    release's, as many of the name in both: translated), "unique" (changed, the name held once in both: translated by it),
     "told apart" (changed, a repeated name, its own code in the release unlike every namesake's
     there, every namesake unchanged at its own ordinal, their code distinct from each other and
     from the changed one here: translated), "missing" (no unit of that
@@ -1081,7 +1396,8 @@ def start_verdict(olds, nows, j, rule):
         return "missing"
     oh, nh = olds[j], nows[j]
     if oh is not None and nh == oh:
-        return "same"
+        # its number means the same function only while the name's count holds (ICO_XB_NUMBER_RULE)
+        return "same" if len(olds) == len(nows) else "refused"
     if len(olds) == 1 and len(nows) == 1:
         return "unique"
     if not rule or len(olds) < 2 or len(olds) != len(nows) or len(olds) > NAMESAKE_MAX:
@@ -1238,6 +1554,14 @@ def gate_starts(name, root, old_units, old_hash, units, syms, sec_lines, so, rec
         nows = [now_h.get(st) for st in nows_st]
         for j in range(len(olds)):
             v = start_verdict(olds, nows, j, rule)
+            if v == "refused" and olds[j] is not None and nows[j] == olds[j] and old_taken and \
+                    old_by_name[nm][j] not in old_taken:
+                # only the name's count changed, and nothing in the release took its address
+                # (taken.z): judged for this build's own taking alone, no state of the release holds it
+                print("state_legacy_table: gate:   note: %s#%d has its code here among %d of the name, %s's %d; "
+                      "the release never took its address, so no state holds its start" %
+                      (nm, j, len(nows), name, len(olds)))
+                v = "same"
             counts[v] = counts.get(v, 0) + 1
             if v == "same":
                 continue
@@ -1857,6 +2181,7 @@ def gate(a):
     h = os.path.join(new_root, "port", "platform", "state_xbuild.h")
     rule = os.path.isfile(h) and NAMESAKE_RULE in open(h, errors="replace").read()
     start_bad = gate_starts(name, root, old_units, old_hash, units, syms, sec_lines, so, rec, rule, game)
+    start_bad += gate_homes(name, root, old_units, old_hash, units, syms, sec_lines, so, a.map)
     more = gate_carry(a, root, name, commit, old_syms, syms, so)
     if bad or every or port_bad or start_bad or more:
         sys.exit(1)
@@ -3235,6 +3560,18 @@ def main():
     j.add_argument("--syms", required=True, help="its release's libmain.syms.gz")
     j.add_argument("--map", required=True, help="its release's link map")
     j.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
+    f = sub.add_parser("frames")
+    f.add_argument("--name", required=True, help="the table (port/state_legacy/<name>)")
+    f.add_argument("--so", help="its release's libmain.so")
+    f.add_argument("--syms", help="its release's libmain.syms.gz")
+    f.add_argument("--apk", help="its release's APK instead (the manifest's apk_sha256)")
+    f.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
+    h = sub.add_parser("homes")
+    h.add_argument("--name", required=True, help="the table (port/state_legacy/<name>)")
+    h.add_argument("--so", required=True, help="its release's libmain.so")
+    h.add_argument("--syms", required=True, help="its release's libmain.syms.gz")
+    h.add_argument("--map", required=True, help="its release's link map")
+    h.add_argument("--root", default=os.path.join(ROOT, "port/state_legacy"))
     n = sub.add_parser("namesakes")
     n.add_argument("--name", required=True, help="the table (port/state_legacy/<name>)")
     n.add_argument("--apk", required=True, help="its release's APK (the manifest's apk_sha256)")
@@ -3254,7 +3591,7 @@ def main():
     if not hasattr(a, "old_tree"):
         a.old_tree = None
     {"build": build, "check": check, "apkcheck": apkcheck, "gate": gate, "was": was, "held": held,
-     "taken": taken, "objcheck": objcheck, "jumps": jumps, "namesakes": namesakes,
+     "taken": taken, "objcheck": objcheck, "jumps": jumps, "frames": frames, "homes": homes, "namesakes": namesakes,
      "sources": sources}[a.cmd](a)
 
 

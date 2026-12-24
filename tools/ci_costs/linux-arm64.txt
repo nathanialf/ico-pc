@@ -1859,6 +1859,7 @@ state_legacy 0.12
 state_legacy_gate 1.43
 state_legacy_sources 1.50  # estimate: 1.0 s local, with git's archive of the release's sources
 state_legacy_tables 0.19
+state_leftover 0.20  # estimate: 0.1 s local
 state_name 0.15
 state_port 0.21
 state_recover 0.03

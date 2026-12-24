@@ -1091,8 +1091,12 @@ def legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, newes
         print("%s: FAIL a state of %s whose verdict needs the table (a changed function of a repeated "
               "name it holds by its start, ICO_XB_NAMESAKE_RULE) takes its checkpoint here" % (pre, name))
         return 1
-    bad, listed = [], 0
-    starts = locals_line = None
+    bad, listed, unsaid = [], 0, set()
+    # a release's table that says where a thread can sit (frames.z) promises the words on a
+    # waiting thread's stack too, the last release's and an earlier one's alike
+    sits = kind == "release" and not any(l.startswith("insides ") and l.endswith(" no-frames")
+                                         for l in out.splitlines())
+    starts = locals_line = insides = None
     for line in out.splitlines():
         t = line.split()
         if not t:
@@ -1133,15 +1137,56 @@ def legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, newes
                 listed += 1
                 print("%s:   listed: the load refuses a state of %s holding the read-only window 0x%x in %s "
                       "(number %d)" % (pre, name, x, t[3], int(t[4]) + 1))
+        elif t[:2] in (["inside", "refused"], ["stack", "refused"]) and len(t) > 3:
+            why = line.split(None, 3)[3]
+            where = "saved data (the arena, with a copy in dead stack)" if t[0] == "inside" else \
+                "waiting thread's stack"
+            here = "" if t[0] == "inside" else ", though its code is here"
+            if newest or sits or (kind == "release" and t[0] == "inside"):
+                bad.append(t[2])
+                print("%s: FAIL a state%s whose %s holds a word inside %s is not resumed exactly%s: %s" % (
+                    pre, "" if newest else " of %s" % name, where, t[2], here, why))
+            elif t[0] == "stack":
+                listed += 1
+                unsaid.add(t[2].split("#")[0])
+            else:
+                listed += 1
+                print("%s:   listed: a state of %s whose %s holds a word inside %s is not resumed "
+                      "exactly%s: %s" % (pre, name, where, t[2], here, why))
+        elif t[0] == "insides":
+            insides = line
         elif t[0] == "starts":
             starts = line
         elif t[0] == "locals":
             locals_line = line
-    if starts is None or locals_line is None:
+    if starts is None or locals_line is None or insides is None:
         raise Fail("the probe's answer lacks its counts:\n" + out)
     print("%s: %s: functions whose start its states can hold, by the load: %s" % (pre, name, starts[7:]))
     print("%s: %s: read-only windows its states hold by construction, by the load's object rule: %s" % (
         pre, name, locals_line[7:]))
+    m = re.match(r"insides (\d+) refused (\d+) stacks (\d+) refused (\d+) stale (\d+) gone (\d+)( no-frames)?$",
+                 insides)
+    if m is None:
+        raise Fail("the probe's count of words inside functions is of another form: " + insides)
+    n, r, sn, sr, stale, gone = (int(x) for x in m.groups()[:6])
+    print("%s: %s: functions its states can hold a word inside, saved, checked and restored by the load: in "
+          "the saved data with a copy in dead stack %d, %d refused; in a waiting thread's stack %d whose code "
+          "is here or that no thread can sit in, %d refused (%d changed, moved or gone, their word a leftover); "
+          "%d a thread can sit in whose code is not here (refused on a stack)" %
+          (pre, name, n, r, sn, sr, stale, gone))
+    if unsaid:
+        print("%s: %s:   listed: a state whose waiting thread's stack holds a word inside one of these names' "
+              "functions takes its checkpoint, though its code is here: %s%s" %
+              (pre, name, ", ".join(sorted(unsaid)), ", ..." if sr > 32 else ""))
+    if m.group(7) is not None:
+        print("%s: %s:   its table has no frames.z: where a thread can sit is not said" % (pre, name))
+        if newest:
+            bad.append("frames.z")
+            print("%s: FAIL the newest release's table must have frames.z (tools/state_legacy_table.py frames)" % pre)
+    named = {k: sum(l.startswith(k + " refused ") for l in out.splitlines()) for k in ("inside", "stack")}
+    for k, c in (("inside", r), ("stack", sr if not unsaid else 0)):
+        if c > named[k]:
+            print("%s: %s:   %d of the %d refused (%s) named" % (pre, name, named[k], c, k))
     print("%s: %s: %d refusals neither proven nor recorded%s%s" % (
         pre, name, len(bad), "" if not bad else " (FAIL)",
         "" if newest else ", %d listed (a state that held one takes its checkpoint)" % listed))

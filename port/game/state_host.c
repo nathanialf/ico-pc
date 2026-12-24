@@ -2831,6 +2831,13 @@ static void xb_log_extra(const IcoXbVerdict *v)
                 "thread may sit in, and its saved bytes show none can; the first, %s\n",
                 v->not_held, v->not_held_txt);
     }
+    if (v->stale > 0) {
+        fprintf(stderr,
+                "state: %u functions that differ here have a word inside them that no paused "
+                "thread returns to (by the saving version's code none can sit there), kept as it "
+                "is; the first, %s\n",
+                v->stale, v->stale_txt);
+    }
     if (v->namesakes > 0) {
         fprintf(stderr,
                 "state: %u functions that differ here, of a name another function shares, are "
@@ -2844,9 +2851,9 @@ static void xb_log_extra(const IcoXbVerdict *v)
 static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow *now,
                            IcoXbVerdict *v);
 
-/* ICO_XB_NAMESAKE_RULE (state_xbuild.h): a check that refused a changed
-   function of a repeated name it holds by its start alone, the saving
-   version's functions not given, checked again with them (its legacy table,
+/* ICO_XB_NAMESAKE_RULE, ICO_XB_NUMBER_RULE and ICO_XB_STALE_RULE
+   (state_xbuild.h): a check that refused a function for want of the saving
+   version's functions, checked again with them (its legacy table,
    lt when already read, else read here; the state's ranges rg place its
    symbols).  The verdict's kind. */
 static int xb_check_namesakes(const char *path, const char *commit, const StateRanges *rg,
@@ -2862,9 +2869,23 @@ static int xb_check_namesakes(const char *path, const char *commit, const StateR
 
     why[0] = '\0';
     if (lt == NULL) {
-        if (ico_legacy_find(legacy_read, NULL, ico_state_platform_tag(), commit, name,
-                            sizeof name) != 1) {
-            snprintf(why, sizeof why, "no legacy table for its version is packaged here");
+        const int found =
+            ico_legacy_find(legacy_read, NULL, ico_state_platform_tag(), commit, name, sizeof name);
+
+        if (found == 0) {
+            /* a build that was never released: judged by the record alone */
+            now->no_table = 1;
+            ico_xb_verdict_free(v);
+            k = xb_check_fibers(path, sec, n, now, v);
+            now->no_table = 0;
+            fprintf(stderr,
+                    "state: no legacy table for its version is packaged here, so its functions of "
+                    "a repeated name are judged by its record alone: %s\n",
+                    k == ICO_XB_OK ? "each is told" : "refused");
+            return k;
+        }
+        if (found < 0) {
+            snprintf(why, sizeof why, "the legacy tables' index cannot be read");
         } else {
             own = ico_legacy_load(legacy_read, NULL, name, why, sizeof why);
             lt = own;
@@ -2889,8 +2910,9 @@ static int xb_check_namesakes(const char *path, const char *commit, const StateR
     }
     if (ot == NULL) {
         fprintf(stderr,
-                "state: a changed function of a name another function shares is held by its start "
-                "alone, and its namesakes cannot be read to tell it apart (%s): refused\n",
+                "state: a function that differs here, or one of a name another function shares, is "
+                "held, and the saving version's functions cannot be read to judge it (%s): "
+                "refused\n",
                 why);
         ico_legacy_free(own);
         return k;
@@ -2898,17 +2920,20 @@ static int xb_check_namesakes(const char *path, const char *commit, const StateR
     now->old_tab = ot;
     now->old_hash = lt->hash;
     now->n_old_hash = lt->n_hash;
+    now->old_holds = lt->holds;
     ico_xb_verdict_free(v);
     k = xb_check_fibers(path, sec, n, now, v);
     fprintf(stderr,
             "state: the saving version's functions read from its legacy table %s%s in %.1f ms to "
-            "tell a changed function of a name another function shares from its namesakes: %u "
-            "told apart\n",
+            "judge those the state holds: %u changed ones told apart from their namesakes, %u with "
+            "a word inside that no paused thread returns to%s\n",
             lt->name, lt->namesakes_only ? " (its namesakes file)" : "", ico_thread_now_ms() - t0,
-            v->namesakes);
+            v->namesakes, v->stale,
+            lt->holds != NULL ? "" : " (its table does not say where one can sit)");
     now->old_tab = NULL;
     now->old_hash = NULL;
     now->n_old_hash = 0;
+    now->old_holds = NULL;
     ico_symtab_free(ot);
     ico_legacy_free(own);
     return k;
@@ -2924,7 +2949,10 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
 {
     static IcoSchedImage img;
 
-    /* the regions the save scans (build_syms_locked), whole */
+    /* the regions the save scans (build_syms_locked), whole; the fibers'
+       section is given as the fibers instead (IcoXbNow.fibers), whose dead
+       stack is told from the live there: as a region its dead words would
+       count as held (state_held.h) */
     /* data: plain data, where no thread's frame or saved context lies
        (IcoXbRegion.data) */
     static const struct {
@@ -2937,8 +2965,7 @@ static int xb_check_fibers(const char *path, const void *sec, size_t n, IcoXbNow
                     {SEC_REG, "the registered blocks", 1},
                     {SEC_AUDIO, "the audio blocks", 1},
                     {SEC_POBJ, "the model tables", 1},
-                    {SEC_SCHED, "the scheduler's table", 0},
-                    {SEC_FIBERS, "the fibers' section", 0}};
+                    {SEC_SCHED, "the scheduler's table", 0}};
 
     IcoXbRegion rg[sizeof reg_secs / sizeof reg_secs[0]];
     size_t nrg = 0;
@@ -3057,6 +3084,8 @@ static int xb_probe_locked(const char *path, const char *commit, IcoXbVerdict *v
     (void)ico_state_image_range(&now.image);
     /* another build's state loads only on its own platform (state_xbuild.h) */
     now.android = strcmp(ico_state_platform_tag(), "android-arm64") == 0;
+    /* the legacy tables are the Android releases' alone */
+    now.no_table = !now.android;
     for (i = 0; i < 2; i++) {
         now.game_lo[i] = s_gdata[i].lo;
         now.game_hi[i] = s_gdata[i].hi;

@@ -62,9 +62,17 @@ proven in not_held.txt it is listed; a name two files of the release define whil
 held one is not judged; an object's source by its path under CMakeFiles. The sources alone
 (source_cases): a function gone, a second static of its name, one of two gone and both of two
 changed fail; one of two changed, a comment, a prototype, a call, a name proven in not_held.txt
-and a function kept behind an attribute do not. The files are written
+and a function kept behind an attribute do not. The load's own answer (inside_cases): a word
+inside a function that a state's saved data alone holds and the load refuses fails
+state_carry_check.py legacy for a release and is listed for a release candidate; one on a
+waiting thread's stack, its function's code here, fails for a release whose table has frames.z,
+and a table without it fails for the last. A repeated name's function from another file at the
+same number with the same code fails the gate (home_cases). The functions a paused thread can sit in (frame_cases), on hand-made code. The files are written
 under $TMPDIR."""
+import argparse
+import contextlib
 import gzip
+import io
 import os
 import shutil
 import struct
@@ -76,6 +84,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TOOL = os.path.join(ROOT, "tools", "state_legacy_table.py")
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import code_hash_a64  # noqa: E402
+import state_carry_check  # noqa: E402
 import state_legacy_table  # noqa: E402
 
 TEXT_LO, TEXT_HI = 0x1000, 0x4000
@@ -205,10 +214,12 @@ def tree(path, block_c=BLOCK_C, grown=None, more=()):
         write(os.path.join(path, f), text)
 
 
-def link_map():
+def link_map(objs=None):
+    """lld's link map of FUNCS; objs: {address: object} for the ones another object holds"""
     out = ["             VMA              LMA     Size Align Out     In      Symbol"]
     for name, at, src in FUNCS:
         obj = "libico_game.a(%s.o)" % src if src else "libico_platform.a(fiber.c.o)"
+        obj = (objs or {}).get(at, obj)
         out.append("%16x %16x %8x %5d         %s:(.text.%s)" % (at, at, 16, 4, obj, name))
         out.append("%16x %16x %8x %5d                 %s" % (at, at, 16, 1, name))
     return "\n".join(out) + "\n"
@@ -242,16 +253,20 @@ def table(root, so, ro=False, extra="", rohold=None, strings=(), locals_=None, j
         write(os.path.join(d, "locals.z"), state_legacy_table.locals_pack(locals_))
     if jumps is not None:
         write(os.path.join(d, "jumps.z"), state_legacy_table.locals_pack(jumps))
+    # the release's own link map gives its repeated names' objects
+    write(os.path.join(root, "rel.map"), link_map())
+    write(os.path.join(d, "homes.z"), state_legacy_table.homes_pack(
+        state_legacy_table.home_rows(so, sy, os.path.join(root, "rel.map"), set())))
     write(os.path.join(d, "manifest.txt"), "commit v9.9.8-1-g0123456789\nplatform android-arm64\nkind release\n"
           "record 3\nhash_rules %d\nhash_verify_rules 2\nhashes %d\n" % (state_legacy_table.HASH_RULES, len(hs)) +
           "".join("strings %x %x\n" % st for st in strings))
     write(os.path.join(root, "index.txt"), "android-arm64 release v9.9.9-android v9.9.8-1-g0123456789\n")
 
 
-def gate(tmp, root, so, changed=(), sizes=None, extra=""):
+def gate(tmp, root, so, changed=(), sizes=None, extra="", objs=None):
     write(os.path.join(tmp, "new.so"), so)
     write(os.path.join(tmp, "new.syms.gz"), gzip.compress(syms(sizes, extra).encode()))
-    write(os.path.join(tmp, "new.map"), link_map())
+    write(os.path.join(tmp, "new.map"), link_map(objs))
     write(os.path.join(tmp, "changed.txt"), "\n".join(changed) + "\n")
     p = subprocess.run([sys.executable, "-I", TOOL, "gate", "--so", os.path.join(tmp, "new.so"),
                         "--syms", os.path.join(tmp, "new.syms.gz"), "--map", os.path.join(tmp, "new.map"),
@@ -700,6 +715,19 @@ def namesake_cases(tmp, root, files):
     if rc != 0 or "no state holds it (not_held.txt): gGone: only ever passed to qsort" not in out:
         bad.append("a function the release took, gone here, proven not held: exit %d: %s" % (rc, out))
     os.remove(os.path.join(root, "not_held.txt"))
+    # one more gRep in front, each number's code as it was: its start refused when the release took
+    # its address, a note when only this build does
+    keep = FUNCS[3]
+    for row, want in (((0x3000, "c", 1, "gRep"), 1), ((0x3a00, "c", 0, "pNext"), 0)):
+        table(root, library())
+        with_taken(root, [row])
+        FUNCS[3] = ("gRep", 0x2800, "camera-root.c")
+        rc, out = gate(tmp, root, library(hold=0x3000), cam)
+        FUNCS[3] = keep
+        if (rc != 0) != bool(want) or ("FAIL v9.9.9-android's states holding the start of gRep#0" in out) != \
+                bool(want) or ("note: gRep#0 has its code here" in out) == bool(want):
+            bad.append("one more of the name in front, taken %s: exit %d: %s" % (row[3], rc, out))
+    table(root, library())
     # the load's predicate itself: every refusal a case of its own
     sv = state_legacy_table.start_verdict
     many = list(range(1, 18))
@@ -712,6 +740,8 @@ def namesake_cases(tmp, root, files):
              (([1, 1], [5, 1], 0, True), "refused"), (([1, 2, 1], [5, 2, 1], 0, True), "refused"),
              # the counts differ: a namesake added (two then three)
              (([1, 2], [5, 2, 7], 0, True), "refused"),
+             # its code at its number, but one more of the name: the number proves nothing
+             (([1, 2], [1, 2, 7], 0, True), "refused"),
              # an unknown hash: the changed one's own, a namesake's
              (([None, 2], [5, 2], 0, True), "refused"), (([1, None], [5, None], 0, True), "refused"),
              # more namesakes than the load compares (NAMESAKE_MAX), and as many
@@ -856,6 +886,155 @@ def thread_cases(tmp):
     return bad
 
 
+def inside_cases(tmp):
+    """state_carry_check.py legacy on the load's answer for a word inside a function that the saved
+    data alone holds (state_legacy_judge.c judge_insides): one refused fails for the last release and
+    for an earlier one, is listed for a release candidate; none refused passes; an answer without
+    the count is an error, not a pass"""
+    bad = []
+    counts = ("starts 1 same 1 unique 0 told 0 refused 0 from taken.z\n"
+              "locals windows 0 inside 0 found 0 refused 0 objects 0\n")
+    refused = "inside refused snprintf#133 1 program words in live memory had no translation\n"
+    stack = "stack refused thStart#1 the check refuses it: the function thStart changed\n"
+    clean = "insides 9 refused 0 stacks 7 refused 0 stale 2 gone 2\n"
+    args = argparse.Namespace(records=os.path.join(tmp, "none"), binary="lib.so")
+    keep = state_carry_check.run_legacy_probe
+
+    def judge(answer, kind, newest):
+        state_carry_check.run_legacy_probe = lambda *_a, **_k: (0, answer)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            n = state_carry_check.legacy_one(args, None, None, tmp, None, None, kind, "v9.9.9-android", "c", newest)
+        return n, out.getvalue()
+
+    try:
+        lost = counts + refused + clean.replace("9 refused 0", "9 refused 1")
+        for kind, newest, want in (("release", True, 1), ("release", False, 1), ("rc", False, 0)):
+            n, out = judge(lost, kind, newest)
+            if n != want or ("FAIL" in out) != bool(want) or "snprintf#133" not in out:
+                bad.append("a word inside a function refused (%s, newest %s): %d: %s" % (kind, newest, n, out))
+        # on a waiting thread's stack, a function whose code is here: fails for each release whose
+        # table says where a thread can sit, listed for one whose table does not
+        lost = counts + stack + clean.replace("7 refused 0", "7 refused 1")
+        for kind, newest, says, want in (("release", True, True, 1), ("release", False, True, 1),
+                                         ("release", False, False, 0), ("rc", False, True, 0)):
+            n, out = judge(lost if says else lost.replace("gone 2", "gone 2 no-frames"), kind, newest)
+            if n != want or ("FAIL" in out) != bool(want) or "thStart" not in out:
+                bad.append("a word on a stack refused, its function here (%s, newest %s, frames %s): %d: %s" % (
+                    kind, newest, says, n, out))
+        n, out = judge(counts + clean, "release", True)
+        if n != 0 or "FAIL" in out or "in dead stack 9, 0 refused" not in out:
+            bad.append("no word inside a function refused: %d: %s" % (n, out))
+        # a table that does not say where a thread can sit: the last release's must
+        for newest in (True, False):
+            n, out = judge(counts + clean.replace("gone 2", "gone 2 no-frames"), "release", newest)
+            if n != newest or ("FAIL the newest release's table must have frames.z" in out) != newest:
+                bad.append("a table without frames.z (newest %s): %d: %s" % (newest, n, out))
+        try:
+            judge(counts, "release", True)
+            bad.append("an answer without the count of words inside a function passes")
+        except state_carry_check.Fail:
+            pass
+    finally:
+        state_carry_check.run_legacy_probe = keep
+    return bad
+
+
+def home_cases(tmp, root, rel):
+    """a repeated name's number and code hash the same here, its function another file's
+    (gate_homes): one static gone and one of its shape added elsewhere"""
+    bad = []
+    one = "libico_game.a(camera-root.c.o)"
+    gone = {0x3000: "libico_game.a(way_new.c.o)"}
+    rc, out = gate(tmp, root, rel)
+    if rc != 0 or "2 functions of a repeated name its states can hold and the load finds by their " \
+            "number, 0 from another file" not in out:
+        bad.append("the release's own objects: exit %d: %s" % (rc, out))
+    rc, out = gate(tmp, root, rel, objs=gone)
+    if rc == 0 or "FAIL gRep#0 is libico_game.a:way_new.c's here and libico_game.a:camera-root.c's in " \
+            "v9.9.9-android" not in out or "FAIL gRep#1" in out:
+        bad.append("another file's function at its number: exit %d: %s" % (rc, out))
+    changes = os.path.join(root, "code_changes.txt")
+    for obj, want in (("libico_game.a:way_new.c", 0), ("libico_game.a:other.c", 1)):
+        write(changes, "home v9.9.9-android gRep#0 %s\n" % obj)
+        rc, out = gate(tmp, root, rel, objs=gone)
+        if (rc != 0) != bool(want) or ("recorded in code_changes.txt: gRep#0" in out) == bool(want):
+            bad.append("the same, recorded as %s: exit %d: %s" % (obj, rc, out))
+    os.remove(changes)
+    # its code changed too: the load refuses it by its hash, nothing to tell
+    rc, out = gate(tmp, root, library(change=("gRep#0", 3, 0xF9400820)), ["ico2/x.c"], objs=gone)
+    if "FAIL gRep#0 is " in out:
+        bad.append("another file's function, its code another: exit %d: %s" % (rc, out))
+    # the last release's table must have the rows
+    os.rename(os.path.join(root, "v9.9.9-android", "homes.z"), os.path.join(tmp, "homes.keep"))
+    rc, out = gate(tmp, root, rel)
+    if rc == 0 or "FAIL v9.9.9-android has no homes.z" not in out:
+        bad.append("no homes.z: exit %d: %s" % (rc, out))
+    os.rename(os.path.join(tmp, "homes.keep"), os.path.join(root, "v9.9.9-android", "homes.z"))
+    # a file moved to another target or folder is the same source; one of two alike is not known
+    same = state_legacy_table.same_home
+    for old, now, olds, nows, want in (
+            (one, one, [one, one], [one, one], True),
+            ("libico_game.a:way.c", "port/x/way.c", ["libico_game.a:way.c", "clip.c"], ["port/x/way.c", "clip.c"],
+             True),
+            ("a/way.c", "b/way.c", ["a/way.c", "c/way.c"], ["b/way.c", "c/way.c"], False),
+            ("a/way.c", "a/clip.c", ["a/way.c"], ["a/clip.c"], False), ("-", "-", ["-"], ["-"], False)):
+        if same(old, now, olds, nows) != want:
+            bad.append("same_home(%s, %s): not %s" % (old, now, want))
+    return bad
+
+
+def frame_cases():
+    """state_legacy_table.frame_words on hand-made units: the functions a paused thread can sit in.
+    A leaf, one that calls plain imports and one that only another such calls cannot; the yield,
+    whatever reaches it by a call, a tail branch, a conditional branch or by running on into it,
+    a call or a jump through a register, a call of an import that calls back or is not known, a
+    branch into no function and, once funopen is imported, stdio can"""
+    ret, nop = 0xD65F03C0, 0xD503201F
+    base, step = 0x1000, 0x10
+    names = ["ico_fiber_yield", "leaf", "calls", "tails", "cond", "tests", "runs_on", "after", "blr", "br",
+             "caller_of_br", "plain", "calls_plain", "sorts", "unknown", "nowhere", "prints", "same", "same"]
+    at = {n: base + step * i for i, n in enumerate(names)}  # "same": its second
+    plt = {0x8000: "vsnprintf", 0x8010: "qsort", 0x8020: "SDL_Delay", 0x8030: "fputs"}
+
+    def b(op, i, to):  # a B or BL as the unit's second word
+        return op | ((to - (base + step * i + 4)) // 4) & 0x3FFFFFF
+
+    def words(i, n):
+        bl, tail = 0x94000000, 0x14000000
+        two = {"calls": b(bl, i, at["ico_fiber_yield"]), "tails": b(tail, i, at["calls"]),
+               "cond": 0x54000000 | (((at["calls"] - (base + step * i + 4)) // 4) & 0x7FFFF) << 5,
+               "tests": 0x36000000 | (((at["calls"] - (base + step * i + 4)) // 4) & 0x3FFF) << 5,
+               "blr": 0xD63F0100, "br": 0xD61F0100, "caller_of_br": b(bl, i, at["br"]),
+               "plain": b(bl, i, 0x8000), "calls_plain": b(bl, i, at["plain"]), "sorts": b(bl, i, 0x8010),
+               "unknown": b(bl, i, 0x8020), "nowhere": b(bl, i, 0x9000), "prints": b(bl, i, 0x8030)}.get(n, nop)
+        if n == "same" and i == len(names) - 1:
+            two = b(bl, i, at["calls"])  # the second of the name alone
+        # runs_on has no return: it goes on into the unit after it, a caller of the yield
+        last = nop if n == "runs_on" else ret
+        if n == "after":
+            two = b(bl, i, at["ico_fiber_yield"])
+        return [nop, two, last, nop]
+
+    so = b"".join(struct.pack("<4I", *words(i, n)) for i, n in enumerate(names))
+    units = [(base + step * i, base + step * (i + 1), n) for i, n in enumerate(names)]
+    loads = [(base, 0, len(so))]
+    keep = state_legacy_table.plt_names
+    bad = []
+    try:
+        for more, prints in (({}, False), ({0x8040: "funopen"}, True)):
+            state_legacy_table.plt_names = lambda _so, _m=more: {**plt, **_m}
+            held = state_legacy_table.frame_words(units, so, loads)
+            got = [n + ("#2" if n == "same" and a == at["same"] else "") for a, _, n in units if a in held]
+            want = ["ico_fiber_yield", "calls", "tails", "cond", "tests", "runs_on", "after", "blr", "br",
+                    "caller_of_br", "sorts", "unknown", "nowhere"] + (["prints"] if prints else []) + ["same#2"]
+            if got != want:
+                bad.append("the functions a paused thread can sit in: %s, not %s" % (got, want))
+    finally:
+        state_legacy_table.plt_names = keep
+    return bad
+
+
 def dead_paths_cases():
     """dead_at_make, main's conservative rules (straight-line from the making word, held at any
     conditional branch, at a branch out of the unit and with the value in x0 to x7 or x19 to x30)
@@ -951,6 +1130,10 @@ def main():
         if rc == 0 or "FAIL gYield (%s) is a thread's own function" % files["act_bird.c"] not in out:
             bad.append("the same, a thread's own function: exit %d: %s" % (rc, out))
         bad += thread_cases(tmp)
+        bad += inside_cases(tmp)
+        bad += frame_cases()
+        tree(os.path.join(tmp, "new"))
+        bad += home_cases(tmp, root, rel)
         tree(os.path.join(tmp, "new"))
         # the same function under the name of a wait the threads sleep in, no thread started
         keep = FUNCS[1]
