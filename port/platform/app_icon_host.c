@@ -54,7 +54,7 @@ int ico_app_icon_wanted(void)
        force (rd_upscale_ratio: FSR 3.1 where the device runs it, [dev]
        upscale_test); an FSR 3.1 the device cannot run is drawn as Off. */
     IcoVideoOptions v;
-    ico_video_get(&v);
+    ico_video_in_force(&v);
     const int upscaleOn = v.upscale == ICO_UPSCALE_FSR1 || rd_upscale_ratio() > 0.0f;
     if (!ico_app_icon_picture_plain(v.crt, v.crtStrength, v.toneGamma, v.toneBrightness,
                                     v.toneContrast, v.toneSaturation, upscaleOn)) {

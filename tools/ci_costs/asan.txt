@@ -599,6 +599,8 @@ rd_display_change_2x_legacy 6.08
 rd_display_change_2x_sinks 5.20
 rd_display_change_2x_vk11 5.35
 rd_display_change_gl 6.57
+rd_display_checks 76  # estimate: 19 s on the build PC (linux-x64, gcc) times 4
+rd_display_checks_fail 22  # estimate: 5.4 s on the build PC (linux-x64, gcc) times 4
 rd_draw_pattern_adreno 175.49
 rd_draw_pattern_desktop 176.48
 rd_draw_pattern_mali 64.18
@@ -1754,6 +1756,7 @@ settings_render_jun26 0.70
 settings_render_kor 0.68
 settings_render_ntsc 0.72
 settings_render_touch_boot 5.00
+settings_settle 0.2  # estimate: settings_step's time (a test of the same fixture and size)
 settings_stages 0.38
 settings_stages_cn 0.04
 settings_stages_jpn 0.06

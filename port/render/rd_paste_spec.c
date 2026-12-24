@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "attempt_ledger.h"
+#include "rd_check_kept.h"
 #include "rd_gl_lean.h"
 #include "rd_paste_spec.h"
 #include "rd_replay.h"
@@ -645,6 +646,11 @@ bool rd__paste_spec_selftest(void)
         !g_rd.fs[RD_FS_FX_FRAME].id || !wanted()) {
         stateNote();
         return true; /* not asked here: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_ps.test), RD_KEPT_P(s_ps.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     s_ps.test = 2;
     /* every band's DrawCB passes the gate (the test's own premise) */

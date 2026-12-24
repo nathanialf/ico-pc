@@ -1,5 +1,5 @@
 /* rd_start_frame_test.c: the start-up checks run at the size play has, so
- * the game's first step runs none again (rd_fog_path.c rd__fog_scene_remade;
+ * the game's first step runs none again (rd_fog_path.c rd__scene_checks_note;
  * the platform's window_start_frame makes the renderer at the game's first
  * frame).
  *

@@ -569,7 +569,7 @@ bool rd__apply_display(void)
          * alone with Full pixel, rd__target_scale_of) */
         const float sceneW = (cropWe > 0.0f ? cropWe : gw) * sx;
         /* MSAA is asked for here; the fog's self-test settles it later
-         * (rd__fog_aa_reconcile) and logs "msaa: off" when the device cannot */
+         * (rd__scene_aa_note) and logs "msaa: off" when the device cannot */
         /* the frame as the options give it (issue 129: a phone whose width
          * is a whole number of GS pixels shows the border's columns) */
         char frameNote[224];

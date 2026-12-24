@@ -1,5 +1,5 @@
 # rd_start_frame, rd_start_frame_base: rd_start_frame_test run, its exit code checked and its
-# log matched (rd_fog_path.c rd__fog_scene_remade, rd_start_checks.c):
+# log matched (rd_fog_path.c rd__scene_checks_note, rd_start_checks.c):
 #   play  the start's round at play's SCENE size ("start-up checks: N of M in the fixed order
 #         ... at SCENE 1522x720 texels (every one)"), then at the game's first latch exactly
 #         one "start-up checks: SCENE made again at 1522x720 texels for 816x448 GS pixels, the

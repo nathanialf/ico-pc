@@ -1,0 +1,528 @@
+/* rd_display_checks_test: the checks a display change asks for
+ * (rd_start_checks.h rd__checks_display_run), at small targets.
+ *
+ *   behind  1x -> 2x: every check of the change begins after the progress
+ *           screen opened (rd_set_display_progress with a count of 0), the
+ *           screen moves between two of them, never goes back, ends once
+ *           after the last, and each is named to the window's crash record
+ *   kept    2x -> 1x -> 2x: the checks that draw at SCENE's size draw
+ *           nothing the second time at a size: the ones with a record line
+ *           take it (rd_check_record.h), the others are kept in memory, a
+ *           record file or none (rd_check_kept.h)
+ *   again   a change of what a verdict is judged under (the build's name in
+ *           the record's key) draws again: a kept verdict is not taken
+ *   start   a start at 1x, a run through more sizes than a unit keeps lines
+ *           for, and a start at 1x again: the second start draws nothing in
+ *           the shadow count's check
+ *
+ *   flip    a preset or an aspect change as the game's flip makes it: new
+ *           settings and a new GS size with a frame open.  Every check runs
+ *           once, behind one screen, and is decided before that frame is
+ *           replayed
+ *   back    a flip with Frame rate Original's picture still kept
+ *           back: walked at its own size before the first check, the checks
+ *           no busy renderer to the gate, the change's time told to the pace
+ *   verdict a kept verdict leaves each unit as the check it stands for did:
+ *           on where it passed, off where it failed (argv[2] "failing": a run
+ *           of its own, every one failing by its tests' word)
+ *   order   a run whose set is finished in the background: the list made
+ *           after a change has every pipeline the verdicts reach
+ *
+ * A check that draws is named to the crash record first, a kept one is not.
+ * What a check drew is the RHI's own draw count across it.  77 without a
+ * device. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "rd_const_spec.h"
+#include "rd_fog_straight.h"
+#include "rd_glow_box.h"
+#include "rd_internal.h"
+#include "rd_mask_spec.h"
+#include "rd_paste_spec.h"
+#include "rd_start_checks.h"
+#include "rd_thread.h"
+#include "rd_volume_pairs.h"
+#include "../../test/ico_check.h"
+
+static void word(const char *k, const char *v)
+{
+#if defined(_WIN32)
+    _putenv_s(k, v);
+#else
+    setenv(k, v, 1);
+#endif
+}
+
+static const char *const kRecorded[] = {"shadow count", "tail depth"};
+static const char *const kKept[] = {"paste", "const", "mask", "glow box", "volume pairs"};
+#define NR ((int)(sizeof(kRecorded) / sizeof(kRecorded[0])))
+#define NK ((int)(sizeof(kKept) / sizeof(kKept[0])))
+
+/* the draws of each named check since watchReset, the checks begun with the
+   screen shut, and the ones begun with no step since the one before */
+static struct {
+    uint64_t at;
+    uint64_t draws[NR + NK];
+    int begun[NR + NK];
+    int named[NR + NK];
+    int unnamed; /* checks that drew before they were named */
+    uint64_t allAt;
+    int all, shut, together;
+    int depth;
+} s_w;
+
+/* the progress screen's calls */
+static struct {
+    bool open;
+    int opens, ends, back, steps, stepsAtCheck;
+    uint32_t last;
+} s_p;
+
+static uint64_t drawsNow(void)
+{
+    RhiStats st;
+    memset(&st, 0, sizeof(st));
+    rhi_get_stats(&st);
+    return st.draws;
+}
+
+static int slot(const char *name)
+{
+    for (int i = 0; i < NR + NK; i++) {
+        if (strcmp(name, i < NR ? kRecorded[i] : kKept[i - NR]) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+static char s_lastNamed[64];
+
+/* the pictures walked wanted before a check begins (keptBack, below), and the
+   checks begun with fewer */
+static int s_wantWalks, s_early;
+static int walks(void);
+
+static void watch(int what, const char *name)
+{
+    const int i = slot(name);
+    if (what == RD_CHECK_PROGRESS_BEGIN) {
+        if (s_w.depth++ == 0) {
+            s_w.all++;
+            s_early += walks() < s_wantWalks ? 1 : 0;
+            s_w.shut += s_p.open ? 0 : 1;
+            s_w.together += s_w.all > 1 && s_p.steps == s_p.stepsAtCheck ? 1 : 0;
+            s_p.stepsAtCheck = s_p.steps;
+            s_w.allAt = drawsNow();
+        }
+        if (i >= 0) {
+            s_w.begun[i]++;
+            s_w.at = drawsNow();
+        }
+    } else if (what == RD_CHECK_PROGRESS_END) {
+        if (--s_w.depth == 0 && s_p.open && drawsNow() != s_w.allAt &&
+            strcmp(s_lastNamed, name) != 0) {
+            s_w.unnamed++;
+            printf("the %s check drew unnamed\n", name);
+        }
+        if (i >= 0) {
+            s_w.draws[i] += drawsNow() - s_w.at;
+        }
+    }
+}
+
+static int progress(void *ctx, uint32_t done, uint32_t total)
+{
+    (void)ctx;
+    if (done == 0u) {
+        s_p.opens += s_p.open ? 0 : 1;
+        s_p.open = true;
+    } else {
+        s_p.back += done < s_p.last ? 1 : 0;
+    }
+    s_p.last = done;
+    s_p.steps++;
+    if (done >= total) {
+        s_p.ends++;
+        s_p.open = false;
+    }
+    return 0;
+}
+
+static int s_named, s_namedEnd;
+
+static void late(const char *name)
+{
+    const int i = name != NULL ? slot(name) : -1;
+    if (i >= 0) {
+        s_w.named[i]++;
+    }
+    snprintf(s_lastNamed, sizeof(s_lastNamed), "%s", name != NULL ? name : "");
+    s_named += name != NULL;
+    s_namedEnd += name == NULL;
+}
+
+static void watchReset(void)
+{
+    memset(&s_w, 0, sizeof(s_w));
+    memset(&s_p, 0, sizeof(s_p));
+    s_named = s_namedEnd = 0;
+}
+
+static void settings(RdSettings *st, float scale)
+{
+    memset(st, 0, sizeof(*st));
+    st->outputWidth = 640;
+    st->outputHeight = 480;
+    st->aspect = 4.0f / 3.0f;
+    st->sceneScale = scale;
+    st->preset = RD_PRESET_ENHANCED;
+}
+
+static bool start(float scale)
+{
+    RdSettings st;
+    settings(&st, scale);
+    if (!rd_init(256, 224, &st, NULL)) {
+        return false;
+    }
+    rd_precreate_pipelines(); /* as the window does after rd_init */
+    (void)rd_fog_selftest();
+    rd_set_display_progress(progress, NULL);
+    rd_set_late_check_fn(late);
+    return true;
+}
+
+static void change(float scale)
+{
+    RdSettings st;
+    settings(&st, scale);
+    watchReset();
+    rd_set_settings(&st);
+    rd_begin_frame();
+    rd_end_frame(0);
+}
+
+/* every named check begun once; drew (want) or not */
+static void expect(const char *what, int from, int to, bool want)
+{
+    for (int i = from; i < to; i++) {
+        const char *n = i < NR ? kRecorded[i] : kKept[i - NR];
+        CHECK(s_w.begun[i] == 1, "%s: the %s check begun %d times", what, n, s_w.begun[i]);
+        CHECK((s_w.draws[i] > 0u) == want, "%s: the %s check drew %llu times", what, n,
+              (unsigned long long)s_w.draws[i]);
+        if (s_p.opens > 0) { /* a change, not a start */
+            CHECK((s_w.named[i] == 1) == want, "%s: the %s check named %d times", what, n,
+                  s_w.named[i]);
+        }
+    }
+    CHECK(s_w.unnamed == 0, "%s: %d checks drew unnamed", what, s_w.unnamed);
+}
+
+/* what the kept units decided: on or off, the test's result and its words */
+typedef struct {
+    int on[NK], test[NK];
+    char words[NK][200];
+} Units;
+
+static void units(Units *u)
+{
+    const char *w[NK] = {"", "", "", "", ""};
+    memset(u, 0, sizeof(*u));
+    u->test[0] = rd__paste_spec_test_state(&w[0]);
+    u->on[0] = rd__paste_spec_on();
+    u->test[1] = rd__const_spec_test_state(&w[1]);
+    u->on[1] = rd__const_spec_on();
+    u->test[2] = rd__mask_spec_test_state(&w[2]);
+    u->on[2] = rd__mask_spec_on();
+    u->test[3] = rd__glow_box_test();
+    u->on[3] = rd__glow_box_wanted();
+    u->test[4] = rd__volume_pairs_test_state(&w[4]);
+    u->on[4] = rd__volume_pairs_on();
+    for (int i = 0; i < NK; i++) {
+        snprintf(u->words[i], sizeof(u->words[i]), "%s", w[i]);
+    }
+}
+
+/* each unit on (or off) after its check ran at 2x and at 1x, and the same,
+   word for word, after both were taken again */
+static void verdicts(const char *what, bool on)
+{
+    static Units ran[2], kept;
+    static const float kAt[2] = {2.0f, 1.0f};
+    for (int s = 0; s < 2; s++) {
+        change(kAt[s]);
+        units(&ran[s]);
+        for (int i = 0; i < NK; i++) {
+            CHECK((ran[s].on[i] != 0) == on, "%s at %gx: %s is %s (%s)", what, (double)kAt[s],
+                  kKept[i], ran[s].on[i] ? "on" : "off", ran[s].words[i]);
+        }
+    }
+    for (int s = 0; s < 2; s++) {
+        change(kAt[s]);
+        units(&kept);
+        for (int i = 0; i < NK; i++) {
+            CHECK(s_w.draws[NR + i] == 0u, "%s: %s drew again at %gx", what, kKept[i],
+                  (double)kAt[s]);
+            CHECK(kept.on[i] == ran[s].on[i] && kept.test[i] == ran[s].test[i] &&
+                      strcmp(kept.words[i], ran[s].words[i]) == 0,
+                  "%s at %gx: %s kept as %d, %d \"%s\", its check said %d, %d \"%s\"", what,
+                  (double)kAt[s], kKept[i], kept.on[i], kept.test[i], kept.words[i], ran[s].on[i],
+                  ran[s].test[i], ran[s].words[i]);
+        }
+    }
+}
+
+/* a flip with the picture of the frame before still kept back (Frame rate
+ * Original, rd_thread.h "the next frame"): it is walked at the size it was
+ * recorded for before a check begins; the checks are no busy renderer to the
+ * closing frame's gate, which is asked once and makes its picture; and the
+ * change's time is told to the window's pace, once */
+static struct {
+    int walks, asks, busy; /* walks: atomic, the render thread's */
+    uint32_t w[4];
+} s_k;
+
+static int walks(void)
+{
+    return __atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE);
+}
+
+static void walked(int at)
+{
+    if (at == RD_READ_WALK) {
+        const int n = __atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE);
+        if (n < 4) {
+            s_k.w[n] = g_rd.gsW;
+        }
+        __atomic_store_n(&s_k.walks, n + 1, __ATOMIC_RELEASE);
+    }
+}
+
+static int gate(int keep, bool busy)
+{
+    (void)keep;
+    s_k.asks++;
+    s_k.busy += busy ? 1 : 0;
+    return RD_GATE_PRESENT;
+}
+
+static void keptBack(void)
+{
+    RdSettings st;
+    RdFramePost post;
+    if (!rd_thread_local_start(RD_THREAD_ON)) {
+        printf("kept: no thread of the renderer's own here: left out\n");
+        return;
+    }
+    memset(&s_k, 0, sizeof(s_k));
+    rd__thread_test_hook(walked);
+    rd_set_replay_gate(gate);
+    rd_begin_frame();
+    const uint32_t was = g_rd.gsW;
+    rd_frame_go();
+    rd_end_frame(0);
+    rd_begin_frame();
+    CHECK(rd__picture_held(), "kept: the picture is not kept back");
+    CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 0, "kept: it was walked already");
+    settings(&st, 1.5f);
+    watchReset();
+    s_early = 0;
+    s_wantWalks = 1;
+    (void)rd_display_change_take_ns();
+    rd_frame_post_take(&post);
+    s_k.asks = s_k.busy = 0;
+    rd_set_settings(&st);
+    rd_reset_scene(was + 64, 224);
+    s_wantWalks = 0;
+    CHECK(s_w.all > 0 && s_early == 0,
+          "kept: %d of the change's %d checks began before the picture kept back was walked",
+          s_early, s_w.all);
+    CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 1 && s_k.w[0] == was,
+          "kept: %d pictures walked, the first at %u wide, recorded at %u", s_k.walks, s_k.w[0],
+          was);
+    CHECK(rd_display_change_take_ns() > 0u && rd_display_change_take_ns() == 0u,
+          "kept: the change's time is not told once");
+    rd_end_frame(0);
+    CHECK(s_k.asks == 1 && s_k.busy == 0,
+          "kept: the close after the checks asked %d times, %d of them busy", s_k.asks, s_k.busy);
+    rd_begin_frame();
+    rd_frame_go();
+    (void)rd_thread_drain();
+    rd_frame_post_take(&post);
+    CHECK(post.posts == 2u && post.busySkips == 0u && post.lateSkips == 0u && post.inlines == 0u,
+          "kept: %u pictures handed over, %u and %u left out, %u in the step", post.posts,
+          post.busySkips, post.lateSkips, post.inlines);
+    CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 2 && s_k.w[1] == was + 64,
+          "kept: the closing frame was walked at %u wide", s_k.w[1]);
+    rd_end_frame(0);
+    (void)rd_thread_drain();
+    rd_set_replay_gate(NULL);
+    rd__thread_test_hook(NULL);
+    rd_thread_local_stop();
+}
+
+/* the flip: the frame that closes was recorded before the change */
+static void flip(uint32_t gsW, float scale)
+{
+    RdSettings st;
+    settings(&st, scale);
+    rd_begin_frame();
+    watchReset();
+    rd_set_settings(&st);
+    rd_reset_scene(gsW, 224);
+    CHECK(rd__checks_display_due() == 0u, "%u checks undecided before the closing frame's replay",
+          rd__checks_display_due());
+    const int before = s_w.all;
+    float sx = 0.0f, sy = 0.0f;
+    rd_get_scene_scale(&sx, &sy);
+    CHECK(sx == scale, "the checks ran at %gx, the change is to %gx", (double)sx, (double)scale);
+    rd_end_frame(0);
+    rd_begin_frame();
+    rd_end_frame(0);
+    CHECK(s_w.all == before && s_p.opens == 1 && s_p.ends == 1,
+          "a flip to %ux224 at %gx: %d checks, then %d more; the screen opened %d times, ended %d",
+          gsW, (double)scale, before, s_w.all - before, s_p.opens, s_p.ends);
+}
+
+static int stopAfterFirstBatch(char *why, size_t size)
+{
+    snprintf(why, size, "a test floor");
+    return 1;
+}
+
+static int memoryFine(char *why, size_t size)
+{
+    snprintf(why, size, "a test reading");
+    return 0;
+}
+
+static void order(void)
+{
+    static RdPipeKeyInt keys[RD_PIPELINE_CACHE_MAX];
+    /* the fog's straight entry: undecided at 1x, its pipelines in the set
+       only once its check above 1x passed */
+    word("ICO_RD_CHECKS_ONLY", "fog straight");
+    CHECK(start(1.0f), "no start for the background set");
+    rd__pipeline_cache_clear();
+    rd_set_low_memory_fn(stopAfterFirstBatch);
+    rd_precreate_pipelines();
+    rd_set_low_memory_fn(NULL);
+    if (rd_pipelines_background_start(memoryFine) == 0u) {
+        printf("no background set on this graphics API: its order not checked\n");
+        rd_shutdown();
+        return;
+    }
+    const uint32_t was = rd__enumerate_reachable(keys, RD_PIPELINE_CACHE_MAX);
+    change(2.0f);
+    const uint32_t n = rd__enumerate_reachable(keys, RD_PIPELINE_CACHE_MAX);
+    uint32_t left = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        left += rd__pipeline_in_background(&keys[i]) ? 0u : 1u;
+    }
+    CHECK(rd__fog_straight_on(), "the fog's straight entry off after the change");
+    CHECK(rd_pipelines_background_on() && n > was, "the change reached no new pipeline (%u, %u)",
+          was, n);
+    CHECK(left == 0u, "%u of %u pipelines the verdicts reach not in the background set's list",
+          left, n);
+    rd_shutdown();
+}
+
+int main(int argc, char **argv)
+{
+    char file[600];
+    snprintf(file, sizeof(file), "%s", argc > 1 ? argv[1] : "rd_display_checks_test.txt");
+    (void)remove(file);
+    word("ICO_CHECKS_FILE", file);
+    word("ICO_RATECARD_VERSION", "test 1");
+    word("ICO_RD_CHECKS_ONLY",
+         "shadow count,crack fill swap,lamps,paste,const,mask,tail depth,glow box,"
+         "volume pairs");
+    const bool failing = argc > 2 && strcmp(argv[2], "failing") == 0;
+    if (failing) {
+        /* read once a run by some of the units: so a run of its own */
+        word("ICO_RD_PASTE_SPEC", "sabotage");
+        word("ICO_RD_CONST_SPEC", "sabotage");
+        word("ICO_RD_MASK_SPEC", "sabotage");
+        word("ICO_RD_GLOW_BOX", "checksabotage");
+        word("ICO_RD_VOLUME_PAIRS", "sabotage");
+    }
+    rd_set_check_progress_fn(watch);
+    if (!start(1.0f)) {
+        printf("SKIP: no device\n");
+        return 77;
+    }
+    if (failing) {
+        verdicts("failing", false);
+        rd_shutdown();
+        (void)remove(file);
+        return ico_check_summary("rd_display_checks_test failing");
+    }
+
+    /* behind */
+    change(2.0f);
+    CHECK(s_w.all >= NR + NK, "the change to 2x began %d checks", s_w.all);
+    CHECK(s_w.shut == 0, "%d of the change's %d checks began with no progress screen", s_w.shut,
+          s_w.all);
+    CHECK(s_w.together == 0, "%d checks began with no step of the screen since the one before",
+          s_w.together);
+    CHECK(s_p.opens == 1 && s_p.ends == 1 && s_p.back == 0,
+          "the screen opened %d times, ended %d, went back %d", s_p.opens, s_p.ends, s_p.back);
+    CHECK(s_named >= NR + NK && s_named <= s_w.all && s_namedEnd == 1,
+          "%d of %d checks named, the end %d times", s_named, s_w.all, s_namedEnd);
+    CHECK(rd_display_change_ms() > 0.0, "the change has no time (%g)", rd_display_change_ms());
+    expect("the first time at 2x", 0, NR + NK, true);
+
+    /* kept */
+    change(1.0f);
+    expect("1x again after its start", 0, NR + NK, false);
+    change(2.0f);
+    expect("2x again", 0, NR + NK, false);
+    word("ICO_CHECKS_FILE", "");
+    change(1.0f);
+    expect("1x again without a record", NR, NR + NK, false);
+    expect("1x again without a record", 0, NR, true);
+    word("ICO_CHECKS_FILE", file);
+
+    /* again: the record's key changed (a build change) */
+    word("ICO_RATECARD_VERSION", "test 2");
+    change(2.0f);
+    expect("2x under another build's record", 0, NR, true);
+    word("ICO_RATECARD_VERSION", "test 1");
+
+    /* flip */
+    flip(320, 1.5f);
+    flip(256, 1.0f);
+
+    keptBack();
+    rd_shutdown();
+
+    /* verdict: passing (failing: the run with the word "failing") */
+    CHECK(start(1.0f), "no start for the verdicts");
+    CHECK(rd_display_change_ms() < 0.0, "a new renderer has a change's time (%g)",
+          rd_display_change_ms());
+    verdicts("passing", true);
+    rd_shutdown();
+
+    /* order */
+    order();
+
+    /* start */
+    word("ICO_RD_CHECKS_ONLY", "shadow count");
+    watchReset();
+    CHECK(start(1.0f), "no second start");
+    static const float kSizes[] = {1.1f, 1.2f, 1.3f, 1.4f, 1.5f, 1.6f, 1.7f, 1.8f, 1.9f};
+    for (size_t i = 0; i < sizeof(kSizes) / sizeof(kSizes[0]); i++) {
+        change(kSizes[i]);
+        expect("a new size", 0, 1, true);
+    }
+    rd_shutdown();
+    watchReset();
+    CHECK(start(1.0f), "no third start");
+    expect("the start after a run through nine sizes", 0, 1, false);
+    rd_shutdown();
+    (void)remove(file);
+    return ico_check_summary("rd_display_checks_test");
+}

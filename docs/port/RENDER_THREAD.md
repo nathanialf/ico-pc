@@ -80,6 +80,11 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   order before, for walks of 2 to 300 ms and ticks of 3 to 30. A picture that waits (a
   capture, a dump run) or a run without the gate keeps the old order. `rd_next_frame_test` holds
   the bytes and the step's time.
+  A display change between two frames hands a kept picture over before it makes a target or runs a
+  check (`rd_reset_scene`), and its time, behind the progress screen or not, is a pause to the pace
+  (`rd_display_change_take_ns`, `window_change_paused`): the frame closed after it is shown and not
+  left out as late, and it is no part of the tick the gate waits by (`rd_display_checks_test`,
+  `pace_policy_test`).
   All of this is Original's alone. At 60 and Uncapped the picture's reads include the interpolation,
   which makes meshes of its own on the render thread and, with the mesh registry full, frees game
   meshes not drawn lately, so nothing may be looked up beside them: a texture's hit, a target's view,

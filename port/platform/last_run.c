@@ -1032,8 +1032,8 @@ void last_run_late_check(const char *name)
         return;
     }
     if (name != NULL) {
-        snprintf(s_playStep, sizeof s_playStep,
-                 "the start-up check %s, put off until the picture went above 1x", name);
+        snprintf(s_playStep, sizeof s_playStep, "the start-up check %s, run at a display change",
+                 name);
     } else {
         s_playStep[0] = '\0';
     }

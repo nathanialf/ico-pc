@@ -1061,6 +1061,31 @@ static void testOriginalRule(void)
         pace_original_slept(&a, 0);
         CHECK(pace_original_ask(&a, false, true, 160 * MS, 0, p, 0, 10 * MS) == PACE_ORIG_BUSY);
     }
+    {
+        /* a display change of 3 s behind its progress screen in a tick of
+           8 ms: the due time moves by it, so the close after it is shown and
+           not left out as late, and the tick measured is still 8 ms */
+        const uint64_t due = 120 * MS, change = 3000 * MS, now = due + change + 4 * MS;
+        PaceOrigAsk a;
+
+        memset(&a, 0, sizeof a);
+        CHECK(pace_original_ask(&a, false, false, 116 * MS, due, p, UINT64_MAX, 0) ==
+              PACE_ORIG_PRESENT);
+        CHECK(pace_original_gate(false, false, now, due, p) == PACE_ORIG_LATE);
+        const uint64_t pause = pace_change_pause(change, now - due);
+        CHECK(pause == change);
+        pace_original_slept(&a, change);
+        PaceOrigAsk b = a;
+        CHECK(pace_original_ask(&a, false, false, now, due + pause, p, UINT64_MAX, 0) ==
+                  PACE_ORIG_PRESENT &&
+              a.waited == 0);
+        CHECK(pace_original_ask(&b, false, true, now, due + pause, p, 7 * MS, 0) == PACE_ORIG_WAIT);
+        CHECK(b.tickNs == 8 * MS);
+        CHECK(pace_original_ask(&b, false, true, now + MS, due + pause, p, 8 * MS, 0) ==
+              PACE_ORIG_BUSY);
+        /* a change that ended before the step was due moves nothing past now */
+        CHECK(pace_change_pause(change, 0) == 0 && pace_change_pause(change, 5 * MS) == 5 * MS);
+    }
 }
 
 /* The window's Original loop (window_host.c pace and original_replay_gate)

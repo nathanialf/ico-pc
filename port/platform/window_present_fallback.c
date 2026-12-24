@@ -66,7 +66,7 @@ static int start_active(void)
     IcoVideoOptions o;
     const RhiLimits *l = rhi_limits();
 
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     return rhi_backend() == RHI_BACKEND_VULKAN && l != NULL && !rhi_present_mailbox() &&
            !s_fallback.taken &&
            ico_present_fallback_start(s_mode, ICO_PRESENT_FALLBACK_ANDROID, o.vsync, l->vendorId,
@@ -83,7 +83,7 @@ static int gate(void)
     IcoVideoOptions o;
     const RhiLimits *l = rhi_limits();
 
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     return ico_present_fallback_gate(o.vsync, rhi_present_mailbox(),
                                      rhi_backend() == RHI_BACKEND_VULKAN,
                                      l != NULL ? l->vendorId : 0u, l != NULL ? l->driverId : 0u,

@@ -1,5 +1,5 @@
 /* rd_above1x_wait_test: the units that draw only above 1x at a start at 1x
- * (rd_start_checks.h rd__above1x_now, rd__checks_above1x_run).
+ * (rd_start_checks.h rd__above1x_now, rd__checks_display_run).
  *
  *   all    ICO_RD_ABOVE1X_WAIT=0, a start at Original 1x: the reachable set
  *          holds pipelines of the box's fixed taps, the a1x entries and the
@@ -10,7 +10,7 @@
  *   above  the Enhanced preset at 2x: the frame's rd_begin_frame makes those
  *          pipelines and runs the check with the same verdict, and the
  *          frame's replay makes none; the progress screen opens once and
- *          counts through the pipelines and the three checks to its end,
+ *          counts through the pipelines and the checks to its end,
  *          and each check is named to the window's crash record before it
  *          runs, then the end of them
  *
@@ -158,10 +158,12 @@ int main(void)
     CHECK(s_opens == 1 && s_ends == 1 && s_back == 0 && s_last == s_total,
           "the progress screen: opened %u times, ended %u, went back %u times, stands at %u of %u",
           s_opens, s_ends, s_back, s_last, s_total);
-    CHECK(strcmp(s_late, "soft fold;a1x;a1x forms;-;") == 0,
+    /* with them the checks a new size runs that ICO_RD_CHECKS_ONLY does not
+       hold back: the fog's depth path and the shadow count under MSAA */
+    CHECK(strcmp(s_late, "soft fold;a1x;a1x forms;fog;-;") == 0,
           "the checks named to the crash record: \"%s\"", s_late);
     (void)setOf(&units2x);
-    CHECK(s_total > units2x + 3u, "the count shown, %u, is not the pipelines and three checks",
+    CHECK(s_total >= units2x + 5u, "the count shown, %u, is not the pipelines and five checks",
           s_total);
     CHECK(units2x > 0 && begun >= before + units2x,
           "%u pipelines made at the change, %u the units'", begun - before, units2x);

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_perf_hooks.h" /* rd__perf_shadow_tris */
 #include "rd_replay.h"
 #include "rd_thread.h"       /* rd__stats_here */
@@ -582,6 +583,11 @@ bool rd__volume_bounds_selftest(void)
     if (!g_rd.inited || !offered() || !rd__volume_bounds_wanted()) {
         stateNote();
         return true; /* not asked here: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_vb.test), RD_KEPT_P(s_vb.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     s_vb.test = 2;
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;

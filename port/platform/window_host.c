@@ -371,7 +371,7 @@ static void video_settings(RdSettings *rs, int w, int h)
 {
     IcoVideoOptions o;
 
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     ico_video_set_window(w, h);
     memset(rs, 0, sizeof(*rs));
     /* the renderer's flag: Original only when the four rows are the PS2's */
@@ -696,7 +696,7 @@ static void video_apply(int force)
         s_pres.clockGone = 0;
         s_pres.vblankGone = 0;
     }
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     /* on a change of the options only (never a resize's forced call: a
        refused request would be made again at every size event), and
        compared against the window, not the last request: an option that
@@ -783,6 +783,7 @@ void window_pace_paused(Uint64 ns)
         return; /* nothing, or the pacer not started (a size event at open) */
     }
     ui_fps_gap(); /* no presents in it */
+    window_orig_slept(ns);
     s_deadline += ns;
     if (s_pres.tickAt != 0) {
         s_pres.tickAt += ns;
@@ -1922,6 +1923,7 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
    frame's close */
 static int orig_gate(int keep, bool busy)
 {
+    window_change_paused(true);
     const int g = window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz);
     if (g == RD_GATE_WAIT) {
         SDL_DelayNS(200000); /* asked again (pace_policy.h pace_original_ask) */
@@ -3754,6 +3756,8 @@ int ico_window_pump(void)
     {
         const Uint64 t1 = SDL_GetTicksNS();
 
+        ico_video_change_took(rd_display_change_ms());
+        ico_video_settle_tick(t1 / 1000000u); /* a menu row's choice, once the presses stop */
         video_apply(rd_output_followed(NULL, NULL) ? 1 : 0);
         s_pres.pumpSettingsMs = (double)(SDL_GetTicksNS() - t1) / 1e6;
         pump_slow("settings (video_apply)", t1);
@@ -3968,6 +3972,30 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
     return stop || s_quitLatched;
 }
 
+/* how far the set is, to the heartbeat and the bar; draws nothing */
+static void progress_note(uint32_t done, uint32_t total)
+{
+    /* the heartbeat line says how far the set is (diag_host.h) */
+    ico_diag_set_pipelines(done, done < total ? total : 0,
+                           (unsigned)(rd_precreate_longest_ms() + 0.5f));
+    /* a low-memory signal meanwhile into the activity file (issue 93) */
+    ico_diag_startup_activity_poll();
+    window_start_segment(START_SEG_PIPELINES, done, total);
+}
+
+static int progress_draw(PipeScreen *p, uint32_t done, uint32_t total)
+{
+    int stop;
+
+    p->drawn = 1;
+    /* 1 from a screen that cannot stop: the device was lost */
+    stop = progress_present_notes(
+        s_pipeTitle, NULL, total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0, NULL, NULL);
+    /* the present itself took time: the next draw is measured from its end */
+    p->lastNs = SDL_GetTicksNS();
+    return stop || s_quitLatched;
+}
+
 /* The start-up screen while the graphics are prepared (rd_set_pipeline_progress).
    With the graphics already prepared (the driver's saved cache, a start that
    follows another) this takes a few tens of milliseconds and nothing is
@@ -3983,32 +4011,14 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
 static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 {
     PipeScreen *p = ctx;
-    const uint64_t now = SDL_GetTicksNS();
-    const double elapsedMs = (double)(now - p->startNs) / 1e6;
-    int stop;
 
-    /* the heartbeat line says how far the set is (diag_host.h) */
-    ico_diag_set_pipelines(done, done < total ? total : 0,
-                           (unsigned)(rd_precreate_longest_ms() + 0.5f));
-    /* a low-memory signal meanwhile into the activity file (issue 93) */
-    ico_diag_startup_activity_poll();
-    window_start_segment(START_SEG_PIPELINES, done, total);
+    progress_note(done, total);
     if (done == 0) {
-        p->startNs = now;
+        p->startNs = SDL_GetTicksNS();
         p->drawn = 0;
         return s_quitLatched;
     }
-    (void)elapsedMs;
-    if (!window_start_due()) {
-        return s_quitLatched;
-    }
-    p->drawn = 1;
-    /* 1 from a screen that cannot stop: the device was lost */
-    stop = progress_present_notes(
-        s_pipeTitle, NULL, total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0, NULL, NULL);
-    /* the present itself took time: the next draw is measured from its end */
-    p->lastNs = SDL_GetTicksNS();
-    return stop || s_quitLatched;
+    return window_start_due() ? progress_draw(p, done, total) : s_quitLatched;
 }
 
 /* a display change's pipelines (rd_set_display_progress), from the game's
@@ -4018,8 +4028,9 @@ static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 static int display_progress(void *ctx, uint32_t done, uint32_t total)
 {
     static uint32_t last;
+    PipeScreen *p = ctx;
     const char *was = s_pipeTitle;
-    int stop;
+    int stop = s_quitLatched;
 
     if (done == 0 || done > last) {
         ico_diag_note_progress();
@@ -4027,9 +4038,17 @@ static int display_progress(void *ctx, uint32_t done, uint32_t total)
     last = done;
     if (done == 0) {
         window_start_change_open("Changing the display", 1u << START_SEG_PIPELINES);
+        p->startNs = SDL_GetTicksNS();
+        p->drawn = 0;
     }
     s_pipeTitle = "Changing the display";
-    stop = pipeline_progress(ctx, done, total);
+    progress_note(done, total);
+    /* never at the last call, which closes the screen: it would be up for
+       one picture.  At the first where the first compile may hold the device
+       for seconds with no call from inside it. */
+    if (start_change_draws(done, total, window_start_due(), rd_display_progress_now())) {
+        stop = progress_draw(p, done, total);
+    }
     s_pipeTitle = was;
     if (total > 0 && done >= total) {
         window_start_change_close();
@@ -5292,6 +5311,7 @@ void window_pace_log(Uint64 now)
         disp_log(sec, s_pres.lock.refreshNs);
     }
     disp_block_reset();
+    card_route_block();
     slow_scene_check();
     {
         /* the performance lines by scene (window_perf_rank.h), before

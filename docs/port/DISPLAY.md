@@ -247,6 +247,25 @@ also logs one `window: display changed:` line naming only the fields that differ
 (`port/game/video_options.c` (`ico_video_changes_text`); `port/platform/window_host.c`
 (`video_apply`, `video_log_changes`)).
 
+**A row whose change makes the targets again** (Preset, Resolution, Aspect, Anti-aliasing, Full
+height, Downsampling, CRT filter, Upscaling and its quality, Window mode) is chosen, not applied, at
+each press (`ico_video_choose`): the row, and the options the file is written from
+(`ico_video_get`), have the value at once. When it comes into force (`ico_video_in_force`, what the
+window and the game read) goes by how long the last change that made the targets again held the game
+on this renderer, from its settings to its last check (`rd_display_change_ms`, handed over at each
+pump, `ico_video_change_took`). Under 250 ms (`ICO_VIDEO_QUICK_MS`, the time from which the progress
+screen is drawn): at the next pump. Otherwise, and before the first change measured: 600 ms after
+the last press (`ICO_VIDEO_SETTLE_MS`), or as soon as the cursor leaves the row, the page closes or
+the game does (`ico_video_settle_now`), so stepping through six resolutions is one change, not six.
+Each switch between the two is logged with the time (`video: the last display change took 180 ms
+(under 250): the display rows are in force at the press`). The pause is longer than the gap between
+the presses of a player who reads each value on the way. The window's pump counts it (`ico_video_settle_tick`), so it
+ends as well where no page is left to (a state loaded over the menu). Presses that come back to the
+value in force change nothing. The Window mode row steps from its waiting choice and shows the
+window's own mode again once it was asked. Every other row (Vsync, Frame rate, Full pixel, the
+sharpness, the colours, the effects) is in force at the press as before, and so is every row without
+a window. Several presses taken as one log `video: 5 presses on the display rows, applied as one`.
+
 What a display change derives again, as a fresh start at the new options would (a PowerVR
 DXT-48 phone's log, below):
 
@@ -454,7 +473,7 @@ from the first read. One line says it:
 A size the window reaches while the renderer opens goes through the size event's path before the
 first check (`window_size_recheck("before the start-up checks")`, then a frame begun and discarded
 so the scene's targets are made at it); a size that changes later is the size event's, and the
-checks that run again at a new SCENE size do (rd_fog_path.c `rd__fog_scene_remade`). Each check's
+checks that run again at a new SCENE size do (rd_fog_path.c `rd__scene_checks_note`). Each check's
 SCENE size is in the checks' round line ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-start-up-checks-order)).
 Elsewhere the size is read once, as before.
 
@@ -495,7 +514,8 @@ A frame the game makes otherwise is a new SCENE size as any other, and the check
 it run again in a round of their own (`rd: start-up checks again: a new SCENE size, ...`): a disc
 named only by its mount whose video mode differs from the setting, a save whose video mode differs
 from the boot's, and every change in play (the resolution, the aspect, the window, the 50/60 Hz
-row). What is left in the game's first step is the latch's own work: the named targets made again
+row). They run behind the change's progress screen, one step a check, and a size and settings this run has
+already checked take the kept verdicts ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-checks-of-a-display-change)). What is left in the game's first step is the latch's own work: the named targets made again
 at the same size and the pipelines of the scale looked up (`rd_reset_scene`); its time is not
 measured. `rd_start_frame` and `rd_start_frame_base` hold both ways on lavapipe
 (`rd_start_frame_test.c`).

@@ -2005,6 +2005,12 @@ typedef struct RhiStats {
      * cleared target).  A function, so the text is made only when a line
      * wants it; NULL on the other backends */
     const char *(*lastDrawText)(void);
+    /* OpenGL on a virtual graphics device (RhiLimits.firstDrawCompiles;
+     * gl_warm.c): the longest single draw or copy call since the function
+     * was last called, in ms, with its words into out: the pipeline's two
+     * shaders and whether it was drawn with when it was made (out NULL:
+     * forgotten).  NULL on every other device */
+    double (*slowCallTake)(char *out, size_t size);
     /* Direct3D 11: the bytes the submits wrote from upload buffers' CPU
      * copies into their GPU buffers (UpdateSubresource1 and the mapped
      * constant buffers; d3d11_resource.c d11_buffer_flush), a count; 0 on

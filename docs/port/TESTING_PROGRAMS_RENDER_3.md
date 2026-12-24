@@ -221,6 +221,18 @@ the start-up screen as the renderer draws it, and three entries the first page h
   whole start's verdict, before the replay, which makes none; the progress screen opens once and
   counts through the pipelines and the checks to its end, and each check is named to the window's
   crash record before it runs. No device: SKIP.
+- `rd_display_checks_test.c` (ctests `rd_display_checks`, `rd_display_checks_fail`; `rd_start_1x.cmake`): the checks a display
+  change asks for, at small targets: every one begins after the progress screen opened, the screen
+  moves between two of them, never goes back and ends once after the last; back at a size this run
+  has checked they draw nothing (their record line, or kept in memory); under another build's name they
+  draw again; new settings with a new GS size over an open frame run each check once, behind one
+  screen, all decided before that frame is replayed; the same with Frame rate Original's picture still
+  kept back: it is walked at its own size before the first check, the checks are no busy renderer to
+  the closing frame's gate, and the change's time is told once to the window's pace; a kept verdict leaves its unit on or off, with
+  the same words, as its check did, passing and failing; a check that draws is named to the crash
+  record first and a kept one is not; the background set's list holds every pipeline the verdicts
+  reach (Vulkan); and a start after more sizes than a unit keeps lines for takes its own lines of
+  `checks.txt`. What a check drew is the RHI's own draw count across it. No device: SKIP.
 - `rd_check_apart_test.c`, `rd_compile_sum_test.c` (ctests `rd_check_apart`, `rd_compile_sum`; CPU
   only): the words of a failed self-test's two pictures (counts by channel and level, the first
   texels, the blend's exact sum and its distance from a tie) and of the compile time by shader.

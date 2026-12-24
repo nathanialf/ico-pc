@@ -336,6 +336,11 @@ ico_settings_test(settings_ra_test test/settings_ra_test.c)
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
 # game's lt_analog2Pad through port/input's ico_pad_menu_stick_x)
 ico_settings_test(settings_step_test test/settings_step_test.c)
+# settings_settle_test: the display rows whose change makes the picture's
+# targets again are in force once the presses stop, or the row, the page or
+# the program is left (video_options.c ico_video_choose); no disc's numbers
+# in it, so the European run alone
+ico_settings_test(settings_settle_test test/settings_settle_test.c PAL_ONLY)
 # settings_backup_test: Extras > Back up your data and Restore from a backup
 # (settings_backup.c) over a fake host: the rows, the confirmations, the
 # backup read and the end popups
@@ -431,7 +436,7 @@ if(ICO_RUN_TESTS)
                          subtitles_pt_br_ntsc subtitles_pt_br_aug6 subtitles_pt_br_jun26
                          settings_difficulty settings_difficulty_jpn settings_difficulty_kor
                          settings_difficulty_cn settings_difficulty_ntsc settings_difficulty_aug6
-                         settings_difficulty_jun26 settings_pads
+                         settings_difficulty_jun26 settings_pads settings_settle
                          settings_marks settings_marks_jpn settings_marks_kor settings_marks_cn
                          settings_marks_ntsc settings_marks_aug6 settings_marks_jun26
                          PROPERTIES RESOURCE_LOCK settings_toml)

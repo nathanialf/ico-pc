@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "rd_fastps.h" /* RD_NODUAL_FAST */
+#include "rd_check_kept.h"
 #include "rd_fog_one.h"
 #include "rd_nodiscard.h" /* RD_NODUAL_NODISCARD */
 #include "rd_replay.h"
@@ -787,6 +788,11 @@ bool rd__fog_fill_selftest(void)
     if (g_rd.fogPath == RD_FOG_LOCAL || g_rd.fogPath == RD_FOG_BUFFER) {
         notApplicable(g_rd.fogPath);
         return true;
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_ff.test), RD_KEPT_P(s_ff.basic), RD_KEPT_P(s_ff.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     const char *notRun = NULL;

@@ -2035,7 +2035,7 @@ The pipelines of the box, the a1x entries and the reduction in float leave the s
 (`rd__above1x_now`). On issue 253's Mali-G31 those checks took 7.0 s of the first start and
 two batches of such pipelines 23.5 s, for a player at 1x. The start says which wait
 (`rd: start-up checks: 8 not run at 1x, where nothing they decide is drawn (...)`). The first change to
-a picture above 1x makes those pipelines and then runs the checks (`rd__checks_above1x_run`), before
+a picture above 1x makes those pipelines and then runs the checks (`rd__checks_display_run`), before
 a frame is drawn at it (`rd_above1x_wait`). The cost moves there, it does not go away: by the same
 log about 30 s on that Mali-G31 with nothing in the pipeline cache (at most 23.5 s of compiles, the
 batches held other pipelines too, and 7.0 s of checks). The pipelines come from the cache after that.

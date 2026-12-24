@@ -1120,7 +1120,8 @@ bool pace_original_present(bool keep, uint64_t nowNs, uint64_t dueNs, uint64_t p
  * time it had, never more, and the step's lag stays under a period plus a
  * tick's.  Where the walk and the tick after it fit in the frame, T is over
  * at the close and nothing is waited for.  T: the time from the frame shown
- * before to the close, without the pace's sleeps (pace_original_slept) and
+ * before to the close, without the pace's sleeps, the host's pauses and the
+ * display changes (all pace_original_slept) and
  * the waits for pictures' reads (readWaitNs, their sum since the start).
  * dueNs 0: never PACE_ORIG_WAIT.  pace_rate_test and rd_next_frame_test
  * hold the rates. */
@@ -1137,6 +1138,11 @@ typedef struct PaceOrigAsk {
 PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
                            uint64_t periodNs, uint64_t readsAgoNs, uint64_t readWaitNs);
 void pace_original_slept(PaceOrigAsk *a, uint64_t ns);
+/* A display change (its targets, pipelines and checks behind the progress
+ * screen) held the step for changeNs, which is lateNs past its due time: how
+ * far the due time moves, so the frame closed after it is judged by its own
+ * time and not left out as late.  Never past now: the next step does not wait. */
+uint64_t pace_change_pause(uint64_t changeNs, uint64_t lateNs);
 
 /* The limiter's grid: when the present after one that started at startNs is
  * due.  nextPresent is when that one was due (0: none yet).  The result is

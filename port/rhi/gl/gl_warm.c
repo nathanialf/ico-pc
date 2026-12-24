@@ -28,7 +28,12 @@
  *
  * ICO_GL_FAKE_LATE_COMPILE_MS=<ms> (the tests only): this device taken as
  * such a one, each program pair's first draw held for ms;
- * ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS=<ms>: the draw's call itself takes ms. */
+ * ICO_GL_FAKE_FIRST_DRAW_BLOCK_MS=<ms>: the draw's call itself takes ms, and
+ * so does the first draw in play of a pipeline not drawn with here.
+ *
+ * Every draw and texture copy of play is timed on such a device (two clock
+ * reads a call): the longest, with its shaders, for the renderer's line about
+ * a slow picture (RhiStats.slowCallTake). */
 #include "gl_internal.h"
 #include "../rhi_patience.h"
 #include <stdlib.h>
@@ -66,7 +71,47 @@ static struct {
     /* gl_warm_plain_draw's */
     GLuint plainVs, plainFs, plainPpo, plainVao, plainFbo, plainTex;
     bool plain, plainTried;
+    /* the longest draw or copy call since the last take */
+    uint64_t callNs;
+    char call[128];
 } s_w;
+
+uint64_t gl_warm_call_begin(const GlPipeline *p)
+{
+    const uint64_t t0 = gl_now_ns();
+    if (s_w.fakeBlockMs && p && p->warm == 2u) {
+        SDL_Delay(s_w.fakeBlockMs);
+    }
+    return t0;
+}
+
+void gl_warm_call_end(const GlPipeline *p, uint64_t t0)
+{
+    const uint64_t ns = gl_now_ns() - t0;
+    if (ns > s_w.callNs) {
+        s_w.callNs = ns;
+        if (p) {
+            snprintf(s_w.call, sizeof(s_w.call), "a draw by %s, %s, %s", p->vsName, p->fsName,
+                     p->warm == 1u ? "drawn with when it was made"
+                                   : "not drawn with when it was made");
+        } else {
+            snprintf(s_w.call, sizeof(s_w.call), "a texture copy");
+        }
+    }
+    if (p && p->warm == 2u) {
+        ((GlPipeline *)p)->warm = 3u; /* its first draw in play made */
+    }
+}
+
+static double slow_call_take(char *out, size_t size)
+{
+    const double ms = (double)s_w.callNs / 1e6;
+    if (out && size) {
+        snprintf(out, size, "%s", s_w.callNs ? s_w.call : "none");
+    }
+    s_w.callNs = 0;
+    return ms;
+}
 
 void gl_warm_init(void)
 {
@@ -79,6 +124,7 @@ void gl_warm_init(void)
     s_w.fakeBlockMs = bms > 0 ? (uint32_t)bms : 0u;
     g_gl.warm = s_w.fakeMs != 0u || SDL_strncasecmp(g_gl.adapterName, "virgl", 5) == 0;
     g_gl.limits.firstDrawCompiles = g_gl.warm;
+    g_gl.counts.slowCallTake = g_gl.warm ? slow_call_take : NULL;
     rhi_patience_device(g_gl.warm);
     if (g_gl.warm) {
         GL_LOG_DIRECT(
@@ -203,10 +249,12 @@ static bool warm_pair_new(GLuint ppo)
 
 void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes)
 {
-    const GlPipeline *p = g_gl.warm && !g_gl.lost && (s_w.fakeMs || textBytes >= GL_WARM_TEXT)
-                              ? d3dp_pool_get(&g_gl.pipelines, pipelineId)
-                              : NULL;
+    GlPipeline *p = g_gl.warm && !g_gl.lost ? d3dp_pool_get(&g_gl.pipelines, pipelineId) : NULL;
     if (!p) {
+        return;
+    }
+    p->warm = 2u;
+    if (!s_w.fakeMs && textBytes < GL_WARM_TEXT) {
         return;
     }
     if (!s_w.zeros) {
@@ -260,6 +308,7 @@ void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes)
         s_w.skipped++;
         return;
     }
+    p->warm = 1u;
     s_w.drawn++;
     s_w.ns += ns;
     if (ns > s_w.longestNs) {

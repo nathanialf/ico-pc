@@ -3,6 +3,7 @@
  * says what, why and how exact). */
 #include "rd_aa0_quads.h"
 
+#include "rd_check_kept.h"
 #include "rd_a1x_hw.h"    /* rd__a1x_hw_on: the quads are sprite_a1x_ps's alone */
 #include "rd_aa0_pairs.h" /* the self-test's off arm: the box by loads (the pairs off) */
 #include "rd_aa0_fixed.h" /* the fixed taps off in the self-test's arms */
@@ -283,6 +284,10 @@ bool rd__aa0_quads_selftest(void)
 {
     if (!g_rd.inited || !g_rd.hasDevice || !aqTestWanted()) {
         return true; /* not asked here, nor a release candidate's bench: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_aq.test), RD_KEPT_P(s_aq.words))) {
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id, aa0 = rd_target(RD_TARGET_AA0).id;
     RdTargetRec *t = rd__target_rec(scene);

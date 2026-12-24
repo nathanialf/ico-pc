@@ -182,6 +182,11 @@ void pace_original_slept(PaceOrigAsk *a, uint64_t ns)
     a->sleptNs += ns;
 }
 
+uint64_t pace_change_pause(uint64_t changeNs, uint64_t lateNs)
+{
+    return changeNs < lateNs ? changeNs : lateNs;
+}
+
 bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
                       uint64_t limitNs)
 {

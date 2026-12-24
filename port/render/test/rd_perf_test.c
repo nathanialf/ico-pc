@@ -2188,6 +2188,10 @@ int main(int argc, char **argv)
     if (argc > 1) {
         return dumpMode(argc, argv);
     }
+    CHECK(rd__walk_line_due(501.0, 8) && !rd__walk_line_due(501.0, 9) &&
+              !rd__walk_line_due(2000.0, 99) && rd__walk_line_due(501.0, 100) &&
+              rd__walk_line_due(2001.0, 9),
+          "which slow walks get a line");
     checkPassTexts(); /* pure: before any device; its failures count without one */
     checkCullText();
     /* the shadow volumes in their own pass and the count target cleared
