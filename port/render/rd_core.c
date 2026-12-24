@@ -38,7 +38,8 @@
 #include "rd_loss_test.h"
 #include "rd_shape.h"
 #include "rd_hold.h"
-#include "rd_icon_hold.h"   /* rd__icon_pass_drop */
+#include "rd_icon_hold.h" /* rd__icon_pass_drop */
+#include "rd_change_line.h"
 #include "rd_loss_keep.h"   /* rd__loss_keep_recycle */
 #include "rd_layer.h"       /* the display layer's reserved slots */
 #include "rd_ledger_live.h" /* the scene ledger: the box cull's drops by model */
@@ -2168,58 +2169,32 @@ void rd_resume_frame(void)
     g_rd.discardOpen = true;
 }
 
-/* A display change's pipelines (rd__display_pipelines), on the game
- * thread's host stack as the driver's compiles need (onGameHost: the
- * progress screen pumps the window's events); arg non-NULL: the targets
- * were made again (the line even when nothing was missing) */
+/* A display change's work before a replay draws at the new state, on the
+ * game thread's host stack as the driver's compiles need (onGameHost: the
+ * progress screen pumps the window's events), behind one progress screen:
+ * the pipelines it reaches (rd__display_pipelines), then every check that is
+ * due (rd__checks_display_run: the ones a start at 1x left, the ones a new
+ * SCENE size or sample count asks for again), then the pipelines their
+ * verdicts reach.  arg non-NULL: the targets were made again (the
+ * pipelines' line even when nothing was missing) */
 static void displayPipelines(void *arg)
 {
+    RdDisplayChecks ck;
     const uint32_t had = rd__pipeline_count();
     const double t0 = rd__now_ms();
-    const uint32_t at = rd__display_pipelines(arg != NULL, rd__checks_above1x_waiting());
-    /* the checks a start at 1x left (rd_start_checks.h) */
-    rd__checks_above1x_run(at, rd__pipeline_count() - had, rd__now_ms() - t0);
-}
-
-static void fogSceneRemade(void *arg)
-{
-    (void)arg;
-    rd__fog_scene_remade();
-}
-
-void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
-{
-    (void)rd_thread_drain(); /* the render thread idle while the scene's size changes */
-    if (!g_rd.inited) {
-        return;
+    const uint32_t due = rd__checks_display_due();
+    const uint32_t at = rd__display_pipelines(arg != NULL, due);
+    const double pipeMs = rd__now_ms() - t0;
+    rd__checks_display_run(at, rd__pipeline_count() - had, pipeMs, &ck);
+    if (due > 0u) {
+        const double t1 = rd__now_ms();
+        const uint32_t more = rd__display_pipelines_more(at + due - 1u);
+        rd__change_pipelines(0u, rd__now_ms() - t1);
+        (void)rd__display_progress(at + due + more, at + due + more); /* the screen closes */
     }
-    if (g_rd.hasDevice) {
-        rhi_wait_idle();
-    }
-    if (gsWidth != g_rd.gsW || gsHeight != g_rd.gsH) {
-        rd__occ_pay_forget("the scene's size changed"); /* the verdicts' basis (rd_occ_pay.h) */
-    }
-    g_rd.gsW = gsWidth;
-    g_rd.gsH = gsHeight;
-    rd__apply_display();
-    createNamedTargets();
-    rd__temp_target_pool_clear(); /* the parked ones have the old scene size */
-    for (int v = 0; v < 3; v++) {
-        for (int i = 0; i < RD_TARGET_COUNT; i++) {
-            RdTexRec *t = rd__tex_rec(g_rd.targets[i].viewTex[v]);
-            if (t) {
-                t->w = g_rd.targets[i].w;
-                t->h = g_rd.targets[i].h;
-            }
-        }
-    }
-    if (g_rd.hasDevice) {
-        rd__on_host(fogSceneRemade, NULL); /* a new SCENE size: the fog's probe and self-test */
-        /* the scale the new width gives (aspect auto at the window's
-           resolution): the pipelines it reaches, before a replay draws at
-           it (rd__display_pipelines; a line only when it made some) */
-        onGameHost(displayPipelines, NULL);
-    }
+    rd__pipelines_background_again(); /* a background set's list, the verdicts in */
+    rd__change_pipelines(rd__pipeline_count() - had, pipeMs);
+    rd__change_checks(&ck);
 }
 
 void rd_set_settings(const RdSettings *settings)
@@ -2273,7 +2248,7 @@ uint32_t rd_aa_supported_mask(void)
         /* the fog reads the multisampled depth (per sample) or its shader
            resolve: both sample the depth.  The device's capability only: a
            fog path that cannot is found by the self-test on the MSAA scene
-           (rd__fog_aa_reconcile), never read from here */
+           (rd__scene_aa_note), never read from here */
         if (!l->depthSampled) {
             return mask;
         }
@@ -2430,13 +2405,29 @@ static void recordDefaults(void)
     rd_select_list(0);
 }
 
+/* the views' records at their targets' sizes (rd_target_view) */
+static void viewsFollow(void)
+{
+    for (int v = 0; v < 3; v++) {
+        for (int i = 0; i < RD_TARGET_COUNT; i++) {
+            RdTexRec *t = rd__tex_rec(g_rd.targets[i].viewTex[v]);
+            if (t) {
+                t->w = g_rd.targets[i].w;
+                t->h = g_rd.targets[i].h;
+            }
+        }
+    }
+}
+
 static void recreateTargets(void *arg)
 {
     (void)arg;
     rhi_wait_idle();
     createNamedTargets();
+    viewsFollow();
     rd__temp_target_pool_clear(); /* the parked textures have the old scale */
-    rd__fog_scene_remade();       /* a new SCENE size: the fog's probe and self-test */
+    rd__scene_checks_note();      /* a new SCENE size: the fog's probe, the checks due */
+    rd__change_targets();
 }
 
 /* the rc bench's experiment rows (rd_try_rows.c), on the bench's thread
@@ -2467,12 +2458,6 @@ void rd__target_remake_one(int named)
     }
     t->clearPending = 1;
     rd__temp_target_pool_clear();
-}
-
-static void fogAaReconcile(void *arg)
-{
-    (void)arg;
-    rd__fog_aa_reconcile();
 }
 
 static void fogProbeFinish(void *arg)
@@ -2552,6 +2537,140 @@ static void postOnHost(void *arg)
     c->ok = rd__replay_frame_post(c->f, c->keep, &c->waitMs);
 }
 
+/* a scene size remade by rd_reset_scene with new settings in it: the next
+ * rd_begin_frame gives those targets their first try (scenePressure) */
+static bool s_resetMade;
+
+/* The settings waiting in g_rd.pendingSettings, into force between two
+ * frames: the targets made again where their scale changed (or resized: the
+ * frame's own size did, rd_reset_scene), then the pipelines and the checks
+ * of the new state, once.  True when the targets were made again. */
+static bool applySettings(bool resized)
+{
+    bool recreated = false;
+    /* the render thread idle: its present's end reads the settings too */
+    (void)rd_thread_drain();
+    rd__change_begin();
+    /* the texture pack switched off: the originals back (once
+     * per edge; rd_tex.h rdtex_revert_replacements) */
+    const bool packOff = g_rd.settings.texturePack && !g_rd.pendingSettings.texturePack;
+    /* the model pack's switch and its dump, on a change */
+    const bool modelsChanged = g_rd.settings.modelPack != g_rd.pendingSettings.modelPack;
+    const bool dumpChanged = g_rd.settings.dumpModels != g_rd.pendingSettings.dumpModels;
+    const bool blurChanged =
+        g_rd.settings.motionBlurSmooth != g_rd.pendingSettings.motionBlurSmooth;
+    const bool glowChanged = g_rd.settings.glowSmooth != g_rd.pendingSettings.glowSmooth;
+    const uint32_t strengthWas = rd__blur_strength_pct();
+    const bool presetChanged = g_rd.settings.preset != g_rd.pendingSettings.preset;
+    const bool aaChanged = g_rd.settings.antiAlias != g_rd.pendingSettings.antiAlias;
+    rd__tone_log(&g_rd.settings, &g_rd.pendingSettings); /* from the next present */
+    g_rd.settings = g_rd.pendingSettings;
+    sceneScaleEnv(&g_rd.settings);
+    g_rd.settingsPending = false;
+    if (packOff) {
+        rdtex_revert_replacements();
+    }
+    if (modelsChanged) {
+        modelpack_set_enabled(g_rd.settings.modelPack != 0);
+    }
+    if (dumpChanged) {
+        modelpack_set_dump_enabled(g_rd.settings.dumpModels != 0);
+    }
+    if (glowChanged) {
+        logGlowBetween(", from the next present");
+    }
+    if (rd__blur_strength_pct() != strengthWas) {
+        logMotionBlurStrength(", from the next present");
+    }
+    if (blurChanged) {
+        logMotionBlur(", from the next present");
+        if (g_rd.hasDevice) {
+            rd__on_host(blurSmoothChanged, NULL);
+        }
+    }
+    /* the Settings menu applies here; a change of the
+     * targets' scales recreates them (their content is lost: the next
+     * frame redraws SCENE; DISPLAY's motion-blur history restarts) */
+    const bool rescaled = rd__apply_display();
+    if ((rescaled || resized) && g_rd.hasDevice) {
+        rd__log("display: targets recreated at scene %gx%g", (double)g_rd.sceneSx,
+                (double)g_rd.sceneSy);
+        rd__on_host(recreateTargets, NULL);
+        /* the retained frames' history is dropped: the frame opened
+         * now and the next are the first pair interpolated */
+        g_rd.interpFloor = g_rd.frameCounter + 1;
+        recreated = true;
+    }
+    /* the sample count may have changed without a new scene size: the
+     * fog's self-test on the MSAA scene due, or the block lifted */
+    if (g_rd.hasDevice) {
+        rd__scene_aa_note();
+    }
+    /* the occlusion test's verdicts were measured at the old scene
+       resolution, preset or sample count (rd_occ_pay.h) */
+    if (rescaled || presetChanged || aaChanged) {
+        rd__occ_pay_forget(rescaled        ? "the scene's resolution changed"
+                           : presetChanged ? "the preset changed"
+                                           : "the anti-aliasing changed");
+    }
+    if (g_rd.hasDevice) {
+        static char recreatedMark;
+        /* the pipelines the new state's draws reach and the checks it
+         * asks for, before this frame replays (on a settings change,
+         * never per frame) */
+        onGameHost(displayPipelines, recreated ? (void *)&recreatedMark : NULL);
+    }
+    /* a new scale or preset: what it derived, the checks' choices in */
+    if (recreated || presetChanged) {
+        logDerived();
+    }
+    rd__change_end();
+    return recreated;
+}
+
+void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
+{
+    rd__texlock_wait();
+    (void)rd_thread_drain(); /* the render thread idle while the scene's size changes */
+    if (!g_rd.inited) {
+        return;
+    }
+    if (gsWidth != g_rd.gsW || gsHeight != g_rd.gsH) {
+        rd__occ_pay_forget("the scene's size changed"); /* the verdicts' basis (rd_occ_pay.h) */
+    }
+    g_rd.gsW = gsWidth;
+    g_rd.gsH = gsHeight;
+    if (g_rd.settingsPending && g_rd.hasDevice) {
+        /* a preset or an aspect changes the frame's size and the settings in
+           one step: both here, so the targets, the pipelines and the checks
+           are made once, at the size that will be drawn.  With the settings
+           left to rd_begin_frame the checks ran twice, the first time at a
+           size no picture has; and leaving the checks to it instead would
+           replay the closing frame (rd_end_frame, Frame rate Original)
+           through units not checked at its size.  The frame closing now is
+           replayed at the new state, as rd_present replays it after a
+           change rd_begin_frame made. */
+        s_resetMade = applySettings(true);
+        return;
+    }
+    rd__change_begin();
+    if (g_rd.hasDevice) {
+        rhi_wait_idle();
+    }
+    rd__apply_display();
+    createNamedTargets();
+    rd__temp_target_pool_clear(); /* the parked ones have the old scene size */
+    viewsFollow();
+    if (g_rd.hasDevice) {
+        rd__scene_checks_note(); /* a new SCENE size: the fog's probe, the checks due */
+        /* the scale the new width gives (aspect auto at the window's
+           resolution): the pipelines it reaches and the checks, before a
+           replay draws at it (a line only when it made some) */
+        onGameHost(displayPipelines, NULL);
+        rd__change_end();
+    }
+}
+
 void rd_begin_frame(void)
 {
     rd__texlock_wait();
@@ -2567,83 +2686,9 @@ void rd_begin_frame(void)
     if (rd__fog_probe_pending()) {
         rd__on_host(fogProbeFinish, NULL);
     }
-    bool recreated = false;
-    if (g_rd.settingsPending) {
-        /* the render thread idle: its present's end reads the settings too */
-        (void)rd_thread_drain();
-        /* the texture pack switched off: the originals back (once
-         * per edge; rd_tex.h rdtex_revert_replacements) */
-        const bool packOff = g_rd.settings.texturePack && !g_rd.pendingSettings.texturePack;
-        /* the model pack's switch and its dump, on a change */
-        const bool modelsChanged = g_rd.settings.modelPack != g_rd.pendingSettings.modelPack;
-        const bool dumpChanged = g_rd.settings.dumpModels != g_rd.pendingSettings.dumpModels;
-        const bool blurChanged =
-            g_rd.settings.motionBlurSmooth != g_rd.pendingSettings.motionBlurSmooth;
-        const bool glowChanged = g_rd.settings.glowSmooth != g_rd.pendingSettings.glowSmooth;
-        const uint32_t strengthWas = rd__blur_strength_pct();
-        const bool presetChanged = g_rd.settings.preset != g_rd.pendingSettings.preset;
-        const bool aaChanged = g_rd.settings.antiAlias != g_rd.pendingSettings.antiAlias;
-        rd__tone_log(&g_rd.settings, &g_rd.pendingSettings); /* from the next present */
-        g_rd.settings = g_rd.pendingSettings;
-        sceneScaleEnv(&g_rd.settings);
-        g_rd.settingsPending = false;
-        if (packOff) {
-            rdtex_revert_replacements();
-        }
-        if (modelsChanged) {
-            modelpack_set_enabled(g_rd.settings.modelPack != 0);
-        }
-        if (dumpChanged) {
-            modelpack_set_dump_enabled(g_rd.settings.dumpModels != 0);
-        }
-        if (glowChanged) {
-            logGlowBetween(", from the next present");
-        }
-        if (rd__blur_strength_pct() != strengthWas) {
-            logMotionBlurStrength(", from the next present");
-        }
-        if (blurChanged) {
-            logMotionBlur(", from the next present");
-            if (g_rd.hasDevice) {
-                rd__on_host(blurSmoothChanged, NULL);
-            }
-        }
-        /* the Settings menu applies here; a change of the
-         * targets' scales recreates them (their content is lost: the next
-         * frame redraws SCENE; DISPLAY's motion-blur history restarts) */
-        const bool rescaled = rd__apply_display();
-        if (rescaled && g_rd.hasDevice) {
-            rd__log("display: targets recreated at scene %gx%g", (double)g_rd.sceneSx,
-                    (double)g_rd.sceneSy);
-            rd__on_host(recreateTargets, NULL);
-            /* the retained frames' history is dropped: the frame opened
-             * now and the next are the first pair interpolated */
-            g_rd.interpFloor = g_rd.frameCounter + 1;
-            recreated = true;
-        }
-        /* the sample count may have changed without a new scene size: the
-         * fog's self-test on the MSAA scene, or the block lifted */
-        if (g_rd.hasDevice) {
-            rd__on_host(fogAaReconcile, NULL);
-        }
-        /* a new scale or preset: what it derived, and the pipelines its
-         * draws reach made before this frame replays (rd__display_pipelines;
-         * on a settings change, never per frame) */
-        if (recreated || presetChanged) {
-            logDerived();
-        }
-        /* the occlusion test's verdicts were measured at the old scene
-           resolution, preset or sample count (rd_occ_pay.h) */
-        if (rescaled || presetChanged || aaChanged) {
-            rd__occ_pay_forget(rescaled        ? "the scene's resolution changed"
-                               : presetChanged ? "the preset changed"
-                                               : "the anti-aliasing changed");
-        }
-        if (g_rd.hasDevice) {
-            static char recreatedMark;
-            onGameHost(displayPipelines, recreated ? (void *)&recreatedMark : NULL);
-        }
-    }
+    /* a flip that already took them (rd_reset_scene) made the targets too */
+    const bool recreated = g_rd.settingsPending ? applySettings(false) : s_resetMade;
+    s_resetMade = false;
     /* A scene-sized texture made since the last frame did not fit
      * (rd__note_scene_pressure): the scale comes down by half here, between
      * frames, and the targets are made again at it.  Targets just made at a
@@ -2659,8 +2704,10 @@ void rd_begin_frame(void)
             g_rd.sceneSy = ny;
             g_rd.sceneFellBack = true;
             rd__occ_pay_forget("the scene's resolution changed"); /* rd_occ_pay.h */
+            rd__change_begin();
             rd__on_host(recreateTargets, NULL);
             onGameHost(displayPipelines, NULL); /* 3x halved is 1.5x: the twins */
+            rd__change_end();
             g_rd.interpFloor = g_rd.frameCounter + 1;
         }
     }

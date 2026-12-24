@@ -872,6 +872,36 @@ static void testDrawn(void)
     CHECK(s_hookDraws == 3 && s.drawn == 4);
 }
 
+/* a display change of steps, stepMs each: how often its screen was drawn */
+static int changeDraws(uint32_t steps, unsigned stepMs, int now, uint32_t *lastDone)
+{
+    StartPace p;
+    int draws = 0;
+
+    start_pace_reset(&p, MS(1000));
+    for (uint32_t i = 0; i <= steps; i++) {
+        const uint64_t t = MS(1000 + (uint64_t)i * stepMs);
+        if (start_change_draws(i, steps, start_pace_due(&p, t, 0), now && i == 0)) {
+            start_pace_drawn(&p, t);
+            draws++;
+            *lastDone = i;
+        }
+    }
+    return draws;
+}
+
+static void testChange(void)
+{
+    uint32_t last = 0;
+
+    CHECK(changeDraws(4, 20, 0, &last) == 0);
+    /* due for the first time at the call that closes the screen: nothing */
+    CHECK(changeDraws(4, 70, 0, &last) == 0);
+    CHECK(changeDraws(1, 3000, 0, &last) == 0);
+    CHECK(changeDraws(10, 100, 0, &last) == 7 && last == 9);
+    CHECK(changeDraws(1, 3000, 1, &last) == 1 && last == 0);
+}
+
 static void testPace(void)
 {
     StartPace p;
@@ -951,6 +981,7 @@ int main(void)
     testBarFloor();
     testStillMoving();
     testPace();
+    testChange();
     testDrawn();
     testGameNext();
     testFade();

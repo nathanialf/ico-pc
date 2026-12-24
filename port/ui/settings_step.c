@@ -90,6 +90,37 @@ int ui__step_row(int opt, int dir, int repeat)
     return !same;
 }
 
+void ui__video_choose(int opt, const IcoVideoOptions *o)
+{
+    switch (opt) {
+    case UI_OPT_PRESET:
+    case UI_OPT_RESOLUTION:
+    case UI_OPT_ASPECT:
+    case UI_OPT_ANTI_ALIAS:
+    case UI_OPT_DOWNSAMPLE:
+    case UI_OPT_UPSCALE:
+    case UI_OPT_UPSCALE_QUALITY:
+    case UI_OPT_FULL_HEIGHT:
+    case UI_OPT_CRT:
+    case UI_OPT_WINDOW_MODE:
+        ico_video_choose(o, opt == UI_OPT_WINDOW_MODE);
+        break;
+    default:
+        ico_video_set(o);
+        break;
+    }
+}
+
+void ui__video_row(int first, int item)
+{
+    static int s_item = -1;
+
+    if (first || item != s_item) {
+        ico_video_settle_now();
+    }
+    s_item = item;
+}
+
 int *ui__tone_field(IcoVideoOptions *o, int opt)
 {
     return opt == UI_OPT_TONE_GAMMA        ? &o->toneGamma

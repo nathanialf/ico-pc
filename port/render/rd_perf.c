@@ -26,6 +26,7 @@
 #include <string.h>
 #include "ico_thread.h"
 #include "rd_ab_run.h"
+#include "rd_change_line.h"
 #include "rd_even.h"
 #include "rd_glass.h"
 #include "rd_pace_gpu.h"
@@ -1815,14 +1816,22 @@ int rd__replay_list(void)
 
 /* A walk over WALK_SLOW_MS: what in it took the time, one line, the first
  * 8 then every 100th (the host's rate limiter's rule; the renderer does
- * not link it): the pipelines made at first use (rd__get_pipeline), the
+ * not link it), and every one over WALK_LONG_MS, which a player sees as a
+ * stop however many came before it: the pipelines made at first use (rd__get_pipeline), the
  * textures and buffers made (the RHI's createNs: memory and objects), each
  * from the walk's start (RD_PERF_TS_PREPASS: the vertex pre-pass, then the
  * lists) to its end (rd__perf_walk_end, the present recorded), the window
  * walkMs covers, and the rest.  Texture decodes run in the game's step and
  * the replay's texture and mesh uploads in its upload phase, before the
- * walk. */
+ * walk.  On a virtual graphics device the longest single draw or copy call
+ * too, with its pipeline (RhiStats.slowCallTake). */
 #define WALK_SLOW_MS 500.0
+#define WALK_LONG_MS 2000.0
+
+bool rd__walk_line_due(double walkMs, uint32_t nth)
+{
+    return nth <= 8u || nth % 100u == 0u || walkMs > WALK_LONG_MS;
+}
 
 static void walkBreakdown(const RdPerfRecord *r)
 {
@@ -1832,16 +1841,21 @@ static void walkBreakdown(const RdPerfRecord *r)
     const double createMs = (double)(s->createNs - s_walkStats.createNs) / 1e6;
     const double rest = r->walkMs - pipeMs - createMs;
 
-    if (++s_slow > 8u && s_slow % 100u != 0u) {
+    if (!rd__walk_line_due(r->walkMs, ++s_slow)) {
         return;
     }
+    char call[128] = "", longest[192] = "";
+    if (s->slowCallTake) {
+        const double ms = s->slowCallTake(call, sizeof(call));
+        snprintf(longest, sizeof(longest), "; the longest single call %.1f ms: %s", ms, call);
+    }
     rd__log("slow walk %.1f ms (replay %u, frame %u): pipelines made %.1f ms (%u), textures and "
-            "buffers made %.1f ms (%llu and %llu), the rest %.1f ms (%u so far%s)",
+            "buffers made %.1f ms (%llu and %llu), the rest %.1f ms (%u so far%s)%s",
             r->walkMs, r->replay, r->frame, pipeMs, s_walkEndPipes - s_walkPipes, createMs,
             (unsigned long long)(s->texturesCreated - s_walkStats.texturesCreated),
             (unsigned long long)(s->buffersCreated - s_walkStats.buffersCreated),
             rest > 0.0 ? rest : 0.0, s_slow,
-            s_slow == 8u ? "; from here every 100th is written" : "");
+            s_slow == 8u ? "; from here every 100th is written, and any over 2 s" : "", longest);
 }
 
 /* rd_perf_last_replay_work's note: written by the thread that replays
@@ -1887,6 +1901,7 @@ void rd__perf_end(void)
     rd__ab_end();         /* no arm read after it (rd_ab_run.h) */
     rd__perf_hooks_end(); /* the last break's loads */
     workNote(r);          /* its CPU-side counts are final here, its GPU times come later */
+    rd__change_picture(); /* the first one after a display change: its line */
     r->totalMs = rd__now_ms() - s_t0 + r->interpMs;
     r->pipelineCreates = rd__stats_here()->pipelineCreates - s_pipelineCreates;
     r->a1xDraws = g_rd.above1xDraws - s_a1xDraws;
@@ -2055,6 +2070,9 @@ void rd__perf_stamp(RhiCommandList cl, uint32_t index)
         s_walkPipes = s_walkEndPipes = rd__stats_here()->pipelineCreates;
         if (g_rd.hasDevice) {
             rhi_get_stats(&s_walkStats);
+            if (s_walkStats.slowCallTake) {
+                (void)s_walkStats.slowCallTake(NULL, 0); /* the walk's own from here */
+            }
             s_walkEndStats = s_walkStats;
         }
     } else if (index == RD_PERF_TS_LISTS) {

@@ -1153,6 +1153,14 @@ int start_pace_due(const StartPace *p, uint64_t nowNs, int asked)
            (nowNs >= p->lastNs && (double)(nowNs - p->lastNs) / 1e6 >= START_DRAW_EVERY_MS);
 }
 
+int start_change_draws(uint32_t done, uint32_t total, int due, int now)
+{
+    if (total > 0 && done >= total) {
+        return 0;
+    }
+    return done == 0 ? now != 0 : due != 0;
+}
+
 void start_pace_drawn(StartPace *p, uint64_t nowNs)
 {
     if (p->draws > 0 && nowNs > p->lastNs && nowNs - p->lastNs > p->longestNs) {

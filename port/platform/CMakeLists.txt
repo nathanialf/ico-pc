@@ -21,6 +21,7 @@ target_sources(ico_platform PRIVATE
     gpu_reach.c
     card_route.c
     card_bridge.c
+    card_bridge_echo.c
     card_bridge_x.c
     gles_library.c
     exit_bus.c
@@ -562,7 +563,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     foreach(soft_test window_soft_test window_soft_x11_test)
         add_executable(${soft_test} test/window_soft_test.c test/window_switch_fakes.c window_soft.c
                                         window_switch.c gl_switch_rule.c card_route_host.c
-                                        card_route.c gpu_reach.c ../ui/soft_notice.c
+                                        card_route.c card_bridge_echo.c gpu_reach.c
+                                        ../ui/soft_notice.c
                                         ../ui/strings_en.c)
         target_include_directories(${soft_test} PRIVATE test/fake_sdl ../config ../rhi ../ui ../diagnose
                                                             ../input ../render ../game ../audio)
@@ -610,7 +612,7 @@ endif()
 # ends and its collection; no display, no sommelier; it writes under the
 # build folder
 add_executable(card_route_test test/card_route_test.c card_route.c card_bridge.c
-               card_bridge_x.c gpu_reach.c)
+               card_bridge_echo.c card_bridge_x.c gpu_reach.c)
 target_compile_options(card_route_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 # The OpenGL ES library's choice (gles_library.c) over made-up systems
 add_executable(gles_library_test test/gles_library_test.c gles_library.c)

@@ -811,9 +811,19 @@ void rd_set_pipeline_progress(RdPipelineProgressFn fn, void *ctx);
  * rd_set_pipeline_progress's function is called, on the thread that
  * applies the settings (the game's step, on the host stack).  The window
  * shows its "Changing the display" screen from it and takes the window's
- * events.  NULL (the default): the batches run without one.  Kept until
- * cleared. */
+ * events.  The checks the new state asks for follow under the same count,
+ * one step each, and its last call (done == total) comes after them.  NULL
+ * (the default): the batches run without one.  Kept until cleared. */
 void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx);
+/* Inside that function's first call (done == 0): true where the next step
+ * may hold the whole device still for seconds (a virtual graphics device
+ * compiling a program, RhiLimits.firstDrawCompiles), so a screen that waits
+ * to see whether the change is quick has to be drawn at once. */
+bool rd_display_progress_now(void);
+/* How long the last display change that made the targets again held the game,
+ * in ms: from its settings to its last check, on this renderer; below 0 with
+ * none yet.  The game's thread. */
+double rd_display_change_ms(void);
 /* The longest single compile of the start-up set so far, in ms, as the
  * worker measured it (updated after each batch; 0 before the first). */
 float rd_precreate_longest_ms(void);
@@ -1033,8 +1043,9 @@ bool rd_fog_selftest(void);
  * inside one names it in logs/last-run.txt (issue 215).  NULL (the
  * default): none.  Kept until cleared. */
 void rd_set_selftest_fn(void (*fn)(const char *name));
-/* The name of each check a start at 1x left for the first picture above it
- * (rd_start_checks.h rd__checks_above1x_run, in play), to fn before it runs,
+/* The name of each check a display change runs, in play (rd_start_checks.h
+ * rd__checks_display_run: the ones a start at 1x left for the first picture
+ * above it, the ones a new size asks for again), to fn before it runs,
  * then NULL after the last; the window passes last_run.h
  * last_run_late_check.  NULL (the default): none.  Kept until cleared. */
 void rd_set_late_check_fn(void (*fn)(const char *name));

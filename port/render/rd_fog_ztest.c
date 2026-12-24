@@ -19,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_fog_early.h"    /* rd__fog_early_now, rd__fog_early_on */
 #include "rd_fog_one.h"      /* rd__crack_fill_test_mode: the fill not armed in the self-test */
 #include "rd_fog_straight.h" /* rd__fog_straight_on: the entry this form is of */
@@ -570,6 +571,12 @@ bool rd__fog_zt_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice || s_fz.lost > 0 || !wanted()) {
         stateNote(); /* not asked here: nothing made, nothing to check */
         return true;
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_fz.test), RD_KEPT_P(s_fz.offPath),
+                      RD_KEPT_P(s_fz.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     s_fz.test = 2;
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_aura_rows.h" /* the rows pass's fixed entries and their gate */
 #include "rd_internal.h"
 #include "rd_replay.h"
@@ -535,6 +536,10 @@ bool rd__glow_box_selftest(void)
     }
     if (s_gb.test == 0) {
         return false; /* failed: off for the run, not tried again */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_gb.test), RD_KEPT_P(s_gb.words))) {
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     if (!g_rd.fs[RD_FS_FX_AURA_ROWS].id || !g_rd.fs[RD_FS_FX_AURA_SUM].id ||
         !g_rd.vs[RD_VS_FX_RECT].id) {

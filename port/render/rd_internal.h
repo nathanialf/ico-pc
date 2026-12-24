@@ -2043,6 +2043,7 @@ int rd__dst_asked(void);
 int rd__dst_asked_env(void);
 /* rd__fog_scene_remade: a new SCENE size runs the blend's self-test again
  * once rd_blend_selftest has run; rd__gpu_shutdown frees its objects. */
+bool rd__blend_scene_due(void); /* its size is not the one the self-test ran at */
 void rd__blend_scene_remade(void);
 void rd__blend_selftest_shutdown(void);
 uint32_t rd__dst_target_usage(RhiFormat fmt, uint8_t *dstUsage);
@@ -2268,13 +2269,26 @@ void rd__pipe_finish_tick(double pictureMs);
  * is left open for them.  Returns the count the screen stands at (0: not
  * opened). */
 uint32_t rd__display_pipelines(bool logAlways, uint32_t after);
+/* the pipelines the checks' new verdicts reach and the first pass did not
+ * (nothing on a run without a start-up set): the steps shown go on from
+ * base, the last of them left to the caller; returns the steps added */
+uint32_t rd__display_pipelines_more(uint32_t base);
+/* a run without a start-up set whose rest is made in the background: that
+ * set's list made again from the new state, after the change's checks (a unit
+ * decided by them has its keys in it); nothing on another run */
+void rd__pipelines_background_again(void);
+/* key is in the list the background set works through (the tests) */
+bool rd__pipeline_in_background(const RdPipeKeyInt *key);
 /* the display change's progress function for work of its own after the
- * pipelines (rd_start_checks.c rd__checks_above1x_run): nonzero stops it;
+ * pipelines (rd_start_checks.c rd__checks_display_run): nonzero stops it;
  * 0 without a function */
 int rd__display_progress(uint32_t done, uint32_t total);
 /* The time the pipelines made at first use took, in all, ms
  * (rd__get_pipeline; the replay's walk breakdown). */
 double rd__pipeline_create_ms(void);
+/* whether the nth slow walk's line is written (rd_perf.c walkBreakdown): the
+ * first 8, every 100th, and any over 2 s */
+bool rd__walk_line_due(double walkMs, uint32_t nth);
 /* The draw list the replay is walking (0 .. RD_LIST_COUNT - 1), -1 outside
  * the lists (the vertex pre-pass, the present, outside a replay) (rd_perf.c,
  * from the lists' timestamps and rd__passring_list). */
@@ -3269,7 +3283,7 @@ typedef struct RdContext {
      * self-test (rd_fog_selftest) */
     uint8_t fogPath;
     /* MSAA is requested but no way of reading the multisampled depth passed
-     * the fog's self-test (rd__fog_aa_reconcile): rd__aa_mode gives Off */
+     * the fog's self-test (rd__scene_aa_note): rd__aa_mode gives Off */
     bool msaaBlocked;
     /* the shadow count's one draw reads the stencil a texel a load
      * (shadow_count_ps's g_mode.y 1) instead of four a gather: set by its
@@ -4088,12 +4102,24 @@ size_t rd__fog_edge_line(char *out, size_t size, const RdFogEdgeColumn c[2 * RD_
                          uint32_t gsW, float crop, int state, const uint8_t *lut0);
 const char *rd__fog_edge_last(void);
 /* rd_core.c, after the named targets were made again: a new SCENE size arms
- * the probe and, once rd_fog_selftest has run, runs the self-test again. */
-void rd__fog_scene_remade(void);
+ * the probe and, once rd_fog_selftest has run, leaves the checks that hold
+ * at one size alone due (rd__scene_check_due); nothing is run here. */
+void rd__scene_checks_note(void);
 /* rd_begin_frame, after the settings applied: when the sample count asked
- * for differs from the one the self-test last ran under, runs it again on
- * the MSAA scene (sampled paths first); sets or clears g_rd.msaaBlocked. */
-void rd__fog_aa_reconcile(void);
+ * for differs from the one the self-test last ran under, the depth path's
+ * is due again on the MSAA scene (sampled paths first; it sets or clears
+ * g_rd.msaaBlocked) and the shadow count's in the epoch. */
+void rd__scene_aa_note(void);
+/* Whether check id (RdCheckId, rd_start_checks.h) is due by the two above
+ * or the blend's own count of SCENE's size, its one run, and their end: the
+ * round's lines (false: none was due by the first two).  The display
+ * change's run of them all, behind its progress screen, is
+ * rd_start_checks.h rd__checks_display_run. */
+bool rd__scene_check_due(int id);
+void rd__scene_check_run(int id);
+bool rd__scene_checks_end(void);
+/* The two at once, with no screen: the bench's rows (rd_try_rows.c). */
+void rd__fog_scene_remade(void);
 /* The anti-aliasing the settings ask for and the device can draw, whatever
  * the fog path (rd__aa_mode without g_rd.msaaBlocked). */
 int rd__aa_requested(void);

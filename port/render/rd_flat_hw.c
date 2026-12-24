@@ -1029,16 +1029,6 @@ static int s_fhGuard;
 static const char *s_fhCkIn;
 static uint64_t s_fhCkDigest;
 
-/* the level the checks after this point are judged under, in their records'
- * keys (rd_start_checks.h): nothing folded where no guard is on, so a device
- * without the fault keeps its keys */
-static void fhGuardFold(void)
-{
-    if (s_fhGuard > 0) {
-        rd__checks_digest_fold((uint64_t)s_fhGuard);
-    }
-}
-
 static const FhCase kFhCases[3] = {
     {"p4xl", 3040, 1440, 816, 448},
     {"pixel", 2366, 1080, 842, 448},
@@ -1095,7 +1085,6 @@ bool rd__flat_hw_guard_raise(const char *who)
                    flat check asks for this level */
                 rd__ckr_keep_at("flat", s_fhCkIn, true, fhGuardDetail(), s_fhCkDigest);
             }
-            fhGuardFold(); /* the checks from here: recorded under this level */
             rd__log("flat: second-source guard raised from level %d to level %d: %s failed "
                     "under level %d (the flat cases drawn once are the same bytes under level "
                     "%d too); that check runs again",
@@ -1142,7 +1131,6 @@ bool rd__flat_hw_selftest(void)
             rd__log("flat: the back end's second-source guard asked for again at level %d (the "
                     "kept self-test passed under it): %s",
                     lv, s_fhGuard ? "on" : "not taken by this back end");
-            fhGuardFold();
         }
         stateNote();
         return s_fh.test == 1;
@@ -1270,7 +1258,6 @@ bool rd__flat_hw_selftest(void)
     if (s_fh.test == 1 || strncmp(s_fh.words, "failed", 6) == 0) {
         rd__ckr_keep("flat", ckIn, s_fh.test == 1, fhGuardDetail());
     }
-    fhGuardFold();
     stateNote();
     return s_fh.test == 1;
 }

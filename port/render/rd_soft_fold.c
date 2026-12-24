@@ -52,7 +52,8 @@
 #include <string.h>
 
 #include "rd_flat_hw.h" /* the second-source guard's next level for a failed check */
-#include "rd_floor.h"   /* the floor rows' quiet switch */
+#include "rd_check_kept.h"
+#include "rd_floor.h" /* the floor rows' quiet switch */
 #include "rd_hold.h"
 #include "rd_layer.h"
 #include "rd_start_checks.h" /* rd__above1x_now */
@@ -1211,7 +1212,7 @@ void rd__soft_fold_line(void)
  *          frame's whole width at that scale (round(w sx) x th: Full
  *          pixel's crop, which shifts the grid, is not drawn); left out at
  *          1x (no fold there).  Run again at every new SCENE size
- *          (rd_fog_path.c rd__fog_scene_remade): the verdict is that size's,
+ *          (rd_fog_path.c rd__scene_checks_note): the verdict is that size's,
  *          a failed gate the fold off for the run at that size
  * Every case runs; the line gives each case's numbers and where its largest
  * difference lies, with both pictures' levels there.
@@ -1708,6 +1709,11 @@ bool rd__soft_fold_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice || !module().id || !g_rd.layoutTex3.id || !wanted()) {
         stateNote();
         return true; /* not asked here: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_sf.test), RD_KEPT_P(s_sf.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     s_sf.test = 2;
     /* SCENE's own size and scale first (where it is above 1x), then half the

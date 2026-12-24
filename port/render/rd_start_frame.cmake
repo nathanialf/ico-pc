@@ -1,5 +1,5 @@
 # rd_start_frame.cmake: the start-up checks at the size play has (rd_fog_path.c
-# rd__fog_scene_remade; docs/port/RENDER_PERF_2.md, "The start-up checks' order").
+# rd__scene_checks_note; docs/port/RENDER_PERF_2.md, "The start-up checks' order").
 # _dc_env is rd_date_cut.cmake's validation layer env.
 
 # rd_start_frame_test (test/rd_start_frame_test.c; lavapipe): the renderer made at the game's

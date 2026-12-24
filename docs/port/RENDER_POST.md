@@ -1968,7 +1968,7 @@ local read (`g_rdPerf.fogLocalDraws`). Under MSAA it never does (`port/render/rd
 (`fogLocalFor`): the epoch), and the path draws its MSAA fallback there (the per-sample fog or the
 copy), which is what the trial measured: the line says `local not measured (MSAA: its fallback ok
 0)`, nothing it finds turns `fogLocal` off, and when the samples drop to 1 the self-test runs
-again and measures the local read itself (`port/render/rd_fog_path.c` (`rd__fog_aa_reconcile`)).
+again and measures the local read itself (`port/render/rd_fog_path.c` (`rd__scene_aa_note`)).
 Without MSAA a local trial that drew no local fog is `local not run`, a failure.
 `ICO_RD_FOG_SABOTAGE=local` makes the local read give 0 (`rd_fog_selftest_local_sabotage`). It runs
 after `rd_precreate_pipelines` and again whenever SCENE is made at a new size. `ICO_RD_FOG_PATH`

@@ -19,6 +19,7 @@
 #include <string.h>
 
 #include "rd_const_spec.h"
+#include "rd_check_kept.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -636,6 +637,11 @@ bool rd__const_spec_selftest(void)
         !g_rd.fs[RD_FS_FX_SPRITE].id || !wanted()) {
         stateNote();
         return true; /* not asked here: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_cs.test), RD_KEPT_P(s_cs.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     s_cs.test = 2;
     /* every band's DrawCB passes the gate (the test's own premise) */
