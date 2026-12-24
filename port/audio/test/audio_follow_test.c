@@ -440,7 +440,7 @@ typedef struct DevRun {
     int wrong, apart;
     uint32_t sum;
     double film_worst;  /* ms rendered between two refills of a film's ring, at most */
-    double film_period; /* the longest period used in the film's last part */
+    double film_period; /* the longest period used in the film */
     IcoFollowNote f;    /* of this run */
 } DevRun;
 
@@ -483,7 +483,7 @@ static DevRun device_run(int ms, int script, int until, int second, int follows,
     long wake = 0, due = 0, end = (long)ms * 1000, plays = -1;
     const uint64_t t0 = sim_ns;
     const IcoAudioRender render = pull_render;
-    int b, i, opened;
+    int b, i, opened, filming = 0;
     uint64_t refill = spu2_time();
     DevRun r;
     Run s;
@@ -559,12 +559,13 @@ static DevRun device_run(int ms, int script, int until, int second, int follows,
                 const double ran = (double)(spu2_time() - refill) / 48.0;
 
                 refill = spu2_time();
-                ico_audio_sdl_film(on);
-                /* the step to the film's limit takes 2 s at most */
-                if (on && due / 1000 >= film_from + 2000) {
+                /* from its start, but for the step to its limit, which is silent */
+                if (on && filming && lead.phase < LEAD_LEAVES) {
                     r.film_worst = ran > r.film_worst ? ran : r.film_worst;
                     r.film_period = SDL_max(r.film_period, (double)period_ns / 1e6);
                 }
+                ico_audio_sdl_film(on);
+                filming = on;
             }
             ico_audio_sdl_game_step(ico_audio_host_frames(60, (unsigned)(due / VSYNC_US)));
             sim_opened();
@@ -728,9 +729,21 @@ typedef struct Plan {
     int new_block; /* half way SDL moves the stream to a device of this period; 0: no */
 } Plan;
 
-static int plan_first; /* ms into the run of the first open */
+static int plan_first;        /* ms into the run of the first open */
+static int plan_hole = 30000; /* us of a hole */
+static int plan_logs;         /* the log's 10 s lines are written */
+static IcoAudioRender plan_render = quiet_render;
 
-/* The callbacks of a silent run in simulated time; the opens */
+static void loud_render(int16_t *frames, int count)
+{
+    int i;
+
+    for (i = 0; i < count * CHANNELS; i++) {
+        frames[i] = 1000;
+    }
+}
+
+/* The callbacks of a run of plan_render's sound in simulated time; the opens */
 static int plan_run(const Plan *p)
 {
     const IcoAudioRender render = pull_render;
@@ -746,7 +759,7 @@ static int plan_run(const Plan *p)
     restart(1);
     opens = 0;
     plan_first = -1;
-    pull_render = quiet_render;
+    pull_render = plan_render;
     while (due < end) {
         while (dev <= (double)due) {
             const int n =
@@ -765,7 +778,7 @@ static int plan_run(const Plan *p)
             dev += SDL_max(size, asks) * 1000.0 / 48.0;
             if (dev >= p->from * 1000.0 && dev < p->to * 1000.0 && (long)(dev / 200000) != hole) {
                 hole = (long)(dev / 200000);
-                dev += 30000; /* the device played nothing */
+                dev += plan_hole; /* the device played nothing */
             }
         }
         sim_ns = t0 + (uint64_t)due * 1000u;
@@ -780,6 +793,9 @@ static int plan_run(const Plan *p)
         if (p->new_block != 0 && due > end / 2) {
             dev_period = p->new_block;
         }
+        if (plan_logs && (due + VSYNC_US) / 10000000 != due / 10000000) {
+            ico_audio_sdl_log_summary();
+        }
         due += VSYNC_US;
     }
     pull_render = render;
@@ -792,6 +808,20 @@ static void check_reason(const char *has)
 {
     log_block();
     CHECK(strstr(logged, has) != NULL, "the log does not say \"%s\"", has);
+}
+
+/* how often the log since the last look says it */
+static int log_count(const char *what)
+{
+    const char *p = logged;
+    int n = 0;
+
+    log_block();
+    while ((p = strstr(p, what)) != NULL) {
+        n++;
+        p++;
+    }
+    return n;
 }
 
 static void test_when(void)
@@ -844,7 +874,31 @@ static void test_when(void)
     CHECK(n == 0, "opened again %d times on WASAPI", n);
     check_reason("this sound system sets its own period");
     CHECK(strstr(logged, "SDL wasapi") != NULL, "the log does not name the sound system");
+    /* a reason that stays is logged once */
+    plan_logs = 1;
+    plan_run(&p);
+    n = log_count("this sound system sets its own period");
+    printf("its reason in 40 s of the log: %d times\n", n);
+    CHECK(n == 1, "WASAPI's reason was logged %d times", n);
     sim_driver = "sim";
+    p = (Plan){40, 1024, 0, 0, 0, 0};
+    plan_run(&p);
+    n = log_count("the device made up for them");
+    CHECK(n == 1, "the bursts' reason was logged %d times", n);
+    plan_logs = 0;
+
+    /* late for 40 s, then punctual, with sound all along: the step down waits
+       for a quiet moment, and a callback every 100 ms is none */
+    plan_hole = 90000;
+    plan_render = loud_render;
+    p = (Plan){200, TAKE, 6000, 0, 40000, 0};
+    n = plan_run(&p);
+    printf("100 ms a callback with sound playing, punctual for 160 s: %d opens, %.0f ms\n", n,
+           (double)period_ns / 1e6);
+    CHECK(n == 1 && period_ns / 1000000u == 100 && lead.phase == LEAD_SEEKS,
+          "%d opens, %.0f ms a callback, phase %d", n, (double)period_ns / 1e6, lead.phase);
+    plan_render = quiet_render;
+    plan_hole = 30000;
 }
 
 /* A longer period's render goes in parts; the lock taken by the game's side
@@ -895,6 +949,7 @@ static void test_film(void)
           r.film_period);
     CHECK(r.film_worst < 122, "%.0f ms rendered between two refills", r.film_worst);
     CHECK(r.period_ms > 99, "%.0f ms a callback after the film", r.period_ms);
+    check_reason("the film is over: the output opens again with 100 ms");
     film_from = film_to = 0;
 }
 

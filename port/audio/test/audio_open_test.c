@@ -214,8 +214,8 @@ static SDL_AudioStream *lead_fake(SDL_AudioDeviceID *named)
 }
 
 /* The device opened, then a step to 50 ms begun whose open is lead_fake's;
-   run until it is over. */
-static void lead_run(const char *what)
+   run until it is over; `film`: the step a film's start makes from 100 ms */
+static void lead_run(const char *what, int film)
 {
     const Uint64 limit = SDL_GetTicks() + 20000;
     unsigned long before;
@@ -223,6 +223,8 @@ static void lead_run(const char *what)
     open_hook = NULL; /* the start's own open: SDL's */
     start(0, 0);
     open_hook = lead_fake;
+    ico_audio_sdl_film(film);
+    lead.l.size = lead.film_from = film ? ICO_LEAD_SIZES - 1 : 0;
     lead.want = 3;
     lead.phase = LEAD_LEAVES;
     lead.from_ns = SDL_GetTicksNS();
@@ -244,25 +246,85 @@ static void lead_run(const char *what)
     CHECK(P_LOAD(P.callbacks) >= before + 3, "%s: the device does not ask", what);
 }
 
+/* the open left behind has returned */
+static void stray_returns(void)
+{
+    int i;
+
+    open_gate();
+    for (i = 0; i < 5000 && __atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE) != open_threads_in;
+         i++) {
+        SDL_Delay(1);
+    }
+}
+
+/* A move from Settings while a step's open hangs: refused, then and once the
+   device plays again; done when that open has returned. */
+static void test_move_while_hung(void)
+{
+    const Uint64 limit = SDL_GetTicks() + 20000;
+    SDL_AudioStream *was;
+    int got;
+
+    open_hook = NULL;
+    start(0, 0);
+    open_hook = lead_fake;
+    __atomic_store_n(&hangs, 1, __ATOMIC_RELEASE);
+    lead.want = 3;
+    lead.phase = LEAD_LEAVES;
+    lead.from_ns = SDL_GetTicksNS();
+    P_STORE(P.leave, 1);
+    while (lead.phase == LEAD_LEAVES && SDL_GetTicks() < limit) {
+        vsync();
+        SDL_Delay(5);
+    }
+    got = ico_audio_sdl_reopen("");
+    CHECK(got == -1 && lead.phase == LEAD_OPENS && ico_audio_sdl_active(),
+          "a move beside the hung open: %d, phase %d", got, lead.phase);
+    while (lead.phase != LEAD_IDLE && SDL_GetTicks() < limit) {
+        vsync();
+        SDL_Delay(5);
+    }
+    was = stream;
+    got = ico_audio_sdl_reopen("");
+    CHECK(got == -1 && stream == was && was != NULL,
+          "a move with the hung open left behind: %d, the stream %s", got,
+          stream == was ? "kept" : "changed");
+    stray_returns();
+    got = ico_audio_sdl_reopen("");
+    CHECK(got == 0 && stream != NULL, "no move after the open returned: %d", got);
+    ico_audio_host_shutdown();
+    open_hook = fake_open;
+}
+
 static void test_longer_fails(void)
 {
     const int out0 = __atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE);
     int i;
 
     __atomic_store_n(&bad, 2, __ATOMIC_RELEASE);
-    lead_run("fails twice");
+    lead_run("fails twice", 0);
     ico_audio_host_shutdown();
     check_closed("fails twice");
     CHECK(!ico_audio_sdl_open_left(), "fails twice: a thread reported left");
 
-    __atomic_store_n(&hangs, 1, __ATOMIC_RELEASE);
-    lead_run("hangs");
-    /* the thread left behind returns before the close: SDL's audio may end */
-    open_gate();
-    for (i = 0; i < 5000 && __atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE) != open_threads_in;
-         i++) {
-        SDL_Delay(1);
+    /* at a film's start: the long period is not tried after the film */
+    __atomic_store_n(&bad, 1, __ATOMIC_RELEASE);
+    lead_run("fails in a film", 1);
+    ico_audio_sdl_film(0);
+    for (i = 0; i < 5; i++) {
+        vsync();
+        CHECK(lead.phase == LEAD_IDLE, "after the film: phase %d, size %d asked", lead.phase,
+              lead.want);
     }
+    ico_audio_host_shutdown();
+
+    __atomic_store_n(&hangs, 1, __ATOMIC_RELEASE);
+    lead_run("hangs", 0);
+    /* the fall-back opens nothing beside it */
+    CHECK(ico_audio_sdl_fall_back() == -1 && stream == NULL, "the fall-back opened a device");
+    /* the thread left behind returns before the close: SDL's audio may end */
+    stray_returns();
     CHECK(__atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE) > out0, "no thread returned");
     ico_audio_host_shutdown();
     CHECK(!ico_audio_sdl_open_left(), "hangs: a thread reported left after it returned");
@@ -426,6 +488,7 @@ int main(void)
     test_opens_late();
     test_longer_period();
     test_longer_fails();
+    test_move_while_hung();
     test_fall_back_pitch();
     test_fails();
     test_never_opens();

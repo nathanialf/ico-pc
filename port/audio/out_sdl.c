@@ -1429,13 +1429,14 @@ int ico_audio_sdl_devices(char names[][ICO_AUDIO_DEVICE_NAME_MAX], int max)
 #define LEAD_RETRY_MS 1000
 #endif
 #define LEAD_TRIES 5
-/* silence this long is a quiet moment: a load, a pause, a fade between rooms */
+/* silence this long is a quiet moment: a load, a pause, a fade between
+   rooms; on top of a period, as a callback stamps the sound once */
 #define LEAD_SILENT_NS 100000000u
 /* the longest it is waited for: a step up ends the crackle, a step down only
-   takes delay away, a film's sound ring is short */
+   takes delay away.  A film's start waits for none: its sound ring is short,
+   and the fade is over before its first sounds are far in. */
 #define LEAD_SEEK_UP_NS 10000000000u
 #define LEAD_SEEK_DOWN_NS 300000000000u
-#define LEAD_SEEK_FILM_NS 1000000000u
 /* callbacks in a row that ask for another size before the device's period is
    read again */
 #define LEAD_ODD_CALLS 50
@@ -1445,13 +1446,14 @@ static struct {
 
     enum { LEAD_IDLE, LEAD_SEEKS, LEAD_LEAVES, LEAD_OPENS, LEAD_RETRIES } phase;
 
-    int want;       /* the size asked for */
-    int tries;      /* opens of this step that failed */
-    int film_from;  /* the size before a film took it down, 0: none */
-    int slow_said;  /* the open's log lines */
-    Uint64 from_ns; /* the phase's start */
-    Uint64 was_ns;  /* the period before */
-    unsigned said;  /* the windows at the last log line */
+    int want;         /* the size asked for */
+    int tries;        /* opens of this step that failed */
+    int film_from;    /* the size before a film took it down, 0: none */
+    int slow_said;    /* the open's log lines */
+    Uint64 from_ns;   /* the phase's start */
+    Uint64 was_ns;    /* the period before */
+    unsigned said;    /* the windows at the last look for the log */
+    const char *told; /* the reason last logged at this period */
 } lead;
 
 static const char *lead_driver(void)
@@ -1580,6 +1582,7 @@ static void lead_failed(void)
     lead.tries++;
     lead.want = 0;
     lead.l.no_help = 1; /* no further try with this device */
+    lead.film_from = 0;
     lead.phase = LEAD_RETRIES;
     lead.from_ns = SDL_GetTicksNS();
 }
@@ -1623,6 +1626,7 @@ static void lead_adopt(void)
         return;
     }
     lead.phase = LEAD_IDLE;
+    lead.told = NULL;
     if (lead.want == 0) {
         lead_keep = 0;
     }
@@ -1745,7 +1749,12 @@ static void lead_say(int to)
     const double own = (double)own_ns / 1e6, was = (double)period_ns / 1e6;
     const double is = to == 0 ? own : ico_lead_ms[to];
 
-    if (to > lead.l.size) {
+    if (to > lead.l.size && to == lead.film_from) {
+        fprintf(stderr,
+                "audio: the film is over: the output opens again with %d ms a callback, as before "
+                "it; every sound comes about %.0f ms later\n",
+                ico_lead_ms[to], (is - was) * 1.5);
+    } else if (to > lead.l.size) {
         fprintf(stderr,
                 "audio: the device's thread keeps coming late (up to %.0f ms; its period is %.0f "
                 "ms) and sound is lost: the output opens again with %d ms a callback; every sound "
@@ -1760,6 +1769,13 @@ static void lead_say(int to)
                                                : "the device's thread has long been punctual",
                 is, (was - is) * 1.5);
     }
+}
+
+/* Whether `ns` passed since `then`, which a callback may have stamped after
+   `now` was read */
+static int lead_past(Uint64 now, Uint64 then, Uint64 ns)
+{
+    return now > then && now - then > ns;
 }
 
 static void lead_step(void)
@@ -1781,7 +1797,8 @@ static void lead_step(void)
 
         /* the fade played: what was queued before it and the device's own
            buffer; or no callback came to make one */
-        if ((left != 0 && now - left > 3 * period_ns) || now - lead.from_ns > 1000000000u) {
+        if ((left != 0 && lead_past(now, left, 3 * period_ns)) ||
+            now - lead.from_ns > 1000000000u) {
             lead_open();
         }
         return;
@@ -1802,10 +1819,9 @@ static void lead_step(void)
         P_STORE(P.seek, 1); /* the callback notes when it was last heard */
     }
     lead.want = want;
-    limit = want > lead.l.size  ? LEAD_SEEK_UP_NS
-            : P_LOAD(pull_film) ? LEAD_SEEK_FILM_NS
-                                : LEAD_SEEK_DOWN_NS;
-    if (now - P_LOAD(P.loud_ns) < LEAD_SILENT_NS && now - lead.from_ns < limit) {
+    limit = want > lead.l.size ? LEAD_SEEK_UP_NS : P_LOAD(pull_film) ? 0 : LEAD_SEEK_DOWN_NS;
+    if (!lead_past(now, P_LOAD(P.loud_ns), LEAD_SILENT_NS + period_ns) &&
+        now - lead.from_ns < limit) {
         return;
     }
     P_STORE(P.seek, 0);
@@ -1823,7 +1839,7 @@ static void lead_step(void)
 
 /* The 10 s line about the period, for a window with late callbacks or a step
    under way: what was measured and why the device is or is not opened again;
-   0 with nothing to say. */
+   0 with nothing to say, or the same reason as the last one logged. */
 static int lead_text(char *out, size_t size)
 {
     static const char *const found[] = {
@@ -1855,6 +1871,10 @@ static int lead_text(char *out, size_t size)
     } else if (lead.phase != LEAD_IDLE) {
         then = "the device is being opened again";
     }
+    if (then == lead.told) {
+        return 0;
+    }
+    lead.told = then;
     snprintf(halves, sizeof(halves), "in %d of 2 halves", l->said_halves);
     snprintf(out, size,
              "audio: the device's period: %.1f ms (%d frames at %d Hz, SDL %s; its own %.1f ms); "
@@ -1867,21 +1887,24 @@ static int lead_text(char *out, size_t size)
     return 1;
 }
 
-/* Another open may start: a lead step's own is waited for, and left to its
-   thread when it does not return. */
-static void lead_settle(void)
+/* An open left to its thread (lead_abandon) that has not returned; asked
+   with no other open under way.  SDL holds the device's lock through an
+   open, so one of the same device on this thread would wait for it. */
+static int lead_stray(void)
 {
-    if (lead.phase == LEAD_OPENS) {
-        if (ico_audio_sdl_open_wait_ms(OPEN_CLOSE_WAIT_MS) || !lead_abandon()) {
-            lead_adopt();
-        }
-    }
-    lead_reset();
+    return __atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE) != open_threads_in;
 }
 
 int ico_audio_sdl_reopen(const char *name)
 {
-    lead_settle();
+    if (lead.phase == LEAD_OPENS && ico_audio_sdl_open_wait_ms(OPEN_CLOSE_WAIT_MS)) {
+        lead_adopt();
+    }
+    if (open_job == NULL && lead_stray()) {
+        fprintf(stderr, "audio: an earlier open of the output has not returned; the output stays "
+                        "as it is (a device chosen now is used from the next start)\n");
+        return -1;
+    }
     if (open_job != NULL) {
         fprintf(stderr, "audio: the output device is still opening; try again when it has\n");
         return -1;
@@ -1889,6 +1912,7 @@ int ico_audio_sdl_reopen(const char *name)
     if (!subsystem) {
         return -1;
     }
+    lead_reset();
     if (stream != NULL) {
         SDL_DestroyAudioStream(stream);
         stream = NULL;
@@ -2178,7 +2202,10 @@ int ico_audio_sdl_fall_back(void)
     if (!subsystem || pull_render == NULL) {
         return stream != NULL ? 0 : -1;
     }
-    lead_settle();
+    if (lead.phase == LEAD_OPENS && !lead_abandon()) {
+        lead_adopt();
+    }
+    lead_reset();
     fall_back_reason();
     if (stream != NULL) {
         SDL_DestroyAudioStream(stream); /* waits for a callback in progress */
@@ -2192,6 +2219,11 @@ int ico_audio_sdl_fall_back(void)
     block_frames = BLOCK_DEFAULT_FRAMES;
     quiet_frames = 0;
     last_push_ns = 0;
+    if (lead_stray()) {
+        fprintf(stderr, "audio: an earlier open of the output has not returned; no other is tried "
+                        "and there is no sound\n");
+        return -1;
+    }
     return open_stream(stream_name);
 }
 

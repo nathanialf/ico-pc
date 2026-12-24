@@ -261,8 +261,8 @@ int ico_audio_sdl_devices(char names[][ICO_AUDIO_DEVICE_NAME_MAX], int max);
 /* Close the stream and open it again on the device called `name` ("" or
    NULL: the system's default; a name no device has: the default, logged
    once), playing.  0 on success; -1 when the output is not open (audio=0,
-   no SDL audio, the start's open still under way: logged) or no device
-   opens. */
+   no SDL audio, the start's open or an earlier one still under way: logged,
+   and the output stays as it is) or no device opens. */
 int ico_audio_sdl_reopen(const char *name);
 /* SDL_EVENT_AUDIO_DEVICE_REMOVED (window_host.c): when `which` is the
    device the stream plays on, the stream moves to the default device (the
