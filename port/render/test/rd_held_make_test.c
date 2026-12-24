@@ -7,7 +7,7 @@
  *   - two asked for in play (rd__pipeline_twin) and any number of pictures of
  *     play: none made;
  *   - a held picture: none in the hold's first half second, then one a picture
- *     at the most, the one asked for first, until the second set is ready; each
+ *     at the most, the second set before another key asked for, until it is ready; each
  *     drawn with once when it was made;
  *   - play again: none, and the set still ready.
  * 77 without a device. */
@@ -102,7 +102,7 @@ int main(void)
             early++;
         }
         if (c != 0u && made == 0u) {
-            first = cached(&asked) && !cached(&next);
+            first = !cached(&asked) && !cached(&next); /* the set's order, not the queue's */
         }
         most = c > most ? c : most;
         made += c;
@@ -117,7 +117,7 @@ int main(void)
           have, m, pictures);
     CHECK(early == 0u && most == 1u, "%u in the hold's lead, at most %u after a picture", early,
           most);
-    CHECK(first, "the one asked for was not the first");
+    CHECK(first, "the queue was made before the second set");
     CHECK(picture(false) == 0u && rd__ppj_second_ready(), "after the hold");
     printf("rd_held_make_test: %u of %u made in %u held pictures, %.1f s\n", made, m, pictures,
            (rd__now_ms() - t0) / 1000.0);

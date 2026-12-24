@@ -115,7 +115,6 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_pp_judge_run.h"
 #include "rd_start_checks.h"
 #include "rd_early_plan.h" /* rd_early_start_rows: the play record's size */
 #include "rd_health.h"     /* the test's own pictures' stamps */
@@ -1058,7 +1057,6 @@ bool rd_vuprepass_selftest(void)
         }
         runSelftest(t, &v);
     }
-    rd__ppj_inexact(v.nearBytes != 0u); /* the two forms are not exchanged in play then */
     if (rhi_limits()->firstDrawCompiles) {
         if (!v.on) {
             rd__log("VU pre-pass: the failed test: up to %d levels, %zu pixels left at the clear's "

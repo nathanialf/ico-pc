@@ -185,11 +185,10 @@ static void testAnswers(void)
 
 static void testWhere(void)
 {
-    CHECK(rd_pp_wanted(true, true, false, true), "a virtual device");
-    CHECK(!rd_pp_wanted(true, false, false, true), "a phone's or a PC's own driver is never timed");
-    CHECK(!rd_pp_wanted(false, true, false, true), "off already");
-    CHECK(!rd_pp_wanted(true, true, true, true), "asked for by name");
-    CHECK(!rd_pp_wanted(true, true, false, false), "its two pictures were not the same");
+    CHECK(rd_pp_wanted(true, true, false), "a virtual device");
+    CHECK(!rd_pp_wanted(true, false, false), "a phone's or a PC's own driver is never timed");
+    CHECK(!rd_pp_wanted(false, true, false), "off already");
+    CHECK(!rd_pp_wanted(true, true, true), "asked for by name");
     const Stream s = {115, 100, 20, 20, 0.01, 0, 10, false, false};
     printf("a movie, the title, a menu:\n");
     rd_pp_init(&s_j);

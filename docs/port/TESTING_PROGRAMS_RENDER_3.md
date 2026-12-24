@@ -588,8 +588,8 @@ the start-up screen as the renderer draws it, and three entries the first page h
   `rd_held_make.h`: none in play nor in a hold's first half second, then half of the hold at most.
 - `rd_held_make_test.c` (`rd_held_make`): on llvmpipe's OpenGL as a virtual graphics device, the
   start-up set holds no pipeline of the second set, 200 pictures of play make none though one was
-  asked for, and a held picture makes them one a picture, the one asked for first, until the set is
-  ready. No device: SKIP.
+  asked for, and a held picture makes them one a picture, the set before the
+  rest of the queue, until the set is ready. No device: SKIP.
 - `rd_vu_env_ab.cmake` as `rd_pp_judge_ab`, `rd_pp_judge_alt` and `rd_pp_judge_same`, and
   `rd_pp_judge_keys.cmake` (`rd_pp_judge_keys`): the fixtures of `test/fixtures/lists/pp_judge.txt`
   on llvmpipe's OpenGL as a virtual graphics device (`ICO_GL_FAKE_LATE_COMPILE_MS`): every target the

@@ -20,7 +20,7 @@
 
 static RdPpJudge s_j;
 static RdPpBlock s_block;
-static bool s_made, s_inexact;
+static bool s_made;
 static bool s_open;      /* a replay of a timed device is being made */
 static bool s_off;       /* it is drawn without the pre-pass */
 static bool s_ask;       /* its passes ask whether the other form's pipelines are made */
@@ -51,12 +51,7 @@ bool rd__ppj_wanted(void)
     const char *env = getenv("ICO_RD_VU_PREPASS");
     const RhiLimits *l = g_rd.hasDevice ? rhi_limits() : NULL;
     return rd_pp_wanted(g_rd.vuPrepass, l != NULL && l->firstDrawCompiles,
-                        env != NULL && strcmp(env, "on") == 0, !s_inexact);
-}
-
-void rd__ppj_inexact(bool inexact)
-{
-    s_inexact = inexact;
+                        env != NULL && strcmp(env, "on") == 0);
 }
 
 bool rd_vu_prepass_on(void)
@@ -250,7 +245,7 @@ void rd__ppj_pipeline(const RdPipeKeyInt *k, bool recorded, uint8_t progVs, uint
     g_rdPerf.ppUnmade = 1;
     s_missing++;
     if (s_auto && !rd__pipeline_gathering()) {
-        (void)rd__pipeline_twin(&own); /* asked for: made at the next load, before the rest */
+        (void)rd__pipeline_twin(&own); /* asked for: made at the next load */
     }
     if (s_secondMade && s_said++ < 8u) {
         char t[256];
@@ -325,6 +320,11 @@ bool rd__ppj_second_next(bool mayMake, RdPipeKeyInt *out)
         "has work for it",
         s_secondN, (rd__now_ms() - s_secondMs) / 1000.0);
     return false;
+}
+
+uint32_t rd__ppj_second_left(void)
+{
+    return s_secondMade ? 0u : s_secondN - s_secondAt;
 }
 
 bool rd__ppj_second_ready(void)

@@ -3913,8 +3913,8 @@ static bool twinUsers(void)
     return rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on() || rd__vpm_on();
 }
 
-/* a virtual graphics device: the queue, then the draws without the VU
-   pre-pass, one pipeline after a picture while a stage load holds the picture
+/* a virtual graphics device: the draws without the VU pre-pass (the choice of
+   the form waits for them; the queue's keys have stand-ins), then the queue, one pipeline after a picture while a stage load holds the picture
    and drawn with once there whatever its size (rd_held_make.h); none between
    two pictures of play, where its first draw would stop the whole device */
 static RdHeldMake s_held;
@@ -3924,9 +3924,27 @@ void rd__held_picture_note(bool keep)
     RdHeldMake e;
     if (rd_held_picture(&s_held, keep, rd__now_ms(), &e)) {
         rd__log("pipelines: %u made while a load held the picture for %.1f s: %.0f ms in all, the "
-                "longest %.0f ms; %u asked for still to make, at the next load",
-                e.made, (rd__now_ms() - e.sinceMs) / 1000.0, e.spentMs, e.longestMs, s_twin.n);
+                "longest %.0f ms; still to make, at the next load: %u of those without the VU "
+                "pre-pass, %u others asked for",
+                e.made, (rd__now_ms() - e.sinceMs) / 1000.0, e.spentMs, e.longestMs,
+                rd__ppj_second_left(), s_twin.n);
     }
+}
+
+/* k moved to the queue's front; false when it is not in the queue */
+static bool twinFront(const RdPipeKeyInt *k)
+{
+    RdPipeKeyInt tmp;
+    k = drawKey(k, &tmp);
+    for (uint32_t i = 0; i < s_twin.n; i++) {
+        if (keyEqual(&s_twin.q[i], k)) {
+            const RdPipeKeyInt own = s_twin.q[i];
+            memmove(s_twin.q + 1, s_twin.q, (size_t)i * sizeof(s_twin.q[0]));
+            s_twin.q[0] = own;
+            return true;
+        }
+    }
+    return false;
 }
 
 static void heldTick(void)
@@ -3936,10 +3954,9 @@ static void heldTick(void)
     }
     const bool may = rd_held_may(&s_held, rd__now_ms());
     RdPipeKeyInt k;
-    if (rd__ppj_second_next(may && s_twin.n == 0u, &k)) {
-        if (!rd__pipeline_twin(&k).id && s_twin.n == 0u) {
-            rd__ppj_second_fault("a pipeline without it could not be made before");
-        }
+    if (rd__ppj_second_next(may, &k) && !rd__pipeline_twin(&k).id && !twinFront(&k) &&
+        s_twin.n < RD_TWIN_QUEUE) {
+        rd__ppj_second_fault("a pipeline without it could not be made before");
     }
     if (!may || s_twin.n == 0u) {
         return;

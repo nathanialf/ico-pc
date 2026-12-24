@@ -42,9 +42,9 @@ double rd_pp_cost(double gpuMs, double cpuMs)
     return gpuMs > cpuMs ? gpuMs : cpuMs;
 }
 
-bool rd_pp_wanted(bool prepassOn, bool virtualDevice, bool forced, bool exact)
+bool rd_pp_wanted(bool prepassOn, bool virtualDevice, bool forced)
 {
-    return prepassOn && virtualDevice && !forced && exact;
+    return prepassOn && virtualDevice && !forced;
 }
 
 /* a span's form by its place: with, without, without, with */

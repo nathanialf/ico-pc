@@ -28,9 +28,6 @@ struct RdPipeKeyInt;
 
 /* the pre-pass is timed in play on this device (rd_pp_judge.h rd_pp_wanted) */
 bool rd__ppj_wanted(void);
-/* its self-test's two pictures were a level apart somewhere (a virtual
-   device's translation): the forms are never exchanged */
-void rd__ppj_inexact(bool inexact);
 
 /* a replay's record begins: its form into r.  mode: ICO_RD_AB's (rd_ab.h);
    otherBusy: another attempt is on trial */
@@ -57,7 +54,8 @@ void rd__ppj_pipeline(const struct RdPipeKeyInt *k, bool recorded, uint8_t progV
    again when it may have changed; true with *out the next of its keys that
    is not made (mayMake: one is made now) */
 bool rd__ppj_second_next(bool mayMake, struct RdPipeKeyInt *out);
-bool rd__ppj_second_ready(void); /* all of them are made */
+uint32_t rd__ppj_second_left(void); /* of the second set, not made yet */
+bool rd__ppj_second_ready(void);    /* all of them are made */
 /* the start-up set was made or named anew: other keys, perhaps */
 void rd__ppj_set_changed(void);
 bool rd__ppj_second_has(const struct RdPipeKeyInt *k);

@@ -2230,10 +2230,8 @@ both forms while it is played and keeps the quicker (`rd_pp_judge.{h,c}` the rul
 `rd_pp_judge_run.{h,c}` the renderer's side; issue 243).
 
 **Where** (`rd_pp_wanted`): the pre-pass is on, the device compiles behind a virtual one, nothing
-asked for the pre-pass by name (`ICO_RD_VU_PREPASS=on`), and its self-test's pictures were the same
-to the byte (one a level apart somewhere: the forms are never exchanged). A driver of the device's
-own is never timed, on Vulkan, Direct3D, OpenGL or OpenGL ES: nothing of this runs and nothing
-is logged.
+asked for the pre-pass by name (`ICO_RD_VU_PREPASS=on`). A driver of the device's own is never
+timed, on Vulkan, Direct3D, OpenGL or OpenGL ES: nothing of this runs and nothing is logged.
 
 **The rule.** The pre-pass starts on. A trial begins 2 s into a stage's scenery (play or a
 cutscene; not the title, a menu or a movie, nor within 2 s of a loaded save state), once pictures
@@ -2249,22 +2247,25 @@ later. A renderer made again forgets the answers; a device loss ends the trials.
 is timed in play meanwhile ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull-timed-in-play)),
 and no twin pipeline is asked for.
 
-**The picture is the same.** Without the pre-pass every command goes through its program's own
-entry, as under `[dev] vu_prepass_min`. A frame whose record a velocity draw reads (temporal
-upscaling) is drawn with it.
+**The picture is the same.** On virgl over llvmpipe a recorded scene came out the same to the
+byte in every target with either form, in the Original preset and at Enhanced 2x; the pre-pass's
+self-test, whose triangles are chosen to be hard, has 35 of 393,216 bytes one level apart there (the
+translation loses the exact order of the arithmetic), which the test allows on such a device.
+Without the pre-pass every command goes through its program's own entry, as under `[dev]
+vu_prepass_min`. A frame whose record a velocity draw reads (temporal upscaling) is drawn with it.
 
 **The second set.** The start-up set on such a device is what it was (261 pipelines in the Original
-preset on llvmpipe): the timing adds nothing to the start. The 42 pipelines of the draws without
-the pre-pass (`rd__vu_second_keys`) are made while a stage load holds the picture
-(`rd_held_make.{h,c}` the rule, pure; `rd_pipeline.c` `heldTick`): nothing in a hold's first half
-second (the screen still fades), then one after a picture, and only while making them has taken at
-most half of the hold so far, those that pictures of play asked for first. Each is drawn with once
-when it is made, however small, because such a device compiles at the first draw with everything
-standing still. The lean, premultiplied and early entries of the VU passes, which elsewhere are made
-between two pictures of play, are made in the same way there; a pass keeps its stand-in, the same
-picture, until then. While one of the second set is not made the pre-pass stays on and nothing is
-timed, so changing the form makes nothing in play; one that cannot be made ends the timing for the
-run, with the pre-pass on.
+preset on llvmpipe): the timing adds nothing to the start. The 42 pipelines of the draws without the
+pre-pass (`rd__vu_second_keys`) are made while a stage load holds the picture (`rd_held_make.{h,c}`
+the rule, pure; `rd_pipeline.c` `heldTick`): nothing in a hold's first half second (the screen still
+fades), then one after a picture, and only while making them has taken at most half of the hold so
+far, those of the second set before the lean entries that wait too (their stand-ins draw the same).
+Each is drawn with once when it is made, however small, because such a device compiles at the first
+draw with everything standing still. The lean, premultiplied and early entries of the VU passes,
+which elsewhere are made between two pictures of play, are made in the same way there; a pass keeps
+its stand-in, the same picture, until then. While one of the second set is not made the pre-pass
+stays on and nothing is timed, so changing the form makes nothing in play; one that cannot be made
+ends the timing for the run, with the pre-pass on.
 
 **The lines.** `VU pre-pass timed in play: 42 pipelines without it to make while a load holds the
 picture (...)`, after each hold `pipelines: N made while a load held the picture for ... s: ... ms in

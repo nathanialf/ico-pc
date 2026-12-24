@@ -130,9 +130,11 @@ void rd_pp_init(RdPpJudge *j);
 double rd_pp_cost(double gpuMs, double cpuMs);
 /* whether the pre-pass is to be timed on a device at all: it is on, the
    device compiles behind a virtual one (what tells that nobody knows which
-   form is quicker), nothing asked for it by name, its self-test's pictures
-   were the same to the byte */
-bool rd_pp_wanted(bool prepassOn, bool virtualDevice, bool forced, bool exact);
+   form is quicker), nothing asked for it by name.  (Its self-test passed then,
+   or it is off; a virtual device's translation may leave a level at a few bytes
+   between the forms there, as the self-test allows: the forms are exchanged
+   all the same) */
+bool rd_pp_wanted(bool prepassOn, bool virtualDevice, bool forced);
 /* whether a trial may still come in the stage now, or runs */
 bool rd_pp_may_time(const RdPpJudge *j);
 /* a replay begins: its form and its tag.  ready: a trial may begin now (work
