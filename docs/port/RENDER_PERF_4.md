@@ -1831,7 +1831,7 @@ rhi_gl: second-source guard, level N, a picture's mean: A passes given the scrat
 
 The last is the 10 s line, written where the guard did anything in the 10 s.
 
-Test `rd_first_pass_gles` (llvmpipe's OpenGL ES in three arms: the fault with the fold's small
+Test `rd_first_pass_gles` (llvmpipe's OpenGL ES in five arms: the fault with the fold's small
 cases wrong below level 3, the guard on at level 1 and raised by the fold's check; no level
-curing, the guard off and each arm drawn twice; no fault, no guard line; the same final
-pictures; about 40 s). The 10 s line and the bench's rows are not run by a test on a device.
+curing, the guard off and each arm drawn twice; no fault, no guard line; the last two again as
+the game starts at 1x, the fold's check waiting; the same final pictures; about 40 s). The 10 s line and the bench's rows are not run by a test on a device.

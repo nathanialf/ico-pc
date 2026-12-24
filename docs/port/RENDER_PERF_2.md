@@ -2035,8 +2035,15 @@ The pipelines of the box, the a1x entries and the reduction in float leave the s
 (`rd__above1x_now`). On issue 253's Mali-G31 those checks took 7.0 s of the first start and
 two batches of such pipelines 23.5 s, for a player at 1x. The start says which wait
 (`rd: start-up checks: 8 not run at 1x, where nothing they decide is drawn (...)`). The first change to
-a picture above 1x makes those pipelines behind its progress screen and then runs the checks
-(`rd__checks_above1x_run`), before a frame is drawn at it (`rd_above1x_wait`).
+a picture above 1x makes those pipelines and then runs the checks (`rd__checks_above1x_run`), before
+a frame is drawn at it (`rd_above1x_wait`). The cost moves there, it does not go away: by the same
+log about 30 s on that Mali-G31 with nothing in the pipeline cache (at most 23.5 s of compiles, the
+batches held other pipelines too, and 7.0 s of checks). The pipelines come from the cache after that.
+The change's progress screen counts through both, one step a pipeline and one a check, and stands
+still inside a check alone (2.3 s the longest there). The log gives the time by part (`rd: start-up
+checks: the first picture above 1x prepared in ... ms: 35 pipelines ... ms, 8 of the 8 checks that
+waited for it ... ms (soft fold ..., a1x ..., ...)`), and `last-run.txt` names the check running, so
+a run that ends inside one says so at the next start (`rd_set_late_check_fn`, `last_run_late_check`).
 
 The renderer's start-up checks run in one order, the entries of `RdCheckId`
 (`port/render/rd_start_checks.h`): the blend's (the window's first), the VU checks
