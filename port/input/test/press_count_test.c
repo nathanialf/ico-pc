@@ -7,7 +7,8 @@
  *     sampled pad: lost; the same tap held for one read (what key_hold.h does
  *     for keys): taken, and then nothing is lost and the game took them all;
  *   - one held over reads: taken once; one read past while a menu holds the
- *     pad; a lost tap and the same button again at once: one lost, one taken;
+ *     pad; a controller's button twice between two reads, given one after the
+ *     other: both taken; a lost key pressed again at once: one lost, one taken;
  *   - two controllers' same button apart, player 2's not judged;
  *   - which of player 1's buttons a key or button is bound to;
  *   - the longest wait, the line word for word, a press held over the block's
@@ -111,14 +112,37 @@ static void test_ends(void)
          "keys; read past (a menu or a shortcut had them): 1; longest from the press to the "
          "program 0 ms");
     CHECK(block()[0] == '\0');
-    /* lost, and the same button again at once: the second is not the first's */
+    /* a controller's button twice between two reads, given one after the other
+       (pad_hold.h): two taken; the first alone given: the second lost */
     press(1, 3, 0, 1, ICO_PAD_CROSS, 0.0);
     press(1, 3, 0, 0, 0, 0.0);
     press(1, 3, 0, 1, ICO_PAD_CROSS, 0.0);
     read_pad(ICO_PAD_CROSS);
-    CHECK(strstr(block(), "of 2 on player 1's buttons the game took 1, 0 of them") != NULL);
-    CHECK(strstr(t, "lost between two reads: 1 on a controller") != NULL);
+    ico_press_count_sample(&c, ico_input_pad_reads(0), ico_input_pad_seen());
+    read_pad(0);
+    ico_press_count_sample(&c, ico_input_pad_reads(0), ico_input_pad_seen());
+    read_pad(ICO_PAD_CROSS);
+    CHECK(strstr(block(), "of 2 on player 1's buttons the game took 2, 1 of them") != NULL);
     press(1, 3, 0, 0, 0, 0.0);
+    read_pad(0);
+    press(1, 3, 0, 1, ICO_PAD_CROSS, 0.0);
+    press(1, 3, 0, 0, 0, 0.0);
+    press(1, 3, 0, 1, ICO_PAD_CROSS, 0.0);
+    press(1, 3, 0, 0, 0, 0.0);
+    read_pad(ICO_PAD_CROSS);
+    ico_press_count_sample(&c, ico_input_pad_reads(0), ico_input_pad_seen());
+    read_pad(0);
+    read_pad(0);
+    CHECK(strstr(block(), "of 2 on player 1's buttons the game took 1, 1 of them") != NULL);
+    CHECK(strstr(t, "lost between two reads: 1 on a controller") != NULL);
+    /* a key's: lost, and the same key again at once: the second is not the first's */
+    press(0, 0, 30, 1, ICO_PAD_CROSS, 0.0);
+    press(0, 0, 30, 0, 0, 0.0);
+    press(0, 0, 30, 1, ICO_PAD_CROSS, 0.0);
+    read_pad(ICO_PAD_CROSS);
+    CHECK(strstr(block(), "of 2 on player 1's buttons the game took 1, 0 of them") != NULL);
+    CHECK(strstr(t, "0 on a controller, 1 keys") != NULL);
+    press(0, 0, 30, 0, 0, 0.0);
     CHECK(block()[0] == '\0'); /* taken already: told once */
 }
 
