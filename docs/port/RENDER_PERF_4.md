@@ -1358,10 +1358,35 @@ run its test (`rd_check_record.c` `rd_ckr_units`, 18):
 
 A word set to any value counts, 0 too.
 
-Each unit keeps up to 8 keys (`RD_CKR_PER_UNIT`; the file 96 lines, `RD_CKR_LINES`; the straight
+Each unit keeps up to 8 keys (`RD_CKR_PER_UNIT`; the file 144 lines, all 18 units', `RD_CKR_LINES`; the straight
 sprites keep one a test, four a blend form; the units
 run again at a new SCENE size keep that size's beside the first). The depth alone (1.6 ms) and the
 DATE area (2.7 ms) keep their test on every start: a record would save nothing measurable there.
+A ninth key pushes out the unit's oldest line, but never one this run's start took or wrote
+(`rd_ckr_put_held`): a player who tries many sizes loses the keys of an earlier size, not those the
+next start asks for.
+
+### The checks of a display change
+
+A new resolution, aspect, preset or sample count asks again the checks whose verdict holds at one
+SCENE size alone, and the first change above 1x the ones that waited for it. All of them run after
+the change's pipelines, in the start's order, inside the change's progress screen, one step a check
+(`rd__checks_display_run`), and before any frame is drawn at the new targets: no path is used on a
+verdict of another size. Before, the ones of a new size ran as the targets were made, ahead of the
+screen, on a still picture.
+
+Within a run each such verdict is kept in memory (`rd_check_kept.h`) under the check, the targets'
+sizes and scales, the settings its drawing reads, and the verdicts in force of the checks before it
+(`rd__checks_digest`). A change back to a size already checked takes them; the pipelines are made
+already, so it needs no work and shows no screen. The digest holds verdicts, not the history of runs: with the
+history in it 1x, 2x, 1x asked everything three times. Nothing kept this way outlives the renderer:
+a start, a renderer switch or another device begins with none, and what `checks.txt` hands to the
+next start has the driver and the build in its key. The blend's and the fog's own self-tests set
+up state for the targets and run at every change.
+
+One line a change, written once its first picture was drawn (`rd_change_line.c`): the sizes, the
+whole time, the targets' share, the pipelines made, the checks run and kept with the longest named,
+and the time to the picture.
 
 **The other slow self-tests.** The other units on in a release whose self-tests took over 300 ms
 on the phone's run (the start-up checks' times line, its own ms each) take the same record, the
@@ -1791,7 +1816,7 @@ each list's passes twice from the start and judge the second, a pass placed as p
 one of them fails, the guard is raised (`rd__flat_hw_guard_raise`) to level 3, then 4, never to
 2, each only where the flat cases still hold, and the check runs again. The raised level is
 kept under the flat check's own record key, so the next start asks for it at the flat check's
-turn; and the level in force is folded into the checks' digest (`rd__checks_digest_fold`), so
+turn; and the level in force is part of the checks' digest (`rd__checks_digest`), so
 no later unit's recorded verdict is taken under another level than the one it was reached
 under. On the phone the flat cases held under level 1, and whether a later pass without a depth
 is right there is what these two checks now say: the fold's check drawn twice without a guard

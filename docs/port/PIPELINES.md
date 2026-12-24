@@ -422,13 +422,17 @@ has its `vu_main_vs` or `vu_particle_main_vs` twin in the set (`rd_state_test`
 the vertex pre-pass is `in the vertex pre-pass (before list 0)` (`rd__vu_prepass_running`). A
 replay whose walk (the vertex pre-pass and the recording of its lists, the `walk` phase of the
 [slow replay line](DISPLAY.md#the-stats-lines)) takes over 500 ms gets one line, the first 8 and
-then every 100th, saying where that time went: the pipelines made at first use, the textures and
+then every 100th, and every one over 2 s (`rd__walk_line_due`), saying where that time went: the pipelines made at first use, the textures and
 buffers made (the RHI's `createNs`: their memory and objects; [RHI.md](RHI.md#the-interface)), each
 counted over the walk alone, from `RD_PERF_TS_PREPASS` to the present recorded
 (`rd__perf_walk_end`), and the rest. The lists' timestamps also give the list in the first-use line
 (`port/render/rd_perf.c` (`walkBreakdown`, `rd__replay_list`)):
 
     rd: slow walk 2639.5 ms (replay 3402, frame 2431): pipelines made 2630.1 ms (1), textures and buffers made 3.2 ms (4 and 0), the rest 6.2 ms (1 so far)
+
+On a virtual device whose first draw with a pipeline compiles it on the host (virgl,
+[RHI.md](RHI.md)), the line ends with the longest single call of the walk, its pipeline and whether
+that pipeline was drawn once when it was made (`RhiStats.slowCallTake`).
 
 (the numbers in both lines show the fields, not a measurement). Texture decodes run in the game's
 step (the `slow step` line's `texture decodes`) and the replay's texture and mesh uploads in its

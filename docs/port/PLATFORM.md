@@ -2336,7 +2336,9 @@ The choice and the config are never changed by any of it.
 --enable-linux-dmabuf --stable-scaling`, the form the session's own bridge starts for each client,
 on one end of a socket pair; the other end is the client's connection (`WAYLAND_SOCKET`). There is
 no socket file. The kernel ends the bridge when the game ends without collecting it
-(`PR_SET_PDEATHSIG`), its core limit is 0, its lines go to `logs/card-route-bridge.txt`. Before a
+(`PR_SET_PDEATHSIG`), its core limit is 0, its lines go to `logs/card-route-bridge.txt`
+(in play each new one is in the log's 10 s block too, four a block and forty a run at most:
+`card_bridge_echo.h`). Before a
 client is given the connection the bridge is asked for an answer on it (`card_bridge_ready`: one
 `wl_display.sync`, whose two events leave the connection as new): a program that does not know
 the option, cannot open the node or cannot reach ChromeOS ends instead of answering, which is
