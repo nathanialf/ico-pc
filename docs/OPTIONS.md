@@ -1328,7 +1328,10 @@ and Achievement pop-ups. The rows that change how the game plays are under
 - **Models:** the model viewer. Look closely at the characters and some
   objects, and play their animations. [The viewer's controls](CONTROLS.md#look-at-the-models).
 - **Credits:** watch the ending credits again. It unlocks once you have
-  finished the game. The June 2001 magazine demo has no ending credits on
+  finished the game. Start leaves them at any time (Escape on a computer and
+  Back on a phone do the same), and you come back to this page, as you do
+  when they end. The credits you reach by finishing the game cannot be
+  skipped, as on the PS2. The June 2001 magazine demo has no ending credits on
   its disc, so the row is not there with that disc.
 - **Character Customization:** change the colours of Ico and Yorda.
   [Details below](#character-customization).

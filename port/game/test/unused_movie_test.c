@@ -470,8 +470,10 @@ static void testMovie(void)
     ico_unused_stage_enter(title);
     CHECK(strstr(logEnd(), " s (skipped)") != NULL && !ico_unused_active(), "the skip logged");
     s_decided = 0;
+    ico_unused_host_poll(); /* the title up: the wait for its menu starts */
     s_ticks = 2100 + 251;
     ico_unused_host_poll(); /* the pending reopen let go after its bound */
+    CHECK(s_titleReturn == -1, "the return let go after its bound (%d)", s_titleReturn);
 
     /* a start that never leaves the title: put back at once */
     onTitle(3000);

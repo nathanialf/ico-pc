@@ -283,6 +283,8 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_EXTRAS_MODELS] = "Modelos",
         [UI_STR_EXTRAS_CREDITS] = "Créditos",
         [UI_STR_EXTRAS_LOCKED_NOTE] = "Termina el juego para desbloquear",
+        [UI_STR_EXTRAS_CREDITS_NOTE] =
+            "Vuelve a ver los créditos finales. Start los cierra y regresa aquí.",
         [UI_STR_OPT_MUSIC_VOL] = "Volumen de la música",
         [UI_STR_OPT_EFFECTS_VOL] = "Volumen de los efectos",
         [UI_STR_OPT_VOICE_VOL] = "Volumen de las voces",

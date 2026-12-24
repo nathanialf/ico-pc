@@ -708,6 +708,9 @@ int ui_settings_characters_in_viewer(void);
    its Characters row); returns the page's layout to switch to, -1 when
    the menu is not built or the current layout is not a title's. */
 int ui_settings_reopen_page(int page /* UiSettingsPage */);
+/* the same with the page's cursor on its opt row (the credits' way back:
+   Extras on Credits); a page without the row opens as reopen_page has it */
+int ui_settings_reopen_row(int page /* UiSettingsPage */, int opt /* UiSettingsOpt */);
 /* the quit confirmation's layout (tests) */
 int ui_quit_screen_layout(void);
 /* the "Yes" (yes = 1) and "No" (yes = 0) rows (tests) */

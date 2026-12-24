@@ -18,7 +18,17 @@
  * stubs of the game's side: a start whose stage never comes up fails after
  * its bound with the flag kept, requests the title, and puts the game's
  * state back as the title is entered; one that never
- * left the title is put back at once.  On a disc without the staff scenes'
+ * left the title is put back at once.  Then Start in each staff scene: the
+ * playback is left once (the title requested, the streams faded, the roll
+ * stopped, the game's state and flags as before, Options open on Extras'
+ * Credits row), kept until the scene can be left; watched to the end it
+ * comes back to the same row; a press during the first load counts, the one
+ * that opened the row does not; a slow load of the title does not use up the
+ * wait for its menu, and a refused reopening gives the title its rows back;
+ * no other button leaves it, and the real ending's roll does not react.  The
+ * roll's end is the game's own (ico2/script/src/end.c, linked whole with
+ * credits_end_stubs.c): watched to the end, the playback raises no ending
+ * signal and sets no clear flag, where the real ending's save step does.  On a disc without the staff scenes'
  * packs (the June 2001 demo) the start is refused and nothing changes.
  */
 #include <stdio.h>
@@ -29,9 +39,14 @@
 #include "adpcm_init.h"
 #include "achievements.h"
 #include "config.h"
+#include "end.h"
 #include "ico_credits.h"
+#include "ico_gamestate.h"
+#include "layout_texture.h"
 #include "../../core/region.h"
+#include "settings.h"
 #include "staffroll.h"
+#include "typedef.h"
 
 static int failures;
 
@@ -153,7 +168,6 @@ void ico_ach_stats(IcoAchStats *out)
 /* the engine's view of the game (credits_live.c) */
 int stage_no = 1;
 struct SqEntry *titleAdpcm;
-struct SqEntry *sea;
 int seEnvForceClose;
 int gFlagGameClear;
 char gameSysMainSaveBuff[25596];
@@ -161,6 +175,14 @@ void *gameSysMemoryFuncList[1];
 static unsigned char s_gflags[400];
 static unsigned int s_ticks;
 static int s_switchTo = -1, s_simpleTo = -1, s_loads, s_world;
+static int s_simpleCalls, s_simpleOk = 1; /* the stage change: asked, taken */
+PadState pad[16];
+int current_layout_id;
+static int s_soundRequests; /* script.c's requests not yet open */
+static int s_fadeCalls, s_fadeStep;
+static int s_ltFade = 2, s_ltSwitched = -1;
+static int s_titleReturn = -2, s_decided, s_reopenPage = -1, s_reopenOpt = -1;
+static int s_reopenTo = 77; /* the layout the reopening gives, -1 refused */
 
 int gflagChk(int i)
 {
@@ -229,13 +251,104 @@ int RequestStageChangeSimple(int no, float speed, float wait, unsigned char r, u
     (void)r;
     (void)gr;
     (void)b;
-    s_simpleTo = no;
-    return 0;
+    s_simpleCalls++;
+    if (s_simpleOk) {
+        s_simpleTo = no;
+    }
+    return s_simpleOk;
+}
+
+int scpAdpcmPlayRequestNum(void)
+{
+    return s_soundRequests;
+}
+
+void AdpcmFadeCloseAll(short step)
+{
+    s_fadeCalls++;
+    s_fadeStep = step;
+}
+
+int lt_fade_status(void)
+{
+    return s_ltFade;
+}
+
+void lt_switch_layout(int no)
+{
+    s_ltSwitched = no;
+}
+
+void ui_settings_title_return(int page)
+{
+    s_titleReturn = page;
+}
+
+int ui_settings_title_decided(void)
+{
+    return s_decided;
+}
+
+int ui_settings_reopen_row(int page, int opt)
+{
+    s_reopenPage = page;
+    s_reopenOpt = opt;
+    return s_reopenTo;
 }
 
 unsigned int ico_host_main_ticks(void)
 {
     return s_ticks;
+}
+
+/* end.c's side: the ending signal, the scenes' stage change, the actor its
+   mail table is hung on, and the wait its threads sleep in */
+static int s_endings, s_changeTo = -1;
+static Act s_act;
+static int s_rollWaits; /* waits left until the roll ends */
+static int s_clearSeen; /* gFlagGameClear seen set in a wait */
+
+static void mainTicks(int n);
+
+void ico_gs_signal(int event, int arg)
+{
+    (void)arg;
+    s_endings += event == ICO_GS_EV_ENDING;
+}
+
+int RequestStageChange(int no, struct GObj *g, struct GObj *girl, float speed, float wait)
+{
+    (void)g;
+    (void)girl;
+    (void)speed;
+    (void)wait;
+    s_changeTo = no;
+    return 1;
+}
+
+struct Act *actInitialize(struct GObj *self)
+{
+    (void)self;
+    return &s_act;
+}
+
+void _ACTWait(int frames)
+{
+    if (s_rollWaits > 0) {
+        mainTicks(frames);
+        if (--s_rollWaits == 0) {
+            staffRollStartFlag = 0;
+        }
+        return;
+    }
+    /* the save step waits for its menus to be done: they are */
+    s_clearSeen |= gFlagGameClear;
+    current_layout_id = PAL_JPNKORCN(54, 51);
+}
+
+int scpFadeChk(void)
+{
+    return 0;
 }
 
 /* --- the tests ------------------------------------------------------------- */
@@ -499,6 +612,265 @@ static void test_engine_failure(void)
     ico_credits_set_engine(NULL);
 }
 
+/* one Main tick: the pad's press edges as Main read them, then the two host
+   polls of its vsyncs */
+static void mainTick(int flags)
+{
+    pad[0].flags = flags;
+    ico_credits_main_tick();
+    s_ticks++;
+    ico_credits_host_poll();
+    ico_credits_host_poll();
+    pad[0].flags = 0;
+}
+
+static void mainTicks(int n)
+{
+    while (n-- > 0) {
+        mainTick(0);
+    }
+}
+
+#define PRESS_START 0x800
+
+/* the playback started from the title, STAFF1's load running */
+static void startLoad(void)
+{
+    stage_no = 1;
+    systemStatus[6] = 0;
+    s_world = 7;
+    gFlagGameClear = 1;
+    memset(s_gflags, 0, sizeof(s_gflags));
+    s_gflags[10] = 1;
+    s_simpleTo = -1;
+    s_simpleCalls = s_loads = s_fadeCalls = s_soundRequests = 0;
+    s_simpleOk = 1;
+    s_titleReturn = -2;
+    s_reopenPage = s_reopenOpt = s_ltSwitched = -1;
+    s_reopenTo = 77;
+    s_decided = 0;
+    CHECK(ico_credits_start() >= 0);
+    systemStatus[6] = 1;
+}
+
+/* the load over: the scene `stage` up, the roll running, the state the
+   scenes would leave behind */
+static void sceneUp(int stage)
+{
+    stage_no = ICO_CREDITS_STAGE;
+    systemStatus[6] = 0;
+    mainTick(0);
+    stage_no = stage;
+    staffRollStartFlag = 1;
+    s_gflags[10] = 0;
+    s_gflags[20] = 1;
+}
+
+static void startScene(int stage)
+{
+    startLoad();
+    sceneUp(stage);
+}
+
+/* the title entered, then its menu up: the state as before the playback and
+   Options on Extras' Credits row, once */
+static void backAtTitle(void)
+{
+    stage_no = 1;
+    ico_credits_stage_enter(1);
+    CHECK(!ico_credits_active() && staffRollStartFlag == 0);
+    CHECK(s_loads == 1 && s_world == 7 && gFlagGameClear == 1);
+    CHECK(s_gflags[10] == 1 && s_gflags[20] == 0);
+    CHECK(s_titleReturn == UI_PAGE_EXTRAS);
+    current_layout_id = ico_region_cur()->layout_title_new;
+    mainTicks(5);
+    CHECK(s_reopenPage == -1); /* the title's card check has not decided */
+    s_decided = 1;
+    mainTicks(5);
+    CHECK(s_reopenPage == UI_PAGE_EXTRAS && s_reopenOpt == UI_OPT_EXTRAS_CREDITS);
+    CHECK(s_ltSwitched == 77);
+}
+
+/* the last scene's own thread (end.c actStaff3RollChk) until the roll ends:
+   the title requested, no ending signal, no clear flag; then the game's
+   save step, reached by hand: silent under the playback, and raising both
+   without it (the discs whose ending has the step: the 2001 discs' ending
+   goes from its logo to the title) */
+static void test_watched(void)
+{
+    const int hasStep = !ICO_NTSCAUG6JUN26;
+
+    startScene(ICO_CREDITS_STAGE + 2);
+    gFlagGameClear = 0; /* a first ending: its save step would set it */
+    s_endings = 0;
+    s_changeTo = -1;
+    s_rollWaits = 200;
+    actStaff3RollChk(NULL);
+    CHECK(s_simpleTo == ICO_CREDITS_TITLE_STAGE && s_simpleCalls == 1 && s_changeTo == -1);
+    CHECK(s_endings == 0 && gFlagGameClear == 0);
+    if (hasStep) {
+        actEndLogoChk(NULL);
+        s_clearSeen = 0;
+        s_act.mail[0].func(NULL);
+        CHECK(s_endings == 0 && !s_clearSeen);
+    }
+    backAtTitle();
+    CHECK(s_endings == 0);
+
+    if (hasStep) {
+        gFlagGameClear = 0;
+        s_act.mail[0].func(NULL); /* no playback: the real ending's */
+        CHECK(s_endings == 1 && s_clearSeen);
+        s_endings = 0;
+    }
+}
+
+static void test_leave(void)
+{
+    if (!ico_region_cur()->credits_staff_packs) {
+        return;
+    }
+    ico_credits_engine_install();
+    /* Start in each of the three staff scenes */
+    for (int k = 0; k < 3; k++) {
+        startScene(ICO_CREDITS_STAGE + k);
+        mainTicks(100);
+        CHECK(s_simpleCalls == 0 && ico_credits_active());
+        mainTick(PRESS_START);
+        CHECK(s_simpleTo == ICO_CREDITS_TITLE_STAGE && s_fadeCalls == 1 && s_fadeStep > 0);
+        /* the roll goes on under the fade; a second press asks nothing */
+        CHECK(staffRollStartFlag == 1 && ico_credits_active());
+        mainTick(PRESS_START);
+        mainTicks(10);
+        CHECK(s_simpleCalls == 1 && s_fadeCalls == 1);
+        backAtTitle();
+    }
+
+    /* the other buttons do not leave (Triangle, Cross, Circle, the rest) */
+    startScene(ICO_CREDITS_STAGE);
+    mainTicks(100);
+    mainTick(0xFFFF & ~PRESS_START);
+    mainTicks(100);
+    CHECK(s_simpleCalls == 0 && s_fadeCalls == 0 && ico_credits_active());
+    backAtTitle();
+    /* watched to the end */
+    test_watched();
+
+    /* the press that opened the row (Start with it here) is still in the
+       flags at the end of that tick: not counted */
+    startLoad();
+    mainTick(0x40 | PRESS_START);
+    mainTicks(300);
+    sceneUp(ICO_CREDITS_STAGE);
+    mainTicks(200);
+    CHECK(s_simpleCalls == 0 && ico_credits_active());
+    mainTick(PRESS_START);
+    backAtTitle();
+
+    /* Start during STAFF1's load: kept, and the scene left once it can be */
+    startLoad();
+    mainTick(0x40);
+    mainTicks(5);
+    mainTick(PRESS_START);
+    mainTicks(300);
+    CHECK(s_simpleCalls == 0 && ico_credits_active());
+    sceneUp(ICO_CREDITS_STAGE);
+    mainTicks(100);
+    CHECK(s_simpleTo == ICO_CREDITS_TITLE_STAGE && s_simpleCalls == 1 && s_fadeCalls == 1);
+    backAtTitle();
+
+    /* the title's load takes longer than the wait for its menu: that wait
+       starts with the title up, so Options still open on Extras */
+    startScene(ICO_CREDITS_STAGE);
+    mainTicks(100);
+    mainTick(PRESS_START);
+    stage_no = 1;
+    systemStatus[6] = 1;
+    ico_credits_stage_enter(1);
+    mainTicks(1000);
+    CHECK(s_titleReturn == UI_PAGE_EXTRAS && s_reopenPage == -1);
+    systemStatus[6] = 0;
+    current_layout_id = ico_region_cur()->layout_title_new;
+    mainTicks(20);
+    s_decided = 1;
+    mainTicks(5);
+    CHECK(s_reopenPage == UI_PAGE_EXTRAS && s_ltSwitched == 77);
+
+    /* the reopening refused: no layout switched to, the return taken back so
+       the title shows its rows, and not tried again */
+    startScene(ICO_CREDITS_STAGE);
+    mainTicks(100);
+    mainTick(PRESS_START);
+    stage_no = 1;
+    ico_credits_stage_enter(1);
+    s_decided = 1;
+    s_reopenTo = -1;
+    mainTick(0);
+    CHECK(s_reopenPage == UI_PAGE_EXTRAS && s_ltSwitched == -1 && s_titleReturn == -1);
+    s_reopenPage = -1;
+    mainTicks(5);
+    CHECK(s_reopenPage == -1);
+
+    /* a press as a scene comes up is kept until its sound request is made
+       and open, or that stream would play on over the title */
+    startScene(ICO_CREDITS_STAGE + 2);
+    mainTick(PRESS_START);
+    mainTicks(5);
+    CHECK(s_simpleCalls == 0 && s_fadeCalls == 0);
+    s_soundRequests = 1;
+    mainTicks(60);
+    CHECK(s_simpleCalls == 0 && s_fadeCalls == 0);
+    s_soundRequests = 0;
+    mainTick(0);
+    CHECK(s_simpleTo == ICO_CREDITS_TITLE_STAGE && s_fadeCalls == 1);
+    backAtTitle();
+
+    /* a press while the scene's own change to the next is asked (refused),
+       then under way: left in the next scene, the song not cut before */
+    startScene(ICO_CREDITS_STAGE);
+    mainTicks(100);
+    s_simpleOk = 0;
+    mainTick(PRESS_START);
+    CHECK(s_simpleTo == -1 && s_fadeCalls == 0);
+    systemStatus[6] = 1;
+    mainTicks(50);
+    s_simpleOk = 1;
+    s_simpleCalls = 0;
+    mainTicks(50);
+    CHECK(s_simpleCalls == 0);
+    stage_no = ICO_CREDITS_STAGE + 1;
+    systemStatus[6] = 0;
+    mainTicks(100);
+    CHECK(s_simpleTo == ICO_CREDITS_TITLE_STAGE && s_simpleCalls == 1 && s_fadeCalls == 1);
+    backAtTitle();
+
+    /* a title whose menu never comes: Options stay closed, the title shown */
+    startScene(ICO_CREDITS_STAGE);
+    mainTicks(100);
+    mainTick(PRESS_START);
+    stage_no = 1;
+    ico_credits_stage_enter(1);
+    mainTicks(400);
+    CHECK(s_reopenPage == -1 && s_titleReturn == -1);
+
+    /* the real ending's roll: no playback, so Start does nothing, in any of
+       its scenes, and the flags the ending sets are left alone */
+    s_simpleCalls = s_fadeCalls = s_loads = 0;
+    for (int k = 0; k < 3; k++) {
+        stage_no = ICO_CREDITS_STAGE + k;
+        staffRollStartFlag = 1;
+        s_gflags[20] = 1;
+        mainTicks(100);
+        mainTick(PRESS_START);
+        mainTicks(100);
+        CHECK(s_simpleCalls == 0 && s_fadeCalls == 0 && s_loads == 0);
+        CHECK(staffRollStartFlag == 1 && s_gflags[20] == 1 && !ico_credits_active());
+    }
+    staffRollStartFlag = 0;
+    stage_no = 1;
+    ico_credits_set_engine(NULL);
+}
+
 /* the region's numbers the playback runs on: STAFF1, the ending's song, the
    empty layout a scene switches to (port/core/region.h) */
 static void test_region(void)
@@ -552,6 +924,7 @@ int main(int argc, char **argv)
     test_roll();
     test_lock(argc > 1 ? argv[1] : ".", argc > 2 ? argv[2] : "pal");
     test_engine_failure();
+    test_leave();
     if (failures) {
         fprintf(stderr, "credits_test: %d failure(s)\n", failures);
         return 1;

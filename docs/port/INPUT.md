@@ -972,7 +972,8 @@ and the touch look pad (`ico_bindings_mouse_merged`). Only then do `mouse_camera
 
 ### Escape and Back
 
-Escape and Android's Back never reach the bindings. They press Start in play (the pause menu),
+Escape and Android's Back never reach the bindings. They press Start in play (the pause menu)
+and in the Extras credits (which Start leaves),
 nothing on the game's Button configuration screen (where any button is assigned to the highlighted
 action), and Triangle everywhere else (Cross on the Japanese and Korean discs, whose menus cancel
 with Cross, except in the touch layout editor, where Cross is Opacity + and Back presses Triangle:

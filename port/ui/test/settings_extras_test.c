@@ -69,11 +69,25 @@ static void testCredits(int mainL, int exL)
     ui_settings_page_rows(UI_PAGE_EXTRAS, el, eo, ev, 8);
     lt_ext_layout(exL)->curItem = el[2];
     frame(0);
-    int note = rowWithText(UI_PAGE_EXTRAS, "Finish the game to unlock");
+    int note = ui_settings_note_row_of(UI_PAGE_EXTRAS, UI_OPT_EXTRAS_CREDITS);
     CHECK(ev[2] >= 0 && strcmp(lt_ext_row_text(ev[2]), "") == 0 && lt_ext_row_dim(el[2]) == 0 &&
               lt_ext_row_dim(ev[2]) == 0,
           "Credits unlocked: value \"%s\", not greyed", ev[2] >= 0 ? lt_ext_row_text(ev[2]) : "-");
-    CHECK(note >= 0 && lt_ext_prop(note)->masked == 1, "no locked note on the unlocked Credits");
+    CHECK(note >= 0 && lt_ext_prop(note)->masked == 0 &&
+              ui_settings_page_note_str(UI_PAGE_EXTRAS, 2) == UI_STR_EXTRAS_CREDITS_NOTE &&
+              rowWithText(UI_PAGE_EXTRAS, "Finish the game to unlock") < 0,
+          "the unlocked Credits' note says how to leave them");
+    for (int g = 0; g < UI_LANG_COUNT; g++) {
+        char buf[512];
+        int lines = 1;
+        ui_set_language((UiLang)g);
+        ui_settings_wrap_note(UI_STR_EXTRAS_CREDITS_NOTE, buf, sizeof(buf));
+        for (const char *c = buf; *c; c++) {
+            lines += *c == '\n';
+        }
+        CHECK(lines <= 2, "language %d: the Credits note fits two lines (%s)", g, buf);
+    }
+    ui_set_language(UI_LANG_EN);
     /* no engine (this program has none): a failed start, the page stays */
     ico_credits_set_engine(NULL);
     errCapture();
@@ -97,6 +111,16 @@ static void testCredits(int mainL, int exL)
     CHECK(settle(55, 60), "the menu leaves for the game's empty layout (%d)", current_layout_id);
     CHECK(texLayout[13].defaultItem == ui_settings_entry_row(13),
           "the title comes back on Settings (%d)", texLayout[13].defaultItem);
+    /* the way back (credits_live.c): Options on Extras, on the Credits row */
+    lt_switch_layout(fxLayout(13));
+    CHECK(settle(fxLayout(13), 60), "the title again");
+    CHECK(ui_settings_reopen_row(UI_PAGE_EXTRAS, UI_OPT_EXTRAS_CREDITS) == exL,
+          "Reopen Extras on the title");
+    lt_switch_layout(exL);
+    CHECK(settle(exL, 60) && lt_ext_layout(exL)->curItem == el[2],
+          "Extras opens on Credits (%d, want %d)", lt_ext_layout(exL)->curItem, el[2]);
+    lt_switch_layout(55);
+    CHECK(settle(55, 60), "the empty layout again");
     ico_credits_set_engine(NULL);
     ico_credits_set_active(0);
     useConfig("version = 1\n");

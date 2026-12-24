@@ -285,6 +285,8 @@ const char *const
             [UI_STR_EXTRAS_MODELS] = "Modèles",
             [UI_STR_EXTRAS_CREDITS] = "Crédits",
             [UI_STR_EXTRAS_LOCKED_NOTE] = "Terminez le jeu pour débloquer",
+            [UI_STR_EXTRAS_CREDITS_NOTE] =
+                "Revoir le générique de fin. Start le quitte et ramène ici.",
             [UI_STR_OPT_MUSIC_VOL] = "Volume de la musique",
             [UI_STR_OPT_EFFECTS_VOL] = "Volume des effets",
             [UI_STR_OPT_VOICE_VOL] = "Volume des voix",

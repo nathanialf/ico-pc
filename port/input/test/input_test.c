@@ -327,8 +327,13 @@ static void test_escape(void)
     c.viewer = 1;
     CHECK(ico_escape_target(&c) == ICO_T_TRIANGLE);
     c = play;
+    /* the Extras credits: Start, which leaves them, in a scene and while
+       the next one loads */
     c.credits = 1;
-    CHECK(ico_escape_target(&c) == ICO_T_TRIANGLE);
+    c.layout = ICO_CAPTURE_LAYOUT_SCENE;
+    CHECK(ico_escape_target(&c) == ICO_T_START);
+    c.loading = 1;
+    CHECK(ico_escape_target(&c) == ICO_T_START);
     CHECK(ico_escape_target(NULL) == ICO_T_TRIANGLE);
     /* Start opens the pause menu (F6's tap) on the play layout only: not
        in a scene (Start skips it), paused, in photo mode or on the title */

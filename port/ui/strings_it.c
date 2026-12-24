@@ -289,6 +289,8 @@ const char *const
                 [UI_STR_EXTRAS_MODELS] = "Modelli",
                 [UI_STR_EXTRAS_CREDITS] = "Crediti",
                 [UI_STR_EXTRAS_LOCKED_NOTE] = "Completa il gioco per sbloccare",
+                [UI_STR_EXTRAS_CREDITS_NOTE] =
+                    "Rivedi i titoli di coda. Start li interrompe e riporta qui.",
                 [UI_STR_OPT_MUSIC_VOL] = "Volume musica",
                 [UI_STR_OPT_EFFECTS_VOL] = "Volume effetti",
                 [UI_STR_OPT_VOICE_VOL] = "Volume voci",
