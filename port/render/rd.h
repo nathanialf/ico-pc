@@ -768,6 +768,12 @@ void rd_begin_frame(void);
 /* dl_Swap: closes the frame.  keep != 0 replays lists 11..12 only (fbKeep).
  * Hands the RdFrame to the presenter; returns immediately. */
 void rd_end_frame(int keep);
+/* Frame rate Original with the render thread: the frame after the one
+ * rd_end_frame closed is open and its head recorded; the closed frame's
+ * picture, kept back until now, is handed over (rd_thread.h "the next
+ * frame").  The game's scheduler calls it after each flip.  Without the call
+ * the next pictures are handed over at the close; elsewhere it does nothing. */
+void rd_frame_go(void);
 /* Where the GPU work the game's calls cause runs (rd_end_frame's replay and
  * present with interpolation off, rd_begin_frame's target re-creation, the
  * FMV picture's present).  The game calls rd from a fiber with a 256 KB
@@ -828,6 +834,9 @@ bool rd_display_progress_now(void);
  * in ms: from its settings to its last check, on this renderer; below 0 with
  * none yet.  The game's thread. */
 double rd_display_change_ms(void);
+/* The time every display change held the game since the last call, in ns.  The
+ * game's thread: the window takes it out of its pace. */
+uint64_t rd_display_change_take_ns(void);
 /* The longest single compile of the start-up set so far, in ms, as the
  * worker measured it (updated after each batch; 0 before the first). */
 float rd_precreate_longest_ms(void);
@@ -1237,7 +1246,9 @@ void rd_set_probe_fn(void (*fn)(const char *name));
  * NULL (the default, tests and tools) replays every frame inside the step:
  * the caller reads its results after rd_end_frame.  Nothing else of the
  * frame changes: a replayed frame draws the same picture either way. */
-enum { RD_GATE_PRESENT = 0, RD_GATE_LATE = 1, RD_GATE_BUSY = 2 };
+/* RD_GATE_WAIT: busy, and worth a short wait: asked again at once (the gate
+ * has slept a moment), with the busy state read anew */
+enum { RD_GATE_PRESENT = 0, RD_GATE_LATE = 1, RD_GATE_BUSY = 2, RD_GATE_WAIT = 3 };
 
 typedef int (*RdReplayGate)(int keep, bool busy);
 void rd_set_replay_gate(RdReplayGate gate);
@@ -1246,6 +1257,9 @@ void rd_set_replay_gate(RdReplayGate gate);
  * RD_BUSY_NONE not busy): read inside the gate, on the game thread (the
  * per-picture table's orig-busy-* rows, port/platform/pic_log.h) */
 int rd_original_busy_by(void);
+/* The time since the last picture handed over at Original ended its reads,
+ * ns (UINT64_MAX: none yet), for the gate on the game thread */
+uint64_t rd_original_reads_ago_ns(void);
 /* dl_Clear without dl_Swap (gsb_UpdateGSSystem(1)
  * on the movie path, gsb_UpdateGSSystem before gsSystemReady): the lists
  * recorded since rd_begin_frame are dropped unreplayed, as the PS2 drops a

@@ -734,6 +734,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   taken), an older kernel's (one allocstall, one refault, no compaction or swap counts, no last
   newline), a text with none of the counts, the block's line (growth, not in the file, a count gone
   back) word for word, a short buffer cut.
+- `play_note_test.c` (ctest `play_note`, CPU only): the longest run of frames not presented and the
+  longest time between two pictures over a block's end, the major page faults of `/proc/self/stat`'s
+  text with a name that holds brackets; the mount that holds a folder among nested, look-alike and
+  escaped ones; a log read back whole, with a stray byte, and with 6000 foreign bytes, in pieces.
+- `progress_window_test.c` (ctest `progress_window`, CPU only): the first run's progress window with
+  fake SDL calls: the plain window; the plain renderer failing as on a display without a matching EGL
+  configuration, the video system started again and the Vulkan window opened fullscreen; neither, with
+  both reasons in the words.
 - `sys_cell_test.c`, its new-copy case (`sys_cell`): `sys_cell_get_new` gives nothing before a
   write, the copy once, nothing again until the next write.
 - `rd_vu_zero_test.c`, its longest clause (`rd_vu_zero`): the 10 s clause with every refusal
@@ -818,12 +826,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   34). Frame rate Original at PAL and NTSC: 0.9 of `min(the tick's rate, 1000 / max(G + gap, C))`
   in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. Frame rate Original
   with reads longer than a step (`testOriginalSlowReads`, issue 248: OpenGL on llvmpipe, whose walk
-  is the whole picture): a step a simulated vsync whose first renderer call waits for the picture's
-  reads, the gate and `pace_owed_resync` on the step's wait and the reads' typical time; walks of
+  is the whole picture): a step a simulated vsync, the frame's close waiting for what is left of
+  the picture's reads beside which the tick ran, the gate and `pace_owed_resync` on the step's wait and the reads' typical time; walks of
   20, 60, 90, 139, 200 and 300 ms with a 20 ms present, PAL and NTSC: the game's rate within 0.5 %
   and no lag dropped, the pictures at least 0.9 of `1000 / (walk + present + a frame)`; the rule
   before (nothing owed) under 0.6 of the game's rate from 139 ms (the sabotage); 20 ms owes nothing;
-  one 3 s stall is still dropped; the rule's arms one by one. Original's
+  one 3 s stall is still dropped; the rule's arms one by one. The tick beside the
+  walk (`testOriginalBeside`): walks of 2 to 300 ms and ticks of 3 to 30, the gate asked as the window
+  asks it (`pace_original_ask`), against the picture handed over at the close: neither fewer pictures
+  nor a slower game, the game at its rate, no step later; a walk shorter than its tick, both in the
+  frame: the same pictures and no wait; asked once at the walk's end, pictures lost. Original's
   uneven pictures (`testOriginalUneven`: 100 to 150 ms with long ones of 260 to 340 among them, a rise
   from 30 to 200, 400 throughout): no more lag dropped and no fewer pictures than with the owed lag
   unbounded. Pictures the processor draws at every other frame rate (issue 243), `pace_lock_vsync` at

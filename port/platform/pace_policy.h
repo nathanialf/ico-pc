@@ -1097,11 +1097,52 @@ void pace_skip_note(PaceSkipRun *r, uint32_t frame, uint64_t nowNs, uint64_t dea
  * in a row": a skipped frame is never shown later (the next one is), and a
  * picture longer than two periods needs two skips to a present to keep the
  * rate.  dueNs 0 (the pacer not started): presented. */
-typedef enum PaceOrig { PACE_ORIG_PRESENT = 0, PACE_ORIG_LATE, PACE_ORIG_BUSY } PaceOrig;
+typedef enum PaceOrig {
+    PACE_ORIG_PRESENT = 0,
+    PACE_ORIG_LATE,
+    PACE_ORIG_BUSY,
+    PACE_ORIG_WAIT /* pace_original_ask alone: busy, ask again */
+} PaceOrig;
 
 PaceOrig pace_original_gate(bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
                             uint64_t periodNs);
 bool pace_original_present(bool keep, uint64_t nowNs, uint64_t dueNs, uint64_t periodNs);
+
+/* The same gate where the game's tick runs beside the picture's walk (rd.h
+ * rd_frame_go).  A picture handed over at the close held the tick for its
+ * walk, so its job's rest (the list's post, the slot ahead, the submit and
+ * the present) had the whole tick T to end in before the next close asked.
+ * Beside the walk the close may come at the walk's very end, and asking at
+ * once left out every second picture of a walk longer than its tick.  So a
+ * busy answer is PACE_ORIG_WAIT, ask again, until the reads' end is T ago
+ * (readsAgoNs, the time since the last picture's reads ended) or the step
+ * is a whole period late, whichever is first: the picture before has the
+ * time it had, never more, and the step's lag stays under a period plus a
+ * tick's.  Where the walk and the tick after it fit in the frame, T is over
+ * at the close and nothing is waited for.  T: the time from the frame shown
+ * before to the close, without the pace's sleeps, the host's pauses and the
+ * display changes (all pace_original_slept) and
+ * the waits for pictures' reads (readWaitNs, their sum since the start).
+ * dueNs 0: never PACE_ORIG_WAIT.  pace_rate_test and rd_next_frame_test
+ * hold the rates. */
+typedef struct PaceOrigAsk {
+    uint64_t shownNs; /* the frame shown before: from here (0: none) */
+    uint64_t sleptNs; /* the pace's sleeps since */
+    uint64_t readsNs; /* readWaitNs then */
+    uint64_t tickNs;  /* T, taken at the close's first ask */
+    uint64_t firstNs; /* that ask; 0: no close is being asked about */
+    unsigned waited;  /* the frames shown after a wait here, their time */
+    uint64_t waitedNs;
+} PaceOrigAsk;
+
+PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
+                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t readWaitNs);
+void pace_original_slept(PaceOrigAsk *a, uint64_t ns);
+/* A display change (its targets, pipelines and checks behind the progress
+ * screen) held the step for changeNs, which is lateNs past its due time: how
+ * far the due time moves, so the frame closed after it is judged by its own
+ * time and not left out as late.  Never past now: the next step does not wait. */
+uint64_t pace_change_pause(uint64_t changeNs, uint64_t lateNs);
 
 /* The limiter's grid: when the present after one that started at startNs is
  * due.  nextPresent is when that one was due (0: none yet).  The result is

@@ -471,6 +471,10 @@ typedef struct RdTargetRec {
      * scene-sized takes the scene's scale too (rd__target_scale_of; its GS
      * size under g_rd.waterPs2); 1 also in a dump's keep word (rd_dump.c) */
     uint8_t block;
+    /* a temporary of the frame still recording, taken while the picture of
+     * the frame before it was kept back (rd__picture_held): that picture's
+     * replay leaves its clear to the frame's own (rd__clear_new_targets) */
+    uint8_t ahead;
 } RdTargetRec;
 
 /* The texels a screen-prim command can touch on the bound target tc: the
@@ -3478,6 +3482,18 @@ RdCmd *rd__push(uint8_t type);
    rd_set_draw_filter); learns the key's object while the filter is open */
 bool rd__draw_filter_pass(RdKey key);
 RdFrame *rd__rec_frame(void);
+/* Frame rate Original's picture kept back until the next frame is open
+ * (rd_thread.h "the next frame"): whether there is one, and its hand-over
+ * now (nothing without one, or on the render thread) */
+bool rd__picture_held(void);
+void rd__picture_go(void);
+/* rd_update_vu_mesh's rewrites kept while a picture's reads were open
+ * (rd_mesh.c): whether there are any, and all of them made now, in their
+ * order (rd__texlock_wait) */
+bool rd__mesh_updates_held(void);
+void rd__mesh_updates_apply(void);
+/* mesh id's own rewrite is among them: its record still holds the old shape */
+bool rd__mesh_update_kept(uint32_t id);
 
 /* ---------------------------------------------------- replay / present */
 bool rd__gpu_init(void *sdlWindow);

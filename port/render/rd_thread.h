@@ -34,6 +34,23 @@
  *                   the submit thread still busy with the one before, so
  *                   a picture's acquire never waits behind a present while
  *                   the game thread waits for its reads.
+ *   the next frame  Under Original the game opens its next frame and
+ *                   records that frame's head right after the close, so a
+ *                   picture handed over at the close would hold the game's
+ *                   whole next tick for its walk.  The close therefore
+ *                   keeps the picture back (rd__picture_held) and
+ *                   rd_frame_go hands it over once the next frame is open;
+ *                   the tick then runs beside the walk.  Any call that
+ *                   changes what the picture reads hands it over first
+ *                   (rd__texlock_wait), so the order of the changes and the
+ *                   pictures is the game's.  Beside the walk the recording
+ *                   writes the open frame alone, a bind that finds its
+ *                   texture and a mesh's draw read what only the game
+ *                   thread writes, and a mesh rewritten is copied and
+ *                   written at the next wait (rd_mesh.c).  All of this is
+ *                   Original's alone: at the other frame rates each of
+ *                   these calls waits before it looks anything up
+ *                   (rd__texlock_first).
  *   one picture     a picture waits for the one before to finish (the
  *                   drain: the render thread's job, not the submit
  *                   thread's); a picture whose capture or blended dump is
@@ -278,6 +295,23 @@ void rd_thread_local_want(RdThreadMode mode);
 /* The game thread: the render thread's reads of a picture handed over have
  * ended (texLock; nothing on the render thread or without a host) */
 void rd__texlock_wait(void);
+/* The wait of rd__texlock_wait alone.  rd__texlock_wait is what a call
+ * that changes what a picture reads makes: a picture kept back
+ * (rd__picture_held) is handed over first, then the reads' end is waited
+ * for, then the meshes' rewrites kept meanwhile are made.  This one leaves
+ * the picture kept: for the calls that only take what no closed frame uses
+ * (the next frame's slot and its temporary targets). */
+void rd__texlock_own(void);
+/* At the head of a call that under Frame rate Original looks something up
+ * and may go on beside a picture's walk.  At every other frame rate the
+ * picture's reads make, reuse and free meshes on the render thread
+ * (rd_interp.c scratchFor, rd_mesh.c evict), so nothing may be looked up
+ * beside them: the wait is made here, first, and true returned.  Under
+ * Original false: the call decides, and looks up again after a wait. */
+bool rd__texlock_first(void);
+/* The game thread, and a picture's reads are open: a rd__texlock_own now
+ * would wait */
+bool rd__reads_open(void);
 /* The render thread inside a picture's job handed over whose reads are
  * still open (rd__submit_defer asks before rd__reads_done) */
 bool rd__thread_handed(void);

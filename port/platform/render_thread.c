@@ -2023,7 +2023,7 @@ void ico_render_thread_note_game_core(void)
 }
 
 void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictureCpuMs,
-                                  double pumpMs)
+                                  double pumpMs, unsigned *readWaits, double *readWaitMs)
 {
     const unsigned waits = __atomic_exchange_n(&s_rt.slotWaits, 0u, __ATOMIC_RELAXED);
     const Uint64 waitNs = __atomic_exchange_n(&s_rt.slotWaitNs, (Uint64)0, __ATOMIC_RELAXED);
@@ -2240,6 +2240,8 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
        display's waits it made there (rd_thread.h) */
     char rw[1024], cpu[48];
 
+    *readWaits = tb.readWaits;
+    *readWaitMs = tb.readWaitMs;
     rd_thread_read_waits_text(&tb, rw, sizeof(rw));
     /* the step's CPU time against its wall time (cpu_place.h
        cpu_place_thread_cpu_ns; left out when not known) */

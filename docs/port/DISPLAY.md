@@ -441,6 +441,16 @@ by the driver's name (`ico_window_display_only`, `ico_window_start_place` in
 `port/platform/gl_switch_rule.c`); `port/platform/window_place.h` has the calls, the lines and the
 cause in SDL's source. Tested by `gl_switch_rule` and `settings_test`; not run on such a device.
 
+The first run's progress window follows the same rule. SDL's plain window under `kmsdrm` needs an
+EGL surface, and on a device whose EGL has no matching configuration (`Couldn't find matching EGL
+config`) none opened: the copy ran for a minute or two behind a blank screen, although the game's own
+Vulkan window opens there. `ico_progress_window_open` (`port/platform/progress_window.c`) now starts
+the video system again after such a failure and opens a Vulkan window with SDL's Vulkan renderer,
+fullscreen at the display's mode; the log names the form that opened, or both reasons and `the copy
+runs with nothing on the screen`. The step and its percentage are drawn in the window too, since a
+display without a window manager shows no title. Tested by `progress_window` with fakes; not run on
+such a device.
+
 **The video driver.** SDL's video system is started by `ico_video_start`
 (`port/platform/video_start.c`): the driver asked for by name, the Linux x86-64 order, the second
 try and what each driver-dependent part of the window does on Wayland are in
@@ -606,7 +616,8 @@ with a fake clock and swapchain; the window only supplies its I/O (`port/platfor
    ...; its picture handed over in 0.6 ms (longest 14.2 ms; 3 waited for the picture before, 31.0 ms
    in all; 12 skipped: render thread busy); presents waited inside the step: 0 (0.0 ms))`; the 10 s
    line's `steps late N (frames not presented M: the step late L, the render thread busy B;
-   frames handed over while the picture before waited for its GPU work G)`; a slow
+   frames handed over while the picture before waited for its GPU work G; frames that waited for the
+   rest of the picture before R, their time)`; a slow
    step's `, the picture handed over 0.5 ms (0.0 ms waiting for the one before)`, `, the picture
    replayed inside the step 165.6 ms` or `, the picture not presented (...)`; a present that blocked
    `window: a present blocked N ms in the driver's present call (...; on the submit thread)` or `(...;

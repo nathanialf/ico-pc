@@ -85,6 +85,22 @@ static void resync_judge(Uint64 now)
     s_pres.owed.keptMaxNs = 0;
 }
 
+/* The display changes since the last call (rd.h rd_display_change_take_ns): at
+   Frame rate Original a pause of the host, at the close they came before and at
+   the pace; at the other rates the resync has it, as before */
+void window_change_paused(bool original)
+{
+    const Uint64 ns = rd_display_change_take_ns(), now = SDL_GetTicksNS();
+
+    if (ns == 0 || !original || s_deadline == 0) {
+        return;
+    }
+    const Uint64 pause = pace_change_pause(ns, now > s_deadline ? now - s_deadline : 0);
+
+    window_pace_paused(pause);
+    window_orig_slept(ns - pause);
+}
+
 /* A game frame closed in the step before this pace: its time is closeAt
    (when that step was due) */
 static int frame_seen(Uint64 closeAt)
@@ -1134,6 +1150,7 @@ void window_present_pace(int hz)
     const Uint64 period = hz == 50 ? 20000000ull : 16683333ull;
     Uint64 now;
 
+    window_change_paused(!rd_interpolation_active());
     s_pres.capAboveNs = 0; /* the timer path below sets it while the clamp holds */
     /* off the screen: the lock does not judge the presents (they return at
        once); back on it, the lock starts again from an empty queue */
@@ -1267,6 +1284,7 @@ void window_present_pace(int hz)
         window_orig_step(now >= s_deadline);
         if (now < s_deadline) {
             SDL_DelayPrecise(s_deadline - now);
+            window_orig_slept(SDL_GetTicksNS() - now);
         }
         resync_judge(now);
         window_pace_log(SDL_GetTicksNS());

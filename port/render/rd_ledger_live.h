@@ -18,6 +18,9 @@ void rd__ledger_build_failed(const char *name);
 /* rd_draw_vu_mesh: a draw recorded, batches first .. first + n - 1 of m
    (its triangles counted from them) */
 void rd__ledger_draw(const RdMeshRec *m, uint32_t meshId, uint32_t first, uint32_t n);
+/* rd__ledger_draw of this range reads nothing of the mesh's marks: they were
+ * counted before, this stage */
+bool rd__ledger_draw_known(uint32_t meshId, uint32_t first, uint32_t n);
 /* rd_draw_vu_mesh: a draw left out for reason (m NULL: no live record) */
 void rd__ledger_draw_out(const RdMeshRec *m, uint32_t meshId, int reason);
 /* a draw without a model name (a grid, particles, screen or world prims, a

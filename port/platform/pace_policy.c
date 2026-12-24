@@ -149,6 +149,44 @@ PaceOrig pace_original_gate(bool keep, bool busy, uint64_t nowNs, uint64_t dueNs
     return busy ? PACE_ORIG_BUSY : PACE_ORIG_PRESENT;
 }
 
+PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
+                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t readWaitNs)
+{
+    if (a->firstNs == 0) {
+        const uint64_t out = a->sleptNs + (readWaitNs - a->readsNs);
+        const uint64_t all = a->shownNs != 0 && nowNs > a->shownNs ? nowNs - a->shownNs : 0;
+
+        a->firstNs = nowNs;
+        a->tickNs = all > out ? all - out : 0;
+    }
+    const PaceOrig g = pace_original_gate(keep, busy, nowNs, dueNs, periodNs);
+
+    if (g == PACE_ORIG_BUSY && dueNs != 0 && readsAgoNs < a->tickNs) {
+        return PACE_ORIG_WAIT;
+    }
+    if (g == PACE_ORIG_PRESENT) {
+        if (nowNs > a->firstNs) {
+            a->waited++;
+            a->waitedNs += nowNs - a->firstNs;
+        }
+        a->shownNs = nowNs;
+        a->sleptNs = 0;
+        a->readsNs = readWaitNs;
+    }
+    a->firstNs = 0;
+    return g;
+}
+
+void pace_original_slept(PaceOrigAsk *a, uint64_t ns)
+{
+    a->sleptNs += ns;
+}
+
+uint64_t pace_change_pause(uint64_t changeNs, uint64_t lateNs)
+{
+    return changeNs < lateNs ? changeNs : lateNs;
+}
+
 bool pace_owed_resync(PaceOwed *o, uint64_t lateNs, uint64_t waitNs, uint64_t typNs,
                       uint64_t limitNs)
 {

@@ -186,12 +186,17 @@ typedef struct RdPerfRankInfo {
     double gameFps;      /* the game's frames a second */
     double targetFps;    /* the rate the presents aim at (Original: the game's own) */
     double gameRateFps;  /* the game's own rate (25 or 30) */
-    double stepCpuMs;    /* the game step's CPU a step */
+    double stepCpuMs;    /* the game thread's CPU a game tick (its two vsync steps) */
     bool tiler;          /* a tile-based GPU (the words on the stamps) */
     bool prepass;        /* the VU pre-pass on (the vertex estimate capped at its class) */
     /* the byte-bound passes' fit's ms a MB of an earlier block of this run
        (window_perf_rank.c keeps the last that held; 0 none) */
     double earlierMbMs;
+    /* the game thread's waits for a picture's reads (rd_thread.h): their
+       time a game tick, how many in the block and their mean */
+    double readWaitMs;
+    uint32_t readWaits;
+    double readWaitMeanMs;
 } RdPerfRankInfo;
 
 enum {
@@ -199,6 +204,7 @@ enum {
     RD_PERF_BOUND_GPU,
     RD_PERF_BOUND_RENDER,  /* the render thread's own CPU */
     RD_PERF_BOUND_GAME,    /* the game thread's step */
+    RD_PERF_BOUND_READS,   /* the game thread's step with its waits for a picture's reads */
     RD_PERF_BOUND_ELSE,    /* none of the three fills the period: waits elsewhere */
     RD_PERF_BOUND_UNKNOWN, /* no presents, no records */
     RD_PERF_BOUND_COUNT
@@ -272,6 +278,7 @@ typedef struct RdPerfRankVerdict {
     int bound;
     bool below; /* the presents or the game under 95 % of their rate */
     double periodMs, workMs, ownMs, stepCpuMs, tickMs;
+    double readWaitMs; /* RdPerfRankInfo's */
     /* the GPU's work of the pictures drawn anew and of the keep frames
        (each 0 with none), the GPU idle a picture (gapIdleMs over the
        pictures timed after another; 0 none): the waits named */

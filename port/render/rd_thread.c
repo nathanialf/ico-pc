@@ -47,6 +47,7 @@ static _Thread_local uint64_t t_aheadNs;
 static _Thread_local bool t_retireKept;
 /* the game thread's read waits in all, ns (rd_thread_read_wait_ns) */
 static uint64_t s_readWaitTotalNs;
+static double s_origReadsEndMs; /* the last Original picture's reads ended (s_lk; 0: none) */
 /* what the render thread does in the open hand-over (RdReadPhase: set at
  * the hand-over on the game thread, then by the render thread; read when a
  * game-thread call begins to wait) */
@@ -399,12 +400,12 @@ static void runTramp(Tramp *t, bool picture)
     }
     t->fn(t->arg);
     if (outer) {
-        t_origJob = false; /* its list kept for the submit thread already */
-    }
-    if (outer) {
         t_readsHeld = false; /* the job's end ends its reads, held or not */
     }
     rd__reads_done();
+    if (outer) {
+        t_origJob = false; /* its list kept for the submit thread already */
+    }
     if (outer && t_retireKept) {
         /* a picture that made no graphics call (nothing to blend) */
         t_retireKept = false;
@@ -658,6 +659,18 @@ void rd_thread_take_reads_parts(uint64_t *waitNs, uint64_t *interpNs)
     t_waitNs = t_interpNs = 0;
 }
 
+uint64_t rd_original_reads_ago_ns(void)
+{
+    if (!s_on) {
+        return UINT64_MAX;
+    }
+    lk();
+    const double at = s_origReadsEndMs;
+    ulk();
+    const double ms = rd__now_ms() - at;
+    return at == 0.0 ? UINT64_MAX : ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u;
+}
+
 uint64_t rd_thread_read_wait_ns(void)
 {
     return __atomic_load_n(&s_readWaitTotalNs, __ATOMIC_RELAXED);
@@ -760,6 +773,25 @@ void rd_thread_read_waits_text(const RdThreadBlock *b, char *out, size_t cap)
 
 void rd__texlock_wait(void)
 {
+    if (t_onR) {
+        return;
+    }
+    rd__picture_go(); /* a picture kept back goes before the state it reads changes */
+    rd__texlock_own();
+    rd__mesh_updates_apply(); /* the rewrites kept while the reads were open, in their order */
+}
+
+bool rd__texlock_first(void)
+{
+    if (t_onR || !rd_interpolation_active()) {
+        return false;
+    }
+    rd__texlock_wait();
+    return true;
+}
+
+void rd__texlock_own(void)
+{
     if (!s_on || t_onR || __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) == 0) {
         return;
     }
@@ -785,13 +817,33 @@ void rd__texlock_wait(void)
 
 uint64_t rd_thread_reads_wait(void)
 {
-    if (!s_on || t_onR || __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) == 0) {
+    if (t_onR) {
+        return 0;
+    }
+    rd__picture_go();
+    if (!s_on || __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) == 0) {
+        rd__mesh_updates_apply();
         return 0;
     }
     const double t0 = rd__now_ms();
     rd__texlock_wait();
     const double ms = rd__now_ms() - t0;
     return ms > 0.0 ? (uint64_t)(ms * 1e6) : 1u;
+}
+
+bool rd__reads_open(void)
+{
+    return s_on && t_onR == 0 && __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) != 0;
+}
+
+/* What the game thread kept back (a picture, meshes' rewrites) done before
+ * a call that would run ahead of it: a replay or a call posted (nothing
+ * kept: nothing is waited for) */
+static void settleKept(void)
+{
+    if (t_onR == 0 && (rd__picture_held() || rd__mesh_updates_held())) {
+        rd__texlock_wait();
+    }
 }
 
 void rd__thread_retire_kept(void)
@@ -819,6 +871,9 @@ void rd__reads_done(void)
     }
     lk();
     publishLocked();
+    if (t_origJob) {
+        s_origReadsEndMs = rd__now_ms();
+    }
     __atomic_sub_fetch(&s_owned, 1, __ATOMIC_RELEASE);
     ico_cond_broadcast(s_cv);
     ulk();
@@ -855,6 +910,7 @@ void rd__retire_texture(RhiTexture t)
 
 bool rd__render_call(void (*fn)(void *arg), void *arg)
 {
+    settleKept();
     if (!s_on) {
         return false;
     }
@@ -958,6 +1014,7 @@ bool rd__replay_frame(const RdFrame *f, int keep, bool present)
 
 static bool replayFrameOn(const RdFrame *f, int keep, bool present)
 {
+    settleKept();
     noteSent(f);
     if (!s_on || t_onR) {
         return rd__replay_frame_here(f, keep, present);
@@ -998,6 +1055,7 @@ void rd__thread_picture_begin(void)
 
 bool rd__replay_frame_async(const RdFrame *f, int keep, bool present)
 {
+    settleKept();
     noteSent(f);
     if (!s_on || t_onR) {
         return rd__replay_frame_here(f, keep, present);
@@ -1325,6 +1383,7 @@ static void presentDrain(bool fresh)
 
 bool rd_present_post(float alpha)
 {
+    settleKept();
     {
         /* the frame rd_present replays (blended or as it is), as its own
            test says (rd_interp.c): sent */

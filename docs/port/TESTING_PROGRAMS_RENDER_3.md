@@ -226,7 +226,9 @@ the start-up screen as the renderer draws it, and three entries the first page h
   moves between two of them, never goes back and ends once after the last; back at a size this run
   has checked they draw nothing (their record line, or kept in memory); under another build's name they
   draw again; new settings with a new GS size over an open frame run each check once, behind one
-  screen, all decided before that frame is replayed; a kept verdict leaves its unit on or off, with
+  screen, all decided before that frame is replayed; the same with Frame rate Original's picture still
+  kept back: it is walked at its own size before the first check, the checks are no busy renderer to
+  the closing frame's gate, and the change's time is told once to the window's pace; a kept verdict leaves its unit on or off, with
   the same words, as its check did, passing and failing; a check that draws is named to the crash
   record first and a kept one is not; the background set's list holds every pipeline the verdicts
   reach (Vulkan); and a start after more sizes than a unit keeps lines for takes its own lines of
@@ -636,3 +638,23 @@ the start-up screen as the renderer draws it, and three entries the first page h
 - `rd_shot_draws_test.c`: a capture's character draws in words on made-up frames: the bones' largest
   value, ones not finite, the move since the tick before, a payload that does not hold them, the
   rows' limit, a short buffer (`rd_shot_draws`; CPU only).
+- `rd_next_frame_test.c` (ctest `rd_next_frame`, about 42 s; SKIP 77 without a device; run alone): Frame
+  rate Original's picture kept back until the next frame is open ([RENDER_THREAD.md](RENDER_THREAD.md),
+  "The next frame"). Order: nine pictures with a mesh rewritten and a texture updated between them,
+  byte for byte the pictures of the render thread off, with `rd_frame_go`, without it and with it in
+  the submit thread's GPU-first and ahead orders; again with
+  a skinned mesh, a grid, particles, a shadow volume, a render-to-texture block and a text item's
+  quads recorded beside the walk (`rd_next_frame_scene.inc`), each shown to be on the picture. Rate: a
+  60 ms walk and a 45 ms game tick; opening the next frame waits less than a quarter of the walk, and
+  a step's waits for the reads are at least 0.5 of the tick shorter than with the picture handed over
+  at the close.
+  Pictures: the window's gate and pace (`pace_original_ask`) on walks and ticks of 35/3, 45/3, 35/27,
+  10/27, 40/25 and 50/28 ms: the pictures and the game's speed a second not under those of the
+  picture handed over at the close, in one of three tries. Kept: a glow source's mesh
+  rewritten in its own tick is judged by its new shape, `rd_reset_scene` hands over a picture kept
+  back first, `rd_shutdown` drops the rewrites kept. By flags and not by the clock
+  (`rd_next_frame_waits.inc`): a gate that answers `RD_GATE_WAIT` twice is asked three times, with
+  what is busy read anew, and one picture is made; beside a held picture a mesh's rewrite and draw, a
+  texture's hit, a target's view and the sweep of stale meshes return with its reads open under
+  Original and ended at 60, a pack's texture and mesh and a state load with them ended at both; with
+  the registry full at 60, a mesh the render thread evicts while the game rewrites it answers false.

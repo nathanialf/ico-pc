@@ -193,9 +193,11 @@ void ico_render_thread_note_step(uint64_t readWaitNs, bool missed, uint64_t miss
    since it was last written (once at the start, after the game thread's
    pin; cpu_place.h cpu_place_threads_format):
      window: threads: 31; kept to cores 6-7: ico_pc (the game thread), ico-render; on 0-7:
-     ico-submit, mali-cmar-backend, mali-utility-wo, mali-mem-purge, ico-gpu-sysfs and 24 more */
+     ico-submit, mali-cmar-backend, mali-utility-wo, mali-mem-purge, ico-gpu-sysfs and 24 more
+   *readWaits and *readWaitMs: the block's waits for a picture's reads and
+   their time, for the performance lines (window_perf_rank.h) */
 void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictureCpuMs,
-                                  double pumpMs);
+                                  double pumpMs, unsigned *readWaits, double *readWaitMs);
 
 /* The log thread's once-a-second tick (Android, window_stall.c asks_tick):
    the three threads' schedstat into cells and, every tenth, the thread

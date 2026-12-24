@@ -19,6 +19,9 @@
  *           settings and a new GS size with a frame open.  Every check runs
  *           once, behind one screen, and is decided before that frame is
  *           replayed
+ *   back    a flip with Frame rate Original's picture still kept
+ *           back: walked at its own size before the first check, the checks
+ *           no busy renderer to the gate, the change's time told to the pace
  *   verdict a kept verdict leaves each unit as the check it stands for did:
  *           on where it passed, off where it failed (argv[2] "failing": a run
  *           of its own, every one failing by its tests' word)
@@ -39,6 +42,7 @@
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
 #include "rd_start_checks.h"
+#include "rd_thread.h"
 #include "rd_volume_pairs.h"
 #include "../../test/ico_check.h"
 
@@ -96,12 +100,18 @@ static int slot(const char *name)
 
 static char s_lastNamed[64];
 
+/* the pictures walked wanted before a check begins (keptBack, below), and the
+   checks begun with fewer */
+static int s_wantWalks, s_early;
+static int walks(void);
+
 static void watch(int what, const char *name)
 {
     const int i = slot(name);
     if (what == RD_CHECK_PROGRESS_BEGIN) {
         if (s_w.depth++ == 0) {
             s_w.all++;
+            s_early += walks() < s_wantWalks ? 1 : 0;
             s_w.shut += s_p.open ? 0 : 1;
             s_w.together += s_w.all > 1 && s_p.steps == s_p.stepsAtCheck ? 1 : 0;
             s_p.stepsAtCheck = s_p.steps;
@@ -265,6 +275,100 @@ static void verdicts(const char *what, bool on)
     }
 }
 
+/* a flip with the picture of the frame before still kept back (Frame rate
+ * Original, rd_thread.h "the next frame"): it is walked at the size it was
+ * recorded for before a check begins; the checks are no busy renderer to the
+ * closing frame's gate, which is asked once and makes its picture; and the
+ * change's time is told to the window's pace, once */
+static struct {
+    int walks, asks, busy; /* walks: atomic, the render thread's */
+    uint32_t w[4];
+} s_k;
+
+static int walks(void)
+{
+    return __atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE);
+}
+
+static void walked(int at)
+{
+    if (at == RD_READ_WALK) {
+        const int n = __atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE);
+        if (n < 4) {
+            s_k.w[n] = g_rd.gsW;
+        }
+        __atomic_store_n(&s_k.walks, n + 1, __ATOMIC_RELEASE);
+    }
+}
+
+static int gate(int keep, bool busy)
+{
+    (void)keep;
+    s_k.asks++;
+    s_k.busy += busy ? 1 : 0;
+    return RD_GATE_PRESENT;
+}
+
+/* sized: the frame's size alone changes (no rd_set_settings, whose own wait
+ * hands the picture over already) */
+static void keptBack(bool sized)
+{
+    RdSettings st;
+    RdFramePost post;
+    if (!rd_thread_local_start(RD_THREAD_ON)) {
+        printf("kept: no thread of the renderer's own here: left out\n");
+        return;
+    }
+    memset(&s_k, 0, sizeof(s_k));
+    rd__thread_test_hook(walked);
+    rd_set_replay_gate(gate);
+    rd_begin_frame();
+    const uint32_t was = g_rd.gsW;
+    rd_frame_go();
+    rd_end_frame(0);
+    rd_begin_frame();
+    CHECK(rd__picture_held(), "kept: the picture is not kept back");
+    CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 0, "kept: it was walked already");
+    settings(&st, 1.5f);
+    watchReset();
+    s_early = 0;
+    s_wantWalks = 1;
+    (void)rd_display_change_take_ns();
+    rd_frame_post_take(&post);
+    s_k.asks = s_k.busy = 0;
+    if (!sized) {
+        rd_set_settings(&st);
+    }
+    rd_reset_scene(was + 64, 224);
+    s_wantWalks = 0;
+    CHECK(s_w.all > 0 && s_early == 0,
+          "kept: %d of the change's %d checks began before the picture kept back was walked",
+          s_early, s_w.all);
+    CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 1 && s_k.w[0] == was,
+          "kept: %d pictures walked, the first at %u wide, recorded at %u", s_k.walks, s_k.w[0],
+          was);
+    CHECK(rd_display_change_take_ns() > 0u && rd_display_change_take_ns() == 0u,
+          "kept: the change's time is not told once");
+    rd_end_frame(0);
+    CHECK(s_k.asks == 1 && s_k.busy == 0,
+          "kept: the close after the checks asked %d times, %d of them busy", s_k.asks, s_k.busy);
+    rd_begin_frame();
+    rd_frame_go();
+    (void)rd_thread_drain();
+    rd_frame_post_take(&post);
+    CHECK(post.posts == 2u && post.busySkips == 0u && post.lateSkips == 0u && post.inlines == 0u,
+          "kept: %u pictures handed over, %u and %u left out, %u in the step", post.posts,
+          post.busySkips, post.lateSkips, post.inlines);
+    CHECK(__atomic_load_n(&s_k.walks, __ATOMIC_ACQUIRE) == 2 && s_k.w[1] == was + 64,
+          "kept: the closing frame was walked at %u wide", s_k.w[1]);
+    rd_end_frame(0);
+    rd__picture_go(); /* none left for the next round */
+    (void)rd_thread_drain();
+    rd_set_replay_gate(NULL);
+    rd__thread_test_hook(NULL);
+    rd_thread_local_stop();
+}
+
 /* the flip: the frame that closes was recorded before the change */
 static void flip(uint32_t gsW, float scale)
 {
@@ -396,6 +500,9 @@ int main(int argc, char **argv)
     /* flip */
     flip(320, 1.5f);
     flip(256, 1.0f);
+
+    keptBack(false);
+    keptBack(true);
     rd_shutdown();
 
     /* verdict: passing (failing: the run with the word "failing") */

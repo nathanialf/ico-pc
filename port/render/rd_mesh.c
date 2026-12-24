@@ -2618,13 +2618,117 @@ const float (*rd__mesh_stream_at(const RdMeshRec *m, uint32_t frame))[4]
     return NULL;
 }
 
+/* The rewrites kept while a picture's reads are open (rd_thread.h "the next
+ * frame"): the packet's qwords copied, for the stream at the next wait.
+ * Without the interpolation alone (keepVersion reads the frame a rewrite
+ * comes in); past the bounds a rewrite waits as before. */
+#define MESH_UPDATES_MAX 256u
+#define MESH_UPDATE_QW_MAX (256u * 1024u) /* 4 MiB */
+
+static struct {
+    struct {
+        uint32_t mesh, at;
+    } e[MESH_UPDATES_MAX];
+
+    uint32_t n, qw, cap;
+    float (*mem)[4];
+} s_later;
+
+static void meshRewrite(RdMeshRec *m, const float (*qw)[4]);
+
+bool rd__mesh_updates_held(void)
+{
+    return s_later.n != 0;
+}
+
+void rd__mesh_updates_apply(void)
+{
+    const uint32_t n = s_later.n;
+    s_later.n = s_later.qw = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        RdMeshRec *m = rd__mesh_rec(s_later.e[i].mesh);
+        if (m) {
+            meshRewrite(m, (const float (*)[4])s_later.mem + s_later.e[i].at);
+        }
+    }
+}
+
+static bool rewriteLater(const RdMeshRec *m, uint32_t id, const float (*qw)[4])
+{
+    if (!m || !rd__reads_open() || rd_interpolation_active() || s_later.n == MESH_UPDATES_MAX) {
+        return false;
+    }
+    uint32_t end = 0; /* what meshRewrite reads of qw */
+    for (uint32_t b = 0; b < m->batchCount; b++) {
+        const RdVuBatchRec *br = &m->batches[b];
+        const uint32_t n = m->tiledFrom ? m->tiledFrom - br->firstVertex : br->vertexCount;
+        const uint32_t to = n ? br->srcQw + 1 + n * m->qwPerVertex : 0;
+        end = to > end ? to : end;
+    }
+    if (end > MESH_UPDATE_QW_MAX - s_later.qw) {
+        return false;
+    }
+    if (s_later.qw + end > s_later.cap) {
+        uint32_t cap = s_later.cap ? s_later.cap : 8192u;
+        while (cap < s_later.qw + end) {
+            cap *= 2u;
+        }
+        void *p = realloc(s_later.mem, (size_t)cap * 16);
+        if (!p) {
+            return false;
+        }
+        s_later.mem = p;
+        s_later.cap = cap;
+    }
+    if (end) {
+        memcpy(s_later.mem[s_later.qw], qw, (size_t)end * 16);
+    }
+    s_later.e[s_later.n].mesh = id;
+    s_later.e[s_later.n].at = s_later.qw;
+    s_later.n++;
+    s_later.qw += end;
+    return true;
+}
+
+bool rd__mesh_update_kept(uint32_t id)
+{
+    for (uint32_t i = 0; i < s_later.n; i++) {
+        if (s_later.e[i].mesh == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* mesh id's record when a packet may rewrite it; NULL for one gone, and for
+ * a replaced mesh, whose stream is not the packet's layout */
+static RdMeshRec *rewritable(uint32_t id)
+{
+    RdMeshRec *m = rd__mesh_rec(id);
+    return m && m->vu && !m->replaced ? m : NULL;
+}
+
 bool rd_update_vu_mesh(RdMesh mesh, const float (*qw)[4])
 {
-    rd__texlock_wait();
-    RdMeshRec *m = rd__mesh_rec(mesh.id);
-    if (!m || !m->vu || !qw || m->replaced) {
-        return false; /* a replaced mesh: its stream is not the packet's layout */
+    (void)rd__texlock_first();
+    if (!qw || !rewritable(mesh.id)) {
+        return false;
     }
+    rd__picture_go(); /* one kept back reads the mesh as it was: it goes first */
+    if (rewriteLater(rewritable(mesh.id), mesh.id, qw)) {
+        return true;
+    }
+    rd__texlock_wait();
+    RdMeshRec *m = rewritable(mesh.id); /* as it is after the wait */
+    if (!m) {
+        return false;
+    }
+    meshRewrite(m, qw);
+    return true;
+}
+
+static void meshRewrite(RdMeshRec *m, const float (*qw)[4])
+{
     keepVersion(m);
     bool changed = false; /* other bytes than the stream holds (rd_hold.h) */
     for (uint32_t b = 0; b < m->batchCount; b++) {
@@ -2645,7 +2749,6 @@ bool rd_update_vu_mesh(RdMesh mesh, const float (*qw)[4])
     rd__mesh_stream_written(m);
     m->replaySeen = 0; /* upload again at the next replay */
     m->gpuDirty = 1;   /* the device copy too */
-    return true;
 }
 
 void rd_destroy_vu_mesh(RdMesh mesh)
@@ -2813,10 +2916,11 @@ void rd_drop_vu_meshes(uint32_t savedGenHigh)
 
 void rd__vu_mesh_sweep_stale(void)
 {
-    rd__texlock_wait();
+    (void)rd__texlock_first();
     if (s_staleCount == 0 || !g_rd.meshes) {
         return;
     }
+    rd__texlock_wait();
     for (uint32_t i = 0; i < RD_MAX_MESHES && s_staleCount; i++) {
         RdMeshRec *m = &g_rd.meshes[i];
         /* the frame recording now and the two retained ones are younger */
@@ -2828,6 +2932,9 @@ void rd__vu_mesh_sweep_stale(void)
 
 void rd__mesh_shutdown(void)
 {
+    /* the rewrites kept: their ids may name the next renderer's meshes */
+    free(s_later.mem);
+    memset(&s_later, 0, sizeof(s_later));
     if (!g_rd.meshes) {
         return;
     }
@@ -3185,8 +3292,23 @@ static RdCmd *pushVu(uint8_t type, RdKey key, const RdVuPayload *p, const RdVuBl
 
 void rd_draw_vu_mesh(RdMesh mesh, const RdVuDraw *d, RdKey key)
 {
-    rd__texlock_wait();
+    const bool waited = rd__texlock_first();
     RdMeshRec *m = rd__mesh_rec(mesh.id);
+    /* under Original a draw reads the record's shape and, for the card verdicts, its
+     * stream, which this thread alone writes, so it is recorded beside a
+     * picture's walk; but the first draw of a range counts the triangles'
+     * marks, which the walk may add to (rd_join.c), and a rewrite kept must
+     * be in the stream the verdicts read */
+    if (!waited &&
+        (!m || !d ||
+         !rd__ledger_draw_known(mesh.id, d->firstBatch,
+                                d->batchCount == 0 || d->firstBatch + d->batchCount > m->batchCount
+                                    ? m->batchCount - d->firstBatch
+                                    : d->batchCount) ||
+         (m->cardStripCount && rd__vu_extended() && rd__mesh_update_kept(mesh.id)))) {
+        rd__texlock_wait();
+        m = rd__mesh_rec(mesh.id);
+    }
     if (!m || !m->vu || !d) {
         rd__ledger_draw_out(m, mesh.id, RD_LEDGER_NO_RECORD);
         return;

@@ -19,6 +19,8 @@ static struct {
 
 static double s_tookMs = -1.0; /* the last whole change's (rd_display_change_ms) */
 
+static double s_sumMs; /* every change's since rd_display_change_take_ns; the game's thread */
+
 static int s_waits; /* a change's line waits for its first picture */
 
 static void line(double pictureMs)
@@ -73,6 +75,7 @@ void rd__change_checks(const RdDisplayChecks *c)
 void rd__change_end(void)
 {
     s_chg.tEnd = rd__now_ms();
+    s_sumMs += s_chg.tEnd - s_chg.t0;
     if (s_chg.targets && s_chg.ck.run + s_chg.ck.kept > 0u) {
         s_tookMs = s_chg.tEnd - s_chg.t0; /* before the checks' first round it says nothing */
     }
@@ -84,6 +87,13 @@ void rd__change_end(void)
 double rd_display_change_ms(void)
 {
     return s_tookMs;
+}
+
+uint64_t rd_display_change_take_ns(void)
+{
+    const double ms = s_sumMs;
+    s_sumMs = 0.0;
+    return ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u;
 }
 
 void rd__change_forget(void)

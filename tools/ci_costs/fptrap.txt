@@ -366,6 +366,7 @@ pit_dive_base_jun26 0.00
 pit_dive_base_kor 0.00
 pit_dive_base_ntsc 0.00
 place_line 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+play_note 0.01  # estimate: a run on a build PC (linux-x64, gcc)
 png_flip_sabotage 0.07
 png_flip_selftest 0.07
 png_level_diff_sabotage 0.10
@@ -377,6 +378,7 @@ present_hist 0.00
 present_latency 0.00
 present_stall_block 0.00
 press_count 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+progress_window 0.01  # estimate: a run on a build PC (linux-x64, gcc)
 pad_hold 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 pump_watch 0.00
 ra_client 0.01
@@ -952,6 +954,7 @@ rd_native_share_ab 206.49
 rd_native_vtxpos_ab 154.87
 rd_native_vtxpos_sabotage 12.91
 rd_native_vtxpos_selftest 22.00
+rd_next_frame 45  # estimate: 36 s on a build PC (linux-x64, gcc, lavapipe)
 rd_no_volume 0.00
 rd_no_volume_ab 324.12
 rd_no_volume_ab_gl 43.02

@@ -190,6 +190,7 @@ static struct {
     bool chainSeen;         /* the chain's first command was walked */
     float p1Rect[4];        /* the first blur pass's rect (12.4), its target's GS width */
     uint32_t p1GsW;
+    char refuser[96]; /* the command that refused the plan, in words */
     /* the replay: the pass serial at the chain's first command, the passes
      * begun from there to the paste (RdPerfRecord.glowLightPasses) */
     bool spanOpen;
@@ -651,12 +652,45 @@ static bool readBeforeWrite(const RdCmd *c, const RdStateBlock *st)
 
 /* ------------------------------------------------------------- the scan */
 
+static const char *targetWord(uint32_t id)
+{
+    static const struct {
+        int named;
+        const char *word;
+    } k[] = {{RD_TARGET_SCENE, "SCENE"}, {RD_TARGET_DISPLAY, "DISPLAY"}, {RD_TARGET_AA0, "AA0"},
+             {RD_TARGET_AA1, "AA1"},     {RD_TARGET_WORK0, "WORK0"},     {RD_TARGET_WORK1, "WORK1"},
+             {RD_TARGET_WORK2, "WORK2"}, {RD_TARGET_WORK3, "WORK3"}};
+
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        if (idOf(k[i].named) == id) {
+            return k[i].word;
+        }
+    }
+    return "another target";
+}
+
 static void fail(uint8_t why, const char *detail)
 {
     if (s_gl.phase != PH_FAIL) {
         s_gl.why = why;
         s_gl.detail = detail;
         s_gl.phase = PH_FAIL;
+    }
+}
+
+/* the command that refused the plan, for the log: its kind, target and
+ * texture */
+static void refusedBy(const RdCmd *c, const RdStateBlock *st)
+{
+    const uint32_t tex = texTarget(st);
+    if (!s_gl.refuser[0]) {
+        snprintf(s_gl.refuser, sizeof(s_gl.refuser), "%s %d into %s, texture %s%s",
+                 c->type == RDC_POST_STUB ? "post sprite" : "command",
+                 c->type == RDC_POST_STUB ? (int)c->b[0] : (int)c->type, targetWord(st->color),
+                 tex ? targetWord(tex) : "none of a target",
+                 st->ds.test.date != RD_DATE_OFF ? ", DATE"
+                 : blendReadsAd(&st->ds)         ? ", a blend by the destination's alpha"
+                                                 : "");
     }
 }
 
@@ -710,6 +744,7 @@ bool rd__glow_light_scan_begin(const RdFrame *f)
     s_gl.glow = s_gl.readFirst = s_gl.grey = s_gl.fansOn = s_gl.sun = s_gl.pasteFix = false;
     s_gl.written = 0;
     s_gl.n = s_gl.pairs = s_gl.lamps = 0;
+    s_gl.refuser[0] = '\0';
     for (int k = 0; k < LZ_COUNT; k++) {
         s_gl.first[k] = FT_NONE;
         s_gl.unhooked[k] = false;
@@ -763,6 +798,7 @@ static void scanStep(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, u
             goto fill;
         }
         if (readBeforeWrite(c, st)) {
+            refusedBy(c, st);
             s_gl.readFirst = true; /* what an earlier replay left there */
         }
         return;
@@ -963,6 +999,7 @@ static void scanStep(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, u
         }
         if (s_gl.phase == PH_AFTER) {
             if (readsTarget(c, st, scene)) {
+                refusedBy(c, st);
                 fail(RD_GLOW_LIGHT_WHY_SCENE, "SCENE read before a sprite rewrites its alpha");
                 return;
             }
@@ -1219,9 +1256,18 @@ static void logOnce(uint8_t plan, uint8_t why, const char *detail)
     if (plan == RD_GLOW_LIGHT_WHOLE) {
         if (why < RD_GLOW_LIGHT_WHY_COUNT && !saidWhy[why]) {
             saidWhy[why] = true;
-            rd__log("glow: light plan: the chain drawn whole: %s (%s; frame %u; reported once "
-                    "for this reason)",
-                    kWhy[why], detail && detail[0] ? detail : "-", s_gl.frameNo);
+            /* a glow without light drawn all the same: what stood in the way
+               (issue 253: the softening's copy of SCENE) */
+            rd__log("glow: light plan: the chain drawn whole: %s (%s%s%s; %s; frame %u; reported "
+                    "once for this reason)",
+                    kWhy[why], detail && detail[0] ? detail : "-", s_gl.refuser[0] ? ": " : "",
+                    s_gl.refuser,
+                    s_gl.grey      ? "the glow has light: a grey fill"
+                    : s_gl.fansOn  ? "the glow has light: the sun's fans"
+                    : s_gl.lamps   ? "the glow has light: lamps"
+                    : s_gl.n == 0u ? "its light not known"
+                                   : "the glow has no light",
+                    s_gl.frameNo);
         }
         return;
     }

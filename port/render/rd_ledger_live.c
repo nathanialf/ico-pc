@@ -92,6 +92,13 @@ void rd__ledger_build_failed(const char *name)
                         tickNow(), 0, 1);
 }
 
+bool rd__ledger_draw_known(uint32_t meshId, uint32_t first, uint32_t n)
+{
+    const RdLedgerRowCache *c = cacheOf(meshId);
+    return c != NULL && c->id == meshId && c->epoch == s_epoch && c->marksValid &&
+           c->first == first && c->n == n;
+}
+
 void rd__ledger_draw(const RdMeshRec *m, uint32_t meshId, uint32_t first, uint32_t n)
 {
     const int row = rowOfMesh(m, meshId);

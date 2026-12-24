@@ -243,6 +243,7 @@ Uint64 window_refresh_ns(Uint64 fallback);
 /* A pause of the host (a swapchain rebuild): the deadline, the frame's
    times and the present grid move by it */
 void window_pace_paused(Uint64 ns);
+void window_change_paused(bool original); /* the display changes' time (window_present.c) */
 /* The start-up log line of the present just made at alpha */
 void window_boot_log(float alpha);
 /* The 10 s lines, when a block ends at now */

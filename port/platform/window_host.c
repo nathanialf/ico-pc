@@ -783,6 +783,7 @@ void window_pace_paused(Uint64 ns)
         return; /* nothing, or the pacer not started (a size event at open) */
     }
     ui_fps_gap(); /* no presents in it */
+    window_orig_slept(ns);
     s_deadline += ns;
     if (s_pres.tickAt != 0) {
         s_pres.tickAt += ns;
@@ -1922,7 +1923,12 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
    frame's close */
 static int orig_gate(int keep, bool busy)
 {
-    return window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz);
+    window_change_paused(true);
+    const int g = window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz);
+    if (g == RD_GATE_WAIT) {
+        SDL_DelayNS(200000); /* asked again (pace_policy.h pace_original_ask) */
+    }
+    return g;
 }
 
 /* What hangs on a new window in mode, at the start and when the renderer
@@ -4300,6 +4306,11 @@ static void present_blocked(const RdPerfRecord *r)
    (ico_diag_note_slow_scene). */
 static SceneKind s_blockKind = SCENE_OTHER;
 
+/* the block's waits of the game thread for the pictures' reads
+   (render_thread.h), for the verdict (window_perf_rank.h) */
+static unsigned s_blockReadWaits;
+static double s_blockReadWaitMs;
+
 static struct {
     int armed;
     SlowSceneBlock b; /* the due block's figures (count is the dumps before it) */
@@ -5291,7 +5302,8 @@ void window_pace_log(Uint64 now)
                                  s_pres.stepCpuCount ? s_pres.stepCpuSumMs / s_pres.stepCpuCount
                                                      : 0.0,
                                  s_perf.ph.n ? s_perf.ph.total / s_perf.ph.n : 0.0,
-                                 s_pres.pumpCount ? s_pres.pumpSumMs / s_pres.pumpCount : 0.0);
+                                 s_pres.pumpCount ? s_pres.pumpSumMs / s_pres.pumpCount : 0.0,
+                                 &s_blockReadWaits, &s_blockReadWaitMs);
     /* the audio's 10 s line (out_sdl.c; the pull path's only) */
     ico_audio_sdl_log_summary();
     window_log_cost_mark("the audio line");
@@ -5313,7 +5325,9 @@ void window_pace_log(Uint64 now)
                                     !rd_interpolation_active(),
                                     dm != NULL ? (double)dm->refresh_rate : 0.0,
                                     s_pres.stepCpuCount ? s_pres.stepCpuSumMs / s_pres.stepCpuCount
-                                                        : 0.0};
+                                                        : 0.0,
+                                    s_blockReadWaits,
+                                    s_blockReadWaitMs};
         window_perf_rank_block(&pb);
     }
     perf_log();

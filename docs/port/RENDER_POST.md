@@ -414,7 +414,8 @@ drawn (`--nop 7:311`, the chain drawn otherwise): the phone's frame v3677 and th
 
 Lines: `rd: glow: light plan: at every scale nothing in frame N puts light into the glow ...` and
 `... frame N's light in the glow is the lamps' ...` once each, `rd: glow: light plan: the chain
-drawn whole: <reason> (<detail>; frame N; reported once for this reason)`, `rd: glow: light plan:
+drawn whole: <reason> (<detail>: <the command that refused the plan, its target and texture>; <whether
+the glow had light>; frame N; reported once for this reason)`, `rd: glow: light plan:
 frame N reads WORK1, WORK2 or WORK3 before ...: the plan is off from now on`; the 10 s block's
 `window: glow: light (every scale): N dark (P passes in their chains), L lamps (mask not drawn), K whole
 (counts by reason); lazy clears drawn: N (target n, ...)` (0 in a dark room of play);
