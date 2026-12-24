@@ -32,7 +32,7 @@ void window_shot_note(const char *dump, const char *zip)
     const double sec = g_windowPres.statAt != 0 && now > g_windowPres.statAt
                            ? (double)(now - g_windowPres.statAt) / 1e9
                            : 0.0;
-    char path[ICO_PATH_MAX + 16], why[160] = "";
+    char path[ICO_PATH_MAX + 16];
     const char *name = ico_gs_stage_name();
     RdPresentInfo pi;
     ShotNote s;
@@ -71,12 +71,12 @@ void window_shot_note(const char *dump, const char *zip)
     if (f != NULL) {
         ok = fwrite(text, 1, len, f) == len;
         ok = fclose(f) == 0 && ok;
-        ok = ok && ico_zip_add_file(zip, path, "scene.txt", why, sizeof why, NULL) == 0;
+        ok = ok && ico_zip_add_file(zip, path, "scene.txt", NULL, 0, NULL) == 0;
         ico_remove(path);
     }
     if (!ok) {
-        fprintf(stderr, "window: F12: scene.txt is not in the zip: %s\n",
-                why[0] != '\0' ? why : "not written");
+        /* no path: it can hold the player's name */
+        fprintf(stderr, "window: F12: scene.txt is not in the zip\n");
     }
     free(text);
 }

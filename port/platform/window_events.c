@@ -31,12 +31,10 @@ bool window_events_text(const SDL_Event *e, char *buf, size_t size)
     case SDL_EVENT_AUDIO_DEVICE_ADDED:
     case SDL_EVENT_AUDIO_DEVICE_REMOVED:
     case SDL_EVENT_AUDIO_DEVICE_FORMAT_CHANGED: {
-        const char *n = e->type == SDL_EVENT_AUDIO_DEVICE_REMOVED
-                            ? NULL
-                            : SDL_GetAudioDeviceName(e->adevice.which);
-
-        snprintf(buf, size, " (%s %u%s%.80s)", e->adevice.recording ? "microphone" : "output",
-                 (unsigned)e->adevice.which, n != NULL ? ", " : "", n != NULL ? n : "");
+        /* the kind and SDL's number, never the name: headsets carry their
+           owner's, and logs are shared */
+        snprintf(buf, size, " (%s %u)", e->adevice.recording ? "microphone" : "output",
+                 (unsigned)e->adevice.which);
         return true;
     }
     case SDL_EVENT_LOW_MEMORY:
