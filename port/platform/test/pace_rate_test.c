@@ -2049,8 +2049,8 @@ static void testSlowRules(void)
    another.  Pictures of 40 to 85 ms of reads bought four steps each, so the
    game ran at 36 to 58 steps a second and the lag was kept (16.5 s at the
    most in the first stretch); then the pictures became cheap and it was run
-   off at once: a block of 151, 125 and 115 steps a second, the game up to 2.5
-   times too fast for 10 s.  A block in which the pictures change is two
+   off at once: a block of 151, 125, 115 and 99 steps a second, the game up to
+   2.5 times too fast for 10 s.  A block in which the pictures change is two
    parts: the reads of the block before and of the block after, each for the
    time its share of the block's pictures took. */
 static void testPlayLog(void)
@@ -2068,6 +2068,13 @@ static void testPlayLog(void)
                                  {10, 73.7, 2.4, 3.9, 44.1},   {10, 58.8, 1.6, 3.6, 54.1},
                                  {10, 81.9, 1.4, 3.8, 40.9},   {1.8, 81.9, 11.7, 2.5, 0},
                                  {8.2, 6.9, 11.7, 2.5, 115.1}, {10, 6.9, 4.3, 2.1, 59.9}};
+    /* the sluice gate, which the player saw run fast */
+    static const PlayPart d[] = {
+        {10, 56, 0.9, 4.3, 53.8}, {10, 59, 2.1, 4.3, 50.8}, {10, 62, 1.7, 4.6, 48.4},
+        {10, 58, 1.5, 4.4, 51.1}, {10, 61, 1.4, 4.5, 49.4}, {10, 57, 1.7, 4.4, 52.0},
+        {10, 60, 2.6, 5.1, 47.4}, {10, 57, 1.3, 4.3, 51.9}, {10, 58, 2.1, 4.5, 50.7},
+        {10, 36, 2.5, 4.3, 72.2}, {10, 55, 2.0, 4.2, 53.7}, {10, 23, 2.7, 3.9, 99.4},
+        {10, 25, 1.4, 4.0, 93.8}, {10, 30, 4.1, 5.0, 74.2}, {10, 30, 4.9, 5.9, 65.8}};
 
     static const struct {
         const PlayPart *part;
@@ -2075,7 +2082,8 @@ static void testPlayLog(void)
         double readsMs; /* the longest reads */
     } runs[] = {{a, sizeof a / sizeof a[0], 84.5},
                 {b, sizeof b / sizeof b[0], 68.3},
-                {c, sizeof c / sizeof c[0], 81.9}};
+                {c, sizeof c / sizeof c[0], 81.9},
+                {d, sizeof d / sizeof d[0], 62.0}};
 
     for (unsigned i = 0; i < sizeof runs / sizeof runs[0]; i++) {
         double hz[2][PLAY_PARTS], most[2] = {0.0, 0.0}, lagMs[2] = {0.0, 0.0}, fps[2], game[2];

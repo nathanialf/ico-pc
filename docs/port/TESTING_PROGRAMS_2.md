@@ -817,7 +817,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   pictures and four steps, the pictures at least 0.95 of `min(1000 / D, (1 - S / P) / W)`; at 130 and
   150 ms the skip before under 0.65 of the game's rate, on the lock's own code too), `testSlowUneven`,
   `testSlowSteps` (steps of 8 to 18 ms: the speed attainable, the longest gap, the pictures' floor),
-  `testPlayLog` (three stretches of play by their blocks' own reads, submits and step times: every
+  `testPlayLog` (four stretches of play by their blocks' own reads, submits and step times: every
   block at the game's speed but for the lag's bound, no second more than that ahead; the rule before
   reaches over 1.4 times the speed in a block, as the log did),
   `testSlowRules` (the skip's, the owed lag's and the allowance's arms one by one) and
@@ -1819,3 +1819,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   outside the window ([RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)).
 - `options_test.c`, added: the log line `video: effects switched off: ...` names every Effects row
   that is off, and comes again only when the set changes.
+- `long_call_test.c`: the renderer's long calls and the swap by the window's state (`port/platform/long_call.h`)
+  on made-up times: no verdict before 16 calls, the limit from the run's median and the refresh, the
+  line word for word, three lines a block, the time not selected, SDL's 50 ms wait counted (`long_call`).
+- `window_events_test.c`: the window system's events that get a line, their words, and the ones that
+  get none (`window_events`; the window build).
+- `shot_note_test.c`: a capture's `scene.txt`, word for word (`shot_note`).
+- `press_count_test.c`: what became of the presses, through the pad host's real reads: taps lost between two
+  reads and the same taps kept for the next, held ones, ones a menu had, two pads, the bindings, the line
+  word for word (`press_count`).
+- `voice_note_test.c`: the voices cut short and called again, through the real sequencer, driver and
+  SPU2 over a synthetic bank at half speed: a stop half way, a sound played out, a repeat inside and
+  past 5 s, a loop's voice taken, a name kept from the voice's end, a save state loaded in between, an effect
+  not noted, nothing before the install (`voice_note`).
+- `place_line_test.c`: the save screen's name for each stage or none, the line word for word in two
+  languages (`place_line`).

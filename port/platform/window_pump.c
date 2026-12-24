@@ -15,6 +15,9 @@
 #include "render_thread.h"
 #include "trace_host.h"
 #include "window_own.h"
+#include "window_long_call.h"
+#include "window_events.h"
+#include "window_present.h"
 
 /* --- the event pump's long calls (issue 105) ------------------------------ */
 
@@ -149,6 +152,16 @@ const char *pump_event_name(Uint32 type)
         return "app to the foreground";
     case SDL_EVENT_SYSTEM_THEME_CHANGED:
         return "system theme changed";
+    case SDL_EVENT_LOCALE_CHANGED:
+        return "language changed";
+    case SDL_EVENT_KEYMAP_CHANGED:
+        return "keyboard layout changed";
+    case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+        return "window scale changed";
+    case SDL_EVENT_WINDOW_HDR_STATE_CHANGED:
+        return "window HDR state changed";
+    case SDL_EVENT_WINDOW_ICCPROF_CHANGED:
+        return "window colour profile changed";
     case SDL_EVENT_DISPLAY_ORIENTATION:
         return "display orientation";
     case SDL_EVENT_DISPLAY_ADDED:
@@ -278,6 +291,8 @@ static void pump_pad_event(const SDL_Event *e, const char *name)
    gamepads have input_sdl.c's line) */
 void pump_event_line(const SDL_Event *e, const char *name)
 {
+    char text[192];
+
     if (e->type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
         ico_render_thread_place_focus(); /* the threads' cores asked again (render_thread.h) */
     }
@@ -289,6 +304,11 @@ void pump_event_line(const SDL_Event *e, const char *name)
     case SDL_EVENT_WINDOW_HIDDEN:
     case SDL_EVENT_WINDOW_SHOWN:
     case SDL_EVENT_WINDOW_OCCLUDED:
+        fprintf(stderr, "window: system event: %s at vsync %u (the window: %s)\n", name,
+                ico_host_vsync_count(),
+                window_state_text(SDL_GetWindowFromID(e->window.windowID), text, sizeof text));
+        window_long_call_event(SDL_GetWindowFromID(e->window.windowID), name);
+        break;
     case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
     case SDL_EVENT_DISPLAY_ORIENTATION:
     case SDL_EVENT_DISPLAY_ADDED:
@@ -304,6 +324,13 @@ void pump_event_line(const SDL_Event *e, const char *name)
         pump_pad_event(e, name);
         break;
     default:
+        if (window_events_text(e, text, sizeof text)) {
+            /* the ones that used to come without a line (window_events.h) */
+            ico_log_limited_n("window: other event", 64u, 100u,
+                              "window: system event: %s%s at vsync %u", name, text,
+                              ico_host_vsync_count());
+            window_long_call_event(window_sdl(), name);
+        }
         break;
     }
 }
