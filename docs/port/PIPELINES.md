@@ -814,7 +814,7 @@ than Qualcomm's own, the keys the set had not made are not left to first use: th
 - **the keys**: the set's own keys in its order from where it stopped (`finOffer`), the ones made
   meanwhile on first use, failed or never made (sprite planes off) skipped; a batch is up to
   `RD_FINISH_BATCH` (32) keys, all with a destination read or all without, as the set's
-  (`rd__finish_pick`). A display change re-enumerates the new state's reachable set and goes on
+  (`rd__finish_pick`). A display change re-enumerates the reachable set, once its checks are in, and goes on
   from its start (`finRestart`; `display change: the background set goes on with the new state's
   keys (N of its M not made yet)`).
 - **the threads**: `rhi_create_pipelines_begin(descs, n, RD_FINISH_THREADS, true)` makes on the

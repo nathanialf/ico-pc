@@ -4403,8 +4403,8 @@ static uint32_t displayPipelines(bool logAlways, uint32_t base, uint32_t after)
     static RdPipeKeyInt keys[RD_PIPELINE_CACHE_MAX];
     static RdPipeKeyInt miss[RD_PIPELINE_CACHE_MAX];
     if (!g_rd.hasDevice || !s_startupSet || s_lazy.on) {
-        if (g_rd.hasDevice && s_lazy.on && finRestart()) {
-            return 0; /* the background set goes on with the new state's keys */
+        if (s_fin.on) {
+            return 0; /* the background set, once the checks are in: rd__pipelines_background_again */
         }
         if (logAlways && g_rd.hasDevice && s_lazy.on) {
             rd__log("display change: pipelines made on first use (no start-up set on this run)");
@@ -4467,6 +4467,23 @@ static uint32_t displayPipelines(bool logAlways, uint32_t base, uint32_t after)
 uint32_t rd__display_pipelines(bool logAlways, uint32_t after)
 {
     return displayPipelines(logAlways, 0u, after);
+}
+
+void rd__pipelines_background_again(void)
+{
+    if (g_rd.hasDevice && s_lazy.on) {
+        (void)finRestart();
+    }
+}
+
+bool rd__pipeline_in_background(const RdPipeKeyInt *key)
+{
+    for (uint32_t i = 0; s_fin.on && i < s_fin.m; i++) {
+        if (keyEqual(&s_finKeys[i], key)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 uint32_t rd__display_pipelines_more(uint32_t base)

@@ -2273,6 +2273,12 @@ uint32_t rd__display_pipelines(bool logAlways, uint32_t after);
  * (nothing on a run without a start-up set): the steps shown go on from
  * base, the last of them left to the caller; returns the steps added */
 uint32_t rd__display_pipelines_more(uint32_t base);
+/* a run without a start-up set whose rest is made in the background: that
+ * set's list made again from the new state, after the change's checks (a unit
+ * decided by them has its keys in it); nothing on another run */
+void rd__pipelines_background_again(void);
+/* key is in the list the background set works through (the tests) */
+bool rd__pipeline_in_background(const RdPipeKeyInt *key);
 /* the display change's progress function for work of its own after the
  * pipelines (rd_start_checks.c rd__checks_display_run): nonzero stops it;
  * 0 without a function */
