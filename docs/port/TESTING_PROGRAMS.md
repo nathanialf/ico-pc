@@ -522,7 +522,8 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   box's shape) and box filter; the pause picture's path, its copy to a slot's picture and its steps
   (taken once from play to the pause menu, kept over the pages, dropped on play); after a load the
   loaded slot's picture copied to `pause.png` with its size from the PNG header (none without a
-  picture, no size for a header that is not a PNG's) and on to a later save's slot; a Permadeath
+  picture, no size for a header that is not a PNG's) and on to a later save's slot; the next save's
+  buffers made ahead (`state_ready.h`: sizes, pages touched, taken once, dropped); a Permadeath
   journey in force (`IcoStateConds.locked`): a load and a save refused as `ICO_STATE_PERMADEATH`
   right after "off", before every other condition, with their own log words; a state's own
   difficulty record read by its bytes (`ico_state_record_permadeath`): Permadeath on refuses it,
@@ -1070,7 +1071,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   refused once its bytes change (`test_legacy_judge`). The windows kept between a run's saves: the
   second save searches the read-only data for nothing the first one did, a new word alone is
   searched for, another image's windows are not used, and the bytes are those of a save that
-  searches for them all (`test_kept_windows`) (`state_name`).
+  searches for them all (`test_kept_windows`); a first save of 1500 texts reads that data a few
+  times, not once a word, and the index it uses gives every word the window a search of all the
+  data gives (`test_index`) (`state_name`).
 - `state_legacy_test.c`: the committed legacy tables (`port/state_legacy`, the source tree's
   folder as its argument) read by the game's loader (`state_legacy.c`). Each table the index
   names is found by its platform and commit and loads. Its manifest's commit, code hash count and

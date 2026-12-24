@@ -301,11 +301,10 @@ typedef struct IcoXbLegacy {
 } IcoXbLegacy;
 
 /* The saving process (this one, at a save). */
-/* The windows worked out so far in this process (above): the search for a
-   word's window reads all of the image's read-only data (30 MB with the
-   shaders) once or more, a save holds hundreds of such words, and neither
-   the data nor a word's window changes while the program runs, so each word
-   is searched for once and its window kept for the next save.  The record's
+/* The windows worked out so far in this process (above): a save holds
+   hundreds of words that need one, and neither the read-only data nor a
+   word's window changes while the program runs, so each word is searched for
+   once and its window kept for the next save.  The record's
    bytes are the same with and without it.  For one image (another one
    empties it); one record at a time may use it (state_host.c: the symbols
    lock). */
@@ -381,6 +380,7 @@ typedef struct IcoXbStats {
     /* of the words whose window was needed: searched for in the read-only
        data now, and known from an earlier record (IcoXbProc.kept) */
     unsigned searched, known;
+    unsigned passes; /* the times all of the read-only data was read for them */
 } IcoXbStats;
 
 /* The section's bytes (malloc'd, *n long) and what it holds.  0, or -1

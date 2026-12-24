@@ -42,6 +42,9 @@
  *            word alone is searched for, another image's windows are not
  *            used, and every record's bytes are those of a save that
  *            searches for them all.
+ *   index    many words' windows found through the index of the read-only
+ *            data are those found by reading it all: small windows, three
+ *            ranges of odd lengths, 6 bytes at a range's very end.
  *   format   a version 2 record (a text point of at most 24 bytes) loads
  *            as before; a version 2 record's unnamed words refuse with the
  *            words they always had and no list; a damaged version 3 window.
@@ -1103,6 +1106,9 @@ static void test_kept_windows(void)
         }
         s1 = kw_save(&a, k, many, 1500, &n1, &st);
         CHECK(st.searched == 1500, "1500 texts: %u searched for", st.searched);
+        /* the run's first save: the data is read a few times, not once or
+           more for each word */
+        CHECK(st.passes <= 64, "1500 texts: the read-only data read %u times", st.passes);
         s2 = kw_save(&a, k, many, 1500, &n2, &st);
         CHECK(st.searched == 0 && st.known == 1500, "1500 texts again: %u searched for, %u known",
               st.searched, st.known);
@@ -1114,6 +1120,121 @@ static void test_kept_windows(void)
     ico_xb_windows_free(k);
     big_free(&a);
     big_free(&b);
+}
+
+/* --- the index of the read-only data ------------------------------------------------- */
+
+#define IX_WORDS 400
+#define IX_RANGES 3
+
+static void *ix_save(const Big *g, const IcoStateImage *im, const uint64_t *w, int n, size_t *sn,
+                     IcoXbStats *st)
+{
+    IcoXbProc p;
+    IcoXbRefs *r;
+    void *sec = NULL;
+
+    memset(&p, 0, sizeof p);
+    p.tab = g->tab;
+    p.image = *im;
+    p.any_address = 1;
+    p.judge_lo = 0x0000007400000000ull;
+    r = ico_xb_begin(&p);
+    if (r != NULL) {
+        ico_xb_scan(r, w, (size_t)n * sizeof w[0], 0x3C00000000ull, 1);
+        CHECK(ico_xb_finish(r, &sec, sn, st) == 0, "ico_xb_finish");
+    }
+    return sec;
+}
+
+/* the point of word w in a record, or NULL */
+static const uint8_t *ix_point(const void *sec, uint64_t w)
+{
+    const uint8_t *s = (const uint8_t *)sec;
+    const uint8_t *q = s + 80u + (size_t)get32le(s + 20) * 48u + (size_t)get32le(s + 24) * 48u;
+    uint32_t i;
+
+    for (i = 0; i < get32le(s + 28); i++, q += 64) {
+        if ((get32le(q) | (uint64_t)get32le(q + 4) << 32) == w) {
+            return q;
+        }
+    }
+    return NULL;
+}
+
+/* Many words together are found through the index, a few alone by reading
+   the data (state_xbuild.c window_of): every word's window must be the same
+   both ways.  The data is made to trip the index: few different bytes, so
+   windows of every small size, in three ranges of odd lengths, two of them
+   ending 3 bytes past a whole 4-byte block with 6 bytes that lie nowhere
+   else, or in the other's end too. */
+static void test_index(void)
+{
+    static const uint64_t k_lo[IX_RANGES] = {0x1000, 0x9001, 0x20002};
+    static const uint64_t k_hi[IX_RANGES] = {0x8003, 0x1F004, 0x24005};
+    Big g;
+    IcoStateImage im;
+    IcoXbStats st;
+    uint64_t w[IX_WORDS];
+    uint32_t rnd = 20261224u;
+    void *all, *few;
+    size_t n;
+    int round, i, r;
+
+    if (big_make(&g, 0, 0) != 0) {
+        big_free(&g);
+        return;
+    }
+    for (round = 0; round < 4; round++) {
+        /* round 0 and 1: 3 letters and NUL; 2 and 3: 12 values */
+        const uint32_t kinds = round < 2 ? 4u : 12u;
+        unsigned windows = 0;
+
+        big_image(&g, &im);
+        im.n_ro = IX_RANGES;
+        for (i = 0; i < 0x25000; i++) {
+            rnd = rnd * 1103515245u + 12345u;
+            g.mem[i] = (uint8_t)((rnd >> 16) % kinds == 0 ? 0 : 0x60 + (rnd >> 16) % kinds);
+        }
+        for (r = 0; r < IX_RANGES; r++) {
+            im.ro_lo[r] = g.lo + k_lo[r];
+            im.ro_hi[r] = g.lo + k_hi[r];
+        }
+        /* "x\0" 2 bytes in: its second window is the range's last 6 bytes */
+        memcpy(g.mem + k_hi[0] - 6, "QRx\0TU", 6);
+        memcpy(g.mem + k_hi[2] - 6, (round & 1) != 0 ? "QRx\0TU" : "qrx\0tu", 6);
+        for (i = 0; i < IX_WORDS; i++) {
+            r = i % IX_RANGES;
+            rnd = rnd * 1103515245u + 12345u;
+            w[i] = im.ro_lo[r] + (rnd >> 4) % (im.ro_hi[r] - im.ro_lo[r]);
+        }
+        w[0] = im.ro_hi[0] - 4;
+        w[1] = im.ro_hi[2] - 4;
+        w[2] = im.ro_lo[1];
+        w[3] = im.ro_hi[1] - 1;
+        all = ix_save(&g, &im, w, IX_WORDS, &n, &st);
+        CHECK(st.passes < st.searched / 2, "the index is used: %u readings for %u words", st.passes,
+              st.searched);
+        for (i = 0; i < IX_WORDS && all != NULL; i += 8) {
+            int j;
+
+            few = ix_save(&g, &im, w + i, 8, &n, &st);
+            for (j = i; j < i + 8 && few != NULL; j++) {
+                const uint8_t *a = ix_point(all, w[j]), *b = ix_point(few, w[j]);
+
+                /* the word, its kind, the window's length, place, flags and hash */
+                CHECK((a == NULL) == (b == NULL) && (a == NULL || memcmp(a, b, 32) == 0),
+                      "round %d word %d (+0x%llx): the same window both ways (%u and %u bytes)",
+                      round, j, (unsigned long long)(w[j] - g.lo), a != NULL ? get32le(a + 12) : 0u,
+                      b != NULL ? get32le(b + 12) : 0u);
+                windows += b != NULL;
+            }
+            free(few);
+        }
+        CHECK(windows > IX_WORDS / 2, "round %d: %u windows compared", round, windows);
+        free(all);
+    }
+    big_free(&g);
 }
 
 /* --- the format --------------------------------------------------------------------- */
@@ -5397,6 +5518,7 @@ int main(void)
     test_unwind();
     test_hashed();
     test_kept_windows();
+    test_index();
     test_format();
     test_layout();
     test_masked();
