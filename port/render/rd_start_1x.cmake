@@ -5,6 +5,9 @@
 # draw only above 1x out of the start-up set and leaves their checks (rd_start_checks.c kAbove1x);
 # the first change above 1x makes those pipelines and runs those checks before a replay draws; with
 # ICO_RD_ABOVE1X_WAIT=0 (the tests' way) everything at the start, as before. No device: SKIP.
+# rd_display_checks (test/rd_display_checks_test.c): a display change's checks all behind its progress
+# screen, one step each; a size chosen again takes the verdicts it had; a start after a run through
+# many sizes finds its own lines in the record. No device: SKIP.
 # rd_fades_fold_idle_ab (test/rd_fades_fold_idle_ab.cmake): the fades fold's steps of factor 0 left
 # out of the reduction at scale 1 against the same steps run (ICO_RD_FOLD_IDLE=0), every target byte
 # for byte. No device: SKIP.
@@ -23,23 +26,28 @@ foreach(_t check_apart compile_sum)
     endif()
 endforeach()
 
-add_executable(rd_above1x_wait_test test/rd_above1x_wait_test.c)
-target_compile_options(rd_above1x_wait_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-target_include_directories(rd_above1x_wait_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
-                                                        "${CMAKE_SOURCE_DIR}/port/rhi"
-                                                        "${CMAKE_SOURCE_DIR}/port/shaders"
-                                                        "${CMAKE_SOURCE_DIR}/port/platform")
-target_link_libraries(rd_above1x_wait_test PRIVATE ico_render)
-if(COMMAND ico_copy_sdl3_dll)
-    ico_copy_sdl3_dll(rd_above1x_wait_test)
-endif()
+foreach(_t above1x_wait display_checks)
+    add_executable(rd_${_t}_test test/rd_${_t}_test.c)
+    target_compile_options(rd_${_t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_include_directories(rd_${_t}_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                     "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                     "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                     "${CMAKE_SOURCE_DIR}/port/platform")
+    target_link_libraries(rd_${_t}_test PRIVATE ico_render)
+    if(COMMAND ico_copy_sdl3_dll)
+        ico_copy_sdl3_dll(rd_${_t}_test)
+    endif()
+endforeach()
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS)
     add_test(NAME rd_above1x_wait COMMAND rd_above1x_wait_test)
     set_tests_properties(rd_above1x_wait PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
+    add_test(NAME rd_display_checks
+             COMMAND rd_display_checks_test "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_test.txt")
+    set_tests_properties(rd_display_checks PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
     if(_dc_env)
-        set_tests_properties(rd_above1x_wait PROPERTIES ENVIRONMENT "${_dc_env}")
+        set_tests_properties(rd_above1x_wait rd_display_checks PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
 endif()
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)

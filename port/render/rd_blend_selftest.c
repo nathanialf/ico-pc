@@ -750,13 +750,18 @@ bool rd_blend_selftest(void)
     return ok;
 }
 
-void rd__blend_scene_remade(void)
+bool rd__blend_scene_due(void)
 {
     if (!g_rd.hasDevice || !s_bt.armed || s_bt.running) {
-        return;
+        return false;
     }
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
-    if (!t || (t->w == s_bt.w && t->h == s_bt.h && t->tw == s_bt.tw && t->th == s_bt.th)) {
+    return t && !(t->w == s_bt.w && t->h == s_bt.h && t->tw == s_bt.tw && t->th == s_bt.th);
+}
+
+void rd__blend_scene_remade(void)
+{
+    if (!rd__blend_scene_due()) {
         return;
     }
     rd__check_begin(RD_CHECK_BLEND);

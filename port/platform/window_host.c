@@ -4026,6 +4026,11 @@ static int display_progress(void *ctx, uint32_t done, uint32_t total)
     }
     s_pipeTitle = "Changing the display";
     stop = pipeline_progress(ctx, done, total);
+    if (done == 0 && rd_display_progress_now()) {
+        /* the first compile may hold the device for seconds with no call
+           from inside it: the screen first */
+        stop = progress_present_notes(s_pipeTitle, NULL, 0, 0, NULL, NULL) || stop;
+    }
     s_pipeTitle = was;
     if (total > 0 && done >= total) {
         window_start_change_close();

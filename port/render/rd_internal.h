@@ -2043,6 +2043,7 @@ int rd__dst_asked(void);
 int rd__dst_asked_env(void);
 /* rd__fog_scene_remade: a new SCENE size runs the blend's self-test again
  * once rd_blend_selftest has run; rd__gpu_shutdown frees its objects. */
+bool rd__blend_scene_due(void); /* its size is not the one the self-test ran at */
 void rd__blend_scene_remade(void);
 void rd__blend_selftest_shutdown(void);
 uint32_t rd__dst_target_usage(RhiFormat fmt, uint8_t *dstUsage);
@@ -3276,7 +3277,7 @@ typedef struct RdContext {
      * self-test (rd_fog_selftest) */
     uint8_t fogPath;
     /* MSAA is requested but no way of reading the multisampled depth passed
-     * the fog's self-test (rd__fog_aa_reconcile): rd__aa_mode gives Off */
+     * the fog's self-test (rd__scene_aa_note): rd__aa_mode gives Off */
     bool msaaBlocked;
     /* the shadow count's one draw reads the stencil a texel a load
      * (shadow_count_ps's g_mode.y 1) instead of four a gather: set by its
@@ -4095,12 +4096,24 @@ size_t rd__fog_edge_line(char *out, size_t size, const RdFogEdgeColumn c[2 * RD_
                          uint32_t gsW, float crop, int state, const uint8_t *lut0);
 const char *rd__fog_edge_last(void);
 /* rd_core.c, after the named targets were made again: a new SCENE size arms
- * the probe and, once rd_fog_selftest has run, runs the self-test again. */
-void rd__fog_scene_remade(void);
+ * the probe and, once rd_fog_selftest has run, leaves the checks that hold
+ * at one size alone due (rd__scene_check_due); nothing is run here. */
+void rd__scene_checks_note(void);
 /* rd_begin_frame, after the settings applied: when the sample count asked
- * for differs from the one the self-test last ran under, runs it again on
- * the MSAA scene (sampled paths first); sets or clears g_rd.msaaBlocked. */
-void rd__fog_aa_reconcile(void);
+ * for differs from the one the self-test last ran under, the depth path's
+ * is due again on the MSAA scene (sampled paths first; it sets or clears
+ * g_rd.msaaBlocked) and the shadow count's in the epoch. */
+void rd__scene_aa_note(void);
+/* Whether check id (RdCheckId, rd_start_checks.h) is due by the two above
+ * or the blend's own count of SCENE's size, its one run, and their end: the
+ * round's lines (false: none was due by the first two).  The display
+ * change's run of them all, behind its progress screen, is
+ * rd_start_checks.h rd__checks_display_run. */
+bool rd__scene_check_due(int id);
+void rd__scene_check_run(int id);
+bool rd__scene_checks_end(void);
+/* The two at once, with no screen: the bench's rows (rd_try_rows.c). */
+void rd__fog_scene_remade(void);
 /* The anti-aliasing the settings ask for and the device can draw, whatever
  * the fog path (rd__aa_mode without g_rd.msaaBlocked). */
 int rd__aa_requested(void);

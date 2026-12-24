@@ -218,7 +218,7 @@ void rd__fog_fill_init(void);
 void rd__fog_fill_shutdown(void);
 
 /* The start-up self-test (rd_fog_path.c rd_fog_selftest, and again at a
- * new SCENE size, rd__fog_scene_remade): true when passed, not asked (nor
+ * new SCENE size, rd__scene_checks_note): true when passed, not asked (nor
  * a release candidate's bench) or not applicable (the fog's depth by the
  * local read or the buffer path, where the fill has no pass of its own to
  * save) */

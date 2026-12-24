@@ -245,10 +245,10 @@ void last_run_set_pipelines(unsigned done, unsigned total);
    written and synced as any phase change; outside that phase (a renderer
    switch in play) or NULL: nothing */
 void last_run_selftest_name(const char *name);
-/* A start-up check put off at the start and run in play, before it runs
+/* A start-up check a display change runs in play, before it runs
    (rd.h rd_set_late_check_fn): the phase stays and names it ("play: stage 1,
-   Main tick 4 (since 14.2 s); the last step: the start-up check a1x, put off
-   until the picture went above 1x"), written and synced; NULL: over, taken
+   Main tick 4 (since 14.2 s); the last step: the start-up check a1x, run at
+   a display change"), written and synced; NULL: over, taken
    out again */
 void last_run_late_check(const char *name);
 /* The start-up set over with made of its total made (diag_host.h

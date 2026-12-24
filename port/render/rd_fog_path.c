@@ -68,7 +68,7 @@
  *   fog: depth path local (self-test: local not measured (MSAA: its
  *        fallback ok 0), copy not tried, ...)
  * no failure there turns fogLocal off, and when the samples drop to 1
- * the self-test runs again (rd__fog_aa_reconcile) and measures the local
+ * the self-test runs again (rd__scene_aa_note) and measures the local
  * read itself.  Without MSAA a local trial that drew no local fog is
  * "local not run", a failure.  The first run runs DATE's self-test
  * (rd_date_selftest.c) before its own, and the desktop's local-read cost
@@ -1632,7 +1632,13 @@ bool rd_fog_selftest(void)
     return ok;
 }
 
-void rd__fog_aa_reconcile(void)
+/* what a display change left for the checks, until they ran
+ * (rd__scene_checks_end): SCENE's new size, its new sample count */
+static struct {
+    bool scene, aa;
+} s_due;
+
+void rd__scene_aa_note(void)
 {
     if (!g_rd.hasDevice || !s_st.armed || s_st.running) {
         return;
@@ -1647,14 +1653,10 @@ void rd__fog_aa_reconcile(void)
            fallback drew) is measured now, before the fog draws through it */
         g_rd.msaaBlocked = false;
         s_st.samples = n;
-        if (s_st.localMsaa && rd__fog_local_offered()) {
-            (void)runSelftest();
-        }
+        s_due.aa = s_st.localMsaa && rd__fog_local_offered();
         return;
     }
-    (void)runSelftest();
-    /* the shadow count in the epoch at this count (rd_msaa_shadow.c) */
-    (void)rd__msaa_shadow_selftest(n);
+    s_due.aa = true; /* the depth path, then the shadow count in the epoch at this count */
 }
 
 /* The checks run again at a new SCENE size, in the table's order
@@ -1701,12 +1703,11 @@ static const RdCheckId kSceneRerun[] = {
 
 static void rerunMark(int on); /* at the end */
 
-void rd__fog_scene_remade(void)
+void rd__scene_checks_note(void)
 {
     if (!g_rd.hasDevice) {
         return;
     }
-    rd__blend_scene_remade(); /* the blend's self-test first, as at start */
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (!t || (t->w == s_st.w && t->h == s_st.h && t->tw == s_st.tw && t->th == s_st.th)) {
         if (t && s_st.armed) {
@@ -1717,7 +1718,6 @@ void rd__fog_scene_remade(void)
                     "size they ran at: none runs again",
                     t->tw, t->th, t->w, t->h);
         }
-        rd__checks_round_end("a new SCENE size"); /* the blend's alone, when it ran */
         return;
     }
     s_st.w = t->w;
@@ -1725,33 +1725,81 @@ void rd__fog_scene_remade(void)
     s_st.tw = t->tw;
     s_st.th = t->th;
     s_probe.armed = true;
-    if (s_st.armed) {
-        /* the start's order (rd_start_checks.h), kSceneRerun's checks: the
-           depth path and the count in the MSAA epoch where it is asked for
-           (rd_msaa_shadow.c) bracketed here, the rest from the table */
-        rerunMark(1); /* no start-up screen pulse inside these (rd__start_pulse_nested) */
-        for (size_t i = 0; i < sizeof(kSceneRerun) / sizeof(kSceneRerun[0]); i++) {
-            const RdCheckId id = kSceneRerun[i];
-            if (rd__check_waits(id) && rd__checks_above1x_waiting() > 0u) {
-                continue; /* first run behind the progress screen (rd__checks_above1x_run) */
-            }
-            if (id == RD_CHECK_FOG) {
-                rd__check_begin(RD_CHECK_FOG);
-                (void)runSelftest();
-                rd__check_end(RD_CHECK_FOG);
-            } else if (id == RD_CHECK_MSAA_SHADOW) {
-                rd__check_begin(RD_CHECK_MSAA_SHADOW);
-                (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
-                rd__check_end(RD_CHECK_MSAA_SHADOW);
-            } else {
-                rd__checks_run(id, id, NULL);
-            }
-        }
-        rerunMark(0);
+    s_due.scene = s_st.armed;
+}
+
+bool rd__scene_check_due(int id)
+{
+    if (!g_rd.hasDevice) {
+        return false;
     }
+    if (id == RD_CHECK_BLEND) {
+        return rd__blend_scene_due(); /* the blend's own count of SCENE's size */
+    }
+    if (id == RD_CHECK_FOG && s_due.aa) {
+        return true;
+    }
+    if (id == RD_CHECK_MSAA_SHADOW && s_due.aa && rd_aa_samples(rd__aa_requested()) > 1u) {
+        return true;
+    }
+    for (size_t i = 0; s_due.scene && i < sizeof(kSceneRerun) / sizeof(kSceneRerun[0]); i++) {
+        if ((int)kSceneRerun[i] == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void rd__scene_check_run(int id)
+{
+    /* the depth path, the count in the MSAA epoch where it is asked for
+       (rd_msaa_shadow.c) and the blend's bracketed by their callers, the
+       rest from the table */
+    rerunMark(1); /* no start-up screen pulse inside these (rd__start_pulse_nested) */
+    if (id == RD_CHECK_BLEND) {
+        rd__blend_scene_remade();
+    } else if (id == RD_CHECK_FOG) {
+        rd__check_begin(RD_CHECK_FOG);
+        (void)runSelftest();
+        rd__check_end(RD_CHECK_FOG);
+    } else if (id == RD_CHECK_MSAA_SHADOW) {
+        rd__check_begin(RD_CHECK_MSAA_SHADOW);
+        (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+        rd__check_end(RD_CHECK_MSAA_SHADOW);
+    } else {
+        rd__checks_run((RdCheckId)id, (RdCheckId)id, NULL);
+    }
+    rerunMark(0);
+}
+
+bool rd__scene_checks_end(void)
+{
+    const bool scene = s_due.scene, aa = s_due.aa;
     char why[64];
-    snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", t->tw, t->th);
+    s_due.scene = s_due.aa = false;
+    if (scene) {
+        snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", s_st.tw, s_st.th);
+    } else if (aa) {
+        snprintf(why, sizeof(why), "a new sample count, %u", s_st.samples);
+    } else {
+        return false;
+    }
     rd__checks_round_end(why);
+    return true;
+}
+
+void rd__fog_scene_remade(void)
+{
+    rd__scene_checks_note();
+    for (int i = 0; i < RD_CHECK_COUNT; i++) {
+        if (rd__scene_check_due(i) &&
+            !(rd__check_waits((RdCheckId)i) && rd__checks_above1x_waiting() > 0u)) {
+            rd__scene_check_run(i);
+        }
+    }
+    if (!rd__scene_checks_end()) {
+        rd__checks_round_end("a new SCENE size"); /* the blend's alone, when it ran */
+    }
 }
 
 void rd__fog_path_shutdown(void)
@@ -1766,6 +1814,7 @@ void rd__fog_path_shutdown(void)
     s_stRead.tex = (RhiTexture){0};
     s_probe.pending = false;
     s_st.armed = false;
+    s_due.scene = s_due.aa = false;
 }
 
 /* the window's start-up screen between two self-tests (rd.h

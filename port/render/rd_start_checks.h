@@ -201,35 +201,49 @@ void rd__check_probe_end(void);
  * the tests' ICO_RD_CHECKS_ONLY=<name>,<name> only the entries it names
  * (the rest skipped and said: rd_start_checks.c checkNamed) */
 void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *));
-/* the results of the table's checks run so far this run, in their order (each check's id and
- * what its function returned, folded by FNV-1a 64): a part of the self-tests' record's key
- * (rd_check_record.h), so a recorded verdict is taken only after the same checks went the
- * same way */
+/* what the running check is judged under: the verdicts in force of the table's checks before it
+ * (each one's id and result, in the table's order), and the states beside them (the second-source
+ * guard's level, the destination read's form, the scene's samples, the fog's depth path), folded
+ * by FNV-1a 64.  A part of the self-tests' record's key (rd_check_record.h) and of the verdicts
+ * kept within a run (rd_check_kept.h): a kept verdict is taken only under the same ones.  It
+ * depends on what is in force and not on how often a check ran, so a size left and chosen again
+ * has the digest it had */
 uint64_t rd__checks_digest(void);
-/* a state the checks after this point are judged under, folded in as a check's result is (the
- * second-source guard's level, rd_flat_hw.h: set by the flat check, raised by a later one), so
- * a verdict recorded under one state is never taken under another */
-void rd__checks_digest_fold(uint64_t v);
 
 /* Whether a target the frame draws into is above 1x on either axis (true
  * where nothing says: no renderer yet).  At 1x the units that draw only
  * above it keep their pipelines out of the start-up set (their *_keys) and
  * their checks wait: rd_start_checks.c kAbove1x */
 bool rd__above1x_now(void);
-/* the checks that waited, once a target is above 1x: rd_core.c
- * displayPipelines, after the new state's pipelines are made and before a
- * replay draws at it.  One count on the display change's progress screen:
- * base the steps it already shows (the pipelines, rd__display_pipelines),
- * then one a check; each check named to rd_set_late_check_fn's function
- * before it runs.  pipelines and pipelinesMs for the line that gives the
- * time by part: "start-up checks: the first picture above 1x prepared in
- * ... ms: 35 pipelines ... ms, 8 of the 8 checks ... ms (soft fold ..., a1x
- * ...)" */
-void rd__checks_above1x_run(uint32_t base, uint32_t pipelines, double pipelinesMs);
+
+/* a display change's checks (rd_core.c displayPipelines, after the new
+ * state's pipelines are made and before a replay draws at it): the ones that
+ * waited for a target above 1x and the ones SCENE's new size or sample count
+ * asks for again (rd_fog_path.c rd__scene_check_due), in the table's order.
+ * _due counts them; _run runs them with one count on the display change's
+ * progress screen: base the steps it already shows (the pipelines,
+ * rd__display_pipelines), then one a check, each named to
+ * rd_set_late_check_fn's function before it runs.  The last step is not
+ * counted as done: the caller ends the screen (rd__display_progress), after
+ * the pipelines the new verdicts ask for.  When the window stops it (the
+ * game is closing) the ones that waited stay undecided and the ones of a
+ * new size still run: none draws under a verdict of another size.
+ * pipelines and pipelinesMs for the line that gives the time by part where
+ * some had waited: "start-up checks: the first picture above 1x prepared in
+ * ... ms: 35 pipelines ... ms, 30 checks ... ms, 8 of them waited ..." */
+typedef struct RdDisplayChecks {
+    uint32_t run, kept; /* drawn; or their verdict taken from a kept one */
+    double ms, longestMs;
+    const char *longest; /* the check that took longest (NULL: none) */
+} RdDisplayChecks;
+
+uint32_t rd__checks_display_due(void);
+void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesMs,
+                            RdDisplayChecks *out);
 /* how many wait and can run now (0 at 1x) */
 uint32_t rd__checks_above1x_waiting(void);
 /* whether this check waits: a new SCENE size's run (rd_fog_path.c) leaves it
- * to rd__checks_above1x_run */
+ * to rd__checks_display_run */
 bool rd__check_waits(RdCheckId id);
 
 /* the round's lines (above), once; the first round's end also ends the
@@ -260,7 +274,7 @@ void rd__start_pulse(const char *next);
  * the lamps' area; the lamps' area: the post entries' list): fn(name)
  * before each nested check of rd__checks_run_pulsed, where the outer
  * check's own work is done and none of the range is open.  Never during a
- * SCENE-size rerun (rd_fog_path.c rd__fog_scene_remade) nor when no
+ * SCENE-size rerun (rd_fog_path.c rd__scene_checks_note) nor when no
  * function is set (play). */
 void rd__start_pulse_nested(const char *next);
 void rd__checks_run_pulsed(RdCheckId first, RdCheckId last);

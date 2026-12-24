@@ -742,7 +742,7 @@ const RdCmd *rd__vis_culled(const RdFrame *f, int l, uint32_t i);
  *                        resolved into its target
  * rd__msaa_shadow_selftest  the count in the epoch against the count without
  *                        anti-aliasing, the volumes' depth test included, on
- *                        SCENE at samples (rd_fog_path.c rd__fog_aa_reconcile)
+ *                        SCENE at samples (rd_fog_path.c rd__scene_aa_note)
  * rd__msaa_shadow_force  the tests' switch: -1 the self-test's choice, 0 the
  *                        count after the resolve, 1 in the epoch;
  *                        rd__msaa_shadow_mode the way in force

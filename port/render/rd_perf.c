@@ -26,6 +26,7 @@
 #include <string.h>
 #include "ico_thread.h"
 #include "rd_ab_run.h"
+#include "rd_change_line.h"
 #include "rd_even.h"
 #include "rd_glass.h"
 #include "rd_pace_gpu.h"
@@ -1900,6 +1901,7 @@ void rd__perf_end(void)
     rd__ab_end();         /* no arm read after it (rd_ab_run.h) */
     rd__perf_hooks_end(); /* the last break's loads */
     workNote(r);          /* its CPU-side counts are final here, its GPU times come later */
+    rd__change_picture(); /* the first one after a display change: its line */
     r->totalMs = rd__now_ms() - s_t0 + r->interpMs;
     r->pipelineCreates = rd__stats_here()->pipelineCreates - s_pipelineCreates;
     r->a1xDraws = g_rd.above1xDraws - s_a1xDraws;

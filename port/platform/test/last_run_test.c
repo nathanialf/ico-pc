@@ -516,8 +516,8 @@ static void run(const char *base)
     last_run_late_check("a1x");
     (void)read_file(cur, buf, sizeof buf, &s_f);
     CHECK(s_f.phase == LAST_RUN_PHASE_PLAY && s_f.stage == 1 &&
-          strstr(s_f.value[LAST_RUN_PHASE], "; the last step: the start-up check a1x, put off "
-                                            "until the picture went above 1x") != NULL);
+          strstr(s_f.value[LAST_RUN_PHASE], "; the last step: the start-up check a1x, run at "
+                                            "a display change") != NULL);
     {
         char said[600];
         CHECK(last_run_previous_line(&s_f, LAST_RUN_PHASE, said, sizeof said) &&

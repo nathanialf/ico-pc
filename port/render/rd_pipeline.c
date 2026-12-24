@@ -4363,12 +4363,26 @@ int rd__display_progress(uint32_t done, uint32_t total)
 /* rd__display_pipelines' own progress with steps to come after it: the
    caller's (s_displayAfter) in the total, so the screen neither ends nor
    starts again between the two */
-static uint32_t s_displayAfter, s_displayAt;
+static uint32_t s_displayAfter, s_displayAt, s_displayBase;
+
+/* the first of a change's pipelines on a virtual graphics device, whose
+   driver holds everything still for seconds inside one compile
+   (RhiLimits.firstDrawCompiles) */
+static bool s_displayNow;
+
+bool rd_display_progress_now(void)
+{
+    return s_displayNow;
+}
 
 static int displayPart(void *ctx, uint32_t done, uint32_t total)
 {
     s_displayAt = done;
-    return s_displayFn(ctx, done, total + s_displayAfter);
+    s_displayNow = done == 0u && s_displayBase == 0u && rhi_limits() != NULL &&
+                   rhi_limits()->firstDrawCompiles;
+    const int stop = s_displayFn(ctx, s_displayBase + done, s_displayBase + total + s_displayAfter);
+    s_displayNow = false;
+    return stop;
 }
 
 /* A display change (rd_core.c rd_begin_frame, after the settings and the
@@ -4384,7 +4398,7 @@ static int displayPart(void *ctx, uint32_t done, uint32_t total)
  * on first use at 640-700 ms each on the main thread and the game stopped.
  * logAlways: a line when nothing was missing too (the targets were made
  * again). */
-uint32_t rd__display_pipelines(bool logAlways, uint32_t after)
+static uint32_t displayPipelines(bool logAlways, uint32_t base, uint32_t after)
 {
     static RdPipeKeyInt keys[RD_PIPELINE_CACHE_MAX];
     static RdPipeKeyInt miss[RD_PIPELINE_CACHE_MAX];
@@ -4425,6 +4439,7 @@ uint32_t rd__display_pipelines(bool logAlways, uint32_t after)
     memset(&times, 0, sizeof(times));
     s_setSavedMs = t0;
     s_displayAfter = after;
+    s_displayBase = base;
     s_displayAt = 0;
     s_progressFn = s_displayFn != NULL ? displayPart : NULL;
     s_progressCtx = s_displayCtx;
@@ -4447,6 +4462,16 @@ uint32_t rd__display_pipelines(bool logAlways, uint32_t after)
         (void)rhi_pipeline_cache_save(); /* the next change, or start, finds them */
     }
     return s_displayAt;
+}
+
+uint32_t rd__display_pipelines(bool logAlways, uint32_t after)
+{
+    return displayPipelines(logAlways, 0u, after);
+}
+
+uint32_t rd__display_pipelines_more(uint32_t base)
+{
+    return s_startupSet && !s_lazy.on ? displayPipelines(false, base, 1u) : 0u;
 }
 
 uint32_t rd__pipeline_count(void)

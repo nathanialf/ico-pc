@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "rd_mask_spec.h"
+#include "rd_check_kept.h"
 #include "rd_replay.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -557,6 +558,11 @@ bool rd__mask_spec_selftest(void)
         !g_rd.fs[RD_FS_FX_FRAME].id || !wanted()) {
         stateNote();
         return true; /* not asked here: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_ms.test), RD_KEPT_P(s_ms.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     s_ms.test = 2;
     MsCase cases[4] = {

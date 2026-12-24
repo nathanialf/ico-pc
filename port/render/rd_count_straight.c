@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_replay.h"    /* rd__shadow_reduce_cb: the count's DrawCB */
 #include "rd_state.h"     /* RD_TEST_Z_ALWAYS: the band frame's test */
 #include "rd_volume_fs.h" /* the shadow count's band frame and its replay */
@@ -333,7 +334,7 @@ static bool cstFail(const char *words)
     s_cst.test = 0;
     snprintf(s_cst.words, sizeof(s_cst.words), "%s", words);
     /* a check that could not run here runs again at a SCENE of a new size
-       (rd_fog_path.c rd__fog_scene_remade): held, not off for the run */
+       (rd_fog_path.c rd__scene_checks_note): held, not off for the run */
     if (strncmp(words, "not run", 7) == 0) {
         rd__log("count straight: held until a SCENE of another size (self-test %s): the shadow "
                 "count by shadow_count_ps until then",
@@ -351,7 +352,11 @@ bool rd__count_straight_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice || !rd__count_straight_asked()) {
         return true; /* not asked here: nothing made, nothing to check */
     }
-    /* a SCENE of a new size tests again (rd_fog_path.c rd__fog_scene_remade) */
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_cst.test), RD_KEPT_P(s_cst.words))) {
+        return kept; /* this size, drawn under the same state, before in this run */
+    }
+    /* a SCENE of a new size tests again (rd_fog_path.c rd__scene_checks_note) */
     s_cst.test = -1;
     s_cst.words[0] = '\0';
     if (!g_rd.profile.shadowOne || !g_rd.fs[RD_FS_SHADOW_COUNT].id) {
