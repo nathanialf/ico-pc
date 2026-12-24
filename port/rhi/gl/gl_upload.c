@@ -313,7 +313,10 @@ void gl_upload_picture_end(void)
 
 void gl_upload_done(int form, uint64_t ns, const GlFormat *fm)
 {
-    gl_upload_tally_add(&s_tally, form == GL_UPLOAD_CLIENT || form == GL_UPLOAD_TRIAL_CLIENT, ns);
+    if (!gl_profile_es()) {
+        gl_upload_tally_add(&s_tally, form == GL_UPLOAD_CLIENT || form == GL_UPLOAD_TRIAL_CLIENT,
+                            ns);
+    }
     if (form == GL_UPLOAD_CLIENT) {
         return;
     }

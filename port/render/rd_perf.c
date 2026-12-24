@@ -1772,7 +1772,8 @@ void rd__perf_collect_gpu(void)
     }
     /* the even cadence's self-check: the presents' acquire and present
        call with a desired time against those without (rd_pace_even.h) */
-    rd_pace_even_note_present(r->acquireMs + (r->presentSplit == 3u ? 0.0 : r->presentCallMs),
+    rd_pace_even_note_present(r->acquireMs +
+                                  rd__split_pacing_call_ms(r->presentSplit, r->presentCallMs, 0.0),
                               r->desiredMs > 0.0);
     if (r->glassId != 0) {
         /* the content's speed on the glass (rd_glass.h): the display's

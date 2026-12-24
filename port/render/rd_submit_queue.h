@@ -103,6 +103,15 @@ typedef struct RdSubmitJob {
     RdOverlapNote ov;
 } RdSubmitJob;
 
+/* The present call's time as the pacing's checks read it (the GPU's end
+   first's verdict, the ahead order's guard, the even cadence's self-check):
+   the driver's call where it is timed apart for them (split 1), else `whole`,
+   the caller's own time; OpenGL's (split 3) is the log's alone */
+static inline double rd__split_pacing_call_ms(unsigned split, double callMs, double whole)
+{
+    return split == 1u || split == 2u ? callMs : whole;
+}
+
 /* RdSubmitJob.gfSample: none; a job not of Frame rate Original; an
    Original job without a present; a timed present under
    RD_GPU_FIRST_CALL_MS (short: no wait, not counted); a long one with no
