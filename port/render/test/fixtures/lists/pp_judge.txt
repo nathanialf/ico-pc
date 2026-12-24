@@ -1,0 +1,5 @@
+# rd_pp_judge_ab, rd_pp_judge_alt and rd_pp_judge_keys (port/render/rd_pp_judge.cmake;
+# docs/port/PIPELINES.md, "The pre-pass timed in play"): frames whose VU
+# commands go through the pre-pass (prepass_vertices), drawn with it and without it
+fx-vu-3086
+fx-vu-1985

@@ -15,6 +15,7 @@
 #include "rd_occ_pay.h" /* rd__occ_pay_forget: a loss or a reset */
 #include "rd_onepass.h"
 #include "rd_perf_clock.h"
+#include "rd_pp_judge_run.h" /* the VU pre-pass timed in play, a rule of its own */
 #include "rd_vu_zero.h"
 
 static RdAb s_ab;
@@ -160,6 +161,7 @@ void rd__ab_begin(RdPerfRecord *r)
                            : NULL;
     if (lost) {
         rd_ab_stop(&s_ab, lost);
+        rd__ppj_lost();
         /* the occlusion test's verdicts too (rd_occ_pay.h) */
         rd__occ_pay_forget("the graphics device was lost");
     }
@@ -168,6 +170,11 @@ void rd__ab_begin(RdPerfRecord *r)
         s_stage = (int32_t)(uint32_t)(sc >> 32) - 1;
     }
     allow();
+    /* the pre-pass first: the other attempts draw through it, and begin no
+       trial while it is timed */
+    rd__ppj_begin(r, s_stage, __atomic_load_n(&s_scenery, __ATOMIC_ACQUIRE) != 0, s_ab.mode,
+                  s_ab.t.active);
+    rd_ab_hold(&s_ab, rd__ppj_busy());
     const RdAbTag tag = rd_ab_begin(&s_ab, s_stage, rd__now_ms(), r->keep != 0);
     s_off = tag.off & s_allowed;
 #if ICO_DIAG179
@@ -188,6 +195,7 @@ void rd__ab_begin(RdPerfRecord *r)
 
 void rd__ab_end(void)
 {
+    rd__ppj_end();
     s_open = false;
 }
 
@@ -198,8 +206,10 @@ void rd__ab_collect(const RdPerfRecord *r)
         /* the GPU's own sign of a reset (rd_perf_clock.h: a hang the driver
            came back from) */
         rd_ab_stop(&s_ab, "the GPU's own sign of a reset: a hang");
+        rd__ppj_lost();
         rd__occ_pay_forget("the GPU reset after a hang");
     }
+    rd__ppj_collect(r);
     /* the measure: the scene's GPU work alone (rd_ab.h rd_ab_scene_ms): the
        present's pass and the display wait before it are left out on both
        arms alike (the same stamps on either: the arm changes the pre-pass
@@ -224,6 +234,7 @@ void rd__ab_renderer(void)
         return; /* the first: nothing to forget */
     }
     s_open = false;
+    rd__ppj_renderer();
     rd_ab_forget(&s_ab, "a Graphics API switch");
     drain();
     ledger();
@@ -261,6 +272,7 @@ void rd__ab_unused(int subject)
 
 void rd__ab_unmade(void)
 {
+    rd__ppj_unmade();
     if (s_open) {
         g_rdPerf.abUsed = rd_ab_use_note(g_rdPerf.abUsed, &s_tainted, -1, RD_AB_NOTE_UNMADE);
     }

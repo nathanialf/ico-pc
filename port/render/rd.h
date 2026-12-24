@@ -687,8 +687,12 @@ const RdPipelineSetPolicy *rd_pipeline_policy(void);
  * after each batch) for a device of RhiLimits.carefulPipelines */
 const RdPipelineSetPolicy *rd_pipeline_policy_careful(void);
 /* Whether the run draws with the VU vertex pre-pass now (after rd_init and
- * rd_vuprepass_selftest) */
+ * rd_vuprepass_selftest; false too while its timing in play has it off,
+ * rd_pp_judge.h) */
 bool rd_vu_prepass_on(void);
+/* and whether a picture's replay was drawn with it */
+struct RdPerfRecord;
+bool rd_vu_prepass_of(const struct RdPerfRecord *r);
 /* How the VU pre-pass writes its record this run (rd_vu_record.h):
  * "stores" (the vertex shaders store it), "compute" (compute dispatches
  * store it) or "targets" (render targets and copies) */
@@ -3788,6 +3792,13 @@ typedef struct RdPerfRecord {
     int32_t abStage;
     uint8_t abOff, abUsed;
     uint16_t abEpoch; /* the renderer it was drawn by (rd_ab.h rd_ab_forget) */
+    /* The VU pre-pass timed in play (rd_pp_judge.h RdPpTag, the same way):
+     * ppOff drawn without it, ppUsed it had work, ppUnmade a pipeline of
+     * either form was not made (not a picture to time) */
+    uint32_t ppTrial, ppSeq;
+    int32_t ppStage;
+    uint16_t ppEpoch;
+    uint8_t ppOff, ppUsed, ppUnmade;
     /* The occlusion test's in-play measure (rd_occ_pay.h, issue 230):
      * occPay's bits RD_OCC_PAY_REC_* (the test ran, the game in play at the
      * replay's start, the replay under the rule), occList0Kept list 0's VU

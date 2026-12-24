@@ -45,7 +45,8 @@
 #include "rd_native.h"      /* the native draw's keys in the start-up set */
 #include "rd_nodiscard.h"   /* RD_NODUAL_NODISCARD */
 #include "rd_mesh.h"
-#include "rd_occ_pay.h" /* rd__occ_pay_forget: a save state loaded */
+#include "rd_occ_pay.h"      /* rd__occ_pay_forget: a save state loaded */
+#include "rd_pp_judge_run.h" /* both forms' keys where the pre-pass is timed in play */
 #include "rd_vu_rec_early.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
@@ -2794,6 +2795,7 @@ void rd_drop_vu_meshes(uint32_t savedGenHigh)
     /* the exact load's renderer half (its one caller, game/state_host.c):
        the occlusion test's verdicts are measured again (rd_occ_pay.h) */
     rd__occ_pay_forget("a save state was loaded");
+    rd__ppj_jump(); /* no trial of the pre-pass across it (rd_pp_judge.h) */
     const uint32_t high = rd_vu_mesh_gen_high();
     rd_vu_mesh_retire(NULL, NULL);
     s_genFloor = (savedGenHigh > high ? savedGenHigh : high) & 0xFFFF;
@@ -3427,6 +3429,10 @@ uint32_t rd__lamps_ms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                 k.fs = RD_FS_VU;
                 k.gs.msaa = 4;
                 n = rd__add_pipe_key(out, max, n, &k);
+                if (rd__ppj_wanted()) {
+                    k.vs = RD_VS_VU_PRELIT; /* and without the pre-pass */
+                    n = rd__add_pipe_key(out, max, n, &k);
+                }
                 if (rd_native_draw_on()) {
                     k.fs = RD_FS_VU_NP;
                     k.gs.nodual = (uint8_t)(k.gs.nodual & ~(RD_NODUAL_NODISCARD | RD_NODUAL_FAST));
@@ -3453,14 +3459,18 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                                       RD_TEST_DATE1_Z_GEQUAL, RD_TEST_Z_ALWAYS};
     static const int kBlends[] = {-1, RD_BLEND_LERP_AS, RD_BLEND_CS_AS_ADD_CD,
                                   RD_BLEND_CD_SUB_CS_AS};
-    uint8_t vsList[RD_VS_VU_PARTICLE - RD_VS_VU_PRELIT + 1], progList[sizeof(vsList)];
+    uint8_t vsList[RD_VS_VU_PARTICLE - RD_VS_VU_PRELIT + 3], progList[sizeof(vsList)];
+    /* the pre-pass timed in play (rd_pp_judge.h): the pipelines of both
+       forms, so neither is made while the game is played */
+    const bool both = rd__ppj_wanted();
     uint32_t nv = 0;
     if (g_rd.vuPrepass) {
         vsList[nv] = RD_VS_VU_MAIN;
         progList[nv++] = RD_PROG_PRELIT;
         vsList[nv] = RD_VS_VU_PARTICLE_MAIN;
         progList[nv++] = RD_PROG_PARTICLE;
-    } else {
+    }
+    if (!g_rd.vuPrepass || both) {
         for (uint8_t vs = RD_VS_VU_PRELIT; vs <= RD_VS_VU_PARTICLE; vs++) {
             uint8_t prog = RD_PROG_PRELIT;
             for (size_t i = 0; i < sizeof(kRows) / sizeof(kRows[0]); i++) {
@@ -3546,6 +3556,16 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n)
                     n - n0, ref, perVs[RD_VS_VU_NATIVE], perVs[RD_VS_VU_NATIVE_MARKS],
                     perVs[RD_VS_VU_NATIVE_LIT], perVs[RD_VS_VU_NATIVE_LIT_MARKS],
                     perVs[RD_VS_VU_NATIVE_SKIN], perVs[RD_VS_VU_NATIVE_GRID], n, max);
+        }
+    }
+    if (both) {
+        static bool said; /* once a run */
+        if (!said) {
+            said = true;
+            rd__log("VU pre-pass: timed in play on this device (a virtual graphics device: which "
+                    "form is quicker is not known before): the start-up set holds the pipelines "
+                    "of both, with it and without it, and the quicker is kept (rd: VU pre-pass "
+                    "timed in play)");
         }
     }
     /* the lamps' meshes in their 4-sample pass (rd__lamps_ms_keys) */

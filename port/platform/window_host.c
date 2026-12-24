@@ -4486,7 +4486,7 @@ static void perf_drain(void)
             }
             window_scene_vu_fit_add(
                 &s_perf.vuFit,
-                window_scene_vu_invocations(r.vuTris, r.vuPreVertices, rd_vu_prepass_on()),
+                window_scene_vu_invocations(r.vuTris, r.vuPreVertices, rd_vu_prepass_of(&r)),
                 window_scene_gpu_work_ms(r.gpuMs, r.gpuDisplayWaitMs, r.gpuPresentMs));
             for (int p = 0; p < RD_PERF_POST_COUNT; p++) {
                 s_perf.gpuPost[p] += r.gpuPostMs[p];
@@ -4575,8 +4575,8 @@ static void perf_drain(void)
         s_perf.fenceWaits += r.fenceWaits;
         s_perf.waitIdles += r.waitIdles;
         s_perf.readbacks += r.readbacks;
-        window_perf_rank_record(
-            &r, (double)window_scene_vu_invocations(r.vuTris, r.vuPreVertices, rd_vu_prepass_on()));
+        window_perf_rank_record(&r, (double)window_scene_vu_invocations(r.vuTris, r.vuPreVertices,
+                                                                        rd_vu_prepass_of(&r)));
     }
     if (s_perf.csv != NULL) {
         fflush(s_perf.csv);

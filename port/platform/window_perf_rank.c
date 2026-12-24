@@ -87,7 +87,7 @@ void window_perf_rank_record(const RdPerfRecord *r, double vuInvocations)
 {
     SDL_LockSpinlock(&s_lock);
     rd_perf_rank_add_record(&s_block, r, vuInvocations);
-    rd_perf_more_add(&s_more, r, rd_vu_prepass_on());
+    rd_perf_more_add(&s_more, r, rd_vu_prepass_of(r));
     rd_perf_split_record(&s_split, r);
     tick_add(r);
     /* the shadow cuts' rows count from the record (rd.h: their counters) */
