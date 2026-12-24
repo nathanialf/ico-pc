@@ -856,6 +856,17 @@ def source_cases():
                                                  slt.source_functions(new.items()), settled)]
         if got != want:
             bad.append("source_starts, %s: %s, want %s" % (name, got, want))
+    # the files a release candidate alone compiles are no part of it: the CMake block's, not its
+    # comments' nor the next block's, and the bench's in the renderer's library
+    with tempfile.TemporaryDirectory() as d:
+        write(os.path.join(d, "CMakeLists.txt"),
+              "    if(ICO_RC_TOOLS AND ANDROID)\n        # port/a/said.c\n"
+              "        target_sources(ico_pc PRIVATE port/a/one.c\n                                      port/a/two.c)\n"
+              "        if(NOT X)\n            target_sources(ico_pc PRIVATE port/a/three.c)\n        endif()\n"
+              "    endif()\n    target_sources(ico_pc PRIVATE port/a/kept.c)\n")
+        got = slt.rc_sources(d) - set(slt.RC_LINKED)
+    if got != {"port/a/one.c", "port/a/two.c", "port/a/three.c"}:
+        bad.append("rc_sources: %s" % sorted(got))
     return bad
 
 

@@ -290,7 +290,7 @@ static int press(unsigned buttons, unsigned ticks, unsigned *end)
 
 /* ------------------------------------------------------------ the results */
 
-static void finish(const char *state, const char *fmt, ...)
+static void remote_finish(const char *state, const char *fmt, ...)
 {
     va_list ap;
 
@@ -413,10 +413,10 @@ static int pad_to_live(void)
     char why[96];
 
     if (s_hold != 0) {
-        finish("refused",
-               "%s held by hold: release first (a finger cannot reach the game while the "
-               "remote's pad script holds the pad; press a button with a finger instead)",
-               ico_remote_buttons_words(s_hold, why, sizeof(why)));
+        remote_finish("refused",
+                      "%s held by hold: release first (a finger cannot reach the game while the "
+                      "remote's pad script holds the pad; press a button with a finger instead)",
+                      ico_remote_buttons_words(s_hold, why, sizeof(why)));
         return 0;
     }
     if (s_padRemote) {
@@ -440,11 +440,12 @@ static void finger_begin(const IcoRemoteCmd *c)
 
     ico_input_sdl_remote_touch_now(&t);
     if (c->touch == ICO_RF_DOWN && s_fing[i].down) {
-        finish("refused", "finger %d is down already (move it or lift it: finger %d up)", i, i);
+        remote_finish("refused", "finger %d is down already (move it or lift it: finger %d up)", i,
+                      i);
         return;
     }
     if (c->touch != ICO_RF_DOWN && !s_fing[i].down) {
-        finish("refused", "finger %d is not down (finger %d down SPOT first)", i, i);
+        remote_finish("refused", "finger %d is not down (finger %d down SPOT first)", i, i);
         return;
     }
     if (c->touch == ICO_RF_UP) {
@@ -452,13 +453,14 @@ static void finger_begin(const IcoRemoteCmd *c)
         at[1] = s_fing[i].y;
     } else if (ico_remote_spot_place(ico_input_sdl_touch_layout(), &c->spot[0], &at[0], &at[1], why,
                                      sizeof(why)) != 0) {
-        finish("failed", "%s", why);
+        remote_finish("failed", "%s", why);
         return;
     }
     if (c->touch == ICO_RF_DOWN) {
         if (!t.acts && !t.editing) {
-            finish("failed", "the touch controls take no touch now (Touch controls Off, or a "
-                             "gamepad connected with Touch controls on Auto)");
+            remote_finish("failed",
+                          "the touch controls take no touch now (Touch controls Off, or a "
+                          "gamepad connected with Touch controls on Auto)");
             return;
         }
         if (!pad_to_live()) {
@@ -478,19 +480,20 @@ static void drag_begin(const IcoRemoteCmd *c)
 
     ico_input_sdl_remote_touch_now(&t);
     if (s_fing[0].down) {
-        finish("refused", "drag's finger is down already (release first)");
+        remote_finish("refused", "drag's finger is down already (release first)");
         return;
     }
     if (ico_remote_spot_place(ico_input_sdl_touch_layout(), &c->spot[0], &s_cur.from[0],
                               &s_cur.from[1], why, sizeof(why)) != 0 ||
         ico_remote_spot_place(ico_input_sdl_touch_layout(), &c->spot[1], &s_cur.to[0], &s_cur.to[1],
                               why, sizeof(why)) != 0) {
-        finish("failed", "%s", why);
+        remote_finish("failed", "%s", why);
         return;
     }
     if (!t.acts && !t.editing) {
-        finish("failed", "the touch controls take no touch now (Touch controls Off, or a gamepad "
-                         "connected with Touch controls on Auto)");
+        remote_finish("failed",
+                      "the touch controls take no touch now (Touch controls Off, or a gamepad "
+                      "connected with Touch controls on Auto)");
         return;
     }
     if (!pad_to_live()) {
@@ -520,7 +523,8 @@ static void finger_step(unsigned tick)
         place_words(&s_cur.c.spot[0], s_cur.at, where, sizeof(where));
     }
     stick_words(stick, sizeof(stick));
-    finish("done", "%s; finger %d %s at %s", stick, s_cur.c.finger, moves[s_cur.c.touch], where);
+    remote_finish("done", "%s; finger %d %s at %s", stick, s_cur.c.finger, moves[s_cur.c.touch],
+                  where);
 }
 
 /* drag: the finger moved to its place for this Main tick; at the end of
@@ -543,8 +547,9 @@ static void drag_step(unsigned tick)
     finger_send(0, s_cur.to[0], s_cur.to[1], ICO_TOUCH_UP);
     place_words(&s_cur.c.spot[0], s_cur.from, a, sizeof(a));
     place_words(&s_cur.c.spot[1], s_cur.to, b, sizeof(b));
-    finish("done", "before the lift %s; dragged %s to %s over %u ticks, held %u, lifted at %u",
-           stick, a, b, s_cur.c.ticks, s_cur.c.hold, tick);
+    remote_finish("done",
+                  "before the lift %s; dragged %s to %s over %u ticks, held %u, lifted at %u",
+                  stick, a, b, s_cur.c.ticks, s_cur.c.hold, tick);
 }
 
 /* the verbs that load a pad script, refused while the remote's fingers are
@@ -558,7 +563,8 @@ static int pad_verb(int verb)
 
 /* ------------------------------------------------------- the state's result */
 
-static void state_done(int action, int slot, IcoStateResult r, const char *detail, void *user)
+static void remote_state_done(int action, int slot, IcoStateResult r, const char *detail,
+                              void *user)
 {
     (void)user;
     if (s_prevDone != NULL) {
@@ -570,8 +576,8 @@ static void state_done(int action, int slot, IcoStateResult r, const char *detai
     }
     s_cur.stateWait = 0;
     if (r != ICO_STATE_OK) {
-        finish("failed", "%s%s%s", ico_state_result_text(r), detail && detail[0] ? ": " : "",
-               detail ? detail : "");
+        remote_finish("failed", "%s%s%s", ico_state_result_text(r), detail && detail[0] ? ": " : "",
+                      detail ? detail : "");
         return;
     }
     if (action == 1) {
@@ -587,17 +593,17 @@ static void state_done(int action, int slot, IcoStateResult r, const char *detai
         }
         if (via) {
             snprintf(s_load, sizeof(s_load), "checkpoint slot %d (a state of %s)", slot, ver);
-            finish("done",
-                   "slot %d could not resume where it was saved: it continues from its "
-                   "checkpoint (a state of %s; not the same start as an exact resume)",
-                   slot, ver);
+            remote_finish("done",
+                          "slot %d could not resume where it was saved: it continues from its "
+                          "checkpoint (a state of %s; not the same start as an exact resume)",
+                          slot, ver);
         } else {
             snprintf(s_load, sizeof(s_load), "exact slot %d", slot);
-            finish("done", "slot %d resumed exactly at Main tick %u", slot, s_loadTick);
+            remote_finish("done", "slot %d resumed exactly at Main tick %u", slot, s_loadTick);
         }
         return;
     }
-    finish("done", "slot %d saved", slot);
+    remote_finish("done", "slot %d saved", slot);
 }
 
 static void hook_state_done(void)
@@ -607,7 +613,7 @@ static void hook_state_done(void)
     }
     s_doneHooked = 1;
     s_prevDone = ico_state_get_done_callback(&s_prevDoneUser);
-    ico_state_set_done_callback(state_done, NULL);
+    ico_state_set_done_callback(remote_state_done, NULL);
 }
 
 /* ------------------------------------------------------------ the commands */
@@ -863,15 +869,16 @@ static void begin(const IcoRemoteCmd *c)
     fprintf(stderr, "window: remote: command %u (%s): begins at Main tick %u\n", c->id, c->text,
             tick);
     if (pad_verb(c->verb) && fingers_down() > 0) {
-        finish("refused",
-               "the remote's fingers are down (%d): a pad script would take the pad from them; "
-               "lift them first (finger ID up, or release)",
-               fingers_down());
+        remote_finish(
+            "refused",
+            "the remote's fingers are down (%d): a pad script would take the pad from them; "
+            "lift them first (finger ID up, or release)",
+            fingers_down());
         return;
     }
     switch (c->verb) {
     case ICO_RV_PING:
-        finish("done", "the remote is here (run %s)", s_run);
+        remote_finish("done", "the remote is here (run %s)", s_run);
         break;
     case ICO_RV_IDLE:
         if (fingers_down() > 0) {
@@ -883,16 +890,16 @@ static void begin(const IcoRemoteCmd *c)
         /* fall through */
     case ICO_RV_PRESS:
         if (press(c->verb == ICO_RV_PRESS ? c->buttons : 0u, c->ticks, &s_cur.endTick) != 0) {
-            finish("failed", "the pad script was refused");
+            remote_finish("failed", "the pad script was refused");
         }
         break;
     case ICO_RV_HOLD:
         s_hold |= c->buttons;
         if (press(0u, 0u, &s_cur.endTick) != 0) {
-            finish("failed", "the pad script was refused");
+            remote_finish("failed", "the pad script was refused");
         } else {
-            finish("done", "%s held from Main tick %u until release",
-                   ico_remote_buttons_words(s_hold, why, sizeof(why)), s_cur.endTick);
+            remote_finish("done", "%s held from Main tick %u until release",
+                          ico_remote_buttons_words(s_hold, why, sizeof(why)), s_cur.endTick);
         }
         break;
     case ICO_RV_STICK: {
@@ -900,7 +907,7 @@ static void begin(const IcoRemoteCmd *c)
         st[c->stick ? 2 : 0] = c->x;
         st[c->stick ? 3 : 1] = c->y;
         if (pad_script(0u, st, c->ticks, &s_cur.endTick) != 0) {
-            finish("failed", "the pad script was refused");
+            remote_finish("failed", "the pad script was refused");
         }
         break;
     }
@@ -911,12 +918,12 @@ static void begin(const IcoRemoteCmd *c)
         s_padRemote = 0;
         window_bench_remote_drives(0);
         if (lifted > 0) {
-            finish("done",
-                   "the pad is the live controls' again (%d of the remote's fingers "
-                   "lifted)",
-                   lifted);
+            remote_finish("done",
+                          "the pad is the live controls' again (%d of the remote's fingers "
+                          "lifted)",
+                          lifted);
         } else {
-            finish("done", "the pad is the live controls' again");
+            remote_finish("done", "the pad is the live controls' again");
         }
         break;
     }
@@ -928,19 +935,19 @@ static void begin(const IcoRemoteCmd *c)
         break;
     case ICO_RV_SKIP_OPENING:
         ico_opt_set_skip_opening(1);
-        finish("done",
-               "Skip the opening on for this process alone (not written to the settings): the "
-               "boot reads it at its start, so it applied only if its file was in the folder "
-               "before the start");
+        remote_finish(
+            "done", "Skip the opening on for this process alone (not written to the settings): the "
+                    "boot reads it at its start, so it applied only if its file was in the folder "
+                    "before the start");
         break;
     case ICO_RV_STATE_LOAD:
     case ICO_RV_STATE_SAVE:
         if (!ico_state_available()) {
-            finish("failed", "save states are off: %s", ico_state_off_reason());
+            remote_finish("failed", "save states are off: %s", ico_state_off_reason());
             break;
         }
         if (c->verb == ICO_RV_STATE_SAVE && !ico_state_can_save_here()) {
-            finish("refused", "a state is saved on the pause menu alone (pause first)");
+            remote_finish("refused", "a state is saved on the pause menu alone (pause first)");
             break;
         }
         hook_state_done();
@@ -949,37 +956,38 @@ static void begin(const IcoRemoteCmd *c)
         break;
     case ICO_RV_BENCH_KEEP:
         if (window_bench_keep_now(c->kind, why, sizeof(why))) {
-            finish("done", "frame %u as %s: %s", rd_frame_number(), ico_remote_kind_name(c->kind),
-                   why);
+            remote_finish("done", "frame %u as %s: %s", rd_frame_number(),
+                          ico_remote_kind_name(c->kind), why);
         } else {
-            finish("failed", "%s", why);
+            remote_finish("failed", "%s", why);
         }
         break;
     case ICO_RV_BENCH_FILE: {
         size_t len = 0;
         void *buf = read_frame(c->name, &len, why, sizeof(why));
         if (buf == NULL) {
-            finish("failed", "%s", why);
+            remote_finish("failed", "%s", why);
         } else if (window_bench_keep_bytes(c->kind, buf, len, why, sizeof(why))) {
-            finish("done", "%s (%zu bytes) as %s: %s", c->name, len, ico_remote_kind_name(c->kind),
-                   why);
+            remote_finish("done", "%s (%zu bytes) as %s: %s", c->name, len,
+                          ico_remote_kind_name(c->kind), why);
         } else {
-            finish("failed", "%s", why);
+            remote_finish("failed", "%s", why);
         }
         break;
     }
     case ICO_RV_BENCH_RUN: {
         WindowBenchReport rep;
         if (!window_bench_run_rows(c->rows[0] ? &c->rowSel : NULL)) {
-            finish("failed", "no frame held for the bench (bench-keep or bench-file first), or "
-                             "the bench is off or running");
+            remote_finish("failed",
+                          "no frame held for the bench (bench-keep or bench-file first), or "
+                          "the bench is off or running");
             break;
         }
         window_bench_report(&rep);
-        finish("done",
-               "the bench ended (%s): %d of %d frames, %d rows (rows chosen: %s); "
-               "manifest.txt written",
-               rep.ended, rep.framesRun, rep.frames, rep.rows, rep.rowsChosen);
+        remote_finish("done",
+                      "the bench ended (%s): %d of %d frames, %d rows (rows chosen: %s); "
+                      "manifest.txt written",
+                      rep.ended, rep.framesRun, rep.frames, rep.rows, rep.rowsChosen);
         break;
     }
     case ICO_RV_BENCH_SAVE:
@@ -987,14 +995,14 @@ static void begin(const IcoRemoteCmd *c)
         /* the frames a later bench-file times: <files>/remote/frames/ */
         char dir[ICO_PATH_MAX];
         if (ico_path_join(dir, sizeof(dir), s_dir, "frames") != 0 || ico_make_dir(dir) != 0) {
-            finish("failed", "no frames folder under %s (errno %d)", s_dir, errno);
+            remote_finish("failed", "no frames folder under %s (errno %d)", s_dir, errno);
             break;
         }
         if (c->verb == ICO_RV_BENCH_SAVE) {
             if (window_bench_save_to(dir, why, sizeof(why)) < 0) {
-                finish("failed", "%s", why);
+                remote_finish("failed", "%s", why);
             } else {
-                finish("done", "%s", why);
+                remote_finish("done", "%s", why);
             }
             break;
         }
@@ -1005,37 +1013,38 @@ static void begin(const IcoRemoteCmd *c)
         if (!rd_frame_retained(newest) ||
             !rd_dump_retained_frame_mem(newest, &buf, &len, &dumped) || buf == NULL) {
             free(buf);
-            finish("failed", "the renderer no longer holds frame %u or could not copy it", newest);
+            remote_finish("failed", "the renderer no longer holds frame %u or could not copy it",
+                          newest);
             break;
         }
         if (ico_remote_write_atomic(dir, c->name, (const char *)buf, len, why, sizeof(why)) != 0) {
-            finish("failed", "%s", why);
+            remote_finish("failed", "%s", why);
         } else {
-            finish("done", "frame %u (stage %d, screen %d, %zu bytes) written to frames/%s", dumped,
-                   stage_no, current_layout_id, len, c->name);
+            remote_finish("done", "frame %u (stage %d, screen %d, %zu bytes) written to frames/%s",
+                          dumped, stage_no, current_layout_id, len, c->name);
         }
         free(buf);
         break;
     }
     case ICO_RV_HELD_AT:
         if (window_held_at(c->list, why, sizeof(why))) {
-            finish("done", "%s", why);
+            remote_finish("done", "%s", why);
         } else {
-            finish("failed", "%s", why);
+            remote_finish("failed", "%s", why);
         }
         break;
     case ICO_RV_HELD_WORST:
         (void)window_held_worst(why, sizeof(why));
-        finish("done", "%s", why);
+        remote_finish("done", "%s", why);
         break;
     case ICO_RV_HELD_SAVE: {
         char dir[ICO_PATH_MAX];
         if (ico_path_join(dir, sizeof(dir), s_dir, "frames") != 0 || ico_make_dir(dir) != 0) {
-            finish("failed", "no frames folder under %s (errno %d)", s_dir, errno);
+            remote_finish("failed", "no frames folder under %s (errno %d)", s_dir, errno);
         } else if (window_held_save(dir, why, sizeof(why)) < 0) {
-            finish("failed", "%s", why);
+            remote_finish("failed", "%s", why);
         } else {
-            finish("done", "%s", why);
+            remote_finish("done", "%s", why);
         }
         break;
     }
@@ -1052,10 +1061,10 @@ static void begin(const IcoRemoteCmd *c)
                     c->id, c->text, window_gfx_trial_word());
             s_cur.gfxHold = 1;
         } else if (ui_settings_graphics_remote(c->name, why, (unsigned)sizeof(why)) != 0) {
-            finish("refused", "%s", why);
+            remote_finish("refused", "%s", why);
         } else if (strcmp(c->name, "keep") == 0) {
-            finish("done", "%s; the settings written: %s", why,
-                   ico_config_save() == 0 ? "yes" : "no (the log says why)");
+            remote_finish("done", "%s; the settings written: %s", why,
+                          ico_config_save() == 0 ? "yes" : "no (the log says why)");
         } else {
             fprintf(stderr, "window: remote: command %u (%s): %s\n", c->id, c->text, why);
             s_cur.gfxWait = 1;
@@ -1065,7 +1074,7 @@ static void begin(const IcoRemoteCmd *c)
         /* the blind test (window_blind.h): runs on from the pump */
         char res[300];
         const int r = window_blind_command(c, res, sizeof(res));
-        finish(r == 0 ? "done" : "failed", "%s", res);
+        remote_finish(r == 0 ? "done" : "failed", "%s", res);
         break;
     }
     case ICO_RV_ASAN_CHECK:
@@ -1080,19 +1089,19 @@ static void begin(const IcoRemoteCmd *c)
             fflush(stderr);
             marks = asan_check_arena();
             if (marks < 0) {
-                finish("failed", "no block from the game's allocator (the game's memory is "
-                                 "not set up yet)");
+                remote_finish("failed", "no block from the game's allocator (the game's memory is "
+                                        "not set up yet)");
             } else if ((marks & 1) == 0) {
-                finish("failed", "the byte past the block was not poisoned: the game's "
-                                 "blocks are not marked in this build");
+                remote_finish("failed", "the byte past the block was not poisoned: the game's "
+                                        "blocks are not marked in this build");
             } else {
                 /* only with halt_on_error=0 */
-                finish("done",
-                       "read past the block and the run went on (halt_on_error=0); "
-                       "the released block was %s",
-                       (marks & 2) ? "poisoned too"
-                                   : "not poisoned (ICO_HEAP_ASAN_FREE is "
-                                     "not 1)");
+                remote_finish("done",
+                              "read past the block and the run went on (halt_on_error=0); "
+                              "the released block was %s",
+                              (marks & 2) ? "poisoned too"
+                                          : "not poisoned (ICO_HEAP_ASAN_FREE is "
+                                            "not 1)");
             }
             break;
         }
@@ -1102,20 +1111,22 @@ static void begin(const IcoRemoteCmd *c)
                 c->id, c->text);
         fflush(stderr);
         if (!asan_check_heap()) {
-            finish("failed", "the byte past the block was not poisoned: the heap is not the "
-                             "sanitizer's");
+            remote_finish("failed", "the byte past the block was not poisoned: the heap is not the "
+                                    "sanitizer's");
         } else {
             /* only with halt_on_error=0 (the wrap script's options file) */
-            finish("done", "written past the block and the run went on (halt_on_error=0): the "
-                           "report is in files/asan/asan.<pid>");
+            remote_finish("done",
+                          "written past the block and the run went on (halt_on_error=0): the "
+                          "report is in files/asan/asan.<pid>");
         }
 #else
-        finish("refused", "asan-check runs in the AddressSanitizer build alone");
+        remote_finish("refused", "asan-check runs in the AddressSanitizer build alone");
 #endif
         break;
     case ICO_RV_SNAP:
         report_picture_arm();
-        finish("done", "the bug report's picture armed: its dump follows in about 3 s (logs)");
+        remote_finish("done",
+                      "the bug report's picture armed: its dump follows in about 3 s (logs)");
         break;
     default:
         break; /* the helpers run from the pump */
@@ -1173,17 +1184,17 @@ static void helper_step(void)
         return; /* done once the last press is off the pad */
     }
     if (r == ICO_RG_DONE) {
-        finish("done", "%s (stage %d, screen %d)", why, stage_no, current_layout_id);
+        remote_finish("done", "%s (stage %d, screen %d)", why, stage_no, current_layout_id);
         return;
     }
     if (r == ICO_RG_FAILED) {
-        finish("failed", "%s (stage %d, screen %d)", why, stage_no, current_layout_id);
+        remote_finish("failed", "%s (stage %d, screen %d)", why, stage_no, current_layout_id);
         return;
     }
     if (tick - s_cur.startTick > s_cur.c.ticks || now_ms() - s_cur.startMs > HELPER_WALL_MS) {
-        finish("failed", "not reached in %u Main ticks (%.0f s): %s (stage %d, screen %d)",
-               tick - s_cur.startTick, (now_ms() - s_cur.startMs) / 1000.0, why, stage_no,
-               current_layout_id);
+        remote_finish("failed", "not reached in %u Main ticks (%.0f s): %s (stage %d, screen %d)",
+                      tick - s_cur.startTick, (now_ms() - s_cur.startMs) / 1000.0, why, stage_no,
+                      current_layout_id);
         return;
     }
     if (s_cur.pressEnd != 0) {
@@ -1206,7 +1217,7 @@ static void helper_step(void)
         return;
     }
     if (press((unsigned)word, PRESS_TICKS, &s_cur.pressEnd) != 0) {
-        finish("failed", "the pad script was refused");
+        remote_finish("failed", "the pad script was refused");
         return;
     }
     s_cur.pressStage = stage_no;
@@ -1259,8 +1270,8 @@ static void step(void)
             if (tick >= s_cur.endTick) {
                 char stick[256];
                 stick_words(stick, sizeof(stick));
-                finish("done", "%s; %u Main ticks waited with the remote's fingers down", stick,
-                       s_cur.c.ticks);
+                remote_finish("done", "%s; %u Main ticks waited with the remote's fingers down",
+                              stick, s_cur.c.ticks);
                 return;
             }
             break;
@@ -1269,8 +1280,8 @@ static void step(void)
     case ICO_RV_PRESS:
     case ICO_RV_STICK:
         if (tick > s_cur.endTick) {
-            finish("done", "Main ticks %u to %u", s_cur.endTick - s_cur.c.ticks,
-                   s_cur.endTick - 1u);
+            remote_finish("done", "Main ticks %u to %u", s_cur.endTick - s_cur.c.ticks,
+                          s_cur.endTick - 1u);
             return;
         }
         break;
@@ -1289,19 +1300,19 @@ static void step(void)
         if (s_cur.gfxHold) {
             if (window_gfx_trial_pending()) {
                 if (now - s_cur.startMs > GRAPHICS_WAIT_MS) {
-                    finish("failed", "no keep countdown in %.0f s (the trial at %s)",
-                           GRAPHICS_WAIT_MS / 1000.0, window_gfx_trial_word());
+                    remote_finish("failed", "no keep countdown in %.0f s (the trial at %s)",
+                                  GRAPHICS_WAIT_MS / 1000.0, window_gfx_trial_word());
                 }
                 return;
             }
             char why[200];
             s_cur.gfxHold = 0;
             if (ui_settings_graphics_remote(s_cur.c.name, why, (unsigned)sizeof(why)) != 0) {
-                finish("refused", "%s", why);
+                remote_finish("refused", "%s", why);
             } else if (strcmp(s_cur.c.name, "keep") == 0) {
-                finish("done", "%s after %.1f s held; the settings written: %s", why,
-                       (now - s_cur.startMs) / 1000.0,
-                       ico_config_save() == 0 ? "yes" : "no (the log says why)");
+                remote_finish("done", "%s after %.1f s held; the settings written: %s", why,
+                              (now - s_cur.startMs) / 1000.0,
+                              ico_config_save() == 0 ? "yes" : "no (the log says why)");
             } else {
                 s_cur.gfxWait = 1;
             }
@@ -1310,31 +1321,34 @@ static void step(void)
         if (s_cur.gfxWait) {
             const int st = ui_settings_graphics_remote_state();
             if (st == UI_GFX_SWITCH_DONE && strcmp(s_cur.c.name, "revert") != 0) {
-                finish("done",
-                       "on trial on %s after %.1f s: graphics-api keep or graphics-api revert "
-                       "(the 10 s countdown, or a tap or button first after a switch over 10 s)",
-                       rhi_backend_kind_name(rhi_backend()), (now - s_cur.startMs) / 1000.0);
+                remote_finish(
+                    "done",
+                    "on trial on %s after %.1f s: graphics-api keep or graphics-api revert "
+                    "(the 10 s countdown, or a tap or button first after a switch over 10 s)",
+                    rhi_backend_kind_name(rhi_backend()), (now - s_cur.startMs) / 1000.0);
             } else if (st == UI_GFX_SWITCH_FAILED) {
-                finish(strcmp(s_cur.c.name, "revert") == 0 ? "done" : "failed",
-                       "running %s after %.1f s (the window's lines say how)",
-                       rhi_backend_kind_name(rhi_backend()), (now - s_cur.startMs) / 1000.0);
+                remote_finish(strcmp(s_cur.c.name, "revert") == 0 ? "done" : "failed",
+                              "running %s after %.1f s (the window's lines say how)",
+                              rhi_backend_kind_name(rhi_backend()), (now - s_cur.startMs) / 1000.0);
             } else if (now - s_cur.startMs > GRAPHICS_WAIT_MS) {
-                finish("failed", "the switch had no result in %.0f s", GRAPHICS_WAIT_MS / 1000.0);
+                remote_finish("failed", "the switch had no result in %.0f s",
+                              GRAPHICS_WAIT_MS / 1000.0);
             }
         }
         return; /* the switch holds the Main tick: not a standstill */
     case ICO_RV_STATE_LOAD:
     case ICO_RV_STATE_SAVE:
         if (s_cur.stateWait && now - s_cur.startMs > STATE_WAIT_MS) {
-            finish("failed", "no result from the save states in %.0f s", STATE_WAIT_MS / 1000.0);
+            remote_finish("failed", "no result from the save states in %.0f s",
+                          STATE_WAIT_MS / 1000.0);
         }
         return; /* a load moves the tick back: not a standstill */
     default:
         break;
     }
     if (now - s_cur.lastMoveMs > STILL_MS) {
-        finish("failed", "the Main tick stood still at %u for %.0f s", tick,
-               (now - s_cur.lastMoveMs) / 1000.0);
+        remote_finish("failed", "the Main tick stood still at %u for %.0f s", tick,
+                      (now - s_cur.lastMoveMs) / 1000.0);
     }
 }
 

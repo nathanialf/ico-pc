@@ -17,7 +17,7 @@
 #define REMOTE_PATH_MAX 1024
 
 /* appends to out at *at (cut to cap, *at kept at most cap - 1) */
-static void put(char *out, size_t cap, size_t *at, const char *fmt, ...)
+static void remote_status_put(char *out, size_t cap, size_t *at, const char *fmt, ...)
 {
     va_list ap;
     int w;
@@ -54,93 +54,96 @@ size_t ico_remote_status_text(const IcoRemoteStatus *s, char *out, size_t cap)
         return 0;
     }
     out[0] = '\0';
-    put(out, cap, &at, "seq=%llu\n", (unsigned long long)s->seq);
-    put(out, cap, &at, "version=%s\n", one_line(s->version, a, sizeof(a)));
-    put(out, cap, &at, "commit=%s\n", one_line(s->commit, a, sizeof(a)));
-    put(out, cap, &at, "run=%s\n", one_line(s->run, a, sizeof(a)));
-    put(out, cap, &at, "uptime=%.1f\n", s->uptime);
-    put(out, cap, &at, "stage=%s\n", s->stage);
-    put(out, cap, &at, "stage_no=%d\n", s->stageNo);
-    put(out, cap, &at, "screen=%d\n", s->layout);
-    put(out, cap, &at, "control=%d\n", s->control);
-    put(out, cap, &at, "first_room=%d\n", s->firstRoom);
-    put(out, cap, &at, "pause_menu=%d\n", s->pauseMenu);
-    put(out, cap, &at, "scene=%d\n", s->scene);
-    put(out, cap, &at, "movie=%d\n", s->movie);
-    put(out, cap, &at, "main_tick=%u\n", s->mainTick);
-    put(out, cap, &at, "vsync=%u\n", s->vsync);
-    put(out, cap, &at, "pictures=%llu\n", (unsigned long long)s->pictures);
-    put(out, cap, &at, "fps=%.1f\n", s->fps);
+    remote_status_put(out, cap, &at, "seq=%llu\n", (unsigned long long)s->seq);
+    remote_status_put(out, cap, &at, "version=%s\n", one_line(s->version, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "commit=%s\n", one_line(s->commit, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "run=%s\n", one_line(s->run, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "uptime=%.1f\n", s->uptime);
+    remote_status_put(out, cap, &at, "stage=%s\n", s->stage);
+    remote_status_put(out, cap, &at, "stage_no=%d\n", s->stageNo);
+    remote_status_put(out, cap, &at, "screen=%d\n", s->layout);
+    remote_status_put(out, cap, &at, "control=%d\n", s->control);
+    remote_status_put(out, cap, &at, "first_room=%d\n", s->firstRoom);
+    remote_status_put(out, cap, &at, "pause_menu=%d\n", s->pauseMenu);
+    remote_status_put(out, cap, &at, "scene=%d\n", s->scene);
+    remote_status_put(out, cap, &at, "movie=%d\n", s->movie);
+    remote_status_put(out, cap, &at, "main_tick=%u\n", s->mainTick);
+    remote_status_put(out, cap, &at, "vsync=%u\n", s->vsync);
+    remote_status_put(out, cap, &at, "pictures=%llu\n", (unsigned long long)s->pictures);
+    remote_status_put(out, cap, &at, "fps=%.1f\n", s->fps);
     if (s->gpuMs >= 0.0) {
-        put(out, cap, &at, "gpu_ms=%.2f\n", s->gpuMs);
+        remote_status_put(out, cap, &at, "gpu_ms=%.2f\n", s->gpuMs);
     } else {
-        put(out, cap, &at, "gpu_ms=none\n");
+        remote_status_put(out, cap, &at, "gpu_ms=none\n");
     }
-    put(out, cap, &at, "thermal=%d\n", s->thermal);
+    remote_status_put(out, cap, &at, "thermal=%d\n", s->thermal);
     if (s->headroom >= 0.0) {
-        put(out, cap, &at, "headroom=%.2f\n", s->headroom);
+        remote_status_put(out, cap, &at, "headroom=%.2f\n", s->headroom);
     } else {
-        put(out, cap, &at, "headroom=none\n");
+        remote_status_put(out, cap, &at, "headroom=none\n");
     }
     if (s->batteryC > -100.0) {
-        put(out, cap, &at, "battery_c=%.1f\n", s->batteryC);
+        remote_status_put(out, cap, &at, "battery_c=%.1f\n", s->batteryC);
     } else {
-        put(out, cap, &at, "battery_c=none (%s)\n", one_line(s->batteryWhy, a, sizeof(a)));
+        remote_status_put(out, cap, &at, "battery_c=none (%s)\n",
+                          one_line(s->batteryWhy, a, sizeof(a)));
     }
     for (int i = 0; i < s->nPaths && i < ICO_REMOTE_PATHS; i++) {
-        put(out, cap, &at, "path.%s=%s\n", s->path[i].name,
-            one_line(s->path[i].state, a, sizeof(a)));
+        remote_status_put(out, cap, &at, "path.%s=%s\n", s->path[i].name,
+                          one_line(s->path[i].state, a, sizeof(a)));
     }
-    put(out, cap, &at, "bench=%s\n", s->bench);
-    put(out, cap, &at, "bench_phase=%s\n", s->benchPhase);
-    put(out, cap, &at, "bench_frame=%d\n", s->benchFrame);
-    put(out, cap, &at, "bench_frames=%d\n", s->benchFrames);
-    put(out, cap, &at, "bench_percent=%d\n", s->benchPercent);
-    put(out, cap, &at, "bench_round=%d\n", s->benchRound);
-    put(out, cap, &at, "bench_rounds=%d\n", s->benchRounds);
-    put(out, cap, &at, "bench_text=%s\n", one_line(s->benchText, a, sizeof(a)));
-    put(out, cap, &at, "bench_kept=%d\n", s->benchKept);
-    put(out, cap, &at, "bench_held=%d\n", s->benchHeld);
-    put(out, cap, &at, "bench_list=%s\n", one_line(s->benchList, a, sizeof(a)));
-    put(out, cap, &at, "bench_runs=%d\n", s->benchRuns);
-    put(out, cap, &at, "bench_ended=%s\n", one_line(s->benchEnded, a, sizeof(a)));
-    put(out, cap, &at, "pad=%s\n", s->padRemote ? "remote" : "live");
+    remote_status_put(out, cap, &at, "bench=%s\n", s->bench);
+    remote_status_put(out, cap, &at, "bench_phase=%s\n", s->benchPhase);
+    remote_status_put(out, cap, &at, "bench_frame=%d\n", s->benchFrame);
+    remote_status_put(out, cap, &at, "bench_frames=%d\n", s->benchFrames);
+    remote_status_put(out, cap, &at, "bench_percent=%d\n", s->benchPercent);
+    remote_status_put(out, cap, &at, "bench_round=%d\n", s->benchRound);
+    remote_status_put(out, cap, &at, "bench_rounds=%d\n", s->benchRounds);
+    remote_status_put(out, cap, &at, "bench_text=%s\n", one_line(s->benchText, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "bench_kept=%d\n", s->benchKept);
+    remote_status_put(out, cap, &at, "bench_held=%d\n", s->benchHeld);
+    remote_status_put(out, cap, &at, "bench_list=%s\n", one_line(s->benchList, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "bench_runs=%d\n", s->benchRuns);
+    remote_status_put(out, cap, &at, "bench_ended=%s\n", one_line(s->benchEnded, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "pad=%s\n", s->padRemote ? "remote" : "live");
     if (s->touchDevice) {
-        put(out, cap, &at, "touch=fingers:%d remote:%d shown:%d acts:%d editor:%d holds:%s\n",
+        remote_status_put(
+            out, cap, &at, "touch=fingers:%d remote:%d shown:%d acts:%d editor:%d holds:%s\n",
             s->touchFingers, s->touchRemote, s->touchShown, s->touchActs, s->touchEditor,
             s->touchHolds[0] ? one_line(s->touchHolds, a, sizeof(a)) : "none");
     } else {
-        put(out, cap, &at, "touch=none\n");
+        remote_status_put(out, cap, &at, "touch=none\n");
     }
-    put(out, cap, &at, "cam_stick=%u,%u\n", s->camRx, s->camRy);
-    put(out, cap, &at, "cam_stick_pushed=%u,%u\n", s->camPushedRx, s->camPushedRy);
-    put(out, cap, &at, "cam_stick_from=%s\n",
-        s->camFrom == 1   ? "live"
-        : s->camFrom == 2 ? "script"
-                          : "none");
-    put(out, cap, &at, "cam_stick_turn=%s%s%s%s\n", (s->camTurned & 1u) ? "x" : "",
-        (s->camTurned & 3u) == 3u ? "+" : "", (s->camTurned & 2u) ? "y" : "",
-        (s->camTurned & 3u) == 0u ? "none" : "");
-    put(out, cap, &at, "cam_stick_mirror=%d\n", s->camMirror);
-    put(out, cap, &at, "cam_stick_reads=%lu\n", s->camReads);
-    put(out, cap, &at, "cmd_seen=%u\n", s->cmdSeen);
-    put(out, cap, &at, "cmd_queued=%d\n", s->cmdQueued);
-    put(out, cap, &at, "cmd_running=%u\n", s->cmdRun);
-    put(out, cap, &at, "cmd_running_verb=%s\n", s->cmdRunVerb);
-    put(out, cap, &at, "cmd_last=%u\n", s->cmdLast);
-    put(out, cap, &at, "cmd_last_verb=%s\n", s->cmdLastVerb);
-    put(out, cap, &at, "cmd_last_state=%s\n", s->cmdLastState);
-    put(out, cap, &at, "cmd_last_result=%s\n", one_line(s->cmdLastResult, a, sizeof(a)));
-    put(out, cap, &at, "load=%s\n", one_line(s->load, a, sizeof(a)));
-    put(out, cap, &at, "load_tick=%u\n", s->loadTick);
-    put(out, cap, &at, "ready=%d\n", s->ready);
-    put(out, cap, &at, "held_mode=%s\n", s->heldMode[0] ? s->heldMode : "off");
-    put(out, cap, &at, "held_frames=%d\n", s->heldFrames);
-    put(out, cap, &at, "held_mb=%u\n", s->heldMb);
-    put(out, cap, &at, "held_worst=%s\n", one_line(s->heldWorst, a, sizeof(a)));
-    put(out, cap, &at, "held_at=%s\n", one_line(s->heldAt, a, sizeof(a)));
-    put(out, cap, &at, "trial=%s\n", s->trial[0] ? s->trial : "none");
-    put(out, cap, &at, "end=1\n");
+    remote_status_put(out, cap, &at, "cam_stick=%u,%u\n", s->camRx, s->camRy);
+    remote_status_put(out, cap, &at, "cam_stick_pushed=%u,%u\n", s->camPushedRx, s->camPushedRy);
+    remote_status_put(out, cap, &at, "cam_stick_from=%s\n",
+                      s->camFrom == 1   ? "live"
+                      : s->camFrom == 2 ? "script"
+                                        : "none");
+    remote_status_put(out, cap, &at, "cam_stick_turn=%s%s%s%s\n", (s->camTurned & 1u) ? "x" : "",
+                      (s->camTurned & 3u) == 3u ? "+" : "", (s->camTurned & 2u) ? "y" : "",
+                      (s->camTurned & 3u) == 0u ? "none" : "");
+    remote_status_put(out, cap, &at, "cam_stick_mirror=%d\n", s->camMirror);
+    remote_status_put(out, cap, &at, "cam_stick_reads=%lu\n", s->camReads);
+    remote_status_put(out, cap, &at, "cmd_seen=%u\n", s->cmdSeen);
+    remote_status_put(out, cap, &at, "cmd_queued=%d\n", s->cmdQueued);
+    remote_status_put(out, cap, &at, "cmd_running=%u\n", s->cmdRun);
+    remote_status_put(out, cap, &at, "cmd_running_verb=%s\n", s->cmdRunVerb);
+    remote_status_put(out, cap, &at, "cmd_last=%u\n", s->cmdLast);
+    remote_status_put(out, cap, &at, "cmd_last_verb=%s\n", s->cmdLastVerb);
+    remote_status_put(out, cap, &at, "cmd_last_state=%s\n", s->cmdLastState);
+    remote_status_put(out, cap, &at, "cmd_last_result=%s\n",
+                      one_line(s->cmdLastResult, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "load=%s\n", one_line(s->load, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "load_tick=%u\n", s->loadTick);
+    remote_status_put(out, cap, &at, "ready=%d\n", s->ready);
+    remote_status_put(out, cap, &at, "held_mode=%s\n", s->heldMode[0] ? s->heldMode : "off");
+    remote_status_put(out, cap, &at, "held_frames=%d\n", s->heldFrames);
+    remote_status_put(out, cap, &at, "held_mb=%u\n", s->heldMb);
+    remote_status_put(out, cap, &at, "held_worst=%s\n", one_line(s->heldWorst, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "held_at=%s\n", one_line(s->heldAt, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "trial=%s\n", s->trial[0] ? s->trial : "none");
+    remote_status_put(out, cap, &at, "end=1\n");
     return at;
 }
 
@@ -182,7 +185,8 @@ size_t ico_remote_status_line(const IcoRemoteStatus *s, char *out, size_t cap)
         return 0;
     }
     out[0] = '\0';
-    put(out, cap, &at,
+    remote_status_put(
+        out, cap, &at,
         "seq=%llu stage=%s stage_no=%d screen=%d control=%d first_room=%d pause_menu=%d "
         "scene=%d movie=%d main_tick=%u fps=%.1f bench=%s bench_frame=%d/%d bench_runs=%d "
         "bench_held=%d cmd_seen=%u cmd_last=%u cmd_last_state=%s load_tick=%u ready=%d",
@@ -245,25 +249,25 @@ size_t ico_remote_manifest_text(const IcoRemoteManifest *m, char *out, size_t ca
         return 0;
     }
     out[0] = '\0';
-    put(out, cap, &at, "run=%s\n", one_line(m->run, a, sizeof(a)));
-    put(out, cap, &at, "bench_run=%d\n", m->benchRun);
-    put(out, cap, &at, "where=%s\n", one_line(m->where, a, sizeof(a)));
-    put(out, cap, &at, "ended=%s\n", one_line(m->ended, a, sizeof(a)));
-    put(out, cap, &at, "frames=%d\n", m->frames);
-    put(out, cap, &at, "frames_timed=%d\n", m->framesRun);
-    put(out, cap, &at, "rows=%d\n", m->rows);
-    put(out, cap, &at, "variants=%d\n", m->variants);
-    put(out, cap, &at, "variants_timed=%d\n", m->ran);
-    put(out, cap, &at, "pictures_compared=%d\n", m->picCompared);
-    put(out, cap, &at, "pictures_differing=%d\n", m->picDiffering);
-    put(out, cap, &at, "seconds=%.1f\n", m->seconds);
-    put(out, cap, &at, "held=%d\n", m->held);
-    put(out, cap, &at, "list=%s\n", one_line(m->list, a, sizeof(a)));
-    put(out, cap, &at, "files=%d\n", m->nFiles);
+    remote_status_put(out, cap, &at, "run=%s\n", one_line(m->run, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "bench_run=%d\n", m->benchRun);
+    remote_status_put(out, cap, &at, "where=%s\n", one_line(m->where, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "ended=%s\n", one_line(m->ended, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "frames=%d\n", m->frames);
+    remote_status_put(out, cap, &at, "frames_timed=%d\n", m->framesRun);
+    remote_status_put(out, cap, &at, "rows=%d\n", m->rows);
+    remote_status_put(out, cap, &at, "variants=%d\n", m->variants);
+    remote_status_put(out, cap, &at, "variants_timed=%d\n", m->ran);
+    remote_status_put(out, cap, &at, "pictures_compared=%d\n", m->picCompared);
+    remote_status_put(out, cap, &at, "pictures_differing=%d\n", m->picDiffering);
+    remote_status_put(out, cap, &at, "seconds=%.1f\n", m->seconds);
+    remote_status_put(out, cap, &at, "held=%d\n", m->held);
+    remote_status_put(out, cap, &at, "list=%s\n", one_line(m->list, a, sizeof(a)));
+    remote_status_put(out, cap, &at, "files=%d\n", m->nFiles);
     for (int i = 0; i < m->nFiles && i < ICO_REMOTE_FILES; i++) {
-        put(out, cap, &at, "file=%s\n", one_line(m->file[i], a, sizeof(a)));
+        remote_status_put(out, cap, &at, "file=%s\n", one_line(m->file[i], a, sizeof(a)));
     }
-    put(out, cap, &at, "end=1\n");
+    remote_status_put(out, cap, &at, "end=1\n");
     return at;
 }
 

@@ -238,7 +238,7 @@ void ico_cutw_count(IcoCutCounts *k, const IcoCutWindow *w)
 }
 
 /* the open window closed: judged, handed out */
-static void finish(IcoCutWatch *c, int why, IcoCutWindow *closed)
+static void cut_watch_finish(IcoCutWatch *c, int why, IcoCutWindow *closed)
 {
     c->cur.closed = why;
     ico_cutw_judge(c, &c->cur);
@@ -272,7 +272,7 @@ int ico_cutw_push(IcoCutWatch *c, const IcoCutPic *p, int why, IcoCutWindow *clo
     }
     if (why != ICO_CUTW_WHY_NONE) {
         if (c->open) {
-            finish(c, ICO_CUTW_NEXT, closed);
+            cut_watch_finish(c, ICO_CUTW_NEXT, closed);
             out = 1;
         }
         memset(&c->cur, 0, sizeof(c->cur));
@@ -313,7 +313,7 @@ int ico_cutw_push(IcoCutWatch *c, const IcoCutPic *p, int why, IcoCutWindow *clo
     c->cur.mixed |= p->sw != c->cur.sw;
     c->count++;
     if (c->count >= ICO_CUTW_PICS) {
-        finish(c, ICO_CUTW_FULL, closed);
+        cut_watch_finish(c, ICO_CUTW_FULL, closed);
         out = 1;
     }
     return out;
@@ -325,7 +325,7 @@ int ico_cutw_break(IcoCutWatch *c, IcoCutWindow *closed)
     if (!c->open) {
         return 0;
     }
-    finish(c, ICO_CUTW_GAP, closed);
+    cut_watch_finish(c, ICO_CUTW_GAP, closed);
     return 1;
 }
 

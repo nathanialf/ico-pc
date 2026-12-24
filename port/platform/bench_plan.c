@@ -423,7 +423,7 @@ int ico_bench_k(double pictureMs, int blocks, int w, double budgetMs, int least,
 
 /* ----------------------------------------------------------- statistics */
 
-static int cmpFloat(const void *a, const void *b)
+static int bench_plan_cmp(const void *a, const void *b)
 {
     const float x = *(const float *)a, y = *(const float *)b;
     return (x > y) - (x < y);
@@ -440,7 +440,7 @@ double ico_bench_quantile(const float *v, int n, double p)
         return 0.0;
     }
     memcpy(s, v, (size_t)n * sizeof(float));
-    qsort(s, (size_t)n, sizeof(float), cmpFloat);
+    qsort(s, (size_t)n, sizeof(float), bench_plan_cmp);
     const double h = (double)(n - 1) * p;
     const int lo = (int)floor(h);
     double q = s[lo];

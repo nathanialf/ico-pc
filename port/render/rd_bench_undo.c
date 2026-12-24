@@ -80,7 +80,7 @@ static void idle(void)
 /* the frame's VU meshes held in the arena, each once, in the order the
    upload takes them (rd_upload.c rd__upload_meshes: the lists, then their
    commands) */
-static void collect(void)
+static void bench_undo_collect(void)
 {
     s_ar.n = 0;
     for (int l = rd__first_list(s_frame != NULL ? (int)s_frame->keep : 0);
@@ -156,7 +156,7 @@ static void takeB(void)
 
 /* every mesh of the list let go, then each placed at its place in at (NULL:
    none, the next upload places it by first fit); the count placed */
-static uint32_t place(const RdMeshPlace *at)
+static uint32_t bench_undo_place(const RdMeshPlace *at)
 {
     for (uint32_t i = 0; i < s_ar.n; i++) {
         rd__mesh_gpu_drop_now(rd__mesh_rec(s_ar.id[i]));
@@ -180,16 +180,16 @@ static void arenaSet(void)
     if (!s_ar.taken) {
         memset(&s_ar.u, 0, sizeof(s_ar.u));
         s_ar.u.kind = ICO_BENCH_UNDO_ARENA;
-        collect();
+        bench_undo_collect();
         s_ar.taken = true;
         s_ar.u.meshes = s_ar.n;
         s_ar.u.retiredFreed = freed;
         s_ar.u.retiredBytes = bytes;
-        (void)place(NULL); /* the next upload: first fit, in the frame's order */
+        (void)bench_undo_place(NULL); /* the next upload: first fit, in the frame's order */
     } else if (s_ar.bKnown) {
-        (void)place(s_ar.b);
+        (void)bench_undo_place(s_ar.b);
     } else {
-        (void)place(NULL); /* not uploaded since: first fit again */
+        (void)bench_undo_place(NULL); /* not uploaded since: first fit again */
     }
     RdArenaCounts c;
     rd__arena_counts(&c);
@@ -211,7 +211,7 @@ static void arenaUnset(void)
     s_ar.u.rewrites += c.rewrites - s_ar.rewrites0;
     s_ar.u.inPlace += c.inPlace - s_ar.inPlace0;
     rd__arena_bench_in_place(0);
-    const uint32_t ok = place(s_ar.a);
+    const uint32_t ok = bench_undo_place(s_ar.a);
     s_ar.u.back = ok;
     s_ar.u.notBack = s_ar.n - ok;
     s_ar.on = false;

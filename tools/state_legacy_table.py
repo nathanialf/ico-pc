@@ -3220,6 +3220,21 @@ SOURCE_EXT = (".c", ".cc", ".cpp", ".h")
 SOURCE_TOPS = ("port", "ico2", "ico")
 
 
+# in the renderer's library, but linked by a release candidate's bench alone (rd_bench.cmake)
+RC_LINKED = ("port/render/rd_bench.c", "port/render/rd_bench_undo.c", "port/render/rd_zhide_model.c",
+             "port/platform/cut_watch.c", "port/platform/flick_watch.c", "port/render/rd_live_flick.c")
+
+
+def rc_sources(tree):
+    """the sources no release holds: the root CMakeLists.txt's if(ICO_RC_TOOLS AND ANDROID) block's
+    and RC_LINKED"""
+    m = re.search(r"^    if\(ICO_RC_TOOLS AND ANDROID\)\n(.*?)^    endif\(\)", open(
+        os.path.join(tree, "CMakeLists.txt")).read(), re.M | re.S)
+    if m is None:
+        sys.exit("state_legacy_table: sources: CMakeLists.txt has no if(ICO_RC_TOOLS AND ANDROID) block")
+    return set(re.findall(r"\bport/[\w/]+\.c\b", re.sub(r"#[^\n]*", "", m.group(1)))) | set(RC_LINKED)
+
+
 def sources(a):
     """source_starts of this tree against the newest release's sources (git archive of its commit)"""
     root = os.path.join(a.tree, "port/state_legacy")
@@ -3236,8 +3251,10 @@ def sources(a):
     tops = [t for t in SOURCE_TOPS if t in r.stdout.split()]
     tar = subprocess.run(git + ["archive", "--format=tar", base, "--"] + tops, capture_output=True, check=True).stdout
 
+    rc_only = rc_sources(a.tree)
+
     def wanted(p):
-        return p.endswith(SOURCE_EXT) and "/test/" not in p
+        return p.endswith(SOURCE_EXT) and "/test/" not in p and p not in rc_only
 
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
         old = source_functions([(m.name, t.extractfile(m).read().decode(errors="replace"))
