@@ -91,7 +91,10 @@
 #include "rd_list_draws.h"
 #include "rd_native.h" /* rd__native_made_in_play */
 #include "rd_drawjoin.h"
-#include "rd_later.h" /* rd__later_count: OpenGL's merge builds after the start */
+#include "rd_held_make.h"
+#include "rd_submit.h"       /* rd__held_picture_note */
+#include "rd_pp_judge_run.h" /* the second set */
+#include "rd_later.h"        /* rd__later_count: OpenGL's merge builds after the start */
 #include "rd_internal.h"
 #include "rd_ro_stencil.h"
 #include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
@@ -3669,7 +3672,8 @@ void rd__pipe_finish_tick(double pictureMs)
  * background set in flight at a time (RhiGpuProgress.bgPipesLeft counts the
  * one set in flight).  A backend without background creation
  * (rhi_create_pipelines_begin NULL: Direct3D, OpenGL) makes the batch there,
- * between pictures.  A twin's pipeline the device could not make turns the
+ * between pictures; on a virtual graphics device only while a load holds the
+ * picture (heldTick).  A twin's pipeline the device could not make turns the
  * twins off for the run (rd__nd_fault). */
 #define RD_TWIN_QUEUE 256u
 /* the bounds of the twins' background set in play: at most RD_TWIN_BATCH
@@ -3772,7 +3776,9 @@ static void twinKeep(const RhiPipeline *bp)
                      s_twin.bk[j].gs.program, s_twin.bk[j].gs.blend, s_twin.bk[j].vs,
                      s_twin.bk[j].fs, why);
             __atomic_add_fetch(&s_twin.blockFailed, 1u, __ATOMIC_RELAXED);
-            if (rd__vl_key_is_lean(s_twin.bk[j].fs)) {
+            if (rd__ppj_second_has(&s_twin.bk[j])) {
+                rd__ppj_second_fault(what); /* rd_pp_judge_run.h */
+            } else if (rd__vl_key_is_lean(s_twin.bk[j].fs)) {
                 /* list 0's lean entries' (rd_vu_lean.h) */
                 rd__vl_fault_of(s_twin.bk[j].gs.nodual != 0u, what);
             } else if (rd__vpm_key_is_pm(s_twin.bk[j].fs)) {
@@ -3829,11 +3835,12 @@ static bool twinEnd(bool wait)
     return true;
 }
 
-/* the queue's next keys begun (or made here without background creation) */
-static void twinBegin(void)
+/* the queue's next keys, at most most, begun (or made here without background
+   creation); drawOnce: RhiPipelineDesc's */
+static void twinBegin(uint32_t most, bool drawOnce)
 {
     uint32_t nb = 0, used = 0;
-    for (; used < s_twin.n && nb < RD_TWIN_BATCH; used++) {
+    for (; used < s_twin.n && nb < most; used++) {
         const RdPipeKeyInt *k = &s_twin.q[used];
         bool found;
         (void)probeKey(k, &found);
@@ -3848,6 +3855,7 @@ static void twinBegin(void)
                          "its description was not made (a twin's module not made)");
             continue;
         }
+        s_twin.bd[nb].drawOnce = drawOnce;
         s_twin.bk[nb++] = *k;
     }
     memmove(s_twin.q, s_twin.q + used, (size_t)(s_twin.n - used) * sizeof(s_twin.q[0]));
@@ -3863,7 +3871,8 @@ static void twinBegin(void)
            limit, port/platform/gpu_hang.c ico_pipe_note_creating) */
         int w = snprintf(s_batchNote, sizeof(s_batchNote),
                          "creating %u pipelines of the %s in the background: %s", nb,
-                         rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
+                         rd__ppj_second_has(&s_twin.bk[0])     ? "set without the VU pre-pass"
+                         : rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
                          : rd__vpm_key_is_pm(s_twin.bk[0].fs) || rd__vez_key_is(s_twin.bk[0].fs)
                              ? "premultiplied lean entries"
                          : (s_twin.bk[0].gs.nodual & RD_NODUAL_ONEPASS) ||
@@ -3904,6 +3913,46 @@ static bool twinUsers(void)
     return rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on() || rd__vpm_on();
 }
 
+/* a virtual graphics device: the queue, then the draws without the VU
+   pre-pass, one pipeline after a picture while a stage load holds the picture
+   and drawn with once there whatever its size (rd_held_make.h); none between
+   two pictures of play, where its first draw would stop the whole device */
+static RdHeldMake s_held;
+
+void rd__held_picture_note(bool keep)
+{
+    RdHeldMake e;
+    if (rd_held_picture(&s_held, keep, rd__now_ms(), &e)) {
+        rd__log("pipelines: %u made while a load held the picture for %.1f s: %.0f ms in all, the "
+                "longest %.0f ms; %u asked for still to make, at the next load",
+                e.made, (rd__now_ms() - e.sinceMs) / 1000.0, e.spentMs, e.longestMs, s_twin.n);
+    }
+}
+
+static void heldTick(void)
+{
+    if (s_fin.on || s_fin.jobs != NULL || s_createStopped || twinFakeUnmade() == 1) {
+        return;
+    }
+    const bool may = rd_held_may(&s_held, rd__now_ms());
+    RdPipeKeyInt k;
+    if (rd__ppj_second_next(may && s_twin.n == 0u, &k)) {
+        if (!rd__pipeline_twin(&k).id && s_twin.n == 0u) {
+            rd__ppj_second_fault("a pipeline without it could not be made before");
+        }
+    }
+    if (!may || s_twin.n == 0u) {
+        return;
+    }
+    const uint32_t made0 = s_twin.background;
+    const double t0 = rd__now_ms();
+    twinBegin(1u, true);
+    (void)twinEnd(true);
+    if (s_twin.background != made0) {
+        rd_held_made(&s_held, rd__now_ms() - t0);
+    }
+}
+
 void rd__pipeline_twin_tick(bool wait)
 {
     if (!g_rd.hasDevice || s_gatherOn) {
@@ -3927,6 +3976,10 @@ void rd__pipeline_twin_tick(bool wait)
            for some 150 pictures while the queue drained one batch every
            other picture); still never waited for in play */
     }
+    if (!wait && rhi_limits()->firstDrawCompiles) {
+        heldTick();
+        return;
+    }
     if (s_twin.n == 0 || s_fin.on || s_fin.jobs != NULL || !twinUsers()) {
         return;
     }
@@ -3936,14 +3989,14 @@ void rd__pipeline_twin_tick(bool wait)
     if (twinFakeUnmade() == 1) {
         return; /* the tests' queue that never makes them */
     }
-    twinBegin();
+    twinBegin(RD_TWIN_BATCH, false);
     if (wait) {
         (void)twinEnd(true);
         /* the tests' waited path (ICO_RD_VU_NODISCARD=1, rd__nd_replay_begin):
            the whole queue, a batch at a time, so the next replay draws every
            pass the CPU gives a twin through it (play: one batch a picture) */
         while (s_twin.n > 0 && s_twin.jobs == NULL && twinUsers() && !s_createStopped) {
-            twinBegin();
+            twinBegin(RD_TWIN_BATCH, false);
             (void)twinEnd(true);
         }
     }
@@ -3992,7 +4045,7 @@ uint32_t rd__pipeline_twin_make_all(void)
        whose check runs) and whatever the finisher's hold */
     while (s_twin.n > 0 && s_twin.jobs == NULL && !s_createStopped) {
         const uint32_t before = s_twin.n;
-        twinBegin();
+        twinBegin(RD_TWIN_BATCH, false);
         (void)twinEnd(true);
         if (s_twin.n >= before) {
             break; /* nothing taken from the queue: no room */
@@ -5264,17 +5317,21 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
  * shader data (rd_uber.c) a key the attachment read draws is its image
  * alone and DATE's stencil keys are gone (rd_dst_read.c
  * rd__enumerate_uber). */
-uint32_t rd__enumerate_reachable(RdPipeKeyInt *out, uint32_t max)
+/* second: the draws without the VU pre-pass on a device that draws with it
+ * (rd_pp_judge_run.h), alone */
+static uint32_t enumerateReach(RdPipeKeyInt *out, uint32_t max, bool second)
 {
     const bool dyn = g_rd.dynDepth || g_rd.dynBlend;
     if (!g_rd.noDual && g_rd.dstMode == RD_BLEND_EXACT_OFF && !dyn) {
-        const uint32_t n = rd__sheet_half_keys(out, max, enumerateAll(out, max));
+        const uint32_t n = rd__sheet_half_keys(
+            out, max, second ? rd__vu_second_raw(out, max) : enumerateAll(out, max));
         orderSet(out, n < max ? n : max);
         return n;
     }
     static RdPipeKeyInt raw[RD_PIPELINE_CACHE_MAX];
     static RdPipeKeyInt planned[RD_PIPELINE_CACHE_MAX];
-    const uint32_t nr = enumerateAll(raw, RD_PIPELINE_CACHE_MAX);
+    const uint32_t nr = second ? rd__vu_second_raw(raw, RD_PIPELINE_CACHE_MAX)
+                               : enumerateAll(raw, RD_PIPELINE_CACHE_MAX);
     const uint32_t nk = nr < RD_PIPELINE_CACHE_MAX ? nr : RD_PIPELINE_CACHE_MAX;
     /* the keys as the draws plan them: the families' own, or what the
      * two-pass fallback and the exact blend make of them */
@@ -5314,6 +5371,16 @@ uint32_t rd__enumerate_reachable(RdPipeKeyInt *out, uint32_t max)
     n = rd__sheet_half_keys(out, max, n); /* the sheets target's twins (rd_sheet_half.h) */
     orderSet(out, n < max ? n : max);
     return n;
+}
+
+uint32_t rd__enumerate_reachable(RdPipeKeyInt *out, uint32_t max)
+{
+    return enumerateReach(out, max, false);
+}
+
+uint32_t rd__vu_second_keys(RdPipeKeyInt *out, uint32_t max)
+{
+    return enumerateReach(out, max, true);
 }
 
 /* the CRT filter (rd_crt.c): the glow passes into RGBA16F, the composite on

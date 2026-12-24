@@ -734,6 +734,9 @@
 #endif
 #include "rd_mesh.h"
 #include "rd_vis.h"
+#include "rd_vu_early.h"
+#include "rd_vu_lean.h"
+#include "rd_vu_pm.h"
 #include "rd_vu_rec_early.h" /* ICO_RD_EARLY_PREPARE=1 */
 #include "rd_vu_record.h"
 #include "rd_vu_skin_check.h"
@@ -2034,6 +2037,26 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
     return ok;
 }
 
+/* a key the picture does without until it is made: a VU pass's lean,
+ * premultiplied or early entry, drawn by its stand-in and made in the
+ * background (rd__pipeline_twin; on a virtual graphics device while a load
+ * holds the picture), or one of the set for the draws without the VU
+ * pre-pass where it is timed in play (rd_pp_judge_run.h) */
+static bool keyLater(const RdPipeKeyInt *k)
+{
+    static RdPipeKeyInt second[256];
+    if (rd__vl_key_is_lean(k->fs) || rd__vpm_key_is_pm(k->fs) || rd__vez_key_is(k->fs)) {
+        return true;
+    }
+    const uint32_t n = rd__ppj_wanted() ? rd__vu_second_keys(second, 256u) : 0u;
+    for (uint32_t i = 0; i < n && i < 256u; i++) {
+        if (rd__pipe_key_equal(&second[i], k)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* --keys: the replay's pipelines against the start-up set.  The rounds are
  * rd_dump.c bisectPipelines': a replay that only names the keys it finds no
  * pipeline for, then those keys made (a key a draw asks for only once
@@ -2076,20 +2099,25 @@ static int checkKeys(const char *dump, const RdFrame *rf)
            "%d, dynamic depth %d, dynamic blend %d, VU pre-pass %d\n",
            dump, pr->tiler, pr->localRead, pr->fogLocal, pr->dateStencil, pr->blurFold,
            g_rd.dynDepth, g_rd.dynBlend, g_rd.vuPrepass);
-    uint32_t miss = 0;
+    uint32_t miss = 0, later = 0;
     for (uint32_t i = 0; i < nam; i++) {
         bool in = false;
         for (uint32_t j = 0; j < nsm && !in; j++) {
             in = rd__pipe_key_equal(&asked[i], &set[j]);
         }
+        const bool after = !in && keyLater(&asked[i]);
         char w[200];
         rd__pipe_key_text(&asked[i], w, sizeof(w));
-        printf("%s: key: %s %s: %s\n", dump, in ? "in set" : "MISSING",
+        printf("%s: key: %s %s: %s\n", dump,
+               in      ? "in set"
+               : after ? "LATER"
+                       : "MISSING",
                rd__pipe_family_name(rd__pipe_key_family(&asked[i])), w);
-        miss += !in;
+        miss += !in && !after;
+        later += after;
     }
-    printf("%s: keys: %u asked in %u rounds, %u in the set of %u, %u missing\n", dump, nam, rounds,
-           nam - miss, ns, miss);
+    printf("%s: keys: %u asked in %u rounds, %u in the set of %u, %u missing, %u later\n", dump,
+           nam, rounds, nam - miss - later, ns, miss, later);
     return miss ? 1 : 0;
 }
 

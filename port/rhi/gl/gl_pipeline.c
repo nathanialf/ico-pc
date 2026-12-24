@@ -374,7 +374,8 @@ static RhiPipeline gl_pipe_create(const RhiPipelineDesc *d, float *ms)
         glf.ObjectLabel(GL_VERTEX_ARRAY, p->vao, -1, d->debugName);
     }
     gl_warm_pipeline(id, name,
-                     vs->textBytes > (fs ? fs->textBytes : 0u) ? vs->textBytes
+                     d->drawOnce                                 ? UINT32_MAX
+                     : vs->textBytes > (fs ? fs->textBytes : 0u) ? vs->textBytes
                      : fs ? fs->textBytes
                           : 0u); /* its compile finished now, where the driver waits for a draw */
     if (ms) {

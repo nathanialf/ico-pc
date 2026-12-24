@@ -2251,28 +2251,39 @@ and no twin pipeline is asked for.
 
 **The picture is the same.** Without the pre-pass every command goes through its program's own
 entry, as under `[dev] vu_prepass_min`. A frame whose record a velocity draw reads (temporal
-upscaling) is drawn with it. **Nothing is made in play:** the start-up set holds both forms'
-pipelines on such a device, behind the start-up screen (303 against 261 in the Original preset on
-llvmpipe), which makes the first start there longer.
-A pipeline a picture asks for that is missing all the same is named in the log (eight times at
-most) and holds the trial back.
+upscaling) is drawn with it.
 
-**The lines.** At the start `VU pre-pass: timed in play on this device (...)`. One line an answer,
-with both costs:
+**The second set.** The start-up set on such a device is what it was (261 pipelines in the Original
+preset on llvmpipe): the timing adds nothing to the start. The 42 pipelines of the draws without
+the pre-pass (`rd__vu_second_keys`) are made while a stage load holds the picture
+(`rd_held_make.{h,c}` the rule, pure; `rd_pipeline.c` `heldTick`): nothing in a hold's first half
+second (the screen still fades), then one after a picture, and only while making them has taken at
+most half of the hold so far, those that pictures of play asked for first. Each is drawn with once
+when it is made, however small, because such a device compiles at the first draw with everything
+standing still. The lean, premultiplied and early entries of the VU passes, which elsewhere are made
+between two pictures of play, are made in the same way there; a pass keeps its stand-in, the same
+picture, until then. While one of the second set is not made the pre-pass stays on and nothing is
+timed, so changing the form makes nothing in play; one that cannot be made ends the timing for the
+run, with the pre-pass on.
+
+**The lines.** `VU pre-pass timed in play: 42 pipelines without it to make while a load holds the
+picture (...)`, after each hold `pipelines: N made while a load held the picture for ... s: ... ms in
+all, the longest ... ms; ...`, then `VU pre-pass timed in play: the second set is ready: ...`. One line
+an answer, with both costs:
 
     rd: VU pre-pass timed in play, stage 10: 8 pairs (all one way: the early answer), a picture with it 115.0 ms (GPU 115.0, render thread 20.0), without it 100.1 ms (GPU 100.1, render thread 20.0); the median pair 14.7 % dearer with it, 8 of 8 dearer, 0 left out: off from here (it was on)
 
 It ends `it stays on` or `it stays off` where nothing changed, `no clear difference (...)` before
 that where neither form was clearly quicker, and reads `no answer (<why>, N pairs, M left out)`
-where the trial could not settle it. A run with the start's line and no answer never had 2 s of
-scenery with work for the pre-pass and all its pipelines. Every 10 s each form's pictures apart:
+where the trial could not settle it. A run with the first line and no answer has no line of the
+second set being ready, or never had 2 s of scenery with work for the pre-pass after it. Every 10 s each form's pictures apart:
 
     rd: VU pre-pass in play: off (stage 10's answer); pictures with it: 2, GPU 205.0 ms, of it the pre-pass 91.0 (2.5k vertices, 10.1k triangle slots), render thread 31.0 ms, 32.0k triangles; without it: 48, GPU 120.0 ms, render thread 28.0 ms, 32.0k triangles
 
 The figures are means a picture. The pre-pass's part is what it costs; the slots are the triangles
 it took over, whose corners the draws evaluate three times each without it. `being timed` stands
-in it while a trial runs. Tests: `rd_pp_judge` (the rule and the lines), `rd_pp_judge_ab`, `_alt`,
-`_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
+in it while a trial runs. Tests: `rd_pp_judge` (the rules and the lines), `rd_held_make` (none made
+in play), `rd_pp_judge_ab`, `_alt`, `_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
 timed).
 
 ### The plain path

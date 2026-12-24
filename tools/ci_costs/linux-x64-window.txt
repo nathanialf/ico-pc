@@ -794,6 +794,7 @@ rd_gsbase_gl 19.44
 rd_gsbase_mali 5.69
 rd_hash 0.00
 rd_health 0.00
+rd_held_make 10.60  # estimate: 5.3 s on the build PC (linux-x64, gcc) times 2
 rd_hold 0.01
 rd_hold_ab 31.11
 rd_hold_ab_late 18.82

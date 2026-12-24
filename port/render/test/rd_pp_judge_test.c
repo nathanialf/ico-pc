@@ -17,9 +17,12 @@
  *   - a picture without the pre-pass only inside a trial while it is on, the
  *     trial's at most half of RD_PP_GIVE_UP;
  *   - the renderer made again forgets, a device loss ends every trial;
- *   - the 10 s line. */
+ *   - the 10 s line;
+ *   - rd_held_make.h: none made in play nor in a hold's first half second,
+ *     then at most half of the hold spent making them. */
 #include "rd_pp_judge.h"
 #include "rd_ab.h"
+#include "rd_held_make.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -326,8 +329,30 @@ static void testBlock(void)
           "%s", l);
 }
 
+/* rd_held_make.h: pipelines made while a load holds the picture */
+static void testHeld(void)
+{
+    RdHeldMake h = {0}, e = {0};
+    CHECK(!rd_held_picture(&h, false, 1000, &e) && !rd_held_may(&h, 1e6), "none in play");
+    CHECK(!rd_held_picture(&h, true, 2000, &e) && !rd_held_may(&h, 2499), "none in the lead");
+    CHECK(rd_held_may(&h, 2500), "one after it");
+    rd_held_made(&h, 900); /* a slow one: 2500 to 3400 */
+    CHECK(!rd_held_picture(&h, true, 3400, &e) && !rd_held_may(&h, 3700),
+          "more than half of the hold spent");
+    CHECK(rd_held_may(&h, 3800), "half of it");
+    rd_held_made(&h, 100);
+    CHECK(rd_held_picture(&h, false, 4000, &e) && e.made == 2 && e.spentMs == 1000 &&
+              e.longestMs == 900 && e.sinceMs == 2000,
+          "the hold's end: %u in %.0f, the longest %.0f, since %.0f", e.made, e.spentMs,
+          e.longestMs, e.sinceMs);
+    CHECK(!rd_held_may(&h, 1e6) && !rd_held_picture(&h, true, 5000, &e) && !rd_held_may(&h, 5499) &&
+              rd_held_may(&h, 5500) && !rd_held_picture(&h, false, 6000, &e),
+          "the next hold on its own, a hold with none made not told");
+}
+
 int main(void)
 {
+    testHeld();
     testAnswers();
     testWhere();
     testStages();
