@@ -2174,8 +2174,11 @@ void rd_resume_frame(void)
  * were made again (the line even when nothing was missing) */
 static void displayPipelines(void *arg)
 {
-    rd__display_pipelines(arg != NULL);
-    rd__checks_above1x_run(); /* the checks a start at 1x left (rd_start_checks.h) */
+    const uint32_t had = rd__pipeline_count();
+    const double t0 = rd__now_ms();
+    const uint32_t at = rd__display_pipelines(arg != NULL, rd__checks_above1x_waiting());
+    /* the checks a start at 1x left (rd_start_checks.h) */
+    rd__checks_above1x_run(at, rd__pipeline_count() - had, rd__now_ms() - t0);
 }
 
 static void fogSceneRemade(void *arg)

@@ -1026,6 +1026,20 @@ void last_run_selftest_name(const char *name)
     phase_to(LAST_RUN_PHASE_SELFTEST, name);
 }
 
+void last_run_late_check(const char *name)
+{
+    if (s_path[0] == '\0') {
+        return;
+    }
+    if (name != NULL) {
+        snprintf(s_playStep, sizeof s_playStep,
+                 "the start-up check %s, put off until the picture went above 1x", name);
+    } else {
+        s_playStep[0] = '\0';
+    }
+    write_all(1);
+}
+
 void last_run_set_pipelines_over(unsigned made)
 {
     if (!s_setOpen) {

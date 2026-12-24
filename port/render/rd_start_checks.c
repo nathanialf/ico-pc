@@ -806,28 +806,65 @@ static void waitsLine(void)
     }
 }
 
-void rd__checks_above1x_run(void)
+uint32_t rd__checks_above1x_waiting(void)
 {
-    uint32_t n = 0, done = 0;
+    uint32_t n = 0;
     for (int i = 0; i < RD_CHECK_COUNT; i++) {
         n += s_waits[i] ? 1u : 0u;
     }
-    if (n == 0u || !g_rd.hasDevice || !rd__above1x_now()) {
+    return n > 0u && g_rd.hasDevice && rd__above1x_now() ? n : 0u;
+}
+
+bool rd__check_waits(RdCheckId id)
+{
+    return id >= 0 && id < RD_CHECK_COUNT && s_waits[id];
+}
+
+/* rd.h rd_set_late_check_fn: the window's crash record */
+static void (*s_lateFn)(const char *name);
+
+void rd_set_late_check_fn(void (*fn)(const char *name))
+{
+    s_lateFn = fn;
+}
+
+void rd__checks_above1x_run(uint32_t base, uint32_t pipelines, double pipelinesMs)
+{
+    const uint32_t n = rd__checks_above1x_waiting();
+    if (n == 0u) {
         return;
     }
-    /* behind the display change's progress screen, which moves between two of
-       them (and the watchdog hears of each) */
+    /* behind the display change's progress screen, whose count goes on from
+       the pipelines' (base): it moves between two of them, and the watchdog
+       hears of each */
+    char parts[320] = "";
+    size_t at = 0;
+    uint32_t done = 0;
     const double t0 = rd__now_ms();
-    int stop = rd__display_progress(0, n);
+    int stop = rd__display_progress(base, base + n);
     for (int i = 0; i < RD_CHECK_COUNT && !stop && !rhi_device_lost(); i++) {
-        if (s_waits[i]) {
-            s_waits[i] = false;
-            rd__checks_run((RdCheckId)i, (RdCheckId)i, NULL);
-            stop = rd__display_progress(++done, n);
+        if (!s_waits[i]) {
+            continue;
         }
+        const double t = rd__now_ms();
+        s_waits[i] = false;
+        if (s_lateFn != NULL) {
+            s_lateFn(kChecks[i].name); /* a run that ends in it: named at the next start */
+        }
+        rd__checks_run((RdCheckId)i, (RdCheckId)i, NULL);
+        const int k = snprintf(parts + at, sizeof(parts) - at, "%s%s %.1f", done ? ", " : "",
+                               kChecks[i].name, rd__now_ms() - t);
+        at += k > 0 && (size_t)k < sizeof(parts) - at ? (size_t)k : 0u;
+        done++;
+        stop = rd__display_progress(base + done, base + n);
     }
-    rd__log("start-up checks: %u of the %u that waited for a picture above 1x run in %.1f ms", done,
-            n, rd__now_ms() - t0);
+    if (s_lateFn != NULL && !rhi_device_lost()) {
+        s_lateFn(NULL);
+    }
+    const double ms = rd__now_ms() - t0;
+    rd__log("start-up checks: the first picture above 1x prepared in %.1f ms: %u pipelines %.1f "
+            "ms, %u of the %u checks that waited for it %.1f ms (%s)",
+            pipelinesMs + ms, pipelines, pipelinesMs, done, n, ms, parts);
     rd__checks_round_end("the first picture above 1x");
 }
 

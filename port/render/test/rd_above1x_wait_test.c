@@ -9,7 +9,10 @@
  *          not run
  *   above  the Enhanced preset at 2x: the frame's rd_begin_frame makes those
  *          pipelines and runs the check with the same verdict, and the
- *          frame's replay makes none
+ *          frame's replay makes none; the progress screen opens once and
+ *          counts through the pipelines and the three checks to its end,
+ *          and each check is named to the window's crash record before it
+ *          runs, then the end of them
  *
  * The other checks are left out (ICO_RD_CHECKS_ONLY).  77 without a device. */
 #include <stdio.h>
@@ -88,20 +91,32 @@ static int verdict(void)
     return rd__a1x_form_test_state(RD_A1XF_LOADS, &w);
 }
 
-static uint32_t s_calls, s_ends, s_lastTotal;
+/* the progress screen's calls: opened by a count of 0, closed by the total */
+static uint32_t s_opens, s_ends, s_back, s_last, s_total;
 
 static int progress(void *ctx, uint32_t done, uint32_t total)
 {
     (void)ctx;
-    s_calls++;
+    s_opens += done == 0u && (s_last != 0u || s_total == 0u) ? 1u : 0u;
+    s_back += done < s_last || (s_total != 0u && total != s_total) ? 1u : 0u;
     s_ends += done >= total ? 1u : 0u;
-    s_lastTotal = total;
+    s_last = done;
+    s_total = total;
     return 0;
+}
+
+/* the window's crash record (rd_set_late_check_fn): the names, "-" the end */
+static char s_late[256];
+
+static void late(const char *name)
+{
+    const size_t at = strlen(s_late);
+    snprintf(s_late + at, sizeof(s_late) - at, "%s;", name != NULL ? name : "-");
 }
 
 int main(void)
 {
-    word("ICO_RD_CHECKS_ONLY", "crack fill swap,lamps,a1x,a1x forms");
+    word("ICO_RD_CHECKS_ONLY", "crack fill swap,lamps,soft fold,a1x,a1x forms");
     word("ICO_RD_ABOVE1X_WAIT", "0");
     if (!start()) {
         printf("SKIP: no device\n");
@@ -133,15 +148,21 @@ int main(void)
     settings(&st, true);
     rd_set_settings(&st);
     rd_set_display_progress(progress, NULL); /* as the window does */
+    rd_set_late_check_fn(late);
+    CHECK(s_late[0] == '\0', "a check named before the change: %s", s_late);
     const uint32_t before = rd__pipeline_count();
     rd_begin_frame();
     const uint32_t begun = rd__pipeline_count();
     CHECK(verdict() == want, "the forms' check above 1x says %d, a whole start %d", verdict(),
           want);
-    CHECK(s_ends == 2 && s_calls >= 4 && s_lastTotal == 2,
-          "the progress screen: %u calls, %u ends, the last of %u (the pipelines, then two checks)",
-          s_calls, s_ends, s_lastTotal);
+    CHECK(s_opens == 1 && s_ends == 1 && s_back == 0 && s_last == s_total,
+          "the progress screen: opened %u times, ended %u, went back %u times, stands at %u of %u",
+          s_opens, s_ends, s_back, s_last, s_total);
+    CHECK(strcmp(s_late, "soft fold;a1x;a1x forms;-;") == 0,
+          "the checks named to the crash record: \"%s\"", s_late);
     (void)setOf(&units2x);
+    CHECK(s_total > units2x + 3u, "the count shown, %u, is not the pipelines and three checks",
+          s_total);
     CHECK(units2x > 0 && begun >= before + units2x,
           "%u pipelines made at the change, %u the units'", begun - before, units2x);
     frame();
