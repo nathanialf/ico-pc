@@ -935,6 +935,23 @@ static void core_finish(int ci, const int32_t bus[4], int32_t v1, int32_t v3, co
     SPU2_LAP(SPU2_PROF_OUTPUT);
 }
 
+/* A skip's cross-fade (spu2_voice_skip): what the old place adds to each
+   bus over the new one, fading to 0; frame `at` of `n` is the next.  Not in
+   a save state: a load clears it. */
+static struct {
+    int n, at;
+    int32_t bus[SPU2_CORES][4][SPU2_SKIP_FADE];
+} skip_fade;
+
+static inline void skip_fade_add(int ci, int32_t bus[4])
+{
+    int k;
+
+    if (skip_fade.at < skip_fade.n)
+        for (k = 0; k < 4; k++)
+            bus[k] += skip_fade.bus[ci][k][skip_fade.at];
+}
+
 /* The reference renderer's frame for core ci: every voice in turn, the
    noise step, then core_finish. */
 static void core_frame(int ci)
@@ -954,6 +971,7 @@ static void core_frame(int ci)
     for (vi = 0; vi < SPU2_VOICES; vi++)
         voice_frame(c, vi, non, pmon, acc, mix);
     noise_tick(c);
+    skip_fade_add(ci, acc);
     core_finish(ci, acc, c->v[1].out, c->v[3].out, NULL, 1);
 }
 
@@ -1148,6 +1166,7 @@ void spu2_reset(void)
     int i;
 
     memset(&S, 0, sizeof S);
+    spu2_voice_skip_clear();
     for (i = 0; i < SPU2_REVERB_MODES; i++)
         S.presets[i] = spu2_reverb_presets[i];
 }
@@ -1294,6 +1313,8 @@ static void frame_end(int16_t *out)
     out[1] = (int16_t)S.c[1].out[1];
     memin_advance(0);
     memin_advance(1);
+    if (skip_fade.at < skip_fade.n)
+        skip_fade.at++;
     S.now++;
     SPU2_LAP(SPU2_PROF_OUTPUT);
 }
@@ -1759,6 +1780,7 @@ static int render_chunk(int16_t *out, int n)
             bus[1] = F.bus[ci][1][f];
             bus[2] = F.bus[ci][2][f];
             bus[3] = F.bus[ci][3][f];
+            skip_fade_add(ci, bus);
             core_finish(ci, bus, F.wbv[ci][0][f], F.wbv[ci][1][f], &F.plan[ci], 0);
         }
         frame_end(out + 2 * f);
@@ -1802,6 +1824,83 @@ void spu2_render(int16_t *out, int frames)
         out += 2 * n;
         frames -= n;
     }
+}
+
+/* --- Moving a voice on --------------------------------------------------------- */
+
+/* The next SPU2_SKIP_FADE frames of voice vi alone, from where it is, added
+   to the fade with the weight of the old place (sign 1) or taken off it
+   (-1); the voice is left as it was. */
+static void skip_listen(core *c, int ci, int vi, int sign)
+{
+    const voice keep = c->v[vi];
+    const uint32_t endx = c->endx;
+    uint32_t mix[4];
+    int f, k;
+
+    mix[0] = voice_bits(c, SPU2_R_VMIXL);
+    mix[1] = voice_bits(c, SPU2_R_VMIXR);
+    mix[2] = voice_bits(c, SPU2_R_VMIXEL);
+    mix[3] = voice_bits(c, SPU2_R_VMIXER);
+    for (f = 0; f < SPU2_SKIP_FADE; f++) {
+        int32_t acc[4] = {0, 0, 0, 0};
+
+        voice_frame(c, vi, 0, 0, acc, mix);
+        for (k = 0; k < 4; k++)
+            skip_fade.bus[ci][k][f] += sign * acc[k] * (SPU2_SKIP_FADE - f) / SPU2_SKIP_FADE;
+    }
+    c->v[vi] = keep;
+    c->endx = endx;
+}
+
+int spu2_voice_skip(const uint32_t voices[2], int frames)
+{
+    int ci, vi;
+
+    if (frames <= 0 || (skip_fade.at > 0 && skip_fade.at < skip_fade.n))
+        return 0;
+    for (ci = 0; ci < SPU2_CORES; ci++) {
+        const core *c = &S.c[ci];
+        const uint32_t m = voices[ci];
+
+        if (((c->regs[SPU2_R_ATTR / 2] & SPU2_ATTR_IRQ) && !c->irq) ||
+            (m & voice_bits(c, SPU2_R_NON)) != 0 ||
+            ((m | m << 1) & voice_bits(c, SPU2_R_PMON)) != 0)
+            return 0;
+    }
+    if (skip_fade.n == 0 || skip_fade.at >= skip_fade.n) {
+        memset(&skip_fade, 0, sizeof skip_fade);
+        skip_fade.n = SPU2_SKIP_FADE;
+    } /* else a second stream's at the same frame: the two add up */
+    for (ci = 0; ci < SPU2_CORES; ci++) {
+        core *c = &S.c[ci];
+
+        for (vi = 0; vi < SPU2_VOICES; vi++) {
+            voice *v = &c->v[vi];
+            uint32_t pitch = c->regs[(SPU2_R_VP(vi) + SPU2_VP_PITCH) / 2];
+            uint64_t to;
+
+            if ((voices[ci] >> vi & 1u) == 0)
+                continue;
+            skip_listen(c, ci, vi, 1);
+            pitch = pitch > 0x3FFF ? 0x4000 : pitch;
+            to = v->counter + (uint64_t)pitch * (uint64_t)frames;
+            v->counter = (uint32_t)(to & 0xFFFu);
+            for (to >>= 12; to > 0; to--) {
+                v->interp[0] = v->interp[1];
+                v->interp[1] = v->interp[2];
+                v->interp[2] = v->interp[3];
+                v->interp[3] = voice_fetch(c, vi);
+            }
+            skip_listen(c, ci, vi, -1);
+        }
+    }
+    return 1;
+}
+
+void spu2_voice_skip_clear(void)
+{
+    skip_fade.n = skip_fade.at = 0;
 }
 
 void spu2_get_stats(spu2_stats *st)
