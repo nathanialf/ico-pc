@@ -143,6 +143,7 @@
 #include "difficulty.h"         /* an older recording's difficulty rows; Permadeath's state lock */
 #include "mc_host.h"            /* ico_mc_host_second_card_changed */
 #include "video_options.h"      /* the recording's frame: ico_video_frame */
+#include "storage_note.h"       /* the storage's line, the log before checked */
 #include "progress_window.h"    /* the first run's copy on the screen */
 #include "gl_switch_rule.h"     /* ico_window_display_only */
 #include "../ra/ra_host_live.h" /* RetroAchievements: the start */
@@ -2815,6 +2816,7 @@ static int host_main(int argc, char **argv)
                 ico_host_pref_is_portable() ? "portable" : "user profile",
                 ico_host_drive_note(ICO_DRIVE_USER, user));
         ico_host_drive_warn(ICO_DRIVE_USER);
+        ico_storage_note_start(user, logs_dir);
         /* the report file of an abnormal end (report.h): its files' places
            now, the oldest reports beyond the newest few deleted */
         if (logs_ready) {

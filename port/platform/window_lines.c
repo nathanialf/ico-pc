@@ -17,6 +17,7 @@
 #include "log_cost.h"
 #include "mem_watch.h" /* mem_watch_block_clause */
 #include "pace_policy.h"
+#include "play_note.h"    /* the longest run left out, the memory events */
 #include "pic_log_live.h" /* a frame the gate left out: its row */
 #include "host_loop.h"
 #include "rd.h" /* rd_pipelines_first_use_take */
@@ -183,6 +184,12 @@ static void memory_block_line(const RhiStats *st)
 
 void window_memory_line(void)
 {
+    {
+        char events[480]; /* Linux: the page faults and swap in the block */
+        if (play_memory_events(events, sizeof events) > 0) {
+            fprintf(stderr, "window: %s\n", events);
+        }
+    }
     /* the graphics allocations against the device's limit (a
        phone GPU allows 4096) and the process's memory (a phone ends a
        process that holds too much without a word) */
@@ -446,6 +453,7 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
 /* Frame rate Original's counts for the block (window_orig_*): the steps
    late, the frames not presented by reason */
 static unsigned s_origLate, s_origSkipLate, s_origSkipBusy;
+static PlaySkips s_origRuns;        /* the longest run left out (play_note.h) */
 static unsigned long long s_heldAt; /* ico_audio_sdl_held_ms at the last block's end */
 
 /* the simulation's period at hz (host_loop.c's: PAL 20 ms, NTSC 16.683 ms) */
@@ -464,14 +472,17 @@ int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz
     switch (pace_original_gate(keep != 0, busy, nowNs, dueNs, period_ns(hz))) {
     case PACE_ORIG_LATE:
         s_origSkipLate++;
+        play_skips_note(&s_origRuns, false, nowNs);
         pic_log_window_hold(true, PIC_RULE_ORIG_LATE, 1u); /* its row (pic_log.h) */
         return RD_GATE_LATE;
     case PACE_ORIG_BUSY:
         s_origSkipBusy++;
+        play_skips_note(&s_origRuns, false, nowNs);
         /* its row names what was busy (pic_log.h pic_rule_orig_busy) */
         pic_log_window_hold(true, pic_rule_orig_busy(rd_original_busy_by()), 1u);
         return RD_GATE_BUSY;
     default:
+        play_skips_note(&s_origRuns, true, nowNs);
         return RD_GATE_PRESENT;
     }
 }
@@ -488,7 +499,8 @@ unsigned window_orig_skip_busy(void)
 
 const char *window_orig_words(bool original)
 {
-    static char words[224];
+    static char words[384];
+    char runs[128];
     /* the frames handed over while the picture before waited for its GPU
        end on the submit thread (rd.h rd_thread_gpu_wait_posts_take: the
        GPU's end first, issue 179), taken every block */
@@ -496,12 +508,13 @@ const char *window_orig_words(bool original)
 
     words[0] = '\0';
     if (original) {
+        play_skips_take(&s_origRuns, runs, sizeof(runs));
         snprintf(words, sizeof(words),
                  "; steps late %u (frames not presented %u: the step late %u, the render thread "
                  "busy %u; frames handed over while the picture before waited for its GPU work "
-                 "%u)",
+                 "%u%s)",
                  s_origLate, s_origSkipLate + s_origSkipBusy, s_origSkipLate, s_origSkipBusy,
-                 beside);
+                 beside, runs);
     }
     return words;
 }

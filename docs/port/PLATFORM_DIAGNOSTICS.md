@@ -2191,7 +2191,9 @@ lines added beside them for issues 179 and 123:
   submit thread: Frame rate Original's pictures present as before, their GPU work not waited for
   first (<why>: ...)`. The 10 s line's Original clause: `; steps late 78 (frames not presented 2:
   the step late 0, the render thread busy 2; frames handed over while the picture before waited
-  for its GPU work 180)` (0 where the verdict is off). A failed wait: `rhi_vk: the wait before the
+  for its GPU work 180; longest run of frames not presented 6 (231 ms between two pictures at
+  most))` (0 where the verdict is off; the run is named when a frame was left out,
+  `port/platform/play_note.h`). A failed wait: `rhi_vk: the wait before the
   present waited S s for submission N (sync timeline); the GPU reached M`, then the loss as any
   wait's; a wait that never ends is the GPU hang limit's (`rhi_gpu_progress` names its
   submission). With the wait the job's `present` time holds the GPU's end and the driver's call
@@ -2463,3 +2465,19 @@ of the replays (`rd_plain_camera.c` `rd__plain_camera_note`, from `rd_replay_vu.
 The GPU decides each triangle, so the lines count draws; the triangles a dump's frame has dropped
 or drawn per draw are `rd_replay_tool --region-stats`' on that frame (its oracle holds the plain
 set's rule: no card test, no tick re-test, the skinned draws' drops kept).
+
+## The storage and the memory events on Linux
+
+Issue 253 (a handheld whose game data failed its checksum and whose log held pieces of other files).
+At each start on Linux (`port/platform/storage_note.h`): `ico_pc: storage: <the user folder> is on
+exfat (/dev/mmcblk1p3 at /roms2; rw,relatime)`, from `/proc/self/mountinfo`; then a thread of its own
+reads the log of the run before once, and only when that log holds bytes no log line has:
+`ico_pc: storage: the log of the run before (ico-pc-previous.log, 7207 KB) reads back damaged: 12473
+bytes that no log line has in 21 of its 1802 blocks of 4 KB, the first at byte 229376: the card or
+its file system loses data` (fewer than 8 such bytes is no damage).
+
+Each 10 s block on Linux from the second on: `window: memory events in the block (/proc/vmstat):
+direct reclaim stalls 0, compaction stalls 0, major page faults 123, swap-ins 40, swap-outs 0,
+refaults 45; the game: major page faults 12, 37 MB swapped out` (`port/platform/play_note.h`; three
+small files of `/proc` read once a block; the system's counts, then the process's own). Android has
+its own reading of them ([ANDROID_DIAGNOSTICS_LEDGERS.md](ANDROID_DIAGNOSTICS_LEDGERS.md)).

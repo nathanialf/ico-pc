@@ -734,6 +734,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   taken), an older kernel's (one allocstall, one refault, no compaction or swap counts, no last
   newline), a text with none of the counts, the block's line (growth, not in the file, a count gone
   back) word for word, a short buffer cut.
+- `play_note_test.c` (ctest `play_note`, CPU only): the longest run of frames not presented and the
+  longest time between two pictures over a block's end, the major page faults of `/proc/self/stat`'s
+  text with a name that holds brackets; the mount that holds a folder among nested, look-alike and
+  escaped ones; a log read back whole, with a stray byte, and with 6000 foreign bytes, in pieces.
 - `progress_window_test.c` (ctest `progress_window`, CPU only): the first run's progress window with
   fake SDL calls: the plain window; the plain renderer failing as on a display without a matching EGL
   configuration, the video system started again and the Vulkan window opened fullscreen; neither, with

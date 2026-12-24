@@ -92,6 +92,8 @@ target_sources(ico_platform PRIVATE
     symmap.c
     vm_reserve.c
     vmstat_read.c
+    play_note.c
+    storage_note.c
     vsync_hooks.c
     win_bridge.c
     mem_give_back.c
@@ -198,6 +200,16 @@ target_compile_options(progress_window_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${IC
 target_include_directories(progress_window_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 if(ICO_RUN_TESTS)
     add_test(NAME progress_window COMMAND progress_window_test)
+endif()
+# play_note: the longest run of frames not presented, the page faults
+# (play_note.c), the storage's mount and a log read back damaged
+# (storage_note.c)
+add_executable(play_note_test test/play_note_test.c play_note.c vmstat_read.c storage_note.c)
+target_compile_options(play_note_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(play_note_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(play_note_test PRIVATE ico_thread)
+if(ICO_RUN_TESTS)
+    add_test(NAME play_note COMMAND play_note_test)
 endif()
 # startup_retry.c: the steps after a graphics driver crash while building a
 # pipeline, and the relaunch's environment

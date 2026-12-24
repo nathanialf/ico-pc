@@ -365,6 +365,7 @@ pit_dive_base_jun26 0.02
 pit_dive_base_kor 0.02
 pit_dive_base_ntsc 0.02
 place_line 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+play_note 0.01  # estimate: a run on a build PC (linux-x64, gcc)
 png_flip_sabotage 0.07
 png_flip_selftest 0.07
 png_level_diff_sabotage 0.10
