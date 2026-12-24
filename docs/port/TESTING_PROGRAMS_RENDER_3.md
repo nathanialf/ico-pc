@@ -214,6 +214,17 @@ the start-up screen as the renderer draws it, and three entries the first page h
   both phone settings, and each fixture's declared `constant_reads_served` on every default run;
   each pair's counts printed (`rd_constant_reads_ab`;
   [WORK_BUFFERS.md](WORK_BUFFERS.md#a-cleared-source-read-as-its-colour)). SKIP as `rd_vustage_ab`.
+- `rd_above1x_wait_test.c` (ctest `rd_above1x_wait`; `rd_start_1x.cmake`): the units that draw only
+  above 1x (`rd_start_checks.c` `kAbove1x`): a start at Original 1x with everything
+  (`ICO_RD_ABOVE1X_WAIT=0`) and one without: none of their pipelines in the start-up set and the a1x
+  forms' check not run; a switch to Enhanced 2x makes those pipelines and runs the check, with the
+  whole start's verdict, before the replay, which makes none. No device: SKIP.
+- `rd_check_apart_test.c`, `rd_compile_sum_test.c` (ctests `rd_check_apart`, `rd_compile_sum`; CPU
+  only): the words of a failed self-test's two pictures (counts by channel and level, the first
+  texels, the blend's exact sum and its distance from a tie) and of the compile time by shader.
+- `rd_fades_fold_idle_ab.cmake` (ctest `rd_fades_fold_idle_ab`): the fades fold's steps of factor 0
+  left out of the reduction at scale 1 against the same steps run (`ICO_RD_FOLD_IDLE=0`) on
+  `port/render/test/fixtures/lists/fades_fold_idle.txt`, every target byte for byte under both blends.
 - `rd_fades_fold_ab.cmake`: the fixtures of `port/render/test/fixtures/lists/fades_fold.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): the PowerVR phone's F12 frame, issue 106's drained
   room, issue 164's paused frame, a 4:3 capture; the path ran: each fixture's declared

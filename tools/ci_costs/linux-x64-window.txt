@@ -276,6 +276,7 @@ layout_asserts 0.00
 layout_asserts_fresh 0.24
 libsd_irx 0.00
 lifecycle 0.00
+linux_clocks 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 log_cost 0.00
 long_call 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 macho_image_check 0.04
@@ -387,6 +388,7 @@ pump_watch 0.00
 ra_client 0.01
 ra_host 1.00
 ra_net 0.01
+ratecard_env 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rc_tools_binary 1.25
 rc_tools_gate 74.22
 rd_a1x_form_ab 294.00
@@ -409,6 +411,7 @@ rd_aa0_rows_sabotage 441.00
 rd_ab 0.02
 rd_ab_zero_ab 152.44
 rd_ab_zero_stop 18.02
+rd_above1x_wait 31  # estimate: a run on a build PC (linux-x64, gcc)
 rd_adreno_ab 12.60
 rd_adreno_edge_ab 16.09
 rd_adreno_mbprobes_ab 23.08
@@ -473,6 +476,7 @@ rd_blur_glow_off_static 35.53  # estimate: 14.5 s in the build guest x 2.45 (rd_
 rd_boot_present 0.00
 rd_boot_present_gl 0.00
 rd_cache_name 0.01
+rd_check_apart 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_check_diag 0.00
 rd_check_record 0.00
 rd_check_record_runs 9.47
@@ -488,6 +492,7 @@ rd_comp_spec_selftest_mali 107.69
 rd_comp_spec_selftest_mali_lossrow 10.42
 rd_comp_spec_selftest_mali_sabotage 57.16
 rd_comp_spec_selftest_sabotage 29.18
+rd_compile_sum 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_const_spec 0.00
 rd_const_spec_ab 137.76
 rd_const_spec_sabotage 329.00
@@ -618,6 +623,7 @@ rd_f2b_ab 294.00
 rd_f2b_sabotage 294.00
 rd_fades_fold 0.82
 rd_fades_fold_ab 741.66
+rd_fades_fold_idle_ab 77  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fastps 0.00
 rd_fastps_ab 108.08
 rd_fastps_ab_gl 79.60
@@ -1318,6 +1324,7 @@ rd_vu_early 0.01
 rd_vu_early_ab 882.00
 rd_vu_early_sabotage 18.97
 rd_vu_early_selftest 15.15
+rd_vu_early_selftest1x 64  # estimate: a run on a build PC (linux-x64, gcc)
 rd_vu_flat0 0.00
 rd_vu_flat0_ab 498.91
 rd_vu_flat0_ab_pixel 144.92
@@ -1512,6 +1519,7 @@ rd_zero_cut 0.05
 rd_zero_cut_ab 1097.60
 rd_zero_cut_sabotage 40.44
 rd_zero_cut_selftest 37.23
+rd_zero_cut_selftest1x 66  # estimate: a run on a build PC (linux-x64, gcc)
 rd_zfirst 0.01
 rd_zfirst_ab 294.00
 rd_zfirst_sabotage 294.00

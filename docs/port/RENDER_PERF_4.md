@@ -1293,8 +1293,9 @@ after a switch to Vulkan):
 | the start-up checks in all | 29397.6 to 31751.9 ms | 12179.0 to 18632.9 ms | 12099.0 to 17079.9 ms |
 
 **Once per key** (`rd_check_record.h`). Those three self-tests run once per key, as the rate card
-measures once per key. The verdict is written to `logs/checks.txt` (`ICO_CHECKS_FILE`, beside
-`logs/ratecard.txt`), and a later start with the same key takes it in place of the test. The log
+measures once per key. The verdict is written to `checks.txt` in the user folder (`ICO_CHECKS_FILE`,
+beside `config.toml`; not in `logs`, which a player may empty between two starts and then paid for
+every self-test again, issue 253), and a later start with the same key takes it in place of the test. The log
 then says `rd: tail depth: on (self-test passed on 2026-12-12 22:55 under <version> (commit ...), not
 rerun)`.
 
@@ -1323,6 +1324,10 @@ test`, the platform's words for the bad end, or `the loss ladder: ICO_LOSS_ROW N
 could not run ("not run") is not recorded. Without a record file (`ICO_CHECKS_FILE` not set, as
 in the tests' tools) every test runs and nothing is written; a file that cannot be written is
 said (`rd: <unit>: its self-test's record <file> could not be written`).
+
+Each start says once what it did with the record (`rd__ckr_line`): `rd: start-up checks: the kept
+results (<file>): found, 17 taken from it, 1 checks run: vu pm (kept for another driver, build or
+size)`, or `no file there yet: the first start, or it was removed`.
 
 The file is text, one line a verdict, the newest first: the unit, `passed` or `failed`, the date,
 a detail the unit reads back (the entries that drew, the forms' verdicts, the guard's level) and

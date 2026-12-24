@@ -732,6 +732,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `rd_vu_zero_test.c`, its longest clause (`rd_vu_zero`): the 10 s clause with every refusal
   reason, the shared lists and a checked picture at seven-digit counts fits `RD_VU_ZERO_TEXT_MAX`
   whole (the window's buffer).
+- `linux_clocks_test.c` (ctest `linux_clocks`; Linux only, CPU only): the clocks and the heat a
+  Linux system shows (`port/platform/linux_clocks.h`, issue 253) over trees it writes in the build
+  folder, word for word: a Mali's devfreq entry beside a memory controller's, a CPU cluster, a zone,
+  the clocks changed between two readings, a system that shows nothing, a short buffer.
+- `ratecard_env_test.c` (ctest `ratecard_env`; CPU only): the start-up self-tests' record in the
+  user folder (`port/platform/ratecard_env.h`, issue 253): there after the logs folder is emptied,
+  one found in `logs` removed, beside the activity file without a user folder; the rate
+  card's file in `logs`.
 - `thermal_read_test.c` (ctest `thermal_read`, a program of its own; CPU only, not on Windows):
   the phone's heat and clocks (`port/platform/thermal_read.h`, issue 179) over fixture trees it
   writes in the build folder: the parsers (millidegrees and degrees, kHz, cpu lists, garbage), the
@@ -1642,14 +1650,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the hook before any self-test turning nothing, the names against the slots, the switch's words,
   and `port/shaders/vu_prelit.hlsl`'s attribute condition taking `ICO_VU_EARLY` (argv[1]). CPU
   only.
-- `rd_vu_early_ab.cmake` (`rd_vu_early_ab`, `rd_vu_early_selftest`, `rd_vu_early_sabotage`;
+- `rd_vu_early_ab.cmake` (`rd_vu_early_ab`, `rd_vu_early_selftest`,
+  `rd_vu_early_selftest1x`, `rd_vu_early_sabotage`;
   `rd_vu_early.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_early.txt` at the Pixel
   4 XL's setting with the native draw, `ICO_RD_VU_LEAN=1` and `ICO_RD_VU_PM=1`, with and without
   dual-source blending (a lean entry's twin drawn by one fixture at least):
   `ICO_RD_VU_EARLY=0` against `=1`, the pictures byte for byte, the stats' passes through the
   twins above 0 over the list with dual-source blending and none without it; `_selftest`: both
-  units `=held` under `--game-selftests`, the twins' self-test passed, the same bytes; `_sabotage`:
-  refused, nothing through the twins, the same bytes (those two on the list's first fixture alone:
+  units `=held` under `--game-selftests`, the twins' self-test passed, the same bytes;
+  `_selftest1x`: the same at Original 1x with the lean entries off (their check refused them on a
+  Mali), where one twin alone is drawn and judged; `_sabotage`:
+  refused, nothing through the twins, the same bytes (those three on the list's first fixture alone:
   the self-test draws its own frame)
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-premultiplied-passes-depth-test-before-their-pixels)).
   No device: SKIP.
@@ -1659,11 +1670,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   arithmetic, an image's live box under REPEAT and CLAMP, a sprite's live box against a sweep of
   its pixel centres (dead, minified, flipped ST, the sabotage's smaller box), the runs (every live
   sprite in one, every box held, in order, at most four), the switch's words. CPU only.
-- `rd_zero_cut_ab.cmake` (`rd_zero_cut_ab`, `rd_zero_cut_selftest`, `rd_zero_cut_sabotage`;
+- `rd_zero_cut_ab.cmake` (`rd_zero_cut_ab`, `rd_zero_cut_selftest`,
+  `rd_zero_cut_selftest1x`, `rd_zero_cut_sabotage`;
   `rd_zero_cut.cmake`): the fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel
   4 XL's setting, with and without dual-source blending: `ICO_RD_ZERO_CUT=0` against `=1`, the
   pictures byte for byte, the stats' commands left out or cut above 0 over the list; `_selftest`:
-  `=held` under `--game-selftests`, its self-test passed, the same bytes; `_sabotage`: refused,
+  `=held` under `--game-selftests`, its self-test passed, the same bytes; `_selftest1x`: the same at 1x with
+  the trilinear filter, whose textures have mip levels; `_sabotage`: refused,
   nothing left out, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn)). No device: SKIP.
 - `rd_zc_fast_test.c` (`rd_zc_fast`, `rd_zc_fast_sabotage`; `rd_zero_cut.cmake`): the zero cut's

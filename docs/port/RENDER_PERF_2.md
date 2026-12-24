@@ -958,6 +958,16 @@ failure names the case whose cell holds the first differing texel. An entry that
 not used in play (an nd pass then takes the s entry). Its modules are made there and its pipelines
 released after it. `ICO_RD_VU_LEAN=sabotage` lets DECAL through the CPU's rule, so it must refuse.
 
+**A failure's words** (`rd_check_apart.h`): beside the passes and the first texel, how far the two
+pictures are apart (the largest difference, the counts by channel and by level), the first texels
+with the source the blend took, the exact sum and its distance from the middle between two levels,
+and the frame drawn again with its blend off: 0 texels apart there says the entries hand the blend the
+same numbers and the device blends them otherwise. A Mali-G31 differed on 18 texels of the LERP cell;
+the first (source 73 4B 57 at 1A over 20 30 40) is 53.484 in green, 1/64 level from the middle, stored
+as 54 with the entries and as 53 without. After it the same frame's GPU time with the entries and
+without them, five replays each in turn (`vu lean: the check's frame takes A ms of the GPU with the
+entries, B ms without`): what a device that keeps them off gives up.
+
 **Isolation from the other start-up checks**: held, nothing of it exists on the device before its
 own self-test (no module, no pipeline), and `rd__vl_pass` turns no pass while any other start-up
 check draws (an attempt's self-test, the VU pre-pass's, the native draw's own word), whatever this
@@ -1226,6 +1236,7 @@ passes through the early twins (...) | kept on the premultiplied entries: ...`. 
 `the early twins vu_early_*_ps off: the VU passes with a discard that write no depth by their lean entries, the depth test after the pixel (list 2's splits, lists 4-6)` (exact, the picture check), offered on a frame
 with such a draw on SCENE where both self-tests passed, measures what the early test is worth on
 the same frame. Tests: `rd_vu_early`, `rd_vu_early_ab`, `rd_vu_early_selftest`,
+`rd_vu_early_selftest1x`,
 `rd_vu_early_sabotage`.
 
 **The lean entries' twins (lists 0-2).** On the title's frames the world's cost is texels that
@@ -1338,7 +1349,8 @@ tables, [RENDER_PERF_3.md](RENDER_PERF_3.md#the-zero-cuts-sprite-test-from-a-foo
 `lists 4-6's zero work drawn: FIX 0 meshes, particle sprites and texels that add nothing, drawn
 whole (not left out where SCENE's alpha is dead)` (exact, the picture check) is offered where the
 self-test passed and the frame has such a command on SCENE; it measures what leaving that work out
-is worth. Tests: `rd_zero_cut`, `rd_zero_cut_ab`, `rd_zero_cut_selftest`, `rd_zero_cut_sabotage`.
+is worth. Tests: `rd_zero_cut`, `rd_zero_cut_ab`, `rd_zero_cut_selftest`,
+`rd_zero_cut_selftest1x`, `rd_zero_cut_sabotage`.
 
 ## The crack fill's snapshot on the bench
 
@@ -2015,6 +2027,16 @@ by fx_mblur_axis_ps (I texels), K kept by their entry (...); U tables up`; `--st
 axis on (self-test ...): T of S by fx_mblur_axis_ps, I texels, U tables up`.
 
 ## The start-up checks' order
+
+At 1x eight of them wait (`rd_start_checks.c` `kAbove1x`: soft fold, a1x, a1x forms, aa0 fixed, box,
+reduce float, aa0 rows, aura rows): what they decide is drawn only where a frame target is above 1x.
+The fold's check does not wait where the back end's second-source guard is on, whose level it raises.
+The pipelines of the box, the a1x entries and the reduction in float leave the start-up set there too
+(`rd__above1x_now`). On issue 253's Mali-G31 those checks took 7.0 s of the first start and
+two batches of such pipelines 23.5 s, for a player at 1x. The start says which wait
+(`rd: start-up checks: 8 not run at 1x, where nothing they decide is drawn (...)`). The first change to
+a picture above 1x makes those pipelines behind its progress screen and then runs the checks
+(`rd__checks_above1x_run`), before a frame is drawn at it (`rd_above1x_wait`).
 
 The renderer's start-up checks run in one order, the entries of `RdCheckId`
 (`port/render/rd_start_checks.h`): the blend's (the window's first), the VU checks

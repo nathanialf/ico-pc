@@ -269,6 +269,7 @@ layout_asserts 0.00
 layout_asserts_fresh 0.12
 libsd_irx 0.00
 lifecycle 0.00
+linux_clocks 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 log_cost 0.00
 long_call 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 macho_image_check 0.03
@@ -380,6 +381,7 @@ pump_watch 0.00
 ra_client 0.01
 ra_host 1.00
 ra_net 0.01
+ratecard_env 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rc_tools_binary 0.17
 rc_tools_gate 38.64
 rd_a1x_form_ab 301.50
@@ -402,6 +404,7 @@ rd_aa0_rows_sabotage 452.25
 rd_ab 0.02
 rd_ab_zero_ab 155.84
 rd_ab_zero_stop 18.42
+rd_above1x_wait 31  # estimate: a run on a build PC (linux-x64, gcc)
 rd_adreno_ab 12.88
 rd_adreno_edge_ab 16.45
 rd_adreno_mbprobes_ab 23.60
@@ -466,6 +469,7 @@ rd_blur_glow_off_static 29.42  # estimate: 14.5 s in the build guest x 2.03 (rd_
 rd_boot_present 0.00
 rd_boot_present_gl 0.00
 rd_cache_name 0.01
+rd_check_apart 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_check_diag 0.00
 rd_check_record 0.00
 rd_check_record_runs 9.72
@@ -481,6 +485,7 @@ rd_comp_spec_selftest_mali 21.82
 rd_comp_spec_selftest_mali_lossrow 7.64
 rd_comp_spec_selftest_mali_sabotage 38.73
 rd_comp_spec_selftest_sabotage 20.68
+rd_compile_sum 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_const_spec 0.00
 rd_const_spec_ab 140.83
 rd_const_spec_sabotage 336.33
@@ -611,6 +616,7 @@ rd_f2b_ab 301.50
 rd_f2b_sabotage 301.50
 rd_fades_fold 0.63
 rd_fades_fold_ab 758.18
+rd_fades_fold_idle_ab 77  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fastps 0.00
 rd_fastps_ab 110.50
 rd_fastps_ab_gl 81.38
@@ -1311,6 +1317,7 @@ rd_vu_early 0.00
 rd_vu_early_ab 904.50
 rd_vu_early_sabotage 19.47
 rd_vu_early_selftest 15.55
+rd_vu_early_selftest1x 64  # estimate: a run on a build PC (linux-x64, gcc)
 rd_vu_flat0 0.00
 rd_vu_flat0_ab 510.02
 rd_vu_flat0_ab_pixel 99.35
@@ -1505,6 +1512,7 @@ rd_zero_cut 0.03
 rd_zero_cut_ab 1125.60
 rd_zero_cut_sabotage 41.34
 rd_zero_cut_selftest 38.05
+rd_zero_cut_selftest1x 66  # estimate: a run on a build PC (linux-x64, gcc)
 rd_zfirst 0.01
 rd_zfirst_ab 301.50
 rd_zfirst_sabotage 301.50
