@@ -2,26 +2,29 @@
  * port/audio/lead_follow.h
  *
  * How long the output device's period has to be so that a late audio thread
- * leaves no hole.  The device plays what one callback hands it while it
- * waits for the next, so a callback that comes later than a period is a
- * hole, whatever the stream still holds: the same late thread carries the
- * stream's queue to the device.  A machine that keeps running the thread
- * late (a virtual machine whose processors are shared) needs a longer
- * period; it costs delay, so only what was measured is asked for.
+ * leaves no hole.  Where the device holds one callback's sound while it
+ * waits for the next, a callback later than a period is a hole, whatever
+ * the stream still holds: the same late thread carries the stream's queue
+ * to the device.  A machine that keeps running the thread late (a virtual
+ * machine whose processors are shared) needs a longer period; it costs
+ * delay and a gap at the change, so it takes proof:
  *
- * Up: when at least ICO_LEAD_DRY callbacks were later than the period in
- * each of two ICO_LEAD_WINDOW_NS in a row, to the shortest size that covers
- * all but one of those, else to the longest.  A few late callbacks change
- * nothing.  The longest is 100 ms: the driver refills a stream's half ring
- * of about 325 ms between callbacks, a film's sound ring holds 123 ms, and
- * every sound comes later by the period.
+ * Up: when each of two windows of 10 s in a row had at least ICO_LEAD_DRY
+ * callbacks later than the period, some of them in either half of it, and
+ * the device lost at least ICO_LEAD_LOST_FRAMES in it that no quicker calls
+ * made up.  Late callbacks alone prove nothing: a device that asks in
+ * bursts, or holds several periods, has them and plays on.  One bad stretch
+ * of up to 10 s cannot reach all four halves, wherever it falls.  Then to
+ * the shortest size that covers all but one of the late callbacks, else to
+ * the longest, or to ICO_LEAD_FILM while a film plays (its sound ring holds
+ * 123 ms, and one callback takes a period of it).
  * Down: to the shortest size no callback was later than for ICO_LEAD_QUIET_NS
  * (doubled, up to eight times that, whenever it went up again after that).
- * A longest size that lost as much as the device's own did is no help: back
- * to the device's own for good (until another device).
+ * A longest size that lost three quarters of what the device's own did is
+ * no help: back to the device's own for good (until another device).
  *
- * The decision only; out_sdl.c measures, and opens the device again.  Main
- * thread.
+ * The decision only; out_sdl.c measures, picks the moment and opens the
+ * device again.  Main thread.
  */
 #ifndef ICO_PORT_AUDIO_LEAD_FOLLOW_H
 #define ICO_PORT_AUDIO_LEAD_FOLLOW_H
@@ -29,32 +32,59 @@
 #include <stdint.h>
 
 #define ICO_LEAD_SIZES 6 /* 0: the device's own period */
+#define ICO_LEAD_FILM 3  /* the longest while a film plays: 50 ms */
 #define ICO_LEAD_WINDOW_NS 10000000000u
 #define ICO_LEAD_DRY 4
+#define ICO_LEAD_LOST_FRAMES (48000 * 60 / 1000)
 #define ICO_LEAD_QUIET_NS 120000000000u
 
 /* the sizes in ms; [0] is 0, the device's own */
 extern const int ico_lead_ms[ICO_LEAD_SIZES];
 
+/* what a window's end found */
+typedef enum IcoLeadWhy {
+    ICO_LEAD_FEW,     /* too few late callbacks */
+    ICO_LEAD_KEPT_UP, /* late, but the device lost too little */
+    ICO_LEAD_STRETCH, /* late in one half of the window only */
+    ICO_LEAD_FIRST,   /* the first window of the two it takes */
+    ICO_LEAD_UP,      /* proof: longer */
+    ICO_LEAD_LONGEST, /* proof, and no longer size is left */
+    ICO_LEAD_NO_HELP  /* and the longest does not help */
+} IcoLeadWhy;
+
 typedef struct IcoLead {
     int size;          /* in use */
     int off;           /* no longer asked (refused, or no help) */
-    int strikes;       /* windows in a row with ICO_LEAD_DRY */
-    int lowered;       /* since the start */
+    int up;            /* the longer size asked for, 0: none */
+    int no_help;       /* back to the device's own */
+    int strikes;       /* windows in a row with proof */
+    int halves;        /* of this window with a late callback: bits */
+    int lowered;       /* since the last step up */
     uint64_t quiet_ns; /* before the next step down; 0: ICO_LEAD_QUIET_NS */
     uint64_t window;   /* its start, 0: none yet */
     int64_t lost_at;
-    int64_t lost_own; /* of the window that sent it up from its own period */
-    uint64_t at[ICO_LEAD_SIZES], before[ICO_LEAD_SIZES];  /* over[] at the window's start and the
-                                                            start of the one before */
+    int64_t lost_own;                                     /* of the window that sent it up */
+    uint64_t at[ICO_LEAD_SIZES], before[ICO_LEAD_SIZES];  /* over[] at the window's start and at
+                                                             the start of the one before */
     uint64_t seen[ICO_LEAD_SIZES], since[ICO_LEAD_SIZES]; /* over[] and when it last rose */
+    /* the last whole window, for the log: how many there were, its late
+       callbacks, frames lost, halves and finding */
+    unsigned windows;
+    uint64_t said_late;
+    int64_t said_lost;
+    int said_halves;
+    IcoLeadWhy said;
 } IcoLead;
 
 /* Now `now` ns; over[i]: the callbacks so far that came more than size i
-   after they were due; `lost`: the device's lost time so far.  The size to
-   use from here (l->size: no change; the caller sets it once it changed). */
-int ico_lead_look(IcoLead *l, uint64_t now, const uint64_t over[ICO_LEAD_SIZES], int64_t lost);
-/* The windows begin again (a resume, a device opened). */
+   after they were due; `lost`: the device's lost time so far, frames;
+   `most`: the longest size allowed now.  The size to use from here, asked
+   again at every look until ico_lead_took. */
+int ico_lead_look(IcoLead *l, uint64_t now, const uint64_t over[ICO_LEAD_SIZES], int64_t lost,
+                  int most);
+/* The device is open with this size; the windows begin again. */
+void ico_lead_took(IcoLead *l, int size);
+/* The windows begin again (a resume). */
 void ico_lead_rest(IcoLead *l);
 
 #endif

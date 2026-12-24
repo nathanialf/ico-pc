@@ -22,7 +22,10 @@
  *     dummy driver itself, not the fake: the callback fades out, each vsync
  *     renders while the device closes and opens on its thread and none
  *     after; the device's period is the longer one, the lead the same; a
- *     move from Settings gives it its own period again;
+ *     move from Settings gives it its own period again; an open that fails
+ *     twice, or does not return in its time, ends with the device's own
+ *     period and its callbacks, never on the game's clock;
+ *   - the fall-back to the game's clock ends a stream's faster pitch;
  *   - fails at once and fails late: the game's clock, "no device", SDL's
  *     audio closed again;
  *   - never opens: 1201 vsyncs at 60 Hz on the game's clock write the
@@ -37,6 +40,8 @@
  */
 #define OPEN_WAIT_MS 200
 #define OPEN_CLOSE_WAIT_MS 300
+#define LEAD_OPEN_WAIT_MS 200
+#define LEAD_RETRY_MS 20
 
 #include "../out_sdl.c"
 
@@ -44,6 +49,7 @@
 
 #include "../../test/ico_check.h"
 #include "../spu2.h"
+#include "../spu2_sd.h"
 
 #define HZ 60
 
@@ -184,6 +190,118 @@ static void test_opens_late(void)
     check_closed("late");
 }
 
+/* the lead steps' opens on the dummy driver: the first `bad` fail, or the
+   first does not return until the gate opens */
+static int bad, hangs;
+
+static SDL_AudioStream *lead_fake(SDL_AudioDeviceID *named)
+{
+    const SDL_AudioSpec spec = {SDL_AUDIO_S16LE, CHANNELS, RATE};
+
+    *named = 0;
+    if (__atomic_exchange_n(&hangs, 0, __ATOMIC_ACQ_REL)) {
+        while (!__atomic_load_n(&gate, __ATOMIC_ACQUIRE)) {
+            SDL_Delay(1);
+        }
+        return NULL;
+    }
+    if (__atomic_load_n(&bad, __ATOMIC_ACQUIRE) > 0) {
+        __atomic_fetch_sub(&bad, 1, __ATOMIC_ACQ_REL);
+        SDL_SetError("the device went");
+        return NULL;
+    }
+    return SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, NULL, NULL);
+}
+
+/* The device opened, then a step to 50 ms begun whose open is lead_fake's;
+   run until it is over. */
+static void lead_run(const char *what)
+{
+    const Uint64 limit = SDL_GetTicks() + 20000;
+    unsigned long before;
+
+    open_hook = NULL; /* the start's own open: SDL's */
+    start(0, 0);
+    open_hook = lead_fake;
+    lead.want = 3;
+    lead.phase = LEAD_LEAVES;
+    lead.from_ns = SDL_GetTicksNS();
+    P_STORE(P.leave, 1);
+    while (lead.phase != LEAD_IDLE && SDL_GetTicks() < limit) {
+        vsync();
+        CHECK(mode == ICO_AUDIO_MODE_PULL, "%s: fell back while it still tried", what);
+        SDL_Delay(5);
+    }
+    CHECK(stream != NULL && period_ns == 10000000u && longer_frames == 0,
+          "%s: no sound at the device's own period (%.1f ms)", what, (double)period_ns / 1e6);
+    CHECK(lead.l.size == 0 && lead.l.off, "%s: it would try again", what);
+    /* and it plays: the device asks */
+    before = (unsigned long)P_LOAD(P.callbacks);
+    while (P_LOAD(P.callbacks) < before + 3 && SDL_GetTicks() < limit) {
+        vsync();
+        SDL_Delay(5);
+    }
+    CHECK(P_LOAD(P.callbacks) >= before + 3, "%s: the device does not ask", what);
+}
+
+static void test_longer_fails(void)
+{
+    const int out0 = __atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE);
+    int i;
+
+    __atomic_store_n(&bad, 2, __ATOMIC_RELEASE);
+    lead_run("fails twice");
+    ico_audio_host_shutdown();
+    check_closed("fails twice");
+    CHECK(!ico_audio_sdl_open_left(), "fails twice: a thread reported left");
+
+    __atomic_store_n(&hangs, 1, __ATOMIC_RELEASE);
+    lead_run("hangs");
+    /* the thread left behind returns before the close: SDL's audio may end */
+    open_gate();
+    for (i = 0; i < 5000 && __atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE) != open_threads_in;
+         i++) {
+        SDL_Delay(1);
+    }
+    CHECK(__atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE) > out0, "no thread returned");
+    ico_audio_host_shutdown();
+    CHECK(!ico_audio_sdl_open_left(), "hangs: a thread reported left after it returned");
+    open_hook = fake_open;
+}
+
+/* The fall-back to the game's clock with a stream's voice playing faster:
+   its own pitch from there. */
+static void test_fall_back_pitch(void)
+{
+    static int16_t out2[2 * 2800];
+    uint8_t *b = spu2_ram() + 0x40000;
+    uint32_t at;
+    int i;
+
+    open_hook = NULL;
+    start(1, 0);
+    ico_audio_lock();
+    memset(b, 0, 512 * 16);
+    b[1] = 4;
+    spu2_sd_set_param(SPU2_SD_VPARAM_PITCH | SPU2_SD_VOICE(0, 3), 0x1000);
+    spu2_sd_set_param(SPU2_SD_VPARAM_ADSR1 | SPU2_SD_VOICE(0, 3), 0x00FF);
+    spu2_sd_set_param(SPU2_SD_VPARAM_ADSR2 | SPU2_SD_VOICE(0, 3), 0x1FC0);
+    spu2_sd_set_addr(SPU2_SD_VADDR_SSA | SPU2_SD_VOICE(0, 3), 0x40000);
+    spu2_sd_set_switch(SPU2_SD_SWITCH_KON | 0, 1u << 3);
+    spu2_voice_faster(0, 3, 255);
+    ico_audio_unlock();
+    pull_fall_back(NULL, 400);
+    CHECK(mode == ICO_AUDIO_MODE_SYNC && longer_frames == 0, "no fall-back");
+    spu2_render(out2, 280);
+    at = spu2_sd_get_addr(SPU2_SD_VADDR_NAX | SPU2_SD_VOICE(0, 3));
+    spu2_render(out2, 2800);
+    i = (int)(spu2_sd_get_addr(SPU2_SD_VADDR_NAX | SPU2_SD_VOICE(0, 3)) - at) / 16;
+    CHECK(i == 100, "%d blocks played in the time of 100", i);
+    spu2_sd_set_switch(SPU2_SD_SWITCH_KOFF | 0, 1u << 3);
+    ico_audio_host_shutdown();
+    open_hook = fake_open;
+}
+
 static void test_longer_period(void)
 {
     const Uint64 limit = SDL_GetTicks() + 20000;
@@ -307,6 +425,8 @@ int main(void)
     test_opens_at_once();
     test_opens_late();
     test_longer_period();
+    test_longer_fails();
+    test_fall_back_pitch();
     test_fails();
     test_never_opens();
 

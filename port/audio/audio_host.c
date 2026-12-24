@@ -329,7 +329,14 @@ static void pull_fall_back(const char *line_why, int ms)
     } else {
         fprintf(stderr, "audio: %s; rendering on the game's clock from here\n", line_why);
     }
-    if (ico_audio_sdl_fall_back() != 0) {
+    const int opened = ico_audio_sdl_fall_back();
+
+    /* no callback renders any more, so st_adpcm_follow is not called again:
+       a stream it had playing faster plays at its own pitch from here */
+    for (int v = 0; v < 48; v++) {
+        spu2_voice_faster(v / 24, v % 24, 0);
+    }
+    if (opened != 0) {
         fprintf(stderr, "audio: no output device opens; no sound (the driver still runs)\n");
     }
     mode = ICO_AUDIO_MODE_SYNC;

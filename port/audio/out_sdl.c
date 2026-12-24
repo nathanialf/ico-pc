@@ -216,6 +216,7 @@ static int pull_holding;            /* held back at the bound (until pull_releas
 static int64_t pull_short, pull_served, pull_lost;
 static double
     pull_unplayed;          /* frames: silence of ours and the trim's part, beside late callbacks */
+static int64_t pull_low;    /* the least shortfall of the quiet second under way */
 static int pull_quiet = -1; /* -1: none was late yet, or a quiet second since */
 static Uint64 pull_ran;     /* how long the last callback ran */
 /* a film's PCM channels are open (ico_audio_sdl_film: the game's side,
@@ -258,6 +259,11 @@ static struct {
     /* the callbacks more than each size of lead_follow.h after they were
        due, and the longest since the last look */
     uint64_t over[ICO_LEAD_SIZES], over_max_ns;
+    /* callbacks in a row that asked for odd_take frames, far from the period;
+       odd_known: such a size the device was already asked about */
+    int odd, odd_take, odd_known;
+    int seek;         /* a quiet moment is waited for */
+    uint64_t loud_ns; /* the last sound heard since */
     int leave;        /* the device is about to be opened again: fade out */
     uint64_t left_ns; /* when it had faded, 0: not yet */
     int tid;          /* the audio thread's number (Linux) */
@@ -415,8 +421,15 @@ static void device_time(Uint64 t0, int fresh, int late)
     pull_short += (int64_t)(t0 - pull_prev_ns) - pull_served;
     if (late) {
         pull_quiet = 0;
-    } else if (pull_quiet >= 0 && ++pull_quiet > second) {
-        pull_lost += pull_short > 0 ? pull_short : 0;
+        pull_low = INT64_MAX;
+    } else if (pull_quiet >= 0) {
+        /* a device that asks in bursts swings between them; only what stays
+           is lost */
+        pull_low = pull_short < pull_low ? pull_short : pull_low;
+        pull_quiet++;
+    }
+    if (pull_quiet > second) {
+        pull_lost += pull_low > 0 ? pull_low : 0;
         pull_quiet = -1;
     }
     if (pull_quiet < 0) {
@@ -457,10 +470,8 @@ static uint64_t thread_cpu_ns(void)
 }
 
 /* The lead and the lock's wait from a device period of `frames` (at 48
-   kHz), and a fresh start: the next sound ramps in, the next callback's gap
-   is not late, the watchdog's clock starts now.  Only while no callback
-   runs. */
-static void pull_setup(int frames)
+   kHz).  Only while no callback runs. */
+static void pull_period(int frames)
 {
     if (frames <= 0) {
         frames = PULL_MIN_FRAMES;
@@ -473,6 +484,15 @@ static void pull_setup(int frames)
         own_ns = period_ns;
     }
     P_STORE(longer_frames, frames > lead_frames ? frames - lead_frames : 0);
+}
+
+/* The same and a fresh start: the next sound ramps in, the next callback's
+   gap is not late, the watchdog's clock starts now. */
+static void pull_setup(int frames)
+{
+    pull_period(frames);
+    P_STORE(P.odd, 0);
+    P_STORE(P.odd_known, 0);
     pull_prev_ns = 0;
     pull_last[0] = pull_last[1] = 0;
     pull_level();
@@ -536,13 +556,14 @@ static int pull_steady(void)
     return 2 * lead_frames + longer_frames;
 }
 
-/* The bound on the lead over the game: LEAD_MAX_FRAMES and what a longer
-   period adds to the steady lead, LEAD_FILM_FRAMES while a film's PCM
-   channels are open (its ring holds no more: not raised), and at least the
-   steady lead and LEAD_SLACK_MIN_FRAMES */
+/* The bound on the lead over the game: LEAD_MAX_FRAMES, LEAD_FILM_FRAMES
+   while a film's PCM channels are open, each with what a longer period adds
+   to the steady lead (100 ms for a film at the 50 ms that lead_follow.h
+   allows it, and no more than that is read between two refills of its 123
+   ms ring), and at least the steady lead and LEAD_SLACK_MIN_FRAMES */
 static int pull_bound(void)
 {
-    const int base = P_LOAD(pull_film) ? LEAD_FILM_FRAMES : LEAD_MAX_FRAMES + longer_frames;
+    const int base = (P_LOAD(pull_film) ? LEAD_FILM_FRAMES : LEAD_MAX_FRAMES) + longer_frames;
     const int least = pull_steady() + LEAD_SLACK_MIN_FRAMES;
 
     return base > least ? base : least;
@@ -595,9 +616,8 @@ static void pull_silence(SDL_AudioStream *s, int frames)
    device period (and once more after a pause that overran it, so only a
    lock still held then is a miss); 1 when held.  *waited: the time it took
    or gave up after; *who: the function that held it. */
-static int pull_lock(Uint64 *waited, const char **who)
+static int pull_lock(Uint64 limit, Uint64 *waited, const char **who)
 {
-    const Uint64 limit = period_ns / 4;
     Uint64 start = 0;
     int tried = 0;
 
@@ -641,19 +661,38 @@ static void pull_part(int16_t *to, int n)
     }
 }
 
-static void pull_parts(int n)
+/* `n` frames; fewer when the lock did not come back within what is left of
+   the callback's quarter period.  *waited: the longest wait, *held: whether
+   the lock is held at the end. */
+static int pull_parts(int n, Uint64 *waited, const char **who, int *held)
 {
+    Uint64 left = period_ns / 4;
     int at = 0;
 
+    left -= *waited < left ? *waited : left;
+    *held = 1;
     while (longer_frames > 0 && n - at > PULL_MIN_FRAMES) {
+        const char *w = NULL;
+        Uint64 t;
+
         pull_part(pull_buf + at * CHANNELS, PULL_MIN_FRAMES);
         at += PULL_MIN_FRAMES;
         SDL_UnlockMutex(audio_mutex);
         P_STORE(P.rest, 1);
-        SDL_LockMutex(audio_mutex);
+        *held = pull_lock(left, &t, &w);
+        if (t > *waited) {
+            *waited = t;
+            *who = w;
+        }
+        left -= t < left ? t : left;
+        if (!*held) {
+            P_STORE(P.rest, 0);
+            return at;
+        }
     }
     pull_part(pull_buf + at * CHANNELS, n - at);
     P_STORE(P.rest, 0);
+    return n;
 }
 
 /* The device is about to be opened again: the sound fades out over
@@ -675,6 +714,38 @@ static void pull_leave(int n)
     memset(pull_buf + from * CHANNELS, 0, (size_t)(n - from) * BYTES_PER_FRAME);
 }
 
+/* A quiet moment is waited for (the lead steps): whether this render is
+   heard, over 1/500 of full scale */
+static void pull_listen(int n)
+{
+    int i;
+
+    for (i = 0; i < n * CHANNELS; i++) {
+        if (pull_buf[i] > 64 || pull_buf[i] < -64) {
+            P_STORE(P.loud_ns, SDL_GetTicksNS());
+            return;
+        }
+    }
+}
+
+/* Counts the callbacks in a row that ask for a size far from the period
+   (lead_device). */
+static void pull_odd(int take)
+{
+    const int period = (int)(period_ns * 48 / 1000000u);
+    const int known = P_LOAD(P.odd_known);
+
+    if (SDL_abs(take - period) <= period / 8 || SDL_abs(take - known) <= known / 8) {
+        P_STORE(P.odd, 0);
+        return;
+    }
+    if (SDL_abs(take - P.odd_take) > take / 8) {
+        P_STORE(P.odd, 0);
+    }
+    P_STORE(P.odd_take, take);
+    P_ADD(P.odd, 1);
+}
+
 /* pull_cb's body: SDL's audio thread, inside the stream's lock, when the
    device wants sound: `total` bytes (input format, the frequency ratio counted) are
    about to be taken, `additional` of them not queued yet.  Renders enough
@@ -685,7 +756,7 @@ static void pull_fill(SDL_AudioStream *s, int additional, int total)
     const int need = additional / BYTES_PER_FRAME;
     const int take = total / BYTES_PER_FRAME;
     int want = take + lead_frames - queued;
-    int n, cut = 0;
+    int n, cut = 0, held = 1;
     Uint64 waited = 0;
     const char *who = NULL;
 
@@ -703,7 +774,7 @@ static void pull_fill(SDL_AudioStream *s, int additional, int total)
        own counts: before the lock, which a held-back callback does not
        take) */
     n = pull_allow(want, &cut);
-    if (n > 0 && !pull_lock(&waited, &who)) {
+    if (n > 0 && !pull_lock(period_ns / 4, &waited, &who)) {
         /* the game's side holds the SPU2: its time stands still; the lead
            plays, and silence ramped down from the last frame covers what
            it does not (`need`, SDL's count past what is queued; at least
@@ -722,9 +793,13 @@ static void pull_fill(SDL_AudioStream *s, int additional, int total)
     if (n > 0) {
         int q8;
 
+        n = pull_parts(n, &waited, &who, &held);
         note_wait(waited, who);
-        pull_parts(n);
-        SDL_UnlockMutex(audio_mutex);
+        if (held) {
+            SDL_UnlockMutex(audio_mutex);
+        } else {
+            P_ADD(P.misses, 1);
+        }
         q8 = ico_audio_volume_q8(); /* one read: Settings may change it */
         if (q8 != 256) {
             ico_audio_scale(pull_buf, pull_buf, n * CHANNELS, q8);
@@ -735,13 +810,16 @@ static void pull_fill(SDL_AudioStream *s, int additional, int total)
         if (P_LOAD(P.leave)) {
             pull_leave(n);
         }
+        if (P_LOAD(P.seek)) {
+            pull_listen(n);
+        }
         pull_last[0] = pull_buf[2 * (n - 1)];
         pull_last[1] = pull_buf[2 * (n - 1) + 1];
         SDL_PutAudioStreamData(s, pull_buf, n * BYTES_PER_FRAME);
         P_ADD(P.frames, (uint64_t)n);
         pull_ahead += n;
     }
-    if (cut) {
+    if (cut && held) {
         pull_holding = 1; /* after a render (or none left to make): not on a lock miss */
     }
     note_ahead(pull_ahead);
@@ -750,7 +828,7 @@ static void pull_fill(SDL_AudioStream *s, int additional, int total)
         const int put = need - n > RAMP_FRAMES ? need - n : RAMP_FRAMES;
 
         pull_silence(s, put);
-        P_ADD(P.held, (uint64_t)put);
+        P_ADD(P.held, held ? (uint64_t)put : 0u);
         n += put;
     }
     P_STORE(P.queued, queued + n > take ? queued + n - take : 0);
@@ -807,6 +885,7 @@ static void SDLCALL pull_cb(void *user, SDL_AudioStream *s, int additional, int 
     P_STORE(P.last_ns, t0);
     pull_served = (int64_t)(frames * 1e9 / (RATE * (ratio > 0.0 ? ratio : 1.0)));
     unplayed_note(ratio > 0.0 ? frames * ((double)rate / ratio - 1.0) : 0.0);
+    pull_odd((int)(frames / (ratio > 0.0 ? ratio : 1.0)));
     pull_fill(s, additional, total);
     pull_ran = SDL_GetTicksNS() - t0;
     if (pull_ran > P_LOAD(P.run_max_ns)) {
@@ -853,7 +932,7 @@ static SDL_AudioDeviceID find_device(const char *name)
    thread renders, and SDL's device and stream calls here are safe from
    any thread (SDL_audio.h). */
 static void open_device(const char *name, SDL_AudioStreamCallback cb, SDL_AudioStream **out,
-                        SDL_AudioDeviceID *named)
+                        SDL_AudioDeviceID *named, int or_default)
 {
     SDL_AudioSpec spec;
     SDL_AudioDeviceID id = 0;
@@ -871,13 +950,22 @@ static void open_device(const char *name, SDL_AudioStreamCallback cb, SDL_AudioS
             fprintf(stderr, "audio: no output device called \"%s\"; using the default\n", name);
         }
     }
+    if (id == 0 && !or_default && name[0] != '\0') {
+        *out = NULL;
+        SDL_SetError("no output device called \"%s\"", name);
+        return;
+    }
     if (id != 0) {
         s = SDL_OpenAudioDeviceStream(id, &spec, cb, NULL);
         if (s != NULL) {
             *named = id;
         } else {
-            fprintf(stderr, "audio: cannot open \"%s\" (%s); using the default\n", name,
-                    SDL_GetError());
+            fprintf(stderr, "audio: cannot open \"%s\" (%s)%s\n", name, SDL_GetError(),
+                    or_default ? "; using the default" : "");
+            if (!or_default) {
+                *out = NULL;
+                return;
+            }
         }
     }
     if (s == NULL) {
@@ -922,7 +1010,7 @@ static int open_stream(const char *name)
     if (name != stream_name) {
         snprintf(stream_name, sizeof(stream_name), "%s", name != NULL ? name : "");
     }
-    open_device(stream_name, pull_render != NULL ? pull_cb : NULL, &stream, &chosen);
+    open_device(stream_name, pull_render != NULL ? pull_cb : NULL, &stream, &chosen, 1);
     if (stream == NULL) {
         return -1;
     }
@@ -998,6 +1086,7 @@ typedef struct OpenJob {
     Uint64 begin_ns, done_ns;
     int done;
     int abandoned;
+    int only_named; /* no default in the named device's place */
 } OpenJob;
 
 static OpenJob *open_job;        /* the open under way, until the adoption or the close */
@@ -1008,6 +1097,7 @@ static int audio_up;             /* SDL_INIT_AUDIO up (from the begin to the clo
 static SDL_AudioStream *(*open_hook)(SDL_AudioDeviceID *named);
 /* open threads that returned (the tests wait for a thread left behind) */
 static int open_threads_out;
+static int open_threads_in; /* started (main thread) */
 /* the app went to the background while the device opened (Android): the
    adoption pauses the device again (ico_audio_sdl_pause) */
 static int open_paused;
@@ -1047,7 +1137,7 @@ static int SDLCALL open_thread(void *arg)
             fprintf(stderr, "audio: no audio device (%s); no sound\n", SDL_GetError());
         }
     } else {
-        open_device(j->name, NULL, &s, &named);
+        open_device(j->name, NULL, &s, &named, !j->only_named);
     }
     SDL_LockMutex(j->m);
     j->stream = s;
@@ -1066,6 +1156,18 @@ static int SDLCALL open_thread(void *arg)
     }
     __atomic_fetch_add(&open_threads_out, 1, __ATOMIC_RELEASE);
     return 0;
+}
+
+static void open_start(OpenJob *j)
+{
+    open_threads_in++;
+    j->thread = SDL_CreateThread(open_thread, "ico-audio-open", j);
+    if (j->thread == NULL) {
+        /* no thread: the open here (the wait finds it done) */
+        fprintf(stderr, "audio: no thread for the device's open (%s); opening it here\n",
+                SDL_GetError());
+        open_thread(j);
+    }
 }
 
 int ico_audio_sdl_open_begin(IcoAudioRender pull, const char *why)
@@ -1119,13 +1221,7 @@ int ico_audio_sdl_open_begin(IcoAudioRender pull, const char *why)
     fprintf(stderr, "audio: opening the output device (SDL %s)...\n", drv != NULL ? drv : "?");
     j->begin_ns = SDL_GetTicksNS();
     open_job = j;
-    j->thread = SDL_CreateThread(open_thread, "ico-audio-open", j);
-    if (j->thread == NULL) {
-        /* no thread: the open here, as before (the wait finds it done) */
-        fprintf(stderr, "audio: no thread for the device's open (%s); opening it here\n",
-                SDL_GetError());
-        open_thread(j);
-    }
+    open_start(j);
     return 0;
 }
 
@@ -1314,23 +1410,66 @@ int ico_audio_sdl_devices(char names[][ICO_AUDIO_DEVICE_NAME_MAX], int max)
 
 /* --- the lead steps -------------------------------------------------------------- */
 
-/* A device whose thread keeps coming late is opened again with a longer
-   period, and with a shorter one after a long punctual time (lead_follow.h
-   decides).  In steps on the main thread, each a vsync's
-   (ico_audio_sdl_game_step), so the game waits for nothing: the callback
-   fades out; once that has been played the stream loses its callback, and
-   a thread closes it and opens the next (open_thread) while each vsync here
+/* A device whose thread keeps coming late and loses sound by it is opened
+   again with a longer period, and with a shorter one after a long punctual
+   time (lead_follow.h decides).  In steps on the main thread, each a
+   vsync's (ico_audio_sdl_game_step), so the game waits for nothing: a quiet
+   moment is waited for (LEAD_SEEKS), at most a while; the callback fades
+   out; once that has been played the stream loses its callback, and a
+   thread closes it and opens the next (open_thread) while each vsync here
    renders and drops the game's frames, so the SPU2 stays with the game;
-   then the new stream starts, ramped in. */
+   then the new stream starts, ramped in.  An open that fails, or takes
+   LEAD_OPEN_WAIT_MS, is followed by one with the device's own period, and
+   that by more every LEAD_RETRY_MS; past LEAD_TRIES the watchdog's
+   fall-back (audio_host.c pull_watch) has the last word. */
+#ifndef LEAD_OPEN_WAIT_MS
+#define LEAD_OPEN_WAIT_MS 2000
+#endif
+#ifndef LEAD_RETRY_MS
+#define LEAD_RETRY_MS 1000
+#endif
+#define LEAD_TRIES 5
+/* silence this long is a quiet moment: a load, a pause, a fade between rooms */
+#define LEAD_SILENT_NS 100000000u
+/* the longest it is waited for: a step up ends the crackle, a step down only
+   takes delay away, a film's sound ring is short */
+#define LEAD_SEEK_UP_NS 10000000000u
+#define LEAD_SEEK_DOWN_NS 300000000000u
+#define LEAD_SEEK_FILM_NS 1000000000u
+/* callbacks in a row that ask for another size before the device's period is
+   read again */
+#define LEAD_ODD_CALLS 50
+
 static struct {
     IcoLead l;
 
-    enum { LEAD_IDLE, LEAD_LEAVES, LEAD_OPENS } phase;
+    enum { LEAD_IDLE, LEAD_SEEKS, LEAD_LEAVES, LEAD_OPENS, LEAD_RETRIES } phase;
 
     int want;       /* the size asked for */
+    int tries;      /* opens of this step that failed */
+    int film_from;  /* the size before a film took it down, 0: none */
+    int slow_said;  /* the open's log lines */
     Uint64 from_ns; /* the phase's start */
     Uint64 was_ns;  /* the period before */
+    unsigned said;  /* the windows at the last log line */
 } lead;
+
+static const char *lead_driver(void)
+{
+    const char *d = SDL_GetCurrentAudioDriver();
+
+    return d != NULL ? d : "?";
+}
+
+/* Whether another open can bring a longer period at all.  WASAPI cannot:
+   SDL opens it in shared mode, where the engine's own period is the longest
+   there is (IAudioClient3's maximum, 10 ms with the usual drivers), SDL has
+   no way to ask for that, and its open is the one known not to return for
+   half a minute (the open, below). */
+static int lead_can(void)
+{
+    return strcmp(lead_driver(), "wasapi") != 0;
+}
 
 static void lead_hint(int size)
 {
@@ -1354,6 +1493,7 @@ static void lead_reset(void)
     lead_hint(0);
     P_STORE(P.leave, 0);
     P_STORE(P.left_ns, 0);
+    P_STORE(P.seek, 0);
 }
 
 /* The game's frames of a vsync with no device to render them: rendered and
@@ -1381,7 +1521,9 @@ static void lead_render(void)
     ico_audio_unlock();
 }
 
-static void lead_open(void)
+/* The open of size lead.want on its own thread, `old` closed there first;
+   0 without the memory for it (nothing changed). */
+static int lead_begin(SDL_AudioStream *old)
 {
     OpenJob *j = (OpenJob *)SDL_calloc(1, sizeof(*j));
 
@@ -1393,51 +1535,100 @@ static void lead_open(void)
         if (j != NULL) {
             open_job_free(j);
         }
-        lead.l.off = 1; /* no memory: the device goes on as it is */
+        return 0;
+    }
+    snprintf(j->name, sizeof(j->name), "%s", stream_name);
+    /* the named device is tried again before the default takes its place */
+    j->only_named = lead.tries < 3;
+    if (old != NULL) {
+        /* waits for a callback in progress; none runs after it */
+        SDL_SetAudioStreamGetCallback(old, NULL, NULL);
+    }
+    j->old = old;
+    lead_hint(lead.want);
+    lead.phase = LEAD_OPENS;
+    lead.slow_said = 0;
+    lead.from_ns = j->begin_ns = SDL_GetTicksNS();
+    open_job = j;
+    open_start(j);
+    return 1;
+}
+
+static void lead_open(void)
+{
+    SDL_AudioStream *const old = stream;
+
+    if (lead.l.size == 0) {
+        lead_keep = lead_frames;
+    }
+    lead.was_ns = period_ns;
+    lead.tries = 0;
+    if (!lead_begin(old)) {
+        /* no memory: the device goes on as it is */
+        lead.l.off = 1;
         lead.phase = LEAD_IDLE;
         P_STORE(P.leave, 0);
         P_STORE(P.left_ns, 0);
         return;
     }
-    snprintf(j->name, sizeof(j->name), "%s", stream_name);
-    /* waits for a callback in progress; none runs after it */
-    SDL_SetAudioStreamGetCallback(stream, NULL, NULL);
-    j->old = stream;
     stream = NULL;
-    if (lead.l.size == 0) {
-        lead_keep = lead_frames;
-    }
-    lead_hint(lead.want);
-    lead.was_ns = period_ns;
-    lead.phase = LEAD_OPENS;
-    lead.from_ns = j->begin_ns = SDL_GetTicksNS();
-    open_job = j;
-    j->thread = SDL_CreateThread(open_thread, "ico-audio-open", j);
-    if (j->thread == NULL) {
-        open_thread(j);
-    }
 }
 
-/* The new stream started; without one the watchdog takes the sync path
-   (audio_host.c pull_watch). */
+/* The open failed or hangs: the next with the device's own period. */
+static void lead_failed(void)
+{
+    lead.tries++;
+    lead.want = 0;
+    lead.l.no_help = 1; /* no further try with this device */
+    lead.phase = LEAD_RETRIES;
+    lead.from_ns = SDL_GetTicksNS();
+}
+
+/* The open under way left to its thread, which closes what it opens; 0 when
+   it finished meanwhile. */
+static int lead_abandon(void)
+{
+    OpenJob *j = open_job;
+    SDL_Thread *t = NULL;
+    int left = 0;
+
+    SDL_LockMutex(j->m);
+    if (!__atomic_load_n(&j->done, __ATOMIC_ACQUIRE)) {
+        j->abandoned = 1;
+        t = j->thread;
+        left = 1;
+    }
+    SDL_UnlockMutex(j->m);
+    if (left) {
+        open_job = NULL;
+        if (t != NULL) {
+            SDL_DetachThread(t);
+        }
+    }
+    return left;
+}
+
+/* The finished open: the new stream started, or the next try. */
 static void lead_adopt(void)
 {
     double ms;
     const int ahead = pull_ahead;
-    const int asked = lead.want;
+    const int longer = lead.want > lead.l.size;
 
     stream = open_reap(&chosen, &ms);
-    lead.phase = LEAD_IDLE;
-    lead.l.size = asked;
-    if (asked == 0) {
-        lead_keep = 0;
-    }
-    ico_lead_rest(&lead.l);
-    P_STORE(P.leave, 0);
-    P_STORE(P.left_ns, 0);
     if (stream == NULL) {
+        fprintf(stderr, "audio: the output did not open again (%.0f ms, try %d)%s\n", ms,
+                lead.tries + 1, lead.want > 0 ? "; next with the device's own period" : "");
+        lead_failed();
         return;
     }
+    lead.phase = LEAD_IDLE;
+    if (lead.want == 0) {
+        lead_keep = 0;
+    }
+    ico_lead_took(&lead.l, lead.want);
+    P_STORE(P.leave, 0);
+    P_STORE(P.left_ns, 0);
     SDL_SetAudioStreamGetCallback(stream, pull_cb, NULL);
     start_stream(ahead);
     if (open_paused) {
@@ -1445,32 +1636,140 @@ static void lead_adopt(void)
         pause_raw(1);
     }
     fprintf(stderr,
-            "audio: the output opened again in %.0f ms: %d frames a callback (%.1f ms at the "
-            "device's %d Hz), %.1f ms kept ahead\n",
-            ms, device_frames, device_frames * 1000.0 / device_rate, device_rate,
+            "audio: the output opened again in %.0f ms (SDL %s): %d frames a callback (%.1f ms at "
+            "the device's %d Hz), %.1f ms kept ahead\n",
+            ms, lead_driver(), device_frames, device_frames * 1000.0 / device_rate, device_rate,
             lead_frames * 1000.0 / RATE);
-    if (asked > 0 && period_ns < lead.was_ns + lead.was_ns / 8) {
+    if (longer && period_ns < lead.was_ns + lead.was_ns / 8) {
         /* a device that sets its own period */
-        lead.l.off = 1;
-        lead.l.size = 0;
+        lead.l.no_help = 1;
+        ico_lead_took(&lead.l, 0);
         lead_hint(0);
         fprintf(stderr, "audio: the device keeps its own period; it stays at this one\n");
+    }
+}
+
+/* A vsync without a device. */
+static void lead_waits(Uint64 now)
+{
+    const Uint64 ms = (now - lead.from_ns) / 1000000u;
+
+    lead_render();
+    if (lead.phase == LEAD_RETRIES) {
+        if (lead.tries >= LEAD_TRIES) {
+            lead.phase = LEAD_IDLE; /* no stream: the watchdog's fall-back */
+        } else if ((lead.tries == 1 || ms >= LEAD_RETRY_MS) && !lead_begin(NULL)) {
+            lead_failed();
+        }
+        return;
+    }
+    if (P_LOAD(open_job->done)) {
+        lead_adopt();
+    } else if (ms >= LEAD_OPEN_WAIT_MS && lead.want > 0) {
+        if (lead_abandon()) {
+            fprintf(stderr,
+                    "audio: the output has not opened again in %d ms with %d ms a callback; trying "
+                    "the device's own period\n",
+                    (int)ms, ico_lead_ms[lead.want]);
+            lead_failed();
+        }
+    } else if (ms / LEAD_OPEN_WAIT_MS > (Uint64)lead.slow_said) {
+        lead.slow_said = (int)(ms / LEAD_OPEN_WAIT_MS) * 2; /* 2, 4, 8 s ... */
+        fprintf(stderr, "audio: still waiting for the output to open again, %d ms\n", (int)ms);
+    }
+}
+
+/* SDL moves a stream on the default device to the new default itself, and
+   says nothing when only the period differs: the callbacks then ask for
+   another size.  The period is read again, and the measuring starts again. */
+static void lead_device(void)
+{
+    SDL_AudioSpec dev;
+    int frames = 0;
+    double was, is;
+
+    if (P_LOAD(P.odd) < LEAD_ODD_CALLS) {
+        return;
+    }
+    P_STORE(P.odd_known, P_LOAD(P.odd_take)); /* asked about once */
+    P_STORE(P.odd, 0);
+    memset(&dev, 0, sizeof(dev));
+    if (!SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(stream), &dev, &frames) || frames <= 0 ||
+        dev.freq <= 0) {
+        return;
+    }
+    was = (double)period_ns / 1e6;
+    is = frames * 1000.0 / dev.freq;
+    if (is > was * 7 / 8 && is < was * 9 / 8) {
+        return; /* it asks for parts of its period */
+    }
+    SDL_LockAudioStream(stream); /* no callback runs meanwhile */
+    lead_reset();
+    device_frames = frames;
+    device_rate = dev.freq;
+    pull_period((int)((long long)frames * RATE / dev.freq));
+    P_STORE(P.fresh, 1);
+    SDL_UnlockAudioStream(stream);
+    fprintf(stderr,
+            "audio: the output moved to a device with another period: %d frames a callback (%.1f "
+            "ms at its %d Hz) in place of %.1f ms, %.1f ms kept ahead\n",
+            frames, is, dev.freq, was, lead_frames * 1000.0 / RATE);
+}
+
+/* The size to use now: what was measured, within a film's limit, and after
+   the film what it was before */
+static int lead_size(Uint64 now)
+{
+    const int film = P_LOAD(pull_film);
+    const int most = film ? ICO_LEAD_FILM : ICO_LEAD_SIZES - 1;
+    uint64_t over[ICO_LEAD_SIZES];
+    unsigned windows = lead.l.windows;
+    int i;
+
+    for (i = 0; i < ICO_LEAD_SIZES; i++) {
+        over[i] = P_LOAD(P.over[i]);
+    }
+    i = ico_lead_look(&lead.l, now, over, P_LOAD(P.lost), most);
+    if (lead.l.windows != windows && lead.l.said == ICO_LEAD_FEW) {
+        P_STORE(P.over_max_ns, 0); /* a punctual window: nothing of it counts */
+    }
+    if (!film && lead.film_from > lead.l.size) {
+        return lead.film_from;
+    }
+    /* a shorter one waits for a film's end, but for the film's own limit */
+    return film && i < lead.l.size && lead.l.size <= most ? lead.l.size : i;
+}
+
+static void lead_say(int to)
+{
+    const double own = (double)own_ns / 1e6, was = (double)period_ns / 1e6;
+    const double is = to == 0 ? own : ico_lead_ms[to];
+
+    if (to > lead.l.size) {
+        fprintf(stderr,
+                "audio: the device's thread keeps coming late (up to %.0f ms; its period is %.0f "
+                "ms) and sound is lost: the output opens again with %d ms a callback; every sound "
+                "comes about %.0f ms later\n",
+                (double)P_LOAD(P.over_max_ns) / 1e6, was, ico_lead_ms[to], (is - was) * 1.5);
+    } else {
+        fprintf(stderr,
+                "audio: %s: the output opens again with %.0f ms a callback; every sound comes "
+                "about %.0f ms sooner\n",
+                lead.l.no_help                 ? "the longer period did not help"
+                : P_LOAD(pull_film) && to != 0 ? "a film plays"
+                                               : "the device's thread has long been punctual",
+                is, (was - is) * 1.5);
     }
 }
 
 static void lead_step(void)
 {
     const Uint64 now = SDL_GetTicksNS();
-    uint64_t over[ICO_LEAD_SIZES];
-    uint64_t window;
-    int64_t added;
-    int i;
+    Uint64 limit;
+    int want;
 
-    if (lead.phase == LEAD_OPENS) {
-        lead_render();
-        if (P_LOAD(open_job->done)) {
-            lead_adopt();
-        }
+    if (lead.phase >= LEAD_OPENS) {
+        lead_waits(now);
         return;
     }
     if (stream == NULL || pull_render == NULL || P_LOAD(P.paused) != 0) {
@@ -1487,58 +1786,103 @@ static void lead_step(void)
         }
         return;
     }
-    for (i = 0; i < ICO_LEAD_SIZES; i++) {
-        over[i] = P_LOAD(P.over[i]);
+    lead_device();
+    want = lead_size(now);
+    if (want == lead.l.size || (want > lead.l.size && !lead_can())) {
+        if (lead.phase == LEAD_SEEKS) {
+            lead.phase = LEAD_IDLE;
+            P_STORE(P.seek, 0);
+        }
+        return;
     }
-    window = lead.l.window;
-    i = ico_lead_look(&lead.l, now, over, P_LOAD(P.lost));
-    if (lead.l.window != window && lead.l.strikes == 0 && i == lead.l.size) {
-        P_STORE(P.over_max_ns, 0); /* a punctual window: nothing of it counts */
+    if (lead.phase == LEAD_IDLE) {
+        lead.phase = LEAD_SEEKS;
+        lead.from_ns = now;
+        P_STORE(P.loud_ns, now);
+        P_STORE(P.seek, 1); /* the callback notes when it was last heard */
     }
-    if (i == lead.l.size || (i < lead.l.size && P_LOAD(pull_film))) {
-        return; /* a shorter one waits for a film's end */
+    lead.want = want;
+    limit = want > lead.l.size  ? LEAD_SEEK_UP_NS
+            : P_LOAD(pull_film) ? LEAD_SEEK_FILM_NS
+                                : LEAD_SEEK_DOWN_NS;
+    if (now - P_LOAD(P.loud_ns) < LEAD_SILENT_NS && now - lead.from_ns < limit) {
+        return;
     }
-    added =
-        (i == 0 ? (int64_t)(own_ns / 1000000u) : ico_lead_ms[i]) - (int64_t)(period_ns / 1000000u);
-    if (i > lead.l.size) {
-        fprintf(stderr,
-                "audio: the device's thread keeps coming late (up to %.0f ms; its period is %.0f "
-                "ms): the output opens again with %d ms a callback; every sound comes about %d ms "
-                "later\n",
-                (double)P_LOAD(P.over_max_ns) / 1e6, (double)period_ns / 1e6, ico_lead_ms[i],
-                (int)(added * 3 / 2));
-    } else {
-        fprintf(stderr,
-                "audio: %s: the output opens again with %.0f ms a callback; every sound comes "
-                "about %d ms sooner\n",
-                lead.l.off ? "the longer period did not help"
-                           : "the device's thread has long been punctual",
-                i == 0 ? (double)own_ns / 1e6 : (double)ico_lead_ms[i], (int)(-added * 3 / 2));
+    P_STORE(P.seek, 0);
+    lead_say(want);
+    if (P_LOAD(pull_film) && want == ICO_LEAD_FILM && want < lead.l.size) {
+        lead.film_from = lead.l.size;
+    } else if (!P_LOAD(pull_film)) {
+        lead.film_from = 0;
     }
     P_STORE(P.over_max_ns, 0);
-    lead.want = i;
     lead.phase = LEAD_LEAVES;
     lead.from_ns = now;
     P_STORE(P.leave, 1);
 }
 
-/* Another open may start: a lead step's own waited for (it closes and opens
-   a device that worked a moment ago); 0 when it does not return. */
-static int lead_settle(void)
+/* The 10 s line about the period, for a window with late callbacks or a step
+   under way: what was measured and why the device is or is not opened again;
+   0 with nothing to say. */
+static int lead_text(char *out, size_t size)
+{
+    static const char *const found[] = {
+        "too few to act on",
+        "the device made up for them, so its period stays",
+        "all in one half of the window, a bad stretch, so its period stays",
+        "a longer period needs a second such window in a row",
+        "a longer period is asked for",
+        "no longer period is allowed",
+        "the longest period does not help",
+    };
+    const IcoLead *l = &lead.l;
+    const char *then = found[l->said];
+    char halves[24];
+
+    if (pull_render == NULL || (l->windows == lead.said && lead.phase == LEAD_IDLE)) {
+        return 0;
+    }
+    lead.said = l->windows;
+    if (l->said_late < ICO_LEAD_DRY && lead.phase == LEAD_IDLE) {
+        return 0;
+    }
+    if (l->said >= ICO_LEAD_FIRST && !lead_can()) {
+        then = "this sound system sets its own period, so the device is not opened again";
+    } else if (l->said >= ICO_LEAD_FIRST && l->off) {
+        then = "a longer period was tried on this device without use, so not again";
+    } else if (lead.phase == LEAD_SEEKS) {
+        then = "waiting for a quiet moment to open the device again";
+    } else if (lead.phase != LEAD_IDLE) {
+        then = "the device is being opened again";
+    }
+    snprintf(halves, sizeof(halves), "in %d of 2 halves", l->said_halves);
+    snprintf(out, size,
+             "audio: the device's period: %.1f ms (%d frames at %d Hz, SDL %s; its own %.1f ms); "
+             "in the last 10 s window %llu callbacks came more than a period late (%s) and %lld ms "
+             "of sound were lost for good (%d callbacks and %d ms count): %s",
+             (double)period_ns / 1e6, device_frames, device_rate, lead_driver(),
+             (double)own_ns / 1e6, (unsigned long long)l->said_late, halves,
+             (long long)(l->said_lost * 1000 / RATE), ICO_LEAD_DRY,
+             ICO_LEAD_LOST_FRAMES * 1000 / RATE, then);
+    return 1;
+}
+
+/* Another open may start: a lead step's own is waited for, and left to its
+   thread when it does not return. */
+static void lead_settle(void)
 {
     if (lead.phase == LEAD_OPENS) {
-        if (!ico_audio_sdl_open_wait_ms(OPEN_CLOSE_WAIT_MS)) {
-            return 0;
+        if (ico_audio_sdl_open_wait_ms(OPEN_CLOSE_WAIT_MS) || !lead_abandon()) {
+            lead_adopt();
         }
-        lead_adopt();
     }
     lead_reset();
-    return 1;
 }
 
 int ico_audio_sdl_reopen(const char *name)
 {
-    if (!lead_settle() || open_job != NULL) {
+    lead_settle();
+    if (open_job != NULL) {
         fprintf(stderr, "audio: the output device is still opening; try again when it has\n");
         return -1;
     }
@@ -1763,7 +2107,7 @@ void ico_audio_sdl_push(const int16_t *frames, int count)
 
 int ico_audio_sdl_active(void)
 {
-    return stream != NULL || lead.phase == LEAD_OPENS;
+    return stream != NULL || lead.phase >= LEAD_OPENS;
 }
 
 int ico_audio_sdl_queued_ms(void)
@@ -1834,15 +2178,14 @@ int ico_audio_sdl_fall_back(void)
     if (!subsystem || pull_render == NULL) {
         return stream != NULL ? 0 : -1;
     }
-    if (!lead_settle()) {
-        return -1;
-    }
+    lead_settle();
     fall_back_reason();
     if (stream != NULL) {
         SDL_DestroyAudioStream(stream); /* waits for a callback in progress */
         stream = NULL;
     }
     lock_destroy();
+    P_STORE(longer_frames, 0);
     pull_render = NULL;
     sync_why = "the device stopped asking";
     cushion_level = 0;
@@ -2020,6 +2363,9 @@ void ico_audio_sdl_log_summary(void)
             fprintf(stderr, "%s\n", line);
         }
     }
+    if (lead_text(line, sizeof(line))) {
+        fprintf(stderr, "%s\n", line);
+    }
 }
 
 void ico_audio_sdl_close(void)
@@ -2052,7 +2398,14 @@ void ico_audio_sdl_close(void)
     subsystem = 0;
     audio_up = 0;
     open_pull = NULL;
-    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    if (!open_left && __atomic_load_n(&open_threads_out, __ATOMIC_ACQUIRE) != open_threads_in) {
+        /* a lead step's open that never returned (lead_abandon) */
+        fprintf(stderr, "audio: an open of the output is left running (SDL's audio stays up)\n");
+        open_left = 1;
+    }
+    if (!open_left) {
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
     if (pull_render != NULL) {
         fprintf(stderr,
                 "audio: SDL output closed (on the device's clock: %llu callbacks, %llu frames, "
