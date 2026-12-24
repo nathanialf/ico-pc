@@ -84,7 +84,8 @@ typedef struct IcoCapsuleManifest {
     unsigned vsync;
     IcoCapsuleWhy why;
     long long saved_at;        /* time(NULL) */
-    double copy_ms, syms_ms;   /* on the host loop's thread */
+    double copy_ms;            /* on the host loop's thread */
+    double syms_ms;            /* on the writer thread, the game going on */
     int copy_reused;           /* the copy went into the last anchor's buffers */
     int syms_built;            /* the symbols record is built (syms_ms is its time): at the write */
     const char *keys;          /* the simulation keys, "key=value\n" (the state header's) */
@@ -181,8 +182,7 @@ uint64_t ico_capsule_reserve(void **p, uint64_t *cap, const void *const *src, co
    the inputs start there).  0 when the anchor's tick is too early. */
 unsigned ico_capsule_load_tick(unsigned anchor_tick);
 
-/* The anchors' cost for the window's 10 s line: each anchor's copy (and
-   symbols) on the host loop's thread is noted; the line takes the block's
+/* The anchors' cost for the window's 10 s line: each anchor's copy on the host loop's thread is noted; the line takes the block's
    count, total, longest and its stage, then starts again.  Any thread
    (atomics). */
 void ico_capsule_cost_note(double ms, unsigned long long bytes, int stage);

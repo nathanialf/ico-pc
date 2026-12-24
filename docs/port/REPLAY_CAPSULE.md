@@ -86,7 +86,7 @@ Steam Deck is not measured; each anchor's line names its copy time and which buf
 
 **The symbols record** (`build_syms`, the part of a state that lets a later version carry it
 over) is not built when the anchor is taken. It is built from the held copy only when a report
-writes the state, on the host loop's thread just before the write starts, and the write's line
+writes the state, on the writer thread just before the file is opened, and the write's line
 names its time. A stage change pays only the copy.
 
 **Memory.** The copy stays in memory: one anchor, whose buffers are held from the first poll on
@@ -108,8 +108,8 @@ capsule: the anchor's buffers made at the start: <bytes> bytes, <ms> ms on the h
 capsule: anchor N kept in memory at a <stage change|card save> (stage S, Main tick T, vsync V): copy <ms> ms on the host loop's thread <into new buffers|into the held buffers>, <bytes> bytes held, the symbols record built only when a report writes the state; its inputs and manifest in capsule-<a|b>
 window: capsule: N anchors in the block, <ms> ms on the host loop's thread (the longest <ms> ms at stage S), <MB> MB held in memory
 capsule: the anchor's <MB> MB in memory released (the system is low on memory)
-capsule: anchor written for <why> (capsule-<a|b>.ics, Main tick T): file <bytes> bytes, symbols <ms> ms on the host loop's thread before it, write <ms> ms on the writer thread
-capsule: the anchor could not be written for <why>: memory ran out for the symbols record
+capsule: anchor written for <why> (capsule-<a|b>.ics, Main tick T): file <bytes> bytes, symbols <ms> ms and write <ms> ms on the writer thread
+capsule: the anchor of Main tick T could not be written (memory ran out for the symbols record)
 capsule: no anchor to write for <why> (none taken yet in this run | released or not taken)
 capsule: no anchor at the <...> (stage S): the load conditions did not hold within 30 s (<refusal>) (N so far)
 capsule: waited <ms> ms for the anchor's write

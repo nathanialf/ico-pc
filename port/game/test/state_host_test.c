@@ -51,6 +51,10 @@
  *                back keep it, the play layout drops it, a pause menu not
  *                reached from play (after a load, from a page) takes none
  *
+ *   ready        the next save's buffers made ahead (state_ready.h): their
+ *                sizes, every page touched, taken once, freed when
+ *                dropped (also while they are being made) and at the end
+ *
  * The full save and load is the headless round trip's (A5,
  * state_roundtrip_headless).
  */
@@ -62,6 +66,8 @@
 #include "host_fs.h"
 #include "state_file.h"
 #include "difficulty.h"
+#include "ico_thread.h"
+#include "state_ready.h"
 #include "state_rules.h"
 #include "../../test/ico_check.h"
 
@@ -773,6 +779,54 @@ static void test_fibers(void)
     CHECK(ico_state_fibers_parse(b, n, NULL, 0, &img) == -1, "a second record past the end");
 }
 
+/* waits for the buffers (their thread), 10 s at most */
+static uint64_t ready_wait(void)
+{
+    const double t0 = ico_thread_now_ms();
+    uint64_t n;
+
+    while ((n = ico_state_ready_bytes()) == 0 && ico_thread_now_ms() - t0 < 10000.0) {}
+    return n;
+}
+
+static void test_ready(void)
+{
+    const size_t n[3] = {3u << 20, 0, 70000};
+    void *p[4] = {NULL}, *q[4] = {NULL};
+    uint64_t cap[4] = {0};
+    int i;
+
+    CHECK(ico_state_ready_bytes() == 0 && !ico_state_ready_take(p, cap, 4) && p[0] == NULL,
+          "none before they are asked for");
+    ico_state_ready_begin(n, 3);
+    CHECK(ready_wait() == n[0] + n[2], "the buffers' bytes");
+    ico_state_ready_begin(n, 3); /* the page still open: the same ones */
+    CHECK(ico_state_ready_bytes() == n[0] + n[2]);
+    CHECK(!ico_state_ready_take(p, cap, 2) && p[0] == NULL, "no room for them");
+    CHECK(ico_state_ready_take(p, cap, 4), "a save takes them");
+    CHECK(p[0] != NULL && cap[0] == n[0] && p[1] == NULL && cap[1] == 0 && p[2] != NULL &&
+              cap[2] == n[2] && p[3] == NULL,
+          "each section's own");
+    for (i = 0; p[0] != NULL && i < 3 << 20; i += 4096) {
+        if (((unsigned char *)p[0])[i] == 0) {
+            CHECK(0, "the page at %d was not touched", i);
+            break;
+        }
+    }
+    CHECK(!ico_state_ready_take(q, cap, 4) && ico_state_ready_bytes() == 0, "once");
+    /* the next save's, then the pause menu left: freed, also while made */
+    ico_state_ready_begin(n, 3);
+    CHECK(ready_wait() != 0);
+    ico_state_ready_drop();
+    CHECK(ico_state_ready_bytes() == 0 && !ico_state_ready_take(q, cap, 4), "dropped");
+    ico_state_ready_begin(n, 3);
+    ico_state_ready_drop();
+    ico_state_ready_end();
+    CHECK(!ico_state_ready_take(q, cap, 4) && q[0] == NULL, "none after the end");
+    free(p[0]);
+    free(p[2]);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(base, sizeof base, "%s", argc > 1 ? argv[1] : ".");
@@ -786,5 +840,6 @@ int main(int argc, char **argv)
     test_pause_picture();
     test_record();
     test_fibers();
+    test_ready();
     return ico_check_summary("state_host");
 }
