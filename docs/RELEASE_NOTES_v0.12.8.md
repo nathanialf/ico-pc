@@ -33,3 +33,5 @@
 - The first start at Original resolution is shorter: the game prepares only what that resolution uses. The rest is prepared the first time you raise the resolution, behind a progress screen; on a slow handheld that can take around half a minute, once.
 - Emptying the logs folder no longer makes the next start slower.
 - On Linux devices with little memory the game sizes its graphics memory to what is free.
+- Changing the resolution, the preset or the window size no longer freezes the game silently while it checks the new picture; where that takes time it now happens behind the progress screen, and going back to a resolution you already used is quicker.
+- On Options > Graphics, stepping through several values of Resolution and the rows like it changes the picture once, when you stop, on devices where each change takes time. Before, every press changed it.
