@@ -628,6 +628,136 @@ static int grow_window(const IcoStateImage *im, int64_t delta, const uint32_t *f
     }
 }
 
+/* one word's window as grow_window told it; a == z: none is unique */
+typedef struct KeptWindow {
+    uint64_t w; /* 0: a free place */
+    uint64_t a, z;
+} KeptWindow;
+
+struct IcoXbWindows {
+    KeptWindow *e; /* open addressing over cap (a power of two) places */
+    size_t n, cap;
+    /* the read-only data the windows and the counts are of */
+    int n_ro;
+    uint64_t ro_lo[ICO_STATE_IMAGE_RO], ro_hi[ICO_STATE_IMAGE_RO];
+    int have_freq;
+    uint32_t freq[256]; /* ro_freq */
+};
+
+IcoXbWindows *ico_xb_windows_create(void)
+{
+    return (IcoXbWindows *)calloc(1, sizeof(IcoXbWindows));
+}
+
+void ico_xb_windows_free(IcoXbWindows *k)
+{
+    if (k != NULL) {
+        free(k->e);
+        free(k);
+    }
+}
+
+/* k made ready for the image: emptied when it held another's */
+static void kept_begin(IcoXbWindows *k, const IcoStateImage *im)
+{
+    const size_t n = (size_t)im->n_ro * sizeof im->ro_lo[0];
+
+    if (k->n_ro == im->n_ro && memcmp(k->ro_lo, im->ro_lo, n) == 0 &&
+        memcmp(k->ro_hi, im->ro_hi, n) == 0) {
+        return;
+    }
+    free(k->e);
+    memset(k, 0, sizeof *k);
+    k->n_ro = im->n_ro;
+    memcpy(k->ro_lo, im->ro_lo, n);
+    memcpy(k->ro_hi, im->ro_hi, n);
+}
+
+/* the word's place in k's table, or the free one it would take (cap > n) */
+static KeptWindow *kept_place(const IcoXbWindows *k, uint64_t w)
+{
+    size_t s = (size_t)((w * 0x9E3779B97F4A7C15ull) >> 32) & (k->cap - 1);
+
+    while (k->e[s].w != 0 && k->e[s].w != w) {
+        s = (s + 1) & (k->cap - 1);
+    }
+    return &k->e[s];
+}
+
+/* one more window kept; not when memory runs out (it is searched for again) */
+static void kept_add(IcoXbWindows *k, uint64_t w, uint64_t a, uint64_t z)
+{
+    KeptWindow *q;
+
+    if (k->n >= k->cap / 2) {
+        const IcoXbWindows old = *k;
+        const size_t cap = k->cap ? k->cap * 2 : 1024;
+        KeptWindow *e = (KeptWindow *)calloc(cap, sizeof *e);
+        size_t i;
+
+        if (e == NULL) {
+            return;
+        }
+        k->e = e;
+        k->cap = cap;
+        for (i = 0; i < old.cap; i++) {
+            if (old.e[i].w != 0) {
+                *kept_place(k, old.e[i].w) = old.e[i];
+            }
+        }
+        free(old.e);
+    }
+    q = kept_place(k, w);
+    k->n += q->w == 0;
+    q->w = w;
+    q->a = a;
+    q->z = z;
+}
+
+/* grow_window through the windows kept (k NULL: none are): the byte counts
+   made at the first search (*freq: this record's own, without k), the word
+   counted in st.  1 and [*a, *z), 0 when none is unique, -1 (no memory). */
+static int window_of(IcoXbWindows *k, const IcoStateImage *im, int64_t delta, uint32_t **freq,
+                     uint64_t w, uint64_t rlo, uint64_t rhi, size_t tl, uint64_t *a, uint64_t *z,
+                     IcoXbStats *st)
+{
+    const uint32_t *f;
+    int found;
+
+    if (k != NULL && k->cap != 0) {
+        const KeptWindow *q = kept_place(k, w);
+
+        if (q->w == w) {
+            st->known++;
+            *a = q->a;
+            *z = q->z;
+            return q->a != q->z;
+        }
+    }
+    if (k != NULL) {
+        if (!k->have_freq) {
+            ro_freq(im, delta, k->freq);
+            k->have_freq = 1;
+        }
+        f = k->freq;
+    } else {
+        if (*freq == NULL) {
+            *freq = (uint32_t *)malloc(256 * sizeof **freq);
+            if (*freq == NULL) {
+                return -1;
+            }
+            ro_freq(im, delta, *freq);
+        }
+        f = *freq;
+    }
+    st->searched++;
+    found = grow_window(im, delta, f, w, rlo, rhi, tl, a, z);
+    if (k != NULL) {
+        kept_add(k, w, found ? *a : 0, found ? *z : 0);
+    }
+    return found;
+}
+
 /* A window that is the whole piece of a merged constant pool (XW_PIECE):
    its places among the pieces of this build's pools of that piece (each
    value lies once in a pool, so 1 is the constant itself, never a twin);
@@ -1952,8 +2082,12 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
     int rc = -1;
     /* the image's upper half is 0 or 1: a number can lie in it (above) */
     const int numbers_reach = ((p->judge_lo != 0 ? p->judge_lo : p->image.lo) >> 32) <= 1u;
+    IcoXbWindows *kept = p->legacy == NULL ? p->kept : NULL;
 
     memset(st, 0, sizeof *st);
+    if (kept != NULL) {
+        kept_begin(kept, &p->image);
+    }
     *out = NULL;
     *n = 0;
     if (t != NULL) {
@@ -2110,6 +2244,7 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
             const size_t tl = text_len(w, rhi, r->delta);
             const IcoSymPool *pl = p->legacy == NULL ? ico_symtab_pool_at(t, w) : NULL;
             uint64_t a = 0, z = 0;
+            int found;
 
             if (np == ICO_XB_MAX_POINTS) {
                 flags |= ICO_XB_OVERFLOW;
@@ -2129,14 +2264,11 @@ int ico_xb_finish(IcoXbRefs *r, void **out, size_t *n, IcoXbStats *st)
                 st->pieces++;
                 continue;
             }
-            if (freq == NULL) {
-                freq = (uint32_t *)malloc(256 * sizeof *freq);
-                if (freq == NULL) {
-                    goto done;
-                }
-                ro_freq(&p->image, r->delta, freq);
+            found = window_of(kept, &p->image, r->delta, &freq, w, rlo, rhi, tl, &a, &z, st);
+            if (found < 0) {
+                goto done;
             }
-            if (grow_window(&p->image, r->delta, freq, w, rlo, rhi, tl, &a, &z)) {
+            if (found) {
                 if (put_window(&points, &pool, &strs, t, r->delta, w, a, z, tl > 0, rlo, rlo_lstart,
                                r->labels[r->lab[i]], r->at[i], 0u) != 0) {
                     goto done;

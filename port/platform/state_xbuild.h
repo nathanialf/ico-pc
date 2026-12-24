@@ -301,6 +301,18 @@ typedef struct IcoXbLegacy {
 } IcoXbLegacy;
 
 /* The saving process (this one, at a save). */
+/* The windows worked out so far in this process (above): the search for a
+   word's window reads all of the image's read-only data (30 MB with the
+   shaders) once or more, a save holds hundreds of such words, and neither
+   the data nor a word's window changes while the program runs, so each word
+   is searched for once and its window kept for the next save.  The record's
+   bytes are the same with and without it.  For one image (another one
+   empties it); one record at a time may use it (state_host.c: the symbols
+   lock). */
+typedef struct IcoXbWindows IcoXbWindows;
+IcoXbWindows *ico_xb_windows_create(void); /* NULL when no memory */
+void ico_xb_windows_free(IcoXbWindows *k); /* NULL is fine */
+
 typedef struct IcoXbProc {
     IcoSymTab *tab;      /* NULL: no symbol table (the section says so) */
     IcoStateImage image; /* ico_state_image_range (its read-only data holds the strings) */
@@ -312,6 +324,8 @@ typedef struct IcoXbProc {
        synthetic image on the heap stands for Windows' 0x140000000) */
     uint64_t judge_lo;
     const IcoXbLegacy *legacy; /* NULL, or the version whose record is read again */
+    IcoXbWindows *kept;        /* NULL, or the windows kept between saves (not read by a
+                                  legacy record) */
 } IcoXbProc;
 
 typedef struct IcoXbRefs IcoXbRefs;
@@ -364,6 +378,9 @@ typedef struct IcoXbStats {
     unsigned plain;
     uint64_t first_plain;
     char plain_section[32];
+    /* of the words whose window was needed: searched for in the read-only
+       data now, and known from an earlier record (IcoXbProc.kept) */
+    unsigned searched, known;
 } IcoXbStats;
 
 /* The section's bytes (malloc'd, *n long) and what it holds.  0, or -1
