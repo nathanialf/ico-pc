@@ -483,6 +483,8 @@ typedef struct Job {
     IcoStateSection s[ICO_STATE_MAX_SECTIONS];
     char names[ICO_STATE_MAX_SECTIONS][ICO_STATE_NAME_BYTES];
     int n;
+    IcoStatePrepareFn prepare;
+    void *user;
     IcoStateWriteResult res;
 } Job;
 
@@ -547,8 +549,28 @@ static int write_section(FILE *f, tdefl_compressor *c, unsigned char *out, const
     }
 }
 
+/* the caller's prepare, before the file is made; 0 or -1 (failed) */
+static int run_prepare(void)
+{
+    const double t0 = ico_thread_now_ms();
+    char why[sizeof job.res.why];
+    int rc;
+
+    if (job.prepare == NULL) {
+        return 0;
+    }
+    why[0] = '\0';
+    rc = job.prepare(job.user, job.s, job.n, why, sizeof why);
+    job.res.prepare_ms = ico_thread_now_ms() - t0;
+    if (rc != 0) {
+        job_fail(why[0] != '\0' ? why : "a section could not be made");
+    }
+    return rc;
+}
+
 static void writer(void *arg)
 {
+    const int prepared = run_prepare() == 0;
     const double t0 = ico_thread_now_ms();
     const size_t kn = keys_len(&job.h);
     const size_t prefix = prefix_bytes(job.n, kn);
@@ -557,9 +579,13 @@ static void writer(void *arg)
     tdefl_compressor *c = (tdefl_compressor *)malloc(sizeof(tdefl_compressor));
     FILE *f = NULL;
     uint64_t at = prefix;
+    double sync0;
     int i;
 
     (void)arg;
+    if (!prepared) {
+        goto done;
+    }
     if (head == NULL || out == NULL || c == NULL) {
         job_fail("out of memory");
         goto done;
@@ -589,10 +615,12 @@ static void writer(void *arg)
         job_fail("cannot write the header");
         goto done;
     }
+    sync0 = ico_thread_now_ms();
     if (ico_fsync(f) != 0) {
         job_fail("cannot sync the file");
         goto done;
     }
+    job.res.sync_ms = ico_thread_now_ms() - sync0;
     if (fclose(f) != 0) {
         f = NULL;
         job_fail("cannot close the file");
@@ -624,6 +652,13 @@ done:
 IcoStateResult ico_state_file_write(const char *path, const IcoStateHeader *h,
                                     const IcoStateSection *s, int n)
 {
+    return ico_state_file_write_with(path, h, s, n, NULL, NULL);
+}
+
+IcoStateResult ico_state_file_write_with(const char *path, const IcoStateHeader *h,
+                                         const IcoStateSection *s, int n, IcoStatePrepareFn prepare,
+                                         void *user)
+{
     int i;
 
     if (job_mu == NULL) {
@@ -651,6 +686,8 @@ IcoStateResult ico_state_file_write(const char *path, const IcoStateHeader *h,
     job.h = *h;
     job.h.keys[sizeof job.h.keys - 1] = '\0';
     job.n = n;
+    job.prepare = prepare;
+    job.user = user;
     for (i = 0; i < n; i++) {
         job.s[i] = s[i];
         snprintf(job.names[i], sizeof job.names[i], "%s", s[i].name);

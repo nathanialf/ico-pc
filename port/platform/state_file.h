@@ -162,7 +162,9 @@ typedef struct IcoStateWriteResult {
     int n_sections;
     IcoStateSectionInfo sections[ICO_STATE_MAX_SECTIONS]; /* raw and packed sizes */
     uint64_t file_bytes;
-    double write_ms; /* on the writer thread, deflate and sync included */
+    double write_ms;   /* on the writer thread, deflate and sync included, prepare not */
+    double prepare_ms; /* IcoStatePrepareFn's, 0 without one */
+    double sync_ms;    /* of write_ms: the sync to the disk */
 } IcoStateWriteResult;
 
 /* Starts writing h and the n sections to path on the writer thread
@@ -172,6 +174,17 @@ typedef struct IcoStateWriteResult {
    sections, a long name, a long path) or when no thread could be made. */
 IcoStateResult ico_state_file_write(const char *path, const IcoStateHeader *h,
                                     const IcoStateSection *s, int n);
+/* What the writer thread does before it opens the file: makes the bytes of
+   sections that need work the caller's thread should not wait for (s: the
+   write's own n sections, data and bytes settable, what they point at to
+   stay until the write is done).  0, or -1 with the reason in why: nothing
+   is written, the result is ICO_STATE_IO. */
+typedef int (*IcoStatePrepareFn)(void *user, IcoStateSection *s, int n, char *why, size_t why_n);
+/* ico_state_file_write with prepare(user, ...) first, on the writer thread
+   (NULL: none). */
+IcoStateResult ico_state_file_write_with(const char *path, const IcoStateHeader *h,
+                                         const IcoStateSection *s, int n, IcoStatePrepareFn prepare,
+                                         void *user);
 /* 1 while a write runs or its result waits to be collected. */
 int ico_state_file_busy(void);
 /* Collects a finished write without waiting: 1 and *out (when not NULL);
