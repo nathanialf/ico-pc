@@ -12,6 +12,7 @@
 
 #include "code_hash.h"
 #include "miniz.h"
+#include "state_frames.h"
 #include "state_xbuild.h"
 
 /* the saving release's image start the probe places its functions at (a
@@ -20,6 +21,8 @@
 #define LEGACY_OLD_SPAN 0x10000000ull
 /* where the judged state's arena lay */
 #define LEGACY_ARENA 0x0000003C00000000ull
+/* and its one thread's slot */
+#define LEGACY_SLOT 0x0000003D00000000ull
 
 /* the table's deflated text file, inflated and NUL-terminated, or NULL */
 static char *legacy_text(IcoLegacyRead rd, void *user, const char *name, const char *file,
@@ -71,38 +74,57 @@ static void unit_key(char *out, size_t n, const IcoSymTab *old, const IcoSymTab 
 #define INSIDE_BATCH 512
 #define INSIDE_LINES 32 /* functions named at most */
 
-/* a word in the middle of the function (any byte past its start) */
+/* a word in the middle of the function (any byte past its start; not a
+   page's address, which an ADRP may have made) */
 static uint64_t inside_word(const IcoSymUnit *u)
 {
     const uint64_t off = u->size / 8 * 4;
+    const uint64_t w = u->start + (off != 0 ? off : 1);
 
-    return u->start + (off != 0 ? off : 1);
+    return (w & 0xFFFu) == 0 ? w - 1 : w;
 }
 
-/* A state of the release whose arena holds the n words (each inside one of
-   its functions), saved by the save's own code over the release's symbol
-   table, checked and its arena restored by the load's own: 0 when it loads
-   and no word is left without a translation, 1 when not (why says what the
-   log would), -1 on no memory */
-static int inside_state(IcoSymTab *old, const IcoXbNow *base, const uint64_t *w, size_t n,
+/* A state of the release that holds the n words (each inside one of its
+   functions), saved by the save's own code over the release's symbol table,
+   checked and restored by the load's own: in a waiting thread's live stack
+   (live), or in the arena and, as copies, in that thread's dead stack.  0
+   when it loads and no word that counts is left without a translation, 1
+   when not (why says what the log would), -1 on no memory */
+static int inside_state(IcoSymTab *old, const IcoXbNow *base, const uint64_t *w, size_t n, int live,
                         char *why, size_t why_n)
 {
-    static const IcoXbFiber no_fiber;
+    enum { CTRL = 32, RED = ICO_STATE_RED_ZONE / 8 };
+
     IcoXbProc p;
     IcoXbRefs *r;
     IcoXbStats st;
     IcoXbNow now = *base;
     IcoXbVerdict v;
     IcoXbRegion rg;
+    IcoXbFiber f;
     IcoStateXlate xl;
     IcoStateReloc rel;
     IcoStateMiss miss;
-    uint64_t *arena;
+    /* the slot: its control page, its stack (n dead words, the red zone,
+       n live ones), then the arena */
+    const size_t dead = CTRL, alive = CTRL + n + RED, arena = alive + n;
+    uint64_t *m = (uint64_t *)calloc(arena + n, sizeof *m);
+    uint64_t *kept;
     void *sec = NULL;
     size_t sn = 0;
     int rc;
 
     why[0] = '\0';
+    if (m == NULL) {
+        return -1;
+    }
+    m[ICO_FRC_SP] = LEGACY_SLOT + 8u * (dead + n) + ICO_STATE_RED_ZONE;
+    if (live) {
+        memcpy(m + alive, w, n * 8u);
+    } else {
+        memcpy(m + dead, w, n * 8u);
+        memcpy(m + arena, w, n * 8u);
+    }
     memset(&p, 0, sizeof p);
     p.tab = old;
     p.image.lo = old->env.image_lo;
@@ -111,34 +133,42 @@ static int inside_state(IcoSymTab *old, const IcoXbNow *base, const uint64_t *w,
     p.image.text_hi = old->env.text_hi;
     r = ico_xb_begin(&p);
     if (r == NULL) {
+        free(m);
         return -1;
     }
+    ico_xb_frames(r, 1);
+    ico_xb_where(r, "fiber slot 0's stack");
+    ico_xb_scan(r, m + dead, n * 8u, LEGACY_SLOT + 8u * dead, 0);
+    ico_xb_scan(r, m + dead + n, (RED + n) * 8u, LEGACY_SLOT + 8u * (dead + n), 1);
+    ico_xb_frames(r, 0);
     ico_xb_where(r, "the arena");
-    ico_xb_scan(r, w, n * 8u, LEGACY_ARENA, 1);
+    ico_xb_scan(r, m + arena, n * 8u, LEGACY_ARENA, 1);
     if (ico_xb_finish(r, &sec, &sn, &st) != 0) {
+        free(m);
         return -1;
     }
     memset(&rg, 0, sizeof rg);
     rg.name = "the arena";
-    rg.p = (const unsigned char *)w;
+    rg.p = (const unsigned char *)(m + arena);
     rg.n = n * 8u;
     rg.data = 1;
     now.regions = &rg;
     now.n_regions = 1;
-    now.fibers = &no_fiber; /* read: the state has none */
-    now.n_fibers = 0;
+    memset(&f, 0, sizeof f);
+    f.slot_base = LEGACY_SLOT;
+    f.ctrl = (const unsigned char *)m;
+    f.ctrl_bytes = CTRL * 8u;
+    f.stack = (const unsigned char *)(m + CTRL);
+    f.stack_off = CTRL * 8u;
+    f.stack_bytes = (2 * n + RED) * 8u;
+    now.fibers = &f;
+    now.n_fibers = 1;
     memset(&v, 0, sizeof v);
     rc = ico_xb_check(sec, sn, &now, &v) != ICO_XB_OK;
     if (rc) {
         snprintf(why, why_n, "the check refuses it: %.150s", v.why);
     } else {
-        arena = (uint64_t *)malloc(n * 8u);
-        if (arena == NULL) {
-            ico_xb_verdict_free(&v);
-            free(sec);
-            return -1;
-        }
-        memcpy(arena, w, n * 8u);
+        kept = live ? m + alive : m + arena;
         memset(&xl, 0, sizeof xl);
         memset(&rel, 0, sizeof rel);
         memset(&miss, 0, sizeof miss);
@@ -150,34 +180,86 @@ static int inside_state(IcoSymTab *old, const IcoXbNow *base, const uint64_t *w,
         rel.xlate = &xl;
         rel.range[ICO_RELOC_MODULE].lo = p.image.lo;
         rel.range[ICO_RELOC_MODULE].hi = p.image.hi;
-        ico_state_miss_at(&miss, "the arena", (uint64_t)(uintptr_t)arena, 0, 0);
-        (void)ico_state_reloc_scan(&rel, arena, n * 8u, NULL);
+        ico_state_miss_at(&miss, live ? "the stack" : "the arena", (uint64_t)(uintptr_t)kept, 0, 0);
+        (void)ico_state_reloc_scan(&rel, kept, n * 8u, NULL);
         rc = ico_state_miss_refuses(&miss, p.image.lo, why, why_n);
-        free(arena);
     }
     ico_xb_verdict_free(&v);
     free(sec);
+    free(m);
     return rc;
 }
 
-/* every function of the release held by a word inside it: a value the
-   game's data stored (the resume must go through whatever became of the
-   function: "inside refused KEY WHY" for each that stops it), and, of a
-   repeated name, one a thread's stack holds ("elsewhere": its code is here
-   and the load does not find it; counted, not judged).  0, or -1. */
-static int judge_insides(IcoSymTab *old, IcoSymTab *tab, const IcoXbNow *base, FILE *out,
-                         IcoLegacyJudge *res)
+/* The functions of old whose index list gives, each held by a word inside
+   it (inside_state): the refused ones named "TAG refused KEY WHY", their
+   count in *refused.  A batch goes at once, and one by one only when it is
+   refused.  0, or -1. */
+static int judge_batches(IcoSymTab *old, IcoSymTab *tab, const IcoXbNow *base, const size_t *list,
+                         size_t n, int live, const char *tag, FILE *out,
+                         unsigned long long *refused)
 {
     uint64_t *w = (uint64_t *)malloc(INSIDE_BATCH * sizeof *w);
-    size_t i = 0;
+    size_t i, k;
 
     if (w == NULL) {
         return -1;
     }
-    for (i = 0; i < old->n_unit; i++) {
+    for (i = 0; i < n; i += INSIDE_BATCH) {
+        const size_t m = n - i < INSIDE_BATCH ? n - i : INSIDE_BATCH;
+        char why[320];
+        int rc;
+
+        for (k = 0; k < m; k++) {
+            w[k] = inside_word(&old->unit[list[i + k]]);
+        }
+        rc = inside_state(old, base, w, m, live, why, sizeof why);
+        for (k = 0; rc > 0 && k < m; k++) {
+            const IcoSymUnit *u = &old->unit[list[i + k]];
+
+            w[0] = inside_word(u);
+            rc = inside_state(old, base, w, 1, live, why, sizeof why);
+            if (rc > 0 && (*refused)++ < INSIDE_LINES) {
+                char key[160];
+
+                unit_key(key, sizeof key, old, tab, u->name_hash, u->ordinal,
+                         ico_symtab_name(old, u->name));
+                fprintf(out, "%s refused %s %s\n", tag, key, why);
+            }
+            rc = rc < 0 ? rc : 1;
+        }
+        if (rc < 0) {
+            free(w);
+            return -1;
+        }
+    }
+    free(w);
+    return 0;
+}
+
+/* Every function of the release held by a word inside it: a value the
+   game's data stored, with a copy in a thread's dead stack (the resume must
+   go through whatever became of the function: "inside refused KEY WHY" for
+   each that stops it), and one in a thread's live stack: every one whose
+   code is here must go through too, at whatever number of its name ("stack
+   refused KEY WHY"); one whose code is not here stops it only when a thread
+   can sit in it (counted: gone).  0, or -1. */
+static int judge_insides(IcoSymTab *old, IcoSymTab *tab, const IcoXbNow *base, FILE *out,
+                         IcoLegacyJudge *res)
+{
+    size_t *all = (size_t *)malloc((old->n_unit ? old->n_unit : 1) * sizeof *all);
+    size_t *on = (size_t *)malloc((old->n_unit ? old->n_unit : 1) * sizeof *on);
+    size_t i, n = 0, n_on = 0;
+    int rc;
+
+    for (i = 0; all != NULL && on != NULL && i < old->n_unit; i++) {
         IcoSymUnit *u = &old->unit[i];
+        const char *nm = ico_symtab_name(old, u->name);
         const uint64_t off = u->start - LEGACY_OLD_LO;
+        const IcoSymUnit *x;
         size_t a = 0, b = base->n_old_hash;
+        IcoXbUnitIn in;
+        uint32_t k;
+        int here = 0, vd, stale;
 
         while (a < b) {
             const size_t mid = a + (b - a) / 2;
@@ -193,54 +275,10 @@ static int judge_insides(IcoSymTab *old, IcoSymTab *tab, const IcoXbNow *base, F
         u->code_hash =
             a < base->n_old_hash && base->old_hash[3 * a] == off ? base->old_hash[3 * a + 2] : 0;
         u->hashed = 1;
-    }
-    i = 0;
-    while (i < old->n_unit) {
-        const size_t first = i;
-        char why[320];
-        size_t n = 0, k;
-        int rc;
-
-        for (; i < old->n_unit && n < INSIDE_BATCH; i++) {
-            if (old->unit[i].size > 1) {
-                w[n++] = inside_word(&old->unit[i]);
-            }
-        }
-        rc = n > 0 ? inside_state(old, base, w, n, why, sizeof why) : 0;
-        res->insides += n;
-        for (k = first; rc > 0 && k < i; k++) {
-            const IcoSymUnit *u = &old->unit[k];
-
-            if (u->size <= 1) {
-                continue;
-            }
-            w[0] = inside_word(u);
-            rc = inside_state(old, base, w, 1, why, sizeof why);
-            if (rc > 0 && res->inside_refused++ < INSIDE_LINES) {
-                char key[160];
-
-                unit_key(key, sizeof key, old, tab, u->name_hash, u->ordinal,
-                         ico_symtab_name(old, u->name));
-                fprintf(out, "inside refused %s %s\n", key, why);
-            }
-            rc = rc < 0 ? rc : 1;
-        }
-        if (rc < 0) {
-            free(w);
-            return -1;
-        }
-    }
-    free(w);
-    for (i = 0; i < old->n_unit; i++) {
-        const IcoSymUnit *u = &old->unit[i], *to = NULL, *x;
-        const char *nm = ico_symtab_name(old, u->name);
-        IcoXbUnitIn in;
-        uint32_t k;
-        int vd;
-
-        if (u->unique && ico_symtab_unit_named(tab, u->name_hash, nm, 1) == NULL) {
+        if (u->size <= 1) {
             continue;
         }
+        all[n++] = i;
         memset(&in, 0, sizeof in);
         in.name_hash = u->name_hash;
         in.name = nm;
@@ -250,22 +288,34 @@ static int judge_insides(IcoSymTab *old, IcoSymTab *tab, const IcoXbNow *base, F
         in.rules = ICO_CODE_HASH_RULES;
         in.inside = 1;
         in.unique = u->unique;
-        res->repeated++;
-        vd = ico_xb_unit_verdict(base, tab, &in, &to);
-        res->moved += vd == ICO_XB_UNIT_MOVED;
-        if (vd == ICO_XB_UNIT_SAME || vd == ICO_XB_UNIT_MOVED) {
-            continue;
+        vd = ico_xb_unit_verdict(base, tab, &in, NULL);
+        stale = vd != ICO_XB_UNIT_SAME && ico_xb_unit_stale(base, &in) == 1;
+        res->stale += (unsigned long long)stale;
+        for (k = 0; !here && (x = ico_symtab_unit_named(tab, u->name_hash, nm, k)) != NULL; k++) {
+            here = ico_symtab_unit_hash(tab, x) == u->code_hash;
         }
-        for (k = 0; (x = ico_symtab_unit_named(tab, u->name_hash, nm, k)) != NULL; k++) {
-            if (ico_symtab_unit_hash(tab, x) == u->code_hash) {
-                res->elsewhere++;
-                break;
-            }
+        if (here || stale) {
+            on[n_on++] = i;
+        } else {
+            res->gone++;
         }
     }
-    fprintf(out, "insides %llu refused %llu repeated %llu moved %llu elsewhere %llu\n",
-            res->insides, res->inside_refused, res->repeated, res->moved, res->elsewhere);
-    return 0;
+    res->insides = n;
+    res->stacks = n_on;
+    rc = all == NULL || on == NULL ||
+                 judge_batches(old, tab, base, all, n, 0, "inside", out, &res->inside_refused) !=
+                     0 ||
+                 judge_batches(old, tab, base, on, n_on, 1, "stack", out, &res->stack_refused) != 0
+             ? -1
+             : 0;
+    free(all);
+    free(on);
+    if (rc == 0) {
+        fprintf(out, "insides %llu refused %llu stacks %llu refused %llu stale %llu gone %llu%s\n",
+                res->insides, res->inside_refused, res->stacks, res->stack_refused, res->stale,
+                res->gone, base->old_holds == NULL ? " no-frames" : "");
+    }
+    return rc;
 }
 
 /* every function whose start a state of the release can hold (its table's
@@ -286,7 +336,8 @@ static int judge_insides(IcoSymTab *old, IcoSymTab *tab, const IcoXbNow *base, F
      local refused OFF KEY ORDINAL WHY         (OFF: the word's image offset, hex)
      locals windows N inside N found N refused N
      inside refused KEY WHY                  (judge_insides)
-     insides N refused N repeated N moved N elsewhere N
+     stack refused KEY WHY
+     insides N refused N stacks N refused N stale N gone N [no-frames]
    Status 0 (the caller judges the refusals against its records), 1 when
    the table cannot be read as the load reads it, 2 on an error. */
 int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const char *commit,
@@ -299,8 +350,8 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
     IcoXbNow now;
     IcoLegacyLocals loc;
     unsigned long long cnt[ICO_XB_UNIT_VERDICTS] = {0};
-    static const char *const vname[ICO_XB_UNIT_VERDICTS] = {"same",    "unique", "told", "missing",
-                                                            "changed", "ask",    "moved"};
+    static const char *const vname[ICO_XB_UNIT_VERDICTS] = {"same",    "unique",  "told",
+                                                            "missing", "changed", "ask"};
     char *taken, *tcls = NULL;
     const char **tname = NULL;
     uint64_t *tk = NULL;
@@ -347,6 +398,7 @@ int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const c
     now.old_tab = old;
     now.old_hash = lt->hash;
     now.n_old_hash = lt->n_hash;
+    now.old_holds = lt->holds;
     now.android = 1;
 
     /* the starts: taken.z's "<offset> <class> <game> <name>" lines, in

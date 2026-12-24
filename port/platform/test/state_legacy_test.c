@@ -279,6 +279,45 @@ static void check_rows(const char *name, const IcoLegacyTable *t)
    under the records' rules 2 and the current rules; where it keeps its
    symbol file (the newest release's, which the package gate reads), that
    file cuts every function it hashes */
+/* the functions a paused thread can sit in (frames.z, the load's leftover
+   rule), v0.12.7's: the fiber switch and both thStart, whose hashes are alike;
+   no copy of bionic's inline snprintf.  A table without the file says nothing */
+static void check_frames(const Dir *d)
+{
+    char why[200];
+    IcoLegacyTable *t = ico_legacy_load(dir_read, (void *)d, "v0.12.7-android", why, sizeof why);
+    IcoLegacyTable *o = ico_legacy_load(dir_read, (void *)d, "v0.12.6-android", why, sizeof why);
+    IcoSymTab *tab;
+    IcoSymTabEnv e;
+    size_t i, yield = 0, th = 0, sn = 0, sn_held = 0, held = 0;
+
+    CHECK(t != NULL && t->holds != NULL && o != NULL && o->holds == NULL,
+          "v0.12.7's table says where a thread can sit, v0.12.6's does not");
+    memset(&e, 0, sizeof e);
+    e.image_lo = e.text_lo = 0x7000000000ull;
+    e.image_hi = e.text_hi = e.image_lo + 0x10000000u;
+    e.arch = ICO_CODE_A64;
+    tab = t != NULL && t->holds != NULL ? ico_legacy_symtab(t, &e, why, sizeof why) : NULL;
+    CHECK(tab != NULL && tab->n_unit == t->n_hash, "its functions, one a row: %s", why);
+    for (i = 0; tab != NULL && i < tab->n_unit && i < t->n_hash; i++) {
+        const char *nm = ico_symtab_name(tab, tab->unit[i].name);
+
+        held += t->holds[i];
+        yield += strcmp(nm, "ico_fiber_yield") == 0 && t->holds[i];
+        th += strcmp(nm, "thStart") == 0 && t->holds[i];
+        if (strncmp(nm, "_ZL8snprintf", 12) == 0) {
+            sn++;
+            sn_held += t->holds[i];
+        }
+    }
+    CHECK(yield == 1 && th == 2 && sn == 479 && sn_held == 0 && held > 5000 && held < 10000,
+          "%zu functions a thread can sit in, the yield %zu, thStart %zu, snprintf %zu of %zu",
+          held, yield, th, sn_held, sn);
+    ico_symtab_free(tab);
+    ico_legacy_free(t);
+    ico_legacy_free(o);
+}
+
 static void check_table3(const Dir *d, const char *name, const char *commit)
 {
     char why[200], found[64];
@@ -423,6 +462,7 @@ int main(int argc, char **argv)
     check_table3(&d, "v0.12.5-android", "v0.12.4-122-g0a361dc7f6");
     check_table3(&d, "v0.12.6-android", "v0.12.5-64-g2601abb634");
     check_table3(&d, "v0.12.7-android", "v0.12.5-273-g9eb6a3864a");
+    check_frames(&d);
     /* the merged strings (the load's literal rule): v0.12.2's table was built with its link
        map (one strings line, the release's <internal>:(.rodata.str1.1)); v0.12.1's was not */
     {

@@ -46,6 +46,12 @@
  *                 paused thread can hold its page (code_hash.h
  *                 ico_code_a64_page_carried on the version's own words,
  *                 tools/code_hash_a64.py page_carried), raw deflate
+ *   frames.z      optional: one bit per hashes.z row (row i: byte i / 8, bit
+ *                 i % 8; the last byte's rest zero), set when a paused
+ *                 thread can sit in that function (tools/state_legacy_table.py
+ *                 frame_words on the version's own library), raw deflate.  A
+ *                 table without it does not say, and a load then takes no
+ *                 word for a leftover (state_xbuild.h ICO_XB_STALE_RULE)
  *   manifest.txt  the commit text its states carry, the platform, the kind
  *                 (release, rc), the source APK and its SHA-256, the files,
  *                 "text_index 2" (texts.idx's format: a table without it,
@@ -84,6 +90,8 @@
 /* an earlier release's format 3 table (one without syms.gzip): its symbol
    file's lines that the namesake rule reads (the file list above) */
 #define ICO_LEGACY_NAMESAKES "namesakes.gzip"
+/* the functions a paused thread can sit in (the file list above) */
+#define ICO_LEGACY_FRAMES "frames.z"
 #define ICO_LEGACY_TEXT_INDEX 2       /* the manifest's text_index */
 #define ICO_LEGACY_LSTART 0x80000000u /* a texts.idx length's top bit */
 
@@ -125,6 +133,9 @@ typedef struct IcoLegacyTable {
     uint8_t *carry;     /* the bits */
     uint32_t *carry_at; /* n_hash: the row's first bit */
     uint16_t *carry_n;  /* n_hash: its ADRPs (ICO_LEGACY_UNJUDGED: none judged) */
+    /* frames.z (optional): per hashes row, 1 when a paused thread can sit in
+       that function, else 0; NULL when the table has none */
+    uint8_t *holds;
 } IcoLegacyTable;
 
 #define ICO_LEGACY_UNJUDGED 0xFFFFu

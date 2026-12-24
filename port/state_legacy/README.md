@@ -55,7 +55,8 @@ use for the object rule below (its functions' jump tables among them; a table
 whose `locals.z` was recorded before the jump-table rule can have them in a
 `jumps.z` of its own, added by `jumps`), and `taken.z`: the functions whose address
 the release's code or data takes, which the package gate judges by the load's
-rule for a function pointer (below). `check` enforces all of this.
+rule for a function pointer (below), and `frames.z`: the functions a paused
+thread can sit in (below). `check` enforces all of this.
 
 `index.txt` lists the tables. Each line gives the platform, the kind, the
 folder and the commit text that the version's states carry.
@@ -590,12 +591,17 @@ function `ico_xb_check` calls for every unit of a record) and every
 (`ico_xb_local_find`, the object rule's lookup). It also makes states of the
 release that hold a word inside each of its functions in their arena alone
 (all of them for the newest release, the repeated names' for an earlier one),
-through the save's own record, the load's own check and the restore's own scan
-and count of words without a translation: a function changed, gone or at
-another number of its name must not cost such a state its exact resume, and
-one that does (`inside refused`) fails the package for any release. v0.12.8-rc4
-passed the gate and refused such a state over a word inside a copy of
-`snprintf`: 1149 of v0.12.7's 19807 functions would have done it. For the newest release (its
+with a copy in a waiting thread's dead stack, through the save's own record,
+the load's own check and the restore's own scan and count of words without a
+translation: a function changed, gone or at another number of its name must
+not cost such a state its exact resume, and one that does (`inside refused`)
+fails the package for any release. v0.12.8-rc4 passed the gate and refused
+such a state over a word inside a copy of `snprintf`: 1149 of v0.12.7's 19807
+functions would have done it. It makes the same states with the word in the
+thread's live stack, for every function whose code is here or that no thread
+can sit in (`frames.z`): one refused (`stack refused`) fails the package for
+the newest release and is listed for an earlier one, whose table has no
+`frames.z`. So does a newest table without `frames.z`. For the newest release (its
 states are the promised ones), a table the load cannot read fails the
 package, and so does every refusal that `not_held.txt` does not prove or
 `code_changes.txt` does not record (`changed` for a start, `window` for a
@@ -611,11 +617,12 @@ last release, its states promised | an earlier release | a release candidate's,
 listed)`, `<table>: functions whose start its states can hold, by the load: N
 same N unique N told N refused N from taken.z`, `... read-only windows its
 states hold by construction, by the load's object rule: windows N inside N
-found N refused N objects N`, `<table>: functions its states' saved data can
-hold a word inside, saved, checked and restored by the load: N, N refused; of N
-of a repeated name a thread's stack may hold one inside, N found at another
-number, N refused though their code is here` (the last count does not fail: such a
-state takes its checkpoint, `ICO_XB_MOVED_RULE`) and `... N refusals neither proven nor recorded`
+found N refused N objects N`, `<table>: functions its states can hold a word
+inside, saved, checked and restored by the load: in the saved data with a copy
+in dead stack N, N refused; in a waiting thread's stack N whose code is here or
+that no thread can sit in, N refused (N changed, moved or gone, their word a
+leftover); N a thread can sit in whose code is not here (refused on a stack)`
+and `... N refusals neither proven nor recorded`
 (and, for an earlier one, `N listed`), with a `FAIL` line for each failure;
 the last line `N tables judged, ...`. `state_name`'s `test_legacy_judge` runs
 the same code on a synthetic table (two symbol parts, a changed namesake told
@@ -630,7 +637,27 @@ that release's by its symbol file. v0.12.6-android's was added so. `taken
 --name <table> --apk <its APK>` adds an earlier release's from the released
 APK (v0.11.7 to v0.12.5's were added so).
 
-The rule takes part with the changed one's own code: its row must be in the
+**The functions a paused thread can sit in.** `frames.z` holds one bit for
+each row of `hashes.z`, in its order (byte i / 8, bit i % 8), deflated. Set: a
+paused thread's frame can lie in the function, by the release library's own
+code (`frame_words`): it is `ico_fiber_yield`, or calls or jumps through a
+register, or branches to no function the symbol file names or to an import
+that is not on a short list of plain ones (`PLAIN_IMPORT`), or it reaches one
+of those by a call, a branch or by running on into the next function. It is
+decided for each function by its address, not by its name. The load keeps a
+word inside any other function as it is (`ICO_XB_STALE_RULE`,
+`port/platform/state_xbuild.h`). `build --record 3` writes it; it is added to
+an existing table, no other file of it changed but the manifest's line, by
+
+```
+python3 -I tools/state_legacy_table.py frames --name <table> \
+    (--so <the release's libmain.so> --syms <its libmain.syms.gz> | --apk <its APK>)
+```
+
+`check` wants it in the newest release's table. A table without it means what
+it meant before: the load keeps no such word by it.
+
+The namesake rule takes part with the changed one's own code: its row must be in the
 table and its code there must differ from every namesake's there. Two
 namesakes of one masked code (statics that differ only in the globals or
 callees they touch) cannot be told apart in the saving build, so a later

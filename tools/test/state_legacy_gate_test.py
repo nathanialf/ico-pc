@@ -64,7 +64,9 @@ held one is not judged; an object's source by its path under CMakeFiles. The sou
 changed fail; one of two changed, a comment, a prototype, a call, a name proven in not_held.txt
 and a function kept behind an attribute do not. The load's own answer (inside_cases): a word
 inside a function that a state's saved data alone holds and the load refuses fails
-state_carry_check.py legacy for a release and is listed for a release candidate. The files are written
+state_carry_check.py legacy for a release and is listed for a release candidate; one on a
+waiting thread's stack, its function's code here, and a table without frames.z fail for the last
+release. The functions a paused thread can sit in (frame_cases), on hand-made code. The files are written
 under $TMPDIR."""
 import argparse
 import contextlib
@@ -871,7 +873,8 @@ def inside_cases(tmp):
     counts = ("starts 1 same 1 unique 0 told 0 refused 0 from taken.z\n"
               "locals windows 0 inside 0 found 0 refused 0 objects 0\n")
     refused = "inside refused snprintf#133 1 program words in live memory had no translation\n"
-    clean = "insides 9 refused 0 repeated 3 moved 1 elsewhere 0\n"
+    stack = "stack refused thStart#1 the check refuses it: the function thStart changed\n"
+    clean = "insides 9 refused 0 stacks 7 refused 0 stale 2 gone 2\n"
     args = argparse.Namespace(records=os.path.join(tmp, "none"), binary="lib.so")
     keep = state_carry_check.run_legacy_probe
 
@@ -883,14 +886,26 @@ def inside_cases(tmp):
         return n, out.getvalue()
 
     try:
-        lost = counts + refused + clean.replace("refused 0", "refused 1")
+        lost = counts + refused + clean.replace("9 refused 0", "9 refused 1")
         for kind, newest, want in (("release", True, 1), ("release", False, 1), ("rc", False, 0)):
             n, out = judge(lost, kind, newest)
             if n != want or ("FAIL" in out) != bool(want) or "snprintf#133" not in out:
                 bad.append("a word inside a function refused (%s, newest %s): %d: %s" % (kind, newest, n, out))
+        # on a waiting thread's stack, a function whose code is here: the last release's fails
+        lost = counts + stack + clean.replace("7 refused 0", "7 refused 1")
+        for kind, newest, want in (("release", True, 1), ("release", False, 0), ("rc", False, 0)):
+            n, out = judge(lost, kind, newest)
+            if n != want or ("FAIL" in out) != bool(want) or "thStart" not in out:
+                bad.append("a word on a stack refused, its function here (%s, newest %s): %d: %s" % (
+                    kind, newest, n, out))
         n, out = judge(counts + clean, "release", True)
-        if n != 0 or "FAIL" in out or "9, 0 refused; of 3 of a repeated name" not in out:
+        if n != 0 or "FAIL" in out or "in dead stack 9, 0 refused" not in out:
             bad.append("no word inside a function refused: %d: %s" % (n, out))
+        # a table that does not say where a thread can sit: the last release's must
+        for newest in (True, False):
+            n, out = judge(counts + clean.replace("gone 2", "gone 2 no-frames"), "release", newest)
+            if n != newest or ("FAIL the newest release's table must have frames.z" in out) != newest:
+                bad.append("a table without frames.z (newest %s): %d: %s" % (newest, n, out))
         try:
             judge(counts, "release", True)
             bad.append("an answer without the count of words inside a function passes")
@@ -898,6 +913,57 @@ def inside_cases(tmp):
             pass
     finally:
         state_carry_check.run_legacy_probe = keep
+    return bad
+
+
+def frame_cases():
+    """state_legacy_table.frame_words on hand-made units: the functions a paused thread can sit in.
+    A leaf, one that calls plain imports and one that only another such calls cannot; the yield,
+    whatever reaches it by a call, a tail branch, a conditional branch or by running on into it,
+    a call or a jump through a register, a call of an import that calls back or is not known, a
+    branch into no function and, once funopen is imported, stdio can"""
+    ret, nop = 0xD65F03C0, 0xD503201F
+    base, step = 0x1000, 0x10
+    names = ["ico_fiber_yield", "leaf", "calls", "tails", "cond", "tests", "runs_on", "after", "blr", "br",
+             "caller_of_br", "plain", "calls_plain", "sorts", "unknown", "nowhere", "prints", "same", "same"]
+    at = {n: base + step * i for i, n in enumerate(names)}  # "same": its second
+    plt = {0x8000: "vsnprintf", 0x8010: "qsort", 0x8020: "SDL_Delay", 0x8030: "fputs"}
+
+    def b(op, i, to):  # a B or BL as the unit's second word
+        return op | ((to - (base + step * i + 4)) // 4) & 0x3FFFFFF
+
+    def words(i, n):
+        bl, tail = 0x94000000, 0x14000000
+        two = {"calls": b(bl, i, at["ico_fiber_yield"]), "tails": b(tail, i, at["calls"]),
+               "cond": 0x54000000 | (((at["calls"] - (base + step * i + 4)) // 4) & 0x7FFFF) << 5,
+               "tests": 0x36000000 | (((at["calls"] - (base + step * i + 4)) // 4) & 0x3FFF) << 5,
+               "blr": 0xD63F0100, "br": 0xD61F0100, "caller_of_br": b(bl, i, at["br"]),
+               "plain": b(bl, i, 0x8000), "calls_plain": b(bl, i, at["plain"]), "sorts": b(bl, i, 0x8010),
+               "unknown": b(bl, i, 0x8020), "nowhere": b(bl, i, 0x9000), "prints": b(bl, i, 0x8030)}.get(n, nop)
+        if n == "same" and i == len(names) - 1:
+            two = b(bl, i, at["calls"])  # the second of the name alone
+        # runs_on has no return: it goes on into the unit after it, a caller of the yield
+        last = nop if n == "runs_on" else ret
+        if n == "after":
+            two = b(bl, i, at["ico_fiber_yield"])
+        return [nop, two, last, nop]
+
+    so = b"".join(struct.pack("<4I", *words(i, n)) for i, n in enumerate(names))
+    units = [(base + step * i, base + step * (i + 1), n) for i, n in enumerate(names)]
+    loads = [(base, 0, len(so))]
+    keep = state_legacy_table.plt_names
+    bad = []
+    try:
+        for more, prints in (({}, False), ({0x8040: "funopen"}, True)):
+            state_legacy_table.plt_names = lambda _so, _m=more: {**plt, **_m}
+            held = state_legacy_table.frame_words(units, so, loads)
+            got = [n + ("#2" if n == "same" and a == at["same"] else "") for a, _, n in units if a in held]
+            want = ["ico_fiber_yield", "calls", "tails", "cond", "tests", "runs_on", "after", "blr", "br",
+                    "caller_of_br", "sorts", "unknown", "nowhere"] + (["prints"] if prints else []) + ["same#2"]
+            if got != want:
+                bad.append("the functions a paused thread can sit in: %s, not %s" % (got, want))
+    finally:
+        state_legacy_table.plt_names = keep
     return bad
 
 
@@ -997,6 +1063,7 @@ def main():
             bad.append("the same, a thread's own function: exit %d: %s" % (rc, out))
         bad += thread_cases(tmp)
         bad += inside_cases(tmp)
+        bad += frame_cases()
         tree(os.path.join(tmp, "new"))
         # the same function under the name of a wait the threads sleep in, no thread started
         keep = FUNCS[1]

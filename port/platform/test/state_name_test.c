@@ -77,6 +77,7 @@
 
 #include "../../test/ico_check.h"
 #include "code_hash.h"
+#include "legacy_dir.h"
 #include "miniz.h"
 #include "state_legacy.h"
 #include "state_legacy_judge.h"
@@ -2477,96 +2478,6 @@ static int ns_check(const void *sec, size_t n, const Pg *b, const Pg *a, const u
 
 /* --- the package's check of a release's states (state_legacy_judge.h) ---------- */
 
-/* a legacy table's files in memory, read as the game reads its assets */
-typedef struct LjFile {
-    char path[64];
-    void *data;
-    size_t n;
-} LjFile;
-
-typedef struct LjDir {
-    LjFile f[12];
-    int n;
-} LjDir;
-
-static int lj_read(void *user, const char *path, void **data, size_t *n, char *err, size_t err_n)
-{
-    const LjDir *d = (const LjDir *)user;
-    int i;
-
-    for (i = 0; i < d->n; i++) {
-        if (strcmp(d->f[i].path, path) == 0) {
-            *data = malloc(d->f[i].n + 1);
-            if (*data == NULL) {
-                break;
-            }
-            memcpy(*data, d->f[i].data, d->f[i].n);
-            *n = d->f[i].n;
-            return 0;
-        }
-    }
-    snprintf(err, err_n, "no such file");
-    return -1;
-}
-
-static void lj_put(LjDir *d, const char *path, const void *b, size_t n)
-{
-    LjFile *f = &d->f[d->n++];
-
-    snprintf(f->path, sizeof f->path, "%s", path);
-    f->data = malloc(n ? n : 1);
-    if (f->data != NULL) {
-        memcpy(f->data, b, n);
-    }
-    f->n = n;
-}
-
-static void lj_put_z(LjDir *d, const char *path, const void *b, size_t n)
-{
-    size_t zn = 0;
-    void *z = tdefl_compress_mem_to_heap(b, n, &zn, TDEFL_DEFAULT_MAX_PROBES);
-
-    lj_put(d, path, z, zn);
-    free(z);
-}
-
-static void lj_free(LjDir *d)
-{
-    int i;
-
-    for (i = 0; i < d->n; i++) {
-        free(d->f[i].data);
-    }
-    d->n = 0;
-}
-
-/* text gzipped into gz (at most 4096 bytes): its size */
-static size_t lj_gzip(const char *text, size_t n, uint8_t *gz)
-{
-    size_t zn = 0, gn;
-    void *z = tdefl_compress_mem_to_heap(text, n, &zn, TDEFL_DEFAULT_MAX_PROBES);
-    const mz_ulong crc = mz_crc32(MZ_CRC32_INIT, (const unsigned char *)text, n);
-    int k;
-
-    static const uint8_t head[10] = {0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff};
-
-    if (z == NULL || zn > 4096 - 18) {
-        free(z);
-        return 0;
-    }
-    memcpy(gz, head, sizeof head);
-    memcpy(gz + 10, z, zn);
-    gn = 10 + zn;
-    for (k = 0; k < 4; k++) {
-        gz[gn++] = (uint8_t)(crc >> (8 * k));
-    }
-    for (k = 0; k < 4; k++) {
-        gz[gn++] = (uint8_t)(n >> (8 * k));
-    }
-    free(z);
-    return gn;
-}
-
 /* the release's legacy table as tools/state_legacy_table.py writes a format 3
    one: its symbol file (A's lines) gzipped and cut in two parts when `split`
    (syms.gzip, syms.gzip.1), its code hashes, taken.z naming the start at
@@ -2736,10 +2647,11 @@ static void test_legacy_judge(void)
     CHECK(r.inside == 1 && r.found == 1 && r.local_refused == 0,
           "the held window in .Ltab found by its object: %llu %llu %llu", r.inside, r.found,
           r.local_refused);
-    /* a word inside each function, held by the saved data alone: saved,
-       checked and restored, the changed g_sel's and the moved ones' too */
-    CHECK(r.insides >= 8 && r.inside_refused == 0 && r.repeated == 2 && r.elsewhere == 0 &&
-              strstr(out, "inside refused") == NULL,
+    /* a word inside each function, held by the saved data and in dead stack:
+       saved, checked and restored, the changed g_sel's too; one in a live
+       stack: where the code is here (state_leftover_test.c has the rest) */
+    CHECK(r.insides >= 8 && r.inside_refused == 0 && r.stack_refused == 0 && r.gone >= 1 &&
+              strstr(out, " refused g_sel") == NULL && strstr(out, " no-frames\n") != NULL,
           "a stored word inside a function never stops the resume: %llu of %llu refused\n%s",
           r.inside_refused, r.insides, out);
     lj_free(&d);
@@ -4710,270 +4622,6 @@ static void test_after_call(void)
     pg_free(&b);
 }
 
-/* --- a function at another number of its name (ICO_XB_MOVED_RULE) --------------- */
-
-/* one g_sel: mov x0, #imm; bl to; ret.  The return address a thread or a
-   stale stack word holds is 8 bytes in */
-typedef struct MvFn {
-    unsigned imm;
-    unsigned to; /* the callee's offset in the image */
-} MvFn;
-
-typedef struct MvCase {
-    const char *what;
-    MvFn a[3], b[3];
-    int na, nb;
-    int held;  /* A's g_sel whose inside the state holds */
-    int stack; /* held on a fiber's stack, else in the arena alone */
-    int table; /* A's functions given (its legacy table) */
-    int start; /* its start held in the arena too */
-    int kind;  /* the verdict's kind */
-    int to;    /* B's g_sel the word goes to; -1: left as it is */
-} MvCase;
-
-#define MV_A 0x2000u
-#define MV_B 0x2040u
-#define MV_STEP 0x40u
-
-static int mv_make(Pg *g, uint64_t at, const MvFn *f, int n, int b)
-{
-    char syms[200];
-    size_t sn = 0;
-    int i, k;
-
-    for (i = 0; i < n; i++) {
-        sn += (size_t)snprintf(syms + sn, sizeof syms - sn, "%016llx t g_sel\n",
-                               (unsigned long long)(at + MV_STEP * (unsigned)i));
-    }
-    (void)snprintf(syms + sn, sizeof syms - sn, "0000000000002200 T f_after\n");
-    s_pg_extra = syms;
-    k = b ? pg_make(g, 0x1200, 0x1300, PG_BSS + 0x400, 0x14000)
-          : pg_make(g, 0x1000, 0x1100, PG_BSS, 0x13000);
-    s_pg_extra = NULL;
-    for (i = 0; k == 0 && i < n; i++) {
-        const uint64_t o = at + MV_STEP * (unsigned)i;
-
-        put32le(g->mem + o, 0xD2800000u | (uint32_t)f[i].imm << 5);
-        put32le(g->mem + o + 4, pf_bl(g->lo + o + 4, g->lo + f[i].to));
-        put32le(g->mem + o + 8, 0xD65F03C0u);
-    }
-    return k;
-}
-
-/* A static of a name other files' statics share is recorded by its number
-   among them, and one more of that name in an earlier file moves every later
-   number: v0.12.8-rc4 held 21 more copies of bionic's inline snprintf than
-   rc3, so the number a v0.12.7 state gave its own named another copy, whose
-   code differs.  The function is found by its code: with the saving
-   version's functions at hand a word inside it on a stack goes to the same
-   offset in it.  Refused: two here with its code that call different
-   functions (the hash masks callees), fewer here with its code than there
-   (one of them changed: which is not known), its code nowhere, its start
-   held too (the namesake rule's alone).  Held only in plain data and the
-   saving version's functions not at hand: kept as it is, and the restore
-   agrees. */
-static void test_moved(void)
-{
-    static const MvCase kCase[] = {
-        {"one more in front",
-         {{1, 0x1800}, {2, 0x1800}},
-         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
-         2,
-         3,
-         1,
-         1,
-         1,
-         0,
-         ICO_XB_OK,
-         2},
-        {"the same, A's functions not given",
-         {{1, 0x1800}, {2, 0x1800}},
-         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
-         2,
-         3,
-         1,
-         1,
-         0,
-         0,
-         ICO_XB_CODE,
-         -1},
-        {"the same, in the arena alone",
-         {{1, 0x1800}, {2, 0x1800}},
-         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
-         2,
-         3,
-         1,
-         0,
-         0,
-         0,
-         ICO_XB_OK,
-         -1},
-        {"two copies of one code, one more in front",
-         {{2, 0x1800}, {2, 0x1800}},
-         {{5, 0x1800}, {2, 0x1800}, {2, 0x1800}},
-         2,
-         3,
-         0,
-         1,
-         1,
-         0,
-         ICO_XB_OK,
-         1},
-        {"held once in A, two in B",
-         {{2, 0x1800}},
-         {{5, 0x1800}, {2, 0x1800}},
-         1,
-         2,
-         0,
-         1,
-         0,
-         0,
-         ICO_XB_OK,
-         1},
-        {"A's number is past B's last",
-         {{1, 0x1800}, {2, 0x1800}},
-         {{2, 0x1800}},
-         2,
-         1,
-         1,
-         1,
-         1,
-         0,
-         ICO_XB_OK,
-         0},
-        {"two here with its code calling two functions",
-         {{2, 0x1800}, {2, 0x1880}},
-         {{5, 0x1800}, {2, 0x1800}, {2, 0x1880}},
-         2,
-         3,
-         0,
-         1,
-         1,
-         0,
-         ICO_XB_CODE,
-         -1},
-        {"one of A's two of one code changed",
-         {{2, 0x1800}, {2, 0x1880}},
-         {{5, 0x1800}, {2, 0x1880}},
-         2,
-         2,
-         0,
-         1,
-         1,
-         0,
-         ICO_XB_CODE,
-         -1},
-        {"its code nowhere here",
-         {{1, 0x1800}, {2, 0x1800}},
-         {{1, 0x1800}, {3, 0x1800}},
-         2,
-         2,
-         1,
-         1,
-         1,
-         0,
-         ICO_XB_CODE,
-         -1},
-        {"its start held too",
-         {{1, 0x1800}, {2, 0x1800}},
-         {{5, 0x1800}, {1, 0x1800}, {2, 0x1800}},
-         2,
-         3,
-         1,
-         1,
-         1,
-         1,
-         ICO_XB_CODE,
-         -1},
-    };
-    size_t i;
-
-    for (i = 0; i < sizeof kCase / sizeof kCase[0]; i++) {
-        const MvCase *c = &kCase[i];
-        Pg a, b;
-        IcoXbStats st;
-        IcoXbVerdict v;
-        IcoXbNow now;
-        IcoXbFiber f;
-        IcoXbRegion rg;
-        uint64_t slot[64], arena[2], rows[3 * 32], w;
-        size_t n = 0, nrow;
-        void *sec;
-        int k = mv_make(&a, MV_A, c->a, c->na, 0);
-
-        memset(&b, 0, sizeof b);
-        if (k != 0 || mv_make(&b, MV_B, c->b, c->nb, 1) != 0) {
-            pg_free(&a);
-            pg_free(&b);
-            continue;
-        }
-        w = a.lo + MV_A + MV_STEP * (unsigned)c->held + 8;
-        memset(slot, 0, sizeof slot);
-        slot[AC_REGS + 12] = (uint64_t)(uintptr_t)(slot + 32); /* sp */
-        slot[34] = c->stack ? w : 0;
-        arena[0] = c->start ? w - 8 : a.lo + 0x13000;
-        arena[1] = c->stack ? 0 : w;
-        sec = pg_save(&a, slot, 32, slot + 32, 32, arena, 2, &n, &st);
-        nrow = ns_rows(&a, rows, 32);
-        memset(&now, 0, sizeof now);
-        now.tab = b.tab;
-        pg_image(&b, &now.image);
-        now.game_lo[1] = b.lo + b.bss;
-        now.game_hi[1] = now.game_lo[1] + PG_BSS_N;
-        now.old_game_lo[1] = a.lo + a.bss;
-        now.old_game_hi[1] = now.old_game_lo[1] + PG_BSS_N;
-        now.old_image_lo = a.lo;
-        now.android = 1;
-        if (c->table) {
-            now.old_tab = a.tab;
-            now.old_hash = rows;
-            now.n_old_hash = nrow;
-        }
-        memset(&f, 0, sizeof f);
-        f.slot_base = (uint64_t)(uintptr_t)slot;
-        f.ctrl = (const unsigned char *)slot;
-        f.ctrl_bytes = 256u;
-        f.regs_off = AC_REGS * 8u;
-        f.stack = (const unsigned char *)(slot + 32);
-        f.stack_off = 256u;
-        f.stack_bytes = 256u;
-        now.fibers = &f;
-        now.n_fibers = 1;
-        memset(&rg, 0, sizeof rg);
-        rg.name = "the arena";
-        rg.p = (const unsigned char *)arena;
-        rg.n = sizeof arena;
-        rg.data = 1;
-        now.regions = &rg;
-        now.n_regions = 1;
-        k = sec != NULL ? ico_xb_check(sec, n, &now, &v) : -1;
-        CHECK(k == c->kind, "%s: %d, not %d: %s", c->what, k, c->kind, sec != NULL ? v.why : "");
-        if (k == ICO_XB_OK) {
-            const uint64_t want = c->to < 0 ? w : b.lo + MV_B + MV_STEP * (unsigned)c->to + 8;
-
-            CHECK(pg_xlate(&v, w, c->stack) == want && v.moved == (c->to >= 0) &&
-                      v.not_held == (c->to < 0),
-                  "%s: the word goes to 0x%llx, not 0x%llx (moved %u, kept %u)", c->what,
-                  (unsigned long long)pg_xlate(&v, w, c->stack), (unsigned long long)want, v.moved,
-                  v.not_held);
-            if (c->to < 0) {
-                ac_restore(&v, &a, arena, 2, c->what);
-            }
-        } else if (sec != NULL) {
-            CHECK(v.want_namesakes == !c->table && strstr(v.why, "g_sel") != NULL,
-                  "%s: refused by name, asking for A's functions only without them: %d %s", c->what,
-                  v.want_namesakes, v.why);
-        }
-        if (sec != NULL) {
-            ico_xb_verdict_free(&v);
-        }
-        free(sec);
-        pg_free(&a);
-        pg_free(&b);
-    }
-    printf("state_name: a function at another number of its name found by its code\n");
-}
-
 /* --- a word into a merged constant pool (XW_PIECE) ------------------------------- */
 
 /* A's pool of 16-byte constants at WP_RO + 0x1000 (4 pieces), the word at
@@ -5850,7 +5498,6 @@ int main(void)
     test_page_place();
     test_page_cold();
     test_after_call();
-    test_moved();
     test_piece();
     test_grown();
     test_was();

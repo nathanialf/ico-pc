@@ -420,7 +420,8 @@ typedef struct IcoXbFiber {
 
 /* One region of a state's saved bytes as its file holds them (the arena,
    the game's data and bss, the registry's blocks, the model tables, the
-   scheduler's table, the fibers' section), for state_held.h. */
+   scheduler's table), for state_held.h.  Not the fibers' section: its dead
+   stack would count as held (IcoXbNow.fibers gives the fibers). */
 typedef struct IcoXbRegion {
     const char *name;
     const unsigned char *p;
@@ -429,7 +430,7 @@ typedef struct IcoXbRegion {
        the game's data and bss, the registered blocks, the model tables):
        a code word there is a value some code stored, never a return
        address a thread will take (state_held.h); 0: the scheduler's table,
-       the fibers' section, or not said */
+       or not said.  The fibers' bytes are no region: IcoXbNow.fibers */
     int data;
 } IcoXbRegion;
 
@@ -475,6 +476,13 @@ typedef struct IcoXbNow {
     const IcoSymTab *old_tab;
     const uint64_t *old_hash;
     size_t n_old_hash;
+    /* per old_hash row, whether a paused thread can sit in that function
+       (IcoLegacyTable.holds, ICO_XB_STALE_RULE); NULL when the table does
+       not say */
+    const uint8_t *old_holds;
+    /* the caller looked for the saving version's legacy table and there is
+       none: nothing is asked for again */
+    int no_table;
     /* the fibers' saved bytes (NULL: not read; a check that needs them says
        so, IcoXbVerdict.want_fibers) */
     const IcoXbFiber *fibers;
@@ -668,8 +676,9 @@ typedef struct IcoXbVerdict {
     /* a changed function of a repeated name whose start alone the state
        holds was refused because the saving version's functions were not
        given (IcoXbNow.old_tab): the caller reads its legacy table and checks
-       again (ICO_XB_NAMESAKE_RULE); so also a function with a word inside it
-       whose code lies here at another number (ICO_XB_MOVED_RULE) */
+       again (ICO_XB_NAMESAKE_RULE); so also a changed function with a word
+       inside it (ICO_XB_STALE_RULE) and one of a repeated name whose number
+       may be another's here (ICO_XB_NUMBER_RULE) */
     int want_namesakes;
     /* changed functions of a repeated name whose start alone the state
        holds, told apart from their namesakes by those namesakes' unchanged
@@ -684,11 +693,11 @@ typedef struct IcoXbVerdict {
        name and where its end word is held */
     unsigned not_held;
     char not_held_txt[256];
-    /* functions with a word inside them that lie at another number of their
-       name here, found by their unchanged code (ICO_XB_MOVED_RULE): their
-       count, the first's name */
-    unsigned moved;
-    char moved_txt[128];
+    /* functions that differ here with a word inside them that no paused
+       thread can return to (ICO_XB_STALE_RULE): their count, the first's
+       name */
+    unsigned stale;
+    char stale_txt[128];
     /* window points found again as a whole piece of a merged constant pool
        (XW_PIECE) */
     unsigned pieces;
@@ -785,22 +794,38 @@ typedef struct IcoXbVerdict {
    NAMESAKE_MAX (tools/state_legacy_table.py) */
 #define ICO_XB_NAMESAKE_MAX 16
 
-/* A word inside a function of a repeated name (XU_POSITION, no word at its
-   start) whose own number here holds other code, or nothing: a file with one
-   more static of that name moves every later one's number, and the out of
-   line copies of an inline libc function (bionic's snprintf: 479 in
-   v0.12.7) move in every release.  The function is then found by its code:
-   every function of its name here with the saving build's code hash must be
-   the same code word for word once each branch's, ADR's and ADRP's target is
-   resolved (they call and read the same things: which of them is taken makes
-   no difference), and there must be at least as many of them as the saving
-   build had of that name and hash.  The hash alone is not enough: it masks
-   the targets, so two files' thread_start hash alike and run different
-   threads; had one of them changed here, the other would otherwise take its
-   frame.  The saving build's count comes from its legacy table
-   (IcoXbNow.old_tab, old_hash; not needed for a name held once there).
-   arm64 alone.  Else refused as before. */
-#define ICO_XB_MOVED_RULE 1
+/* A word inside a function (XU_POSITION) that no paused thread can sit in
+   is a leftover: a return address some finished call left in a buffer or in
+   a stack slot the waiting functions never wrote.  Nothing jumps to it, so
+   it is kept as it is (translated to itself) whatever became of the
+   function here: changed, gone, or at another number of its name (bionic's
+   inline snprintf has a copy in every file that uses it, 479 in v0.12.7, and
+   their numbers move in every release).  Which functions those are comes
+   from the saving version's own code (its legacy table's frames.z,
+   IcoXbNow.old_holds: tools/state_legacy_table.py frame_words): none that
+   can reach the fiber switch or that calls or jumps through a pointer, by
+   its own branches or its callees'.  The table must be the saving build's
+   (the record's hash in the function's row).  A page address inside such a
+   function that a fiber holds is not covered: an ADRP of a waiting function
+   may have made it.
+   A word inside any other function goes to this build's function of that
+   name and number when its code is the same (and ICO_XB_NUMBER_RULE holds),
+   never to one found by its code at another number: the hash masks what a
+   function calls, so two files' thread_start hash alike and run different
+   threads, and nothing in a record tells which of them the saver's was. */
+#define ICO_XB_STALE_RULE 1
+
+/* A function's number among the functions of its name means the same
+   function here only when both builds hold as many of that name: one more
+   in an earlier file moves every later number, and one with the same shape
+   takes a number whose code hash still agrees.  The saving build's count is
+   the record's (XU_COUNT), 1 for a unique name, or its legacy table's
+   (IcoXbNow.old_tab).  An older record of a build that has no legacy table
+   (IcoXbNow.no_table: a desktop program's, or an Android build that was
+   never released) is taken at its number when the record itself names as
+   many of them as are here, or when one function alone of that name has that
+   code here: likely, not proven.  Else the function counts as changed. */
+#define ICO_XB_NUMBER_RULE 1
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
 
@@ -814,12 +839,10 @@ enum {
     ICO_XB_UNIT_UNIQUE,   /* changed; its name is held once in both builds */
     ICO_XB_UNIT_TOLD,     /* changed; a repeated name told apart (ICO_XB_NAMESAKE_RULE) */
     ICO_XB_UNIT_MISSING,  /* no function of that name and ordinal here */
-    ICO_XB_UNIT_CHANGED,  /* changed and not named: a word at it is refused */
-    ICO_XB_UNIT_ASK,      /* as CHANGED (or MISSING: no function given), the saving version's
-                             functions not given (IcoXbNow.old_tab): the caller gives them and
-                             asks again */
-    ICO_XB_UNIT_MOVED,    /* its code is the saving build's, at another number of its name here
-                             (ICO_XB_MOVED_RULE): that function given */
+    ICO_XB_UNIT_CHANGED,  /* changed and not named, or its number may be another function's
+                             here (ICO_XB_NUMBER_RULE): a word at it is refused */
+    ICO_XB_UNIT_ASK,      /* as CHANGED, the saving version's functions not given
+                             (IcoXbNow.old_tab): the caller gives them and asks again */
     ICO_XB_UNIT_VERDICTS
 };
 
@@ -831,17 +854,26 @@ typedef struct IcoXbUnitIn {
     uint64_t hash;      /* its code hash under `rules`, as the record holds it */
     int rules;
     int start;  /* a word at its start (a function pointer) is held: the namesake rule applies */
-    int inside; /* a word inside it is held: without one at its start, the moved rule applies */
+    int inside; /* a word inside it is held */
     int unique; /* its name was unique in the saving build */
+    /* how many functions of its name the saving build held (0: the record
+       does not say), and, read only then and without a legacy table, one
+       more than the highest number of that name the record holds */
+    uint32_t count, seen;
     /* 1: compare through IcoXbNow.xlate (IcoXbVerdict.xlated), else by
        hash under rules */
     int xlated;
 } IcoXbUnitIn;
 
 /* ICO_XB_UNIT_*; *w (when not NULL) this build's function of that name and
-   ordinal (MOVED: the one that holds its code), or NULL */
+   ordinal, or NULL */
 int ico_xb_unit_verdict(const IcoXbNow *now, IcoSymTab *t, const IcoXbUnitIn *u,
                         const IcoSymUnit **w);
+
+/* ICO_XB_STALE_RULE: 1 when no paused thread of the saving build can sit in
+   the function, 0 when one can or its table does not say, -1 when that
+   table was not given. */
+int ico_xb_unit_stale(const IcoXbNow *now, const IcoXbUnitIn *u);
 
 /* The load's object rule (ICO_XB_LOCAL_RULE, ICO_XB_JUMP_RULE): this
    build's compiler-private object for the saving build's one of `key`,

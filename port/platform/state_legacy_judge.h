@@ -30,13 +30,17 @@ typedef struct IcoLegacyJudge {
     unsigned long long starts, same, unique, told, refused;
     unsigned long long windows, inside, found, local_refused;
     /* a word inside each of the release's functions, in the saved plain data
-       (state_held.h): judged through the save's record, the load's check and
-       the restore's own scan; those that would cost the exact resume */
+       with a copy in a thread's dead stack (state_held.h): judged through
+       the save's record, the load's check and the restore's own scan; those
+       that would cost the exact resume */
     unsigned long long insides, inside_refused;
-    /* of the functions of a repeated name, a word inside one on a thread's
-       stack: found at another number of its name (ICO_XB_MOVED_RULE), and
-       refused although a function of its name here has its code hash */
-    unsigned long long repeated, moved, elsewhere;
+    /* the same in a thread's live stack, of every function whose code is
+       here (at any number of its name) or that no thread can sit in */
+    unsigned long long stacks, stack_refused;
+    /* functions changed, moved or gone here that no thread can sit in
+       (ICO_XB_STALE_RULE), and those one can whose code is not here: a word
+       inside one on a live stack is refused, as it must be */
+    unsigned long long stale, gone;
 } IcoLegacyJudge;
 
 /* The release whose states carry `commit` on `platform`, judged against
@@ -56,8 +60,13 @@ typedef struct IcoLegacyJudge {
      local refused OFF KEY ORDINAL WHY   a window the object rule refuses
      locals windows N inside N found N refused N objects N
      inside refused KEY WHY              a word inside the function, held by
-                                         the arena alone, stops the resume
-     insides N refused N repeated N moved N elsewhere N
+                                         the arena and in dead stack, stops
+                                         the resume
+     stack refused KEY WHY               one in a live stack does, though the
+                                         function's code is here
+     insides N refused N stacks N refused N stale N gone N [no-frames]
+                                         (no-frames: the table does not say
+                                         where a thread can sit)
    0 judged (*res filled), 1 when the table cannot be read as the load
    reads it, 2 when no memory. */
 int ico_legacy_judge(IcoLegacyRead rd, void *user, const char *platform, const char *commit,

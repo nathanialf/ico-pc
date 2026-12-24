@@ -27,7 +27,8 @@
  * paused thread can sit in the function and nothing points into it: its
  * change does not block the state.  So also when the words inside it lie
  * only in plain data (IcoXbRegion.data: the arena, the game's data, the
- * blocks, the model tables; none on a fiber, none in the scheduler's table)
+ * blocks, the model tables; none on a fiber but in dead stack, none in the
+ * scheduler's table)
  * and its end on no fiber: a value some code stored, no frame a thread
  * returns to, kept as it is (translated to itself, so the restore's count of
  * words without a translation agrees with this verdict).  A function gone
@@ -62,9 +63,11 @@ typedef struct IcoXbHeld {
 } IcoXbHeld;
 
 /* The first word w with lo <= w < hi at ANY byte offset of the regions and
-   of the fibers' control pages and stacks (more places than the save's
-   8-aligned scan reads: a word it saw is never missed): 1 and *out, or 0
-   (out->place ICO_HELD_NONE). */
+   of the fibers' control pages and live stacks (more places than the save's
+   8-aligned scan reads: a live word it saw is never missed; a dead stack
+   word is no thread's, the save records it as such and the restore leaves
+   it, so it decides nothing here): 1 and *out, or 0 (out->place
+   ICO_HELD_NONE). */
 int ico_xb_held_in(const IcoXbRegion *rg, size_t nr, const IcoXbFiber *f, size_t nf, uint64_t lo,
                    uint64_t hi, IcoXbHeld *out);
 

@@ -255,6 +255,12 @@ endif()
 # output sections; a word inside a compiler-private switch table found by the
 # object alone (ICO_XB_LOCAL_RULE: by its key and ordinal or its bytes,
 # refused changed, gone or twice)
+# state_leftover: a word inside a function that differs here (state_xbuild.c,
+# state_held.c, state_legacy.c): one no paused thread can sit in by its
+# version's table keeps its words as they are, wherever they lie; one that
+# can is refused, also when a function of its shape is here; a number among a
+# name's functions holds only while their count does; a dead stack word
+# decides nothing
 # state_frames: a paused fiber's frames from its saved bytes (state_frames.c):
 # hand-made arm64 functions laid out as a bird thread's chain unwound to
 # minicoro's start (a tail call that leaves no frame, two functions of one
@@ -345,7 +351,7 @@ endif()
 # than the display settles after the hold; one that keeps changing at the
 # bound; the display's mode in either orientation; the lines' words
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
-          gpu_hang diag_patience state_fiber state_frames state_guard state_port state_name state_registry pipeline_skip
+          gpu_hang diag_patience state_fiber state_frames state_guard state_port state_name state_leftover state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
           perf_secs pace_rate settle_size)
@@ -365,9 +371,10 @@ if(UNIX)
 endif()
 # state_name's jump-table cases are the package gate's too (test/jump_rule_cases.txt)
 target_compile_definitions(state_name_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-# state_name's test_legacy_judge: the package's check of a release's states
-# (state_legacy_judge.c, not in the game: the probe and this test only)
+# state_name's test_legacy_judge, state_leftover's test_judge: the package's check of a release's states
+# (state_legacy_judge.c, not in the game: the probe and these tests only)
 target_sources(state_name_test PRIVATE state_legacy_judge.c)
+target_sources(state_leftover_test PRIVATE state_legacy_judge.c)
 # diag_test's own link map beside it: its crash cases check the symbol
 # lines against it, as a player's ico_pc.map is read beside ico_pc
 if(NOT APPLE AND NOT WIN32)

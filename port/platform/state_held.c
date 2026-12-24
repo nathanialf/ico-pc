@@ -12,9 +12,10 @@
 #include "state_frames.h"
 #include "state_reloc.h"
 
-/* the first byte offset of b[0..n) whose 8 bytes make a word in [lo, hi) */
-static int find_in(const unsigned char *b, size_t n, uint64_t lo, uint64_t hi, size_t *at,
-                   uint64_t *word)
+/* the first byte offset of b[0..n) at or past `from` whose 8 bytes make a
+   word in [lo, hi) */
+static int find_in(const unsigned char *b, size_t from, size_t n, uint64_t lo, uint64_t hi,
+                   size_t *at, uint64_t *word)
 {
     const uint64_t span = hi - lo;
     size_t i;
@@ -22,7 +23,7 @@ static int find_in(const unsigned char *b, size_t n, uint64_t lo, uint64_t hi, s
     if (b == NULL || n < 8 || hi <= lo) {
         return 0;
     }
-    for (i = 0; i + 8 <= n; i++) {
+    for (i = from; i + 8 <= n; i++) {
         uint64_t w;
 
         memcpy(&w, b + i, 8);
@@ -46,13 +47,18 @@ static uint64_t fiber_sp(const IcoXbFiber *f)
     return sp;
 }
 
+/* the bytes of a fiber's saved stack below its live part */
+static size_t dead_bytes(const IcoXbFiber *f)
+{
+    return ico_state_stack_dead_bytes(f->slot_base + f->stack_off, f->stack_bytes, fiber_sp(f));
+}
+
 static void stack_place(const IcoXbFiber *f, size_t off, uint64_t w, IcoXbHeld *out)
 {
     const uint64_t base = f->slot_base + f->stack_off;
     const uint64_t sp = fiber_sp(f);
-    const size_t dead = ico_state_stack_dead_bytes(base, f->stack_bytes, sp);
 
-    out->place = off < dead ? ICO_HELD_DEAD : ICO_HELD_STACK;
+    out->place = off < dead_bytes(f) ? ICO_HELD_DEAD : ICO_HELD_STACK;
     out->fiber = f->slot;
     out->off = off;
     out->sp_off = (int64_t)(base + off - sp);
@@ -67,7 +73,7 @@ int ico_xb_held_in(const IcoXbRegion *rg, size_t nr, const IcoXbFiber *f, size_t
 
     memset(out, 0, sizeof *out);
     for (i = 0; i < nr; i++) {
-        if (find_in(rg[i].p, rg[i].n, lo, hi, &at, &w)) {
+        if (find_in(rg[i].p, 0, rg[i].n, lo, hi, &at, &w)) {
             out->place = ICO_HELD_REGION;
             out->region = rg[i].name;
             out->off = at;
@@ -76,7 +82,7 @@ int ico_xb_held_in(const IcoXbRegion *rg, size_t nr, const IcoXbFiber *f, size_t
         }
     }
     for (i = 0; i < nf; i++) {
-        if (find_in(f[i].ctrl, f[i].ctrl_bytes, lo, hi, &at, &w)) {
+        if (find_in(f[i].ctrl, 0, f[i].ctrl_bytes, lo, hi, &at, &w)) {
             const int reg = at >= f[i].regs_off &&
                             at + 8 <= f[i].regs_off + ICO_FRAMES_CTX_WORDS * 8u &&
                             (at - f[i].regs_off) % 8u == 0;
@@ -87,7 +93,7 @@ int ico_xb_held_in(const IcoXbRegion *rg, size_t nr, const IcoXbFiber *f, size_t
             out->word = w;
             return 1;
         }
-        if (find_in(f[i].stack, f[i].stack_bytes, lo, hi, &at, &w)) {
+        if (find_in(f[i].stack, dead_bytes(&f[i]), f[i].stack_bytes, lo, hi, &at, &w)) {
             stack_place(&f[i], at, w, out);
             return 1;
         }
