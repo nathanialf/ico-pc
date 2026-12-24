@@ -121,6 +121,7 @@ void ico_sndn2_host_loaded(void)
     ico_audio_lock();
     memset(&K, 0, sizeof K);
     keyed_note(spu2_voices_starting(0), spu2_voices_starting(1), 1);
+    st_adpcm_loaded();
     ico_audio_unlock();
 }
 

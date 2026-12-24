@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #include "spu2_sd.h"
+#include "stream_follow.h"
 
 #define SNDN2_SLOTS 48 /* core * 24 + voice */
 #define SNDN2_PCM_CHANNELS 16
@@ -40,6 +41,11 @@ void st_adpcm_stop(uint32_t m0, uint32_t m1);                /* 0x43 */
 /* the refill scheduler (0x2778) and the event queue runner (0x2A54) */
 void st_adpcm_tick(void);
 uint32_t st_adpcm_read_off(int slot);
+/* the playing streams moved on by what they are behind the game for the
+   device's lost time (stream_follow.h); the device's render, before it */
+void st_adpcm_follow(const IcoAudioClock *c);
+/* a save state was loaded: every playing stream is with the game now */
+void st_adpcm_loaded(void);
 
 /* --- PCM streams (stream.c) ------------------------------------------------- */
 void st_pcm_init(void);                                          /* 0x46 */

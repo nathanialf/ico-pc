@@ -42,6 +42,7 @@ archive_subfolder 0.01
 archive_synthetic 0.01
 arena 0.01
 attempt_ledger 0.00
+audio_follow 15.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 audio_open 1.05
 audio_pan 0.00
 audio_pull 1.96  # estimate: a local time on the build PC (linux-x64-window, 2026-12-23) with the cases of a key-on not rendered yet; 0.87 in CI before them
