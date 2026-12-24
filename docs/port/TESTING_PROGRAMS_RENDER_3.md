@@ -598,10 +598,11 @@ the start-up screen as the renderer draws it, and three entries the first page h
 - `rd_shot_draws_test.c`: a capture's character draws in words on made-up frames: the bones' largest
   value, ones not finite, the move since the tick before, a payload that does not hold them, the
   rows' limit, a short buffer (`rd_shot_draws`; CPU only).
-- `rd_next_frame_test.c` (ctest `rd_next_frame`, about 36 s; SKIP 77 without a device; run alone): Frame
+- `rd_next_frame_test.c` (ctest `rd_next_frame`, about 42 s; SKIP 77 without a device; run alone): Frame
   rate Original's picture kept back until the next frame is open ([RENDER_THREAD.md](RENDER_THREAD.md),
   "The next frame"). Order: nine pictures with a mesh rewritten and a texture updated between them,
-  byte for byte the pictures of the render thread off, with `rd_frame_go` and without it; again with
+  byte for byte the pictures of the render thread off, with `rd_frame_go`, without it and with it in
+  the submit thread's GPU-first and ahead orders; again with
   a skinned mesh, a grid, particles, a shadow volume, a render-to-texture block and a text item's
   quads recorded beside the walk (`rd_next_frame_scene.inc`), each shown to be on the picture. Rate: a
   60 ms walk and a 45 ms game tick; opening the next frame waits less than a quarter of the walk, and
@@ -611,4 +612,9 @@ the start-up screen as the renderer draws it, and three entries the first page h
   10/27, 40/25 and 50/28 ms: the pictures and the game's speed a second not under those of the
   picture handed over at the close, in one of three tries. Kept: a glow source's mesh
   rewritten in its own tick is judged by its new shape, `rd_reset_scene` hands over a picture kept
-  back first, `rd_shutdown` drops the rewrites kept.
+  back first, `rd_shutdown` drops the rewrites kept. By flags and not by the clock
+  (`rd_next_frame_waits.inc`): a gate that answers `RD_GATE_WAIT` twice is asked three times, with
+  what is busy read anew, and one picture is made; beside a held picture a mesh's rewrite and draw, a
+  texture's hit, a target's view and the sweep of stale meshes return with its reads open under
+  Original and ended at 60, a pack's texture and mesh and a state load with them ended at both; with
+  the registry full at 60, a mesh the render thread evicts while the game rewrites it answers false.

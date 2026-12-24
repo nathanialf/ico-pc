@@ -21,13 +21,16 @@
  *             step, before rd_frame_go) while the picture of the frame
  *             before is kept back or walked: DISPLAY of every picture byte
  *             for byte the one of the replay inside the step
- *             (RD_THREAD_OFF); again with a skinned mesh, a grid, particles,
+ *             (RD_THREAD_OFF), the submit thread's GPU-first and ahead orders
+ *             included; again with a skinned mesh, a grid, particles,
  *             a shadow volume, a render-to-texture block and a text item's
  *             quads recorded beside the walk (rd_next_frame_scene.inc), each
  *             shown to be on the picture
  *   kept      a glow source's mesh rewritten in its own tick is judged by its
  *             new shape; rd_reset_scene hands over a picture kept back
  *             first; rd_shutdown leaves no rewrite for the next renderer
+ *   waits     the calls and their waits, by flags and not by the clock
+ *             (rd_next_frame_waits.inc)
  *   no call   a caller without rd_frame_go: each picture is handed over at
  *             the close, the same bytes
  *
@@ -39,7 +42,10 @@
 #include "pace_policy.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
+#include "rd_submit_thread.h"
+#include "rd_tex.h"
 #include "rd_thread.h"
+#include "texpack.h"
 
 static int s_fail;
 
@@ -335,16 +341,32 @@ static void order(void)
     CHECK(moved == ORDER_FRAMES - 1, "order: only %d of %d pictures differ from the one before",
           moved, ORDER_FRAMES - 1);
     s_holdMs = 12.0;
-    for (int run = 0; run < 2; run++) {
-        const char *name = run == 0 ? "kept back" : "without rd_frame_go";
+    static const char *const names[] = {"kept back", "without rd_frame_go",
+                                        "kept back, the GPU's end first", "kept back, ahead"};
+    for (int run = 0; run < 4; run++) {
+        const char *name = names[run];
+        /* the submit thread's other orders (rd_submit_thread.h) */
+        rd__submit_test_gpu_first(run < 2 ? -1 : 2);
+        rd__submit_test_ahead(run == 2 ? 0 : -1);
+        rd__submit_test_ahead_fresh();
+        const uint64_t waits0 = rd__submit_gpu_first_waits();
+        RdAheadTally a0, a1;
+        rd__submit_ahead_tally(&a0);
         if (!rd_thread_local_start(RD_THREAD_ON)) {
             CHECK(0, "order, %s: the renderer's own thread could not start", name);
             break;
         }
         rd__thread_test_hook(walkHold);
-        orderRun(got, cap, run == 0, name);
+        orderRun(got, cap, run != 1, name);
         rd__thread_test_hook(NULL);
         rd_thread_local_stop();
+        rd__submit_ahead_tally(&a1);
+        const unsigned long long first = rd__submit_gpu_first_waits() - waits0,
+                                 ahead = a1.submits - a0.submits;
+        printf("order, %s: %llu waits for the GPU before a present, %llu submits ahead\n", name,
+               first, ahead);
+        CHECK(run < 2 || (run == 2 ? first : ahead) != 0, "order, %s: the order was not used",
+              name);
         for (int k = 0; k < ORDER_FRAMES; k++) {
             size_t diff = 0;
             for (size_t i = 0; i < cap; i++) {
@@ -354,6 +376,8 @@ static void order(void)
                   name, k, diff);
         }
     }
+    rd__submit_test_gpu_first(-1);
+    rd__submit_test_ahead(-1);
     free(ref);
     free(got);
 }
@@ -513,6 +537,8 @@ static void partsShow(void)
     free(all);
     free(px);
 }
+
+#include "rd_next_frame_waits.inc"
 
 /* ------------------------------------------------------------- the rate */
 
@@ -714,6 +740,10 @@ int main(void)
               got, ref);
     }
     resetScene();
+    reask();
+    evicted(); /* before any other blended picture: its scratch mesh is a new one */
+    waits(true);
+    waits(false);
     rate();
     pictures();
     shutDown();

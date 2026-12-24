@@ -80,6 +80,12 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   order before, for walks of 2 to 300 ms and ticks of 3 to 30. A picture that waits (a
   capture, a dump run) or a run without the gate keeps the old order. `rd_next_frame_test` holds
   the bytes and the step's time.
+  All of this is Original's alone. At 60 and Uncapped the picture's reads include the interpolation,
+  which makes meshes of its own on the render thread and, with the mesh registry full, frees game
+  meshes not drawn lately, so nothing may be looked up beside them: a texture's hit, a target's view,
+  a mesh's draw and rewrite and the sweep of stale meshes wait first and look up after
+  (`rd__texlock_first`), as before. Under Original a call that does wait looks up again after it.
+  `rd_next_frame_test` holds both by flags, without the clock.
 - The window and the slot ahead. A present's job runs the interpolation (reads the retained
   frames), its wait for its frame slot (`rd__wait_frame`: the submit thread's jobs of that slot and
   the GPU's fence of the picture two before; reads nothing the game thread changes), the ring, the
