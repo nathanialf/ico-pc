@@ -33,6 +33,7 @@ target_sources(ico_platform PRIVATE
     diag_patience.c
     diag_ends.c
     gl_switch_rule.c
+    progress_window.c
     gfx_trial.c
     gpu_sysfs.c
     thermal_text.c
@@ -189,6 +190,14 @@ target_compile_options(start_screen_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_P
 target_link_libraries(start_screen_test PRIVATE ico_start_screen)
 if(ICO_RUN_TESTS)
     add_test(NAME start_screen COMMAND start_screen_test)
+endif()
+# progress_window: which window shows the first run's copy, a plain one or
+# (a display without an EGL configuration) a Vulkan one (progress_window.c)
+add_executable(progress_window_test test/progress_window_test.c progress_window.c)
+target_compile_options(progress_window_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(progress_window_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+if(ICO_RUN_TESTS)
+    add_test(NAME progress_window COMMAND progress_window_test)
 endif()
 # startup_retry.c: the steps after a graphics driver crash while building a
 # pipeline, and the relaunch's environment

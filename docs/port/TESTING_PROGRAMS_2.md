@@ -734,6 +734,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   taken), an older kernel's (one allocstall, one refault, no compaction or swap counts, no last
   newline), a text with none of the counts, the block's line (growth, not in the file, a count gone
   back) word for word, a short buffer cut.
+- `progress_window_test.c` (ctest `progress_window`, CPU only): the first run's progress window with
+  fake SDL calls: the plain window; the plain renderer failing as on a display without a matching EGL
+  configuration, the video system started again and the Vulkan window opened fullscreen; neither, with
+  both reasons in the words.
 - `sys_cell_test.c`, its new-copy case (`sys_cell`): `sys_cell_get_new` gives nothing before a
   write, the copy once, nothing again until the next write.
 - `rd_vu_zero_test.c`, its longest clause (`rd_vu_zero`): the 10 s clause with every refusal

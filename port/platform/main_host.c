@@ -143,6 +143,8 @@
 #include "difficulty.h"         /* an older recording's difficulty rows; Permadeath's state lock */
 #include "mc_host.h"            /* ico_mc_host_second_card_changed */
 #include "video_options.h"      /* the recording's frame: ico_video_frame */
+#include "progress_window.h"    /* the first run's copy on the screen */
+#include "gl_switch_rule.h"     /* ico_window_display_only */
 #include "../ra/ra_host_live.h" /* RetroAchievements: the start */
 #include "../ra/ra_host_port.h" /* and the end */
 #include "early_disc.h"         /* the disc for the start-up screen's readers */
@@ -1158,25 +1160,68 @@ static void progress_ui_close(void) {}
 static SDL_Window *progressWin;
 static SDL_Renderer *progressRen;
 static int progressClosed;
+static int progressDamaged; /* there was game data, and it did not read back as written */
 static StartScreen progressScreen;
 
 /* the window's size: room for the word and the bar */
 #define PROGRESS_WIN_W 640
 #define PROGRESS_WIN_H 360
 
+static void *progress_window(int vulkan, int whole, int w, int h)
+{
+    return SDL_CreateWindow("ICO: preparing the game data", w, h,
+                            (vulkan ? SDL_WINDOW_VULKAN : 0) | (whole ? SDL_WINDOW_FULLSCREEN : 0));
+}
+
+static void *progress_renderer(void *window, int vulkan)
+{
+    return SDL_CreateRenderer(window, vulkan ? "vulkan" : NULL);
+}
+
+static void progress_destroy(void *window)
+{
+    SDL_DestroyWindow(window);
+}
+
+static int progress_restart(void)
+{
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+    return ico_video_start("ico_pc");
+}
+
+static int progress_display_only(int *w, int *h)
+{
+    const SDL_DisplayMode *dm = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay());
+
+    if (!ico_window_display_only(SDL_GetCurrentVideoDriver()) || dm == NULL) {
+        return 0;
+    }
+    *w = dm->w;
+    *h = dm->h;
+    return 1;
+}
+
 static void progress_ui_open(void)
 {
+    static const ProgressWindowOps ops = {progress_window,  progress_renderer,
+                                          progress_destroy, SDL_GetError,
+                                          progress_restart, progress_display_only};
+    void *win = NULL, *ren = NULL;
+    char said[640];
+
     if (!ico_video_start("ico_pc")) {
-        fprintf(stderr, "ico_pc: no progress window: %s\n", SDL_GetError());
+        fprintf(stderr,
+                "ico_pc: no progress window: the copy runs with nothing on the screen (no video "
+                "driver: %s)\n",
+                SDL_GetError());
         return;
     }
-    progressWin =
-        SDL_CreateWindow("ICO: preparing the game data", PROGRESS_WIN_W, PROGRESS_WIN_H, 0);
-    if (progressWin == NULL) {
-        fprintf(stderr, "ico_pc: no progress window: %s\n", SDL_GetError());
-        return;
-    }
-    progressRen = SDL_CreateRenderer(progressWin, NULL);
+    (void)ico_progress_window_open(&ops, PROGRESS_WIN_W, PROGRESS_WIN_H, &win, &ren, said,
+                                   sizeof(said));
+    fprintf(stderr, "ico_pc: %s; SDL's video driver %s\n", said,
+            SDL_GetCurrentVideoDriver() != NULL ? SDL_GetCurrentVideoDriver() : "none");
+    progressWin = win;
+    progressRen = ren;
     start_screen_reset(&progressScreen, START_MODE_START, 1u << START_SEG_DATA, NULL, NULL);
 }
 
@@ -1189,6 +1234,15 @@ static void progress_fill(const StartRect *r, int n)
         SDL_SetRenderDrawColor(progressRen, c[0], c[1], c[2], 255);
         SDL_RenderFillRect(progressRen, &f);
     }
+}
+
+/* a line of SDL's own 8 pixel letters, centred */
+static void progress_line(const char *text, float w, float y)
+{
+    const float len = (float)strlen(text) * (float)SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
+
+    SDL_SetRenderDrawColor(progressRen, 160, 160, 160, 255);
+    SDL_RenderDebugText(progressRen, len < w ? (w - len) / 2.0f : 0.0f, y, text);
 }
 
 /* 1 when the player closed the window (cancel). */
@@ -1209,10 +1263,12 @@ static int progress_ui_update(const char *phase, int pct, uint64_t total)
     start_screen_data_phase(&progressScreen, start_data_phase_of(phase), pct, SDL_GetTicksNS());
     if (pct < 0) {
         /* a step with no byte count: its words */
-        snprintf(title, sizeof(title), "ICO: preparing the game data (first run): %s",
+        snprintf(title, sizeof(title), "ICO: preparing the game data%s: %s",
+                 progressDamaged ? "" : " (first run)",
                  strcmp(phase, "open") == 0 ? "opening the disc image" : "finishing");
     } else {
-        snprintf(title, sizeof(title), "ICO: preparing the game data (first run): %s %d%%",
+        snprintf(title, sizeof(title), "ICO: preparing the game data%s: %s %d%%",
+                 progressDamaged ? "" : " (first run)",
                  strcmp(phase, "hash") == 0 ? "checking the disc image" : "copying", pct);
     }
     SDL_SetWindowTitle(progressWin, title);
@@ -1227,6 +1283,12 @@ static int progress_ui_update(const char *phase, int pct, uint64_t total)
         SDL_RenderClear(progressRen);
         progress_fill(r, start_screen_rects(&L, start_screen_fraction(&progressScreen), r, 2));
         progress_fill(r, start_screen_word_rects(&L, r, 160));
+        /* the title's words in the window too: a handheld shows no title */
+        progress_line(title, (float)w, (float)h - 40.0f);
+        if (progressDamaged) {
+            progress_line("The game data on the storage was damaged.", (float)w, 24.0f);
+            progress_line("It is copied again from your disc image.", (float)w, 40.0f);
+        }
         SDL_RenderPresent(progressRen);
     }
     return progressClosed;
@@ -1523,7 +1585,10 @@ static void select_disc(const IcoDiscInfo *disc)
 
 /* Checks an archive (meta.json, one of the discs, `want`'s when given, the
    boot ELF's hash read back through it) and makes it the disc. 0 with its
-   row in *disc, or -1 with the reason. */
+   row in *disc, or -1 with the reason (MOUNT_DAMAGED: the boot ELF does
+   not read back as it was written). */
+#define MOUNT_DAMAGED (-2)
+
 static int mount_archive(const char *path, const IcoDiscInfo *want, const IcoDiscInfo **disc,
                          char *why, size_t whysize)
 {
@@ -1574,8 +1639,8 @@ static int mount_archive(const char *path, const IcoDiscInfo *want, const IcoDis
     }
     if (off != f.entry.size || strcmp(hex, row->elf_sha1) != 0) {
         ico_vfs_unmount(vfs);
-        snprintf(why, whysize, "its %s reads back with SHA-1 %s", row->elf_path, hex);
-        return -1;
+        snprintf(why, whysize, "damaged: its %s reads back with SHA-1 %s", row->elf_path, hex);
+        return MOUNT_DAMAGED;
     }
     ico_vfs_set_disc(vfs);
     fprintf(stderr,
@@ -1731,12 +1796,19 @@ static int mount_game_data(const Args *a, const IcoIni *ini, const char *exe_dir
             if ((i == 1 && strcmp(cand[0], cand[1]) == 0) || !ico_file_exists(cand[i])) {
                 continue;
             }
-            if (mount_archive(cand[i], want, &mounted, why, sizeof(why)) == 0) {
+            const int how = mount_archive(cand[i], want, &mounted, why, sizeof(why));
+
+            if (how == 0) {
                 select_disc(mounted);
                 copy_path(source, source_size, cand[i]);
                 return 0;
             }
             fprintf(stderr, "ico_pc: %s is not usable: %s\n", cand[i], why);
+#if !defined(ICO_HEADLESS) && !defined(ICO_ANDROID_UI)
+            if (how == MOUNT_DAMAGED) {
+                progressDamaged = 1; /* the copy's window says why there is one again */
+            }
+#endif
         }
     }
     fprintf(stderr, "ico_pc: no usable %s in %s: the first run extracts it from the disc image\n",

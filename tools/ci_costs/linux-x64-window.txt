@@ -384,6 +384,7 @@ present_hist 0.00
 present_latency 0.00
 present_stall_block 0.00
 press_count 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+progress_window 0.01  # estimate: a run on a build PC (linux-x64, gcc)
 pad_hold 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 pad_tap_sdl 0.03  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 pump_watch 0.00
@@ -957,9 +958,9 @@ rd_native_share_ab 201.97
 rd_native_vtxpos_ab 151.48
 rd_native_vtxpos_sabotage 12.62
 rd_native_vtxpos_selftest 22.00
+rd_next_frame 6  # estimate: 3.8 s on a build PC (linux-x64, gcc, lavapipe)
 rd_no_volume 0.00
 rd_no_volume_ab 317.05
-rd_next_frame 6  # estimate: 3.8 s on a build PC (linux-x64, gcc, lavapipe)
 rd_no_volume_ab_gl 42.08
 rd_no_volume_break_ab 1287.74
 rd_no_volume_break_ab_gl 59.62

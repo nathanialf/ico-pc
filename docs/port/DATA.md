@@ -256,7 +256,10 @@ disc's archive in the
 [window build](ARCHITECTURE.md#terms), the executable's folder in the
 [headless build](ARCHITECTURE.md#terms), the portable folder in portable mode), then beside the
 executable. The first usable one is mounted; an unusable one is logged
-(`ico_pc: <path> is not usable: <why>`) and skipped. With none, the first run finds the disc image,
+(`ico_pc: <path> is not usable: <why>`) and skipped. An archive whose boot file does not read back
+with its SHA-1 is `damaged: ...` in that line, is never played from, and the copy that follows says
+in its window that the game data was damaged and is copied again (`progressDamaged`). Only the boot
+file is checked at a start: damage in the other files is not found there. With none, the first run finds the disc image,
 extracts it into the user folder, and mounts the result.
 
 `find_iso` (`main_host.c`) looks for the image in this order: `--iso`; `Ico_PAL.iso`, `Ico_PAL.chd`,
