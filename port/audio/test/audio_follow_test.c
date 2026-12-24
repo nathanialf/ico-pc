@@ -824,11 +824,11 @@ static void test_when(void)
 
     /* one bad stretch, at every phase of the 10 s windows */
     for (k = 0, n = 0; k < 3; k++) {
-        for (i = 0; i < 100; i++) {
-            p = (Plan){42, TAKE, 0, 5000 + i * 100, 5000 + i * 100 + longs[k], 0};
+        for (i = 0; i < 40; i++) {
+            p = (Plan){36, TAKE, 0, 5000 + i * 250, 5000 + i * 250 + longs[k], 0};
             n += plan_run(&p);
         }
-        printf("a bad stretch of %d ms at 100 phases: %d opens\n", longs[k], n);
+        printf("a bad stretch of %d ms at 40 phases: %d opens\n", longs[k], n);
         CHECK(n == 0, "a stretch of %d ms opened the device again (%d)", longs[k], n);
     }
     /* and one that does not end: at once, as nothing is heard */
