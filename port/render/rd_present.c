@@ -359,6 +359,10 @@ bool rd__apply_display(void)
      * aspect asks), so a scale is the resolution's alone, the same both
      * ways */
     const float aspect = clampAspect(st->aspect);
+    /* the output the scene is made for (a window being resized: the size it
+     * had when it last settled) */
+    const uint32_t outW = st->layoutWidth ? st->layoutWidth : st->outputWidth;
+    const uint32_t outH = st->layoutHeight ? st->layoutHeight : st->outputHeight;
     const float gw = (float)g_rd.gsW, gh = (float)g_rd.gsH;
     float w, h;
     /* the CRT filter shows the PS2's pixels, so the scene
@@ -381,7 +385,7 @@ bool rd__apply_display(void)
     } else if (st->sceneWidth && st->sceneHeight) {
         w = (float)st->sceneWidth;
         h = (float)st->sceneHeight;
-    } else if (st->preset == RD_PRESET_ENHANCED && st->outputWidth && st->outputHeight) {
+    } else if (st->preset == RD_PRESET_ENHANCED && outW && outH) {
         /* "window": the presentation box, one texel an output pixel.  Only
          * with the Enhanced flag, so a zeroed RdSettings (the tests', the
          * replay tool's default) stays the GS size; the host sends scale 1
@@ -389,7 +393,7 @@ bool rd__apply_display(void)
          * the texture is gsW / wExact of the box across (1 at 4:3); the box
          * keeps the PS2's pixel shape (7:6 at 448 lines) */
         RhiRect b;
-        rd__present_box(st->outputWidth, st->outputHeight, aspect, &b);
+        rd__present_box(outW, outH, aspect, &b);
         const float we = wexactFor(aspect);
         if (we < gw) {
             /* the frame's width at the box's scale: b.w / we texels a GS
@@ -438,7 +442,7 @@ bool rd__apply_display(void)
         perPx = scale > 0.0f ? scale : (w / gw < h / gh ? w / gw : h / gh);
         const float need = ceilf(ssaa / perPx - 1e-4f);
         ssaa = need < 1.0f ? 1.0f : (need > ssaa ? ssaa : need);
-    } else if (ssaa > 1.0f && st->outputWidth && st->outputHeight) {
+    } else if (ssaa > 1.0f && outW && outH) {
         /* only as much as the picture lacks: a scene that already has
          * the factor's texels an output pixel both ways is supersampled
          * as it stands (8x at 48:9 on a 3840x2160 display is over 4 texels
@@ -448,7 +452,7 @@ bool rd__apply_display(void)
          * height, over the box's height); the factor applied is
          * ceil(factor / t), at least 1 and at most the factor */
         RhiRect b;
-        rd__present_box(st->outputWidth, st->outputHeight, aspect, &b);
+        rd__present_box(outW, outH, aspect, &b);
         const float tx = w * (wexactFor(aspect) / gw) / (float)b.w;
         const float ty = (st->fullHeightScene ? h : h * 0.5f) / (float)b.h;
         perPx = tx < ty ? tx : ty;
@@ -521,7 +525,7 @@ bool rd__apply_display(void)
      * branch above that takes the box's size) */
     char fsrNote[256];
     const bool windowRes = !(scale > 0.0f) && !(st->sceneWidth && st->sceneHeight) &&
-                           st->preset == RD_PRESET_ENHANCED && st->outputWidth && st->outputHeight;
+                           st->preset == RD_PRESET_ENHANCED && outW && outH;
     bool fsrChanged = rd__fsr1_apply(st, windowRes, fsrNote, sizeof(fsrNote));
     {
         /* FSR 3.1's words (rd_upscale_temporal.c) follow, when it is asked
@@ -708,6 +712,12 @@ static bool presentAcquire(void)
     s_window = rhi_swapchain_format() != RHI_FMT_UNKNOWN;
     s_turns = 0;
     s_turnFailed = false;
+    /* no box blit of this present has drawn its turned image yet: a blank present
+     * (a progress screen) and a failed one never reach the blit, and with the last
+     * picture's answer they left the turn out, so a turned swapchain showed its old
+     * image and never the screen */
+    s_folded = false;
+    s_ovTurns = 0;
     rd__prerotate_twin_clear(); /* rd_read_presented reads the twin of this present only */
     if (s_window) {
         s_backbuffer = rhi_acquire_backbuffer();
@@ -1423,6 +1433,16 @@ bool rd_present_blank(void)
     const bool ok = rd__replay_frame(&empty, 1, true);
     s_blank = 0;
     return ok;
+}
+
+bool rd_present_again(void)
+{
+    if (!g_rd.hasDevice || g_rd.videoShown || rd__last_frame() == NULL) {
+        return false;
+    }
+    static RdFrame empty; /* as rd_present shows a keep frame's DISPLAY again */
+    (void)rd_thread_drain();
+    return rd__replay_frame(&empty, 1, true);
 }
 
 void rd_set_deferred_text_fn(RdDeferredTextFn fn, void *user)
@@ -3251,8 +3271,9 @@ static void resizeOutputHere(void *arg)
     /* a scene sized by the window (resolution "window", the
      * Enhanced flag) follows it at the next rd_begin_frame
      * (rd__apply_display recreates the targets if their scale changed; a
-     * fixed scale or size never changes) */
-    g_rd.settingsPending = true;
+     * fixed scale or size never changes); one that is told its size
+     * (RdSettings.layoutWidth) follows the next settings instead */
+    g_rd.settingsPending |= g_rd.settings.layoutWidth == 0u;
 }
 
 void rd_resize_output(uint32_t width, uint32_t height)
@@ -3292,7 +3313,7 @@ void rd__output_follow_swapchain(void)
     rd__log("output follows the swapchain %ux%u (was %ux%u)", sw, sh, g_rd.settings.outputWidth,
             g_rd.settings.outputHeight);
     setOutputSize(sw, sh);
-    g_rd.settingsPending = true;
+    g_rd.settingsPending |= g_rd.settings.layoutWidth == 0u;
     s_followed = true;
     s_followW = sw;
     s_followH = sh;

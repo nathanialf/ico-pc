@@ -374,6 +374,9 @@ typedef struct RdFrame {
      * 0: never closed there, a dump's or a test's own), by which the
      * interpolation keeps a tick pair's pairing (rd_interp_pair.h) */
     uint32_t serial;
+    /* not dumped: the layout it was recorded for (rd_layout_epoch.h; 0: no
+     * rd_begin_frame began it) */
+    uint32_t layout;
 } RdFrame;
 
 void rd__frame_reset(RdFrame *f);

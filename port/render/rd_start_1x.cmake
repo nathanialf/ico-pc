@@ -9,6 +9,9 @@
 # screen, one step each; a size chosen again takes the verdicts it had; a start after a run through
 # many sizes finds its own lines in the record. rd_display_checks_fail: the same units failing, off
 # after a kept verdict as after their check. No device: SKIP.
+# rd_display_shown (test/rd_display_shown_test.c): the pictures shown around a display change: none
+# recorded for the layout before it, byte for byte. rd_display_shown_turned: a blank present after a
+# picture on a turned swapchain is turned into the image too. No device: SKIP.
 # rd_fades_fold_idle_ab (test/rd_fades_fold_idle_ab.cmake): the fades fold's steps of factor 0 left
 # out of the reduction at scale 1 against the same steps run (ICO_RD_FOLD_IDLE=0), every target byte
 # for byte. No device: SKIP.
@@ -27,7 +30,7 @@ foreach(_t check_apart compile_sum)
     endif()
 endforeach()
 
-foreach(_t above1x_wait display_checks)
+foreach(_t above1x_wait display_checks display_shown)
     add_executable(rd_${_t}_test test/rd_${_t}_test.c)
     target_compile_options(rd_${_t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
     target_include_directories(rd_${_t}_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -51,10 +54,16 @@ if(ICO_RUN_TESTS)
                      "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_fail_test.txt" failing)
     set_tests_properties(rd_display_checks rd_display_checks_fail PROPERTIES SKIP_RETURN_CODE 77
                          TIMEOUT 600)
+    add_test(NAME rd_display_shown COMMAND rd_display_shown_test)
+    add_test(NAME rd_display_shown_turned COMMAND rd_display_shown_test turned)
+    set_tests_properties(rd_display_shown rd_display_shown_turned PROPERTIES SKIP_RETURN_CODE 77
+                         TIMEOUT 300)
     if(_dc_env)
         set_tests_properties(rd_above1x_wait rd_display_checks rd_display_checks_fail
-                             PROPERTIES ENVIRONMENT "${_dc_env}")
+                             rd_display_shown PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
+    set_tests_properties(rd_display_shown_turned PROPERTIES ENVIRONMENT
+                         "${_dc_env};ICO_VK_FAKE_TRANSFORM=90;ICO_RD_TURN_ALL=1")
 endif()
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     add_test(NAME rd_fades_fold_idle_ab

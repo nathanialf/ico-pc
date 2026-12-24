@@ -650,6 +650,7 @@ bool rd__const_spec_selftest(void)
         IcoDrawCB cb;
         csCb(&cb, b, 96u, 56u, false);
         if (rd__const_spec_why(&cb, &kg) != RD_CONST_SPEC_WHY_NONE) {
+            rd__kept_decided();
             snprintf(s_cs.words, sizeof(s_cs.words), "not run: band %u refused by the gate", b);
             rd__log("const: self-test not run (band %u refused by the gate): fx_sprite_ps draws "
                     "the constant fold",

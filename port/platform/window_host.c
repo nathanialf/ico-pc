@@ -49,6 +49,7 @@
 #include "rd_passring.h"
 #include "rd_tex.h"
 #include "../fmv/rd_video.h"
+#include "resize_settle.h"
 #include "rhi.h"
 #include "rhi_start_note.h" /* the failed-start box's reasons */
 #include "sched.h"
@@ -367,18 +368,27 @@ Uint64 window_refresh_ns(Uint64 fallback)
     return hz > 1.0 ? (Uint64)(1e9 / hz) : fallback;
 }
 
+/* the window's size as the output and as the scene have it */
+static ResizeSettle s_resize;
+
 static void video_settings(RdSettings *rs, int w, int h)
 {
     IcoVideoOptions o;
 
     ico_video_in_force(&o);
-    ico_video_set_window(w, h);
+    if (s_resize.useW <= 0 || s_resize.useH <= 0) {
+        resize_settle_reset(&s_resize, w, h); /* the first renderer's */
+    }
+    const int lw = s_resize.useW, lh = s_resize.useH;
+    ico_video_set_window(lw, lh);
     memset(rs, 0, sizeof(*rs));
     /* the renderer's flag: Original only when the four rows are the PS2's */
     rs->preset =
         ico_video_preset_rows(&o) == ICO_VIDEO_ORIGINAL ? RD_PRESET_ORIGINAL : RD_PRESET_ENHANCED;
     rs->outputWidth = (uint32_t)(w > 0 ? w : WINDOW_W);
     rs->outputHeight = (uint32_t)(h > 0 ? h : WINDOW_H);
+    rs->layoutWidth = lw > 0 ? (uint32_t)lw : rs->outputWidth;
+    rs->layoutHeight = lh > 0 ? (uint32_t)lh : rs->outputHeight;
     rs->aspect = ico_video_aspect();
     rs->vsync = (uint8_t)(o.vsync != 0);
     rs->filterUpgrade = (uint8_t)o.filter;
@@ -411,11 +421,11 @@ static void video_settings(RdSettings *rs, int w, int h)
        the game tick at Original (one present a tick), else 1/60 s */
     s_autoRes.active = o.resScale == ICO_RES_AUTO && !(o.crt && o.crtStrength > 0.0f);
     if (o.resScale == ICO_RES_AUTO) {
-        const float boxH = (float)rs->outputWidth / (rs->aspect > 1.0f ? rs->aspect : 4.0f / 3.0f);
+        const float boxH = (float)rs->layoutWidth / (rs->aspect > 1.0f ? rs->aspect : 4.0f / 3.0f);
 
         rs->sceneScale = (float)ico_video_auto_scale();
         s_autoRes.windowScale =
-            (boxH < (float)rs->outputHeight ? boxH : (float)rs->outputHeight) / 448.0f;
+            (boxH < (float)rs->layoutHeight ? boxH : (float)rs->layoutHeight) / 448.0f;
         /* a temporal upscaler (port/render/rd_upscale.h): the display stays
            the window's, and Auto's steps cap the scene's scale below it
            instead, from the window's over the upscaler's ratio (FSR 3.1's
@@ -929,21 +939,85 @@ static int s_pixW, s_pixH;
 #define WINDOW_PIX_NOTE(w, h) ((void)(w), (void)(h))
 #endif
 
-/* The size event's path: the renderer's output and swapchain, aspect
-   "auto" and resolution "window", the touch zones */
+/* The size's path (resize_settle.h): the renderer's output and swapchain
+   and the touch zones follow each size; aspect "auto" and resolution
+   "window" once the sizes stop, or at once (now: the start, the window back
+   from the background, a renderer just made) */
+static void window_output_pump(int now)
+{
+    const Uint64 t0 = SDL_GetTicksNS();
+
+    if (resize_settle_output_due(&s_resize, t0) ||
+        (now && (s_resize.outW != s_resize.wantW || s_resize.outH != s_resize.wantH))) {
+        rd_resize_output((uint32_t)s_resize.wantW, (uint32_t)s_resize.wantH);
+        resize_settle_output_done(&s_resize, t0, SDL_GetTicksNS());
+        /* the swapchain at the new size: a pause of the host (video_apply) */
+        s_pres.pausePendingNs += SDL_GetTicksNS() - t0;
+        touch_layout_update();
+    }
+}
+
+static void window_size_pump(int now)
+{
+    char said[200];
+
+    window_output_pump(now);
+    if (now || resize_settle_layout_due(&s_resize, SDL_GetTicksNS(), rd_display_change_ms())) {
+        resize_settle_layout_done(&s_resize, SDL_GetTicksNS());
+        video_apply(1);
+    }
+    if (resize_settle_over(&s_resize, SDL_GetTicksNS(), said, sizeof(said))) {
+        fprintf(stderr, "window: resized: %s\n", said);
+    }
+}
+
+/* the renderer's output followed a swapchain the system made at another size
+   (rd_output_followed): a size like an event's */
+static void output_followed(void)
+{
+    uint32_t w = 0, h = 0;
+
+    if (rd_output_followed(&w, &h) && w > 0 && h > 0) {
+        if ((int)w != s_resize.wantW || (int)h != s_resize.wantH) {
+            resize_settle_event(&s_resize, (int)w, (int)h, SDL_GetTicksNS());
+        }
+        s_resize.outW = (int)w; /* it is there already */
+        s_resize.outH = (int)h;
+    }
+}
+
+static int s_pumped;  /* the game's loop pumped the window once */
+static int s_polling; /* inside ico_window_pump's event loop */
+
+/* The border or the title bar held with the mouse: Windows and macOS keep the
+   event call, and with it the game, until it is let go, and SDL asks for the
+   picture from in there (SDL_EVENT_WINDOW_EXPOSED, data1 1).  The last one is
+   shown again at each size. */
+static bool SDLCALL live_resize_watch(void *userdata, SDL_Event *event)
+{
+    int w = 0, h = 0;
+
+    (void)userdata;
+    if (event->type == SDL_EVENT_WINDOW_EXPOSED && event->window.data1 == 1 && s_polling &&
+        SDL_GetWindowSizeInPixels(s_window, &w, &h) && w > 0 && h > 0) {
+        if (w != s_resize.wantW || h != s_resize.wantH) {
+            resize_settle_event(&s_resize, w, h, SDL_GetTicksNS());
+        }
+        window_output_pump(0);
+        s_resize.held += rd_present_again() ? 1u : 0u;
+    }
+    return true;
+}
+
 static void window_pixel_size(int w, int h)
 {
     WINDOW_PIX_NOTE(w, h);
-    {
-        /* the swapchain at the new size: a pause of the host (video_apply) */
-        const Uint64 t0 = SDL_GetTicksNS();
-
-        rd_resize_output((uint32_t)w, (uint32_t)h);
-        s_pres.pausePendingNs += SDL_GetTicksNS() - t0;
+    resize_settle_event(&s_resize, w, h, SDL_GetTicksNS());
+    if (!s_pumped) {
+        window_size_pump(1);
+    } else if (w == s_resize.outW && h == s_resize.outH) {
+        touch_layout_update(); /* the same size: the safe area may be another */
     }
-    ico_video_set_window(w, h);
-    video_apply(1);
-    touch_layout_update();
 }
 
 static unsigned int window_start_frame(unsigned int gsH, int w, int h, const char *when);
@@ -965,6 +1039,7 @@ static int window_size_recheck(const char *when)
     fprintf(stderr, "window: %dx%d pixels %s (the renderer had %dx%d)\n", w, h, when, s_pixW,
             s_pixH);
     window_pixel_size(w, h);
+    window_size_pump(1);
     return 1;
 #else
     (void)when;
@@ -2356,6 +2431,7 @@ open_window:
 #if ICO_DIAG179
     window_diag179_video(w, h); /* the test build's settings for its answers, in memory */
 #endif
+    resize_settle_reset(&s_resize, w, h); /* this renderer is made at it */
     video_settings(&rs, w, h);
     /* the renderer at the game's first frame, so its start-up checks are
        play's (window_start_frame) */
@@ -2594,6 +2670,7 @@ open_window:
     }
 #else
     (void)lifecycle_watch;
+    (void)SDL_AddEventWatch(live_resize_watch, NULL);
 #endif
     /* the whole reachable pipeline set before the first frame and after
        rd_init (which makes the device), so the game never waits on a
@@ -3073,6 +3150,7 @@ int ico_window_reopen(const char *backend, bool backendExplicit)
     window_attach(s_re.mode);
     SDL_GetWindowSizeInPixels(s_window, &w, &h);
     WINDOW_PIX_NOTE(w, h);
+    resize_settle_reset(&s_resize, w, h); /* this renderer is made at it */
     video_settings(&rs, w, h);
     rd_set_activity_fn(window_activity);
     ico_diag_step("window: switch to %s: starting the renderer (the device and its shaders)",
@@ -3588,6 +3666,7 @@ int ico_window_pump(void)
     /* the RetroAchievements page's field typed into: the text input on, its
        keys the field's (window_text.h) */
     window_text_sync(s_window);
+    s_polling = s_pumped;
     while (pump_poll(&e, s_window)) {
         const Uint64 h0 = SDL_GetTicksNS();
         const char *name = pump_event_name(e.type);
@@ -3713,6 +3792,7 @@ int ico_window_pump(void)
             pump_slow(what, h0);
         }
     }
+    s_polling = 0;
     /* the pump's parts, for the slow-step line: which part of a long pump
        took the time */
     s_pres.pumpEventsMs = (double)(SDL_GetTicksNS() - t0) / 1e6;
@@ -3758,7 +3838,10 @@ int ico_window_pump(void)
 
         ico_video_change_took(rd_display_change_ms());
         ico_video_settle_tick(t1 / 1000000u); /* a menu row's choice, once the presses stop */
-        video_apply(rd_output_followed(NULL, NULL) ? 1 : 0);
+        output_followed();
+        s_pumped = 1;
+        window_size_pump(0);
+        video_apply(0);
         s_pres.pumpSettingsMs = (double)(SDL_GetTicksNS() - t1) / 1e6;
         pump_slow("settings (video_apply)", t1);
     }
@@ -4038,21 +4121,29 @@ static int display_progress(void *ctx, uint32_t done, uint32_t total)
     last = done;
     if (done == 0) {
         window_start_change_open("Changing the display", 1u << START_SEG_PIPELINES);
+        bool known = false;
+        const double expect = rd_display_expected_ms(&known);
+
         p->startNs = SDL_GetTicksNS();
         p->drawn = 0;
+        window_start_change_plan(expect, known, rd_display_progress_now());
     }
     s_pipeTitle = "Changing the display";
     progress_note(done, total);
-    /* never at the last call, which closes the screen: it would be up for
-       one picture.  At the first where the first compile may hold the device
-       for seconds with no call from inside it. */
-    if (start_change_draws(done, total, window_start_due(), rd_display_progress_now())) {
+    if (window_start_change_due(done, total)) {
         stop = progress_draw(p, done, total);
+        window_start_change_drew();
     }
-    s_pipeTitle = was;
     if (total > 0 && done >= total) {
+        /* a screen that came up stays until it can be read (start_change.h) */
+        for (uint64_t ns; !stop && (ns = window_start_change_hold()) > 0;) {
+            SDL_DelayNS(ns < 50000000u ? ns : 50000000u);
+            stop = progress_draw(p, done, total);
+        }
+        window_start_change_said();
         window_start_change_close();
     }
+    s_pipeTitle = was;
     return stop;
 }
 
@@ -5569,6 +5660,7 @@ void ico_window_close(void)
     ico_diag_startup_activity_exit();
 #if defined(__ANDROID__) || defined(ICO_IOS)
     SDL_RemoveEventWatch(lifecycle_watch, NULL);
+    SDL_RemoveEventWatch(live_resize_watch, NULL);
 #endif
 #ifdef __ANDROID__
     /* a normal end: a driver package still on trial did not crash, so the

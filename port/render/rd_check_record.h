@@ -127,6 +127,11 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
  * words apart (0 where no unit looked: the tests' tools) */
 size_t rd__ckr_text(char *out, size_t cap);
 void rd__ckr_line(void);
+/* a display change's checks (rd_start_checks.c): from hold(true) the file is
+ * read once and the verdicts stored are kept back, written together at
+ * hold(false), one write the disk confirms for all.  A run that dies between
+ * loses only that change's verdicts: they are checked again */
+void rd__ckr_hold(bool on);
 /* since the start (rd__ckr_forget): the lookups that took a verdict and the
  * ones whose test ran (rd_start_checks.c rd__checks_display_run) */
 void rd__ckr_counts(uint32_t *took, uint32_t *ran);

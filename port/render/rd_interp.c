@@ -164,6 +164,7 @@
 #include "rd_internal.h"
 #include "rd_interp_pair.h"
 #include "rd_layer.h"
+#include "rd_layout_epoch.h"
 #include "rd_mesh.h"
 #include "rd_upscale.h"
 #include "rd_velocity.h"
@@ -6076,6 +6077,10 @@ bool rd_present(float alpha)
     if (!cur || !cur->closed) {
         blendedDumpExpire("no closed frame");
         return false;
+    }
+    if (rd__layout_stale(cur)) {
+        blendedDumpExpire("the display changed");
+        return false; /* recorded for the layout before: the next frame's picture is the first */
     }
     if (!(alpha >= 0.0f)) {
         alpha = 0.0f;

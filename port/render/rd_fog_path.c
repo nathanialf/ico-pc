@@ -81,6 +81,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_internal.h"
 #include "rd_start_checks.h" /* the start-up checks' order (its table runs them) */
 #include "rd_device_rows.h"  /* rd__device_value */
@@ -492,6 +493,27 @@ static uint32_t gsZOf(uint32_t word, bool d24, float scale)
     return (uint32_t)zf;
 }
 
+/* SCENE's sizes the probe read at, this renderer's; past the list's end the
+ * oldest goes, and that size is read once more */
+#define PROBED_MAX 32
+
+static struct {
+    uint32_t size[PROBED_MAX][4]; /* the GS size and the texels */
+    uint32_t n;
+} s_probed;
+
+static bool probedAt(uint32_t w, uint32_t h, uint32_t tw, uint32_t th)
+{
+    const uint32_t at[4] = {w, h, tw, th};
+    const uint32_t n = s_probed.n < PROBED_MAX ? s_probed.n : PROBED_MAX;
+    for (uint32_t i = 0; i < n; i++) {
+        if (memcmp(s_probed.size[i], at, sizeof at) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool rd__fog_probe_wanted(void)
 {
     return g_rd.hasDevice && s_probe.armed && !s_probe.pending && !s_st.running && !s_st.timing;
@@ -609,6 +631,13 @@ void rd__fog_probe_finish(void)
         return;
     }
     s_probe.pending = false;
+    if (!probedAt(s_st.w, s_st.h, s_st.tw, s_st.th)) {
+        uint32_t *at = s_probed.size[s_probed.n++ % PROBED_MAX];
+        at[0] = s_st.w;
+        at[1] = s_st.h;
+        at[2] = s_st.tw;
+        at[3] = s_st.th;
+    }
     uint8_t px[PROBE_POINTS * 4];
     uint32_t words[PROBE_POINTS];
     const bool okC =
@@ -1334,12 +1363,33 @@ static bool runSelftest(void)
     const bool wasBlocked = g_rd.msaaBlocked;
     g_rd.msaaBlocked = false;
     s_st.samples = rd_aa_samples(rd__aa_requested());
+
+    /* this size and state, checked before in this run: its path, its answers */
+    static struct {
+        uint8_t path;
+        bool blocked, localMsaa;
+        char sum[sizeof g_rdSumFog];
+    } s_keep;
+
+    bool keptOk;
+    if (s_sabotage || s_testAll) {
+        rd__kept_not(); /* the tests' words */
+        rd__check_will_run(NULL);
+    } else if (RD_CHECK_KEPT(&keptOk, RD_KEPT_P(s_keep.path), RD_KEPT_P(s_keep.blocked),
+                             RD_KEPT_P(s_keep.localMsaa), RD_KEPT_P(s_keep.sum))) {
+        rd__set_fog_path(s_keep.path);
+        g_rd.msaaBlocked = s_keep.blocked;
+        s_st.localMsaa = s_keep.localMsaa;
+        memcpy(g_rdSumFog, s_keep.sum, sizeof g_rdSumFog);
+        return keptOk;
+    }
     static RdFrame f;
     if (!stBuildFrame(&f, rd_target(RD_TARGET_SCENE).id, t->w, t->h)) {
         /* the paths were not run: what was known before stays known, not
            MSAA on with the depth path unchecked */
         g_rd.msaaBlocked = wasBlocked;
         rd__frame_free(&f);
+        rd__kept_not();
         rd__log("fog: self-test: could not build its frame");
         return false;
     }
@@ -1423,6 +1473,9 @@ static bool runSelftest(void)
         (result[RD_FOG_LOCAL] == ST_FAIL || result[RD_FOG_LOCAL] == ST_ERROR ||
          result[RD_FOG_LOCAL] == ST_NOT_RUN)) {
         rd__profile_self_test_off(RD_PROFILE_FOG_LOCAL);
+        /* no other size's verdict may bring it back */
+        rd__kept_drop(RD_CHECK_FOG);
+        rd__kept_not();
     }
     /* the reconciliation: the sampled paths were tried first on the MSAA
        scene; the buffer path cannot read multisampled depth, so if it is
@@ -1473,6 +1526,10 @@ static bool runSelftest(void)
         }
     }
     snprintf(g_rdSumFog, sizeof g_rdSumFog, "%s (self-test: %s)", rd__fog_path_name(chosen), res);
+    s_keep.path = g_rd.fogPath;
+    s_keep.blocked = g_rd.msaaBlocked;
+    s_keep.localMsaa = localMsaa;
+    memcpy(s_keep.sum, g_rdSumFog, sizeof s_keep.sum);
     rd__log("fog: depth path %s (self-test: %s)%s%s on SCENE %ux%u at %ux%u texels",
             rd__fog_path_name(chosen), res, s_override >= 0 ? "; kept by " : "",
             s_override >= 0 ? s_overrideWhy : "", t->w, t->h, t->tw, t->th);
@@ -1573,7 +1630,9 @@ bool rd_fog_selftest(void)
     }
     s_st.armed = true;
     rd__check_begin(RD_CHECK_FOG);
+    rd__kept_begin_fresh(RD_CHECK_FOG);
     bool ok = runSelftest();
+    (void)rd__kept_end(RD_CHECK_FOG, ok);
     rd__check_end(RD_CHECK_FOG);
     /* the desktop's local reads timed against the snapshots, once a
        renderer after its self-tests (rd_local_probe.c); turned off, the
@@ -1582,6 +1641,7 @@ bool rd_fog_selftest(void)
         selftestName(rd__check_hook(RD_CHECK_LOCAL_PROBE));
         rd__check_begin(RD_CHECK_LOCAL_PROBE);
         if (rd__local_probe(probeOffPath()) == 0) {
+            rd__kept_drop(RD_CHECK_FOG); /* the verdict above was with the local read */
             ok = runSelftest();
         }
         rd__check_end(RD_CHECK_LOCAL_PROBE);
@@ -1590,7 +1650,9 @@ bool rd_fog_selftest(void)
         /* the shadow count in the MSAA epoch, where it is asked for */
         selftestName(rd__check_hook(RD_CHECK_MSAA_SHADOW));
         rd__check_begin(RD_CHECK_MSAA_SHADOW);
-        (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+        rd__kept_begin_fresh(RD_CHECK_MSAA_SHADOW);
+        const bool shOk = rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+        (void)rd__kept_end(RD_CHECK_MSAA_SHADOW, shOk);
         rd__check_end(RD_CHECK_MSAA_SHADOW);
         s_st.running = true;
         /* the stencil outside the shadow window on the path chosen (its fogs
@@ -1724,7 +1786,7 @@ void rd__scene_checks_note(void)
     s_st.h = t->h;
     s_st.tw = t->tw;
     s_st.th = t->th;
-    s_probe.armed = true;
+    s_probe.armed = !probedAt(t->w, t->h, t->tw, t->th); /* read once a size: it copies and waits */
     s_due.scene = s_st.armed;
 }
 
@@ -1760,11 +1822,15 @@ void rd__scene_check_run(int id)
         rd__blend_scene_remade();
     } else if (id == RD_CHECK_FOG) {
         rd__check_begin(RD_CHECK_FOG);
-        (void)runSelftest();
+        rd__kept_begin(RD_CHECK_FOG);
+        const bool ok = runSelftest();
+        rd__checks_kept_note(rd__kept_end(RD_CHECK_FOG, ok));
         rd__check_end(RD_CHECK_FOG);
     } else if (id == RD_CHECK_MSAA_SHADOW) {
         rd__check_begin(RD_CHECK_MSAA_SHADOW);
-        (void)rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+        rd__kept_begin(RD_CHECK_MSAA_SHADOW);
+        const bool ok = rd__msaa_shadow_selftest(rd_aa_samples(rd__aa_requested()));
+        rd__checks_kept_note(rd__kept_end(RD_CHECK_MSAA_SHADOW, ok));
         rd__check_end(RD_CHECK_MSAA_SHADOW);
     } else {
         rd__checks_run((RdCheckId)id, (RdCheckId)id, NULL);
@@ -1813,6 +1879,7 @@ void rd__fog_path_shutdown(void)
     }
     s_stRead.tex = (RhiTexture){0};
     s_probe.pending = false;
+    s_probed.n = 0;
     s_st.armed = false;
     s_due.scene = s_due.aa = false;
 }

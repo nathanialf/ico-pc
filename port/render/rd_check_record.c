@@ -369,8 +369,105 @@ void rd__ckr_counts(uint32_t *took, uint32_t *ran)
     *ran = s_ran;
 }
 
+/* The verdicts this run stored, whatever the file still holds: it keeps
+ * RD_CKR_PER_UNIT sizes a unit, and a window dragged through more came back
+ * to one it had to check again */
+#define MEM_MAX 512
+
+static struct {
+    uint64_t at; /* markOf; 0 free */
+    bool pass;
+    char date[32], detail[256];
+} s_mem[MEM_MAX];
+
+static uint32_t s_memNext;
+
+static void memPut(uint64_t at, bool pass, const char *date, const char *detail)
+{
+    if (detail != NULL && strlen(detail) >= sizeof s_mem[0].detail) {
+        return;
+    }
+    uint32_t i = 0;
+    while (i < MEM_MAX && s_mem[i].at != at) {
+        i++;
+    }
+    if (i == MEM_MAX) {
+        i = s_memNext++ % MEM_MAX;
+    }
+    s_mem[i].at = at;
+    s_mem[i].pass = pass;
+    snprintf(s_mem[i].date, sizeof s_mem[i].date, "%s", date);
+    snprintf(s_mem[i].detail, sizeof s_mem[i].detail, "%s",
+             detail != NULL && detail[0] ? detail : "-");
+}
+
+static int memGet(uint64_t at, char *date, size_t dateCap, char *detail, size_t detailCap)
+{
+    for (uint32_t i = 0; i < MEM_MAX; i++) {
+        if (s_mem[i].at == at) {
+            if (date && dateCap) {
+                snprintf(date, dateCap, "%s", s_mem[i].date);
+            }
+            if (detail && detailCap) {
+                snprintf(detail, detailCap, "%s", s_mem[i].detail);
+            }
+            return s_mem[i].pass ? RD_CKR_PASSED : RD_CKR_FAILED;
+        }
+    }
+    return RD_CKR_RUN;
+}
+
+/* a display change's checks (rd__ckr_hold): the file read once, written once */
+static struct {
+    bool on, read, found, dirty;
+} s_hold;
+
+static bool readText(const char *path)
+{
+    if (!s_hold.on) {
+        return readFile(path);
+    }
+    if (!s_hold.read) {
+        s_hold.read = true;
+        s_hold.found = readFile(path);
+    }
+    return s_hold.found;
+}
+
+static void writeText(const char *file, const char *text, const char *unit)
+{
+    char tmp[1100];
+    snprintf(tmp, sizeof tmp, "%s.tmp", file);
+    FILE *f = ico_fopen(tmp, "wb");
+    if (f == NULL) {
+        rd__log("%s: its self-test's record %s could not be written", unit, file);
+        s_use.writeFailed++;
+        return;
+    }
+    const bool ok = fputs(text, f) >= 0 && fflush(f) == 0;
+    (void)ico_fsync(f);
+    fclose(f);
+    if (!ok || ico_rename_replace(tmp, file) != 0) {
+        rd__log("%s: its self-test's record %s could not be written", unit, file);
+        s_use.writeFailed++;
+    }
+}
+
+void rd__ckr_hold(bool on)
+{
+    const char *file = fileName();
+    if (!on && s_hold.dirty && file != NULL && !rhi_device_lost()) {
+        writeText(file, s_text, "a display change's checks");
+    }
+    memset(&s_hold, 0, sizeof s_hold);
+    s_hold.on = on;
+}
+
 void rd__ckr_forget(void)
 {
+    memset(s_mem, 0, sizeof s_mem);
+    s_memNext = 0;
+    memset(&s_hold, 0, sizeof s_hold);
     s_startLines.n = 0;
     s_wrote.n = 0;
     s_startOver = false;
@@ -431,12 +528,12 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
     }
     const char *file = fileName();
     if (file == NULL || !g_rd.hasDevice) {
-        rd__check_will_run();
+        rd__check_will_run("no file of kept results");
         return RD_CKR_RUN; /* no record (the tests' tools) */
     }
     char key[700];
     keyOf(inputs, key, sizeof key);
-    const bool found = readFile(file);
+    const bool found = readText(file);
     if (!s_use.looked) {
         s_use.looked = true;
         s_use.found = found; /* as the start found it: the checks write it */
@@ -450,9 +547,12 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
     if (!s_startOver) {
         mark(&s_startLines, own);
     }
-    const int v = rd_ckr_choose(s_text, unit, key, wordSet(wordNames, wb, sizeof wb), skip,
-                                lr != NULL ? strtol(lr, NULL, 10) : 0, &recorded, date, dateCap,
-                                detail, detailCap, why, sizeof why);
+    int v = rd_ckr_choose(s_text, unit, key, wordSet(wordNames, wb, sizeof wb), skip,
+                          lr != NULL ? strtol(lr, NULL, 10) : 0, &recorded, date, dateCap, detail,
+                          detailCap, why, sizeof why);
+    if (recorded == RD_CKR_RUN && why[0] == '\0') {
+        v = memGet(own, date, dateCap, detail, detailCap); /* pushed out of the file since */
+    }
     if (recorded != RD_CKR_RUN && v == RD_CKR_RUN) {
         rd__log("%s: its recorded self-test (%s on %s) not taken: %s; the test runs", unit,
                 recorded == RD_CKR_PASSED ? "passed" : "failed", date, why);
@@ -462,7 +562,8 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
         s_took++;
     } else {
         char line[64];
-        rd__check_will_run();
+        rd__check_will_run(recorded != RD_CKR_RUN ? "again: its kept result is not taken"
+                                                  : "no kept result at this size");
         s_ran++;
         snprintf(line, sizeof line, "\n%s\t", unit);
         const size_t ul = strlen(unit);
@@ -501,7 +602,7 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
     if (strftime(now, sizeof now, "%Y-%m-%d %H:%M", &tmv) == 0) {
         snprintf(now, sizeof now, "?");
     }
-    (void)readFile(file);
+    (void)readText(file);
     static char out[sizeof s_text];
     const uint64_t own = markOf(unit, strlen(unit), key, strlen(key));
     mark(&s_wrote, own);
@@ -509,21 +610,13 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
         mark(&s_startLines, own);
     }
     (void)rd_ckr_put_held(s_text, unit, pass, now, detail, key, out, sizeof out, startLine);
-    char tmp[1100];
-    snprintf(tmp, sizeof tmp, "%s.tmp", file);
-    FILE *f = ico_fopen(tmp, "wb");
-    if (f == NULL) {
-        rd__log("%s: its self-test's record %s could not be written", unit, file);
-        s_use.writeFailed++;
+    memPut(own, pass, now, detail);
+    if (s_hold.on) {
+        memcpy(s_text, out, strlen(out) + 1u);
+        s_hold.found = s_hold.dirty = true;
         return;
     }
-    const bool ok = fputs(out, f) >= 0 && fflush(f) == 0;
-    (void)ico_fsync(f);
-    fclose(f);
-    if (!ok || ico_rename_replace(tmp, file) != 0) {
-        rd__log("%s: its self-test's record %s could not be written", unit, file);
-        s_use.writeFailed++;
-    }
+    writeText(file, out, unit);
 }
 
 int rd__ckr_take(const char *unit, const char *inputs, char *was, size_t wasCap, char *detail,

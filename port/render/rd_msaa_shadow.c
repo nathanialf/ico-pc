@@ -80,7 +80,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_replay.h"
+#include "rd_start_checks.h"
 #include "rd_lamps.h" /* rd__lamps_lowres_on */
 
 static struct {
@@ -601,6 +603,21 @@ bool rd__msaa_shadow_selftest(uint32_t samples)
     if (s_mss.testedN == samples && s_mss.testedTw == t->tw && s_mss.testedTh == t->th) {
         return s_mss.chosen == 1; /* run for this count and size already */
     }
+    static const char k_words[] = "kept";
+    static char s_words[sizeof k_words];
+    if (sabotaged() || envMode() >= 0) {
+        rd__kept_not(); /* the tests' words */
+        rd__check_will_run(NULL);
+    } else {
+        bool ok;
+        if (RD_CHECK_KEPT(&ok, RD_KEPT_P(s_mss.chosen), RD_KEPT_P(s_words))) {
+            s_mss.testedN = samples;
+            s_mss.testedTw = t->tw;
+            s_mss.testedTh = t->th;
+            return ok; /* this size and count, before the last ones */
+        }
+        memcpy(s_words, k_words, sizeof s_words);
+    }
     s_mss.testedN = samples;
     s_mss.testedTw = t->tw;
     s_mss.testedTh = t->th;
@@ -613,6 +630,7 @@ bool rd__msaa_shadow_selftest(uint32_t samples)
         free(epoch);
         free(after);
         rd__frame_free(&f);
+        rd__kept_not();
         rd__log("shadow count: under MSAA %ux: self-test: could not build its frame", samples);
         return false;
     }
@@ -659,6 +677,9 @@ bool rd__msaa_shadow_selftest(uint32_t samples)
     if (!epochOk) {
         say(b, sizeof b, "; after the epoch's resolve", doneAfter, innerA, diffA, firstA, w, ref,
             after);
+    }
+    if (!doneRef || !doneEpoch) {
+        rd__kept_not(); /* a replay or its readback failed: asked again */
     }
     const char *verdict = epochOk   ? "drawn in the epoch"
                           : afterOk ? "drawn after the epoch's resolve"

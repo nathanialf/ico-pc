@@ -577,6 +577,7 @@ bool rd__mask_spec_selftest(void)
         IcoDrawCB cb;
         msCb(&cb, b, &cases[1], false);
         if (rd__mask_spec_why(&cb, &kg) != RD_MASK_SPEC_WHY_NONE) {
+            rd__kept_decided();
             snprintf(s_ms.words, sizeof(s_ms.words), "not run: band %u refused by the gate", b);
             rd__log("mask: self-test not run (band %u refused by the gate): fx_frame_ps draws "
                     "the glow's mask",

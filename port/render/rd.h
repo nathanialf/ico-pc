@@ -525,6 +525,11 @@ typedef struct RdSettings {
     uint8_t _crtPad[3];
     float crtStrength;
     float crtScanlines, crtMask, crtHalation, crtBloom, crtCurvature;
+    /* the output size the scene is made for where it follows the output (the
+     * "window" resolution, supersampling): another one than the output's
+     * while a window is being resized, whose picture is drawn at the size in
+     * use and scaled to the output until it settles.  0: the output's */
+    uint32_t layoutWidth, layoutHeight;
 } RdSettings;
 
 /* RdSettings.crtMode: what each imitates */
@@ -830,6 +835,12 @@ void rd_set_display_progress(RdPipelineProgressFn fn, void *ctx);
  * compiling a program, RhiLimits.firstDrawCompiles), so a screen that waits
  * to see whether the change is quick has to be drawn at once. */
 bool rd_display_progress_now(void);
+/* Inside that function's first call: how long the change is expected to take,
+ * in ms, from what is about to run and what each piece took when it last ran
+ * here; 0 also where nothing was measured yet.  *known (may be NULL): this
+ * renderer was at the new size under the new settings before, so its checks
+ * and pipelines are kept and the change is quick (rd_change_plan.h). */
+double rd_display_expected_ms(bool *known);
 /* How long the last display change that made the targets again held the game,
  * in ms: from its settings to its last check, on this renderer; below 0 with
  * none yet.  The game's thread. */
@@ -1584,6 +1595,10 @@ RdRect rd_ui_box(void);
 void rd_set_present_overlay(RdOverlayFn fn, void *user);
 RdOverlayFn rd_get_present_overlay(void **user);
 bool rd_present_blank(void);
+/* The last picture once more, fitted to the output as it is now (a window
+ * whose border the player holds, while the system keeps the game's thread):
+ * no draw of it is run again.  False with none, or a movie's. */
+bool rd_present_again(void);
 void rd_set_present_overlay_top(RdOverlayFn fn, void *user);
 RdOverlayFn rd_get_present_overlay_top(void **user);
 void rd_overlay_prims(RdPrim type, const RdScreenVtx *v, uint32_t n, RdTex tex, RdBlend blend);

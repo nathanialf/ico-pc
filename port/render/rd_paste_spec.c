@@ -659,6 +659,7 @@ bool rd__paste_spec_selftest(void)
         IcoDrawCB cb;
         psCb(&cb, b, 96u, 56u, 48u, 16u, false);
         if (rd__paste_spec_why(&cb, &kg, &kg) != RD_PASTE_SPEC_WHY_NONE) {
+            rd__kept_decided();
             snprintf(s_ps.words, sizeof(s_ps.words), "not run: band %u refused by the gate", b);
             rd__log("paste: self-test not run (band %u refused by the gate): fx_frame_ps draws "
                     "the paste",

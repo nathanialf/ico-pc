@@ -543,6 +543,7 @@ bool rd__glow_box_selftest(void)
     }
     if (!g_rd.fs[RD_FS_FX_AURA_ROWS].id || !g_rd.fs[RD_FS_FX_AURA_SUM].id ||
         !g_rd.vs[RD_VS_FX_RECT].id) {
+        rd__kept_decided();
         return gbxVerdict(2, "not run: fx_aura_rows_ps or fx_aura_sum_ps not in this build");
     }
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);

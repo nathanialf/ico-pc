@@ -3,6 +3,7 @@
  * turn (rd_start_checks.h). */
 #include "rd_start_checks.h"
 #include "rd_change_line.h" /* rd__change_forget */
+#include "rd_change_plan.h"
 #include "rd_check_kept.h"
 #include "rd_check_record.h" /* the kept results, the start's line */
 
@@ -559,6 +560,12 @@ static bool s_keptOne; /* the last check of runRange took a kept verdict (rd_che
 /* the checks that wait for a picture above 1x (kAbove1x) */
 static bool s_waits[RD_CHECK_COUNT];
 
+/* what each check took when it last ran, for the next change's estimate
+   (rd_change_plan.h), and the texels it ran at */
+static struct {
+    double ms, texels;
+} s_cost[RD_CHECK_COUNT];
+
 void rd__checks_init(void)
 {
     memset(s_waits, 0, sizeof(s_waits));
@@ -566,7 +573,9 @@ void rd__checks_init(void)
     memset(s_verdict, 0, sizeof(s_verdict)); /* a renderer made again: its checks again */
     rd__kept_forget();
     rd__ckr_forget();
+    memset(s_cost, 0, sizeof(s_cost));
     rd__change_forget();
+    rd__plan_forget();
     s_c.last = -1;
     s_c.probe = -1;
     s_c.watch = watchAsked();
@@ -601,6 +610,14 @@ static void sceneSize(uint32_t *tw, uint32_t *th)
         *tw = t->tw;
         *th = t->th;
     }
+}
+
+static void costNote(int i, double ms)
+{
+    uint32_t tw, th;
+    sceneSize(&tw, &th);
+    s_cost[i].ms = ms;
+    s_cost[i].texels = (double)tw * (double)th;
 }
 
 /* rd.h rd_set_check_progress_fn: the switch's watch (the window's); kept
@@ -677,7 +694,11 @@ void rd__check_end(RdCheckId id)
     }
     s_c.ended[id] = true;
     s_c.mark = now;
+    const double startMs = s_c.firstEnded ? 0.0 : s_c.ms[id];
     unlock();
+    if (startMs >= 0.05) { /* the start's: a kept result costs nothing and says nothing */
+        costNote((int)id, startMs);
+    }
     if (s_progressFn != NULL) {
         s_progressFn(RD_CHECK_PROGRESS_END, kChecks[id].name);
     }
@@ -910,17 +931,52 @@ void rd_set_late_check_fn(void (*fn)(const char *name))
 }
 
 /* the check of a display change about to begin, until it is known to run:
-   each name is a write the disk confirms, so a kept result says nothing */
+   a kept result says nothing */
 static const char *s_lateName;
 static bool s_lateSaid;
+static bool s_lateRan;        /* the check of a display change ran */
+static const char *s_lateWhy; /* and why no kept result was taken for it */
 
-void rd__check_will_run(void)
+void rd__check_will_run(const char *why)
 {
-    if (s_lateName != NULL && s_lateFn != NULL) {
-        s_lateFn(s_lateName); /* a run that ends in it: named at the next start */
-        s_lateSaid = true;
+    if (s_lateName != NULL) {
+        s_lateRan = true;
+        s_lateWhy = why;
+        if (s_lateFn != NULL) {
+            s_lateFn(s_lateName); /* a run that ends in it: named at the next start */
+            s_lateSaid = true;
+        }
     }
     s_lateName = NULL;
+}
+
+void rd__checks_kept_note(bool kept)
+{
+    s_keptOne = kept;
+}
+
+static bool dueNow(int i, bool above);
+
+double rd__checks_expect_ms(void)
+{
+    const bool above = rd__checks_above1x_waiting() > 0u;
+    uint32_t tw, th, have = 0, lack = 0;
+    double all = 0.0;
+    sceneSize(&tw, &th);
+    for (int i = 0; i < RD_CHECK_COUNT; i++) {
+        if (!dueNow(i, above)) {
+            continue;
+        }
+        if (!(s_cost[i].ms > 0.0) || !(s_cost[i].texels > 0.0)) {
+            lack++; /* never run here: as long as the others are on average */
+            continue;
+        }
+        /* a check draws a fixed part and one of SCENE's size: never less for fewer texels */
+        const double k = (double)tw * (double)th / s_cost[i].texels;
+        all += s_cost[i].ms * (k > 1.0 ? k : 1.0);
+        have++;
+    }
+    return have ? all * (double)(have + lack) / (double)have : 0.0;
 }
 
 /* the checks a display change runs with no kept result to ask for (neither
@@ -928,16 +984,12 @@ void rd__check_will_run(void)
 static bool alwaysRuns(int i)
 {
     switch (i) {
-    case RD_CHECK_BLEND:
-    case RD_CHECK_FOG:
     case RD_CHECK_A1X_FORM:
     case RD_CHECK_AA0_FIXED:
     case RD_CHECK_FX_BOX:
     case RD_CHECK_AA0_ROWS:
     case RD_CHECK_AURA_ROWS:
         return true;
-    case RD_CHECK_MSAA_SHADOW:
-        return rd_aa_samples(rd__aa_requested()) > 1u; /* one sample: nothing to check */
     default:
         return false;
     }
@@ -969,9 +1021,14 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
        them: each is judged under the verdicts a start would have by then */
     char parts[640] = "";
     size_t at = 0;
+    static char ran[2600];
+    size_t ranAt = 0;
+    uint32_t done = 0;
+    ran[0] = '\0';
     const double t0 = rd__now_ms();
     uint32_t waited = 0;
     bool stop = rd__display_progress(base, base + n) != 0;
+    rd__ckr_hold(true); /* the kept results' file read and written once */
     for (int i = 0; i < RD_CHECK_COUNT && !rhi_device_lost(); i++) {
         if (!dueNow(i, above)) {
             continue;
@@ -981,11 +1038,14 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
             continue; /* the game is closing: its unit stays undecided, so off */
         }
         const double t = rd__now_ms();
-        waited += s_waits[i] ? 1u : 0u;
+        const bool first = s_waits[i];
+        waited += first ? 1u : 0u;
         s_waits[i] = false;
         s_lateName = kChecks[i].name;
+        s_lateRan = false;
+        s_lateWhy = NULL;
         if (alwaysRuns(i)) {
-            rd__check_will_run();
+            rd__check_will_run(first ? NULL : "again: no result of it is kept");
         }
         uint32_t took0 = 0, ran0 = 0, took1 = 0, ran1 = 0;
         rd__ckr_counts(&took0, &ran0);
@@ -999,31 +1059,44 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
         rd__ckr_counts(&took1, &ran1);
         const bool kept = s_keptOne || (took1 != took0 && ran1 == ran0);
         out->kept += kept ? 1u : 0u;
-        out->run += kept ? 0u : 1u;
+        out->run += !kept && s_lateRan ? 1u : 0u;
+        done++; /* the rest had nothing to run: not asked for here */
         const double ms = rd__now_ms() - t;
         if (ms > out->longestMs) {
             out->longestMs = ms;
             out->longest = kChecks[i].name;
+        }
+        if (!kept && s_lateRan) {
+            costNote(i, ms);
+            const int k = snprintf(ran + ranAt, sizeof(ran) - ranAt, "%s%s %.1f ms%s%s%s",
+                                   ranAt ? ", " : "", kChecks[i].name, ms, s_lateWhy ? " (" : "",
+                                   s_lateWhy ? s_lateWhy : "", s_lateWhy ? ")" : "");
+            ranAt += k > 0 && (size_t)k < sizeof(ran) - ranAt ? (size_t)k : 0u;
         }
         if (waited) {
             const int k = snprintf(parts + at, sizeof(parts) - at, "%s%s %.1f", at ? ", " : "",
                                    kChecks[i].name, ms);
             at += k > 0 && (size_t)k < sizeof(parts) - at ? (size_t)k : 0u;
         }
-        if (out->run + out->kept < n) { /* the last step's end: the caller's (its pipelines) */
-            stop = rd__display_progress(base + out->run + out->kept, base + n) != 0 || stop;
+        if (done < n) { /* the last step's end: the caller's (its pipelines) */
+            stop = rd__display_progress(base + done, base + n) != 0 || stop;
         }
     }
+    rd__ckr_hold(false);
     if (s_lateSaid && s_lateFn != NULL && !rhi_device_lost()) {
         s_lateFn(NULL);
         s_lateSaid = false;
     }
     out->ms = rd__now_ms() - t0;
+    if (ran[0] != '\0') {
+        rd__log("display change: the checks that ran: %s; %u taken from kept results, %u with "
+                "nothing to run",
+                ran, out->kept, done - out->run - out->kept);
+    }
     if (waited) {
         rd__log("start-up checks: the first picture above 1x prepared in %.1f ms: %u pipelines "
                 "%.1f ms, %u checks %.1f ms, %u of them waited for it (%s)",
-                pipelinesMs + out->ms, pipelines, pipelinesMs, out->run + out->kept, out->ms,
-                waited, parts);
+                pipelinesMs + out->ms, pipelines, pipelinesMs, done, out->ms, waited, parts);
     }
     if (!rd__scene_checks_end()) {
         rd__checks_round_end("the first picture above 1x");
@@ -1233,7 +1306,8 @@ void rd__checks_round_end(const char *why)
 {
     if (!s_c.firstEnded) {
         waitsLine();
-        rd__ckr_line(); /* the kept results this start took (rd_check_record.h) */
+        rd__ckr_line();   /* the kept results this start took (rd_check_record.h) */
+        rd__plan_known(); /* the size the start checked */
     }
     lock();
     if (!s_c.roundOpen) {

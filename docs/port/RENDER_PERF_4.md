@@ -1382,9 +1382,13 @@ them to `rd_begin_frame` ran every check twice, first at the new GS size under t
 Leaving the checks alone to it is no way out: between the two the flip closes its frame
 (`rd_end_frame`), which Frame rate Original replays there and then, at a size nothing was checked at.
 
-The screen's last progress call closes it and never draws (`start_change_draws`), so a change that
-ends before the screen was due shows nothing. A check is named to `last-run.txt` when it is about to
-run (`rd__check_will_run`), not when a kept result is taken: each name is a write the disk confirms.
+The screen's last progress call closes it and never draws ([DISPLAY.md](DISPLAY.md#a-display-change)
+has the rule). A check is named to `last-run.txt` when it is about to run (`rd__check_will_run`), not
+when a kept result is taken. The first name of a change is a write the disk confirms, the rest are
+plain writes (`last_run_late_check`): the next start reads the name after a run that ended inside a
+check, and a process that crashed or hung leaves its plain writes with the system. Only a machine
+that went down whole can lose them, and then the confirmed one still says a change's checks ran.
+A confirmed write for each cost 10 to 20 ms a check on a hard disk.
 On a run without a start-up set whose rest is made in the background, that list is made again after
 the verdicts (`rd__pipelines_background_again`), so it has the pipelines they reach.
 
@@ -1394,8 +1398,14 @@ sizes and scales, the settings its drawing reads, and the verdicts in force of t
 already, so it needs no work and shows no screen. The digest holds verdicts, not the history of runs: with the
 history in it 1x, 2x, 1x asked everything three times. Nothing kept this way outlives the renderer:
 a start, a renderer switch or another device begins with none, and what `checks.txt` hands to the
-next start has the driver and the build in its key. The blend's and the fog's own self-tests set
-up state for the targets and run at every change.
+next start has the driver and the build in its key. The blend's, the fog's and the shadow count's
+own self-tests are kept the same way, and so is the word of a check that found nothing to do ("not
+run: the fog's depth path is local"). 512 results are held, so a session through many sizes keeps
+its first ones. The lines `checks.txt` gets are held back and written once a change.
+
+A change names what it ran, with the reason where a kept result was not taken, and each one's time:
+`display change: the checks that ran: const 45.1 ms, ...; 9 taken from kept results, 3 with nothing
+to run`. A change back to a size already checked runs none and writes no such line.
 
 One line a change, written once its first picture was drawn (`rd_change_line.c`): the sizes, the
 whole time, the targets' share, the pipelines made, the checks run and kept with the longest named,

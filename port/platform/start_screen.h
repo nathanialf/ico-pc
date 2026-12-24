@@ -452,12 +452,6 @@ void start_pace_reset(StartPace *p, uint64_t nowNs);
 void start_pace_step(StartPace *p, const char *step);
 /* whether a draw is due at nowNs (asked: a redraw was asked) */
 int start_pace_due(const StartPace *p, uint64_t nowNs, int asked);
-/* whether a display change's progress call draws the screen: its last one
-   (done == total, the screen closes) never, so a change that ends before the
-   screen was due shows nothing; its first only where now is set (a driver
-   that holds the device through a whole compile); one between when due
-   (start_pace_due) */
-int start_change_draws(uint32_t done, uint32_t total, int due, int now);
 /* a draw was made at nowNs */
 void start_pace_drawn(StartPace *p, uint64_t nowNs);
 

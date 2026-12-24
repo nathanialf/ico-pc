@@ -70,6 +70,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "start_change.h"
 #include "start_screen.h"
 
 static int failures;
@@ -872,34 +873,73 @@ static void testDrawn(void)
     CHECK(s_hookDraws == 3 && s.drawn == 4);
 }
 
-/* a display change of steps, stepMs each: how often its screen was drawn */
-static int changeDraws(uint32_t steps, unsigned stepMs, int now, uint32_t *lastDone)
-{
-    StartPace p;
-    int draws = 0;
+/* a display change of steps, stepMs each, that the renderer expects to take
+   expectMs: its screen on a fake clock */
+typedef struct {
+    int draws;
+    uint32_t first;  /* the step its first draw was at */
+    unsigned upMs;   /* from its first draw to its removal, the hold in it */
+    unsigned heldMs; /* the hold */
+} ChangeScreen;
 
-    start_pace_reset(&p, MS(1000));
-    for (uint32_t i = 0; i <= steps; i++) {
-        const uint64_t t = MS(1000 + (uint64_t)i * stepMs);
-        if (start_change_draws(i, steps, start_pace_due(&p, t, 0), now && i == 0)) {
-            start_pace_drawn(&p, t);
-            draws++;
-            *lastDone = i;
+static ChangeScreen changeRun(uint32_t steps, unsigned stepMs, double expectMs, int known, int now)
+{
+    StartChange c;
+    ChangeScreen r = {0, 0, 0, 0};
+    uint64_t t = MS(1000), shown = 0;
+
+    start_change_open(&c, t, expectMs, known, now);
+    for (uint32_t i = 0; i <= steps; i++, t += MS(stepMs)) {
+        if (start_change_due(&c, i, steps, t)) {
+            start_change_drawn(&c, t);
+            shown = r.draws++ == 0 ? t : shown;
+            r.first = r.draws == 1 ? i : r.first;
+        }
+        if (i == steps) {
+            const uint64_t hold = start_change_hold_ns(&c, t);
+            r.heldMs = (unsigned)(hold / 1000000u);
+            r.upMs = r.draws ? (unsigned)((t + hold - shown) / 1000000u) : 0;
         }
     }
-    return draws;
+    return r;
 }
 
 static void testChange(void)
 {
-    uint32_t last = 0;
+    ChangeScreen r;
 
-    CHECK(changeDraws(4, 20, 0, &last) == 0);
-    /* due for the first time at the call that closes the screen: nothing */
-    CHECK(changeDraws(4, 70, 0, &last) == 0);
-    CHECK(changeDraws(1, 3000, 0, &last) == 0);
-    CHECK(changeDraws(10, 100, 0, &last) == 7 && last == 9);
-    CHECK(changeDraws(1, 3000, 1, &last) == 1 && last == 0);
+    /* quick, and known to be: none, however long a loaded machine makes it
+       up to the time at which it is no quick change any more */
+    CHECK(changeRun(4, 20, 0.0, 1, 0).draws == 0);
+    CHECK(changeRun(20, 15, 0.0, 1, 0).draws == 0);
+    CHECK(changeRun(4, 90, 380.0, 0, 0).draws == 0);
+    /* long: from its first step to its last */
+    r = changeRun(10, 290, 2900.0, 0, 0);
+    CHECK(r.draws == 10 && r.first == 0 && r.upMs == 2900 && r.heldMs == 0);
+    r = changeRun(1, 3000, 0.0, 0, 1); /* one compile that holds the device */
+    CHECK(r.draws == 1 && r.first == 0 && r.upMs == 3000);
+    /* longer than expected: as soon as the steps say so */
+    r = changeRun(10, 290, 0.0, 0, 0);
+    CHECK(r.draws == 9 && r.first == 1 && r.upMs == 2610);
+    r = changeRun(3, 600, 200.0, 0, 0);
+    CHECK(r.draws == 2 && r.first == 1);
+    /* shorter than expected: up long enough to be read (0.2 s was a flash) */
+    r = changeRun(4, 50, 600.0, 0, 0);
+    CHECK(r.draws >= 1 && r.first == 0 && r.upMs == 700 && r.heldMs == 500);
+    {
+        StartChange c;
+        char t[400];
+
+        start_change_open(&c, MS(10), 0.0, 1, 0);
+        start_change_text(&c, MS(60), t, sizeof(t));
+        CHECK(strstr(t, "no progress screen: 50 ms (made before") != NULL);
+        start_change_open(&c, MS(10), 1500.0, 0, 0);
+        start_change_drawn(&c, MS(20));
+        start_change_text(&c, MS(1520), t, sizeof(t));
+        CHECK(strstr(t, "first drawn 10 ms after") != NULL &&
+              strstr(t, "removed after 1500 ms on screen") != NULL &&
+              strstr(t, "expected 1500 ms") != NULL);
+    }
 }
 
 static void testPace(void)

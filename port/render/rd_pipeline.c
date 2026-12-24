@@ -96,6 +96,7 @@
 #include "rd_submit.h"       /* rd__held_picture_note */
 #include "rd_pp_judge_run.h" /* the second set */
 #include "rd_later.h"        /* rd__later_count: OpenGL's merge builds after the start */
+#include "rd_change_plan.h"
 #include "rd_internal.h"
 #include "rd_ab_run.h" /* rd__ab_in_game */
 #include "rd_ro_stencil.h"
@@ -4495,6 +4496,7 @@ static uint32_t displayKeysMake(bool logAlways, uint32_t base, uint32_t after)
             miss[k++] = keys[i];
         }
     }
+    rd__plan_pipelines(k); /* long or quick, before the screen's first call */
     if (k == 0) {
         if (logAlways) {
             rd__log("display change: 0 pipelines of the new state made in 0 batches, %.1f ms (its "
