@@ -1267,6 +1267,7 @@ void window_present_pace(int hz)
         window_orig_step(now >= s_deadline);
         if (now < s_deadline) {
             SDL_DelayPrecise(s_deadline - now);
+            window_orig_slept(SDL_GetTicksNS() - now);
         }
         resync_judge(now);
         window_pace_log(SDL_GetTicksNS());

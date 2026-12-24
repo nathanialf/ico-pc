@@ -1228,7 +1228,9 @@ void rd_set_probe_fn(void (*fn)(const char *name));
  * NULL (the default, tests and tools) replays every frame inside the step:
  * the caller reads its results after rd_end_frame.  Nothing else of the
  * frame changes: a replayed frame draws the same picture either way. */
-enum { RD_GATE_PRESENT = 0, RD_GATE_LATE = 1, RD_GATE_BUSY = 2 };
+/* RD_GATE_WAIT: busy, and worth a short wait: asked again at once (the gate
+ * has slept a moment), with the busy state read anew */
+enum { RD_GATE_PRESENT = 0, RD_GATE_LATE = 1, RD_GATE_BUSY = 2, RD_GATE_WAIT = 3 };
 
 typedef int (*RdReplayGate)(int keep, bool busy);
 void rd_set_replay_gate(RdReplayGate gate);
@@ -1237,6 +1239,9 @@ void rd_set_replay_gate(RdReplayGate gate);
  * RD_BUSY_NONE not busy): read inside the gate, on the game thread (the
  * per-picture table's orig-busy-* rows, port/platform/pic_log.h) */
 int rd_original_busy_by(void);
+/* The time since the last picture handed over at Original ended its reads,
+ * ns (UINT64_MAX: none yet), for the gate on the game thread */
+uint64_t rd_original_reads_ago_ns(void);
 /* dl_Clear without dl_Swap (gsb_UpdateGSSystem(1)
  * on the movie path, gsb_UpdateGSSystem before gsSystemReady): the lists
  * recorded since rd_begin_frame are dropped unreplayed, as the PS2 drops a

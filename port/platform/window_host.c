@@ -1922,7 +1922,11 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
    frame's close */
 static int orig_gate(int keep, bool busy)
 {
-    return window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz);
+    const int g = window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz);
+    if (g == RD_GATE_WAIT) {
+        SDL_DelayNS(200000); /* asked again (pace_policy.h pace_original_ask) */
+    }
+    return g;
 }
 
 /* What hangs on a new window in mode, at the start and when the renderer

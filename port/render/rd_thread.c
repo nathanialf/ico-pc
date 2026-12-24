@@ -47,6 +47,7 @@ static _Thread_local uint64_t t_aheadNs;
 static _Thread_local bool t_retireKept;
 /* the game thread's read waits in all, ns (rd_thread_read_wait_ns) */
 static uint64_t s_readWaitTotalNs;
+static double s_origReadsEndMs; /* the last Original picture's reads ended (s_lk; 0: none) */
 /* what the render thread does in the open hand-over (RdReadPhase: set at
  * the hand-over on the game thread, then by the render thread; read when a
  * game-thread call begins to wait) */
@@ -399,12 +400,12 @@ static void runTramp(Tramp *t, bool picture)
     }
     t->fn(t->arg);
     if (outer) {
-        t_origJob = false; /* its list kept for the submit thread already */
-    }
-    if (outer) {
         t_readsHeld = false; /* the job's end ends its reads, held or not */
     }
     rd__reads_done();
+    if (outer) {
+        t_origJob = false; /* its list kept for the submit thread already */
+    }
     if (outer && t_retireKept) {
         /* a picture that made no graphics call (nothing to blend) */
         t_retireKept = false;
@@ -658,6 +659,18 @@ void rd_thread_take_reads_parts(uint64_t *waitNs, uint64_t *interpNs)
     t_waitNs = t_interpNs = 0;
 }
 
+uint64_t rd_original_reads_ago_ns(void)
+{
+    if (!s_on) {
+        return UINT64_MAX;
+    }
+    lk();
+    const double at = s_origReadsEndMs;
+    ulk();
+    const double ms = rd__now_ms() - at;
+    return at == 0.0 ? UINT64_MAX : ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u;
+}
+
 uint64_t rd_thread_read_wait_ns(void)
 {
     return __atomic_load_n(&s_readWaitTotalNs, __ATOMIC_RELAXED);
@@ -849,6 +862,9 @@ void rd__reads_done(void)
     }
     lk();
     publishLocked();
+    if (t_origJob) {
+        s_origReadsEndMs = rd__now_ms();
+    }
     __atomic_sub_fetch(&s_owned, 1, __ATOMIC_RELEASE);
     ico_cond_broadcast(s_cv);
     ulk();

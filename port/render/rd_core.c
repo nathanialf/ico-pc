@@ -2903,10 +2903,13 @@ static void originalPicture(const RdFrame *f)
     const bool goComes = s_goComes;
     s_goComes = false;
     /* what is busy (rd.h RD_BUSY_*): the 10 s line's skips by cause */
-    const int busyBy = s_replayGate != NULL ? rd__thread_picture_busy() : RD_BUSY_NONE;
-    const bool busy = busyBy != RD_BUSY_NONE;
-    s_origBusyBy = busyBy; /* the gate reads it (rd_original_busy_by) */
-    const int gate = s_replayGate != NULL ? s_replayGate(f->keep, busy) : RD_GATE_PRESENT;
+    int busyBy, gate;
+    do {
+        busyBy = s_replayGate != NULL ? rd__thread_picture_busy() : RD_BUSY_NONE;
+        s_origBusyBy = busyBy; /* the gate reads it (rd_original_busy_by) */
+        gate =
+            s_replayGate != NULL ? s_replayGate(f->keep, busyBy != RD_BUSY_NONE) : RD_GATE_PRESENT;
+    } while (gate == RD_GATE_WAIT); /* the picture before has a moment left to end in */
     if (gate != RD_GATE_PRESENT) {
         /* the window's skip: the last picture stays */
         postNote(f->number, gate == RD_GATE_BUSY ? RD_POST_SKIP_BUSY : RD_POST_SKIP_LATE, 0.0, 0.0,

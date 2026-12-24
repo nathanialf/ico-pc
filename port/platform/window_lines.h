@@ -64,10 +64,14 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
    RD_GATE_*) for a frame of the step due at dueNs at the simulation's rate
    hz (50: 20 ms, else 16.683 ms), with the render thread busy with the
    picture before or not, counting the frames it leaves out by reason.
+   RD_GATE_WAIT: the picture before still has its tick's time to end in
+   (pace_policy.h pace_original_ask): asked again after a short sleep.
+   window_orig_slept: the Original pace's sleep, not the tick's own time.
    window_orig_step: after each Original pace, whether the step ran past
    its period.  window_orig_words: the 10 s line's "; steps late N (frames
    not presented M: the step late L, the render thread busy B; frames
-   handed over while the picture before waited for its GPU work G)" (G: rd.h
+   handed over while the picture before waited for its GPU work G; frames
+   that waited for the rest of the picture before R, their time)" (G: rd.h
    rd_thread_gpu_wait_posts_take, taken at each call; empty unless
    original; a static buffer).  window_hold_block: at the block's
    end, window_hold_block_line from the sound held back since the last
@@ -76,6 +80,7 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
    block mean, the submit thread's times in it) and the frame rate's words;
    then the counts start again. */
 int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz);
+void window_orig_slept(uint64_t ns);
 void window_orig_step(bool late);
 const char *window_orig_words(bool original);
 /* The block's frames left out because the render thread was busy with the

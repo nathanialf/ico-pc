@@ -20,7 +20,8 @@
 #include "play_note.h"    /* the longest run left out, the memory events */
 #include "pic_log_live.h" /* a frame the gate left out: its row */
 #include "host_loop.h"
-#include "rd.h" /* rd_pipelines_first_use_take */
+#include "rd.h"        /* rd_pipelines_first_use_take */
+#include "rd_thread.h" /* rd_thread_read_wait_ns */
 #include "rd_tex.h"
 #include "rd_shape.h"        /* rd_shape_block_line */
 #include "rd_vu_compact.h"   /* rd_vu_compact_block, rd_vu_cmp_block_text */
@@ -454,6 +455,7 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
    late, the frames not presented by reason */
 static unsigned s_origLate, s_origSkipLate, s_origSkipBusy;
 static PlaySkips s_origRuns;        /* the longest run left out (play_note.h) */
+static PaceOrigAsk s_origAsk;       /* a close's asks, the tick before it */
 static unsigned long long s_heldAt; /* ico_audio_sdl_held_ms at the last block's end */
 
 /* the simulation's period at hz (host_loop.c's: PAL 20 ms, NTSC 16.683 ms) */
@@ -469,7 +471,10 @@ _Static_assert((int)PIC_BUSY_RENDER == (int)RD_BUSY_RENDER &&
 
 int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz)
 {
-    switch (pace_original_gate(keep != 0, busy, nowNs, dueNs, period_ns(hz))) {
+    switch (pace_original_ask(&s_origAsk, keep != 0, busy, nowNs, dueNs, period_ns(hz),
+                              rd_original_reads_ago_ns(), rd_thread_read_wait_ns())) {
+    case PACE_ORIG_WAIT:
+        return RD_GATE_WAIT;
     case PACE_ORIG_LATE:
         s_origSkipLate++;
         play_skips_note(&s_origRuns, false, nowNs);
@@ -487,6 +492,11 @@ int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz
     }
 }
 
+void window_orig_slept(uint64_t ns)
+{
+    pace_original_slept(&s_origAsk, ns);
+}
+
 void window_orig_step(bool late)
 {
     s_origLate += late ? 1u : 0u;
@@ -499,7 +509,7 @@ unsigned window_orig_skip_busy(void)
 
 const char *window_orig_words(bool original)
 {
-    static char words[384];
+    static char words[480];
     char runs[128];
     /* the frames handed over while the picture before waited for its GPU
        end on the submit thread (rd.h rd_thread_gpu_wait_posts_take: the
@@ -512,10 +522,12 @@ const char *window_orig_words(bool original)
         snprintf(words, sizeof(words),
                  "; steps late %u (frames not presented %u: the step late %u, the render thread "
                  "busy %u; frames handed over while the picture before waited for its GPU work "
-                 "%u%s)",
+                 "%u; frames that waited for the rest of the picture before %u, %.1f ms in all%s)",
                  s_origLate, s_origSkipLate + s_origSkipBusy, s_origSkipLate, s_origSkipBusy,
-                 beside, runs);
+                 beside, s_origAsk.waited, (double)s_origAsk.waitedNs / 1e6, runs);
     }
+    s_origAsk.waited = 0;
+    s_origAsk.waitedNs = 0;
     return words;
 }
 

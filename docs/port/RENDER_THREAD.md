@@ -65,8 +65,19 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   the recording writes the open frame alone; a bind that finds its texture (`rdtex_find`) and a
   mesh's draw read what only the game thread writes; a mesh rewritten is copied and written at the
   next wait (`rd_mesh.c`, up to 256 rewrites and 4 MB, past that the call waits). Still waited for:
-  a new texture or mesh, a texture store, `rd_end_frame` of the next frame for what is left of the
-  walk, and `rd_frame_go` for the job before (its fence wait included). A picture that waits (a
+  a new texture or mesh, a texture store, a render-to-texture block (`rd_block_target`: the water's
+  targets), `rd_end_frame` of the next frame for what is left of the walk, and `rd_frame_go` for the
+  job before (its fence wait included). The close then comes at the walk's very end when the walk is
+  the longer of the two, and the picture's job is not over yet: its list's post, the slot ahead, the
+  submit and the present had the whole tick to end in when the tick came after the walk. Asked at
+  once, the gate left out every second picture (walk 35 ms, tick 3 ms: 15 a second for 26), so while
+  the picture is busy the gate asks again (`RD_GATE_WAIT`, `port/platform/pace_policy.h`
+  (`pace_original_ask`)) until its reads ended one tick ago or the step is a period late, whichever is
+  first: the time it had before, never more. Where the walk is shorter than the tick and both fit in
+  the frame, that time is over at the close and nothing waits. The tick is measured from the frame
+  shown before to the close, without the pace's sleeps and the waits for reads. `pace_rate_test`
+  (`testOriginalBeside`) and `rd_next_frame_test` hold the pictures and the game's speed against the
+  order before, for walks of 2 to 300 ms and ticks of 3 to 30. A picture that waits (a
   capture, a dump run) or a run without the gate keeps the old order. `rd_next_frame_test` holds
   the bytes and the step's time.
 - The window and the slot ahead. A present's job runs the interpolation (reads the retained
