@@ -123,7 +123,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and the merged strings left out). The sources alone (`source_cases`): a function gone, a second
   static of its name, one of two gone and both of two changed fail; one of two changed, a comment,
   one moved to another file, kept behind an attribute or settled in the records do not.
-- `state_legacy_sources` (`tools/state_legacy_table.py sources`, no build): the same rule on this
+- `state_legacy_sources` (`tools/state_legacy_table.py sources`, no build; the files only a release
+  candidate compiles left out, `rc_sources`): the same rule on this
   tree against the newest Android release's sources from git, skipped where the clone lacks its
   commit (`port/state_legacy/README.md`, "Before a merge").
 
