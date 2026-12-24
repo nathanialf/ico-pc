@@ -1184,8 +1184,9 @@ GPU does not have. Three rules keep the plan on the clock:
   desktop OpenGL, Direct3D 11 (its job may end later still, by its wait for room in the present
   queue, which only loosens the bound) and Vulkan with the submit thread off
   (`ICO_RD_SUBMIT_THREAD=0`, or a failed thread start). With the submit thread on nothing is
-  pulled back.
-- The growth itself is held at each hand-over (`pace_rt_pipe_hand`), on all of those but OpenGL
+  pulled back. This is the rule that gives a light scene its rate back: the first idle ask after a
+  heavy spell drops whatever lead is left.
+- The growth itself, between the asks (a heavy spell makes few), is held at each hand-over (`pace_rt_pipe_hand`), on all of those but OpenGL
   ES: a hand-over drains the job before, so by then that job is done, the GPU is done with the
   picture before it and has the job's own at most. The older end is held to the hand-over, the
   newer one to the GPU's longest picture lately after it, and only then is the picture's own time
@@ -1198,7 +1199,10 @@ GPU does not have. Three rules keep the plan on the clock:
   stood at 276 s at the most; each light scene after it showed exactly 30 a second with the GPU
   idle 19 ms a picture, until a menu let the clock catch up. OpenGL ES keeps its hand-overs as they
   were measured on the phone and is corrected at its idle asks (`PaceRtAsk.backendGles`). The line
-  `window: step rule: the submit thread off: ...` ends with which of the two holds the ends.
+  `window: step rule: the submit thread off: ...` ends with which of the two holds the ends. The 10 s
+  line ends with the cuts made here, in a block with no ask too: `; the newer GPU end cut to the
+  pictures the GPU can have at N hand-overs (X ms on average, at most Y)`. A cut at a hand-over
+  leaves less for the next idle ask, so the two counts are read together.
 - The swap's wait is read as the GPU's on the picture before (`PaceRtAsk.presentGpu`,
   `pace_rt_present_planned`), the wait the slot ahead's plan holds already, not as the presents
   behind (`PACE_RT_BEHIND`, and the fence before in `pace_rt_pipe_behind`). In play the phone's
@@ -1233,10 +1237,18 @@ to 44.7 a second (GPU 21.7 to 21.9 ms a picture), against 29.7 before either rul
 room in the present queue and on Vulkan with the submit thread off and a mailbox (`backendGles`
 and `presentGpu` false): the newer GPU end within what the pipe can hold after every idle ask and
 hand-over, the same rate with the pipe carried 50 s ahead and not (the rule before showed 30.0 in
-every carried cell), and no more late steps. `testUnselected` runs a minute of the Chromebook's
+every carried cell), and, its pictures being even, no more late steps. With uneven heavy pictures
+there are more late steps than before: `testOtherSpikes` (G 30 ms, 2 % of the pictures with reads 20
+ms longer, forty seeds) shows 32.5 a second with 3.1 % of the steps late on desktop OpenGL at 60 Hz,
+31.5 with 2.1 % on Direct3D 11 and 31.9 with 2.3 % on Vulkan with the submit thread off, where the
+rule before showed 30.3 to 30.8 with 0.6 to 1.2 %: its low figure came from pictures held for a GPU
+that had time for them. The requirement is OpenGL ES's level in the same cells (2.4 to 3.3 % late,
+32.0 to 32.6 a second). `testUnselected` runs a minute of the Chromebook's
 heavy pictures with every third present waiting 50 to 60 ms, then its light ones (G 14.4 ms, C 5.3
 ms, 60 Hz): 60.0 a second and a lead of 130 ms at the most, where the rule before ran 8 s ahead
-and showed 30.0; a heavy place after it (G 25 ms) shows 40.2 with no late step.
+and showed 30.0; a heavy place after it (G 25 ms) shows 40.2 with no late step. Those rates are the
+idle ask's pull-back's: without the hand-over's bound they are the same, but the lead passes 7 s
+during the spell, and the test fails on that.
 
 **Vsync off, uncapped.** With vsync off and the frame rate uncapped (the timer path, no FIFO lock,
 the render thread on: `pace_rt_as_made`) the pictures go as they are made, as on a PC with vsync

@@ -1837,7 +1837,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   (`pace_rt_pipe_cap_ns`, inside `pace_rt_pipe_idle`, blocked on the slot or not), whatever
   `PaceRtAsk.backendGles` and `presentGpu` say (desktop OpenGL, Direct3D 11 and Vulkan with the
   submit thread off as OpenGL ES), kept with the submit thread on or the slot ahead off, the
-  block's `pulled back` clause word for word, the
+  block's `pulled back` clause word for word, the hand-overs' cuts beside it and with no ask in the
+  block (`pace_rt_trace_sum_hand`), the line with every part whole in the log's buffer, the
   swap's wait read as the GPU's (`PaceRtAsk.presentGpu`: no `PACE_RT_BEHIND` and no fence before
   with the slot ahead, both without it) (`pace_policy`).
 - `perf_block_test.c`: a block of replays by phase: sums, maxes, the replays over a threshold, the
