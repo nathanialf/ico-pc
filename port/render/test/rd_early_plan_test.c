@@ -77,6 +77,27 @@ static void testPhones(void)
     CHECK(p.rows == 256 && !p.arena);
 }
 
+/* a 1 GB Linux handheld whose GPU has no memory of its own (622 MB
+   available of 968 MB, floor 164 MB) and what is left as others take it;
+   a Linux computer with a card: the smaller bound */
+static void testLinux(void)
+{
+    RdEarlyPlan p;
+    RdEarlyIn in = base(RD_EARLY_MEM_OK, 622, 164, 2 * ROW);
+    in.startRows = 512;
+    rd_early_plan(&in, &p);
+    CHECK(p.rows == 512 && p.arena && p.budget == 229 * MB);
+    in.availMb = 230;
+    rd_early_plan(&in, &p);
+    CHECK(p.rows == 256 && p.budget == 33 * MB);
+    in = base(RD_EARLY_MEM_OK, 24000, 5400, 2 * ROW);
+    in.gpuAvail = 200 * MB;
+    rd_early_plan(&in, &p);
+    CHECK(p.rows == 1024 && !p.arena && p.budget == 100 * MB);
+    CHECK(strstr(p.why, "adapter's 200 MB of free video memory (24000 MB of the system's "
+                        "available, floor 5400 MB)") != NULL);
+}
+
 static void testDesktop(void)
 {
     RdEarlyPlan p;
@@ -249,6 +270,7 @@ int main(void)
     testNeed();
     testSetNeed();
     testPhones();
+    testLinux();
     testDesktop();
     testFloor();
     testParts();

@@ -112,7 +112,7 @@ void rd_vu_record_prepare(RdEarlyMemoryFn memory)
     if (memory != NULL) {
         in.memory = memory(&in.availMb, &in.floorMb, said, sizeof(said));
     }
-    if (in.memory == RD_EARLY_MEM_UNKNOWN) {
+    if (in.memory == RD_EARLY_MEM_UNKNOWN || in.memory == RD_EARLY_MEM_OK) {
         RhiStats st;
         memset(&st, 0, sizeof(st));
         rhi_get_stats(&st);
