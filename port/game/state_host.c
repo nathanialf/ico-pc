@@ -774,8 +774,8 @@ static int s_tab_tried;
    code hashes (computed on first use, state_syms.c) are shared, and so are
    the windows kept between saves (s_windows) and the static work arrays of
    build_syms, legacy_record and xb_probe; the save (build_syms on the writer
-   thread), a load's check and the Save states listing's verdict (another thread may ask) each hold it for their whole use of the
-   table (state_xbuild.c and state_legacy.c keep no statics of their own: a
+   thread), a load's check and the Save states listing's verdict (another
+   thread may ask) each hold it for their whole use of the table (state_xbuild.c and state_legacy.c keep no statics of their own: a
    legacy table is loaded per check and freed). Made before main.
    Lock order: the verdicts' work lock (state_verdicts.h) first, then this
    one, never the other way.  A load's check and the listing's worker reach

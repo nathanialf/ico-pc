@@ -599,7 +599,8 @@ static unsigned find_in(const IcoStateImage *im, int64_t delta, const uint32_t *
    counted from its range's start, in a bucket by its value's hash.  Any run
    of 7 bytes or more covers a whole block wherever it lies (one of 6, but
    for one way it can lie: ro_index_count), so its places are found among
-   the few blocks of one bucket (one for each of the 4 ways it can lie on the blocks) instead of by reading all of the data.  Made
+   the few blocks of one bucket (one for each of the 4 ways it can lie on
+   the blocks) instead of by reading all of the data.  Made
    for a record that has many words to search for (window_of) and freed with
    it: one 4-byte place a block, about the data's own size. */
 #define RO_INDEX_BITS 20

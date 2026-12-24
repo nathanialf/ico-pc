@@ -928,7 +928,7 @@ static void test_ready_policy(void)
     ready_let_go(1);
     CHECK(ico_state_ready_held() == 0, "low on memory while being made: freed after");
     ico_state_ready_begin(n, 2);
-    CHECK(!ico_state_ready_making() && ready_wait() == 0, "none for the rest of the run");
+    CHECK(!ico_state_ready_making() && ico_state_ready_held() == 0, "none for the rest of the run");
     ico_state_ready_low_memory();
     CHECK(!ico_state_ready_poll(1, line, sizeof line), "said once a run");
 
