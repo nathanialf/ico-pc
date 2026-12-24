@@ -423,7 +423,13 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     info.gameFps = in->gameFps;
     info.gameRateFps = gameRate;
     info.targetFps = in->original || in->displayHz <= 0.0 ? gameRate : in->displayHz;
-    info.stepCpuMs = in->stepCpuMs;
+    /* a tick's: a verdict holds them against the tick, two vsync steps */
+    info.stepCpuMs = 2.0 * in->stepCpuMs;
+    info.readWaits = in->readWaits;
+    if (in->readWaits > 0 && in->gameFps > 0.0 && in->seconds > 0.0) {
+        info.readWaitMs = in->readWaitMs / (in->gameFps * in->seconds);
+        info.readWaitMeanMs = in->readWaitMs / in->readWaits;
+    }
     info.tiler = rhi_limits()->tiler;
     info.prepass = rd_vu_prepass_on();
     info.earlierMbMs = s_mbMs;
@@ -450,7 +456,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         if (at < sizeof line) {
             const size_t r = pic_rate_clause(info.presentedFps, s_block.gpuN ? v.workMs : -1.0,
                                              v.ownMs, window_slow_target_hz(), frameMs,
-                                             2.0 * in->stepCpuMs, line + at, sizeof line - at);
+                                             info.stepCpuMs, line + at, sizeof line - at);
             /* the keep frames apart (a stage load's held picture): the
                pictures drawn anew's own GPU time, mean and median */
             (void)pic_keep_clause(s_block.keepGpuN, s_block.gpuN, v.keepWorkMs, v.drawnWorkMs,

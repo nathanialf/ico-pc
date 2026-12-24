@@ -179,7 +179,13 @@ static uint32_t pieces(RdPerfPass *p, uint32_t k)
 
 static RdPerfRankInfo info(const char *scene, double presented)
 {
-    const RdPerfRankInfo in = {scene, presented, 25.0, 25.0, 25.0, 2.9, true, false, 0.0};
+    const RdPerfRankInfo in = {.scene = scene,
+                               .presentedFps = presented,
+                               .gameFps = 25.0,
+                               .targetFps = 25.0,
+                               .gameRateFps = 25.0,
+                               .stepCpuMs = 2.9,
+                               .tiler = true};
     return in;
 }
 
@@ -698,6 +704,38 @@ static void testCpu(void)
     CHECK(v.bound == RD_PERF_BOUND_GAME);
     CHECK(v.count == 1 && strcmp(v.c[0].text, "the game step's CPU 38.0 ms measured of its 40.0 ms "
                                               "tick") == 0);
+
+    CHECK(strstr(v.c[0].text, "reads") == NULL); /* no such wait: none named */
+
+    /* the game thread waiting for the pictures' reads: 43 waits of 40.1 ms
+       over 299 ticks, 5.8 ms each.  With 27.2 ms of CPU the step fills its
+       tick, the waits named; with 22.0 ms the two together do */
+    in = info("stage 4 play", 4.3);
+    in.gameFps = in.gameRateFps = in.targetFps = 30.0;
+    in.stepCpuMs = 27.2;
+    in.readWaits = 43;
+    in.readWaitMs = 1725.6 / 299.0;
+    in.readWaitMeanMs = 1725.6 / 43.0;
+    rd_perf_rank_verdict(&b, &in, &v);
+    rd_perf_rank_ranked_text(&in, &v, line, sizeof line);
+    CHECK(v.bound == RD_PERF_BOUND_GAME && v.count == 2);
+    CHECK_IN(line, "game-thread-bound (its step's CPU 27.2 ms of the 33.3 ms tick, with 5.8 ms "
+                   "waiting for the pictures' reads (43 waits, 40.1 ms each)): 1. the game step's "
+                   "CPU 27.2 ms measured of its 33.3 ms tick; 2. the game thread's waits for the "
+                   "pictures' reads 5.8 ms measured a tick (43 waits, 40.1 ms each)");
+    rd_perf_rank_scene_text(&b, &in, &v, line, sizeof line);
+    CHECK_IN(line, "the game step's CPU 27.2 ms of its 33.3 ms tick, with 5.8 ms waiting for the "
+                   "pictures' reads (43 waits, 40.1 ms each)");
+    in.stepCpuMs = 22.0;
+    rd_perf_rank_verdict(&b, &in, &v);
+    rd_perf_rank_ranked_text(&in, &v, line, sizeof line);
+    CHECK(v.bound == RD_PERF_BOUND_READS);
+    CHECK_IN(line, "bound by the game thread's waits for the pictures' reads (5.8 ms and its "
+                   "step's CPU 22.0 ms, of the 33.3 ms tick; 43 waits, 40.1 ms each)");
+    /* a short step with short waits: waits elsewhere, as before */
+    in.stepCpuMs = 5.8;
+    rd_perf_rank_verdict(&b, &in, &v);
+    CHECK(v.bound == RD_PERF_BOUND_ELSE);
 
     /* at the game's rate: no bound */
     in = info("title", 25.0);

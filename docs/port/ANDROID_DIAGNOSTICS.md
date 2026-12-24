@@ -579,8 +579,11 @@ a phone's.
   refresh) or the game under its own rate, the GPU when its work (the span less the display wait)
   fills 80 % of the time between presents; else the render thread when its own CPU (interpolation,
   uploads, walk, binds, and the submit only where the render thread submitted itself: not its
-  waits) does; else the game thread when its step's CPU
-  fills 80 % of its tick; else `bound by waits elsewhere` (the present calls, the slot waits).
+  waits) does; else the game thread when its CPU a game
+  tick (two vsync steps) fills 80 % of the tick; else `bound by the game thread's waits for the
+  pictures' reads` when that CPU and its waits for the pictures' reads together do
+  (`(5.8 ms and its step's CPU 22.0 ms, of the 33.3 ms tick; 43 waits, 40.1 ms each)`, the waits a
+  tick first; a game-thread-bound line names them too); else `bound by waits elsewhere` (the present calls, the slot waits).
   With the submit thread on (`RdPerfRecord.presentThread`), its submit and present calls are
   named apart and are not the render thread's CPU: `the render thread's own CPU 42.4 ms (walk 40.0,
   uploads 2.0, binds 0.4, interpolation 0.0), its waits for the GPU 27.5 ms; the submit thread's

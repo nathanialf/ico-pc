@@ -4283,6 +4283,11 @@ static void present_blocked(const RdPerfRecord *r)
    (ico_diag_note_slow_scene). */
 static SceneKind s_blockKind = SCENE_OTHER;
 
+/* the block's waits of the game thread for the pictures' reads
+   (render_thread.h), for the verdict (window_perf_rank.h) */
+static unsigned s_blockReadWaits;
+static double s_blockReadWaitMs;
+
 static struct {
     int armed;
     SlowSceneBlock b; /* the due block's figures (count is the dumps before it) */
@@ -5274,7 +5279,8 @@ void window_pace_log(Uint64 now)
                                  s_pres.stepCpuCount ? s_pres.stepCpuSumMs / s_pres.stepCpuCount
                                                      : 0.0,
                                  s_perf.ph.n ? s_perf.ph.total / s_perf.ph.n : 0.0,
-                                 s_pres.pumpCount ? s_pres.pumpSumMs / s_pres.pumpCount : 0.0);
+                                 s_pres.pumpCount ? s_pres.pumpSumMs / s_pres.pumpCount : 0.0,
+                                 &s_blockReadWaits, &s_blockReadWaitMs);
     /* the audio's 10 s line (out_sdl.c; the pull path's only) */
     ico_audio_sdl_log_summary();
     window_log_cost_mark("the audio line");
@@ -5295,7 +5301,9 @@ void window_pace_log(Uint64 now)
                                     !rd_interpolation_active(),
                                     dm != NULL ? (double)dm->refresh_rate : 0.0,
                                     s_pres.stepCpuCount ? s_pres.stepCpuSumMs / s_pres.stepCpuCount
-                                                        : 0.0};
+                                                        : 0.0,
+                                    s_blockReadWaits,
+                                    s_blockReadWaitMs};
         window_perf_rank_block(&pb);
     }
     perf_log();

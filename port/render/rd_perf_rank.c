@@ -351,6 +351,8 @@ const char *rd_perf_bound_name(int bound)
         return "render-thread-bound";
     case RD_PERF_BOUND_GAME:
         return "game-thread-bound";
+    case RD_PERF_BOUND_READS:
+        return "bound by the game thread's waits for the pictures' reads";
     case RD_PERF_BOUND_ELSE:
         return "bound by waits elsewhere";
     default:
@@ -586,6 +588,7 @@ void rd_perf_rank_verdict(const RdPerfRankBlock *b, const RdPerfRankInfo *in,
     out->workMs = per(b->workMs, (double)b->gpuN);
     out->ownMs = b->ownMs / n;
     out->stepCpuMs = in->stepCpuMs;
+    out->readWaitMs = in->readWaitMs;
     out->periodMs = in->presentedFps > 0.0 ? 1000.0 / in->presentedFps : 0.0;
     out->tickMs = in->gameRateFps > 0.0 ? 1000.0 / in->gameRateFps : 0.0;
     out->drawnWorkMs = per(b->workMs - b->keepWorkMs, (double)(b->gpuN - b->keepGpuN));
@@ -603,6 +606,9 @@ void rd_perf_rank_verdict(const RdPerfRankBlock *b, const RdPerfRankInfo *in,
         out->bound = RD_PERF_BOUND_RENDER;
     } else if (out->tickMs > 0.0 && in->stepCpuMs >= 0.8 * out->tickMs) {
         out->bound = RD_PERF_BOUND_GAME;
+    } else if (out->tickMs > 0.0 && in->readWaitMs > 0.05 * out->tickMs &&
+               in->stepCpuMs + in->readWaitMs >= 0.8 * out->tickMs) {
+        out->bound = RD_PERF_BOUND_READS;
     } else {
         out->bound = RD_PERF_BOUND_ELSE;
     }
@@ -610,7 +616,11 @@ void rd_perf_rank_verdict(const RdPerfRankBlock *b, const RdPerfRankInfo *in,
     rd_perf_rank_rates(b, in->earlierMbMs, &rt);
     if (out->bound == RD_PERF_BOUND_RENDER) {
         cpuCands(b, out);
-    } else if (out->bound == RD_PERF_BOUND_GAME) {
+    } else if (out->bound == RD_PERF_BOUND_GAME || out->bound == RD_PERF_BOUND_READS) {
+        cand(out, in->readWaitMs, false,
+             "the game thread's waits for the pictures' reads %.1f ms measured a tick (%u waits, "
+             "%.1f ms each)",
+             in->readWaitMs, in->readWaits, in->readWaitMeanMs);
         cand(out, in->stepCpuMs, false, "the game step's CPU %.1f ms measured of its %.1f ms tick",
              in->stepCpuMs, out->tickMs);
     } else if (out->bound == RD_PERF_BOUND_ELSE) {
@@ -635,6 +645,16 @@ void rd_perf_rank_verdict(const RdPerfRankBlock *b, const RdPerfRankInfo *in,
     sortCands(out);
 }
 
+/* ", with 5.8 ms waiting for the pictures' reads (43 waits, 40.1 ms each)":
+   nothing without such waits */
+static void reads_clause(Out *o, const RdPerfRankInfo *in)
+{
+    if (in->readWaitMs > 0.05) {
+        put(o, ", with %.1f ms waiting for the pictures' reads (%u waits, %.1f ms each)",
+            in->readWaitMs, in->readWaits, in->readWaitMeanMs);
+    }
+}
+
 int rd_perf_rank_ranked_text(const RdPerfRankInfo *in, const RdPerfRankVerdict *v, char *buf,
                              size_t n)
 {
@@ -649,7 +669,13 @@ int rd_perf_rank_ranked_text(const RdPerfRankInfo *in, const RdPerfRankVerdict *
         put(&o, " (its own CPU %.1f ms a picture of the %.1f ms between presents)", v->ownMs,
             v->periodMs);
     } else if (v->bound == RD_PERF_BOUND_GAME) {
-        put(&o, " (its step's CPU %.1f ms of the %.1f ms tick)", v->stepCpuMs, v->tickMs);
+        put(&o, " (its step's CPU %.1f ms of the %.1f ms tick", v->stepCpuMs, v->tickMs);
+        reads_clause(&o, in);
+        put(&o, ")");
+    } else if (v->bound == RD_PERF_BOUND_READS) {
+        put(&o,
+            " (%.1f ms and its step's CPU %.1f ms, of the %.1f ms tick; %u waits, %.1f ms each)",
+            v->readWaitMs, v->stepCpuMs, v->tickMs, in->readWaits, in->readWaitMeanMs);
     } else if (v->bound == RD_PERF_BOUND_ELSE) {
         put(&o, " (the GPU's work %.1f ms", v->workMs);
         if (v->keepWorkMs > 0.0) {
@@ -732,6 +758,7 @@ int rd_perf_rank_scene_text(const RdPerfRankBlock *b, const RdPerfRankInfo *in,
     put(&o, "; the game step's CPU %.1f ms", in->stepCpuMs);
     if (v->tickMs > 0.0) {
         put(&o, " of its %.1f ms tick", v->tickMs);
+        reads_clause(&o, in);
     }
     if (b->doneN) {
         put(&o,
