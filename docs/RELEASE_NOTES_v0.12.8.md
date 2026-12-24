@@ -30,3 +30,6 @@
 - In long cutscenes on slow computers, voices and music no longer fall further and further behind the picture.
 - On Linux and Android computers where the sound keeps breaking up because the system serves it late, the game now gives the sound device more time. This adds a small delay to the sound only on those computers.
 - Quick button presses on a controller or the touch buttons are no longer missed when the game runs slowly.
+- The first start at Original resolution is shorter: the game prepares only what that resolution uses. The rest is prepared the first time you raise the resolution, behind a progress screen; on a slow handheld that can take around half a minute, once.
+- Emptying the logs folder no longer makes the next start slower.
+- On Linux devices with little memory the game sizes its graphics memory to what is free.
