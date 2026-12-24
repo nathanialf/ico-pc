@@ -271,7 +271,8 @@ _Static_assert(STAGE_BITS >= 106, "the European disc's stageData rows fit");
 static IcoAchStats s_stats;
 static unsigned long long s_visited[STAGE_BITS / 64];
 static int s_stats_dirty;
-static int s_reset_due; /* ACH_FILE_RESET ran at the read: write the new version at once */
+/* the read changed something (ACH_FILE_RESET, ending_from_visit): write the file at once */
+static int s_write_due;
 static unsigned int s_stats_written_tick;
 
 /* the disc's stageData rows (at most STAGE_BITS) */
@@ -733,6 +734,40 @@ static int drop_unlocked_sections(int keep_account, int *kept)
     return dropped;
 }
 
+/* A finished game that was not counted: on the North American disc and the
+   August 2001 preview the ending gave no signal before the port raised it at
+   the logo (end.c actEndLogoChk_ntscaug6jun26).  The disc's visited stages
+   name END, which follows the staff roll and the beach and which only play
+   that counts marks (update_stats: not developer mode, start_stage or the
+   Extras credits), so with no ending counted yet it counts as one: the clear
+   count, which opens Extras > Credits, and the port's own You Were There,
+   with no popup.  Master of the Castle needs the play time at the ending,
+   which was not kept.  Local only: the RetroAchievements client judges the
+   game's memory by itself and is never given the port's marks (port/ra). */
+static void ending_from_visit(void)
+{
+    const int i = ico_ach_find_ra(382763);
+    int had;
+
+    if ((ico_region != ICO_REGION_NTSC && ico_region != ICO_REGION_AUG6) || s_stats.clears != 0 ||
+        i < 0 || !visited(s_visited, ico_region_cur()->stage_end)) {
+        return;
+    }
+    had = s_rec[i].unlocked;
+    s_stats.clears = 1;
+    if (!had) {
+        s_rec[i].unlocked = 1;
+        s_rec[i].time = now_seconds(); /* when it was is not known */
+    }
+    s_write_due = 1;
+    ico_diag_log("achievements: the %s disc's ending was reached but not counted: "
+                 "the clear count is 1 (Extras > Credits opens), \"%s\" %s; \"%s\" "
+                 "needs the ending again (its play time was not kept)",
+                 ico_region_cur()->slug, ui_str_in(UI_LANG_EN, s_defs[i].title),
+                 had ? "was unlocked already" : "unlocked in the port's own list",
+                 ui_str_in(UI_LANG_EN, UI_STR_ACH_MASTER_OF_THE_CASTLE));
+}
+
 static void read_file(void)
 {
     IcoToml *t;
@@ -774,7 +809,7 @@ static void read_file(void)
         if (t == NULL) {
             return;
         }
-        s_reset_due = 1; /* written at once with the new version */
+        s_write_due = 1; /* with the new version */
     }
     s_stats.clears = (unsigned int)get_counter(t, "clears", 0, 0xFFFFFFFFLL);
     /* stats.stages is the European disc's, stats.stages_jpn ... the
@@ -796,6 +831,7 @@ static void read_file(void)
         s_rec[i].from_account = ico_toml_get_bool(t, key, 0) != 0;
     }
     ico_toml_free(t);
+    ending_from_visit();
 }
 
 /* --- run state per save slot ----------------------------------------------------- */
@@ -975,7 +1011,7 @@ static void clear_state(void)
     memset(s_rec, 0, sizeof(s_rec));
     memset(s_visited, 0, sizeof(s_visited));
     s_stats_dirty = 0;
-    s_reset_due = 0;
+    s_write_due = 0;
     s_stats_written_tick = 0;
     s_popq_n = 0;
     s_last_push_tick = 0;
@@ -1084,9 +1120,9 @@ void ico_ach_init(const char *path)
     }
     ico_diag_log("achievements: %d of %d unlocked (RetroAchievements' list for ICO), popups %s, %s",
                  n, ACH_COUNT, s_popups ? "on" : "off", s_path);
-    if (s_reset_due) {
-        s_reset_due = 0;
-        write_file(); /* the new version: the reset is not done twice */
+    if (s_write_due) {
+        s_write_due = 0;
+        write_file(); /* so that neither is done twice */
     }
     say_disc_rows();
     if (!s_inited) {
