@@ -106,7 +106,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and with the window grown into the constant when unnamed; `locals.z`'s rows and the row
   holding a word; `tools/android_syms_lines.py relro`'s objects from a small map (a
   `.rodata..L` one and a `.data.rel.ro` one named without their counters, one holding a symbol
-  and the merged strings left out).
+  and the merged strings left out). The sources alone (`source_cases`): a function gone, a second
+  static of its name, one of two gone and both of two changed fail; one of two changed, a comment,
+  one moved to another file, kept behind an attribute or settled in the records do not.
+- `state_legacy_sources` (`tools/state_legacy_table.py sources`, no build): the same rule on this
+  tree against the newest Android release's sources from git, skipped where the clone lacks its
+  commit (`port/state_legacy/README.md`, "Before a merge").
 
 - `test/report_read_test.py` (`report_read`, [REPORT_READING.md](REPORT_READING.md#the-test)):
   `tools/report_read.py` with `-I` from the build folder over `tools/test/report_read/`, each whole

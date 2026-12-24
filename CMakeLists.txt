@@ -656,6 +656,12 @@ if(Python3_FOUND)
     # a paused frame fails unless its source changed or code_changes.txt records it; the
     # linker's erratum patch site passes (no build, no game)
     add_test(NAME state_legacy_gate COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/test/state_legacy_gate_test.py")
+    # the part of that gate the sources alone show: a function whose start the
+    # newest release's save states can hold gone from the sources, or a new
+    # static of its name (skipped where the clone lacks the release's commit;
+    # no build, no game)
+    add_test(NAME state_legacy_sources COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/state_legacy_table.py" sources)
+    set_tests_properties(state_legacy_sources PROPERTIES SKIP_RETURN_CODE 77)
     # the Apple programs' image base check (tools/macho_image_check.py, issue
     # 218) on hand-built Mach-O headers (no build, no game)
     add_test(NAME macho_image_check COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/macho_image_check.py" selftest)

@@ -283,7 +283,21 @@ How to keep a pause function's code: add new state in a separate static, not
 in a held struct, and new work inside the functions it already called (a
 call's target is masked, so a call to a new function in place of an old one
 with the same arguments keeps the caller's code: `movie.c`'s `show_frame`
-for `rd_video_frame`, kept out of line).
+for `rd_video_frame`, kept out of line). A header can change it too: the
+audio lock once became a macro that passes the caller's name, two
+instructions more in every caller, `movie_init` among them. Such callers take
+it through `ICO_AUDIO_LOCK_FOR` (`port/audio/audio_lock.h`).
+
+**The sources alone (ctest `state_legacy_sources`).** Every test run on Linux
+judges what the text shows of the function pointer rule
+(`tools/state_legacy_table.py sources`), against the newest release's sources
+from git and its table's `taken.z`. It fails on a function gone from the
+sources, on a name defined more or fewer times than in the release, and on a
+repeated name with more than one definition changed. Rename a new static;
+keep an old function under its name, out of line (`rd_core.c`'s
+`fogSceneRemade`). It is skipped where the clone lacks the release's commit.
+It compiles nothing, so a function whose code changed through a header or the
+compiler is still `objcheck`'s and the gate's to find.
 
 **The checkout's path.** The read-only data held every source file's full
 path in its texts (an assert's or a log line's `__FILE__`), so the layout,
