@@ -182,14 +182,14 @@ on no fiber. That word is a value some code stored (a texture finder's last addr
 not a frame a thread returns to. The load keeps it as it is and names it in the not-a-position
 line: `... a word inside it (+0x..) lies only in <region>, plain data (a value some code stored,
 no thread's frame): kept as it is`. The verdict's translation takes every word inside that function
-to itself, because the restore refuses a state for any live word that has no translation: until
-v0.12.8 the kept word had none, so the log said `it resumes exactly` and the restore then sent the
-same state to its checkpoint over that word. A function that is gone here is settled the same way.
+to itself, because the restore refuses a state for any live word that has no translation: a word
+kept without one would make the log say `it resumes exactly` and the restore then send the same
+state to its checkpoint. A function that is gone here is settled the same way.
 
 **A function at another number of its name** (`ICO_XB_MOVED_RULE`). The record gives a function of a
 repeated name by its number among them in address order, so one more static of that name in an
 earlier file moves every later number. The copies of bionic's inline `snprintf`, one for each file
-that calls it, move so in every release (479 in v0.12.7). When the recorded number holds other code
+that calls it, about 500, move so in every release. When the recorded number holds other code
 here, or none, and the state holds a word inside the function but not its start, the load looks for
 its code under its name: every function here with its code hash must be the same code word for
 word once the target of each branch, ADR and ADRP is resolved, and there must be at least as many

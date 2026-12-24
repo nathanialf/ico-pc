@@ -561,8 +561,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`a return address after a call`, `sp+0x8`), and the save names it a position too;
   a word inside g_end in the arena: refused, named (`inside it (+0x4) in the arena at +0x8`);
   the arena said to be plain data: B loads, and the restore's own scan with the verdict's
-  translation leaves the word as it was and counts none without a translation (the check's
-  yes and the restore's no over one word is what v0.12.8-rc4 did); the same with g_end gone in B.
+  translation leaves the word as it was and counts none without a translation (the check
+  and the restore agree over the word); the same with g_end gone in B.
   A function at another number of its name (`test_moved`, `ICO_XB_MOVED_RULE`): B holds one more
   g_sel in front of A's. A word inside A's on a stack goes to B's with its code, two copies of one
   code to the first, a name A held once without A's functions given, and one whose number is past
