@@ -10,8 +10,10 @@
  *
  * The pull path (the device's clock).  The stream has a get-callback,
  * pull_cb, which SDL's audio thread runs inside SDL's stream lock when the
- * device wants sound (on every backend a time-critical thread of SDL's, not
- * the backend's real-time callback).  It renders what SDL asks for plus a
+ * device wants sound: a thread of SDL's, not the backend's real-time
+ * callback, time-critical on every backend but PipeWire, whose thread loop
+ * runs at the program's own priority (SDL_pipewire.c calls no thread
+ * set-up).  It renders what SDL asks for plus a
  * lead of one device period (lead_frames, at least 480), so after each
  * take the lead stays queued, through the render audio_host.c hands to
  * ico_audio_sdl_open_begin (spu2_render and the mirror swap), under the audio
@@ -46,7 +48,10 @@
  * callback counts (callbacks, frames rendered, the longest lock wait, lock
  * misses, late callbacks, silence, the silence of the bound and how far
  * ahead of the game it was) for the 10 s line (ico_audio_sdl_log_summary)
- * and the close; it never logs.  Latency:
+ * and the close; it never logs.  Late callbacks lose device time: it keeps
+ * how much (device_time), for the streams, which make it up
+ * (stream_follow.h), and for a line of its own (lost_text) that says
+ * whether the thread came late or a callback ran long.  Latency:
  * a driver write lands at the next callback (at most a period), then plays
  * after the lead and the device's own buffer: about 25-30 ms at 10 ms
  * periods, constant.  It reports the lead as the queue and a cushion of 0
@@ -108,15 +113,25 @@
  * named device goes away (SDL_EVENT_AUDIO_DEVICE_REMOVED) the stream moves
  * to the default device.
  */
+#if defined(__linux__) && !defined(_GNU_SOURCE)
+#define _GNU_SOURCE /* syscall */
+#endif
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if defined(__linux__)
+#include <sys/resource.h>
+#include <sys/syscall.h>
+#include <time.h>
+#include <unistd.h>
+#endif
 
 #include "audio_host.h"
 #include "audio_lock.h"
 #include "audio_sdl_hints.h"
 #include "pause_hold.h"
+#include "stream_follow.h"
 
 #define CHANNELS 2
 #define BYTES_PER_FRAME (CHANNELS * 2)
@@ -187,6 +202,14 @@ static Uint64 pull_prev_ns;         /* the last callback's start */
 static uint64_t pull_game_seen;     /* game_frames at the last callback */
 static int pull_ahead;              /* frames rendered past the game's (0..the bound) */
 static int pull_holding;            /* held back at the bound (until pull_release) */
+/* the device's time (device_time), ns: the wall time past what the calls
+   served since the last quiet second, the frames the last call served, what
+   the troubles before lost, and the callbacks since the last late one */
+static int64_t pull_short, pull_served, pull_lost;
+static double
+    pull_unplayed;          /* frames: silence of ours and the trim's part, beside late callbacks */
+static int pull_quiet = -1; /* -1: none was late yet, or a quiet second since */
+static Uint64 pull_ran;     /* how long the last callback ran */
 /* a film's PCM channels are open (ico_audio_sdl_film: the game's side,
    under the audio lock; the callback reads it before taking the lock) */
 static int pull_film;
@@ -215,12 +238,27 @@ static struct {
     int queued;
     int ahead, ahead_max; /* the lead over the game after a callback, its 10 s maximum */
     int ramp_in, fresh, paused;
+    /* the device's lost time: frames in all; the late callbacks after one
+       that itself ran past a period; the longest since the last 10 s line of
+       the time between two callbacks and of a callback's run, with its
+       thread's processor time, and who held the lock in the longest wait */
+    int64_t lost, unplayed;
+    uint64_t late_ran, gap_max_ns, run_max_ns, run_max_cpu;
+    const char *wait_who;
+    int gap; /* the callback under way came late */
+    int tid; /* the audio thread's number (Linux) */
 } P;
 
 /* the totals at the last 10 s line (main thread) */
 static struct {
     uint64_t callbacks, frames, silence, held, misses, late, ticks, long_gaps, trim;
     uint64_t render_ns, renders;
+    /* lost_text's */
+    int64_t lost;
+    uint64_t lost_late, late_ran;
+    unsigned long long moved_ms, moves;
+    double cpu_wait_ms;
+    int tid;
 } P_at;
 
 #define P_LOAD(x) __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
@@ -341,6 +379,67 @@ static void pull_level(void)
     P_STORE(P.ahead, 0);
 }
 
+/* The device's time, at a callback that began at t0: the wall time since the
+   one before past the frames that one served is time the device had nothing
+   of ours to play.  Counted only around late callbacks, until a second
+   passes without one, and against the last quiet callback, so calls that
+   make up for a late one (a backend with room) take it off again, and a
+   device clock a little off the system's never counts: with no late
+   callback P.lost stays as it is.  P.unplayed is what the port itself kept
+   from the SPU2 meanwhile, in the same seconds: silence at the bound or a
+   miss (pull_silence) and the trim (unplayed_note).  `fresh`: after an open or a resume. */
+static void device_time(Uint64 t0, int fresh, int late)
+{
+    const int64_t second = (int64_t)(1000000000u / (period_ns > 0 ? period_ns : 1u));
+
+    if (fresh || pull_prev_ns == 0) {
+        pull_lost = P_LOAD(P.lost) * 1000 / 48 * 1000;
+        pull_short = 0;
+        pull_quiet = -1;
+        return;
+    }
+    pull_short += (int64_t)(t0 - pull_prev_ns) - pull_served;
+    if (late) {
+        pull_quiet = 0;
+    } else if (pull_quiet >= 0 && ++pull_quiet > second) {
+        pull_lost += pull_short > 0 ? pull_short : 0;
+        pull_quiet = -1;
+    }
+    if (pull_quiet < 0) {
+        pull_short = 0;
+        return;
+    }
+    P_STORE(P.lost, (pull_lost + (pull_short > 0 ? pull_short : 0)) / 1000 * 48 / 1000);
+}
+
+static void unplayed_note(double frames)
+{
+    if (pull_quiet >= 0) {
+        pull_unplayed += frames;
+        P_STORE(P.unplayed, (int64_t)pull_unplayed);
+    }
+}
+
+void ico_audio_sdl_clock(IcoAudioClock *out)
+{
+    out->game = P_LOAD(game_frames);
+    out->lost = P_LOAD(P.lost) + P_LOAD(P.unplayed);
+    out->gap = P_LOAD(P.gap);
+}
+
+/* This thread's processor time, 0 where it is not read */
+static uint64_t thread_cpu_ns(void)
+{
+#if defined(__linux__)
+    struct timespec ts;
+
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) == 0) {
+        return (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
+    }
+#endif
+    return 0;
+}
+
 /* The lead and the lock's wait from a device period of `frames` (at 48
    kHz), and a fresh start: the next sound ramps in, the next callback's gap
    is not late, the watchdog's clock starts now.  Only while no callback
@@ -380,11 +479,15 @@ static void pull_start(void)
     pull_setup((int)((long long)frames * RATE / dev.freq));
 }
 
-/* The longest lock waits, raised (the main thread zeroes the 10 s one). */
-static void note_wait(Uint64 ns)
+/* The longest lock waits, raised (the main thread zeroes the 10 s one), and
+   who held it at the first try. */
+static void note_wait(Uint64 ns, const char *who)
 {
     uint64_t cur = P_LOAD(P.wait_max_ns);
 
+    if (ns > cur) {
+        P_STORE(P.wait_who, who);
+    }
     while (ns > cur && !__atomic_compare_exchange_n(&P.wait_max_ns, &cur, (uint64_t)ns, 1,
                                                     __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
     cur = P_LOAD(P.wait_run_ns);
@@ -454,14 +557,15 @@ static void pull_silence(SDL_AudioStream *s, int frames)
     buffer_ramp_down(s, pull_last, frames);
     pull_last[0] = pull_last[1] = 0;
     P_ADD(P.silence, (uint64_t)frames);
+    unplayed_note(frames);
     P_STORE(P.ramp_in, 1);
 }
 
 /* The audio lock, tried every LOCK_POLL_NS for at most a quarter of the
    device period (and once more after a pause that overran it, so only a
    lock still held then is a miss); 1 when held.  *waited: the time it took
-   or gave up after. */
-static int pull_lock(Uint64 *waited)
+   or gave up after; *who: the function that held it. */
+static int pull_lock(Uint64 *waited, const char **who)
 {
     const Uint64 limit = period_ns / 4;
     Uint64 start = 0;
@@ -481,6 +585,7 @@ static int pull_lock(Uint64 *waited)
         if (!tried) {
             tried = 1;
             start = now;
+            *who = ico_audio_lock_holder();
         } else if (now - start >= limit) {
             *waited = now - start;
             return 0;
@@ -489,29 +594,20 @@ static int pull_lock(Uint64 *waited)
     }
 }
 
-/* SDL's audio thread, inside the stream's lock, when the device wants
-   sound: `total` bytes (input format, the frequency ratio counted) are
+/* pull_cb's body: SDL's audio thread, inside the stream's lock, when the
+   device wants sound: `total` bytes (input format, the frequency ratio counted) are
    about to be taken, `additional` of them not queued yet.  Renders enough
    that the lead stays queued after the take; see the file comment. */
-static void SDLCALL pull_cb(void *user, SDL_AudioStream *s, int additional, int total)
+static void pull_fill(SDL_AudioStream *s, int additional, int total)
 {
-    const Uint64 t0 = SDL_GetTicksNS();
     const int queued = SDL_GetAudioStreamQueued(s) / BYTES_PER_FRAME;
     const int need = additional / BYTES_PER_FRAME;
     const int take = total / BYTES_PER_FRAME;
     int want = take + lead_frames - queued;
     int n, cut = 0;
     Uint64 waited = 0;
+    const char *who = NULL;
 
-    (void)user;
-    P_ADD(P.callbacks, 1);
-    P_ADD(P.asked, 1);
-    if (__atomic_exchange_n(&P.fresh, 0, __ATOMIC_ACQ_REL) == 0 && pull_prev_ns != 0 &&
-        t0 - pull_prev_ns > 2 * period_ns) {
-        P_ADD(P.late, 1); /* SDL's thread itself ran late: the device may have run dry */
-    }
-    pull_prev_ns = t0;
-    P_STORE(P.last_ns, t0);
     if (want < need) {
         want = need;
     }
@@ -526,14 +622,14 @@ static void SDLCALL pull_cb(void *user, SDL_AudioStream *s, int additional, int 
        own counts: before the lock, which a held-back callback does not
        take) */
     n = pull_allow(want, &cut);
-    if (n > 0 && !pull_lock(&waited)) {
+    if (n > 0 && !pull_lock(&waited, &who)) {
         /* the game's side holds the SPU2: its time stands still; the lead
            plays, and silence ramped down from the last frame covers what
            it does not (`need`, SDL's count past what is queued; at least
            the ramp) */
         int put = 0;
 
-        note_wait(waited);
+        note_wait(waited, who);
         P_ADD(P.misses, 1);
         if (need > 0) {
             put = need > RAMP_FRAMES ? need : RAMP_FRAMES;
@@ -545,7 +641,7 @@ static void SDLCALL pull_cb(void *user, SDL_AudioStream *s, int additional, int 
     if (n > 0) {
         int q8;
 
-        note_wait(waited);
+        note_wait(waited, who);
         const Uint64 r0 = SDL_GetTicksNS();
         pull_render(pull_buf, n);
         const Uint64 rn = SDL_GetTicksNS() - r0;
@@ -581,6 +677,52 @@ static void SDLCALL pull_cb(void *user, SDL_AudioStream *s, int additional, int 
         n += put;
     }
     P_STORE(P.queued, queued + n > take ? queued + n - take : 0);
+}
+
+/* The stream's get-callback: the counts and the device's time around
+   pull_fill. */
+static void SDLCALL pull_cb(void *user, SDL_AudioStream *s, int additional, int total)
+{
+    const uint64_t cpu0 = thread_cpu_ns();
+    const Uint64 t0 = SDL_GetTicksNS();
+    const int fresh = __atomic_exchange_n(&P.fresh, 0, __ATOMIC_ACQ_REL) != 0;
+    const Uint64 gap = pull_prev_ns != 0 ? t0 - pull_prev_ns : 0;
+    /* SDL's thread came late: the device may have run dry */
+    const int late = !fresh && gap > 2 * period_ns;
+    const double frames = total / BYTES_PER_FRAME;
+    const double ratio = SDL_GetAudioStreamFrequencyRatio(s);
+    float rate; /* without the trim */
+
+    (void)user;
+    __atomic_load(&rate_ratio, &rate, __ATOMIC_RELAXED);
+    P_ADD(P.callbacks, 1);
+    P_ADD(P.asked, 1);
+    if (late) {
+        P_ADD(P.late, 1);
+        if (pull_ran > period_ns) {
+            P_ADD(P.late_ran, 1);
+        }
+        if (gap > P_LOAD(P.gap_max_ns)) {
+            P_STORE(P.gap_max_ns, gap);
+        }
+    }
+#if defined(__linux__)
+    if (fresh) {
+        P_STORE(P.tid, (int)syscall(SYS_gettid));
+    }
+#endif
+    device_time(t0, fresh, late);
+    P_STORE(P.gap, late);
+    pull_prev_ns = t0;
+    P_STORE(P.last_ns, t0);
+    pull_served = (int64_t)(frames * 1e9 / (RATE * (ratio > 0.0 ? ratio : 1.0)));
+    unplayed_note(ratio > 0.0 ? frames * ((double)rate / ratio - 1.0) : 0.0);
+    pull_fill(s, additional, total);
+    pull_ran = SDL_GetTicksNS() - t0;
+    if (pull_ran > P_LOAD(P.run_max_ns)) {
+        P_STORE(P.run_max_ns, pull_ran);
+        P_STORE(P.run_max_cpu, thread_cpu_ns() - cpu0);
+    }
 }
 
 /* the playback device called `name`, 0 when none is.  A name as long as
@@ -1181,7 +1323,7 @@ void ico_audio_set_rate_ratio(double ratio)
     if (r == rate_ratio) {
         return;
     }
-    rate_ratio = r;
+    __atomic_store(&rate_ratio, &r, __ATOMIC_RELAXED); /* pull_cb reads it */
     applied_ratio = r; /* the trim, if any, again at the next ico_audio_sdl_game_step */
     if (stream != NULL && !SDL_SetAudioStreamFrequencyRatio(stream, r)) {
         fprintf(stderr, "audio: rate ratio: %s\n", SDL_GetError());
@@ -1448,12 +1590,106 @@ unsigned long long ico_audio_sdl_held_ms(void)
     return pull_render != NULL ? (unsigned long long)(P_LOAD(P.held) * 1000u / RATE) : 0u;
 }
 
+/* The audio thread's nice value and the ms it has stood ready with no
+   processor free, in all (/proc/self/task/N/schedstat); 0 where the system
+   does not say.  Main thread. */
+static int audio_thread_wait(int tid, int *nice_now, double *ms)
+{
+#if defined(__linux__)
+    char path[64];
+    unsigned long long ran, waited;
+    FILE *f;
+    int got = 0;
+
+    snprintf(path, sizeof(path), "/proc/self/task/%d/schedstat", tid);
+    f = tid > 0 ? fopen(path, "r") : NULL;
+    if (f != NULL) {
+        got = fscanf(f, "%llu %llu", &ran, &waited) == 2;
+        fclose(f);
+    }
+    if (got) {
+        *ms = (double)waited / 1e6;
+        *nice_now = getpriority(PRIO_PROCESS, (id_t)tid);
+    }
+    return got;
+#else
+    (void)tid;
+    (void)nice_now;
+    (void)ms;
+    return 0;
+#endif
+}
+
+/* The 10 s line of the device's lost time and which part was late; 0 (and
+   nothing written) for a block that lost none.  A thread that waited long
+   for a processor was kept from it by the machine's other threads; one that
+   did not, with a callback far longer than its processor time or with late
+   calls that followed no long one, by something outside the program (the
+   sound system, a virtual machine's host). */
+static int lost_text(char *out, size_t size, uint64_t lock_wait_ns)
+{
+    const int64_t lost = P_LOAD(P.lost);
+    const uint64_t late = P_LOAD(P.late), ran = P_LOAD(P.late_ran);
+    const uint64_t gap = __atomic_exchange_n(&P.gap_max_ns, 0, __ATOMIC_ACQ_REL);
+    const uint64_t run = __atomic_exchange_n(&P.run_max_ns, 0, __ATOMIC_ACQ_REL);
+    const uint64_t cpu = P_LOAD(P.run_max_cpu);
+    const char *who = __atomic_exchange_n(&P.wait_who, NULL, __ATOMIC_ACQ_REL);
+    const int tid = P_LOAD(P.tid);
+    const long long lost_ms = (long long)((lost - P_at.lost) * 1000 / RATE);
+    unsigned long long moved, moves;
+    double wait_ms = 0.0;
+    int nice_now = 0, playing, behind, known, n;
+    char thread[96] = "", place[128] = "no stream playing";
+
+    known = audio_thread_wait(tid, &nice_now, &wait_ms);
+    if (known) {
+        /* a new thread (a device opened again) counts from 0 */
+        snprintf(thread, sizeof(thread),
+                 "; its thread (nice %d) stood ready %.0f ms with no processor free", nice_now,
+                 wait_ms - (tid == P_at.tid ? P_at.cpu_wait_ms : 0.0));
+    }
+    behind = ico_follow_note(&playing, &moved, &moves);
+    if (playing || moves != P_at.moves) {
+        snprintf(place, sizeof(place),
+                 "the streamed sound %d ms behind the game, moved on by %llu ms in %llu steps",
+                 behind, moved - P_at.moved_ms, moves - P_at.moves);
+    }
+    n = snprintf(out, size,
+                 "audio: the device went without sound for %lld ms in this block (%llu callbacks "
+                 "late, the longest %.1f ms after the one before): %llu began late, %llu followed "
+                 "a callback that ran past a period; the longest callback %.2f ms",
+                 lost_ms, (unsigned long long)(late - P_at.lost_late), (double)gap / 1e6,
+                 (unsigned long long)(late - P_at.lost_late - (ran - P_at.late_ran)),
+                 (unsigned long long)(ran - P_at.late_ran), (double)run / 1e6);
+    if (n > 0 && (size_t)n < size && cpu != 0) {
+        n += snprintf(out + n, size - (size_t)n, " (%.2f ms of processor time)", (double)cpu / 1e6);
+    }
+    if (n > 0 && (size_t)n < size) {
+        snprintf(out + n, size - (size_t)n, ", its longest wait for the lock %.2f ms (%s%s)%s; %s",
+                 (double)lock_wait_ns / 1e6, lock_wait_ns != 0 ? "held by " : "not held",
+                 lock_wait_ns == 0 ? "" : (who != NULL ? who : "a function done since"), thread,
+                 place);
+    }
+    P_at.lost = lost;
+    P_at.lost_late = late;
+    P_at.late_ran = ran;
+    P_at.moved_ms = moved;
+    P_at.moves = moves;
+    P_at.cpu_wait_ms = wait_ms;
+    P_at.tid = tid;
+    return lost_ms > 0;
+}
+
 void ico_audio_sdl_log_summary(void)
 {
-    char line[640];
+    char line[768];
+    const uint64_t wait = P_LOAD(P.wait_max_ns); /* the summary zeroes it */
 
     if (ico_audio_sdl_summary_text(line, sizeof(line))) {
         fprintf(stderr, "%s\n", line);
+        if (lost_text(line, sizeof(line), wait)) {
+            fprintf(stderr, "%s\n", line);
+        }
     }
 }
 

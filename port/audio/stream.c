@@ -82,6 +82,14 @@ static uint32_t pending; /* 0x3D30: (core << 8 | voice) + 0x10000, 0 when none *
 
 static int logged_overflow, logged_iop;
 
+/* The SPU2 frames the last fills took from their transfer to the tick that
+   found it done: a slow game ticks in bursts, one fill a burst.  Not in a
+   save state (a guess a few fills renew). */
+#define FILLS 8
+static uint64_t fill_sent;
+static uint32_t fill_took[FILLS];
+static unsigned fill_n;
+
 /* Every slot whose bit is set in the core 0 / core 1 masks. */
 #define FOR_MASKED(slot, m0, m1)                                                                   \
     for ((slot) = 0; (slot) < SNDN2_SLOTS; (slot)++)                                               \
@@ -136,6 +144,7 @@ void st_adpcm_reset(void)
     memset(staging, 0, sizeof(staging));
     q_write = q_read = 0;
     pending = 0;
+    ico_follow_reset();
     logged_overflow = logged_iop = 0;
     st_pcm_close(0xFFFFFFFFu);
 }
@@ -309,7 +318,133 @@ static void run_fill(const StEvent *e)
         }
     }
     spu2_sd_voice_trans(1, SPU2_SD_TRANS_WRITE, staging, e->dst, len);
+    fill_sent = spu2_time();
     pending = ((e->slot / 24) << 8 | (e->slot % 24)) + 0x10000;
+}
+
+/* --- The streams and the game's time (stream_follow.h) */
+
+static void follow_start(uint32_t slot)
+{
+    IcoAudioClock c;
+
+    ico_audio_sdl_clock(&c);
+    ico_follow_start((int)slot, &c, spu2_time());
+}
+
+void st_adpcm_loaded(void)
+{
+    uint32_t slot;
+
+    ico_follow_reset();
+    spu2_voice_skip_clear();
+    for (slot = 0; slot < SNDN2_SLOTS; slot++) {
+        if (st[slot].active & 1) {
+            follow_start(slot);
+        }
+    }
+}
+
+static void fill_note(void)
+{
+    fill_took[fill_n++ % FILLS] = (uint32_t)(spu2_time() - fill_sent);
+}
+
+/* the frames until every playing voice's fill is done, one after the other,
+   and the tick that sees the first */
+static uint32_t fills_need(void)
+{
+    uint32_t most = 0, voices = 0, i;
+
+    for (i = 0; i < FILLS; i++) {
+        most = fill_took[i] > most ? fill_took[i] : most;
+    }
+    for (i = 0; i < SNDN2_SLOTS; i++) {
+        voices += st[i].active & 1;
+    }
+    return most * (voices + 1);
+}
+
+static int fill_waiting(uint32_t slot)
+{
+    uint32_t i;
+
+    if (pending == ((slot / 24) << 8 | (slot % 24)) + 0x10000) {
+        return 1;
+    }
+    for (i = q_read; i != q_write; i++) {
+        const StEvent *e = &queue[i & (QUEUE - 1)];
+
+        if (e->kind == EV_FILL && e->slot == slot) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* The frames a voice may move on: only once the next half is filled, and
+   into it by a quarter at most and by no more than leaves the scheduler the
+   time to see the change of half and fill the one left (fills_need). */
+static int follow_room(uint32_t slot, uint32_t pitch)
+{
+    const StVoice *v = &st[slot];
+    const uint32_t nax = spu2_sd_get_addr((uint16_t)(vsel(slot, SPU2_SD_VADDR_NAX) | 0x40));
+    const uint32_t mid = v->spu_start + v->spu_size / 2;
+    const uint32_t end = v->spu_start + v->spu_size;
+    const uint32_t cur = nax < mid ? 1 : 2;
+    const uint32_t half = v->spu_size / 2;
+    uint64_t need, into;
+    uint32_t blocks;
+
+    if (nax <= v->spu_start || nax >= end || v->sched != cur || fill_waiting(slot)) {
+        return 0;
+    }
+    need = (uint64_t)fills_need() * pitch / 4096 / 28 * 16; /* its bytes */
+    into = need < half ? half - need : 0;
+    into = into > half / 4 ? half / 4 : into;
+    blocks = ((cur == 1 ? mid : end) - (nax & ~15u) + (uint32_t)into) / 16;
+    return blocks > 2 ? (int)((uint64_t)(blocks - 2) * 28u * 4096u / pitch) : 0;
+}
+
+void st_adpcm_follow(const IcoAudioClock *c)
+{
+    const uint64_t now = spu2_time();
+    uint8_t done[SNDN2_SLOTS] = {0};
+    uint32_t slot, k;
+
+    for (slot = 0; slot < SNDN2_SLOTS; slot++) {
+        const StVoice *v = &st[slot];
+        const uint32_t pitch = spu2_sd_get_param(vsel(slot, SPU2_SD_VPARAM_PITCH));
+        uint32_t voices[2] = {0, 0};
+        int due, room;
+
+        if ((v->active & 1) == 0 || done[slot]) {
+            continue;
+        }
+        due = ico_follow_due((int)slot, c, now, pitch == 0);
+        room = due;
+        /* the stream's channels lie side by side in the IOP ring's sectors:
+           they move together or not at all */
+        for (k = slot; k < SNDN2_SLOTS; k++) {
+            const uint32_t apart = st[k].iop_start - v->iop_start;
+
+            if ((st[k].active & 1) != 0 && st[k].n == v->n && apart < 0x800) {
+                done[k] = 1;
+                voices[k / 24] |= 1u << (k % 24);
+                if (due > 0) {
+                    const int r = follow_room(k, pitch);
+
+                    room = r < room ? r : room;
+                }
+            }
+        }
+        /* all of it, or a part worth a skip; else when there is room */
+        if (due > 0 && (room == due || room >= ICO_FOLLOW_ANY_FRAMES) &&
+            spu2_voice_skip(voices, room)) {
+            ico_follow_moved((int)slot, room);
+        }
+    }
+    ico_follow_publish();
 }
 
 /* 0x2A54: once per tick while DMA channel 1 is idle. */
@@ -326,6 +461,7 @@ static void run_queue(void)
             v->read_off = (v->read_off + (v->spu_size / 2) * v->n) % v->iop_size;
         }
         sw_played(slot % SNDN2_SLOTS, (v->spu_size / 2) * v->n);
+        fill_note();
         pending = 0;
     }
     while (q_read != q_write) {
@@ -348,6 +484,7 @@ static void run_queue(void)
                 st[slot].half = 0;
                 st[slot].sched = 0;
                 sw_keyon(slot);
+                follow_start(slot);
             }
         }
     }

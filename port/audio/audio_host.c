@@ -305,6 +305,11 @@ const char *ico_audio_mode_text(void)
    ico_opt_mirror). */
 static void device_render(int16_t *frames, int count)
 {
+    IcoAudioClock c;
+
+    /* the streams first: with the game again after the device lost time */
+    ico_audio_sdl_clock(&c);
+    st_adpcm_follow(&c);
     spu2_render(frames, count);
     ico_audio_pan_mirror(frames, count, __atomic_load_n(&mirror_now, __ATOMIC_RELAXED));
 }
@@ -568,6 +573,11 @@ void ico_audio_sdl_game_step(int frames)
 void ico_audio_sdl_film(int on)
 {
     (void)on;
+}
+
+void ico_audio_sdl_clock(IcoAudioClock *out)
+{
+    memset(out, 0, sizeof *out);
 }
 
 /* No SDL output (the headless build): no devices to choose from

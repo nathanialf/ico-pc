@@ -1,0 +1,584 @@
+/*
+ * port/audio/test/audio_follow_test.c
+ *
+ * The streamed sound (the ADPCM streams of the scenes and the music) stays
+ * with the game when the output device is served late (stream_follow.h), on
+ * out_sdl.c's pull path over the real render (audio_host.c device_render),
+ * sequencer, driver and SPU2, in simulated time: one thread, SDL's clock
+ * replaced by a counter, a device that asks for 480 frames every 10 ms
+ * except where a script says it was not served, and a game that steps its
+ * vsyncs in fours, 15 pictures a second.
+ *
+ * The stream is made here.  Every ADPCM block carries its own number, so
+ * the block a voice plays, read back from the SPU2's RAM at the voice's
+ * address, is the stream's position, and a block played from a half of the
+ * ring that was not filled yet shows as a wrong number.
+ *
+ *   - late: 80 s with a 30 ms hole every 400 ms (about 6 s in all), one
+ *     hole of 200 ms and one stall of the game of 150 ms: the stream is
+ *     never more than 150 ms from the game's time, both channels play the
+ *     same block, no block comes twice or out of order, and a looping
+ *     effect beside it moves by exactly the frames rendered;
+ *   - late, two streams at once, the second begun half way: both follow,
+ *     within 200 ms: four voices are refilled one a picture, which leaves
+ *     less of the ring to move in;
+ *   - punctual: the same game with no hole renders the frames it always
+ *     has (their checksum) and skips nothing, a stall of the game included;
+ *   - the join: a slow triangle wave in the stream's place, no step between
+ *     two samples much larger than the wave's own;
+ *   - the log: the 10 s line of lost device time with the part that was
+ *     late (the thread, or the callback's own run), the lock's holder, and
+ *     none after a punctual block.
+ *
+ * Nothing depends on the machine's clock or speed.
+ */
+#include <SDL3/SDL.h>
+#include <stdint.h>
+
+static uint64_t sim_now(void);
+#define SDL_GetTicksNS() sim_now()
+
+#include "../out_sdl.c"
+
+#include "../audio_host.c"
+
+#include "../../test/ico_check.h"
+#include "iop_ram.h"
+#include "sif_host.h"
+#include "sound.h"
+
+#define TAKE 480
+#define DEV_US 10000
+#define VSYNC_US 16683
+#define SECONDS 80
+#define LIMIT_MS 150
+#define LIMIT_TWO_MS 200
+#define RING 0x5C000 /* the IOP ring, adpcm_init.c */
+#define STREAM_RATE 44100
+#define FX_VOICE 10
+#define FX_AT 0x100000u
+#define FX_BLOCKS 256
+
+static uint64_t sim_ns = 1000000000u;
+static uint64_t sim_creep; /* added at every look, for the lock's wait */
+
+static uint64_t sim_now(void)
+{
+    return sim_ns += sim_creep;
+}
+
+/* --- the streams ---------------------------------------------------------------- */
+
+/* the open's request as the sequencer reads it (ico2/fumi/include/adpcm_init.h) */
+typedef struct {
+    int ch, attr, iopAddr, iopSize, spuAddr, vol;
+} AdpcmChReq;
+
+typedef struct Stream {
+    int voice; /* and voice + 1 */
+    uint32_t iop;
+    uint32_t written; /* file bytes in the ring so far */
+    uint32_t read;    /* file bytes the driver took */
+    uint32_t last_off;
+    int triangle;
+    int begun;
+    uint64_t game0; /* the game's frames at its key-on */
+    long last_block;
+} Stream;
+
+/* 16 bytes of channel `ch`'s block `n` */
+static void make_block(uint8_t *b, long n, int ch, int triangle)
+{
+    int i;
+
+    b[1] = 0;
+    if (triangle) {
+        /* one level of 512 a block, 28 blocks a period */
+        const int k = (int)(n % 28);
+        const int v = k < 14 ? k - 7 : 21 - k;
+
+        b[0] = 3;
+        for (i = 2; i < 16; i++) {
+            b[i] = (uint8_t)((v & 15) | (v & 15) << 4);
+        }
+        return;
+    }
+    b[0] = 8;
+    b[2] = (uint8_t)n;
+    b[3] = (uint8_t)(n >> 8);
+    b[4] = (uint8_t)(n >> 16);
+    b[5] = (uint8_t)(0xA0 + ch);
+    for (i = 6; i < 16; i++) {
+        b[i] = (uint8_t)(n * 7 + i * 13 + ch);
+    }
+}
+
+/* the disc reader: the ring filled to one half fill behind the driver */
+static void stream_read(Stream *s)
+{
+    const uint32_t off = (uint32_t)SgStAdpcmIopReadAddr(s->voice);
+
+    s->read += (off + RING - s->last_off) % RING;
+    s->last_off = off;
+    while (s->written + 0x800 <= s->read + RING - 0x4000) {
+        uint8_t *dst = ico_iop_ptr(s->iop + s->written % RING);
+        const long first = (long)(s->written / 0x800) * 64;
+        int ch, k;
+
+        for (ch = 0; ch < 2; ch++) {
+            for (k = 0; k < 64; k++) {
+                make_block(dst + ch * 0x400 + k * 16, first + k, ch, s->triangle);
+            }
+        }
+        s->written += 0x800;
+    }
+}
+
+static void stream_open(Stream *s, int voice, int triangle)
+{
+    int ch;
+
+    memset(s, 0, sizeof *s);
+    s->voice = voice;
+    s->triangle = triangle;
+    s->iop = 0x20000u + (uint32_t)(voice / 2) * RING;
+    for (ch = 0; ch < 2; ch++) {
+        AdpcmChReq r;
+
+        memset(&r, 0, sizeof r);
+        r.ch = voice + ch;
+        r.attr = 0x20002;
+        r.iopAddr = (int)s->iop + 0x400 * ch;
+        r.iopSize = RING;
+        r.spuAddr = 0x1E0000 + ((voice + ch) << 14);
+        r.vol = 0x4000;
+        SgStAdpcmOpen(&r);
+        SgStAdpcmChannelVolume(1ull << r.ch, ch == 0 ? 0x3FFF : 0, ch == 0 ? 0 : 0x3FFF);
+        SgStAdpcmChannelPitch(1ull << r.ch, STREAM_RATE);
+    }
+    stream_read(s);
+}
+
+static void stream_play(Stream *s)
+{
+    SgStAdpcmPlay(3ull << s->voice);
+    s->last_block = -1;
+}
+
+/* after each tick: the driver keys the voices on once their first half is
+   filled, and the game's scenes start by that */
+static void stream_begin(Stream *s)
+{
+    if (!s->begun && (spu2_voices_starting(0) >> s->voice & 1u) != 0) {
+        s->begun = 1;
+        s->game0 = game_frames;
+    }
+}
+
+/* the block `voice` plays, -1 before its start; *ch: its channel mark */
+static long block_at(int voice, int *ch)
+{
+    const uint32_t a =
+        spu2_sd_get_addr((uint16_t)(SPU2_SD_VADDR_NAX | SPU2_SD_VOICE(0, voice))) & ~15u;
+    const uint8_t *b = spu2_ram() + a;
+
+    *ch = b[5] - 0xA0;
+    return (long)b[2] | (long)b[3] << 8 | (long)b[4] << 16;
+}
+
+/* --- the run ---------------------------------------------------------------------- */
+
+typedef struct Run {
+    double worst;      /* ms the stream was from the game, at most */
+    double end;        /* and at the end: positive behind */
+    double lost_ms;    /* the device's time not served */
+    int wrong;         /* blocks out of order or of the other channel */
+    int apart;         /* callbacks the channels were on other blocks */
+    long jumps;        /* blocks passed over */
+    double fx_off;     /* the effect's samples less the frames rendered */
+    int step;          /* the largest step between two samples */
+    uint32_t sum;      /* of every frame the device took */
+    unsigned long out; /* frames the device took */
+} Run;
+
+static Stream st_a, st_b;
+static int burst_n = 4; /* the game's vsyncs a picture */
+static int16_t dev[TAKE * CHANNELS];
+
+static void restart(void)
+{
+    SDL_ClearAudioStream(stream);
+    pull_setup(TAKE);
+}
+
+static uint32_t reg_nax(int voice)
+{
+    return spu2_sd_get_addr((uint16_t)(SPU2_SD_VADDR_NAX | SPU2_SD_VOICE(0, voice)));
+}
+
+static void effect_start(void)
+{
+    uint8_t *b = spu2_ram() + FX_AT;
+    int i;
+
+    memset(b, 0, FX_BLOCKS * 16);
+    for (i = 0; i < FX_BLOCKS; i++) {
+        b[i * 16] = 12;
+        b[i * 16 + 1] = i == 0 ? 4 : i == FX_BLOCKS - 1 ? 3 : 0;
+    }
+    spu2_sd_set_param(SPU2_SD_VPARAM_PITCH | SPU2_SD_VOICE(0, FX_VOICE), 0x1000);
+    spu2_sd_set_param(SPU2_SD_VPARAM_ADSR1 | SPU2_SD_VOICE(0, FX_VOICE), 0x00FF);
+    spu2_sd_set_param(SPU2_SD_VPARAM_ADSR2 | SPU2_SD_VOICE(0, FX_VOICE), 0x1FC0);
+    spu2_sd_set_addr(SPU2_SD_VADDR_SSA | SPU2_SD_VOICE(0, FX_VOICE), FX_AT);
+    spu2_sd_set_switch(SPU2_SD_SWITCH_KON | 0, 1u << FX_VOICE);
+}
+
+static void check_stream(Stream *s, Run *r)
+{
+    const double game_ms = (double)(game_frames - s->game0) / 48.0;
+    int c0, c1;
+    long b0, b1;
+    double off;
+
+    if (!s->begun ||
+        spu2_sd_get_param((uint16_t)(SPU2_SD_VPARAM_ENVX | SPU2_SD_VOICE(0, s->voice))) == 0) {
+        return;
+    }
+    b0 = block_at(s->voice, &c0);
+    b1 = block_at(s->voice + 1, &c1);
+    if (c0 != 0 || c1 != 1 || b0 < s->last_block || b1 < s->last_block) {
+        r->wrong++;
+    }
+    r->apart += b0 != b1;
+    /* a render of 960 frames at most between two looks: 32 blocks */
+    if (s->last_block >= 0 && b0 > s->last_block + 33) {
+        r->jumps += b0 - s->last_block;
+    }
+    s->last_block = b0;
+    off = game_ms - (double)b0 * 28.0 * 1000.0 / STREAM_RATE;
+    if (off > r->worst || -off > r->worst) {
+        r->worst = off < 0 ? -off : off;
+    }
+    r->end = off;
+}
+
+/* `ms` of a run: holes in the device's calls when `late`, one stall of the
+   game when `stall`; `second`: the second stream half way */
+static Run run(int ms, int late, int stall, int second, int triangle)
+{
+    long dev_at = 0, due = 0, now = 0, end = (long)ms * 1000;
+    uint64_t t0, fx0;
+    uint32_t fx_last;
+    double fx_moved = 0;
+    int burst, prev[2] = {0, 0};
+    Run r;
+
+    memset(&r, 0, sizeof r);
+    r.sum = 2166136261u;
+    ico_sif_host_reset();
+    ico_sndn2_host_reset();
+    CHECK(SgSndn2RemoteInit() == 0, "the driver's bind");
+    SgInit();
+    SgSetMasterVol(0, 0x3FFF, 0x3FFF);
+    SgSetMasterVol(1, 0x3FFF, 0x3FFF);
+    SgStAdpcmInit();
+    restart();
+    SgCalledTickProc();
+    stream_open(&st_a, 0, triangle);
+    SgCalledTickProc();
+    effect_start();
+    stream_play(&st_a);
+    memset(&st_b, 0, sizeof st_b);
+    t0 = sim_ns;
+    fx0 = spu2_time();
+    fx_last = 0;
+    while (now < end) {
+        now = due > now ? due : now;
+        if (stall && due / 1000 >= ms / 3 && (due - burst_n * VSYNC_US) / 1000 < ms / 3) {
+            now += 150000; /* the game's stall, which it catches up */
+        }
+        for (; dev_at <= now; dev_at += DEV_US) {
+            const long slot = dev_at / DEV_US;
+            int i;
+
+            if (late && slot > 40 && (slot % 40 < 3 || (slot >= 3000 && slot < 3020))) {
+                r.lost_ms += DEV_US / 1000.0;
+                continue; /* not served: the device plays nothing */
+            }
+            sim_ns = t0 + (uint64_t)dev_at * 1000u;
+            CHECK(SDL_GetAudioStreamData(stream, dev, (int)sizeof dev) == (int)sizeof dev,
+                  "a take was not full");
+            for (i = 0; i < TAKE * CHANNELS; i++) {
+                int d = dev[i] - prev[i & 1];
+
+                d = d < 0 ? -d : d;
+                /* the start and the stall ramp on their own */
+                if (slot > 60 && d > r.step) {
+                    r.step = d;
+                }
+                prev[i & 1] = dev[i];
+                r.sum = (r.sum ^ (uint16_t)dev[i]) * 16777619u;
+            }
+            r.out += TAKE;
+            if (spu2_time() > fx0) {
+                const uint32_t at = ((reg_nax(FX_VOICE) & ~15u) - FX_AT) / 16;
+
+                fx_moved += (at + FX_BLOCKS - fx_last) % FX_BLOCKS;
+                fx_last = at;
+            }
+            if (!triangle) {
+                check_stream(&st_a, &r);
+                if (st_b.voice != 0) {
+                    check_stream(&st_b, &r);
+                }
+            }
+        }
+        for (burst = 0; burst < burst_n; burst++) {
+            ico_audio_sdl_game_step(ico_audio_host_frames(60, (unsigned)(due / VSYNC_US)));
+            if (second && st_b.voice == 0 && due / 1000 > ms / 2) {
+                stream_open(&st_b, 2, 0);
+                SgCalledTickProc();
+                stream_play(&st_b);
+            }
+            stream_read(&st_a);
+            if (st_b.voice != 0) {
+                stream_read(&st_b);
+            }
+            SgCalledTickProc();
+            stream_begin(&st_a);
+            stream_begin(&st_b);
+            due += VSYNC_US;
+        }
+    }
+    sim_ns = t0 + (uint64_t)dev_at * 1000u;
+    r.fx_off = fx_moved * 28.0 - (double)(spu2_time() - fx0);
+    ico_audio_sdl_game_step(RATE); /* level again, the trim off */
+    SDL_GetAudioStreamData(stream, dev, (int)sizeof dev);
+    ico_audio_sdl_game_step(0);
+    return r;
+}
+
+static void show(const char *what, const Run *r)
+{
+    printf("%s: %.0f ms of the device's time lost; the stream %.0f ms from the game at most, "
+           "%.0f at the end; %ld blocks passed over, %d wrong, %d apart; the effect off by %.0f "
+           "samples; largest step %d; sum %08x\n",
+           what, r->lost_ms, r->worst, r->end, r->jumps, r->wrong, r->apart, r->fx_off, r->step,
+           (unsigned)r->sum);
+}
+
+static void test_late(void)
+{
+    Run r = run(SECONDS * 1000, 1, 1, 0, 0);
+
+    show("late", &r);
+    CHECK(r.lost_ms > 5000.0, "the script lost only %.0f ms", r.lost_ms);
+    CHECK(r.worst <= LIMIT_MS, "the stream was %.0f ms from the game (at most %d)", r.worst,
+          LIMIT_MS);
+    CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d callbacks with the channels apart",
+          r.wrong, r.apart);
+    CHECK(r.fx_off > -60 && r.fx_off < 60, "the effect moved %.0f samples more than rendered",
+          r.fx_off);
+
+    r = run(12000, 1, 0, 1, 0);
+    show("late, two streams", &r);
+    CHECK(r.worst <= LIMIT_TWO_MS, "a stream was %.0f ms from the game (at most %d)", r.worst,
+          LIMIT_TWO_MS);
+    CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d callbacks with the channels apart",
+          r.wrong, r.apart);
+}
+
+/* the punctual run's frames: SDL passes them through at ratio 1, so they
+   are the SPU2's, integers on every platform */
+#define PUNCTUAL_SUM 0x767D6042u
+
+static void test_punctual(void)
+{
+    Run r;
+
+    /* 30 pictures a second: the output's trim, which resamples, stays off */
+    burst_n = 2;
+    r = run(8000, 0, 0, 1, 0);
+    burst_n = 4;
+    show("punctual", &r);
+    CHECK(r.sum == PUNCTUAL_SUM, "the frames changed: sum %08x", (unsigned)r.sum);
+    CHECK(r.jumps == 0 && r.wrong == 0, "%ld blocks passed over, %d wrong", r.jumps, r.wrong);
+    /* a stall of the game alone moves no stream either */
+    r = run(8000, 0, 1, 0, 0);
+    show("punctual, the game stalled", &r);
+    CHECK(r.jumps == 0 && r.wrong == 0, "%ld blocks passed over, %d wrong", r.jumps, r.wrong);
+}
+
+static void test_join(void)
+{
+    const Run a = run(5000, 0, 0, 0, 1);
+    const Run b = run(5000, 1, 0, 0, 1);
+
+    show("the join, punctual", &a);
+    show("the join, late", &b);
+    CHECK(a.step > 0 && b.step <= a.step + a.step / 2,
+          "the largest step is %d with skips, %d without", b.step, a.step);
+}
+
+/* --- the log ------------------------------------------------------------------------ */
+
+#define LOG_FILE "audio_follow_test.log"
+
+static char logged[8192];
+
+static void log_block(void)
+{
+    static long from;
+    FILE *f;
+    size_t n = 0;
+
+    ico_audio_sdl_log_summary();
+    fflush(stderr);
+    f = fopen(LOG_FILE, "rb");
+    if (f != NULL) {
+        fseek(f, from, SEEK_SET);
+        n = fread(logged, 1, sizeof logged - 1, f);
+        from = ftell(f);
+        fclose(f);
+    }
+    logged[n] = '\0';
+}
+
+/* the number before `word` of the lost line, -1 without the line */
+static double lost_number(const char *before)
+{
+    const char *line = strstr(logged, "audio: the device went without sound for ");
+    const char *p = line != NULL ? strstr(line, before) : NULL;
+
+    return p != NULL ? strtod(p + strlen(before), NULL) : -1.0;
+}
+
+static int slow_render; /* the renders that take 45 ms */
+
+static void test_render(int16_t *frames, int count)
+{
+    device_render(frames, count);
+    if (slow_render > 0) {
+        slow_render--;
+        sim_ns += 45000000u;
+    }
+}
+
+static int hold_state;
+
+static int SDLCALL lock_holder(void *user)
+{
+    (void)user;
+    ico_audio_lock();
+    __atomic_store_n(&hold_state, 1, __ATOMIC_RELEASE);
+    while (__atomic_load_n(&hold_state, __ATOMIC_ACQUIRE) != 2) {
+        SDL_Delay(1);
+    }
+    ico_audio_unlock();
+    return 0;
+}
+
+static int test_log(void)
+{
+    SDL_Thread *t;
+    Run r;
+    double ms;
+    int i;
+
+    if (freopen(LOG_FILE, "w", stderr) == NULL) {
+        printf("cannot write " LOG_FILE "\n");
+        return 1;
+    }
+    log_block();
+    r = run(5000, 1, 0, 0, 0);
+    log_block();
+    printf("%s", logged);
+    ms = lost_number("audio: the device went without sound for ");
+    CHECK(ms > r.lost_ms * 0.95 && ms < r.lost_ms * 1.05, "%.0f ms logged, %.0f lost", ms,
+          r.lost_ms);
+    CHECK(strstr(logged, " 0 followed a callback") != NULL, "a callback called long");
+    CHECK(strstr(logged, "ms behind the game") != NULL, "no place of the stream");
+
+    r = run(5000, 0, 0, 0, 0);
+    log_block();
+    CHECK(strstr(logged, "audio: ") != NULL && lost_number("audio: ") < 0,
+          "a lost line after a punctual block");
+
+    /* the callback's own run */
+    restart();
+    for (i = 0; i < 100; i++) {
+        const uint64_t at = sim_ns;
+
+        slow_render = i == 50;
+        ico_audio_sdl_game_step(TAKE);
+        SDL_GetAudioStreamData(stream, dev, (int)sizeof dev);
+        sim_ns = sim_ns > at + 10000000u ? sim_ns : at + 10000000u;
+    }
+    log_block();
+    printf("%s", logged);
+    CHECK(strstr(logged, " 1 followed a callback") != NULL, "the long callback is not named");
+
+    /* the lock held elsewhere while a callback comes late */
+    t = SDL_CreateThread(lock_holder, "holder", NULL);
+    while (__atomic_load_n(&hold_state, __ATOMIC_ACQUIRE) != 1) {
+        SDL_Delay(1);
+    }
+    sim_ns += 40000000u;
+    sim_creep = 200000;
+    ico_audio_sdl_game_step(TAKE);
+    SDL_GetAudioStreamData(stream, dev, (int)sizeof dev);
+    sim_creep = 0;
+    __atomic_store_n(&hold_state, 2, __ATOMIC_RELEASE);
+    SDL_WaitThread(t, NULL);
+    log_block();
+    printf("%s", logged);
+    CHECK(strstr(logged, "held by lock_holder") != NULL, "the lock's holder is not named");
+
+    /* the failures above, where they can be read */
+    if (ico_check_failures != 0) {
+        FILE *f = fopen(LOG_FILE, "rb");
+
+        while (f != NULL && fgets(logged, (int)sizeof logged, f) != NULL) {
+            if (strncmp(logged, "FAIL", 4) == 0) {
+                printf("%s", logged);
+            }
+        }
+        if (f != NULL) {
+            fclose(f);
+        }
+    }
+    return 0;
+}
+
+int main(void)
+{
+    const SDL_AudioSpec spec = {SDL_AUDIO_S16LE, CHANNELS, RATE};
+
+    if (!SDL_Init(0)) {
+        fprintf(stderr, "audio_follow_test: SDL_Init: %s\n", SDL_GetError());
+        return 1;
+    }
+    stream = SDL_CreateAudioStream(&spec, &spec);
+    if (stream == NULL || lock_create() != 0) {
+        fprintf(stderr, "audio_follow_test: SDL stream or mutex: %s\n", SDL_GetError());
+        return 1;
+    }
+    pull_render = test_render;
+    SDL_SetAudioStreamGetCallback(stream, pull_cb, NULL);
+    ico_audio_set_volume(1.0);
+
+    test_late();
+    test_punctual();
+    test_join();
+    if (test_log() != 0) {
+        ico_check_failures++;
+    }
+
+    SDL_DestroyAudioStream(stream);
+    stream = NULL;
+    lock_destroy();
+    pull_render = NULL;
+    SDL_Quit();
+    printf("audio_follow_test: %d failure(s)\n", ico_check_failures);
+    return ico_check_summary("audio_follow_test");
+}
