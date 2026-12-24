@@ -168,6 +168,11 @@ static void test_between(void)
     key(SDL_SCANCODE_F, false, false, 0);
     READS(0, ICO_PAD_SQUARE, "10");
 
+    /* a touch tap that waited for its read as the screen came */
+    ico_input_tap_hold(0, ICO_PAD_CROSS, 0xFFFFu, SDL_GetTicksNS());
+    ico_input_sdl_covered();
+    READS(0, 0xFFFFu, "00");
+
     /* a state loaded with a tap taken in and one still in SDL's queue */
     tap(0, SDL_GAMEPAD_BUTTON_SOUTH);
     tap(0, SDL_GAMEPAD_BUTTON_SOUTH);

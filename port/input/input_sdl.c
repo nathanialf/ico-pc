@@ -1054,7 +1054,7 @@ static void uncover(void)
     for (int i = 0; i < MAX_PADS; i++) {
         ico_pad_hold_cover(&s_padHold[i]);
     }
-    drop_kept();
+    ico_input_state_loaded(); /* the kept ones as at a state's load, the touch screen's too */
     for (int k = 0; k < ICO_KEY_COUNT; k++) {
         s_keyCover[k] = !s_raw.key[k];
     }
