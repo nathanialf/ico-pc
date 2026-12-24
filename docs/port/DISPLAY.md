@@ -278,8 +278,8 @@ The renderer makes the targets, then the pipelines and checks the new state lack
 
 - A state this renderer was in has nothing to prepare: no check, no pipeline, no screen
   (`port/render/rd_change_plan.c`).
-- For any other, each check about to run counts what it took when it last ran, scaled up by the
-  texels, and each missing pipeline the time one took in the last change (`rd_display_expected_ms`).
+- For any other, each check about to run counts what it took at the last two sizes it ran at (a fixed
+  part and one by the texels; with one size measured, half of it is taken as the texels'), and each missing pipeline the time one took in the last change (`rd_display_expected_ms`).
 
 **The progress screen** (`port/platform/start_change.c`). A change expected to take 500 ms or more
 shows it from the first step to the last. A shorter one shows none; if it turns out long after all,

@@ -43,6 +43,7 @@
 #include "rd_const_spec.h"
 #include "rd_fog_straight.h"
 #include "rd_glow_box.h"
+#include "rd_change_plan.h"
 #include "rd_internal.h"
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
@@ -460,8 +461,27 @@ static void order(void)
     rd_shutdown();
 }
 
+/* the time expected of a check at a size, from one and from two others */
+static void costs(void)
+{
+    struct {
+        double texels, ms, at, wasMs, wasAt, want;
+    } k[] = {{100.0, 40.0, 100.0, 0.0, 0.0, 40.0},    {400.0, 40.0, 100.0, 0.0, 0.0, 100.0},
+             {50.0, 40.0, 100.0, 0.0, 0.0, 40.0},     {400.0, 60.0, 200.0, 40.0, 100.0, 100.0},
+             {100.0, 60.0, 200.0, 40.0, 100.0, 40.0}, {400.0, 40.0, 200.0, 60.0, 100.0, 60.0},
+             {1.0, 100.0, 200.0, 1.0, 100.0, 25.0}};
+
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        const double got = rd__check_cost_at(k[i].texels, k[i].ms, k[i].at, k[i].wasMs, k[i].wasAt);
+        CHECK(got > k[i].want - 0.01 && got < k[i].want + 0.01,
+              "the cost at %.0f texels (case %zu): %.2f ms, %.2f expected", k[i].texels, i, got,
+              k[i].want);
+    }
+}
+
 int main(int argc, char **argv)
 {
+    costs();
     char file[600];
     snprintf(file, sizeof(file), "%s", argc > 1 ? argv[1] : "rd_display_checks_test.txt");
     (void)remove(file);

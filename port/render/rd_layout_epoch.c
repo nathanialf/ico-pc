@@ -41,7 +41,7 @@ bool rd__layout_stale(const RdFrame *f)
     }
     if (__atomic_exchange_n(&s_said, now, __ATOMIC_ACQ_REL) != now) {
         rd__log("display change: frame %u, recorded for the layout before it (%ux%u), is not "
-                "shown: the next picture is the first one recorded for %ux%u",
+                "shown: the next picture is the first one recorded after the change (%ux%u)",
                 f->number, f->gsW, f->gsH, g_rd.gsW, g_rd.gsH);
     }
     return true;

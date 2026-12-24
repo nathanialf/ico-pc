@@ -29,4 +29,9 @@ void rd__plan_made(uint32_t made, double ms);
 /* the state in force has its verdicts and pipelines */
 void rd__plan_known(void);
 
+/* what a check takes at texels: a part that is always there and one by the
+ * texels, from its last run (ms at `at` texels) and the last at another size
+ * (wasAt 0: none) */
+double rd__check_cost_at(double texels, double ms, double at, double wasMs, double wasAt);
+
 #endif

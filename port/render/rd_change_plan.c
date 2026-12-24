@@ -29,6 +29,22 @@ static bool has(uint64_t state)
     return false;
 }
 
+double rd__check_cost_at(double texels, double ms, double at, double wasMs, double wasAt)
+{
+    double perTexel = 0.0;
+    if (wasAt > 0.0 && wasAt != at) {
+        perTexel = (ms - wasMs) / (at - wasAt);
+    } else if (texels > at && at > 0.0) {
+        perTexel = 0.5 * ms / at; /* one size measured: half of it taken as the texels' */
+    }
+    if (!(perTexel > 0.0)) {
+        return ms > wasMs || !(wasAt > 0.0) ? ms : wasMs; /* noise: the dearer of the two */
+    }
+    const double v = ms + perTexel * (texels - at);
+    const double least = 0.25 * ms;
+    return v > least ? v : least;
+}
+
 void rd__plan_forget(void)
 {
     memset(&s_plan, 0, sizeof(s_plan));

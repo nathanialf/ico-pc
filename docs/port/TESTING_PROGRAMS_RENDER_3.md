@@ -231,7 +231,7 @@ the start-up screen as the renderer draws it, and three entries the first page h
   width before, is neither asked for nor walked, the checks are no busy renderer to the next frame's
   gate, and the change's time is told once to the window's pace; back at a size, the first of nine
   among them, no check of the change draws at all (the blend's and the fog's too), none is named and
-  the renderer expects 0 ms of it; a kept verdict leaves its unit on or off, with
+  the renderer expects 0 ms of it; the time expected of a check from one and from two sizes; a kept verdict leaves its unit on or off, with
   the same words, as its check did, passing and failing; a check that draws is named to the crash
   record first and a kept one is not; the background set's list holds every pipeline the verdicts
   reach (Vulkan); and a start after more sizes than a unit keeps lines for takes its own lines of
@@ -244,7 +244,7 @@ the start-up screen as the renderer draws it, and three entries the first page h
   show the last picture again at each, run no check and leave SCENE as it is, which follows the
   settled size. `turned`
   (`ICO_VK_FAKE_TRANSFORM=90`): a progress screen's present after a picture whose box blit drew the
-  turned image itself is turned into the image too. About 5 s each. No device: SKIP.
+  turned image itself is turned into the image too. About 20 s and 8 s. No device: SKIP.
 - `rd_check_apart_test.c`, `rd_compile_sum_test.c` (ctests `rd_check_apart`, `rd_compile_sum`; CPU
   only): the words of a failed self-test's two pictures (counts by channel and level, the first
   texels, the blend's exact sum and its distance from a tie) and of the compile time by shader.

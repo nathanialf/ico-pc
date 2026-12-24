@@ -601,7 +601,7 @@ rd_display_change_2x_vk11 3.65
 rd_display_change_gl 4.27
 rd_display_checks 38  # estimate: 19 s on the build PC (linux-x64, gcc) times 2
 rd_display_checks_fail 11  # estimate: 5.4 s on the build PC (linux-x64, gcc) times 2
-rd_display_shown 10  # estimate: 5 s on the build PC (linux-x64, gcc) times 2
+rd_display_shown 40  # estimate: 20 s on the build PC (linux-x64, gcc) times 2
 rd_display_shown_turned 10  # estimate: 5 s on the build PC (linux-x64, gcc) times 2
 rd_draw_pattern_adreno 58.48
 rd_draw_pattern_desktop 58.81

@@ -561,9 +561,10 @@ static bool s_keptOne; /* the last check of runRange took a kept verdict (rd_che
 static bool s_waits[RD_CHECK_COUNT];
 
 /* what each check took when it last ran, for the next change's estimate
-   (rd_change_plan.h), and the texels it ran at */
+   (rd_change_plan.h), and the texels it ran at; and the same of the last run
+   at another size */
 static struct {
-    double ms, texels;
+    double ms, texels, wasMs, wasTexels;
 } s_cost[RD_CHECK_COUNT];
 
 void rd__checks_init(void)
@@ -616,8 +617,13 @@ static void costNote(int i, double ms)
 {
     uint32_t tw, th;
     sceneSize(&tw, &th);
+    const double texels = (double)tw * (double)th;
+    if (s_cost[i].texels > 0.0 && s_cost[i].texels != texels) {
+        s_cost[i].wasMs = s_cost[i].ms;
+        s_cost[i].wasTexels = s_cost[i].texels;
+    }
     s_cost[i].ms = ms;
-    s_cost[i].texels = (double)tw * (double)th;
+    s_cost[i].texels = texels;
 }
 
 /* rd.h rd_set_check_progress_fn: the switch's watch (the window's); kept
@@ -971,9 +977,8 @@ double rd__checks_expect_ms(void)
             lack++; /* never run here: as long as the others are on average */
             continue;
         }
-        /* a check draws a fixed part and one of SCENE's size: never less for fewer texels */
-        const double k = (double)tw * (double)th / s_cost[i].texels;
-        all += s_cost[i].ms * (k > 1.0 ? k : 1.0);
+        all += rd__check_cost_at((double)tw * (double)th, s_cost[i].ms, s_cost[i].texels,
+                                 s_cost[i].wasMs, s_cost[i].wasTexels);
         have++;
     }
     return have ? all * (double)(have + lack) / (double)have : 0.0;
