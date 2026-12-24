@@ -82,10 +82,11 @@ static int memFind(const RdPpJudge *j, int32_t stage)
 }
 
 /* the stage was timed: not again, the form in force its own */
-static void memPut(RdPpJudge *j, int32_t stage)
+static void memPut(RdPpJudge *j, int32_t stage, bool answered)
 {
     if (j->nMem < RD_PP_STAGES && memFind(j, stage) < 0) {
         j->mem[j->nMem].stage = stage;
+        j->mem[j->nMem].answered = answered;
         j->mem[j->nMem++].off = j->off;
     }
 }
@@ -116,7 +117,7 @@ static void endUnanswered(RdPpJudge *j, const char *why, bool counted, bool time
         j->trials--;
     }
     if (timed) {
-        memPut(j, j->t.stage);
+        memPut(j, j->t.stage, false);
     }
     capCheck(j);
 }
@@ -202,7 +203,7 @@ static void answer(RdPpJudge *j, double nowMs)
     j->rate.afterMs = nowMs;
     j->rate.afterN = 0;
     j->rate.stage = j->t.stage;
-    memPut(j, j->t.stage);
+    memPut(j, j->t.stage, true);
     capCheck(j);
 }
 
@@ -242,7 +243,7 @@ RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool r
         j->stageMs = nowMs;
         j->rate.after = false;
         const int m = memFind(j, stage);
-        if (m >= 0) {
+        if (m >= 0 && j->mem[m].answered) { /* one given up has no form of its own */
             j->off = j->mem[m].off;
             j->from = stage;
         }

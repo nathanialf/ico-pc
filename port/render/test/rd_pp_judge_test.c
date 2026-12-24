@@ -376,6 +376,29 @@ static void testBlock(void)
           "%s", l);
 }
 
+/* a stage given up without an answer is timed no more and has no form of its
+   own: back in it the last answer stands, and the line says whose */
+static void testGivenUp(void)
+{
+    start();
+    double t = 0.0;
+    for (int i = 0; i < 400; i++, t += 200.0) { /* no picture counted */
+        const RdPpIn in = {rd_pp_begin(&s_j, 5, t, false, true), false, 200.0, 20.0, 10000.0};
+        rd_pp_collect(&s_j, &in);
+    }
+    CHECK(strcmp(rd_pp_why_none(&s_j, t, true), "this stage was timed") == 0, "stage 5 not timed");
+    CHECK(s_j.from == -1, "stage %ld's answer", (long)s_j.from);
+    for (int i = 0; i < 400; i++, t += 200.0) {
+        const RdPpTag tag = rd_pp_begin(&s_j, 6, t, false, true);
+        const RdPpIn in = {tag, true, tag.off ? 160.0 : 200.0, 20.0, 10000.0};
+        rd_pp_collect(&s_j, &in);
+    }
+    CHECK(s_j.off && s_j.from == 6, "off %d, stage %ld's answer", s_j.off, (long)s_j.from);
+    (void)rd_pp_begin(&s_j, 5, t, false, true);
+    CHECK(s_j.off && s_j.from == 6, "in stage 5: off %d, stage %ld's answer", s_j.off,
+          (long)s_j.from);
+}
+
 /* rd_held_make.h: pipelines made while a load holds the picture */
 static void testHeld(void)
 {
@@ -405,6 +428,7 @@ int main(void)
     testStages();
     testHold();
     testLog();
+    testGivenUp();
     testBlock();
     if (failures) {
         printf("rd_pp_judge: %d failures\n", failures);

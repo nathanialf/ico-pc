@@ -3967,8 +3967,9 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                 e->count = 0; /* no FrameCB for its target: the old way */
             }
             if (e->count) {
-                e->ppSig = rd__ppj_cmd_sig(&st.ds, st.color, st.depth, (uint8_t)c->type, e->src.vs,
-                                           e->src.m);
+                e->ppSig =
+                    rd__ppj_command(f, c, &st, e->src.p.prog, e->src.vs,
+                                    e->src.p.clip == RD_VU_CLIP_SCISSOR, e->src.m, &e->src.vcb);
             }
             s_preN++;
         }

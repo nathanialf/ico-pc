@@ -2270,13 +2270,23 @@ two pictures of play, are made in the same way there; a pass keeps its stand-in,
 until then. A trial may begin once eight pictures in a row missed none; one they do not ask for is
 not waited for.
 
-A picture without the pre-pass makes none either. Each command the pre-pass would take is known by
-what its draws' pipelines follow from: its state, targets, program and mesh (`rd__ppj_cmd_sig`).
-Before the form of a picture is settled every command is looked up (`rd__ppj_cmd_known`): one not
-drawn before, or one whose pipeline is still missing, and the picture is drawn with the pre-pass,
-which draws everything from the start, and the command is learnt and its pipeline queued for the
-next load. A command whose draws ask for another pipeline than they did makes it at its draw; it is
-logged and counted. A pipeline that cannot be made ends the timing for the run.
+A picture without the pre-pass makes none either. Before the form of a picture is settled the
+pipelines each of its commands would take without it are planned from what the draw's plan reads:
+the state, the targets, the program, the alpha range of the mesh or the sprites under the texture
+and the fade, code 36's cut draws (`rd_pp_ahead.c`; DATE by the snapshot and by the stencil bit,
+where the device has it). They are asked for whether or not the command draws in this picture: one
+that adds nothing now, or whose batches have no cut triangle, may draw in the next. A command is
+known by its state and those pipelines (`rd__ppj_command`), never by the mesh's place in memory.
+With a command not seen before, or with a pipeline missing (planned, or asked for by its draws: `rd__ppj_cmd_known`), the
+picture is drawn with the pre-pass, which draws everything from the start, and the missing ones are
+queued for the next load. What is left: a draw whose own pass changes its pipeline in a way neither
+the plan nor an earlier draw of the command had; it makes it then, logged and counted. A pipeline
+that cannot be made ends the timing for the run.
+
+**Without GPU times** nothing is timed: the forms differ in the GPU's work, which the render
+thread's time does not hold. After 120 pictures in a row without one the log says so once. The
+start-up checks' replays, also those a display change runs in play, are drawn with the pre-pass
+whatever is in force and are not judged.
 
 **The lines.** After each hold `pipelines: N made while a load held the picture for ... s: ... ms in
 all, the longest ... ms; still to make, at the next load: ...`; then `VU pre-pass timed in play:
@@ -2300,7 +2310,7 @@ pipelines still to make, no play or cutscene, the stage timed already, too soon 
 answer, the run's trials used up, the device lost. Where there were any it adds the pictures drawn
 with it for a draw not seen before and the pipelines made between pictures of play. The pre-pass's part is what it costs; the slots are the triangles
 it took over, whose corners the draws evaluate three times each without it. Tests: `rd_pp_judge` (the rules and the lines), `rd_held_make` (none made
-in play), `rd_pp_judge_ab`, `_alt`, `_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
+in play, the commands left out or with another mesh, no GPU times, a loaded state, a check's replay), `rd_pp_judge_ab`, `_alt`, `_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
 timed).
 
 ### The plain path

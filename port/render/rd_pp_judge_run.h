@@ -12,14 +12,16 @@
  * missing (rd__ppj_pipeline).  Scenes ask for about five of the 42.  A trial
  * begins once RD_PP's pictures in a row missed none.  A picture without the
  * pre-pass must not make one either: each command the pre-pass would take is
- * known by its state, program and mesh (rd__ppj_cmd_sig), and a picture with a
- * command not drawn before, or whose pipeline is missing, is drawn with it
- * (vuPrepassRun asks rd__ppj_cmd_known before the form is settled) and learns
- * the command.  A replay without the pre-pass records nothing and draws every
+ * known by its state, its program and the pipelines planned for it before any
+ * draw (rd__ppj_command), and a picture with a command not seen before, or
+ * with a pipeline missing, is drawn with it (vuPrepassRun asks
+ * rd__ppj_cmd_known before the form is settled) and learns the command.  The planned ones are
+ * asked for whether or not the command draws (a cull or an effect that adds
+ * nothing may leave it out now and not in the next picture).  No trial without the device's GPU times.  A replay without the pre-pass records nothing and draws every
  * command through its program's own entry (vuPrepassRun returns before the
  * record, as [dev] vu_prepass_min does).  Everywhere else nothing here runs
- * and the pre-pass is as before.  The start-up tests' replays always draw
- * with it. */
+ * and the pre-pass is as before.  The start-up checks' replays, also those a
+ * display change runs in play, always draw with it. */
 #ifndef PORT_RENDER_RD_PP_JUDGE_RUN_H
 #define PORT_RENDER_RD_PP_JUDGE_RUN_H
 
@@ -30,6 +32,11 @@
 struct RdPerfRecord;
 struct RdPipeKeyInt;
 struct RdDrawState;
+struct RdFrame;
+struct RdCmd;
+struct RdStateBlock;
+struct RdMeshRec;
+struct IcoVuCB;
 
 /* the pre-pass is timed in play on this device (rd_pp_judge.h rd_pp_wanted) */
 bool rd__ppj_wanted(void);
@@ -52,12 +59,21 @@ bool rd__ppj_off(void);
    whether it is left out.  velocity: a command's velocity needs the record,
    so it is not; known: rd__ppj_cmd_known held for each of its commands */
 bool rd__ppj_skip(bool velocity, bool known);
-/* a command the pre-pass would take, 0 where nothing is decided here: its
-   state ds, targets, type, program entry and mesh (NULL none) */
+/* the replay being made asks for the pipelines without the pre-pass */
+bool rd__ppj_asks(void);
+/* a command the pre-pass would take, as it is known from picture to picture, 0
+   where nothing is decided here (rd_pp_ahead.c): its state block, program,
+   that program's entry, whether it has code 36's cut draws, its mesh (NULL
+   none) and its VuCB.  Its pipelines without the pre-pass are planned */
+uint64_t rd__ppj_command(const struct RdFrame *f, const struct RdCmd *c,
+                         const struct RdStateBlock *st, uint8_t prog, uint8_t progVs, bool cuts,
+                         const struct RdMeshRec *m, const struct IcoVuCB *vcb);
+/* its second half: from the state ds, the targets, the type, the entry and the
+   n keys planned, of which the ones not made are queued for the next load */
 uint64_t rd__ppj_cmd_sig(const struct RdDrawState *ds, uint32_t color, uint32_t depth, uint8_t type,
-                         uint8_t progVs, const void *mesh);
-/* it may be drawn without the pre-pass: an earlier picture drew it and every
-   pipeline its own entry asks for is made */
+                         uint8_t progVs, const struct RdPipeKeyInt *keys, uint32_t n);
+/* it may be drawn without the pre-pass: an earlier picture had it and every
+   pipeline its own entry asks for, or would, is made */
 bool rd__ppj_cmd_known(uint64_t sig);
 /* its draws, between which rd__ppj_pipeline is asked */
 void rd__ppj_cmd_begin(uint64_t sig);

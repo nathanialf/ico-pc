@@ -14,6 +14,7 @@
  * rd_pp_judge_run.c, tested by test/rd_pp_judge_test.c), beside the attempts'
  * judge of rd_ab.h, whose rule (no difference: off, one answer a run) is not
  * this one's:
+ *   - no trial where the device gives no GPU times (rd_pp_judge_run.c);
  *   - a trial starts RD_PP_START_MS into a stage's scenery (play or a
  *     cutscene; not the title, a menu, a movie, nor right after a save state
  *     was loaded: rd_pp_scenery, rd_pp_break), once in a stage, a further one
@@ -40,8 +41,8 @@
  *     without it 27.0 ms (GPU 27.0, render thread 24.0); the median pair
  *     15.6 % dearer with it, 8 of 8 dearer, 0 left out: off from here (it was
  *     on)
- *   VU pre-pass timed in play, stage 10: pictures a second: 4.1 before the
- *     trial (on), 5.2 in the 30 s after the answer (off)
+ *   VU pre-pass timed in play, stage 10: pictures a second: in the trial 5.0
+ *     with it, 6.2 without it; in the 30 s after the answer 6.2 (off)
  *   VU pre-pass timed in play, stage 10: a trial begins (it is on)
  *   VU pre-pass timed in play, stage 10: 16 pairs, ...: no clear difference
  *     (5 % and 13 of 16 one way are asked): it stays on
@@ -107,7 +108,7 @@ typedef struct RdPpJudge {
 
     struct {
         int32_t stage;
-        bool off;
+        bool off, answered; /* timed; with an answer, not only given up */
     } mem[RD_PP_STAGES];
 
     int nMem;

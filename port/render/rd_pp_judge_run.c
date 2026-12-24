@@ -13,6 +13,7 @@
 #include "rd_bench_pipes.h" /* rd__pipeline_cached */
 #include "rd_nodiscard.h"   /* rd__pipeline_twin */
 #include "rd_pp_judge.h"
+#include "rd_start_checks.h"  /* rd__checks_idle */
 #include "rd_vu_compact.h"    /* rd__attempt_selftest_name */
 #include "rd_vu_skin_check.h" /* rd__vu_prepass_selftest_running */
 
@@ -35,12 +36,13 @@ static uint32_t s_jump;      /* __atomic: a save state was loaded */
    (rd__ppj_cmd_sig): whether every pipeline their own entries ask for is made */
 #define PPJ_CMDS 2048u /* a power of two; emptied at three quarters */
 
-enum { PPJ_CMD_NEW = 0, PPJ_CMD_MADE, PPJ_CMD_MISSING, PPJ_CMD_SILENT };
-
-static struct {
+typedef struct CmdSeen {
     uint64_t sig;
-    uint8_t state;
-} s_cmd[PPJ_CMDS];
+    bool missing; /* a pipeline its draws asked for was not made */
+    bool lacks;   /* one planned for it is not (this picture's look) */
+} CmdSeen;
+
+static CmdSeen s_cmd[PPJ_CMDS];
 
 static uint32_t s_cmdN;
 static uint64_t s_cmdSig; /* the command being drawn, 0 none */
@@ -51,6 +53,10 @@ static uint32_t s_ownN, s_inPlay,
     s_forced;          /* made between pictures; drawn with it for a new command */
 static double s_ownMs; /* the first asked for */
 static bool s_readySaid, s_failed;
+#define PPJ_UNTIMED 120u /* pictures in a row without a GPU time: the device gives none */
+static bool s_timed;     /* the device gives the pictures' GPU times */
+static uint32_t s_untimed;
+static bool s_untimedSaid;
 static bool s_auto;        /* the judge decides (not ICO_RD_AB's fixed forms) */
 static uint32_t s_inForce; /* __atomic: play draws without the pre-pass (rd_vu_prepass_on) */
 
@@ -103,9 +109,10 @@ void rd__ppj_begin(RdPerfRecord *r, int32_t stage, bool scenery, int mode, bool 
 {
     made();
     s_open = s_off = false;
-    /* the start-up tests compare the two forms themselves */
+    /* the start-up checks' replays, also those of a display change in play:
+       with it, whatever is in force, and none of them judged */
     if (!rd__ppj_wanted() || rd__vu_prepass_selftest_running() ||
-        rd__attempt_selftest_name() != NULL) {
+        rd__attempt_selftest_name() != NULL || !rd__checks_idle()) {
         return;
     }
     const double now = rd__now_ms();
@@ -115,7 +122,7 @@ void rd__ppj_begin(RdPerfRecord *r, int32_t stage, bool scenery, int mode, bool 
     if (mode == RD_AB_AUTO) {
         rd_pp_scenery(&s_j, scenery, now);
         const RdPpTag tag = rd_pp_begin(&s_j, stage, now, r->keep != 0,
-                                        !s_failed && s_ready >= PPJ_READY && !otherBusy);
+                                        !s_failed && s_ready >= PPJ_READY && s_timed && !otherBusy);
         s_auto = true;
         r->ppTrial = tag.trial;
         r->ppSeq = tag.seq;
@@ -174,7 +181,22 @@ void rd__ppj_collect(const RdPerfRecord *r)
     /* readbackMs lies before the record's start, not in totalMs */
     const double own = r->totalMs - r->waitMs - r->acquireMs - r->presentMs;
     const double cpuMs = own > 0.0 ? own : 0.0;
-    const bool counted = r->ppUsed && !r->ppUnmade && r->gpuValid && gpuMs > 0.0;
+    const bool timed = r->gpuValid && gpuMs > 0.0;
+    if (timed) {
+        s_timed = true;
+        s_untimed = 0;
+    } else if (r->ppUsed && s_untimed < PPJ_UNTIMED && ++s_untimed == PPJ_UNTIMED) {
+        /* the render thread's time alone would not do: the GPU's work of a
+           form is not in it, and that is what the forms differ in */
+        s_timed = false;
+        if (!s_untimedSaid) {
+            s_untimedSaid = true;
+            rd__log("VU pre-pass timed in play: the graphics device gives no GPU times (%u "
+                    "pictures in a row): no trial without them, it stays %s",
+                    s_untimed, s_j.off ? "off" : "on");
+        }
+    }
+    const bool counted = r->ppUsed && !r->ppUnmade && timed;
     const RdPpIn in = {{r->ppTrial, r->ppSeq, r->ppStage, r->ppEpoch, r->ppOff},
                        counted,
                        gpuMs,
@@ -182,7 +204,7 @@ void rd__ppj_collect(const RdPerfRecord *r)
                        (double)r->vuTris};
     rd_pp_collect(&s_j, &in);
     /* the line has the pre-pass's cost before the second set is made too */
-    if ((counted || (r->ppUsed && !r->ppOff && r->gpuValid && gpuMs > 0.0)) && !r->keep) {
+    if ((counted || (r->ppUsed && !r->ppOff && timed)) && !r->keep) {
         rd_pp_block_add(&s_block, r->ppOff != 0, gpuMs, cpuMs, r->gpuPrepassMs, r->vuPreVertices,
                         r->vuTriSlots, r->vuTris);
     }
@@ -222,7 +244,8 @@ void rd__ppj_renderer(void)
     s_ready = 0;
     rd__ppj_set_changed();
     s_ownN = 0;
-    s_readySaid = s_failed = false;
+    s_readySaid = s_failed = s_timed = false;
+    s_untimed = 0;
     rd_pp_forget(&s_j);
     memset(&s_block, 0, sizeof(s_block));
     inForce();
@@ -245,42 +268,9 @@ bool rd__ppj_off(void)
     return s_open && s_off;
 }
 
-uint64_t rd__ppj_cmd_sig(const RdDrawState *ds, uint32_t color, uint32_t depth, uint8_t type,
-                         uint8_t progVs, const void *mesh)
+bool rd__ppj_asks(void)
 {
-    if (!s_open || !s_auto) {
-        return 0u;
-    }
-    /* what the plan of a VU draw reads (rd_alpha_plan.c, rd_state.c): the
-       state but the samplers, FIX by the side of 0x80 it is on, the targets,
-       the program and the mesh (its vertices' alpha) */
-    const uint8_t fix = ds->blendFix == 0u     ? 0u
-                        : ds->blendFix < 128u  ? 1u
-                        : ds->blendFix == 128u ? 2u
-                                               : 3u;
-
-    struct {
-        RdTestState test;
-        uint32_t color, depth, fbmsk;
-        uint8_t b[16];
-        const void *mesh;
-    } k;
-
-    memset(&k, 0, sizeof(k));
-    k.test = ds->test;
-    k.color = color;
-    k.depth = depth;
-    k.fbmsk = ds->fbmsk;
-    const uint8_t b[] = {ds->blend,    fix,      ds->abe,   ds->pabe, ds->fba,       ds->zwrite,
-                         ds->colclamp, ds->texa, ds->texFn, ds->tcc,  ds->colorMask, ds->texEnabled,
-                         type,         progVs};
-    memcpy(k.b, b, sizeof(b));
-    k.mesh = mesh;
-    uint64_t h = 1469598103934665603ull; /* FNV-1a */
-    for (size_t i = 0; i < sizeof(k); i++) {
-        h = (h ^ ((const uint8_t *)&k)[i]) * 1099511628211ull;
-    }
-    return h != 0u ? h : 1u;
+    return s_open && s_auto && s_ask;
 }
 
 /* its place in the table (sig 0 there: free) */
@@ -293,14 +283,85 @@ static uint32_t cmdAt(uint64_t sig)
     return i;
 }
 
+/* a pipeline without the pre-pass that is not made, among those asked for */
+static void ownAsk(const RdPipeKeyInt *norm)
+{
+    if (!rd__ppj_own_has(norm) && s_ownN < PPJ_OWN) {
+        s_ownMs = s_ownN == 0u ? rd__now_ms() : s_ownMs;
+        s_own[s_ownN++] = *norm;
+        s_readySaid = false;
+    }
+}
+
+static uint64_t fnv(uint64_t h, const void *p, size_t n)
+{
+    for (size_t i = 0; i < n; i++) {
+        h = (h ^ ((const uint8_t *)p)[i]) * 1099511628211ull;
+    }
+    return h;
+}
+
+uint64_t rd__ppj_cmd_sig(const RdDrawState *ds, uint32_t color, uint32_t depth, uint8_t type,
+                         uint8_t progVs, const RdPipeKeyInt *keys, uint32_t n)
+{
+    if (!rd__ppj_asks()) {
+        return 0u;
+    }
+    /* the state but the samplers, FIX by the side of 0x80 it is on, the
+       targets and the program; then the pipelines planned from them, the
+       mesh's and the texture's alpha and the fade (rd_pp_ahead.c) */
+    const uint8_t fix = ds->blendFix == 0u     ? 0u
+                        : ds->blendFix < 128u  ? 1u
+                        : ds->blendFix == 128u ? 2u
+                                               : 3u;
+
+    struct {
+        RdTestState test;
+        uint32_t color, depth, fbmsk;
+        uint8_t b[16];
+    } k;
+
+    memset(&k, 0, sizeof(k));
+    k.test = ds->test;
+    k.color = color;
+    k.depth = depth;
+    k.fbmsk = ds->fbmsk;
+    const uint8_t b[] = {ds->blend,    fix,      ds->abe,   ds->pabe, ds->fba,       ds->zwrite,
+                         ds->colclamp, ds->texa, ds->texFn, ds->tcc,  ds->colorMask, ds->texEnabled,
+                         type,         progVs};
+    memcpy(k.b, b, sizeof(b));
+    uint64_t h = fnv(1469598103934665603ull, &k, sizeof(k));
+    /* the planned ones are asked for here, not only at its draws: a command
+       left out of this picture (a cull, an effect that adds nothing now, a
+       batch with no cut triangle) may draw in the next */
+    bool lacks = false;
+    for (uint32_t i = 0; i < n; i++) {
+        RdPipeKeyInt norm;
+        const bool have = rd__pipeline_cached(&keys[i], &norm).id != 0u;
+        h = fnv(h, &norm, sizeof(norm)); /* as made: what the device sets by itself is out */
+        if (!have && !rd__pipeline_gathering()) {
+            lacks = true;
+            g_rdPerf.ppUnmade = 1;
+            s_missing++;
+            ownAsk(&norm);
+            rd__pipeline_twin_front(&keys[i]);
+        }
+    }
+    h = h != 0u ? h : 1u;
+    CmdSeen *e = &s_cmd[cmdAt(h)];
+    if (e->sig == h) {
+        e->lacks = lacks;
+    }
+    return h;
+}
+
 bool rd__ppj_cmd_known(uint64_t sig)
 {
     if (!s_off || sig == 0u) {
         return true;
     }
-    const uint32_t i = cmdAt(sig);
-    return s_cmd[i].sig == sig &&
-           (s_cmd[i].state == PPJ_CMD_MADE || s_cmd[i].state == PPJ_CMD_SILENT);
+    const CmdSeen *e = &s_cmd[cmdAt(sig)];
+    return e->sig == sig && !e->missing && !e->lacks;
 }
 
 void rd__ppj_cmd_begin(uint64_t sig)
@@ -321,13 +382,10 @@ void rd__ppj_cmd_end(void)
     const uint32_t i = cmdAt(s_cmdSig);
     s_cmdN += s_cmd[i].sig == 0u;
     s_cmd[i].sig = s_cmdSig;
-    /* one that asked for nothing this time (left out by a cull) keeps what an
-       earlier picture found */
-    if (s_cmdAsked != 0u) {
-        s_cmd[i].state = s_cmdMissing != 0u ? PPJ_CMD_MISSING : PPJ_CMD_MADE;
-    } else if (s_cmd[i].state == PPJ_CMD_NEW) {
-        s_cmd[i].state = PPJ_CMD_SILENT;
-    }
+    /* one that asked for nothing this time keeps what an earlier picture found
+       until everything asked for is made (it may stay left out) */
+    s_cmd[i].missing =
+        s_cmdAsked != 0u ? s_cmdMissing != 0u : s_cmd[i].missing && rd__ppj_own_left() != 0u;
     s_cmdSig = 0;
 }
 
@@ -380,15 +438,7 @@ void rd__ppj_pipeline(const RdPipeKeyInt *k, bool recorded, uint8_t progVs, uint
     if (!s_auto || rd__pipeline_gathering()) {
         return;
     }
-    uint32_t i = 0;
-    while (i < s_ownN && !rd__pipe_key_equal(&s_own[i], &norm)) {
-        i++;
-    }
-    if (i == s_ownN && s_ownN < PPJ_OWN) {
-        s_ownMs = s_ownN == 0u ? rd__now_ms() : s_ownMs;
-        s_own[s_ownN++] = norm;
-        s_readySaid = false;
-    }
+    ownAsk(&norm);
     if (recorded) {
         rd__pipeline_twin_front(&own); /* made at the next load, before the others */
         return;

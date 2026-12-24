@@ -3,7 +3,7 @@
 # side; docs/port/PIPELINES.md, "The pre-pass timed in play"; issue 243),
 # included from rd_ab.cmake; rd_held_make.c the pipelines made while a load
 # holds the picture.
-target_sources(ico_render PRIVATE rd_pp_judge.c rd_pp_judge_run.c rd_held_make.c)
+target_sources(ico_render PRIVATE rd_pp_judge.c rd_pp_judge_run.c rd_pp_ahead.c rd_held_make.c)
 
 # rd_pp_judge (test/rd_pp_judge_test.c, CPU): made-up pictures through the
 # judge: which form is kept, the lines, where nothing is timed
@@ -15,7 +15,8 @@ if(NOT WIN32)
 endif()
 add_executable(rd_held_make_test test/rd_held_make_test.c)
 target_compile_options(rd_held_make_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-target_include_directories(rd_held_make_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
+target_include_directories(rd_held_make_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                     "${CMAKE_SOURCE_DIR}/port/shaders")
 target_link_libraries(rd_held_make_test PRIVATE ico_render)
 if(COMMAND ico_copy_sdl3_dll)
     ico_copy_sdl3_dll(rd_held_make_test)
@@ -35,7 +36,8 @@ endif()
 #                     game's own start-up tests run first or not, and what the
 #                     form without it asks for in the second set
 #   rd_held_make      what neither set holds and the second set made while the
-#                     picture is held, none between two pictures of play
+#                     picture is held, none between two pictures of play, also for
+#                     a command left out so far and for another mesh
 #   rd_pp_judge_same  the same switch on a device that is not virtual changes
 #                     nothing: the pre-pass draws, no word of a timing
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET ico_rhi_opengl
