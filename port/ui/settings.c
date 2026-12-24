@@ -1485,7 +1485,7 @@ static int extrasModels(void)
 /* the credits: the ending from the staff roll's first scene
    (ico_credits.h).  The menu closes on the game's empty layout while the
    stage changes, as leaving it saves first;
-   the title comes back with the cursor on Settings.  Locked: nothing. */
+   the title comes back with Options on this page (credits_live.c).  Locked: nothing. */
 static void gameCursorOn(int to, int row);
 
 /* the menu closes on to (a start's layout), the title's cursor on Settings */
@@ -4595,6 +4595,16 @@ int ui_settings_reopen_page(int page)
     return s_pages[page].layout;
 }
 
+int ui_settings_reopen_row(int page, int opt)
+{
+    const int to = ui_settings_reopen_page(page);
+    const int row = to >= 0 ? ui_settings_row_of((UiSettingsPage)page, (UiSettingsOpt)opt) : -1;
+    if (row >= 0) {
+        lt_ext_layout(to)->defaultItem = row;
+    }
+    return to;
+}
+
 int ui_settings_key_config_back(void)
 {
     const int row = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_BUTTON_CONFIG);
@@ -5728,7 +5738,7 @@ int ui_settings_page_marks(UiSettingsPage page, int *up, int *down)
    what the row does: on the cursor, locked or not) */
 static int lockedNote(const Row *r)
 {
-    return isExtrasOpt(r->opt) || r->opt == UI_OPT_RESOLUTION;
+    return r->opt == UI_OPT_RESOLUTION;
 }
 
 /* a row's x, width and text size (0: the page's) */
@@ -6058,6 +6068,10 @@ static void refreshPage(Page *pg, int id, int cur)
         if (r->opt == UI_OPT_EFFECT_GLOW_SMOOTH) {
             /* locked: the note says when the row matters (it shows always) */
             r->noteStr = locked ? UI_STR_EFFECT_GLOW_SMOOTH_LOCKED : UI_STR_EFFECT_GLOW_SMOOTH_NOTE;
+        }
+        if (r->opt == UI_OPT_EXTRAS_CREDITS) {
+            /* unlocked: how to leave them */
+            r->noteStr = locked ? UI_STR_EXTRAS_LOCKED_NOTE : UI_STR_EXTRAS_CREDITS_NOTE;
         }
         if (r->opt == UI_OPT_TOUCH_EDIT) {
             /* locked: Cross does nothing, the note says why */

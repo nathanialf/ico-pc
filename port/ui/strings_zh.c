@@ -274,6 +274,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_EXTRAS_MODELS] = "模型",
     [UI_STR_EXTRAS_CREDITS] = "工作人員名單",
     [UI_STR_EXTRAS_LOCKED_NOTE] = "通關遊戲後解鎖",
+    [UI_STR_EXTRAS_CREDITS_NOTE] = "再次觀看結局的工作人員名單。按 START 離開並返回這裡。",
     [UI_STR_OPT_MUSIC_VOL] = "音樂音量",
     [UI_STR_OPT_EFFECTS_VOL] = "音效音量",
     [UI_STR_OPT_VOICE_VOL] = "語音音量",
