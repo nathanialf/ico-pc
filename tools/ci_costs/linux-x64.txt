@@ -269,6 +269,7 @@ layout_asserts_fresh 0.26
 libsd_irx 0.01
 lifecycle 0.00
 log_cost 0.01
+long_call 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 macho_image_check 0.05
 math 0.01
 mem_breakdown 0.00
@@ -362,6 +363,7 @@ pit_dive_base_jpn 0.00
 pit_dive_base_jun26 0.00
 pit_dive_base_kor 0.00
 pit_dive_base_ntsc 0.00
+place_line 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 png_flip_sabotage 0.07
 png_flip_selftest 0.07
 png_level_diff_sabotage 0.10
@@ -372,6 +374,7 @@ present_fallback 0.01
 present_hist 0.00
 present_latency 0.00
 present_stall_block 0.00
+press_count 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 pump_watch 0.00
 ra_client 0.01
 ra_host 1.00
@@ -1187,6 +1190,7 @@ rd_sheet_half_ab_sabotage 55.37
 rd_sheet_half_sabotage 3.91
 rd_sheet_half_selftest 3.91
 rd_sheet_price 0.01
+rd_shot_draws 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 rd_sideband_ab 211.17
 rd_sideband_cards 305.14
 rd_smallcuts 0.04
@@ -1772,6 +1776,7 @@ shadow_clip 0.00
 shadow_spawn 0.00
 share_report 0.01
 shortcuts 0.01
+shot_note 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 sim_keys 0.01
 slice_watch 0.00
 slow_judge 0.00
@@ -1787,6 +1792,7 @@ stall_coincide 0.01
 start_box 0.01
 start_guard 0.01  # estimate: unmeasured, a new test of pure functions
 start_order 0.1  # estimate: a run on a build PC (linux-x64, gcc)
+voice_note 0.05  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 win_bridge 6.1  # estimate: a local time on the build host (linux-x64, gcc), its waits at their limits
 start_lettering 0.08
 start_letters 0.01

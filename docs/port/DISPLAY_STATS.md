@@ -138,7 +138,7 @@ count, `; k of 3 over 200 ms in 30 s toward FIFO`, and after its switch with `; 
 FIFO N s ago` (K: the presents over 50 ms since).
 
 The blocked line goes on past its parenthesis with the present timed apart (issue 123;
-`rhi_present_split`, Vulkan; `RdPerfRecord.presentLockMs`, `presentCallMs`, `presentPollMs`,
+`rhi_present_split`, Vulkan and OpenGL; `RdPerfRecord.presentLockMs`, `presentCallMs`, `presentPollMs`,
 carried from the submit thread's job, `RdSubmitJob`) and the replay's GPU numbers: `: inside
 vkQueuePresentKHR 351.6 ms, the swapchain lock 0.0 ms, the surface poll 0.0 ms, other 0.2 ms; the
 replay's GPU span 71.3 ms against the block's 27.0 ms so far, the GPU idle 0.4 ms before it`
@@ -146,7 +146,8 @@ replay's GPU span 71.3 ms against the block's 27.0 ms so far, the GPU idle 0.4 m
 a retired swapchain's destruction, a rebuild). When the lock was taken but no present call followed
 (no slot, or the present-signal submit failed: `RhiPresentSplit.called` false, `presentSplit` 2) it
 reads `no present call made: the swapchain lock 351.5 ms, other 0.5 ms`, so a lock stall still
-shows. Elsewhere the first part reads `the call not timed apart on this graphics API`; a replay without timestamps `the replay's GPU span not timed`; the first timed replay of a
+shows. On OpenGL the first part is `inside SDL_GL_SwapWindow 351.6 ms, the copy to the window before
+it 0.4 ms`. Elsewhere it reads `the call not timed apart on this graphics API`; a replay without timestamps `the replay's GPU span not timed`; the first timed replay of a
 block `(the block's first timed replay)`; a first stamp written before the replay before ended
 `begun X ms before the one before ended`. The record popped after a present of 250 ms or more
 writes `window: after the present that blocked (replay N, 352 ms): replay N+1 waited 0.3 ms for its frame
@@ -427,3 +428,34 @@ says the presentation engine hands the image back before the picture needs it, t
 limit; N well under M says the pictures wait for the display's image.
 The GPU ms per replay line prints `VU pre-pass off` when the pre-pass is off (it read `0.00`, which
 looked like a cost).
+
+## A long call and a window not selected
+
+`port/platform/long_call.c`, `window_long_call.c`; any graphics API, on the window's thread from the
+replays' records.
+
+- `window: long call: the swap 912.4 ms (typical 0.6, over 100.0; replay 5120), with the window
+  selected; the last window event: system theme changed, 0.31 s before it; the game thread
+  meanwhile: 54 steps, 870 ms in them (longest 41.0), 2 ms in the window's events, 40 ms between;
+  the replay's own work: 3 textures and 412 KB uploaded, 1 pipelines created`: one call of the
+  renderer that took far longer than it usually does. The calls: the swap (the driver's present
+  call; on OpenGL `SDL_GL_SwapWindow`), the present before it, the wait for the window's image, the
+  wait for the GPU, a read of the GPU's memory, the uploads, recording the draws (with the pipelines
+  they needed) and handing them over. The limit is five times the median of the run's last 64 calls
+  of that kind, never under six of the display's refreshes; the swap's usual time is kept apart for
+  a window selected and not. At most three lines a block, then the count:
+  `window: long calls: 4 in the block, 3 written: the swap 3 (longest 912.4 ms), ...`.
+  - The game thread's part: steps that went on through the call mean the game ran and only the
+    picture stood; one step as long as the call means the game waited for it; most of it `between`
+    means the game thread was waiting for its next step's time.
+  - A swap that long is the window system or the driver behind it: SDL's own wait is 50 ms at most.
+- `window: not selected for 6.2 s of the block's 10.0 s (covered 0.0, minimised 0.0, hidden 0.0):
+  the swap while selected 210 calls, 0.4 ms average, longest 3.1; while not 118 calls, 50.9 ms
+  average, longest 52.0, 117 of them SDL's whole 50 ms wait for the compositor`: only in a block
+  with such time. With a swap interval on Wayland and OpenGL, SDL waits up to a twentieth of a
+  second for the compositor to ask for a picture and then swaps without it, so swaps at that wait
+  while the window is not selected are the desktop slowing the window down, not the port. Swaps
+  as short as the selected ones there say the desktop does not, and a slow block has another cause.
+- `window: system event: focus lost at vsync 5120 (the window: not selected, covered)`: the focus and
+  visibility events with the window's state after them. `window: uncovered at vsync N (...)`:
+  the end of a covered window, which has no event of its own.
