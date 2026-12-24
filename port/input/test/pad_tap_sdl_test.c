@@ -206,6 +206,8 @@ static void test_between(void)
     CHECK(in_source("port/game/state_checkpoint_live.c", "    ico_input_record_state_loaded(",
                     "ico_input_state_loaded();"),
           "a checkpoint's load");
+    CHECK(in_source("port/input/input_sdl.c", "\nstatic void touch_step(", "0xFFFFu, now);"),
+          "every touch button's tap is kept");
 }
 
 int main(void)

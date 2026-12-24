@@ -1787,6 +1787,7 @@ static int game_reads(unsigned int bit)
 
     CHECK(scePadRead(0, 0, d) == 32);
     word = ~(((unsigned int)d[2] << 8) | d[3]) & 0xFFFFu;
+    CHECK(ico_pad_menu_word(d) == word); /* the menus have a kept tap too */
     return (word & bit) != 0;
 }
 
@@ -1864,7 +1865,7 @@ static void test_tap_hold(void)
     gate_on(1, 1);
     l = ico_touch_layout(2340, 1080, no_insets(), ICO_TOUCH_MEDIUM);
     for (p = 0; p < 2; p++) {
-        for (k = 0; k < 2; k++) {
+        for (k = 0; k < 4; k++) {
             int lost = 0;
 
             for (phase = 0; phase < kPeriod[p]; phase++) {
@@ -1972,7 +1973,10 @@ static void test_tap_drop(void)
     CHECK(ico_input_tap_held(0) == ICO_PAD_CROSS);
     ico_input_tap_hold(0, 0, 0xFFFFu, 4 * S + 1);
     CHECK(ico_input_tap_held(0) == 0);
+    /* a slide across the d-pad: the last direction */
+    ico_input_tap_hold(0, ICO_PAD_UP, 0xFFFFu, 5 * S);
     ico_input_tap_hold(0, ICO_PAD_DOWN, 0xFFFFu, 5 * S);
+    CHECK(ico_input_tap_held(0) == ICO_PAD_DOWN);
     /* a save state loaded */
     ico_input_state_loaded();
     CHECK(ico_input_tap_held(0) == 0);

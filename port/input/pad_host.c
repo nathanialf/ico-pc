@@ -150,6 +150,15 @@ void ico_input_state_loaded(void)
     }
 }
 
+/* the d-pad's directions opposite to the ones in b */
+static unsigned int opposite(unsigned int b)
+{
+    return ((b & ICO_PAD_UP) != 0 ? ICO_PAD_DOWN : 0u) |
+           ((b & ICO_PAD_DOWN) != 0 ? ICO_PAD_UP : 0u) |
+           ((b & ICO_PAD_LEFT) != 0 ? ICO_PAD_RIGHT : 0u) |
+           ((b & ICO_PAD_RIGHT) != 0 ? ICO_PAD_LEFT : 0u);
+}
+
 void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask, unsigned long long now)
 {
     unsigned int pressed;
@@ -178,7 +187,7 @@ void ico_input_tap_hold(int port, unsigned int buttons, unsigned int mask, unsig
         s_tap_at[port] = now;
     }
     pressed = buttons & mask & ~s_tap_prev[port];
-    s_tap_held[port] = s_tap_held[port] | pressed;
+    s_tap_held[port] = (s_tap_held[port] & ~opposite(pressed)) | pressed;
     s_tap_prev[port] = buttons & mask;
 }
 
@@ -669,6 +678,10 @@ int scePadRead(int port, int slot, void *data)
     unsigned int menu = (port == 0 || pad2) && script ? f.buttons
                         : pad2                        ? s_vpad[0].menu_buttons
                                                       : s_vpad[port].menu_buttons;
+    if (s_live && (unsigned int)port < ICO_INPUT_PLAYERS && !(script && (port == 0 || pad2)) &&
+        !(port == 1 && ico_pad_script_port1())) {
+        menu |= pad2 ? s_tap_held[0] : s_tap_held[port]; /* a short press kept, as in f */
+    }
     if (port == 0) {
         pad2_port0(&f, &menu);
     }

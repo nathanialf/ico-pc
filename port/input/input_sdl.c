@@ -1874,7 +1874,7 @@ static void touch_step(IcoVirtualPad *v)
             &s_touch, &s_touchLayout, editing ? ICO_TOUCH_MODE_OFF : mode, s_raw.gamepads, v, now);
 
         ico_input_tap_hold(0, merged ? ico_touch_pressed_pad(&s_touch, &s_touchLayout) : 0u,
-                           ICO_PAD_L3 | ICO_PAD_R3, now);
+                           0xFFFFu, now);
     }
     pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
     s_touchSnap.layout = s_touchLayout;
