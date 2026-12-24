@@ -12,6 +12,9 @@
  * - Window mode: the row steps from its own waiting choice, not from what
  *   the window still is
  * - a row that remakes nothing (Vsync) is in force at the press
+ * - the pause is for slow changes: a press is in force at the next pump once
+ *   a change was measured quick, waits again after a slow one, and waits
+ *   with none measured
  * - no window (nothing ticks): in force at the press
  *
  * argv[1]: the work folder. */
@@ -165,6 +168,39 @@ int main(int argc, char **argv)
           "once asked, the row is the window's own mode again (%s)",
           ui_settings_value_text(UI_OPT_WINDOW_MODE));
     ui_settings_set_window_mode_query(NULL);
+
+    /* the last change's own time decides: under ICO_VIDEO_QUICK_MS no pause */
+    static const struct {
+        double ms;
+        int wait;
+    } kTook[] = {{-1.0, 1},
+                 {ICO_VIDEO_QUICK_MS - 1.0, 0},
+                 {ICO_VIDEO_QUICK_MS, 1},
+                 {40.0, 0},
+                 {5800.0, 1},
+                 {40.0, 0},
+                 {-1.0, 1}};
+
+    for (size_t i = 0; i < sizeof(kTook) / sizeof(kTook[0]); i++) {
+        ico_video_change_took(kTook[i].ms);
+        start(UI_OPT_RESOLUTION);
+        press(LT_PAD_RIGHT);
+        pump(20);
+        CHECK(s_applied == (kTook[i].wait ? 0u : 1u) && live() == (kTook[i].wait ? 1 : 2),
+              "last change %.0f ms: %u changes at the next pump (%dx)", kTook[i].ms, s_applied,
+              live());
+        pump(ICO_VIDEO_SETTLE_MS + 40);
+        CHECK(s_applied == 1 && live() == 2, "last change %.0f ms: %u changes in all (%dx)",
+              kTook[i].ms, s_applied, live());
+    }
+    /* two presses waiting when a quick time comes in: one change */
+    start(UI_OPT_RESOLUTION);
+    press(LT_PAD_RIGHT);
+    press(LT_PAD_RIGHT);
+    ico_video_change_took(40.0);
+    pump(20);
+    CHECK(s_applied == 1 && live() == chosen(), "waiting presses at a quick time: %u", s_applied);
+    ico_video_change_took(-1.0);
 
     /* a row that makes no target */
     start(UI_OPT_VSYNC);

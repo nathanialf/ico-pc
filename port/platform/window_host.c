@@ -3750,6 +3750,7 @@ int ico_window_pump(void)
     {
         const Uint64 t1 = SDL_GetTicksNS();
 
+        ico_video_change_took(rd_display_change_ms());
         ico_video_settle_tick(t1 / 1000000u); /* a menu row's choice, once the presses stop */
         video_apply(rd_output_followed(NULL, NULL) ? 1 : 0);
         s_pres.pumpSettingsMs = (double)(SDL_GetTicksNS() - t1) / 1e6;

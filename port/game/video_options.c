@@ -26,6 +26,7 @@ static struct {
     int started;      /* since is the tick after the last choice */
     int ticked;       /* a window settles the choices (ico_video_settle_tick) */
     unsigned choices; /* the presses since the last apply */
+    int quick;        /* the last display change was: no pause (ico_video_change_took) */
     uint64_t since;
 } s_settle;
 
@@ -877,13 +878,34 @@ void ico_video_settle_now(void)
     }
 }
 
+void ico_video_change_took(double ms)
+{
+    const int quick = ms >= 0.0 && ms < ICO_VIDEO_QUICK_MS;
+
+    if (quick != s_settle.quick) {
+        s_settle.quick = quick;
+        if (ms < 0.0) {
+            fprintf(stderr, "video: no display change measured on this renderer yet: the display "
+                            "rows wait for the presses to stop\n");
+        } else {
+            fprintf(stderr,
+                    "video: the last display change took %.0f ms (%s %.0f): the display rows are "
+                    "in force %s\n",
+                    ms, quick ? "under" : "not under", ICO_VIDEO_QUICK_MS,
+                    quick ? "at the press" : "once the presses stop");
+        }
+    }
+}
+
 void ico_video_settle_tick(uint64_t nowMs)
 {
     s_settle.ticked = 1;
     if (!s_settle.pending) {
         return;
     }
-    if (!s_settle.started) {
+    if (s_settle.quick) {
+        ico_video_settle_now();
+    } else if (!s_settle.started) {
         s_settle.started = 1;
         s_settle.since = nowMs;
     } else if (nowMs - s_settle.since >= ICO_VIDEO_SETTLE_MS) {

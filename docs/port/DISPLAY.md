@@ -250,11 +250,16 @@ also logs one `window: display changed:` line naming only the fields that differ
 **A row whose change makes the targets again** (Preset, Resolution, Aspect, Anti-aliasing, Full
 height, Downsampling, CRT filter, Upscaling and its quality, Window mode) is chosen, not applied, at
 each press (`ico_video_choose`): the row, and the options the file is written from
-(`ico_video_get`), have the value at once, and it comes into force (`ico_video_in_force`, what the
-window and the game read) 600 ms after the last press (`ICO_VIDEO_SETTLE_MS`), or as soon as the
-cursor leaves the row, the page closes or the game does (`ico_video_settle_now`). Stepping through
-six resolutions is so one change, not six. The pause is longer than the gap between the presses of a
-player who reads each value on the way. The window's pump counts it (`ico_video_settle_tick`), so it
+(`ico_video_get`), have the value at once. When it comes into force (`ico_video_in_force`, what the
+window and the game read) goes by how long the last change that made the targets again held the game
+on this renderer, from its settings to its last check (`rd_display_change_ms`, handed over at each
+pump, `ico_video_change_took`). Under 250 ms (`ICO_VIDEO_QUICK_MS`, the time from which the progress
+screen is drawn): at the next pump. Otherwise, and before the first change measured: 600 ms after
+the last press (`ICO_VIDEO_SETTLE_MS`), or as soon as the cursor leaves the row, the page closes or
+the game does (`ico_video_settle_now`), so stepping through six resolutions is one change, not six.
+Each switch between the two is logged with the time (`video: the last display change took 180 ms
+(under 250): the display rows are in force at the press`). The pause is longer than the gap between
+the presses of a player who reads each value on the way. The window's pump counts it (`ico_video_settle_tick`), so it
 ends as well where no page is left to (a state loaded over the menu). Presses that come back to the
 value in force change nothing. The Window mode row steps from its waiting choice and shows the
 window's own mode again once it was asked. Every other row (Vsync, Frame rate, Full pixel, the

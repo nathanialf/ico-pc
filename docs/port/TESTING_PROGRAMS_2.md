@@ -1151,7 +1151,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   quick presses on Resolution give the row each value at once and the window one change, the pause
   after the last press; the row, the page or the game left right after a press has it in force and
   saved; the pause ends with no page running; there and back is no change; Window mode steps from its
-  waiting choice; Vsync is in force at the press; without a window every press is.
+  waiting choice; after a change measured under `ICO_VIDEO_QUICK_MS` a press is in force at the next
+  pump, after a slow one or with none measured it waits, back and forth; Vsync is in force at the
+  press; without a window every press is.
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on
   Gamma (the press alone for 15 ticks, the first repeat at the 16th, one every 3 ticks after,
