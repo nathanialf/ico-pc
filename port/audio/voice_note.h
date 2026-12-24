@@ -15,7 +15,8 @@
  *   audio: voices: 3 cut short, 1 loops lost, 2 called again within 5 s; 2 not
  *     written
  *
- * The names are the game's own table's, where the program gave a resolver.
+ * The names are the game's own table's, where the program gave a resolver,
+ * asked as the voice ends (a bank's number is soon another bank's).
  * What is noted: a one-shot sample of the characters' voice bank ended by a
  * key-off or another sound before its end; a looping sample of any bank whose
  * voice another sound took; the voice bank's same sound begun again within
@@ -54,6 +55,10 @@ void ico_voice_note_play(int vab, int prog, int tone);
 void ico_voice_note_start(int slot, int sounding, int vab, int prog, int tone);
 /* a sound effect's voice is keyed off by `path` (the sequencer's function) */
 void ico_voice_note_keyoff(int slot, const char *path);
+
+/* a save state was loaded: the sounds begun before it are forgotten (its vsync
+   count and voices are another moment's); what was noted stays */
+void ico_voice_note_state_loaded(void);
 
 /* the 10 s block's lines, to stderr; none when nothing was noted */
 void ico_voice_note_block(void);

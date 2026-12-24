@@ -10,6 +10,10 @@
  *   - the same sound called again within 5 s: a line; later: none;
  *   - a loop whose voice another sound takes is noted, by name; past four
  *     lines they are counted;
+ *   - the names are the ones at the voice's end, not the block's: the bank's
+ *     number is another bank's by then;
+ *   - a save state loaded in between (the vsync count put back): no line for
+ *     a sound begun before it, and right ones for those after;
  *   - the same bank as plain effects: a stop is not noted;
  *   - nothing before the install, nothing twice.
  */
@@ -39,7 +43,8 @@ static int failures;
 static double s_ms;
 static unsigned s_vsyncs;
 static int s_voice;
-static int s_group; /* the tone's group: 0 none, else its sounds share a voice */
+static int s_group;                 /* the tone's group: 0 none, else its sounds share a voice */
+static const char *s_name = "call"; /* the bank's sounds now */
 static char s_text[4096];
 
 static double now_ms(void)
@@ -60,7 +65,7 @@ static int hz(void)
 static int name(int vab, int prog, int tone, char *buf, size_t size)
 {
     (void)vab;
-    snprintf(buf, size, "call%d%d", prog, tone);
+    snprintf(buf, size, "%s%d%d", s_name, prog, tone);
     return 1;
 }
 
@@ -184,6 +189,41 @@ static void test_loop_lost(void)
                          "not written\n") != NULL);
 }
 
+static void test_names_kept(void)
+{
+    int vab = open_bank(1575, 1, 1);
+    int se = SgSePlay(vab, 0, 0);
+
+    run(15);
+    SgSeStop(se | 0x8000);
+    run(2);
+    s_name = "other"; /* the stage changed before the block's end */
+    CHECK(strstr(text(), "audio: voice: \"call00\" (bank 1,") == s_text);
+    CHECK(strstr(s_text, "other") == NULL);
+    s_name = "call";
+}
+
+static void test_state_loaded(void)
+{
+    int vab = open_bank(1575, 1, 1);
+    int se;
+
+    s_vsyncs = 50000;
+    se = SgSePlay(vab, 0, 0);
+    run(5);
+    s_vsyncs = 20000;
+    ico_voice_note_state_loaded();
+    SgSeStop(se | 0x8000);
+    run(2);
+    se = SgSePlay(vab, 0, 0); /* not "again" */
+    run(15);
+    CHECK(text()[0] == '\0');
+    SgSeStop(se | 0x8000);
+    run(2);
+    CHECK(strstr(text(), "(15 of the game's vsyncs: 50 % speed)\naudio: voices: 1 cut short, 0 "
+                         "loops lost, 0 called") != NULL);
+}
+
 static void test_not_noted(void)
 {
     int vab = open_bank(1575, 0, 1); /* a plain effect */
@@ -207,6 +247,8 @@ int main(void)
 {
     test_cut();
     test_loop_lost();
+    test_names_kept();
+    test_state_loaded();
     test_not_noted();
     ico_voice_note_install(NULL);
     ico_audio_set_voice_vab_test(NULL);

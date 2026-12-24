@@ -27,10 +27,11 @@ typedef enum NoteKind { NOTE_CUT, NOTE_LOOP, NOTE_AGAIN, NOTE_KINDS } NoteKind;
 
 typedef struct Note {
     NoteKind kind;
-    Sound what, by;
-    const char *path; /* the key-off's function, NULL: by another sound */
-    double inS, lenS; /* how far in of how long */
-    double afterMs;   /* since its start (NOTE_AGAIN: since the time before) */
+    char what[128], by[128]; /* in words as it ended: a bank's number is given
+                                to the next bank */
+    const char *path;        /* the key-off's function, NULL: by another sound */
+    double inS, lenS;        /* how far in of how long */
+    double afterMs;          /* since its start (NOTE_AGAIN: since the time before) */
     unsigned afterVsyncs;
 } Note;
 
@@ -61,11 +62,36 @@ void ico_voice_note_install(const IcoVoiceNoteHost *host)
     }
 }
 
-static void add(const Note *n)
+void ico_voice_note_state_loaded(void)
+{
+    /* the voices and the vsync count are another moment's now */
+    memset(s_slot, 0, sizeof s_slot);
+    memset(s_play, 0, sizeof s_play);
+    s_plays = 0;
+}
+
+static void name(const Sound *s, char *buf, size_t size)
+{
+    char n[64];
+
+    if (s_host.name != NULL && s_host.name(s->vab, s->prog, s->tone, n, sizeof n)) {
+        snprintf(buf, size, "\"%s\" (bank %d, program %d, tone %d)", n, s->vab, s->prog, s->tone);
+    } else {
+        snprintf(buf, size, "bank %d, program %d, tone %d", s->vab, s->prog, s->tone);
+    }
+}
+
+static void add(const Note *n, const Sound *what, const Sound *by)
 {
     s_count[n->kind]++;
     if (s_kept < VOICE_NOTE_LINES) {
-        s_note[s_kept++] = *n;
+        Note *k = &s_note[s_kept++];
+
+        *k = *n;
+        name(what, k->what, sizeof k->what);
+        if (by != NULL) {
+            name(by, k->by, sizeof k->by);
+        }
     }
 }
 
@@ -131,14 +157,10 @@ static void end(int slot, const char *path, const Sound *by)
         return;
     }
     n.kind = is == 2 ? NOTE_LOOP : NOTE_CUT;
-    n.what = b->s;
     n.path = path;
-    if (by != NULL) {
-        n.by = *by;
-    }
     n.afterMs = s_host.nowMs() - b->at;
     n.afterVsyncs = s_host.vsyncs() - b->vsync;
-    add(&n);
+    add(&n, &b->s, by);
 }
 
 void ico_voice_note_play(int vab, int prog, int tone)
@@ -160,10 +182,9 @@ void ico_voice_note_play(int vab, int prog, int tone)
 
                 memset(&n, 0, sizeof n);
                 n.kind = NOTE_AGAIN;
-                n.what = s;
                 n.afterMs = now - b->at;
                 n.afterVsyncs = vs - b->vsync;
-                add(&n);
+                add(&n, &s, NULL);
             }
             break;
         }
@@ -192,17 +213,6 @@ void ico_voice_note_keyoff(int slot, const char *path)
     }
 }
 
-static void name(const Sound *s, char *buf, size_t size)
-{
-    char n[64];
-
-    if (s_host.name != NULL && s_host.name(s->vab, s->prog, s->tone, n, sizeof n)) {
-        snprintf(buf, size, "\"%s\" (bank %d, program %d, tone %d)", n, s->vab, s->prog, s->tone);
-    } else {
-        snprintf(buf, size, "bank %d, program %d, tone %d", s->vab, s->prog, s->tone);
-    }
-}
-
 static const char *path_words(const char *path)
 {
     return strcmp(path, "SgSeStop") == 0      ? "stopped by the game"
@@ -223,10 +233,9 @@ size_t ico_voice_note_text(char *buf, size_t size)
     for (unsigned i = 0; i < s_kept && at + 1 < size; i++) {
         const Note *n = &s_note[i];
         const int hz = s_host.hz();
-        char what[128], by[128], clock[96], line[640];
+        const char *what = n->what, *by = n->by;
+        char clock[96], line[640];
 
-        name(&n->what, what, sizeof what);
-        name(&n->by, by, sizeof by);
         snprintf(clock, sizeof clock, "(%u of the game's vsyncs: %.0f %% speed)", n->afterVsyncs,
                  n->afterMs > 0.0 && hz > 0 ? n->afterVsyncs * 1e5 / (hz * n->afterMs) : 0.0);
         if (n->kind == NOTE_AGAIN) {
