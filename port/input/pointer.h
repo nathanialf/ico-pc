@@ -66,6 +66,9 @@ void ico_pointer_set_swap_face(int on);
 int ico_pointer_swap_face(void);
 /* everything back to the start (no place, nothing pending, no menu) */
 void ico_pointer_reset(void);
+/* The clicks not taken yet are let go (made while a progress screen covered
+   the menus) */
+void ico_pointer_drop_clicks(void);
 /* A finger went down on the touch screen, anywhere (input_sdl.c, before
    the layout editor, the menus' taps or the controls take it): counted, so
    a screen that waits for "any button" takes a tap that hits no control

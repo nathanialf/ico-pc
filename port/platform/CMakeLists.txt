@@ -21,6 +21,7 @@ target_sources(ico_platform PRIVATE
     gpu_reach.c
     card_route.c
     card_bridge.c
+    card_bridge_echo.c
     card_bridge_x.c
     gles_library.c
     exit_bus.c
@@ -86,6 +87,7 @@ target_sources(ico_platform PRIVATE
     state_held.c
     state_xbuild.c
     sys_cell.c
+    linux_clocks.c
     thermal_read.c
     symmap.c
     vm_reserve.c
@@ -561,7 +563,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT ANDROID)
     foreach(soft_test window_soft_test window_soft_x11_test)
         add_executable(${soft_test} test/window_soft_test.c test/window_switch_fakes.c window_soft.c
                                         window_switch.c gl_switch_rule.c card_route_host.c
-                                        card_route.c gpu_reach.c ../ui/soft_notice.c
+                                        card_route.c card_bridge_echo.c gpu_reach.c
+                                        ../ui/soft_notice.c
                                         ../ui/strings_en.c)
         target_include_directories(${soft_test} PRIVATE test/fake_sdl ../config ../rhi ../ui ../diagnose
                                                             ../input ../render ../game ../audio)
@@ -609,7 +612,7 @@ endif()
 # ends and its collection; no display, no sommelier; it writes under the
 # build folder
 add_executable(card_route_test test/card_route_test.c card_route.c card_bridge.c
-               card_bridge_x.c gpu_reach.c)
+               card_bridge_echo.c card_bridge_x.c gpu_reach.c)
 target_compile_options(card_route_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 # The OpenGL ES library's choice (gles_library.c) over made-up systems
 add_executable(gles_library_test test/gles_library_test.c gles_library.c)
@@ -935,6 +938,27 @@ target_include_directories(power_read_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
 target_compile_options(power_read_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(ICO_RUN_TESTS)
     add_test(NAME power_read COMMAND power_read_test)
+endif()
+
+# ratecard_env_test: the start-up self-tests' record in the user folder, not
+# in the logs a player may empty (ratecard_env.h, issue 253)
+add_executable(ratecard_env_test test/ratecard_env_test.c)
+target_compile_options(ratecard_env_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(ratecard_env_test PRIVATE ico_platform ico_host_fs ico_miniz)
+if(ICO_RUN_TESTS)
+    add_test(NAME ratecard_env COMMAND ratecard_env_test "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+
+# linux_clocks_test: the GPU's and the CPU's clocks and the heat a Linux
+# system shows without privileges (linux_clocks.h, issue 253) over trees it
+# writes in the build folder, word for word (CPU only)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_executable(linux_clocks_test test/linux_clocks_test.c)
+    target_compile_options(linux_clocks_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(linux_clocks_test PRIVATE ico_platform ico_host_fs ico_miniz)
+    if(ICO_RUN_TESTS)
+        add_test(NAME linux_clocks COMMAND linux_clocks_test "${CMAKE_CURRENT_BINARY_DIR}")
+    endif()
 endif()
 
 # thermal_read_test: the phone's heat and clocks (thermal_read.h, issue 179)
@@ -1605,6 +1629,9 @@ include(start_box.cmake)
 
 # the window's lines' counts across a renderer made again (count_since.h)
 include(count_since.cmake)
+
+# the renderer's long calls, the window's other events (long_call.h)
+include(long_call.cmake)
 
 # the rc bench's own parts' tests under the label "bench" (port/render/rd_bench.cmake
 # says why; docs/port/TESTING.md "The bench's tests"): the held frames, the bench's

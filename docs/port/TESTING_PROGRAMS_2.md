@@ -286,8 +286,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`port/input/key_hold.c`, [INPUT.md](INPUT.md#devices)) over made-up pumps: kept down in its
   pump's sample and until a read came after its press, then up; a pump with no read keeps it; a
   key held past a read let go at once; a release with no press seen, a repeat, a new press of a
-  kept key; the bound (`ICO_INPUT_TAP_MAX_CALLS` samples) and its count; the focus lost
+  kept key; the bounds (`ICO_INPUT_TAP_MAX_CALLS` samples, 0.5 s) and their count; the focus lost
   (`key_hold`).
+- `pad_hold_test.c`: a controller's press that came and went between two reads (`port/input/pad_hold.c`,
+  [INPUT.md](INPUT.md#devices)): events, samples, the binding step and `scePadRead`: taps, a held
+  button, press-release-press, a double tap, mashing, triggers and their stages, a bound stick
+  direction, a shortcut, the drops, the 0.5 s bounds, a progress screen, the presses' line, a recording and its replay (`pad_hold`).
+- `pad_tap_sdl_test.c`: the same through SDL's virtual controllers and `port/input/input_sdl.c`, both
+  players, and what is pressed under a progress screen, before a state's load and as the focus goes
+  (`pad_tap_sdl`; the window build).
 - `pad_kind_test.c`: the kind of controller pressed last (`port/input/pad_kind.c`,
   [INPUT.md](INPUT.md#devices)): every value of SDL 3.4.18's gamepad type to its kind (Xbox 360,
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; GameCube: GameCube; a single
@@ -732,6 +739,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `rd_vu_zero_test.c`, its longest clause (`rd_vu_zero`): the 10 s clause with every refusal
   reason, the shared lists and a checked picture at seven-digit counts fits `RD_VU_ZERO_TEXT_MAX`
   whole (the window's buffer).
+- `linux_clocks_test.c` (ctest `linux_clocks`; Linux only, CPU only): the clocks and the heat a
+  Linux system shows (`port/platform/linux_clocks.h`, issue 253) over trees it writes in the build
+  folder, word for word: a Mali's devfreq entry beside a memory controller's, a CPU cluster, a zone,
+  the clocks changed between two readings, a system that shows nothing, a short buffer.
+- `ratecard_env_test.c` (ctest `ratecard_env`; CPU only): the start-up self-tests' record in the
+  user folder (`port/platform/ratecard_env.h`, issue 253): there after the logs folder is emptied,
+  one found in `logs` removed, beside the activity file without a user folder; the rate
+  card's file in `logs`.
 - `thermal_read_test.c` (ctest `thermal_read`, a program of its own; CPU only, not on Windows):
   the phone's heat and clocks (`port/platform/thermal_read.h`, issue 179) over fixture trees it
   writes in the build folder: the parsers (millidegrees and degrees, kHz, cpu lists, garbage), the
@@ -817,7 +832,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   pictures and four steps, the pictures at least 0.95 of `min(1000 / D, (1 - S / P) / W)`; at 130 and
   150 ms the skip before under 0.65 of the game's rate, on the lock's own code too), `testSlowUneven`,
   `testSlowSteps` (steps of 8 to 18 ms: the speed attainable, the longest gap, the pictures' floor),
-  `testPlayLog` (three stretches of play by their blocks' own reads, submits and step times: every
+  `testPlayLog` (four stretches of play by their blocks' own reads, submits and step times: every
   block at the game's speed but for the lag's bound, no second more than that ahead; the rule before
   reaches over 1.4 times the speed in a block, as the log did),
   `testSlowRules` (the skip's, the owed lag's and the allowance's arms one by one) and
@@ -1131,6 +1146,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   translations' longest values at the stepped value's fit floor `LT_EXT_STEP_FIT_MIN`, inside the
   176 between the arrows), the row's twenty values from the title and the pause menu with the key saved,
   an incomplete set skipped, an unknown word read as Auto ([BUTTON_PICTURES.md](BUTTON_PICTURES.md#button-pictures)).
+- `settings_settle_test.c` (`settings_settle`): the display rows whose change makes the targets again
+  (`video_options.h` `ico_video_choose`), CPU only over the shared fixture and a pump of 20 ms: five
+  quick presses on Resolution give the row each value at once and the window one change, the pause
+  after the last press; the row, the page or the game left right after a press has it in force and
+  saved; the pause ends with no page running; there and back is no change; Window mode steps from its
+  waiting choice; after a change measured under `ICO_VIDEO_QUICK_MS` a press is in force at the next
+  pump, after a slow one or with none measured it waits, back and forth; Vsync is in force at the
+  press; without a window every press is.
 - `settings_step_test.c` (`settings_step`, `_jpn`, `_kor`, `_cn`): Options > Picture stepping (issue 202),
   CPU only over the shared fixture (`hold` presses a button and holds it): holding Left or Right on
   Gamma (the press alone for 15 ticks, the first repeat at the 16th, one every 3 ticks after,
@@ -1642,14 +1665,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the hook before any self-test turning nothing, the names against the slots, the switch's words,
   and `port/shaders/vu_prelit.hlsl`'s attribute condition taking `ICO_VU_EARLY` (argv[1]). CPU
   only.
-- `rd_vu_early_ab.cmake` (`rd_vu_early_ab`, `rd_vu_early_selftest`, `rd_vu_early_sabotage`;
+- `rd_vu_early_ab.cmake` (`rd_vu_early_ab`, `rd_vu_early_selftest`,
+  `rd_vu_early_selftest1x`, `rd_vu_early_sabotage`;
   `rd_vu_early.cmake`): the fixtures of `port/render/test/fixtures/lists/vu_early.txt` at the Pixel
   4 XL's setting with the native draw, `ICO_RD_VU_LEAN=1` and `ICO_RD_VU_PM=1`, with and without
   dual-source blending (a lean entry's twin drawn by one fixture at least):
   `ICO_RD_VU_EARLY=0` against `=1`, the pictures byte for byte, the stats' passes through the
   twins above 0 over the list with dual-source blending and none without it; `_selftest`: both
-  units `=held` under `--game-selftests`, the twins' self-test passed, the same bytes; `_sabotage`:
-  refused, nothing through the twins, the same bytes (those two on the list's first fixture alone:
+  units `=held` under `--game-selftests`, the twins' self-test passed, the same bytes;
+  `_selftest1x`: the same at Original 1x with the lean entries off (their check refused them on a
+  Mali), where one twin alone is drawn and judged; `_sabotage`:
+  refused, nothing through the twins, the same bytes (those three on the list's first fixture alone:
   the self-test draws its own frame)
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#the-premultiplied-passes-depth-test-before-their-pixels)).
   No device: SKIP.
@@ -1659,11 +1685,13 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   arithmetic, an image's live box under REPEAT and CLAMP, a sprite's live box against a sweep of
   its pixel centres (dead, minified, flipped ST, the sabotage's smaller box), the runs (every live
   sprite in one, every box held, in order, at most four), the switch's words. CPU only.
-- `rd_zero_cut_ab.cmake` (`rd_zero_cut_ab`, `rd_zero_cut_selftest`, `rd_zero_cut_sabotage`;
+- `rd_zero_cut_ab.cmake` (`rd_zero_cut_ab`, `rd_zero_cut_selftest`,
+  `rd_zero_cut_selftest1x`, `rd_zero_cut_sabotage`;
   `rd_zero_cut.cmake`): the fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel
   4 XL's setting, with and without dual-source blending: `ICO_RD_ZERO_CUT=0` against `=1`, the
   pictures byte for byte, the stats' commands left out or cut above 0 over the list; `_selftest`:
-  `=held` under `--game-selftests`, its self-test passed, the same bytes; `_sabotage`: refused,
+  `=held` under `--game-selftests`, its self-test passed, the same bytes; `_selftest1x`: the same at 1x with
+  the trilinear filter, whose textures have mip levels; `_sabotage`: refused,
   nothing left out, the same bytes
   ([RENDER_PERF_2.md](RENDER_PERF_2.md#lists-4-6s-zero-work-not-drawn)). No device: SKIP.
 - `rd_zc_fast_test.c` (`rd_zc_fast`, `rd_zc_fast_sabotage`; `rd_zero_cut.cmake`): the zero cut's
@@ -1819,3 +1847,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   outside the window ([RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)).
 - `options_test.c`, added: the log line `video: effects switched off: ...` names every Effects row
   that is off, and comes again only when the set changes.
+- `long_call_test.c`: the renderer's long calls and the swap by the window's state (`port/platform/long_call.h`)
+  on made-up times: no verdict before 16 calls, the limit from the run's median and the refresh, the
+  line word for word, three lines a block, the time not selected, SDL's 50 ms wait counted (`long_call`).
+- `window_events_test.c`: the window system's events that get a line, their words, and the ones that
+  get none (`window_events`; the window build).
+- `shot_note_test.c`: a capture's `scene.txt`, word for word (`shot_note`).
+- `press_count_test.c`: what became of the presses, through the pad host's real reads: taps lost between two
+  reads and the same taps kept for the next, held ones, ones a menu had, two pads, the bindings, the line
+  word for word (`press_count`).
+- `voice_note_test.c`: the voices cut short and called again, through the real sequencer, driver and
+  SPU2 over a synthetic bank at half speed: a stop half way, a sound played out, a repeat inside and
+  past 5 s, a loop's voice taken, a name kept from the voice's end, a save state loaded in between, an effect
+  not noted, nothing before the install (`voice_note`).
+- `place_line_test.c`: the save screen's name for each stage or none, the line word for word in two
+  languages (`place_line`).

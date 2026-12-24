@@ -1058,7 +1058,7 @@ write or the other, or failing its check, which the reader marks as such: never 
 | `version` | the version and commit |
 | `pid`, `started` | the process id; the start in UTC, and on Linux and Android the first 8 hex digits of the kernel's boot id (`/proc/sys/kernel/random/boot_id`: `2026-11-18 09:43:44 UTC, boot 1a2b3c4d`; a new id after every restart of the device, which the next start's verdict reads) |
 | `seconds since start` | at the write |
-| `phase` | `starting: <the start's last step>`, `the start-up set: pipeline <n> of <m>`, `a self-test: <its step>` (inside the fog self-test's step, the self-test running by name, written and synced at each: `DATE`, `the effects' local read`, `the shadow count`, `the volumes' stencil entry`, `the shadow composites' entry`, `the crack fill's swap and the present's turn`, `the fog's depth path`, `the local read's timing (the depth path again when it is off)`, `the shadow count under MSAA`, `the stencil outside the shadow window`, `the shadow tiles`, `the crack fill in the fog's pass`, then `the start after the self-tests`; `rd_set_selftest_fn`, `last_run_selftest_name`, issue 215: the Retroid's death said `the fog self-test` for all of them), `the game starting`, `the first picture`, `play: stage <n>, Main tick <t>` (the tick of the last heartbeat), each with `(since <s> s)`; a step that does not change the phase (the set's own, a renderer switch in play) is added as `; the last step: <step>` |
+| `phase` | `starting: <the start's last step>`, `the start-up set: pipeline <n> of <m>`, `a self-test: <its step>` (inside the fog self-test's step, the self-test running by name, written and synced at each: `DATE`, `the effects' local read`, `the shadow count`, `the volumes' stencil entry`, `the shadow composites' entry`, `the crack fill's swap and the present's turn`, `the fog's depth path`, `the local read's timing (the depth path again when it is off)`, `the shadow count under MSAA`, `the stencil outside the shadow window`, `the shadow tiles`, `the crack fill in the fog's pass`, then `the start after the self-tests`; `rd_set_selftest_fn`, `last_run_selftest_name`, issue 215: the Retroid's death said `the fog self-test` for all of them), `the game starting`, `the first picture`, `play: stage <n>, Main tick <t>` (the tick of the last heartbeat), each with `(since <s> s)`; a step that does not change the phase (the set's own, a renderer switch in play) is added as `; the last step: <step>`, and so is a start-up check while a display change runs it (`the start-up check a1x, run at a display change`; `last_run_late_check`) |
 | `app` | `in front` or `in the background`, since when |
 | `last trim signal` | the last `onTrimMemory` level, its name, when, how many in all; `none` |
 | `GPU resets` | `<a> at start, <b> now (+<d>)` from the kernel GPU driver's `reset_count` (Android's sampler, every 250 ms), else why not (`not readable (EACCES)`, `not available on this system ...`) |
@@ -2342,6 +2342,88 @@ is known). A block holds 2048 records and 2048 intervals; more are counted (`; N
   16.67 ms; API 34; game mode standard); the port runs as before` (`the system gives no update
   rate` without one). No other session is asked for after a refusal; the rate in the next log says
   whether the system has hint sessions at all.
+
+### Which place a stage is
+
+`window: place: stage 8 "st05a": Windmill, 412 s after the last change` at each stage change
+(`port/ui/place_line.c`): the name the save screen gives the stage, in English, with the player's own
+language's word in quotes behind it where it differs. The save screen names only the stages with a
+couch; the others read `no name on the save screen (the last named: Windmill, stage 8)`. A player's
+"it was slow at the windmill" is found by the name, and the blocks after it are that place's.
+
+### The window system's events
+
+`window: system event: system theme changed (now dark) at vsync 5120` (`port/platform/window_events.c`):
+the events that had no line: the light or dark theme, the language and keyboard layout, the window's
+scale, HDR state and colour profile, maximised, fullscreen entered or left by the desktop, sound
+devices added, removed or changed (output or microphone and a number, never the name: it may hold its
+owner's), low memory. The first 64, then every 100th. The long call line
+([DISPLAY_STATS.md](DISPLAY_STATS.md#a-long-call-and-a-window-not-selected)) names the last one
+before it.
+
+### Presses the game never saw
+
+`input: 14 presses arrived (keyboard 4, controllers 10); of 13 on player 1's buttons the game took
+12, 2 of them let go before its next read; lost between two reads: 1 on a controller, 0 keys; read past
+(a menu or a shortcut had them): 0; longest from the press to the program 34 ms; the controllers' hold: 0
+left out behind others, 0 dropped`
+(`port/input/press_count.c`), once a 10 s block with a press in it.
+
+- Each press on a button of player 1's pad is followed to its end: `took`, a read of the pad after it had
+  the button; `lost`, let go before any read and in none of the reads after; `read past`, held over a read
+  that did not have it (a menu of the port's was open, or a shortcut took it). The three add up to the
+  presses on player 1's buttons.
+- `lost ... on a controller`: a press let go between two reads is kept for the next one, and several of
+  one button are given one after the other (`port/input/pad_hold.c`, [INPUT.md](INPUT.md#devices)), so
+  this is 0 but for the presses the hold gave up. With none lost and none read past, the game took every
+  press.
+- `the controllers' hold`: the presses it gave up in the block, of every controller, triggers and stick
+  directions too: `left out behind others`, a button mashed faster than the game reads the pad;
+  `dropped`, no read came in time, or a progress screen, a loaded state or a lost focus came between.
+- `let go before its next read`: a short press that was kept down until the game read the pad.
+- A long time from the press to the program says the events waited behind a long step or pump (by the
+  event's own time, where the system gives one).
+- Not on player 1's buttons: another controller's, a key or button with no binding or bound to a stick or
+  an action. A press still held is told in the block it ends in.
+
+### A voice cut short or said twice
+
+`port/audio/voice_note.c`, from the sequencer's own key-ons and key-offs, once a 10 s block with one:
+
+- `audio: voice: "NAME" (bank 5, program 3, tone 0) stopped by the game 0.41 s into its 1.32 s, 0.44 s
+  after its start (13 of the game's vsyncs: 49 % speed)`: a sound of the characters' voice bank that
+  did not play to its end. `stopped by the game`: its own code ended it (a new action, the stage's end);
+  `let go by its own notes`: the sound's sequence ended it, which runs in game time while the sample
+  plays in real time, so under full speed this cuts nothing and over it can; `lost its voice to ...`: another
+  sound took its voice; `ended with its bank closed` or `with every sound`: a load. The speed is the
+  game's between the two.
+- `audio: voice: "NAME" (...) called again 0.92 s after the time before (...)`: the game called for the
+  same voice within 5 s. At full speed that is the game's own call; at a low one two calls that are far
+  apart in game time.
+- `audio: voice: the loop "NAME" (...) lost its voice to "OTHER" (...) 3.10 s after its start (...)`: a
+  looping effect of any bank whose voice was taken: it falls silent until the game starts it again.
+- `audio: voices: 3 cut short, 1 loops lost, 2 called again within 5 s; 2 not written`: the block's
+  count; four lines a block are written.
+
+The names are taken as the voice ends. Loading a save state forgets the sounds begun before it.
+
+A sound that was heard cut with no line here ended whole in the sequencer: look at the output's
+lines for the same block ([AUDIO.md](AUDIO.md)).
+
+### scene.txt in a capture
+
+F12's zip and the bug report picture's hold `scene.txt` (`port/platform/window_shot_note.c`,
+`port/render/rd_shot_draws.c`): the stage, the camera's zoom (100 % none) and Zoom type, the pictures
+and the game's frames a second over the stats block so far, whether the picture on the screen was the
+game's own or between the ticks and how far, the graphics API, the vertex pre-pass, and a row for each
+character draw:
+
+`character: list 3 draw 41 "NAME" program 5, clip 1, batches 9 from 2, bones 72 rows (largest 812.5, not
+finite 0), the tick before: moved 3.1 at most`
+
+A character drawn as spikes: bones that are not finite, or that moved far more than the other draws'
+in one tick, came wrong from the game's side; with sound bones the vertices were spoiled after it, and
+the zip's `.rddump` drawn on another machine then shows the character whole.
 
 ### The issue ledger, continued
 

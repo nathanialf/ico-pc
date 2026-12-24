@@ -23,6 +23,7 @@
 
 #include "../diagnose/dg_child.h"
 #include "card_bridge.h"
+#include "card_bridge_echo.h"
 #include "card_bridge_x.h"
 #include "config.h"
 #include "diag_host.h"
@@ -1189,6 +1190,21 @@ void card_route_renderer_up(const char *backend, const char *renderer)
     route_renderer_up(b, renderer, reach);
 }
 
+static void echo_line(const char *text)
+{
+    ico_diag_log("window: route: the bridge program's line: %s", text);
+}
+
+void card_route_block(void)
+{
+    static CardBridgeEcho e;
+    char path[ICO_PATH_MAX + 40];
+    if (s.onRoute && s.logs[0] != '\0') {
+        snprintf(path, sizeof path, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
+        (void)card_bridge_echo(&e, path, echo_line);
+    }
+}
+
 const char *card_route_words(char *buf, size_t n)
 {
     if (n == 0) {
@@ -1282,6 +1298,8 @@ void card_route_x11_ended(char *out, size_t size)
 }
 
 void card_route_start_over(void) {}
+
+void card_route_block(void) {}
 
 void card_route_start_lost(void) {}
 

@@ -161,6 +161,7 @@ typedef struct RdPerfWhereExtra {
     const char *phone;                 /* the phone's state, NULL "not read" */
     const char *stalls;                /* the stalls' count and largest piece, NULL "none" */
     const RdPerfWhereRates *rates;     /* the rate card's (rd_perf_where_rates_of); NULL none */
+    bool tiler; /* a tile-based GPU: list 0 and the pre-pass said together too */
 } RdPerfWhereExtra;
 
 /* line (0 .. RD_PERF_WHERE_LINES - 1) of the table, without "window: ";

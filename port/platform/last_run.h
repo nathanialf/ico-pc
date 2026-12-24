@@ -245,6 +245,12 @@ void last_run_set_pipelines(unsigned done, unsigned total);
    written and synced as any phase change; outside that phase (a renderer
    switch in play) or NULL: nothing */
 void last_run_selftest_name(const char *name);
+/* A start-up check a display change runs in play, before it runs
+   (rd.h rd_set_late_check_fn): the phase stays and names it ("play: stage 1,
+   Main tick 4 (since 14.2 s); the last step: the start-up check a1x, run at
+   a display change"), written and synced; NULL: over, taken
+   out again */
+void last_run_late_check(const char *name);
 /* The start-up set over with made of its total made (diag_host.h
    ico_diag_set_pipelines_over): a set still open is closed with that
    count, in the words "start-up set 51 made of 684, the rest on first use"

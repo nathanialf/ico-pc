@@ -1089,4 +1089,7 @@ const char *const
             [UI_STR_SOFT_NOT_TRIED] = NULL,
             /* "The processor is still drawing every picture, so the\ngame is very slow. The game looks for the graphics\nchip only when it starts, and this start did not.\nClose the game and start it again: it then tries the\ngraphics chip with the Graphics API you chose." */
             [UI_STR_SOFT_TRY_NEXT] = NULL,
+            /* ---- new since v0.12.7: English until translated ---- */
+            /* "Watch the ending credits again. Start leaves them and comes back here." */
+            [UI_STR_EXTRAS_CREDITS_NOTE] = NULL,
 };

@@ -285,6 +285,8 @@ const char *const
                 [UI_STR_EXTRAS_MODELS] = "모델",
                 [UI_STR_EXTRAS_CREDITS] = "크레디트",
                 [UI_STR_EXTRAS_LOCKED_NOTE] = "게임을 클리어하면 열립니다",
+                [UI_STR_EXTRAS_CREDITS_NOTE] =
+                    "엔딩 크레디트를 다시 표시합니다. START를 누르면 여기로 돌아옵니다.",
                 [UI_STR_OPT_MUSIC_VOL] = "음악 음량",
                 [UI_STR_OPT_EFFECTS_VOL] = "효과음 음량",
                 [UI_STR_OPT_VOICE_VOL] = "음성 음량",

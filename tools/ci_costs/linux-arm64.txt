@@ -42,6 +42,7 @@ archive_subfolder 0.01
 archive_synthetic 0.01
 arena 0.01
 attempt_ledger 0.00
+audio_follow 15.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 audio_open 1.05
 audio_pan 0.00
 audio_pull 1.96  # estimate: a local time on the build PC (linux-x64-window, 2026-12-23) with the cases of a key-on not rendered yet; 0.87 in CI before them
@@ -275,7 +276,9 @@ layout_asserts 0.00
 layout_asserts_fresh 0.13
 libsd_irx 0.00
 lifecycle 0.00
+linux_clocks 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 log_cost 0.00
+long_call 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 macho_image_check 0.03
 math 0.01
 mem_breakdown 0.01
@@ -369,6 +372,7 @@ pit_dive_base_jpn 0.00
 pit_dive_base_jun26 0.00
 pit_dive_base_kor 0.00
 pit_dive_base_ntsc 0.00
+place_line 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 png_flip_sabotage 0.07
 png_flip_selftest 0.07
 png_level_diff_sabotage 0.10
@@ -379,10 +383,14 @@ present_fallback 0.00
 present_hist 0.00
 present_latency 0.01
 present_stall_block 0.00
+press_count 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+pad_hold 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+pad_tap_sdl 0.03  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 pump_watch 0.00
 ra_client 0.01
 ra_host 1.00
 ra_net 0.01
+ratecard_env 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rc_tools_binary 0.39
 rc_tools_gate 40.21
 rd_a1x_form_ab 231.03
@@ -405,6 +413,7 @@ rd_aa0_rows_sabotage 346.54
 rd_ab 0.02
 rd_ab_zero_ab 132.51
 rd_ab_zero_stop 15.67
+rd_above1x_wait 31  # estimate: a run on a build PC (linux-x64, gcc)
 rd_adreno_ab 30.32
 rd_adreno_edge_ab 38.73
 rd_adreno_mbprobes_ab 55.56
@@ -469,6 +478,7 @@ rd_blur_glow_off_static 24.54  # estimate: 14.5 s in the build guest x 1.69 (rd_
 rd_boot_present 0.00
 rd_boot_present_gl 0.00
 rd_cache_name 0.00
+rd_check_apart 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_check_diag 0.01
 rd_check_record 0.00
 rd_check_record_runs 22.71
@@ -484,6 +494,7 @@ rd_comp_spec_selftest_mali 30.92
 rd_comp_spec_selftest_mali_lossrow 5.71
 rd_comp_spec_selftest_mali_sabotage 23.85
 rd_comp_spec_selftest_sabotage 21.27
+rd_compile_sum 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_const_spec 0.01
 rd_const_spec_ab 149.55
 rd_const_spec_sabotage 312.64
@@ -595,6 +606,8 @@ rd_display_change_2x_legacy 4.39
 rd_display_change_2x_sinks 5.07
 rd_display_change_2x_vk11 5.82
 rd_display_change_gl 4.01
+rd_display_checks 38  # estimate: 19 s on the build PC (linux-x64, gcc) times 2
+rd_display_checks_fail 11  # estimate: 5.4 s on the build PC (linux-x64, gcc) times 2
 rd_draw_pattern_adreno 78.82
 rd_draw_pattern_desktop 79.26
 rd_draw_pattern_mali 28.82
@@ -614,6 +627,8 @@ rd_f2b_ab 231.03
 rd_f2b_sabotage 231.03
 rd_fades_fold 0.19
 rd_fades_fold_ab 908.05
+rd_fades_fold_idle_ab 77  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_idle_ab_gles 40  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fastps 0.00
 rd_fastps_ab 93.95
 rd_fastps_ab_gl 78.87
@@ -1200,6 +1215,7 @@ rd_sheet_half_ab_sabotage 41.89
 rd_sheet_half_sabotage 23.59
 rd_sheet_half_selftest 23.59
 rd_sheet_price 0.01
+rd_shot_draws 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 rd_sideband_ab 268.85
 rd_sideband_cards 371.84
 rd_smallcuts 0.03
@@ -1319,6 +1335,7 @@ rd_vu_early 0.01
 rd_vu_early_ab 693.08
 rd_vu_early_sabotage 45.48
 rd_vu_early_selftest 36.33
+rd_vu_early_selftest1x 64  # estimate: a run on a build PC (linux-x64, gcc)
 rd_vu_flat0 0.00
 rd_vu_flat0_ab 669.60
 rd_vu_flat0_ab_pixel 0.01
@@ -1513,6 +1530,7 @@ rd_zero_cut 0.02
 rd_zero_cut_ab 494.07
 rd_zero_cut_sabotage 97.34
 rd_zero_cut_selftest 89.60
+rd_zero_cut_selftest1x 66  # estimate: a run on a build PC (linux-x64, gcc)
 rd_zfirst 0.01
 rd_zfirst_ab 231.03
 rd_zfirst_sabotage 231.03
@@ -1751,6 +1769,7 @@ settings_render_jun26 0.57
 settings_render_kor 0.58
 settings_render_ntsc 0.53
 settings_render_touch_boot 5.00
+settings_settle 0.2  # estimate: settings_step's time (a test of the same fixture and size)
 settings_stages 0.22
 settings_stages_cn 0.07
 settings_stages_jpn 0.10
@@ -1785,6 +1804,7 @@ shadow_clip 0.00
 shadow_spawn 0.00
 share_report 0.01
 shortcuts 0.00
+shot_note 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 sim_keys 0.01
 slice_watch 0.00
 slow_judge 0.00
@@ -1799,6 +1819,7 @@ stage_tool_keep 0.05  # estimate: a local time on the build host (linux-x64, gcc
 stall_coincide 0.00
 start_box 0.00
 start_guard 0.01  # estimate: unmeasured, a new test of pure functions
+voice_note 0.05  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 win_bridge 6.1  # estimate: a local time on the build host (linux-x64, gcc), its waits at their limits
 start_lettering 0.08
 start_letters 0.01
@@ -1984,6 +2005,7 @@ weapon_kinds_disc_kor 0.00
 weapon_kinds_disc_ntsc 0.00
 win_frame 0.7  # estimate: a run on a build PC (linux-x64, gcc), its short limits
 wind_field 0.01  # estimate: a local time on the build host (linux-x64, gcc): table look-ups, no child process
+window_events 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 window_own 0.2  # estimate: a run on a build PC (linux-x64, gcc)
 window_scene 0.00
 window_soft 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process

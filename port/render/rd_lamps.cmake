@@ -198,6 +198,8 @@ include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_pm.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_vu_early.cmake")
 # lists 4-6's zero work not drawn where SCENE's alpha is dead (rd_zero_cut.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_zero_cut.cmake")
+# what a device played at 1x does not pay for: its tests
+include("${CMAKE_CURRENT_LIST_DIR}/rd_start_1x.cmake")
 # lists 4-6's additive sheets within 2 levels left out (rd_sheet_add.c) and its tests
 include("${CMAKE_CURRENT_LIST_DIR}/rd_sheet_add.cmake")
 # SCENE's depth copied without its stencil (rd_depth_alone.c) and its tests

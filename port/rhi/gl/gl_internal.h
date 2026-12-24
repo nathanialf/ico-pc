@@ -243,6 +243,7 @@ typedef struct GlPipeline {
     /* a noRaster pipeline's vertex shader name, for its draws' check
        (gl_cmd.c gl_store_draw_check) */
     char vsName[40];
+    uint8_t warm; /* gl_warm.c: 1 drawn with when made, 2 not, its first draw in play still owed */
     /* OpenGL ES: its stages' texts' #version numbers (gl_es_pair_programs),
        and whether its first draw validated it (gl_cmd.c gl_pipe_first_check) */
     int esVsVer, esFsVer;
@@ -784,6 +785,10 @@ GLenum gl_stencil_op(RhiStencilOp op);
 void gl_warm_init(void);
 void gl_warm_pipeline(uint32_t pipelineId, const char *name, uint32_t textBytes);
 void gl_warm_shutdown(void);
+/* gl_cmd.c, around a draw's (p) or a copy's (NULL) own call where g_gl.warm:
+ * the longest one kept for RhiStats.slowCallTake */
+uint64_t gl_warm_call_begin(const GlPipeline *p);
+void gl_warm_call_end(const GlPipeline *p, uint64_t t0);
 /* a point drawn with blending on and a plain function (ONE, ONE) into a
  * target of its own (gl_cmd.c gl_host_blend says why); false: it could not
  * be made */
@@ -1087,6 +1092,8 @@ void gl_upload_start(void);
 bool gl_upload_map_read(void);
 int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch, uint64_t bytes);
 void gl_upload_done(int form, uint64_t ns, const GlFormat *fm);
+/* a picture presented: the uploads' line every 10 s (gl_upload_tally.h) */
+void gl_upload_picture_end(void);
 
 /* the tests' ICO_GL_FAKE_POISON_TEXTURES=1 (gl_resource.c): a new texture's colour storage, and
  * the uploads' fresh name (gl_texture_storage_again), cleared to a value no picture holds

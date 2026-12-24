@@ -3491,6 +3491,14 @@ static void actEndLogoChk_ntscaug6jun26(GObj *volatile self)
             _ACTWait(1);
         }
 
+        /* PC port: these discs' ending is over here (no save step, where the
+           others signal it); the Extras credits end before it.  Before the
+           title is asked for: the title's entry holds the achievements, and
+           it comes a vsync or more after this tick (StageManager.c waits for
+           the preload request first), so the signal is read before it */
+        if (!ico_credits_active()) {
+            ico_gs_signal(ICO_GS_EV_ENDING, gFlagGameClear);
+        }
         RequestStageChange(1, boyGObj, 0, 255.0f, 8.0f);
     }
 }

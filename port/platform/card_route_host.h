@@ -59,6 +59,9 @@ int card_route_after_video(const char *driver);
 void card_route_x11_ended(char *out, size_t size);
 void card_route_renderer_up(const char *backend, const char *renderer);
 void card_route_start_over(void);
+/* the 10 s block: what the bridge program wrote since the last one
+   (card_bridge_echo.h); nothing off the route */
+void card_route_block(void);
 void card_route_start_lost(void);
 void card_route_pipeline_made(void);
 const char *card_route_words(char *buf, size_t n);

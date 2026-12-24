@@ -1398,12 +1398,14 @@ bool rhi_present_shown(void);
  * (the submit thread's or the render thread's present, read right after it
  * on that thread).  called: the driver's call was made; without it (no
  * present slot, the present-signal submit failed) lockNs is still the
- * lock's wait and callNs, pollNs are 0.  False, *out zeroed: the backend
- * does not time them apart (OpenGL, Direct3D 11 and 12), or the calling
- * thread has not presented. */
+ * lock's wait and callNs, pollNs are 0.  OpenGL: callNs is
+ * SDL_GL_SwapWindow, lockNs and pollNs 0, the rest of the present the blit
+ * before it.  False, *out zeroed: the backend does not time them apart
+ * (Direct3D 11 and 12), or the calling thread has not presented. */
 typedef struct RhiPresentSplit {
     uint64_t lockNs, callNs, pollNs;
     bool called;
+    bool logOnly; /* OpenGL: for the log's lines; the pacing's checks keep the whole present */
 } RhiPresentSplit;
 
 bool rhi_present_split(RhiPresentSplit *out);
@@ -2007,6 +2009,12 @@ typedef struct RhiStats {
      * cleared target).  A function, so the text is made only when a line
      * wants it; NULL on the other backends */
     const char *(*lastDrawText)(void);
+    /* OpenGL on a virtual graphics device (RhiLimits.firstDrawCompiles;
+     * gl_warm.c): the longest single draw or copy call since the function
+     * was last called, in ms, with its words into out: the pipeline's two
+     * shaders and whether it was drawn with when it was made (out NULL:
+     * forgotten).  NULL on every other device */
+    double (*slowCallTake)(char *out, size_t size);
     /* Direct3D 11: the bytes the submits wrote from upload buffers' CPU
      * copies into their GPU buffers (UpdateSubresource1 and the mapped
      * constant buffers; d3d11_resource.c d11_buffer_flush), a count; 0 on

@@ -7,6 +7,8 @@ add_library(ico_audio STATIC
     spu2.c
     spu2_sd.c
     spu2_tables.c
+    stream_follow.c
+    lead_follow.c
     volume.c
     mix_gain.c)
 target_include_directories(ico_audio PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
@@ -102,6 +104,17 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     # ico_sndn2's out_sdl object is never pulled: the test includes out_sdl.c
     target_link_libraries(audio_pull_test PRIVATE ico_sndn2 SDL3::SDL3)
     ico_copy_sdl3_dll(audio_pull_test)
+    # audio_follow_test: the streamed sound kept with the game when the device
+    # is served late (stream_follow.c), out_sdl.c and audio_host.c included,
+    # in simulated time; the 10 s line of lost device time
+    add_executable(audio_follow_test test/audio_follow_test.c)
+    target_include_directories(audio_follow_test PRIVATE "${CMAKE_SOURCE_DIR}/sce/libsndn2"
+                               "${ICO_COMPAT_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
+    target_compile_definitions(audio_follow_test PRIVATE ICO_AUDIO_SDL=1)
+    target_compile_options(audio_follow_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    # ico_sndn2's audio_host and out_sdl objects are never pulled, as above
+    target_link_libraries(audio_follow_test PRIVATE ico_sndn2 SDL3::SDL3)
+    ico_copy_sdl3_dll(audio_follow_test)
     # audio_open_test: the start's device open on its own thread (out_sdl.c
     # and audio_host.c included, their waits shortened; the device open
     # replaced by a fake on the dummy driver): adopted in the init, adopted
@@ -159,6 +172,7 @@ if(NOT ICO_HEADLESS AND TARGET SDL3::SDL3)
     if(ICO_RUN_TESTS)
         add_test(NAME audio_queue COMMAND audio_queue_test)
         add_test(NAME audio_pull COMMAND audio_pull_test)
+        add_test(NAME audio_follow COMMAND audio_follow_test)
         add_test(NAME audio_open COMMAND audio_open_test)
         add_test(NAME start_music_host COMMAND start_music_host_test)
         add_test(NAME start_music_host_slow COMMAND start_music_host_test)
@@ -223,6 +237,9 @@ target_link_libraries(libsd_irx_test PRIVATE ico_sndn2)
 if(ICO_RUN_TESTS)
     add_test(NAME libsd_irx COMMAND libsd_irx_test)
 endif()
+
+# the voices cut short and called again, for the log (voice_note.c)
+include(voice_note.cmake)
 
 # pan_test: the mirror mode's left/right swap of the
 # rendered blocks (ico_audio_pan_mirror) and the option it reads

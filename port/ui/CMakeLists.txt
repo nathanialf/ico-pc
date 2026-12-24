@@ -97,6 +97,7 @@ set(_ui_sources
     menu_text.c
     menu_text_discs.c
     pad_glyphs.c
+    place_line.c
     popup.c
     soft_notice.c
     start_lettering.c
@@ -108,7 +109,7 @@ set(_ui_sources
 # layout_ext.h includes the game's layout_texture.h (LtProp, LtProperty),
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
-set_source_files_properties(layout_ext.c menu_font.c menu_text.c menu_text_discs.c popup.c settings.c start_lettering.c ui_fps_text.c
+set_source_files_properties(layout_ext.c menu_font.c menu_text.c menu_text_discs.c place_line.c popup.c settings.c start_lettering.c ui_fps_text.c
                             settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c settings_dumps.c settings_journey.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
@@ -335,6 +336,11 @@ ico_settings_test(settings_ra_test test/settings_ra_test.c)
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
 # game's lt_analog2Pad through port/input's ico_pad_menu_stick_x)
 ico_settings_test(settings_step_test test/settings_step_test.c)
+# settings_settle_test: the display rows whose change makes the picture's
+# targets again are in force once the presses stop, or the row, the page or
+# the program is left (video_options.c ico_video_choose); no disc's numbers
+# in it, so the European run alone
+ico_settings_test(settings_settle_test test/settings_settle_test.c PAL_ONLY)
 # settings_backup_test: Extras > Back up your data and Restore from a backup
 # (settings_backup.c) over a fake host: the rows, the confirmations, the
 # backup read and the end popups
@@ -430,7 +436,7 @@ if(ICO_RUN_TESTS)
                          subtitles_pt_br_ntsc subtitles_pt_br_aug6 subtitles_pt_br_jun26
                          settings_difficulty settings_difficulty_jpn settings_difficulty_kor
                          settings_difficulty_cn settings_difficulty_ntsc settings_difficulty_aug6
-                         settings_difficulty_jun26 settings_pads
+                         settings_difficulty_jun26 settings_pads settings_settle
                          settings_marks settings_marks_jpn settings_marks_kor settings_marks_cn
                          settings_marks_ntsc settings_marks_aug6 settings_marks_jun26
                          PROPERTIES RESOURCE_LOCK settings_toml)
@@ -1043,3 +1049,6 @@ if(ICO_RUN_TESTS)
         set_tests_properties(ui menu_text font_edge PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
+
+# the place names in the log (place_line.c)
+include(place_line.cmake)

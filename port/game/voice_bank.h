@@ -19,6 +19,9 @@ int ico_voice_bank_rows(int *rows, int max);
 /* Whether vab id `vabid` is open for one of those rows (the sound data
    area's effect bank entry for the row, resident with that vab). */
 int ico_voice_bank_is_vab(int vabid);
+/* The label the game's tables give the effect a vab's program and tone is
+   (sound_name_live.c); 0 where they name none */
+int ico_sound_name(int vab, int prog, int tone, char *buf, size_t size);
 /* Installs ico_voice_bank_is_vab as the gains' voice test (host_loop.c). */
 void ico_voice_bank_install(void);
 

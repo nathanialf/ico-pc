@@ -1,6 +1,7 @@
 /* rd_aa0_pairs.c: the softening's SCENE into AA0 with the area box's x axis
  * fetched by bilinear pairs (rd_aa0_pairs.h says what, why and how exact). */
 #include "rd_aa0_pairs.h"
+#include "rd_check_kept.h"
 #include "rd_aa0_fixed.h" /* the fixed taps off in the self-test's arms */
 #include "rd_aa0_rows.h"  /* and the two steps */
 
@@ -261,6 +262,10 @@ bool rd__aa0_pairs_selftest(void)
 {
     if (!g_rd.inited || !g_rd.hasDevice || !rd__aa0_pairs_asked()) {
         return true; /* not asked here: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_ap.test), RD_KEPT_P(s_ap.words))) {
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id, aa0 = rd_target(RD_TARGET_AA0).id;
     RdTargetRec *t = rd__target_rec(scene);

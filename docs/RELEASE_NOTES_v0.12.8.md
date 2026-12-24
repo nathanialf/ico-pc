@@ -25,3 +25,13 @@
 - On a Chromebook's shelf and in Linux menus, the game's icon is a light letter on a dark circle. It was barely visible on white. If you already added the game to the applications menu, the icon changes by itself the next time you start the game.
 - On computers using OpenGL or Direct3D 11, the game could get stuck at 30 pictures a second after a slow area until you opened the pause menu. It now speeds back up by itself.
 - Saving a state no longer freezes the game for a few seconds on slower computers.
+- You can leave the credits you watch from Extras: press Start (Escape on a keyboard, Back on a phone) and you are back on the Extras page. Credits watched to the end also return there.
+- On the North American disc and the August 2001 preview, finishing the game now counts: You Were There and Master of the Castle can be earned, and Extras > Credits unlocks. If you already reached the ending there, You Were There and the credits unlock by themselves the next time you start that disc. This is the game's own list; your RetroAchievements account does not change. Master of the Castle needs the ending again, because the game did not keep how long you had played.
+- In long cutscenes on slow computers, voices and music no longer fall further and further behind the picture.
+- On Linux and Android computers where the sound keeps breaking up because the system serves it late, the game now gives the sound device more time. This adds a small delay to the sound only on those computers.
+- Quick button presses on a controller or the touch buttons are no longer missed when the game runs slowly.
+- The first start at Original resolution is shorter: the game prepares only what that resolution uses. The rest is prepared the first time you raise the resolution, behind a progress screen; on a slow handheld that can take around half a minute, once.
+- Emptying the logs folder no longer makes the next start slower.
+- On Linux devices with little memory the game sizes its graphics memory to what is free.
+- Changing the resolution, the preset or the window size no longer freezes the game silently while it checks the new picture; where that takes time it now happens behind the progress screen, and going back to a resolution you already used is quicker.
+- On Options > Graphics, stepping through several values of Resolution and the rows like it changes the picture once, when you stop, on devices where each change takes time. Before, every press changed it.

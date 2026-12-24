@@ -28,6 +28,7 @@ others.
 | `port/input/pointer.h`, `pointer.c` | the mouse pointer in the menus |
 | `port/input/touch.h`, `touch.c` | the touch overlay's input mapper |
 | `port/input/key_hold.h`, `key_hold.c` | a key pressed and let go before the game read the pad, kept down until that read |
+| `port/input/pad_hold.h`, `pad_hold.c` | the same for a controller's buttons, triggers and stick directions, several presses one after the other |
 | `port/input/pad_kind.h`, `pad_kind.c` | the kind of controller pressed last (`ico_input_last_pad_kind`): SDL's gamepad types mapped, for the button pictures; whether the last press came from a pad (`ico_input_last_press_from_pad`) |
 | `port/input/trigger_stages.h`, `trigger_stages.c` | Trigger stages: each analog trigger's half pull and full pull, per pad, their merge, the capture on release, the log line's text |
 | `port/input/trigger_feel.h`, `trigger_feel.c` | the resistance step on a DualSense's staged trigger: the 47-byte effects packet, the gate, the change-only sending per slot, the clear at close and quit, the rumble's re-send after a packet |
@@ -65,10 +66,42 @@ window (`port/platform/window_host.c`) drives it (`port/input/input_sdl.h`, head
   quick tap when the game makes few pictures a second, or Android's injected keys, whose down
   and up come milliseconds apart) is kept down until the game's next read of port 0 after its
   press (`port/input/key_hold.c`; `ico_input_pad_reads`, `pad_host.c`'s count of `scePadRead`),
-  so the game sees it once, as a pad's press held that long; a key no read took within
-  `ICO_INPUT_TAP_MAX_CALLS` samples is let go. Lines: `input: a key pressed and let go between
+  so the game sees it once, as a pad's press held that long; a key no read took in time (below)
+  is let go. Lines: `input: a key pressed and let go between
   two reads of the pad kept down for the game's next read (N so far)` (the first 8, then every
-  100th), `input: a short key press dropped: no read of the pad in 30 samples (N so far)`.
+  100th), `input: a short key press dropped: no read of the pad in time (N so far)`.
+- A controller's press that came and went between two reads (`port/input/pad_hold.c`, one
+  `IcoPadHold` a slot): the button and axis events go to it as they arrive, and the sample takes the
+  buttons' state from it. A state is given until one read of the slot's port has seen it (port 0 for
+  slots 2 and up), then the next that arrived, so press, release, press between two reads is a press,
+  a release and a press over the next three; with nothing waiting it is the polled state. It is kept
+  per source: every button, each trigger at half and through its stages (a full pull that came and
+  went is one press of it) and each stick direction bound as a button. The sticks' and triggers' own
+  values stay the latest, so a flick of a stick that is not bound as a button can still fall between
+  two reads. A kept press must not act long after it was made, so it has bounds: one that no read took
+  is dropped once it is over 0.5 s old and two samples have gone by without a read, or after 30
+  samples (`ico_input_hold_over`, `port/input/input.h`: 30 vsyncs at full speed, in time as well
+  because one pump may take 250 ms or block for seconds in a disc read; two samples so that one tap
+  still reaches reads that are 0.5 s apart); one that came behind others is left out once it is over
+  0.5 s old, and at most five states of a source wait (a release and a double tap), so mashing faster
+  than the reads runs on for 0.5 s and one read at most after the player stops. The keyboard's and the
+  touch screen's kept presses have the first bound too. Focus loss and a controller's removal drop
+  what waits, and so does a save state's load (`ico_input_state_loaded`), with every press whose event
+  is from before it; a button still held is held after it. A progress screen over the game or a
+  renderer switch (`ico_input_sdl_covered`) drops, at the first sample after it, every press of a
+  controller, a key, the touch screen or the mouse made under it, and a controller's button or a key
+  pressed under it and still down counts only once it is let go and pressed again (a Cross tapped
+  while the graphics are changed must not choose Revert). The menus read the pad through the same
+  `scePadRead`, and the remap screen's capture and the shortcuts find their presses in the same
+  sample, so theirs are kept too. The pad recording writes what the game read
+  (`ico_input_record_sample` in `scePadRead`): a kept press is in it at the tick that read it, the
+  format is unchanged, and a replay takes nothing from the hold. Lines (the first 8, then every
+  100th): `input: a controller's press (a button, a trigger or a stick push) let go between two reads
+  of the pad kept for the game's next read (N so far)`, `... behind others, faster than the game reads
+  the pad, left out`, `... dropped: the game did not read the pad in time, or a screen or a loaded
+  state came between`, and `input: a screen covered the game: what was pressed under it does not reach
+  the game (N so far)`. How many were left out and dropped in a 10 s block is in the presses' line
+  ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md#presses-the-game-never-saw)).
 - `ico_input_sdl_update()` runs once per vsync: sample up to 8 gamepads (buttons as 0 or 1, the
   triggers as 0..1; one snapshot per pad, `s_pad_raw`, and one with every pad merged by maximum
   and the sticks by the largest magnitude for the remap screen and the start sources), record
@@ -972,7 +1005,8 @@ and the touch look pad (`ico_bindings_mouse_merged`). Only then do `mouse_camera
 
 ### Escape and Back
 
-Escape and Android's Back never reach the bindings. They press Start in play (the pause menu),
+Escape and Android's Back never reach the bindings. They press Start in play (the pause menu)
+and in the Extras credits (which Start leaves),
 nothing on the game's Button configuration screen (where any button is assigned to the highlighted
 action), and Triangle everywhere else (Cross on the Japanese and Korean discs, whose menus cancel
 with Cross, except in the touch layout editor, where Cross is Opacity + and Back presses Triangle:
@@ -1028,17 +1062,18 @@ bindings' like any other source before the stick fix, the mirror and the quantis
   other control is where it was, to the byte, so a default install's layout and picture are the
   ones before the two buttons. `touch_step` builds the layout again when the mask changes, and
   `touch_rebuild` logs `touch: L3 button shown (Look at Yorda is on), R3 button left out (Camera
-  reset is off)` once per change (nothing while both stay out). Both features compare the button
-  with the previous game tick, and a tap may be held for one vsync only, so `touch_step` hands the
-  touch screen's own pad bits (`ico_touch_pressed_pad`) to `ico_input_tap_hold(0, bits, ICO_PAD_L3
-  | ICO_PAD_R3)` (`port/input/pad_host.c`): a press of either stays on port 0's live frame until
+  reset is off)` once per change (nothing while both stay out). A tap of any button may be held for one
+  vsync only, and the game's next read may be two away, so `touch_step` hands the touch screen's own pad
+  bits (`ico_touch_pressed_pad`) to `ico_input_tap_hold(0, bits, 0xFFFF, now)`
+  (`port/input/pad_host.c`): a press stays on port 0's live frame, and in the menus' word, until
   the game's next `scePadRead` of that port has handed it out, exactly one read for a one-vsync
-  tap at any game rate and display rate; a press held past that read is the live pad's. Logged,
+  tap at any game rate and display rate; a press held past that read is the live pad's; a direction of the d-pad
+  lets go of the opposite one kept (a finger sliding across). Logged,
   the first 8 then every 100th, when the hold alone carried a press to a read: `input: short press
   0x200 kept for the game's next read (N so far)`. A kept press that no read takes within
-  `ICO_INPUT_TAP_MAX_CALLS` (30) vsyncs, the game having stopped reading the pad (a long disc read,
+  `ICO_INPUT_TAP_MAX_CALLS` (30) vsyncs, or 0.5 s and two vsyncs, the game having stopped reading the pad (a long disc read,
   the app in the background), is dropped as a real controller's press would be lost: `input:
-  short press 0x200 dropped: no read of port 0 in 30 vsyncs (N so far)`, the first 8 then every
+  short press 0x200 dropped: no read of port 0 in time (N so far)`, the first 8 then every
   100th. While a pad script drives the port (`[dev] pad_script`) nothing is kept and the hold is
   cleared, so no old tap reaches the first live read after the script. The Escape latch (`ico_escape_take`, a fixed
   count of vsync steps) does not fit: its count does not follow the game's reads.
@@ -1289,6 +1324,8 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `touch` (`touch_test.c`) | the mapper's layouts over phones, a notch, foldables, a tablet and monitors at every size, the hinge rule, the floating stick, the d-pad and face buttons, sliding, cancel, the look pad's decay, hiding and fades, the merged pad with the stick fix off and on |
 | `touch_edit` (`touch_edit_test.c`) | an unedited layout equal to the default field by field and byte for byte over the screen table, the anchor arithmetic on four screens with and without insets, the clamp into the bounds and out of the band, a camera hole on the left and an inset on the right (`test_cutout`: negative offsets kept, saved and parsed, clamped to the window, `l0` flush with the safe edge, a drop with its centre inside kept inside, a gamepad nudge past the safe edge, the band carried to the window's top, TABLETOP's bounds), the region-clamped forms on four inset screens (`test_v084_forms`: the region's formulas, the stick's area and the look pad in it, SPLIT beside the region's band, `ico_touch_edit_outside`), Hidden and Off controls and the rails (no floor, every control), the stick's and the look pad's areas, the flat crease seeing the edits, the config text round trip with bad and out-of-range lines (`hidden` and `off` alone and after a place), the format-1 reading of `hidden` and `o0` as Off (`test_format_migration`), the opacity steps through Hidden and Off on the gamepad with Undo and the overlap and refuse rules counting Hidden and skipping Off (`test_hidden_off_editor`), sizes to 300 % on screen in the three postures on a phone and a 3000 x 2000 tablet (`test_size_300`), the editor fed synthetic fingers and gamepad words (tap, drag and snap, the refused drop, overlap, cancel, pinch, a pinch from a fresh two-finger touch, the steppers, All, the posture switch, Undo, Reset, Done, a readout tap doing nothing), and the toolbar strip and the hint on the screen table and the smallest region of each posture (the strip inside the region, over the top row by 2.5 q at most with 5.5 q left, clear of every other control; SPLIT's second row on a hand-built narrow side) |
 | `key_hold` (`key_hold_test.c`) | a key pressed and let go in one pump kept down until a read came after its press, then let go; a pump without a read keeps it; a key held past a read let go at once; a release with no press, a repeat, a new press of a kept key; the bound; the focus lost |
+| `pad_hold` (`pad_hold_test.c`) | the same for a controller, through the binding step and `scePadRead`: ten taps read as ten presses with none lost in the presses' line; a held button one press; press, release, press and a double tap in order; pumps with no read; mashing left out past the bound; triggers at half and through their stages; a bound stick direction with the stick's own value the latest; a shortcut; the drops; on a clock, a tap no read took, mashing at 100 to 500 ms a read and a button held through it; a progress screen; the recording of kept presses and its replay |
+| `pad_tap_sdl` (`pad_tap_sdl_test.c`) | the window build only: the same through SDL's virtual controllers and `input_sdl.c`, for both players' ports, a controller taken away with a press waiting, and controller and keyboard presses under a progress screen, before a state's load and as the focus goes, with the places that call for it |
 | `pad_kind` (`pad_kind_test.c`) | every SDL gamepad type's kind and name (PS4 and PS5 the PlayStation 4 / 5 kind), the id table (Stadia, Luna over USB and Bluetooth, the three NVIDIA SHIELD ids, before the type; ids it has no row for left to the type), values out of range, the kind the reported presses leave (a keyboard, mouse or touch press PlayStation) and the changes counted once each, and whether the last press came from a pad (`ico_input_last_press_from_pad`) |
 | `trigger_stages` (`trigger_stages_test.c`) | the four thresholds on a sweep up and down with their hysteresis, a jump to either end, NaN, the reset; the option off frame for frame the same as absent over a 0..1..0 sweep of both triggers with the full pulls bound; on, the plain names at the half stage and the full ones at the full stage, the menus' word through the same stages, a button trigger giving both at half, an unsampled snapshot at half; each pad's own state and the merge rule, player 2's pad; both players' paths with two and three pads, option on and off (another slot's pull, light or full, never reaches player 1; slot 1's reaches player 2 alone; slot 0's reaches player 1 alone; a lone pad in slot 1); the extra buttons bound to nothing reaching the remap capture only (not photo mode's prompts or the controller kind), bound ones counting as presses; the capture on release; the names (`misc1` .. `misc6`, the full pulls), the seam, the log text, the key's parse and write |
 | `trigger_feel` (`trigger_feel_test.c`) | the resistance step through a fake sender: the packet byte for byte (each trigger's step and clear, both in one, a step and a clear in one, nothing to send), the gate (a Steam Input stand-in, another maker's PS5 pad, a DualShock 4, an Xbox pad), nothing with the option off, one packet per change and none while it stays, the clear when the binding or the option goes, at close and at quit, a slot reopened, a refusal stopping the slot until it reconnects, the rumble's re-send at once after a packet with a changed low bit (twice in a row, the high motor alone, a value of 1, none with no rumble, none after a refusal), the log text |
@@ -1299,7 +1336,7 @@ The editor is driven by the Edit layout page (`port/ui/touch_edit_ui.c` (`ui_tou
 | `pad_script` (`pad_script_test.c`) | the script reader and what libpad then shows the game's pad state machine, replayed from `pad.c`'s libpad calls in their order |
 | `movie_pad` (`port/platform/test/movie_pad_test.c`) | the Start edge through the game's own pad code during a movie ([FMV.md](FMV.md)) |
 
-The first twelve are registered in `port/input/CMakeLists.txt`, `pad_script` in
+The first fourteen are registered in `port/input/CMakeLists.txt` (`pad_hold` and `pad_tap_sdl` in its `pad_hold.cmake`), `pad_script` in
 `port/null/CMakeLists.txt`, `movie_pad` in `port/platform/CMakeLists.txt`. Run them with
-`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_kind|trigger_stages|trigger_feel|pad_caps|pad_light|pad_invert|mouse_camera|pad_script|movie_pad)$'`
+`ctest --preset linux-x64 -R '^(input|input_record|touch|touch_edit|key_hold|pad_hold|pad_kind|trigger_stages|trigger_feel|pad_caps|pad_light|pad_invert|mouse_camera|pad_script|movie_pad)$'`
 ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)).

@@ -3745,6 +3745,8 @@ include(rd_gl_lean.cmake)
 include(rd_start_frame.cmake)
 # what the process holds over Graphics API switches (rd_switch_mem_test.c; issue 243)
 include(rd_switch_mem.cmake)
+# a capture's character draws in words (rd_shot_draws.c; issue 243)
+include(rd_shot_draws.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

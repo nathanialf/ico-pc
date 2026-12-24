@@ -236,7 +236,8 @@ RhiPipeline rd__mblur_local_pipe(IcoDrawCB *cb, uint8_t post, const RdPipeKeyInt
         return general; /* not the motion blur, or another entry took it: not counted */
     }
     if (!s_ml.inSelftest && !rd__mblur_local_asked()) {
-        return general; /* not asked: nothing counted (the 10 s line stays quiet) */
+        note(RD_ML_WHY_OFF, cb); /* not asked: the 10 s line says fx_local_ps drew it */
+        return general;
     }
     int why = RD_ML_WHY_TAKEN;
     if (!rd__mblur_local_on()) {
@@ -315,8 +316,8 @@ void rd__mblur_local_line(void)
         why[i] = __atomic_exchange_n(&s_blk.why[i], 0, __ATOMIC_RELAXED);
         kept += i ? why[i] : 0u;
     }
-    if (taken + kept == 0 || (taken == 0 && why[RD_ML_WHY_OFF] == kept)) {
-        return; /* no motion blur on the local read, or the entry off: nothing to say */
+    if (taken + kept == 0) {
+        return; /* no motion blur on the local read */
     }
     char line[768];
     (void)rd__mblur_local_line_text(line, sizeof(line), taken, why);

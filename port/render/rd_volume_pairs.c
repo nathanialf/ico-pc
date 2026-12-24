@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_check_kept.h"
 #include "rd_replay.h"
 #include "rd_volume_fs.h"          /* the shadow count's self-test frame's replay */
 #include "rd_volume_bounds_plan.h" /* rd_vb_prism, RD_VB_PRISM_TRIS */
@@ -446,6 +447,12 @@ bool rd__volume_pairs_selftest(void)
     if (!g_rd.inited || !g_rd.hasDevice || !rd__volume_pairs_wanted()) {
         stateNote();
         return true; /* not asked here: nothing to check */
+    }
+    bool kept;
+    if (RD_CHECK_KEPT(&kept, RD_KEPT_P(s_vp.test), RD_KEPT_P(s_vp.testAll),
+                      RD_KEPT_P(s_vp.words))) {
+        stateNote();
+        return kept; /* this size, drawn under the same state, before in this run */
     }
     s_vp.test = 2;
     const uint32_t scene = rd_target(RD_TARGET_SCENE).id;

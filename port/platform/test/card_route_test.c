@@ -56,6 +56,7 @@
 #include <string.h>
 
 #include "../card_bridge.h"
+#include "../card_bridge_echo.h"
 #include "../card_bridge_x.h"
 #include "../card_route.h"
 #include "../gpu_reach.h"
@@ -1057,6 +1058,66 @@ static void test_parent_death(void)
 
 #endif /* CR_TEST_LINUX */
 
+/* The bridge program's lines while the game runs (card_bridge_echo.h): each
+   once, a line half written left for the next read, repeats and what is past
+   the block's count said as a number, a file begun again read from its
+   start, the program's timing lines never. */
+static char s_echo[2048];
+
+static void echo_take(const char *text)
+{
+    const size_t n = strlen(s_echo);
+    snprintf(s_echo + n, sizeof s_echo - n, "%s|", text);
+}
+
+static void echo_file(const char *path, const char *mode, const char *text)
+{
+    FILE *f = fopen(path, mode);
+    if (f != NULL) {
+        fputs(text, f);
+        fclose(f);
+    }
+}
+
+static void test_echo(const char *dir)
+{
+    CardBridgeEcho e;
+    char path[600];
+
+    memset(&e, 0, sizeof e);
+    snprintf(path, sizeof path, "%s/crt-echo.txt", dir);
+    (void)remove(path);
+    s_echo[0] = '\0';
+    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && s_echo[0] == '\0', "no file: no line");
+    echo_file(path, "wb", "ScopeTimer x 3 ms\n\nfence timeout\nhalf");
+    CHECK(card_bridge_echo(&e, path, echo_take) == 1 && strcmp(s_echo, "fence timeout|") == 0,
+          "the whole line alone (%s)", s_echo);
+    s_echo[0] = '\0';
+    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && s_echo[0] == '\0', "nothing new (%s)",
+          s_echo);
+    echo_file(path, "ab", " done\n");
+    CHECK(card_bridge_echo(&e, path, echo_take) == 1 && strcmp(s_echo, "half done|") == 0,
+          "the line once it is whole (%s)", s_echo);
+    s_echo[0] = '\0';
+    echo_file(path, "ab", "a\na\nb\nc\nd\ne\n");
+    CHECK(card_bridge_echo(&e, path, echo_take) == CARD_BRIDGE_ECHO_BLOCK &&
+              strcmp(s_echo, "a|b|c|d|(2 more in these 10 s, 2 in all: its file has them)|") == 0,
+          "a repeat and the fifth line counted (%s)", s_echo);
+    s_echo[0] = '\0';
+    echo_file(path, "wb", "again\n");
+    CHECK(card_bridge_echo(&e, path, echo_take) == 1 && strcmp(s_echo, "again|") == 0,
+          "a file begun again (%s)", s_echo);
+    e.written = CARD_BRIDGE_ECHO_RUN;
+    s_echo[0] = '\0';
+    echo_file(path, "ab", "late\n");
+    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && s_echo[0] == '\0',
+          "past the run's count: nothing (%s)", s_echo);
+    e.skipped = 99;
+    echo_file(path, "ab", "later\n");
+    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && strstr(s_echo, "(1 more") == s_echo,
+          "and at the hundredth the number (%s)", s_echo);
+}
+
 int main(int argc, char **argv)
 {
 #if CR_TEST_LINUX
@@ -1075,6 +1136,7 @@ int main(int argc, char **argv)
     test_lines();
     test_kept();
     test_x11();
+    test_echo(argc > 1 ? argv[1] : ".");
 #if CR_TEST_LINUX
     if (argc < 2) {
         fprintf(stderr, "usage: card_route_test <work folder>\n");

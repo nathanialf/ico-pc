@@ -89,6 +89,9 @@
 
 void ico_input_sdl_init(const char *config_path);
 void ico_input_sdl_event(const SDL_Event *e);
+/* The 10 s block's line on the presses that arrived and what the game's
+   reads took of them (press_count.h); none for a block without one */
+void ico_input_sdl_block_line(void);
 void ico_input_sdl_set_capture(int mode);
 /* a scene (la_game_demo) or a movie plays now: Touch controls "Always, Start
    only in scenes" hides every control but Start while it is set; called once a
@@ -96,6 +99,12 @@ void ico_input_sdl_set_capture(int mode);
 void ico_input_sdl_set_touch_scene(int scene);
 void ico_input_escape(int down, const IcoCaptureState *s);
 void ico_input_sdl_update(void);
+/* A progress screen covers the game, or a renderer switch ended: what was
+   pressed since the last update does not reach the game at the next one, nor
+   does a button pressed meanwhile and still down until it is let go. Each
+   screen drawn calls it (window_host.c), and the switch as it ends
+   (window_switch.c) */
+void ico_input_sdl_covered(void);
 void ico_input_sdl_shutdown(void);
 void ico_input_sdl_set_touch_layout(int w, int h, int sx, int sy, int sw, int sh);
 void ico_input_sdl_set_touch_env(const IcoTouchEnv *env);

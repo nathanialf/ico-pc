@@ -26,6 +26,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "stream_follow.h"
+
 /* Power the SPU2 and the driver on (ico_sndn2_host_register) and open the
    sinks the environment asks for:
      ICO_AUDIO_DUMP=PATH  write the mixed output to PATH as a WAV
@@ -201,6 +203,10 @@ void ico_audio_sdl_game_step(int frames);
    pull_bound), so the film's sound leads its picture by less after a
    stall.  Nothing without the SDL output or on the sync path. */
 void ico_audio_sdl_film(int on);
+/* The output's clock (stream_follow.h): the game's frames, the device's
+   time not served and, on the audio thread, whether this callback came
+   late.  All 0 without the SDL output. */
+void ico_audio_sdl_clock(IcoAudioClock *out);
 /* Whether an output stream is open (0 without the SDL output). */
 int ico_audio_sdl_active(void);
 /* The audio queued on the stream in milliseconds, -1 when no stream is
@@ -255,8 +261,8 @@ int ico_audio_sdl_devices(char names[][ICO_AUDIO_DEVICE_NAME_MAX], int max);
 /* Close the stream and open it again on the device called `name` ("" or
    NULL: the system's default; a name no device has: the default, logged
    once), playing.  0 on success; -1 when the output is not open (audio=0,
-   no SDL audio, the start's open still under way: logged) or no device
-   opens. */
+   no SDL audio, the start's open or an earlier one still under way: logged,
+   and the output stays as it is) or no device opens. */
 int ico_audio_sdl_reopen(const char *name);
 /* SDL_EVENT_AUDIO_DEVICE_REMOVED (window_host.c): when `which` is the
    device the stream plays on, the stream moves to the default device (the

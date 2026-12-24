@@ -12,8 +12,8 @@
 # test/fixtures/lists/zero_cut.txt at the Pixel 4 XL's setting, ICO_RD_ZERO_CUT=1 against =0: the
 # pictures byte for byte, commands left out or cut above 0 over the list (the path ran);
 # rd_zero_cut_selftest (MODE=selftest): =held under --game-selftests, its self-test passed, the same
-# bytes; rd_zero_cut_sabotage (MODE=sabotage): refused, nothing left out, the same bytes. No
-# device: SKIP.
+# bytes; rd_zero_cut_selftest1x (MODE=selftest1x): the same at 1x with the trilinear filter; rd_zero_cut_sabotage
+# (MODE=sabotage): refused, nothing left out, the same bytes. No device: SKIP.
 target_sources(ico_render PRIVATE rd_zero_cut.c)
 
 add_executable(rd_zero_cut_test test/rd_zero_cut_test.c)
@@ -32,7 +32,7 @@ endif()
 
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
-    foreach(_zc ab selftest sabotage)
+    foreach(_zc ab selftest selftest1x sabotage)
         add_test(NAME rd_zero_cut_${_zc}
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                          -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>

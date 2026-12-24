@@ -1220,6 +1220,12 @@ here (its line says so). The top of the page counts both, for example
   Signing out, or signing in with another account, never clears any.
 - Earning an achievement in the game does not add it to your account.
   Your account only gets achievements you earn while you are signed in.
+- If you reached the ending on the North American disc or the August 2001
+  preview and it was not counted, **You Were There** is marked earned in
+  the game and **Credits** opens on the Extras page the next time you start
+  that disc. **Master of the
+  Castle** is not: the game did not keep how long you had played, so it
+  needs the ending again. Your account does not change.
 - Three achievements cannot be earned on the North American disc, the
   August 2001 preview or the June 2001 demo (**Shortcut, Got It**,
   **Powered by Love** and **Watermelon Sharing**): those versions of the
@@ -1328,7 +1334,10 @@ and Achievement pop-ups. The rows that change how the game plays are under
 - **Models:** the model viewer. Look closely at the characters and some
   objects, and play their animations. [The viewer's controls](CONTROLS.md#look-at-the-models).
 - **Credits:** watch the ending credits again. It unlocks once you have
-  finished the game. The June 2001 magazine demo has no ending credits on
+  finished the game. Start leaves them at any time (Escape on a computer and
+  Back on a phone do the same), and you come back to this page, as you do
+  when they end. The credits you reach by finishing the game cannot be
+  skipped, as on the PS2. The June 2001 magazine demo has no ending credits on
   its disc, so the row is not there with that disc.
 - **Character Customization:** change the colours of Ico and Yorda.
   [Details below](#character-customization).

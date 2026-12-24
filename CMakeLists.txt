@@ -852,6 +852,7 @@ add_subdirectory(port/ra)
 # The diagnostic program for Linux (ico_pc_diagnose) and its tests, desktop
 # Linux only (port/diagnose/CMakeLists.txt; docs/port/DIAGNOSE.md)
 add_subdirectory(port/diagnose)
+include(port/platform/window_events.cmake) # the window system's events' lines
 
 # --- The window build: ico_pc on port/render --------------------------------
 if(TARGET ico_pc AND NOT ICO_HEADLESS)
@@ -895,6 +896,9 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_place.c
                                   port/platform/window_present_fallback.c
                                   port/platform/window_stall.c
+                                  port/platform/window_long_call.c port/platform/long_call.c
+                                  port/platform/window_events.c port/platform/window_diag.c
+                                  port/platform/window_shot_note.c port/platform/shot_note.c
                                   port/platform/window_thermal.c
                                   port/platform/window_perf_rank.c
                                   port/platform/pic_log_live.c

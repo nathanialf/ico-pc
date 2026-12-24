@@ -1144,7 +1144,8 @@ twin. `ICO_RD_MBLUR_LOCAL=sabotage` gives the twin's draw FIX 37 there: it must 
 
 **Switch and lines.** On in release candidates
 (`RD_MBLUR_LOCAL_RC_DEFAULT`, `ICO_RC_TOOLS`) on every device with the local read, held until the
-self-test passes; a release reads the device table's `MBLUR_LOCAL`, which no row sets; off for a
+self-test passes; a release reads the device table's `MBLUR_LOCAL`, which the row `mali` sets
+(issue 253: a Mali-G31 with the local read drew every motion blur by `fx_local_ps`); off for a
 start after a lost one; not applicable without the local read. `ICO_RD_MBLUR_LOCAL=0|1|sabotage`
 is the tests' word ([TESTING.md](TESTING.md)), no setting. The rc bench's exact row `the motion
 blur on the local read by fx_local_ps (not its own entry)` (or the other way) prices it.

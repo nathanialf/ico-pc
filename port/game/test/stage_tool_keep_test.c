@@ -869,6 +869,8 @@ static void testSources(void)
     CHECK(hasText(ICO_MODEL_VIEWER_SRC, "    ico_stage_tool_after();\n"));
     CHECK(hasText(ICO_STATE_HOST_SRC,
                   "    ico_yorda_look_state_loaded();\n    ico_stage_tool_state_loaded();\n"));
+    /* and the voice notes' (port/audio/voice_note.h) */
+    CHECK(hasText(ICO_STATE_HOST_SRC, "    ico_voice_note_state_loaded();"));
 }
 
 /* the log into dir/stage_tool_keep.log, read back */

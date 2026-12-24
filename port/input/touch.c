@@ -1321,8 +1321,12 @@ void ico_touch_step(IcoTouchState *t, const IcoTouchLayout *l, IcoVirtualPad *ou
     out->rx = t->lookX;
     out->ry = t->lookY;
 
-    /* taps that already lifted have had their step */
-    for (i = 0; i < ICO_TOUCH_FINGERS; i++) {
+    ico_touch_drop_taps(t); /* taps that already lifted have had their step */
+}
+
+void ico_touch_drop_taps(IcoTouchState *t)
+{
+    for (int i = 0; i < ICO_TOUCH_FINGERS; i++) {
         if (t->finger[i].used && t->finger[i].up) {
             memset(&t->finger[i], 0, sizeof(t->finger[i]));
         }

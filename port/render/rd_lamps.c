@@ -84,6 +84,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_compile_sum.h"
 #include "rd_glow_blur.h"
 #include "rd_lamps.h"
 #include "rd_try_rows.h" /* the rc bench's aura row */
@@ -2898,14 +2899,16 @@ static void lowresLine(void)
 void rd_lamps_line(void)
 {
     lowresLine();
-    rd__glow_blur_line();   /* the glow's blur in two passes (rd_glow_blur.c) */
-    rd__paste_spec_line();  /* the glow's paste by its own entry (rd_paste_spec.c) */
-    rd__reduce_spec_line(); /* the reduction by its own entry (rd_reduce_spec.c) */
-    rd__reduce_hw_line();   /* and above 1x (rd_reduce_hw.c) */
-    rd__soft_hw_line();     /* the softening's composite (rd_soft_hw.c) */
-    rd__flat_hw_line();     /* an untextured screen draw (rd_flat_hw.c) */
-    rd__mblur_spec_line();  /* the motion blur (rd_mblur_spec.c) */
-    rd__soft_fold_line();   /* the softening in the reduction (rd_soft_fold.c) */
+    rd__glow_blur_line();                /* the glow's blur in two passes (rd_glow_blur.c) */
+    rd__paste_spec_line();               /* the glow's paste by its own entry (rd_paste_spec.c) */
+    rd__reduce_spec_line();              /* the reduction by its own entry (rd_reduce_spec.c) */
+    rd__csum_line(rd__pipeline_count()); /* the compile time by shader (rd_compile_sum.c) */
+    rd__fades_fold_line();               /* and its fades fold's steps (rd_fades_fold.c) */
+    rd__reduce_hw_line();                /* and above 1x (rd_reduce_hw.c) */
+    rd__soft_hw_line();                  /* the softening's composite (rd_soft_hw.c) */
+    rd__flat_hw_line();                  /* an untextured screen draw (rd_flat_hw.c) */
+    rd__mblur_spec_line();               /* the motion blur (rd_mblur_spec.c) */
+    rd__soft_fold_line();                /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_line();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
     rd__mask_spec_line();   /* the glow's mask by its own entry (rd_mask_spec.c) */
     rd__a1x_hw_line();      /* a screen draw above 1x (rd_a1x_hw.c) */

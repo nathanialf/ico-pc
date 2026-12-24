@@ -466,10 +466,12 @@ int ui_settings_title_decided(void)
     return s_decided;
 }
 
+static int s_reopenTo = 77; /* the layout the reopening gives, -1 refused */
+
 int ui_settings_reopen_page(int page)
 {
     s_reopened = page;
-    return 77;
+    return s_reopenTo;
 }
 
 /* --- the log --------------------------------------------------------------- */
@@ -890,15 +892,28 @@ static void testRooms(void)
     boyGObj = NULL;
     logStart();
     onTitle(2100);
+    systemStatus[6] = 1; /* its load runs */
+    s_titleReturn = -2;
     ico_unused_stage_enter(ri->stage_title);
     CHECK(strstr(logEnd(), "(game over)") != NULL && !ico_unused_active(),
           "the game over's return logged");
     CHECK(strcmp(ico_unused_left_by(), "End Game") == 0, "the reason cleared");
-    /* the title's menu never comes: let go after the bound */
+    /* the title's load takes longer than the wait for its menu: that wait
+       starts with the title up */
     s_decided = 0;
-    s_titleReturn = -2;
     s_reopened = -1;
-    s_ticks = 2100 + 251;
+    ico_unused_host_poll();
+    s_ticks = 3100;
+    ico_unused_host_poll();
+    CHECK(s_titleReturn == UI_PAGE_UNUSED, "a slow load does not end the wait (%d)", s_titleReturn);
+    systemStatus[6] = 0;
+    ico_unused_host_poll();
+    s_ticks = 3100 + 250;
+    ico_unused_host_poll();
+    CHECK(s_titleReturn == UI_PAGE_UNUSED, "still waiting 250 ticks after the title came up (%d)",
+          s_titleReturn);
+    /* the title's menu never comes: let go after the bound */
+    s_ticks = 3100 + 251;
     ico_unused_host_poll();
     CHECK(s_titleReturn == -1 && s_reopened == -1, "the return let go after its bound (%d)",
           s_titleReturn);
@@ -1220,9 +1235,19 @@ static void testZones(void)
           "the check that never ran logged");
     onTitle(24400);
     ico_unused_stage_enter(ico_region_cur()->stage_title);
-    s_decided = 0;
-    s_ticks += 1000;
+    /* the reopening refused: logged as a failure, no layout switched to, the
+       return taken back so the title shows its rows */
+    s_decided = 1;
+    s_fade = 2;
+    current_layout_id = ico_region_cur()->layout_title_new;
+    s_reopenTo = -1;
+    s_switched = -1;
+    logStart();
     ico_unused_host_poll();
+    CHECK(strstr(logEnd(), "unused: failed: Options refused to open on Unused content") != NULL &&
+              s_switched == -1 && s_titleReturn == -1,
+          "a refused reopening (layout %d, return %d)", s_switched, s_titleReturn);
+    s_reopenTo = 77;
     TopCameraSetDataOfCurrentStage = NULL;
 }
 

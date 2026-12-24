@@ -125,6 +125,7 @@
 #ifndef ICO_PORT_GAME_VIDEO_OPTIONS_H
 #define ICO_PORT_GAME_VIDEO_OPTIONS_H
 
+#include <stdint.h>
 #include "../include/ico_frame.h"
 
 /* ico_video_preset: the preset the four rows add up to */
@@ -324,11 +325,46 @@ int ico_video_android(void);
    sets it (window_host.c), the Settings menu shows it ("Auto (2x)"). */
 void ico_video_set_auto_scale(int scale);
 int ico_video_auto_scale(void);
-/* The options in force (read from the config on first use). */
+/* The options as chosen (read from the config on first use): what the menu
+   shows and steps from and what ico_video_save writes.  The same as those in
+   force but while a choice waits (ico_video_choose). */
 void ico_video_get(IcoVideoOptions *o);
+/* The options in force: what the window and the game draw with, as every
+   accessor below that names one option (ico_video_aspect, ...). */
+void ico_video_in_force(IcoVideoOptions *o);
 /* Run-time change (the Settings menu): takes effect at the window's next
    pump, without a restart.  Values out of range fall back to the defaults'. */
 void ico_video_set(const IcoVideoOptions *o);
+/* A menu row whose change makes the picture's targets again (Resolution,
+   Aspect, ...): each press is only chosen, so the row and the saved file
+   have it at once.  Where the last display change was quick on this device
+   (ico_video_change_took) it comes into force at the window's next pump;
+   otherwise once the player has not pressed for ICO_VIDEO_SETTLE_MS, or
+   leaves the row or the page
+   (ico_video_settle_now), as one change however many presses there were.
+   windowMode is 1 for the Window mode row.  Without a window (nothing calls
+   ico_video_settle_tick) it is in force at once. */
+void ico_video_choose(const IcoVideoOptions *o, int windowMode);
+/* The pause: longer than the gap between the presses of a player who reads
+   each value on the way, short enough that the picture follows the last. */
+#define ICO_VIDEO_SETTLE_MS 600u
+/* A change under this is quick: the time from which its progress screen is
+   drawn (start_screen.h START_DRAW_AFTER_MS), so one that shows no screen */
+#define ICO_VIDEO_QUICK_MS 250.0
+/* How long the last display change held the game (rd.h
+   rd_display_change_ms), before each tick; below 0 with none measured yet:
+   the pause is kept */
+void ico_video_change_took(double ms);
+/* The window's pump, every pass, with a clock in milliseconds */
+void ico_video_settle_tick(uint64_t nowMs);
+/* A waiting choice into force now; nothing without one, and no change (the
+   serial kept) when the presses came back to what is in force */
+void ico_video_settle_now(void);
+/* 1 while a choice waits */
+int ico_video_pending(void);
+/* The Window mode row's waiting choice, or -1: the row shows it, and the
+   window's own mode otherwise */
+int ico_video_window_mode_chosen(void);
 /* Bumped by every ico_video_set (and the first read): the window compares
    it with what it applied. */
 unsigned ico_video_serial(void);

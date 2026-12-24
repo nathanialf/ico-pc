@@ -1457,7 +1457,9 @@ static int aaBlocked(void)
    Original, ico_video_anti_alias), whether the renderer draws it or not */
 static int aaStored(void)
 {
-    const int aa = ico_video_anti_alias();
+    IcoVideoOptions o;
+    ico_video_get(&o); /* the row's own, waiting or not (ico_video_choose) */
+    const int aa = ico_video_preset_rows(&o) == ICO_VIDEO_ORIGINAL ? ICO_AA_OFF : o.antiAlias;
     return aa <= ICO_AA_OFF || aa >= ICO_AA_COUNT ? ICO_AA_OFF : aa;
 }
 
@@ -1485,7 +1487,7 @@ static int extrasModels(void)
 /* the credits: the ending from the staff roll's first scene
    (ico_credits.h).  The menu closes on the game's empty layout while the
    stage changes, as leaving it saves first;
-   the title comes back with the cursor on Settings.  Locked: nothing. */
+   the title comes back with Options on this page (credits_live.c).  Locked: nothing. */
 static void gameCursorOn(int to, int row);
 
 /* the menu closes on to (a start's layout), the title's cursor on Settings */
@@ -1728,6 +1730,14 @@ static int charsEnter(void)
     return pg->layout;
 }
 
+/* the Window mode row's value: a choice still waiting, else what the window
+   is when the host answers, else the option */
+static int windowModeShown(const IcoVideoOptions *o)
+{
+    const int chosen = ico_video_window_mode_chosen();
+    return chosen >= 0 ? chosen : s_windowModeQuery ? s_windowModeQuery() : o->windowMode;
+}
+
 static const char *rawValue(int opt, char *buf, unsigned size)
 {
     IcoVideoOptions o;
@@ -1787,7 +1797,7 @@ static const char *rawValue(int opt, char *buf, unsigned size)
     }
     case UI_OPT_WINDOW_MODE: {
         /* the window's own answer when the host installed one */
-        const int m = s_windowModeQuery ? s_windowModeQuery() : o.windowMode;
+        const int m = windowModeShown(&o);
 
         return ui_str(m == ICO_WINDOW_BORDERLESS   ? UI_STR_VAL_BORDERLESS
                       : m == ICO_WINDOW_FULLSCREEN ? UI_STR_OPT_FULLSCREEN
@@ -2445,8 +2455,7 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
             return; /* the window is the display: nothing to choose (issue 253) */
         }
         /* from what the window is: Windowed, Borderless, Fullscreen */
-        o.windowMode = stepIndex(s_windowModeQuery ? s_windowModeQuery() : o.windowMode,
-                                 ICO_WINDOW_COUNT, dir);
+        o.windowMode = stepIndex(windowModeShown(&o), ICO_WINDOW_COUNT, dir);
         video = 1;
         break;
     case UI_OPT_FILTER:
@@ -2879,7 +2888,7 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     }
     if (video) {
-        ico_video_set(&o);
+        ui__video_choose(opt, &o); /* now, or once the player stops pressing */
         s_dirtyVideo = 1;
     }
 }
@@ -2887,6 +2896,7 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
 int ui_settings_save(void)
 {
     int r = 0;
+    ico_video_settle_now(); /* the page closes, or the program: the last press in force */
     if (s_dirtyBindings) {
         IcoBindings *b = ico_input_live_bindings();
         if (ico_input_write_bindings(b) < 0) {
@@ -4595,6 +4605,16 @@ int ui_settings_reopen_page(int page)
     return s_pages[page].layout;
 }
 
+int ui_settings_reopen_row(int page, int opt)
+{
+    const int to = ui_settings_reopen_page(page);
+    const int row = to >= 0 ? ui_settings_row_of((UiSettingsPage)page, (UiSettingsOpt)opt) : -1;
+    if (row >= 0) {
+        lt_ext_layout(to)->defaultItem = row;
+    }
+    return to;
+}
+
 int ui_settings_key_config_back(void)
 {
     const int row = ui_settings_row_of(UI_PAGE_CONTROLS, UI_OPT_BUTTON_CONFIG);
@@ -5728,7 +5748,7 @@ int ui_settings_page_marks(UiSettingsPage page, int *up, int *down)
    what the row does: on the cursor, locked or not) */
 static int lockedNote(const Row *r)
 {
-    return isExtrasOpt(r->opt) || r->opt == UI_OPT_RESOLUTION;
+    return r->opt == UI_OPT_RESOLUTION;
 }
 
 /* a row's x, width and text size (0: the page's) */
@@ -6059,6 +6079,10 @@ static void refreshPage(Page *pg, int id, int cur)
             /* locked: the note says when the row matters (it shows always) */
             r->noteStr = locked ? UI_STR_EFFECT_GLOW_SMOOTH_LOCKED : UI_STR_EFFECT_GLOW_SMOOTH_NOTE;
         }
+        if (r->opt == UI_OPT_EXTRAS_CREDITS) {
+            /* unlocked: how to leave them */
+            r->noteStr = locked ? UI_STR_EXTRAS_LOCKED_NOTE : UI_STR_EXTRAS_CREDITS_NOTE;
+        }
         if (r->opt == UI_OPT_TOUCH_EDIT) {
             /* locked: Cross does nothing, the note says why */
             P(r->label)->right = locked ? -1 : s_pages[UI_PAGE_TOUCH_LAYOUT].layout;
@@ -6181,6 +6205,7 @@ static int settingsProc(int first, int item)
             ui__gfx_page_entered(); /* Revert's values: as the page is found now */
         }
     }
+    ui__video_row(first, lay->curItem);
     refreshPage(pg, id, lay->curItem);
     if (lt_fade_status() != 2) {
         return -1;

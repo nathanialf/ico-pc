@@ -2,7 +2,7 @@
 # subset (pad_host.c), the pad script reader (pad_script.c, the headless and
 # test source), the virtual pad's arithmetic (vpad.c), the binding layer
 # (bindings.c, input_config.c), a key let go before the game read the pad
-# (key_hold.c), the touch overlay's mapper (touch.c) and the
+# (key_hold.c), the same for a controller (pad_hold.c), the touch overlay's mapper (touch.c) and the
 # mouse camera's capture rule and photo look accumulator (mouse_look.c), the
 # camera speed and range the game's hand camera asks for (mouse_camera.c),
 # the menus' mouse pointer (pointer.c) and the kind of controller pressed last
@@ -23,6 +23,7 @@ add_library(ico_input STATIC
     mouse_camera.c
     mouse_look.c
     pad_caps.c
+    pad_hold.c
     pad_host.c
     pad_kind.c
     pad_light.c
@@ -244,3 +245,9 @@ target_link_libraries(mouse_camera_test PRIVATE ico_input)
 if(ICO_RUN_TESTS)
     add_test(NAME mouse_camera COMMAND mouse_camera_test)
 endif()
+
+# the presses that arrived against the game's reads (press_count.c)
+include(press_count.cmake)
+
+# a controller's press that came and went between two reads (pad_hold.c)
+include(pad_hold.cmake)

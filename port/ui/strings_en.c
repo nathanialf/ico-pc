@@ -345,6 +345,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_EXTRAS_MODELS] = "Models",
     [UI_STR_EXTRAS_CREDITS] = "Credits",
     [UI_STR_EXTRAS_LOCKED_NOTE] = "Finish the game to unlock",
+    [UI_STR_EXTRAS_CREDITS_NOTE] =
+        "Watch the ending credits again. Start leaves them and comes back here.",
     [UI_STR_OPT_MUSIC_VOL] = "Music volume",
     [UI_STR_OPT_EFFECTS_VOL] = "Effects volume",
     [UI_STR_OPT_VOICE_VOL] = "Voice volume",

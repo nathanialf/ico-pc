@@ -37,6 +37,9 @@ int ico_escape_target(const IcoCaptureState *s)
     if (s != 0 && s->layout == ICO_CAPTURE_LAYOUT_KEY_CONFIG) {
         return ICO_ESCAPE_NONE;
     }
+    if (s != 0 && s->credits) {
+        return ICO_T_START; /* Start leaves the Extras credits, as it skips a scene */
+    }
     if (s == 0 || s->photo || !in_play(s)) {
         /* the disc's cancel: Triangle (0x10), Cross (0x40) on the Japanese
            disc, where Triangle backs out of the port's pages only */

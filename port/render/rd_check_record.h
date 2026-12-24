@@ -9,8 +9,8 @@
  * last step without SCENE's dead depth, the early twins, the shadows over the
  * volumes' rectangles) run once per key, as the rate card measures once per
  * key (rd_ratecard.h): the verdict, passed or failed, is written to the
- * record file (ICO_CHECKS_FILE, logs/checks.txt beside the rate card's,
- * from the platform: ratecard_env.c) under a key of everything the verdict
+ * record file (ICO_CHECKS_FILE, checks.txt in the user folder, from the
+ * platform: ratecard_env.c) under a key of everything the verdict
  * can depend on, and a later start with the same key takes it instead of
  * running the test:
  *   key  the device as the rate card names it (the adapter, the driver and
@@ -30,7 +30,10 @@
  *     written again;
  *   - there is no record file (the tests' tools without ICO_CHECKS_FILE).
  * Up to RD_CKR_PER_UNIT keys a unit (the last step's test runs again at a new
- * SCENE size within a run: both sizes kept), the newest first.  No setting.
+ * SCENE size within a run: both sizes kept), the newest first; the lines the
+ * start used stay whatever sizes the run goes through after it.  A verdict
+ * this run wrote is taken by the run itself even after a bad end before: a
+ * size chosen again does not test again.  No setting.
  *
  * The file: one line a verdict, "<unit>\t<passed|failed>\t<date>\t<detail>\t<key>". */
 #ifndef RD_CHECK_RECORD_H
@@ -43,8 +46,6 @@
 enum { RD_CKR_RUN = 0, RD_CKR_PASSED, RD_CKR_FAILED };
 
 #define RD_CKR_PER_UNIT 8 /* keys kept for one unit (sprite straight: four tests a blend form) */
-#define RD_CKR_LINES 96   /* lines kept in all (RD_CKR_UNITS units, a few sizes each) */
-#define RD_CKR_TEXT 65536 /* the record file's bytes read (RD_CKR_LINES lines of a key each) */
 
 /* The recorded units: each one's name (its state line's and the record's) and
  * its tests' words (A/B, sabotage and held runs: the record not taken while
@@ -57,6 +58,10 @@ typedef struct RdCkrUnit {
 } RdCkrUnit;
 
 #define RD_CKR_UNITS 18
+/* lines kept in all: every unit's, so no unit's push out another's (the ones
+ * at the end were the start's own, once a run had changed its size often) */
+#define RD_CKR_LINES (RD_CKR_UNITS * RD_CKR_PER_UNIT)
+#define RD_CKR_TEXT 131072 /* the record file's bytes read (RD_CKR_LINES lines of a key each) */
 extern const RdCkrUnit rd_ckr_units[RD_CKR_UNITS];
 /* a recorded unit's words by its name (NULL: not a recorded unit) */
 const char *const *rd_ckr_unit_words(const char *unit);
@@ -88,6 +93,16 @@ int rd_ckr_decide(const char *text, const char *unit, const char *key, char *dat
 size_t rd_ckr_put(const char *text, const char *unit, bool pass, const char *date,
                   const char *detail, const char *key, char *out, size_t cap);
 
+/* the same where some lines are held: held(line, its length) true for one
+ * that stays whatever its unit's count (the lines this run's start used or
+ * wrote: the next start asks for them again, and a run that went through
+ * more sizes than RD_CKR_PER_UNIT would push them out).  The unit's other
+ * lines make room, the oldest first; the new one always goes in. */
+typedef bool (*RdCkrHeldFn)(const char *line, size_t len);
+size_t rd_ckr_put_held(const char *text, const char *unit, bool pass, const char *date,
+                       const char *detail, const char *key, char *out, size_t cap,
+                       RdCkrHeldFn held);
+
 /* why the record is not taken (pure): word the unit's tests' word ("NAME=value"
  * when set, else NULL), skip the platform's words for a bad end before
  * (ICO_RATECARD_SKIP, NULL or empty: none), lossRow ICO_LOSS_ROW; NULL when
@@ -106,6 +121,17 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
  * no file, or the device was lost by now, which is no verdict: logged) */
 void rd__ckr_store(const char *unit, const char *const *wordNames, const char *inputs, bool pass,
                    const char *detail);
+/* What the start did with the record, once (rd_start_checks.c, the first round's
+ * end): the file and whether it was there, the verdicts taken, the units whose
+ * test ran and why, a result that could not be written; then forgotten.  The
+ * words apart (0 where no unit looked: the tests' tools) */
+size_t rd__ckr_text(char *out, size_t cap);
+void rd__ckr_line(void);
+/* since the start (rd__ckr_forget): the lookups that took a verdict and the
+ * ones whose test ran (rd_start_checks.c rd__checks_display_run) */
+void rd__ckr_counts(uint32_t *took, uint32_t *ran);
+/* a renderer made again (rd__checks_init): its start's lines are its own */
+void rd__ckr_forget(void);
 /* the version words the key holds, for the log ("?" when not given) */
 const char *rd__ckr_version(void);
 /* The units recorded after the first three, in one form: the record's

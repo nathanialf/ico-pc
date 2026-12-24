@@ -160,7 +160,8 @@ A few more keys on a computer:
   screen, or close the window.
 - **Start** skips a movie, on every input: the gamepad's Start button,
   the key you gave to Start (Enter at first) or the Start button on the
-  touch screen. No other button skips one.
+  touch screen. No other button skips one. Start also leaves the credits
+  you watch from **Options > Extras > Credits**, and there Escape does too.
 - **Alt+Enter** switches between a window and the whole screen (the
   Borderless or Fullscreen choice you made under Window mode).
 - **F12** saves a picture of the current moment, and a zip file to attach

@@ -569,6 +569,10 @@ After an exact
 
 ## The achievements list
 
+Marks go one way, from the account to the port's list: no local unlock, one granted at the file's
+read included ([GAME_FEATURES.md](GAME_FEATURES.md#achievements-and-the-game-state-view)), is ever
+sent; the server hears only of what rc_client sees in the game's memory while signed in.
+
 The port's list (`port/game/achievements.c`) is this set's 32 core achievements, keyed by their
 ids, with conditions the port wrote from the game's code (the set's logic is not used or read
 from a client). Both trackers mark the same rows:

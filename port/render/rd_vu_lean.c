@@ -20,7 +20,9 @@
 #include "rd_check_record.h" /* the self-test's verdict kept between starts */
 #include "rd_l0_price.h"     /* the rc bench's list 0 price rows */
 #include "rd_bench_pipes.h"  /* RD_BENCH_PIPES_FRESH, _CACHED: the diagnosis's */
-#include "rd_check_diag.h"   /* a failed check's passes and pipelines made again */
+#include "rd_check_apart.h"
+#include "rd_ratecard.h"   /* rd_rc_stat: the middle of the timed replays */
+#include "rd_check_diag.h" /* a failed check's passes and pipelines made again */
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
@@ -1167,6 +1169,88 @@ static uint64_t vlApart(const uint8_t *x, const uint8_t *y, size_t size)
     return n;
 }
 
+/* how far apart the two pictures are (rd_check_apart.h), and the frame with
+ * its blend off, with the entries and without: 0 texels apart there says the
+ * same numbers go into the blend, so a difference in the lerp cell is the
+ * device's blend of them, and each texel's source gives the exact sum */
+#define VL_PRICE 5 /* replays each way */
+
+static void vlApartLine(const RdFrame *f, RdTargetRec *t, const uint8_t *a, const uint8_t *b,
+                        size_t size, const char *armName)
+{
+    static const uint8_t kClear[4] = {0x20, 0x30, 0x40, 0x80}; /* vlFrame's */
+    uint8_t *on = malloc(size), *off = malloc(size);
+    static RdFrame g;
+    bool drawn = false;
+    if (on && off && vlFrame(&g, s_vlDiag.scene, t->w, t->h, s_vlDiag.mesh, s_vlDiag.tex, false)) {
+        RdCmdList *l = &g.lists[0];
+        for (uint32_t i = 0; i < l->count; i++) {
+            if (l->cmds[i].type == RDC_BLEND) {
+                l->cmds[i].b[2] = 0; /* ABE */
+            }
+        }
+        VlDiagCtx cOn = {&g, t, true}, cOff = {&g, t, false};
+        drawn = vlDiagReplay(&cOn, on, size) && vlDiagReplay(&cOff, off, size);
+    }
+    rd__frame_free(&g);
+    /* the lerp cell's columns (vlCaseAt's rule) */
+    uint32_t x0 = t->tw, x1 = 0;
+    for (uint32_t x = 0; x < t->tw; x++) {
+        if (strcmp(vlCaseAt(t, x), "lerp") == 0) {
+            x0 = x < x0 ? x : x0;
+            x1 = x + 1u;
+        }
+    }
+    static char words[1400];
+    RdCheckApart ap;
+    (void)rd_check_apart_text(a, b, drawn ? off : NULL, kClear, t->tw, t->th, x0, x1, &ap, words,
+                              sizeof(words));
+    if (drawn) {
+        rd__log("vu lean: self-test failed in the %s arm: apart: %s | with the frame's blend off "
+                "%llu texels apart with the entries and without (0: the same numbers go into the "
+                "blend, and the device's blend of them is what differs)",
+                armName, words, (unsigned long long)vlApart(on, off, size));
+    } else {
+        rd__log("vu lean: self-test failed in the %s arm: apart: %s | the frame with its blend off "
+                "not drawn",
+                armName, words);
+    }
+    /* what the entries would save: the same frame's GPU time with them and
+       without, in turn */
+    if (drawn && rhi_timestamps_supported() && rd__perf_list_stamps_on()) {
+        uint32_t id[2][VL_PRICE];
+        double ms[2][VL_PRICE];
+        uint32_t n[2] = {0, 0};
+        bool ok = true;
+        VlDiagCtx cx = {f, t, false};
+        for (int k = 0; ok && k < 2 * VL_PRICE; k++) {
+            cx.with = (k & 1) != 0;
+            ok = vlDiagReplay(&cx, on, size);
+            id[k & 1][k / 2] = g_rdPerf.replay;
+        }
+        cx.with = false;
+        for (int k = 0; ok && k < RHI_FRAMES_IN_FLIGHT; k++) {
+            ok = vlDiagReplay(&cx, on, size); /* the last ones' stamps come in */
+        }
+        for (int k = 0; ok && k < 2 * VL_PRICE; k++) {
+            double v;
+            if (rd__perf_gpu_ms_of(id[k & 1][k / 2], &v) && v > 0.0) {
+                ms[k & 1][n[k & 1]++] = v;
+            }
+        }
+        if (n[0] != 0u && n[1] != 0u) {
+            rd__log("vu lean: the check's frame takes %.3f ms of the GPU with the entries, %.3f ms "
+                    "without (the middle of %u and %u replays in turn): what they would save here",
+                    rd_rc_stat(ms[1], n[1]).med, rd_rc_stat(ms[0], n[0]).med, n[1], n[0]);
+        } else {
+            rd__log("vu lean: the check's frame gave no GPU time: what the entries would save is "
+                    "not known");
+        }
+    }
+    free(on);
+    free(off);
+}
+
 static void vlDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *a, const uint8_t *b,
                        uint8_t *c, size_t size, const VlRun *r, bool nativeArm)
 {
@@ -1183,6 +1267,7 @@ static void vlDiagnose(const RdFrame *f, RdTargetRec *t, const uint8_t *a, const
     rd__log("vu lean: self-test failed in the %s arm: its replays' passes with the entries and "
             "without: %s | with: %s | without: %s",
             armName, cmp, with, without);
+    vlApartLine(f, t, a, b, size, armName);
     /* the cells as drawn: the frame without the probe, both ways */
     char cells[320];
     static RdFrame g;

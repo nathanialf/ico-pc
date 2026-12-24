@@ -38,6 +38,14 @@ int ui__step_repeat(int first, int item, int opt, unsigned int held);
    repeat logs "settings: held step" (the first 8, then every 100th). */
 int ui__step_row(int opt, int dir, int repeat);
 
+/* A stepped display row's options: into force at once, or, for a row whose
+   change makes the picture's targets again, once the player stops pressing
+   (ico_video_choose) */
+void ui__video_choose(int opt, const IcoVideoOptions *o);
+/* settingsProc's every tick, with the row under the cursor: the row left (or
+   a page just opened) brings a waiting choice into force */
+void ui__video_row(int first, int item);
+
 /* the colour adjustment's field of o for one of its four rows */
 int *ui__tone_field(IcoVideoOptions *o, int opt);
 /* the colour rows' value in o moved by delta, held at 1..100 */

@@ -18,6 +18,8 @@
 # required: its pipelines are made in the background, not waited for).  MODE=sabotage: the same
 # with ICO_RD_VU_EARLY=sabotage: refused ("off for the run (self-test failed"), no pass through
 # the twins, A's bytes.  Those two modes on the list's first fixture alone.
+# MODE=selftest1x: MODE=selftest at Original 1x with the lean entries off (ICO_RD_VU_LEAN=0, as on a
+# device whose lean self-test failed): the premultiplied entries' twins get their verdict alone.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder> -DMODE=<mode>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -35,6 +37,16 @@ endif()
 # premultiplied and native draw units, whose checks are bracketed and run whatever it names
 set(only "ICO_RD_CHECKS_ONLY=vu early")
 set(args --enhanced --resolution 3040x1440 --full-height --present 3040x1440 --stats)
+set(at1x FALSE)
+set(leanOn ICO_RD_VU_LEAN=1)
+set(leanHeld ICO_RD_VU_LEAN=held)
+if(MODE STREQUAL "selftest1x")
+  set(at1x TRUE)
+  set(MODE selftest)
+  set(args --present 640x480 --stats)
+  set(leanOn ICO_RD_VU_LEAN=0)
+  set(leanHeld ICO_RD_VU_LEAN=0)
+endif()
 set(failures 0)
 set(first TRUE)
 set(total 0)
@@ -54,7 +66,7 @@ foreach(name IN LISTS names)
     foreach(arm a b)
       set(extra "")
       if(arm STREQUAL "a")
-        set(sw ICO_RD_VU_LEAN=1 ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=0)
+        set(sw ${leanOn} ICO_RD_VU_PM=1 ICO_RD_VU_EARLY=0)
         # =1 asks for the entries' and the twins' pipelines in the first replay and makes them
         # at the next one's start (rd__vpm_replay_begin; one replay drew every pass "not made
         # yet"): --repeat 2 in both arms of MODE=ab, the same replays, the same picture before
@@ -62,7 +74,7 @@ foreach(name IN LISTS names)
           set(extra --repeat 2)
         endif()
       elseif(MODE STREQUAL "selftest")
-        set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=held ${only})
+        set(sw ${leanHeld} ICO_RD_VU_PM=held ICO_RD_VU_EARLY=held ${only})
         set(extra --game-selftests)
       elseif(MODE STREQUAL "sabotage")
         set(sw ICO_RD_VU_LEAN=held ICO_RD_VU_PM=held ICO_RD_VU_EARLY=sabotage ${only})
@@ -156,7 +168,7 @@ if(MODE STREQUAL "ab" AND leanTotal EQUAL 0)
   message(FATAL_ERROR "rd_vu_early_ab: no fixture drew a pass through a lean entry's twin "
                       "(vu_early_lean_*_ps) with dual-source blending")
 endif()
-if(MODE STREQUAL "selftest" AND leanChecked EQUAL 0)
+if(MODE STREQUAL "selftest" AND NOT at1x AND leanChecked EQUAL 0)
   message(FATAL_ERROR "rd_vu_early_ab: no fixture's self-test drew a lean entry's twin "
                       "(its passes line names no vu_early_lean_*_ps)")
 endif()

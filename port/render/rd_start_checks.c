@@ -2,6 +2,9 @@
  * SCENE size, and the rule that no unit makes or draws anything outside its
  * turn (rd_start_checks.h). */
 #include "rd_start_checks.h"
+#include "rd_change_line.h" /* rd__change_forget */
+#include "rd_check_kept.h"
+#include "rd_check_record.h" /* the kept results, the start's line */
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -548,12 +551,22 @@ static bool watchAsked(void)
 #endif
 }
 
-static uint64_t s_digest = 14695981039346656037ull; /* FNV-1a 64's basis */
+/* the verdicts in force of the checks run from the table: 0 not run, 1
+   failed, 2 passed */
+static uint8_t s_verdict[RD_CHECK_COUNT];
+static bool s_keptOne; /* the last check of runRange took a kept verdict (rd_check_kept.h) */
+
+/* the checks that wait for a picture above 1x (kAbove1x) */
+static bool s_waits[RD_CHECK_COUNT];
 
 void rd__checks_init(void)
 {
+    memset(s_waits, 0, sizeof(s_waits));
     memset(&s_c, 0, sizeof(s_c));
-    s_digest = 14695981039346656037ull; /* a renderer made again: its checks again */
+    memset(s_verdict, 0, sizeof(s_verdict)); /* a renderer made again: its checks again */
+    rd__kept_forget();
+    rd__ckr_forget();
+    rd__change_forget();
     s_c.last = -1;
     s_c.probe = -1;
     s_c.watch = watchAsked();
@@ -693,7 +706,7 @@ void rd_set_check_progress_fn(void (*fn)(int what, const char *name))
  * name is not run (its unit stays undecided, so off) and said.  An A/B of
  * one unit then does not pay every other unit's checks in each run; the unit
  * under test names its own.  Unset or empty: every check runs */
-static bool checkNamed(int i)
+static bool checkNamedQuiet(int i)
 {
     const char *e = getenv("ICO_RD_CHECKS_ONLY");
     if (e == NULL || e[0] == '\0') {
@@ -711,28 +724,320 @@ static bool checkNamed(int i)
         }
         p = q + 1;
     }
+    return false;
+}
+
+static bool checkNamed(int i)
+{
+    if (checkNamedQuiet(i)) {
+        return true;
+    }
     fprintf(stderr, "rd: start-up check \"%s\" skipped (ICO_RD_CHECKS_ONLY)\n", kChecks[i].name);
     return false;
 }
 
-uint64_t rd__checks_digest(void)
+static bool above1xCheck(int i);
+
+/* a check whose function runs others of the table inside it: its verdict is
+   known to them at a rerun and not at the start, so it is not in theirs */
+static bool runsOthers(int i)
 {
-    return s_digest;
+    return i == RD_CHECK_CRACK_SWAP || i == RD_CHECK_LAMPS_AREA;
 }
 
-void rd__checks_digest_fold(uint64_t v)
+static uint64_t foldWord(uint64_t h, uint64_t v)
 {
-    s_digest = (s_digest ^ (0x9E3779B97F4A7C15ull + v)) * 1099511628211ull;
+    return (h ^ (0x9E3779B97F4A7C15ull + v)) * 1099511628211ull;
+}
+
+/* From the verdicts in force, in the table's order, never from the history
+ * of the checks run: a size that comes back finds the digest it had, and a
+ * start at that size the digest a change to it left */
+uint64_t rd__checks_digest(void)
+{
+    const int id = running() >= 0 ? running() : RD_CHECK_COUNT;
+    const bool inner = id < RD_CHECK_COUNT && kChecks[id].nested;
+    const bool above = rd__above1x_now();
+    uint64_t h = 14695981039346656037ull; /* FNV-1a 64's basis */
+    for (int i = 0; i < id; i++) {
+        if (s_verdict[i] == 0u || (inner && runsOthers(i)) || (!above && above1xCheck(i))) {
+            continue; /* nothing said yet; or nothing it decides is drawn at 1x */
+        }
+        h = (h ^ (uint64_t)(i * 2 + (s_verdict[i] == 2u ? 1 : 0))) * 1099511628211ull;
+    }
+    /* the states the checks are judged under that no verdict of the table
+       holds: the second-source guard's level (rd_flat_hw.h; the flat check
+       sets it), the destination read's form, the scene's samples and, after
+       the fog's own check, the depth path it chose */
+    if (id > RD_CHECK_FLAT_HW && rd__flat_hw_guard_level() > 0) {
+        h = foldWord(h, (uint64_t)rd__flat_hw_guard_level());
+    }
+    if (g_rd.inited) {
+        const uint32_t samples = rd_aa_samples(rd__aa_requested());
+        h = foldWord(h, 256u + (uint64_t)g_rd.dstMode);
+        if (samples > 1u) {
+            h = foldWord(h, 512u + samples);
+        }
+        if (id > RD_CHECK_FOG) {
+            h = foldWord(h, 1024u + (uint64_t)g_rd.fogPath * 2u + (g_rd.msaaBlocked ? 1u : 0u));
+        }
+    }
+    return h;
+}
+
+/* The checks of units that draw only where a frame target is above 1x: the
+ * softening's SCENE into AA0 (a1x, its forms, fixed taps and two steps), its
+ * composites applied in the reduction, the glow's fixed taps, the reduction in
+ * float, the aura's rows.  At 1x nothing they decide is drawn, so they wait
+ * (rd__checks_display_run); until then each unit is undecided, so off, and
+ * its pipelines are not in the start-up set (rd__above1x_now) */
+static const struct {
+    RdCheckId id;
+    const char *word; /* the unit's tests' word: its check runs at 1x too */
+} kAbove1x[] = {
+    {RD_CHECK_SOFT_FOLD, "ICO_RD_SOFT_FOLD"}, {RD_CHECK_A1X_HW, "ICO_RD_A1X_HW"},
+    {RD_CHECK_A1X_FORM, "ICO_RD_A1X_FORM"},   {RD_CHECK_AA0_FIXED, "ICO_RD_AA0_FIXED"},
+    {RD_CHECK_FX_BOX, "ICO_RD_FX_BOX"},       {RD_CHECK_REDUCE_FLOAT, "ICO_RD_REDUCE_FLOAT"},
+    {RD_CHECK_AA0_ROWS, "ICO_RD_AA0_ROWS"},   {RD_CHECK_AURA_ROWS, "ICO_RD_AURA_ROWS"},
+};
+
+static bool above1xCheck(int i)
+{
+    for (size_t k = 0; k < sizeof(kAbove1x) / sizeof(kAbove1x[0]); k++) {
+        if ((int)kAbove1x[k].id == i) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool rd__above1x_now(void)
+{
+    static const RdTargetId kT[] = {RD_TARGET_SCENE, RD_TARGET_DISPLAY, RD_TARGET_AA0,
+                                    RD_TARGET_WORK0, RD_TARGET_FEED128};
+    /* the tests' way to have everything at 1x too (no config key), and a test
+       of one of the units (its word set) */
+    for (size_t i = 0; i < sizeof(kAbove1x) / sizeof(kAbove1x[0]); i++) {
+        if (getenv(kAbove1x[i].word) != NULL) {
+            return true;
+        }
+    }
+    const char *e = getenv("ICO_RD_ABOVE1X_WAIT");
+    if (!g_rd.inited || (e != NULL && strcmp(e, "0") == 0)) {
+        return true;
+    }
+    for (size_t i = 0; i < sizeof(kT) / sizeof(kT[0]); i++) {
+        const RdTargetRec *t = rd__target_rec(rd_target(kT[i]).id);
+        if (t != NULL && (t->sx != 1.0f || t->sy != 1.0f)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* whether check i waits for a picture above 1x */
+static bool waitsAbove1x(int i)
+{
+    for (size_t k = 0; k < sizeof(kAbove1x) / sizeof(kAbove1x[0]); k++) {
+        if ((int)kAbove1x[k].id == i) {
+            /* the fold's check is also what raises the back end's second-source
+               guard (rd_flat_hw.h, judged just before it): not left where
+               that is on */
+            const bool guards = i == RD_CHECK_SOFT_FOLD && rd__flat_hw_guard_level() > 0;
+            s_waits[i] = !guards && !rd__above1x_now();
+            return s_waits[i];
+        }
+    }
+    return false;
+}
+
+static void waitsLine(void)
+{
+    char names[256] = "";
+    size_t at = 0;
+    int n = 0;
+    for (int i = 0; i < RD_CHECK_COUNT; i++) {
+        if (s_waits[i]) {
+            const int k =
+                snprintf(names + at, sizeof(names) - at, "%s%s", n ? ", " : "", kChecks[i].name);
+            at += k > 0 && (size_t)k < sizeof(names) - at ? (size_t)k : 0u;
+            n++;
+        }
+    }
+    if (n) {
+        rd__log("start-up checks: %d not run at 1x, where nothing they decide is drawn (%s): they "
+                "run, and their pipelines are made, when the picture first goes above 1x",
+                n, names);
+    }
+}
+
+uint32_t rd__checks_above1x_waiting(void)
+{
+    uint32_t n = 0;
+    for (int i = 0; i < RD_CHECK_COUNT; i++) {
+        n += s_waits[i] ? 1u : 0u;
+    }
+    return n > 0u && g_rd.hasDevice && rd__above1x_now() ? n : 0u;
+}
+
+/* whether a display change runs check i now: it waited for a picture above
+   1x, or SCENE's new size or sample count asks for it again (rd_fog_path.c);
+   not one that would only be put off at 1x or that the tests left out */
+static bool dueNow(int i, bool above)
+{
+    if (above && s_waits[i]) {
+        return checkNamedQuiet(i);
+    }
+    if (!rd__scene_check_due(i)) {
+        return false;
+    }
+    return kChecks[i].fn == NULL ||
+           (checkNamedQuiet(i) &&
+            !(above1xCheck(i) && !rd__above1x_now() && rd__flat_hw_guard_level() == 0));
+}
+
+bool rd__check_waits(RdCheckId id)
+{
+    return id >= 0 && id < RD_CHECK_COUNT && s_waits[id];
+}
+
+/* rd.h rd_set_late_check_fn: the window's crash record */
+static void (*s_lateFn)(const char *name);
+
+void rd_set_late_check_fn(void (*fn)(const char *name))
+{
+    s_lateFn = fn;
+}
+
+/* the check of a display change about to begin, until it is known to run:
+   each name is a write the disk confirms, so a kept result says nothing */
+static const char *s_lateName;
+static bool s_lateSaid;
+
+void rd__check_will_run(void)
+{
+    if (s_lateName != NULL && s_lateFn != NULL) {
+        s_lateFn(s_lateName); /* a run that ends in it: named at the next start */
+        s_lateSaid = true;
+    }
+    s_lateName = NULL;
+}
+
+/* the checks a display change runs with no kept result to ask for (neither
+   rd_check_kept.h nor rd_check_record.h, which say when one runs) */
+static bool alwaysRuns(int i)
+{
+    switch (i) {
+    case RD_CHECK_BLEND:
+    case RD_CHECK_FOG:
+    case RD_CHECK_A1X_FORM:
+    case RD_CHECK_AA0_FIXED:
+    case RD_CHECK_FX_BOX:
+    case RD_CHECK_AA0_ROWS:
+    case RD_CHECK_AURA_ROWS:
+        return true;
+    case RD_CHECK_MSAA_SHADOW:
+        return rd_aa_samples(rd__aa_requested()) > 1u; /* one sample: nothing to check */
+    default:
+        return false;
+    }
+}
+
+uint32_t rd__checks_display_due(void)
+{
+    const bool above = rd__checks_above1x_waiting() > 0u;
+    uint32_t n = 0;
+    for (int i = 0; i < RD_CHECK_COUNT; i++) {
+        n += dueNow(i, above) ? 1u : 0u;
+    }
+    return n;
+}
+
+void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesMs,
+                            RdDisplayChecks *out)
+{
+    const bool above = rd__checks_above1x_waiting() > 0u;
+    const uint32_t n = rd__checks_display_due();
+    memset(out, 0, sizeof(*out));
+    if (n == 0u) {
+        (void)rd__scene_checks_end();
+        return;
+    }
+    /* behind the display change's progress screen, whose count goes on from
+       the pipelines' (base): it moves between two of them, and the watchdog
+       hears of each.  In the table's order, as a start at this size runs
+       them: each is judged under the verdicts a start would have by then */
+    char parts[640] = "";
+    size_t at = 0;
+    const double t0 = rd__now_ms();
+    uint32_t waited = 0;
+    bool stop = rd__display_progress(base, base + n) != 0;
+    for (int i = 0; i < RD_CHECK_COUNT && !rhi_device_lost(); i++) {
+        if (!dueNow(i, above)) {
+            continue;
+        }
+        const bool scene = rd__scene_check_due(i);
+        if (stop && !scene) {
+            continue; /* the game is closing: its unit stays undecided, so off */
+        }
+        const double t = rd__now_ms();
+        waited += s_waits[i] ? 1u : 0u;
+        s_waits[i] = false;
+        s_lateName = kChecks[i].name;
+        if (alwaysRuns(i)) {
+            rd__check_will_run();
+        }
+        uint32_t took0 = 0, ran0 = 0, took1 = 0, ran1 = 0;
+        rd__ckr_counts(&took0, &ran0);
+        s_keptOne = false;
+        if (scene) {
+            rd__scene_check_run(i);
+        } else {
+            rd__checks_run((RdCheckId)i, (RdCheckId)i, NULL);
+        }
+        s_lateName = NULL;
+        rd__ckr_counts(&took1, &ran1);
+        const bool kept = s_keptOne || (took1 != took0 && ran1 == ran0);
+        out->kept += kept ? 1u : 0u;
+        out->run += kept ? 0u : 1u;
+        const double ms = rd__now_ms() - t;
+        if (ms > out->longestMs) {
+            out->longestMs = ms;
+            out->longest = kChecks[i].name;
+        }
+        if (waited) {
+            const int k = snprintf(parts + at, sizeof(parts) - at, "%s%s %.1f", at ? ", " : "",
+                                   kChecks[i].name, ms);
+            at += k > 0 && (size_t)k < sizeof(parts) - at ? (size_t)k : 0u;
+        }
+        if (out->run + out->kept < n) { /* the last step's end: the caller's (its pipelines) */
+            stop = rd__display_progress(base + out->run + out->kept, base + n) != 0 || stop;
+        }
+    }
+    if (s_lateSaid && s_lateFn != NULL && !rhi_device_lost()) {
+        s_lateFn(NULL);
+        s_lateSaid = false;
+    }
+    out->ms = rd__now_ms() - t0;
+    if (waited) {
+        rd__log("start-up checks: the first picture above 1x prepared in %.1f ms: %u pipelines "
+                "%.1f ms, %u checks %.1f ms, %u of them waited for it (%s)",
+                pipelinesMs + out->ms, pipelines, pipelinesMs, out->run + out->kept, out->ms,
+                waited, parts);
+    }
+    if (!rd__scene_checks_end()) {
+        rd__checks_round_end("the first picture above 1x");
+    }
 }
 
 static void runRange(RdCheckId first, RdCheckId last, void (*name)(const char *), bool pulsed)
 {
     const bool outer = first >= 0 && first < RD_CHECK_COUNT && !kChecks[first].nested;
-    for (int i = (int)first; i <= (int)last && i < RD_CHECK_COUNT; i++) {
+    for (int i = (int)first; i >= 0 && i <= (int)last && i < RD_CHECK_COUNT; i++) {
         if (kChecks[i].fn == NULL || (outer && kChecks[i].nested)) {
             continue;
         }
-        if (!checkNamed(i)) {
+        if (!checkNamed(i) || waitsAbove1x(i)) {
             continue;
         }
         if (pulsed) {
@@ -742,9 +1047,14 @@ static void runRange(RdCheckId first, RdCheckId last, void (*name)(const char *)
             name(kChecks[i].hook);
         }
         rd__check_begin((RdCheckId)i);
+        s_verdict[i] = 0; /* nothing judged under what is being judged again */
+        if (!runsOthers(i)) {
+            rd__kept_begin(i);
+        }
         const bool ok = kChecks[i].fn();
+        s_keptOne = !runsOthers(i) && rd__kept_end(i, ok);
         rd__check_end((RdCheckId)i);
-        s_digest = (s_digest ^ (uint64_t)(i * 2 + (ok ? 1 : 0))) * 1099511628211ull;
+        s_verdict[i] = ok ? 2u : 1u;
     }
 }
 
@@ -921,6 +1231,10 @@ static void put(char *out, size_t size, size_t *at, const char *fmt, ...)
 
 void rd__checks_round_end(const char *why)
 {
+    if (!s_c.firstEnded) {
+        waitsLine();
+        rd__ckr_line(); /* the kept results this start took (rd_check_record.h) */
+    }
     lock();
     if (!s_c.roundOpen) {
         unlock();

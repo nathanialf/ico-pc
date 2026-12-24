@@ -446,6 +446,7 @@ typedef enum UiStrId {
     UI_STR_EXTRAS_MODELS,
     UI_STR_EXTRAS_CREDITS,
     UI_STR_EXTRAS_LOCKED_NOTE,
+    UI_STR_EXTRAS_CREDITS_NOTE,
     /* Settings > Audio; Stereo and Mono are the
        game's own words (UI_STR_MT_STEREO, UI_STR_MT_MONO) */
     UI_STR_OPT_MUSIC_VOL,

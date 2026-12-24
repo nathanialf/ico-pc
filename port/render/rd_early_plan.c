@@ -103,6 +103,14 @@ void rd_early_plan(const RdEarlyIn *in, RdEarlyPlan *out)
                  "at most half of the %ld MB above the free-memory floor (%ld MB available, floor "
                  "%ld MB)",
                  in->availMb - in->floorMb, in->availMb, in->floorMb);
+        if (in->gpuAvail != 0 && in->gpuAvail / 2u < out->budget) {
+            /* a card with memory of its own says less is free there */
+            out->budget = in->gpuAvail / 2u;
+            snprintf(out->why, sizeof(out->why),
+                     "at most half of the adapter's %llu MB of free video memory (%ld MB of the "
+                     "system's available, floor %ld MB)",
+                     (unsigned long long)(in->gpuAvail / MB), in->availMb, in->floorMb);
+        }
         break;
     default:
         if (in->gpuAvail != 0) {

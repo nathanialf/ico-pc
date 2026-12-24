@@ -283,6 +283,8 @@ const char *const
             [UI_STR_EXTRAS_MODELS] = "Modelle",
             [UI_STR_EXTRAS_CREDITS] = "Mitwirkende",
             [UI_STR_EXTRAS_LOCKED_NOTE] = "Beende das Spiel, um freizuschalten",
+            [UI_STR_EXTRAS_CREDITS_NOTE] =
+                "Den Abspann noch einmal ansehen. Start beendet ihn und führt hierher zurück.",
             [UI_STR_OPT_MUSIC_VOL] = "Musiklautstärke",
             [UI_STR_OPT_EFFECTS_VOL] = "Effektlautstärke",
             [UI_STR_OPT_VOICE_VOL] = "Stimmenlautstärke",

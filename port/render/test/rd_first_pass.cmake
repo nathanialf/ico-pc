@@ -3,7 +3,7 @@
 # source read as the first output), the back end's second-source guard the flat self-test asks
 # for (rhi.h rhi_guard_dual_no_depth: its remedies tried from level 1) and what the checks do
 # where no level makes it right: one play fixture (fx-phone-4657) through rd_replay_tool --stats
-# --game-selftests at Original 1x on OpenGL ES, in three arms and a second start.
+# --game-selftests at Original 1x on OpenGL ES, in five arms and a second start.
 # Arm F (=1f: every level cures a list's first pass; a pass on a target 1100 to 1600 texels wide
 # is wrong anywhere in its list below level 3, the phone's fold check): the flat self-test fails
 # drawn once, its probe's four lines and verdict, the guard on at level 1 with the cases drawn
@@ -16,6 +16,9 @@
 # self-test passed with each arm drawn twice, the fold's check and list 11's run a second time.
 # Arm P (no fake): no probe line, no guard line, the flat self-test's plain pass, no second run
 # of the fold's check.
+# Arms W and V: arms P and T without the word that has the fold's check run at 1x
+# (ICO_RD_ABOVE1X_WAIT=0): what a player's start does there, the check named as waiting, not
+# run, and the same final picture.
 # All: the fold's check holds its gate; arm T's numbers are arm P's (arm F's are not asked to be:
 # llvmpipe draws a pass with a depth attached through another of its rasterisers, a level or two
 # apart at a few texels, and the guard's scratch depth is one); the final pictures are the same
@@ -29,14 +32,19 @@ set(failures 0)
 set(index fx-phone-4657)
 rd_fixture_expand(${index} "${OUT}/fixtures" dump)
 set(env_F ICO_GL_FAKE_FIRST_PASS_DUAL=1f)
-set(env_T ICO_GL_FAKE_FIRST_PASS_DUAL=5)
-set(env_P ICO_GL_FAKE_FIRST_PASS_DUAL=0)
+# at 1x the fold's check waits for a picture above 1x (rd_start_checks.c kAbove1x) but where the
+# guard is on: arms F and G run it as the game does, T and P are told not to leave it
+set(env_T ICO_GL_FAKE_FIRST_PASS_DUAL=5 ICO_RD_ABOVE1X_WAIT=0)
+set(env_P ICO_GL_FAKE_FIRST_PASS_DUAL=0 ICO_RD_ABOVE1X_WAIT=0)
+# arms W and V: P and T as the game starts them at 1x, without the word
+set(env_W ICO_GL_FAKE_FIRST_PASS_DUAL=0)
+set(env_V ICO_GL_FAKE_FIRST_PASS_DUAL=5)
 # arm F keeps the self-tests' record (rd_check_record.h) and starts a second time on it (arm G):
 # the flat check must ask for the raised level again, and no check be taken at another level
 file(REMOVE "${OUT}/F-checks.txt")
 set(env_F ${env_F} "ICO_CHECKS_FILE=${OUT}/F-checks.txt" ICO_RATECARD_VERSION=test-1)
 set(env_G ${env_F})
-foreach(arm F G T P)
+foreach(arm F G T P W V)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${arm}}
                           "${TOOL}" "${dump}" "${OUT}/${arm}.png" --stats --aspect 4:3
                           --game-selftests
@@ -88,7 +96,14 @@ set(not_G "second-source guard raised" "second-source guard: level 1" "flat: sel
     "soft fold: start-up check failed" "soft fold: start-up check drawn once")
 set(not_P "flat: self-test probe" "flat: self-test failed" "soft fold: start-up check drawn once"
     "second-source guard" "each arm drawn twice: a list")
-foreach(arm F G T P)
+set(waits
+    "start-up checks: [0-9]+ not run at 1x, where nothing they decide is drawn \\([^\n)]*soft fold")
+set(want_W ${waits} ${want_P})
+set(want_V ${waits} "flat: second-source guard off: no level of it makes the cases drawn once the same"
+    "stats: flat hw on \\(self-test passed: [^\n]*each arm drawn twice")
+set(not_W ${not_P} "soft fold: start-up check")
+set(not_V ${not_T} "soft fold: start-up check")
+foreach(arm F G T P W V)
   foreach(re ${want_${arm}})
     if(NOT text_${arm} MATCHES "${re}")
       message(SEND_ERROR "arm ${arm}: no line matching ${re}")
@@ -114,7 +129,7 @@ if(fold_P STREQUAL "" OR fold_F STREQUAL "" OR NOT fold_T STREQUAL fold_P)
   message(SEND_ERROR "the fold's check: arm F \"${fold_F}\", arm T \"${fold_T}\", arm P \"${fold_P}\" (want arm T's the same as arm P's, none empty)")
   math(EXPR failures "${failures} + 1")
 endif()
-foreach(arm F T)
+foreach(arm F T W V)
   execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${OUT}/${arm}.png" "${OUT}/P.png"
                   RESULT_VARIABLE differs)
   if(NOT differs EQUAL 0)

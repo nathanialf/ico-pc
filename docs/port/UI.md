@@ -346,7 +346,9 @@ so a test can tell a row hidden by its rule from one scrolled out of view.
 
 ### Values and saving
 
-A left or right press on a value calls its setter at once: `ico_video_set`, the `ico_opt_set_*`
+A left or right press on a value calls its setter at once: `ico_video_set` (or, on the rows whose
+change makes the picture's targets again, `ico_video_choose`, in force once the presses stop:
+[DISPLAY.md](DISPLAY.md), "Run-time changes"), the `ico_opt_set_*`
 options, the live binding table, the game's own variables (`NonLinearCameraMove` for the language,
 `systemStatus[0]` and `gsResetFunc` for the video mode, `optionScreenMode`, `optionControlType`
 (from `[gameplay] hold_type`: `applyHoldType`, also at `ui_settings_install`),

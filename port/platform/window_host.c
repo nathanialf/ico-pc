@@ -42,6 +42,7 @@
 #include "pointer.h"
 #include "pump_watch.h"
 #include "rd_ratecard.h" /* rd_rate_card: the device's unit costs at start-up */
+#include "ratecard_env.h"
 #include "rd.h"
 #include "rd_bisect_plan.h"
 #include "rd_pass_order.h" /* every piece in its order, the 10 s line */
@@ -72,7 +73,9 @@
 #include "log_cost.h" /* LOG_COST_DRAIN */
 #include "mem_watch.h"
 #include "window_lines.h"
+#include "window_long_call.h"
 #include "window_loss.h"
+#include "window_diag.h"
 #include "window_patience.h" /* an OpenGL driver's time for one call (issue 243) */
 #include "card_route_host.h"
 #include "window_pipeline_skip.h"
@@ -368,7 +371,7 @@ static void video_settings(RdSettings *rs, int w, int h)
 {
     IcoVideoOptions o;
 
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     ico_video_set_window(w, h);
     memset(rs, 0, sizeof(*rs));
     /* the renderer's flag: Original only when the four rows are the PS2's */
@@ -693,7 +696,7 @@ static void video_apply(int force)
         s_pres.clockGone = 0;
         s_pres.vblankGone = 0;
     }
-    ico_video_get(&o);
+    ico_video_in_force(&o);
     /* on a change of the options only (never a resize's forced call: a
        refused request would be made again at every size event), and
        compared against the window, not the last request: an option that
@@ -2141,6 +2144,8 @@ int ico_window_open(unsigned int gsH)
 
         if (ico_host_logs_dir(logs, sizeof(logs)) == 0 &&
             ico_path_join(act, sizeof(act), logs, "startup-activity.txt") == 0) {
+            char user[ICO_PATH_MAX]; /* the self-tests' record lies there (ratecard_env.h) */
+            ratecard_env_user_dir(ico_host_pref_dir(user, sizeof(user)) == 0 ? user : NULL);
             exit_info_begin(logs, act); /* "the previous run ended: ..." (issue 215) */
             lazyStart = ico_diag_startup_activity_begin(act, retry != STARTUP_RETRY_NONE) != 0;
         }
@@ -3242,9 +3247,9 @@ static int capture_mode(void)
 }
 
 /* Escape, and Android's Back (SDL_HINT_ANDROID_TRAP_BACK_BUTTON): never a
-   quit; Start in play (the pause menu opens), nothing on the game's
-   Button configuration screen, Triangle anywhere else
-   (ico_escape_target). Neither reaches the bindings. */
+   quit; Start in play (the pause menu opens) and in the Extras credits
+   (left), nothing on the game's Button configuration screen, Triangle
+   anywhere else (ico_escape_target). Neither reaches the bindings. */
 static int escape_key(SDL_Keycode key)
 {
     return key == SDLK_ESCAPE || key == SDLK_AC_BACK;
@@ -3745,6 +3750,8 @@ int ico_window_pump(void)
     {
         const Uint64 t1 = SDL_GetTicksNS();
 
+        ico_video_change_took(rd_display_change_ms());
+        ico_video_settle_tick(t1 / 1000000u); /* a menu row's choice, once the presses stop */
         video_apply(rd_output_followed(NULL, NULL) ? 1 : 0);
         s_pres.pumpSettingsMs = (double)(SDL_GetTicksNS() - t1) / 1e6;
         pump_slow("settings (video_apply)", t1);
@@ -3793,6 +3800,8 @@ int ico_window_pump(void)
     ui_host_vsync(ico_host_main_ticks());
     s_pres.pumpMs = (double)(SDL_GetTicksNS() - t0) / 1e6;
     s_pres.pumpSumMs += s_pres.pumpMs;
+    window_long_call_state(s_window);
+    window_long_call_pump(s_pres.pumpMs);
     s_pres.pumpCount++;
     if (s_pres.pumpMs > s_pres.pumpMaxMs) {
         s_pres.pumpMaxMs = s_pres.pumpMs;
@@ -3871,6 +3880,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
     pump_joysticks(); /* SDL_PollEvent no longer does it (ico_window_open) */
 #endif
     if (s_open) {
+        ico_input_sdl_covered(); /* what is pressed under it is not the game's */
         while (pump_poll(&e, s_window)) {
             progress_event(&e, &cancel, &closing);
         }
@@ -3956,6 +3966,30 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
     return stop || s_quitLatched;
 }
 
+/* how far the set is, to the heartbeat and the bar; draws nothing */
+static void progress_note(uint32_t done, uint32_t total)
+{
+    /* the heartbeat line says how far the set is (diag_host.h) */
+    ico_diag_set_pipelines(done, done < total ? total : 0,
+                           (unsigned)(rd_precreate_longest_ms() + 0.5f));
+    /* a low-memory signal meanwhile into the activity file (issue 93) */
+    ico_diag_startup_activity_poll();
+    window_start_segment(START_SEG_PIPELINES, done, total);
+}
+
+static int progress_draw(PipeScreen *p, uint32_t done, uint32_t total)
+{
+    int stop;
+
+    p->drawn = 1;
+    /* 1 from a screen that cannot stop: the device was lost */
+    stop = progress_present_notes(
+        s_pipeTitle, NULL, total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0, NULL, NULL);
+    /* the present itself took time: the next draw is measured from its end */
+    p->lastNs = SDL_GetTicksNS();
+    return stop || s_quitLatched;
+}
+
 /* The start-up screen while the graphics are prepared (rd_set_pipeline_progress).
    With the graphics already prepared (the driver's saved cache, a start that
    follows another) this takes a few tens of milliseconds and nothing is
@@ -3971,32 +4005,14 @@ int ico_window_progress_notes(const char *title, const char *phase, int pct, con
 static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 {
     PipeScreen *p = ctx;
-    const uint64_t now = SDL_GetTicksNS();
-    const double elapsedMs = (double)(now - p->startNs) / 1e6;
-    int stop;
 
-    /* the heartbeat line says how far the set is (diag_host.h) */
-    ico_diag_set_pipelines(done, done < total ? total : 0,
-                           (unsigned)(rd_precreate_longest_ms() + 0.5f));
-    /* a low-memory signal meanwhile into the activity file (issue 93) */
-    ico_diag_startup_activity_poll();
-    window_start_segment(START_SEG_PIPELINES, done, total);
+    progress_note(done, total);
     if (done == 0) {
-        p->startNs = now;
+        p->startNs = SDL_GetTicksNS();
         p->drawn = 0;
         return s_quitLatched;
     }
-    (void)elapsedMs;
-    if (!window_start_due()) {
-        return s_quitLatched;
-    }
-    p->drawn = 1;
-    /* 1 from a screen that cannot stop: the device was lost */
-    stop = progress_present_notes(
-        s_pipeTitle, NULL, total > 0 ? (int)((uint64_t)done * 100u / total) : -1, 0, NULL, NULL);
-    /* the present itself took time: the next draw is measured from its end */
-    p->lastNs = SDL_GetTicksNS();
-    return stop || s_quitLatched;
+    return window_start_due() ? progress_draw(p, done, total) : s_quitLatched;
 }
 
 /* a display change's pipelines (rd_set_display_progress), from the game's
@@ -4006,8 +4022,9 @@ static int pipeline_progress(void *ctx, uint32_t done, uint32_t total)
 static int display_progress(void *ctx, uint32_t done, uint32_t total)
 {
     static uint32_t last;
+    PipeScreen *p = ctx;
     const char *was = s_pipeTitle;
-    int stop;
+    int stop = s_quitLatched;
 
     if (done == 0 || done > last) {
         ico_diag_note_progress();
@@ -4015,9 +4032,17 @@ static int display_progress(void *ctx, uint32_t done, uint32_t total)
     last = done;
     if (done == 0) {
         window_start_change_open("Changing the display", 1u << START_SEG_PIPELINES);
+        p->startNs = SDL_GetTicksNS();
+        p->drawn = 0;
     }
     s_pipeTitle = "Changing the display";
-    stop = pipeline_progress(ctx, done, total);
+    progress_note(done, total);
+    /* never at the last call, which closes the screen: it would be up for
+       one picture.  At the first where the first compile may hold the device
+       for seconds with no call from inside it. */
+    if (start_change_draws(done, total, window_start_due(), rd_display_progress_now())) {
+        stop = progress_draw(p, done, total);
+    }
     s_pipeTitle = was;
     if (total > 0 && done >= total) {
         window_start_change_close();
@@ -4429,6 +4454,7 @@ static void perf_drain(void)
             present_hist_add(&s_perf.presentHist, r.presentMs);
         }
         window_stall_after(&r, &s_perf.gpuGap); /* the record after a present that blocked */
+        window_long_call_record(&r);            /* a call far over its usual (long_call.h) */
         pic_log_window_record(&r);              /* its row in the per-picture table (pic_log.h) */
         if (r.presented && r.presentMs > WINDOW_STALL_MS) {
             present_blocked(&r);
@@ -4728,6 +4754,7 @@ static void perf_log(void)
         if (present_hist_text(&s_perf.presentHist, hist, sizeof(hist)) > 0) {
             fprintf(stderr, "window: %s\n", hist);
         }
+        window_diag_block();      /* the long calls, the time not selected, presses, voices */
         window_stall_gpu_block(); /* Android: the kernel GPU driver's block */
         window_perf_hint_block();
         window_display_rate_line(s_window);
@@ -5272,6 +5299,7 @@ void window_pace_log(Uint64 now)
         disp_log(sec, s_pres.lock.refreshNs);
     }
     disp_block_reset();
+    card_route_block();
     slow_scene_check();
     {
         /* the performance lines by scene (window_perf_rank.h), before
@@ -5439,6 +5467,7 @@ void ico_window_pace(int hz)
 
         s_pres.stepNs = now - s_pres.paceEnd; /* the present allowance's step time */
         s_pres.stepSumMs += ms;
+        window_long_call_step(ms);
         s_pres.stepMaxMs = ms > s_pres.stepMaxMs ? ms : s_pres.stepMaxMs;
         s_pres.stepCount++;
         /* its CPU time: the game thread's own between the two reads; -1

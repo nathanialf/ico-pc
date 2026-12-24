@@ -672,7 +672,7 @@ static void tail(RdSubmitJob *j)
     } else if (sample) {
         /* the driver's call where the backend timed it apart (not the
            swapchain lock's wait before it), else the whole present */
-        const double callMs = j->presentSplit == 1u ? j->presentCallMs : c1 - c0;
+        const double callMs = rd__split_pacing_call_ms(j->presentSplit, j->presentCallMs, c1 - c0);
         gpuSampleTake(j, fake, callMs, prev, own, prevRead);
     }
 }
@@ -971,7 +971,7 @@ static void aheadPresent(RdSubmitJob *j, double t1, Ahead *a, double heldEnd)
     if (!later || (j->present && j->presentSplit == 2u)) {
         return; /* no later picture, or no driver call made: not the guard's */
     }
-    const double callMs = j->presentSplit == 1u ? j->presentCallMs : c1 - c0;
+    const double callMs = rd__split_pacing_call_ms(j->presentSplit, j->presentCallMs, c1 - c0);
     __atomic_add_fetch(&s_aheadPresents, 1u, __ATOMIC_RELEASE);
     ico_mutex_lock(s_st.m);
     rd__sq_note_guard(&s_st.q, callMs);

@@ -1293,8 +1293,9 @@ after a switch to Vulkan):
 | the start-up checks in all | 29397.6 to 31751.9 ms | 12179.0 to 18632.9 ms | 12099.0 to 17079.9 ms |
 
 **Once per key** (`rd_check_record.h`). Those three self-tests run once per key, as the rate card
-measures once per key. The verdict is written to `logs/checks.txt` (`ICO_CHECKS_FILE`, beside
-`logs/ratecard.txt`), and a later start with the same key takes it in place of the test. The log
+measures once per key. The verdict is written to `checks.txt` in the user folder (`ICO_CHECKS_FILE`,
+beside `config.toml`; not in `logs`, which a player may empty between two starts and then paid for
+every self-test again, issue 253), and a later start with the same key takes it in place of the test. The log
 then says `rd: tail depth: on (self-test passed on 2026-12-12 22:55 under <version> (commit ...), not
 rerun)`.
 
@@ -1323,6 +1324,10 @@ test`, the platform's words for the bad end, or `the loss ladder: ICO_LOSS_ROW N
 could not run ("not run") is not recorded. Without a record file (`ICO_CHECKS_FILE` not set, as
 in the tests' tools) every test runs and nothing is written; a file that cannot be written is
 said (`rd: <unit>: its self-test's record <file> could not be written`).
+
+Each start says once what it did with the record (`rd__ckr_line`): `rd: start-up checks: the kept
+results (<file>): found, 17 taken from it, 1 checks run: vu pm (kept for another driver, build or
+size)`, or `no file there yet: the first start, or it was removed`.
 
 The file is text, one line a verdict, the newest first: the unit, `passed` or `failed`, the date,
 a detail the unit reads back (the entries that drew, the forms' verdicts, the guard's level) and
@@ -1353,10 +1358,48 @@ run its test (`rd_check_record.c` `rd_ckr_units`, 18):
 
 A word set to any value counts, 0 too.
 
-Each unit keeps up to 8 keys (`RD_CKR_PER_UNIT`; the file 96 lines, `RD_CKR_LINES`; the straight
+Each unit keeps up to 8 keys (`RD_CKR_PER_UNIT`; the file 144 lines, all 18 units', `RD_CKR_LINES`; the straight
 sprites keep one a test, four a blend form; the units
 run again at a new SCENE size keep that size's beside the first). The depth alone (1.6 ms) and the
 DATE area (2.7 ms) keep their test on every start: a record would save nothing measurable there.
+A ninth key pushes out the unit's oldest line, but never one this run's start took or wrote
+(`rd_ckr_put_held`): a player who tries many sizes loses the keys of an earlier size, not those the
+next start asks for.
+
+### The checks of a display change
+
+A new resolution, aspect, preset or sample count asks again the checks whose verdict holds at one
+SCENE size alone, and the first change above 1x the ones that waited for it. All of them run after
+the change's pipelines, in the start's order, inside the change's progress screen, one step a check
+(`rd__checks_display_run`), and before any frame is drawn at the new targets: no path is used on a
+verdict of another size. Before, the ones of a new size ran as the targets were made, ahead of the
+screen, on a still picture.
+
+A preset, aspect or height change brings new settings and a new GS size together: the game's flip
+calls `rd_reset_scene` with the settings still waiting. It takes them there (`applySettings`), so
+the targets, the pipelines and the checks are made once, at the size that will be drawn. Leaving
+them to `rd_begin_frame` ran every check twice, first at the new GS size under the old scale.
+Leaving the checks alone to it is no way out: between the two the flip closes its frame
+(`rd_end_frame`), which Frame rate Original replays there and then, at a size nothing was checked at.
+
+The screen's last progress call closes it and never draws (`start_change_draws`), so a change that
+ends before the screen was due shows nothing. A check is named to `last-run.txt` when it is about to
+run (`rd__check_will_run`), not when a kept result is taken: each name is a write the disk confirms.
+On a run without a start-up set whose rest is made in the background, that list is made again after
+the verdicts (`rd__pipelines_background_again`), so it has the pipelines they reach.
+
+Within a run each such verdict is kept in memory (`rd_check_kept.h`) under the check, the targets'
+sizes and scales, the settings its drawing reads, and the verdicts in force of the checks before it
+(`rd__checks_digest`). A change back to a size already checked takes them; the pipelines are made
+already, so it needs no work and shows no screen. The digest holds verdicts, not the history of runs: with the
+history in it 1x, 2x, 1x asked everything three times. Nothing kept this way outlives the renderer:
+a start, a renderer switch or another device begins with none, and what `checks.txt` hands to the
+next start has the driver and the build in its key. The blend's and the fog's own self-tests set
+up state for the targets and run at every change.
+
+One line a change, written once its first picture was drawn (`rd_change_line.c`): the sizes, the
+whole time, the targets' share, the pipelines made, the checks run and kept with the longest named,
+and the time to the picture.
 
 **The other slow self-tests.** The other units on in a release whose self-tests took over 300 ms
 on the phone's run (the start-up checks' times line, its own ms each) take the same record, the
@@ -1786,7 +1829,7 @@ each list's passes twice from the start and judge the second, a pass placed as p
 one of them fails, the guard is raised (`rd__flat_hw_guard_raise`) to level 3, then 4, never to
 2, each only where the flat cases still hold, and the check runs again. The raised level is
 kept under the flat check's own record key, so the next start asks for it at the flat check's
-turn; and the level in force is folded into the checks' digest (`rd__checks_digest_fold`), so
+turn; and the level in force is part of the checks' digest (`rd__checks_digest`), so
 no later unit's recorded verdict is taken under another level than the one it was reached
 under. On the phone the flat cases held under level 1, and whether a later pass without a depth
 is right there is what these two checks now say: the fold's check drawn twice without a guard
@@ -1826,7 +1869,7 @@ rhi_gl: second-source guard, level N, a picture's mean: A passes given the scrat
 
 The last is the 10 s line, written where the guard did anything in the 10 s.
 
-Test `rd_first_pass_gles` (llvmpipe's OpenGL ES in three arms: the fault with the fold's small
+Test `rd_first_pass_gles` (llvmpipe's OpenGL ES in five arms: the fault with the fold's small
 cases wrong below level 3, the guard on at level 1 and raised by the fold's check; no level
-curing, the guard off and each arm drawn twice; no fault, no guard line; the same final
-pictures; about 40 s). The 10 s line and the bench's rows are not run by a test on a device.
+curing, the guard off and each arm drawn twice; no fault, no guard line; the last two again as
+the game starts at 1x, the fold's check waiting; the same final pictures; about 40 s). The 10 s line and the bench's rows are not run by a test on a device.

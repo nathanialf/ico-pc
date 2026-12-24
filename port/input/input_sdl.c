@@ -30,9 +30,11 @@
 #include "mouse_look.h"
 #include "options.h" /* port/game: Look at Yorda and Camera reset, for the touch gate */
 #include "pad_caps.h"
+#include "pad_hold.h" /* a controller's press let go before the game read it */
 #include "pad_kind.h"
 #include "pad_light.h" /* the light bar */
 #include "pointer.h"
+#include "press_count.h" /* the presses against the game's reads */
 #include "touch.h"
 #include "touch_eaten.h"
 #include "touch_edit.h"
@@ -86,9 +88,10 @@ static unsigned char s_gp_down[ICO_GP_COUNT];
 static unsigned char s_slot_gp_down[MAX_PADS][ICO_GP_COUNT];
 static SDL_JoystickID s_pad_id[MAX_PADS];
 static SDL_Gamepad *s_pad[MAX_PADS];
-/* each slot's trigger stages and their capture on release
+/* each slot's presses kept for the game's next read of its port, its trigger
+   stages among them (pad_hold.h), and the stages' capture on release
    (trigger_stages.h), reset when a pad opens or closes in the slot */
-static IcoTriggerStages s_stage[MAX_PADS];
+static IcoPadHold s_padHold[MAX_PADS];
 static IcoTriggerCapture s_stage_cap[MAX_PADS];
 
 typedef struct PadIdentity {
@@ -111,8 +114,17 @@ static int s_phone_vibrating; /* the phone, not a controller, was last sent a ru
 /* the light bar's sender (pad_light.h): what each slot was sent and when */
 static IcoPadLightSender s_light;
 static void phone_vibrate_stop(void);
+static void state_loaded(void);
 static int s_ready;
-static Uint64 s_last_update; /* the snapshot's time, for its dt */
+/* what was pressed before s_cutAt (SDL's time) does not reach the game: a
+   save state was loaded, or a progress screen covered the game (s_cutCover:
+   then not even what is still down, until it is let go) */
+static Uint64 s_cutAt;
+static int s_cutCover;
+static int s_covered;                           /* covered since the last update */
+static unsigned char s_keyCover[ICO_KEY_COUNT]; /* a key up as the screen ended: its repeats are of
+                                                   a press under it */
+static Uint64 s_last_update;                    /* the snapshot's time, for its dt */
 /* the left button went down over a menu the pointer uses, so it stays
    off Cross until it is released (a click there is the pointer's) */
 static int s_left_menu;
@@ -333,7 +345,7 @@ static void open_pad(SDL_JoystickID id)
     s_rumble_age[slot] = 0;
     s_rumble_took[slot] = 0;
     memset(s_slot_gp_down[slot], 0, sizeof(s_slot_gp_down[slot]));
-    ico_trigger_stages_reset(&s_stage[slot]);
+    ico_pad_hold_reset(&s_padHold[slot]);
     memset(&s_stage_cap[slot], 0, sizeof(s_stage_cap[slot]));
     pad_caps_read(pad, &caps);
     ico_pad_caps_set(slot, &caps);
@@ -674,7 +686,7 @@ static void close_pad(SDL_JoystickID id)
             s_pad[i] = NULL;
             ico_pad_caps_clear(i);
             ico_pad_light_sender_close(&s_light, i);
-            ico_trigger_stages_reset(&s_stage[i]);
+            ico_pad_hold_reset(&s_padHold[i]);
             memset(&s_stage_cap[i], 0, sizeof(s_stage_cap[i]));
             s_last_high[i] = s_last_low[i] = 0;
             s_rumble_age[i] = 0;
@@ -713,6 +725,7 @@ void ico_input_sdl_init(const char *config_path)
        start's summary line: open_pad skips a pad in a slot) */
     ico_input_sdl_open_pads();
     memset(&s_raw, 0, sizeof(s_raw));
+    ico_input_set_state_loaded_hook(state_loaded);
     /* the touch overlay: a direct touch screen known at start shows it */
     memset(&s_touch, 0, sizeof(s_touch));
     memset(&s_touchSnap, 0, sizeof(s_touchSnap));
@@ -998,6 +1011,65 @@ void ico_input_sdl_remote_touch_now(IcoRemoteTouchNow *out)
 }
 #endif
 
+/* an event's own time, now where the system gives none */
+static Uint64 event_at(const SDL_Event *e)
+{
+    const Uint64 now = SDL_GetTicksNS();
+
+    return e->common.timestamp != 0 && e->common.timestamp < now ? e->common.timestamp : now;
+}
+
+/* the short presses kept: let go */
+static void drop_kept(void)
+{
+    ico_key_hold_drop(&s_keyHold, s_raw.key, ICO_KEY_COUNT);
+    for (int i = 0; i < MAX_PADS; i++) {
+        ico_pad_hold_clear(&s_padHold[i]);
+    }
+}
+
+/* ico_input_state_loaded's */
+static void state_loaded(void)
+{
+    if (!s_ready) {
+        return;
+    }
+    drop_kept();
+    s_cutAt = SDL_GetTicksNS();
+    s_cutCover = 0;
+}
+
+void ico_input_sdl_covered(void)
+{
+    s_covered = 1;
+}
+
+/* the first update after a screen that covered the game */
+static void uncover(void)
+{
+    static unsigned long s_said;
+
+    s_covered = 0;
+    SDL_UpdateJoysticks(); /* what SDL has not raised yet is of before, too */
+    for (int i = 0; i < MAX_PADS; i++) {
+        ico_pad_hold_cover(&s_padHold[i]);
+    }
+    ico_input_state_loaded(); /* the kept ones as at a state's load, the touch screen's too */
+    for (int k = 0; k < ICO_KEY_COUNT; k++) {
+        s_keyCover[k] = !s_raw.key[k];
+    }
+    ico_touch_drop_taps(&s_touch);
+    ico_pointer_drop_clicks();
+    s_cutAt = SDL_GetTicksNS();
+    s_cutCover = 1;
+    if (++s_said <= 8 || s_said % 100 == 0) {
+        fprintf(stderr,
+                "input: a screen covered the game: what was pressed under it does not reach the "
+                "game (%lu so far)\n",
+                s_said);
+    }
+}
+
 static void touch_cancel(void)
 {
     touch_tap_drop(); /* and the row's finger */
@@ -1014,6 +1086,9 @@ static void clear_held(void)
 {
     memset(s_raw.key, 0, sizeof(s_raw.key));
     ico_key_hold_clear(&s_keyHold);
+    for (int i = 0; i < MAX_PADS; i++) {
+        ico_pad_hold_clear(&s_padHold[i]);
+    }
     memset(s_raw.mouse, 0, sizeof(s_raw.mouse));
     s_acc_dx = s_acc_dy = 0.0f;
     s_left_menu = 0;
@@ -1048,25 +1123,184 @@ static int touch_synth_mouse(SDL_MouseID which)
     return which == SDL_TOUCH_MOUSEID && s_touchDevice && s_bind.touch_mode != ICO_TOUCH_MODE_OFF;
 }
 
+static IcoPressCount s_presses;
+
+/* a controller button's event code as the bindings name it (0: one they do
+   not know) */
+static int pad_event_code(unsigned button)
+{
+    static const unsigned char code[SDL_GAMEPAD_BUTTON_COUNT] = {
+        [SDL_GAMEPAD_BUTTON_SOUTH] = ICO_GP_SOUTH,
+        [SDL_GAMEPAD_BUTTON_EAST] = ICO_GP_EAST,
+        [SDL_GAMEPAD_BUTTON_WEST] = ICO_GP_WEST,
+        [SDL_GAMEPAD_BUTTON_NORTH] = ICO_GP_NORTH,
+        [SDL_GAMEPAD_BUTTON_BACK] = ICO_GP_BACK,
+        [SDL_GAMEPAD_BUTTON_START] = ICO_GP_START,
+        [SDL_GAMEPAD_BUTTON_LEFT_STICK] = ICO_GP_LSTICK,
+        [SDL_GAMEPAD_BUTTON_RIGHT_STICK] = ICO_GP_RSTICK,
+        [SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = ICO_GP_LSHOULDER,
+        [SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = ICO_GP_RSHOULDER,
+        [SDL_GAMEPAD_BUTTON_DPAD_UP] = ICO_GP_DPUP,
+        [SDL_GAMEPAD_BUTTON_DPAD_DOWN] = ICO_GP_DPDOWN,
+        [SDL_GAMEPAD_BUTTON_DPAD_LEFT] = ICO_GP_DPLEFT,
+        [SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = ICO_GP_DPRIGHT,
+        [SDL_GAMEPAD_BUTTON_MISC1] = ICO_GP_MISC1,
+        [SDL_GAMEPAD_BUTTON_MISC2] = ICO_GP_MISC2,
+        [SDL_GAMEPAD_BUTTON_MISC3] = ICO_GP_MISC3,
+        [SDL_GAMEPAD_BUTTON_MISC4] = ICO_GP_MISC4,
+        [SDL_GAMEPAD_BUTTON_MISC5] = ICO_GP_MISC5,
+        [SDL_GAMEPAD_BUTTON_MISC6] = ICO_GP_MISC6,
+        [SDL_GAMEPAD_BUTTON_TOUCHPAD] = ICO_GP_TOUCHPAD,
+    };
+
+    return button < SDL_GAMEPAD_BUTTON_COUNT ? code[button] : 0;
+}
+
+/* a key's or a controller button's event into the presses' count */
+static void press_count(const SDL_Event *e)
+{
+    const Uint64 now = SDL_GetTicksNS();
+    IcoPressEvent p = {0};
+    Uint64 at;
+
+    if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
+        if (e->key.repeat || (unsigned)e->key.scancode >= SDL_SCANCODE_COUNT ||
+            s_sdl_to_key[e->key.scancode] == 0) {
+            return;
+        }
+        p.code = (unsigned)e->key.scancode;
+        p.down = e->key.down;
+        p.buttons = ico_press_count_buttons(&s_bind, 0, s_sdl_to_key[e->key.scancode]);
+        at = e->key.timestamp;
+    } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        p.pad = 1;
+        p.dev = e->gbutton.which;
+        p.code = e->gbutton.button;
+        p.down = e->gbutton.down;
+        /* player 1's controller alone: another's presses are not the game's
+           first pad's */
+        if (s_pad[0] != NULL && SDL_GetGamepadID(s_pad[0]) == e->gbutton.which) {
+            p.buttons = ico_press_count_buttons(&s_bind, 1, pad_event_code(e->gbutton.button));
+        }
+        at = e->gbutton.timestamp;
+    } else {
+        return;
+    }
+    p.waitMs = now > at ? (double)(now - at) / 1e6 : -1.0;
+    ico_press_count_event(&s_presses, &p, ico_input_pad_reads(0), ico_input_pad_seen());
+}
+
+static float axis_v(Sint16 value)
+{
+    const float v = (float)value / 32767.0f;
+
+    return v < -1.0f ? -1.0f : v;
+}
+
+/* whether each trigger of the slot's pad is an axis on it (pad_caps.h) */
+static void trigger_axes(int slot, int axis[2])
+{
+    IcoPadCaps caps;
+
+    ico_pad_caps_get(slot, &caps);
+    axis[0] = caps.trigger[ICO_PAD_CAPS_LEFT] == ICO_PAD_TRIGGER_AXIS;
+    axis[1] = caps.trigger[ICO_PAD_CAPS_RIGHT] == ICO_PAD_TRIGGER_AXIS;
+}
+
+/* a controller's button or axis event to its slot: a press let go before the
+   next sample is kept for the game's next read (pad_hold.h) */
+static void pad_event(const SDL_Event *e)
+{
+    const int button = e->type != SDL_EVENT_GAMEPAD_AXIS_MOTION;
+    const SDL_JoystickID which = button ? e->gbutton.which : e->gaxis.which;
+    const Uint64 at = event_at(e);
+    const int old = at < s_cutAt; /* before a state's load or a screen's end */
+    int slot = 0;
+
+    while (slot < MAX_PADS && (s_pad[slot] == NULL || s_pad_id[slot] != which)) {
+        slot++;
+    }
+    if (slot == MAX_PADS) {
+        return;
+    }
+    if (button) {
+        const int src = pad_event_code(e->gbutton.button);
+
+        if (!old || !e->gbutton.down) {
+            ico_pad_hold_button(&s_padHold[slot], src, e->gbutton.down, at);
+        } else if (s_cutCover) {
+            ico_pad_hold_cover_press(&s_padHold[slot], src);
+        }
+        return;
+    }
+    if (old) {
+        return; /* the next sample polls where it is */
+    }
+    switch (e->gaxis.axis) {
+    case SDL_GAMEPAD_AXIS_LEFT_TRIGGER:
+    case SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: {
+        const int k = e->gaxis.axis == SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+        int axis[2];
+
+        trigger_axes(slot, axis);
+        ico_pad_hold_trigger(&s_padHold[slot], k, axis_v(e->gaxis.value), axis[k], at);
+        break;
+    }
+    case SDL_GAMEPAD_AXIS_LEFTX:
+    case SDL_GAMEPAD_AXIS_LEFTY:
+    case SDL_GAMEPAD_AXIS_RIGHTX:
+    case SDL_GAMEPAD_AXIS_RIGHTY:
+        ico_pad_hold_stick(&s_padHold[slot], e->gaxis.axis - SDL_GAMEPAD_AXIS_LEFTX,
+                           axis_v(e->gaxis.value), at);
+        break;
+    default:
+        break;
+    }
+}
+
+void ico_input_sdl_block_line(void)
+{
+    char text[640];
+
+    if (ico_press_count_block(&s_presses, ico_input_pad_reads(0), ico_input_pad_seen(), text,
+                              sizeof(text)) > 0) {
+        fprintf(stderr, "input: %s\n", text);
+    }
+}
+
 void ico_input_sdl_event(const SDL_Event *e)
 {
     if (!s_ready) {
         return;
     }
+    press_count(e);
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
         if ((unsigned)e->key.scancode < SDL_SCANCODE_COUNT && s_sdl_to_key[e->key.scancode] != 0) {
             /* a release before the game read the press keeps the key down
-               for that read (key_hold.h) */
-            s_raw.key[s_sdl_to_key[e->key.scancode]] = (unsigned char)ico_key_hold_event(
-                &s_keyHold, s_sdl_to_key[e->key.scancode], e->type == SDL_EVENT_KEY_DOWN,
-                ico_input_pad_reads(0));
+               for that read (key_hold.h); one from before a state's load
+               or a screen's end does not */
+            const int key = s_sdl_to_key[e->key.scancode], down = e->type == SDL_EVENT_KEY_DOWN;
+            const Uint64 at = event_at(e);
+            const int old = down && at < s_cutAt;
+
+            if (down && s_keyCover[key] && (e->key.repeat || (old && s_cutCover))) {
+                break; /* pressed under the screen */
+            }
+            s_keyCover[key] = 0;
+            s_raw.key[key] = (unsigned char)ico_key_hold_event(
+                &s_keyHold, key, down, ico_input_pad_reads(0) - (old ? 1ul : 0ul), at);
             if (e->type == SDL_EVENT_KEY_DOWN && !e->key.repeat) {
                 ico_input_note_press(ICO_SRC_KEY, s_sdl_to_key[e->key.scancode]);
                 ico_input_note_pad_kind(ICO_PAD_KIND_PLAYSTATION, "keyboard");
             }
         }
+        break;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+    case SDL_EVENT_GAMEPAD_BUTTON_UP:
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        pad_event(e);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP: {
@@ -1213,9 +1447,37 @@ void ico_input_sdl_set_capture(int mode)
 
 static float axis_f(SDL_Gamepad *g, SDL_GamepadAxis a)
 {
-    float v = (float)SDL_GetGamepadAxis(g, a) / 32767.0f;
+    return axis_v(SDL_GetGamepadAxis(g, a));
+}
 
-    return v < -1.0f ? -1.0f : v > 1.0f ? 1.0f : v;
+/* the presses the hold carried to a read, folded and dropped, over every
+   slot: a line for the first 8 of each, then every 100th */
+static void pad_hold_lines(void)
+{
+    static const char *const what[3] = {
+        " let go between two reads of the pad kept for the game's next read",
+        " behind others, faster than the game reads the pad, left out",
+        " dropped: the game did not read the pad in time, or a screen or a loaded state came "
+        "between"};
+    static unsigned long s_said[3];
+    unsigned long now[3] = {0, 0, 0};
+
+    for (int i = 0; i < MAX_PADS; i++) {
+        now[0] += s_padHold[i].kept;
+        now[1] += s_padHold[i].leftOut;
+        now[2] += s_padHold[i].dropped;
+    }
+    ico_press_count_hold(&s_presses, (unsigned)(now[1] - s_said[1]),
+                         (unsigned)(now[2] - s_said[2]));
+    for (int i = 0; i < 3; i++) {
+        if (now[i] != s_said[i] && (now[i] <= 8 || now[i] / 100 != s_said[i] / 100)) {
+            fprintf(
+                stderr,
+                "input: a controller's press (a button, a trigger or a stick push)%s (%lu so far)\n",
+                what[i], now[i]);
+        }
+        s_said[i] = now[i];
+    }
 }
 
 static void sample_pads(void)
@@ -1240,6 +1502,7 @@ static void sample_pads(void)
     memset(s_raw.gp, 0, sizeof(s_raw.gp));
     memset(s_raw.axis, 0, sizeof(s_raw.axis));
     memset(s_raw.stage, 0, sizeof(s_raw.stage));
+    s_raw.dir = s_raw.dir_set = 0;
     memset(s_pad_raw, 0, sizeof(s_pad_raw));
     s_raw.gamepads = 0;
     for (i = 0; i < MAX_PADS; i++) {
@@ -1257,27 +1520,47 @@ static void sample_pads(void)
         }
         raw->gp[ICO_GP_LTRIGGER] = axis_f(g, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
         raw->gp[ICO_GP_RTRIGGER] = axis_f(g, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-        {
-            /* the triggers' stages through this pad's own hysteresis (an
-               axis trigger staged, a button one at half); the merged
-               snapshot takes the OR of the pads' bits, never a stage of
-               the merged value (trigger_stages.h) */
-            IcoPadCaps caps;
-            int axis[2];
-
-            ico_pad_caps_get(i, &caps);
-            axis[0] = caps.trigger[ICO_PAD_CAPS_LEFT] == ICO_PAD_TRIGGER_AXIS;
-            axis[1] = caps.trigger[ICO_PAD_CAPS_RIGHT] == ICO_PAD_TRIGGER_AXIS;
-            ico_trigger_stages_sample(&s_stage[i], raw, axis);
-        }
         for (j = 0; j < 4; j++) {
             raw->axis[j] = axis_f(g, ax[j]);
+        }
+        {
+            /* a press that came and went, kept for the game's next read of
+               the player's port (a slot past the players': port 0's), and
+               the triggers' stages through this pad's own hysteresis (an
+               axis trigger staged, a button one at half); the merged
+               snapshot takes the OR of the pads' bits, never a stage of
+               the merged value (pad_hold.h, trigger_stages.h) */
+            int axis[2];
+
+            trigger_axes(i, axis);
+            ico_pad_hold_sample(&s_padHold[i], raw, axis,
+                                ico_input_pad_reads(i < ICO_INPUT_PLAYERS ? i : 0),
+                                SDL_GetTicksNS());
         }
         /* the merged snapshot (the remap capture's, the start sources');
            each player steps with its own slot's (ico_kb2_player1_raw,
            ico_kb2_player2) */
         ico_input_raw_merge_pad(&s_raw, raw);
     }
+    pad_hold_lines();
+}
+
+/* source j (a button, a trigger, a stick direction) of a sampled pad, for the
+   press edges below: a direction kept for a read counts as pushed, one whose
+   release is given as let go */
+static float source_value(const IcoInputRaw *raw, int j)
+{
+    const int d = j - ICO_GP_LX_NEG;
+    float v;
+
+    if (j < ICO_GP_BUTTONS) {
+        return raw->gp[j];
+    }
+    v = d % 2 == 0 ? -raw->axis[d / 2] : raw->axis[d / 2]; /* lx ly rx ry */
+    if (raw->dir_set && (raw->dir >> d & 1) != (v >= 0.5f)) {
+        v = (raw->dir >> d & 1) != 0 ? 1.0f : 0.0f;
+    }
+    return v;
 }
 
 /* stops the phone's vibration if it was started */
@@ -1492,18 +1775,8 @@ static void note_pad_kind_presses(void)
             continue;
         }
         for (j = 1; j < ICO_GP_AXIS_END; j++) {
-            float v;
-            int down;
-
-            if (j < ICO_GP_BUTTONS) {
-                v = raw->gp[j];
-            } else {
-                const int a = (j - ICO_GP_LX_NEG) / 2; /* lx ly rx ry */
-                const float x = raw->axis[a];
-
-                v = (j - ICO_GP_LX_NEG) % 2 == 0 ? -x : x;
-            }
-            down = s_slot_gp_down[i][j] ? v > 0.25f : v >= 0.5f;
+            const float v = source_value(raw, j);
+            const int down = s_slot_gp_down[i][j] ? v > 0.25f : v >= 0.5f;
             /* an extra button bound to nothing is no press of this pad's
                (ico_bindings_press_seen) */
             pressed |= down && !s_slot_gp_down[i][j] && ico_bindings_press_seen(&s_bind, j);
@@ -1547,18 +1820,8 @@ static void note_pad_presses(void)
         }
     }
     for (j = 1; j < ICO_GP_AXIS_END; j++) {
-        float v;
-        int down;
-
-        if (j < ICO_GP_BUTTONS) {
-            v = s_raw.gp[j];
-        } else {
-            int a = (j - ICO_GP_LX_NEG) / 2; /* lx ly rx ry */
-            float x = s_raw.axis[a];
-
-            v = (j - ICO_GP_LX_NEG) % 2 == 0 ? -x : x;
-        }
-        down = s_gp_down[j] ? v > 0.25f : v >= 0.5f;
+        const float v = source_value(&s_raw, j);
+        const int down = s_gp_down[j] ? v > 0.25f : v >= 0.5f;
         if (down && !s_gp_down[j] && !(stages && (j == ICO_GP_LTRIGGER || j == ICO_GP_RTRIGGER))) {
             /* an extra button bound to nothing: the capture's only */
             ico_input_note_pad_press(&s_bind, j);
@@ -1602,16 +1865,16 @@ static void touch_step(IcoVirtualPad *v)
     }
     s_touch.look_decay = s_bind.mouse_decay;
     /* editing: the mapper steps (a tap made earlier is not replayed) but
-       merges nothing, so a drag never presses a button.  A tap of L3 or R3
-       stays on the pad until the game's next read has seen it (input.h
-       ico_input_tap_hold): both features compare the button with the
-       previous game tick, and a tap may be held for this vsync only */
+       merges nothing, so a drag never presses a button.  A tap stays
+       on the pad until the game's next read has seen it (input.h
+       ico_input_tap_hold): the mapper holds it for this vsync only, and the
+       next read may be two away */
     {
         const int merged = ico_touch_update(
             &s_touch, &s_touchLayout, editing ? ICO_TOUCH_MODE_OFF : mode, s_raw.gamepads, v, now);
 
         ico_input_tap_hold(0, merged ? ico_touch_pressed_pad(&s_touch, &s_touchLayout) : 0u,
-                           ICO_PAD_L3 | ICO_PAD_R3);
+                           0xFFFFu, now);
     }
     pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
     s_touchSnap.layout = s_touchLayout;
@@ -1703,6 +1966,10 @@ void ico_input_sdl_update(void)
     if (!s_ready) {
         return;
     }
+    if (s_covered) {
+        uncover();
+    }
+    ico_press_count_sample(&s_presses, ico_input_pad_reads(0), ico_input_pad_seen());
     sample_pads();
     {
         /* Trigger stages switched on, or read as on at start: the
@@ -1722,7 +1989,7 @@ void ico_input_sdl_update(void)
            the game's read after their press came */
         const unsigned long dropped = s_keyHold.dropped;
         const int released = ico_key_hold_sample(&s_keyHold, s_raw.key, ICO_KEY_COUNT,
-                                                 ico_input_pad_reads(0), ICO_INPUT_TAP_MAX_CALLS);
+                                                 ico_input_pad_reads(0), SDL_GetTicksNS());
         static unsigned long s_keyKeptSaid;
 
         if (released > 0 && (++s_keyKeptSaid <= 8 || s_keyKeptSaid % 100 == 0)) {
@@ -1734,9 +2001,8 @@ void ico_input_sdl_update(void)
         if (s_keyHold.dropped != dropped &&
             (s_keyHold.dropped <= 8 || s_keyHold.dropped % 100 == 0)) {
             fprintf(stderr,
-                    "input: a short key press dropped: no read of the pad in %d samples (%lu so "
-                    "far)\n",
-                    ICO_INPUT_TAP_MAX_CALLS, s_keyHold.dropped);
+                    "input: a short key press dropped: no read of the pad in time (%lu so far)\n",
+                    s_keyHold.dropped);
         }
     }
     /* port 1: a second controller, or Yorda's keys with Keyboard for

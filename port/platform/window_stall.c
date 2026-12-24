@@ -54,7 +54,8 @@ static void stall_rec(const RdPerfRecord *r, PresentStallRec *o)
     memset(o, 0, sizeof(*o));
     o->replay = r->replay;
     o->presentMs = r->presentMs;
-    o->split = r->presentSplit; /* 0, 1 or 2 (no present call made) */
+    o->split = r->presentSplit; /* 0, 1 or 3 (timed), 2 (no present call made) */
+    o->glSwap = rhi_backend_is_gl(rhi_backend());
     o->lockMs = r->presentLockMs;
     o->callMs = r->presentCallMs;
     o->pollMs = r->presentPollMs;

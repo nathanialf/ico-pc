@@ -376,6 +376,16 @@ static const RhiDeviceSetting kMali[] = {
      "v0.12.0",
      "a Mali log with it on: the start-up line, the 10 s native draw line's shared vertices part "
      "and the bench's candidate with them off"},
+    {RHI_DC_MBLUR_LOCAL, 1,
+     "the motion blur read from the open pass by its own entry (rd_mblur_local.c: "
+     "fx_local_mblur_ps, held to fx_local_ps's bytes by its start-up check and off for the run "
+     "where they differ; a Mali without the local read makes nothing of it)",
+     NULL, "issue 253",
+     "a Mali-G31 with the local read drew every motion blur by the general fx_local_ps, 8569 "
+     "SPIR-V words where the entry has 5429, the same statements with the flags the motion blur "
+     "never sets held as constants; the unit was off in releases for want of a ruling, not for a "
+     "fault (docs/port/RENDER_PERF.md)",
+     "v0.12.8", "a Mali log with the local read: the 10 s mblur local line and the check's"},
 };
 
 /* rd_fog_early.c, rd_ro_stencil.c, rd_reduce_window.c, rd_clear_due.c */

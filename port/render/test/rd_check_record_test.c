@@ -10,7 +10,8 @@
  * start's own decision (a fake record file: a miss, a hit, a key changed, a
  * bad end before rerunning a recorded verdict, a tests' word, a recorded
  * failure kept), and every unit's lines at two keys of the phone's length
- * kept together in one file the size the renderer reads.
+ * kept together in one file the size the renderer reads; and the start's own
+ * lines held through a run of many sizes (rd_ckr_put_held).
  * Exit 0 on success, 1 on a failure. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,8 +20,64 @@
 #include "rd_check_record.h"
 #include "../../test/ico_check.h"
 
+/* the lines a start used: SCENE at 1x (rd_ckr_put_held) */
+static bool startAt1x(const char *line, size_t len)
+{
+    const char *p = strstr(line, "SCENE 512x448");
+    return p != NULL && p < line + len;
+}
+
+/* a run through many sizes: the start's line stays, the others make room */
+static void heldLines(void)
+{
+    static char rec[RD_CKR_TEXT], rec2[RD_CKR_TEXT];
+    char key[700], date[48], detail[64], in[64];
+    rd_ckr_key(key, sizeof key, "dev", "v", "SCENE 512x448");
+    rd_ckr_put(NULL, "tail depth", true, "d", "at 1x", key, rec, sizeof rec);
+    rd_ckr_put(rec, "vu lean", true, "d", "lean", key, rec2, sizeof rec2);
+    memcpy(rec, rec2, sizeof rec);
+    for (int i = 0; i < 3 * RD_CKR_PER_UNIT; i++) {
+        char k[700];
+        snprintf(in, sizeof in, "SCENE %dx720", 1000 + i);
+        rd_ckr_key(k, sizeof k, "dev", "v", in);
+        rd_ckr_put_held(rec, "tail depth", true, "d", "-", k, rec2, sizeof rec2, startAt1x);
+        memcpy(rec, rec2, sizeof rec);
+        CHECK(rd_ckr_decide(rec, "tail depth", k, date, sizeof date, detail, sizeof detail) ==
+                  RD_CKR_PASSED,
+              "size %d not kept", i);
+    }
+    CHECK(rd_ckr_decide(rec, "tail depth", key, date, sizeof date, detail, sizeof detail) ==
+              RD_CKR_PASSED,
+          "the start's line pushed out");
+    CHECK(rd_ckr_decide(rec, "vu lean", key, date, sizeof date, detail, sizeof detail) ==
+          RD_CKR_PASSED);
+    int lines = 0;
+    for (const char *p = rec; (p = strchr(p, '\n')) != NULL; p++) {
+        lines++;
+    }
+    CHECK(lines == RD_CKR_PER_UNIT + 1, "%d lines", lines);
+
+    /* every unit at as many keys as it may keep: none pushes out another's */
+    rec[0] = '\0';
+    for (int k = 0; k < RD_CKR_PER_UNIT; k++) {
+        for (int u = 0; u < RD_CKR_UNITS; u++) {
+            snprintf(in, sizeof in, "SCENE %dx720", 1000 + k);
+            rd_ckr_key(key, sizeof key, "dev", "v", in);
+            rd_ckr_put(rec, rd_ckr_units[u].name, true, "d", "-", key, rec2, sizeof rec2);
+            memcpy(rec, rec2, sizeof rec);
+        }
+    }
+    rd_ckr_key(key, sizeof key, "dev", "v", "SCENE 1000x720");
+    for (int u = 0; u < RD_CKR_UNITS; u++) {
+        CHECK(rd_ckr_decide(rec, rd_ckr_units[u].name, key, date, sizeof date, detail,
+                            sizeof detail) == RD_CKR_PASSED,
+              "%s's oldest line pushed out by another unit's", rd_ckr_units[u].name);
+    }
+}
+
 int main(void)
 {
+    heldLines();
     char key[700], k2[700], date[48], detail[64], out[4096], out2[4096], why[200];
 
     /* the key: the device, the build, the inputs */

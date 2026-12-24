@@ -14,7 +14,7 @@
  *   - else at SETTLE_BOUND_MS from the first read, at the size it has then.
  * A size that changes later goes through the window's size event as before,
  * and the checks that run again at a new SCENE size do (rd_fog_path.c
- * rd__fog_scene_remade). */
+ * rd__scene_checks_note). */
 #ifndef SETTLE_SIZE_H
 #define SETTLE_SIZE_H
 

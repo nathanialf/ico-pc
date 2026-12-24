@@ -7,9 +7,9 @@
  * 60, STAFF1) from the title, the stage the real ending enters from its
  * last scene, and the ending's scripts run as they do there (end.c) with
  * ico_credits_active() set: the roll's end goes back to the title instead
- * of the beach, nothing is saved, and the achievements are suspended.  The
- * game flags the playback changes are put back when the title is reached
- * again.
+ * of the beach, nothing is saved, and the achievements are suspended.
+ * Start leaves it.  The game flags the playback changes are put back when
+ * the title is reached again, and Options opens on Extras.
  *
  * The port credit: the roll (common/src/staffroll.c) posts the lines of
  * staffRollNameData up to staffRollNameDataNum and then the port's lines,
@@ -88,6 +88,10 @@ int ico_credits_start(void);
 void ico_credits_set_active(int on);
 /* the program's per-vsync poll (credits_live.c) */
 void ico_credits_host_poll(void);
+/* the end of each Main tick, on the Main thread (trace_host.c
+   ico_host_main_tick): Start leaves the playback for the title; nothing
+   without one (the real ending's roll does not react) */
+void ico_credits_main_tick(void);
 /* StageManager.c's start_stage_Load_thread, as stage_no becomes `stage`
    and before its objects are built (exit_stage has run): back at the
    title, the playback puts the game's state back (credits_live.c) */

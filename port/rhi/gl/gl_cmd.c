@@ -1985,6 +1985,7 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
     if (g_gl.esFall) {
         gl_es_fall_vertices(c, p, firstVertex, vertexCount, instanceCount, 0u, 0);
     }
+    const uint64_t wt = g_gl.warm ? gl_warm_call_begin(p) : 0u;
     const GLenum storeBefore = p->noRaster ? gl_store_draw_before(p) : GL_NO_ERROR;
     if (p->noRaster && gl_store_draw_fake(p)) {
         /* the tests' ICO_GL_FAKE_STORE_DRAW_DROP=1: the draw left out with
@@ -1994,6 +1995,9 @@ void rhi_cmd_draw(RhiCommandList cl, uint32_t vertexCount, uint32_t firstVertex,
                                 (GLsizei)instanceCount);
     } else {
         glf.DrawArrays(p->mode, (GLint)firstVertex, (GLsizei)vertexCount);
+    }
+    if (g_gl.warm) {
+        gl_warm_call_end(p, wt);
     }
     if (p->noRaster) {
         gl_store_draw_after(p, storeBefore, (GLint)firstVertex, (GLsizei)vertexCount,
@@ -2020,12 +2024,16 @@ void rhi_cmd_draw_indexed(RhiCommandList cl, uint32_t indexCount, uint32_t first
     }
     const GLenum type = c->ibU32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT;
     const uintptr_t at = (uintptr_t)(c->ibOffset + (uint64_t)firstIndex * (c->ibU32 ? 4u : 2u));
+    const uint64_t wt = g_gl.warm ? gl_warm_call_begin(p) : 0u;
     if (instanceCount > 1u) {
         glf.DrawElementsInstancedBaseVertex(p->mode, (GLsizei)indexCount, type, (const void *)at,
                                             (GLsizei)instanceCount, vertexOffset);
     } else {
         glf.DrawElementsBaseVertex(p->mode, (GLsizei)indexCount, type, (const void *)at,
                                    vertexOffset);
+    }
+    if (g_gl.warm) {
+        gl_warm_call_end(p, wt);
     }
     gl_dc_draw(c, p, indexCount, instanceCount);
     gl_calls_end(GL_CALL_DRAW, ct);
@@ -2196,9 +2204,13 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
     st->esReadFrame = g_gl.frameIndex + 1u;
     dt->esWriteFrame = g_gl.frameIndex + 1u;
     gl_read_order(st, what);
+    const uint64_t wt = g_gl.warm ? gl_warm_call_begin(NULL) : 0u;
     /* depth and stencil together for a depth-stencil format */
     glf.CopyImageSubData(st->name, st->target, 0, srcRegion.x, srcRegion.y, 0, dt->name, dt->target,
                          0, dstX, dstY, 0, (GLsizei)srcRegion.w, (GLsizei)srcRegion.h, 1);
+    if (g_gl.warm) {
+        gl_warm_call_end(NULL, wt);
+    }
     g_gl.counts.copies++;
 }
 

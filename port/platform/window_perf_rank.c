@@ -34,11 +34,13 @@
 #include "report.h"           /* the report's scene-ledger.txt */
 #include "rhi.h"
 #include "window_clock_trap.h" /* window_clock_trap_ranked */
+#include "window_diag.h"       /* the place's name in the log */
 #include "window_lines.h"      /* window_log_cost_part */
 #include "window_present.h"    /* window_slow_target_hz: the rate clause's rate in force */
 #include "pic_log_live.h"      /* the per-picture table and the rate clause */
 #include "window_stall.h"      /* window_stall_tally_take, the where table's texts */
-#include "window_thermal.h"    /* the phone's heat and clocks */
+#include "linux_clocks.h"
+#include "window_thermal.h" /* the phone's heat and clocks */
 
 /* the window's thread and the lifecycle's (SDL's posting thread) both
    reach the block and the run: every entry point holds the lock */
@@ -126,6 +128,11 @@ void window_perf_rank_pieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_
 void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
 {
     const char *name = ico_gs_stage_name();
+    static int s_placeStage = -1; /* this function's thread alone */
+    if (stage != s_placeStage) {
+        s_placeStage = stage;
+        window_diag_place(stage, name); /* the place's name in the log */
+    }
     SDL_LockSpinlock(&s_lock);
     window_scene_note(&s_share, kind, ns);
     if (stage != s_stage ||
@@ -327,6 +334,7 @@ void window_perf_rank_block(const WindowPerfBlock *in)
         /* the phone's heat and clocks: once what is readable, then each
            second's and the block's (perf_secs.h, before its block ends) */
         window_thermal_open_line();
+        linux_clocks_line(); /* on Linux: read now, once a block (linux_clocks.h) */
         (void)perf_secs_window_phone_lines(ico_thread_now_ms(), window_thermal_cpus(), ph,
                                            sizeof ph, th, sizeof th);
         if (perf_secs_window_block_lines(ico_thread_now_ms(), tickMs, secs, sizeof secs, more,
@@ -373,7 +381,12 @@ static void where_lines(const RdPerfRankInfo *info, const RdPerfRankVerdict *v)
     (void)window_stall_where_stalls(stalls, sizeof stalls);
     rd_perf_where_rates_of(rd_rate_card_get(&card) ? &card : NULL,
                            rhi_backend_kind_name(rhi_backend()), &rates);
-    const RdPerfWhereExtra x = {rd_perf_post_name, attempts, phone, stalls, &rates};
+    const RdPerfWhereExtra x = {rd_perf_post_name,
+                                attempts,
+                                phone,
+                                stalls,
+                                &rates,
+                                rhi_limits() != NULL && rhi_limits()->tiler};
     for (unsigned i = 0; i < RD_PERF_WHERE_LINES; i++) {
         if (rd_perf_where_text(&s_block, info, v, &x, i, line, sizeof line) > 0) {
             fprintf(stderr, "window: %s\n", line);

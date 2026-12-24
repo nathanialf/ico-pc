@@ -46,6 +46,7 @@
  * drawn since the last one did, 0 for a driver that never waits, and every
  * other one GL_UP_FAKE_QUICK_NS). */
 #include "gl_upload.h"
+#include "gl_upload_tally.h"
 #include "gl_internal.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -298,8 +299,24 @@ static uint64_t up_queue_fake(bool client)
     return s_up.queueNs + GL_UP_FAKE_QUICK_NS;
 }
 
+static GlUploadTally s_tally;
+
+void gl_upload_picture_end(void)
+{
+    char text[400];
+    if (!gl_profile_es() && /* OpenGL ES has gl_calls_picture's lines */
+        gl_upload_tally_picture(&s_tally, gl_now_ns(), s_up.watch ? s_up.w.kept : s_up.chosen == 1,
+                                text, sizeof text) > 0) {
+        GL_LOG("texture uploads on OpenGL: %s", text);
+    }
+}
+
 void gl_upload_done(int form, uint64_t ns, const GlFormat *fm)
 {
+    if (!gl_profile_es()) {
+        gl_upload_tally_add(&s_tally, form == GL_UPLOAD_CLIENT || form == GL_UPLOAD_TRIAL_CLIENT,
+                            ns);
+    }
     if (form == GL_UPLOAD_CLIENT) {
         return;
     }

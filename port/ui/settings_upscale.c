@@ -79,7 +79,9 @@ void ui__upscale_step(IcoVideoOptions *o, int opt, int dir)
 
 int ui__upscale_row_shown(int opt)
 {
-    const int up = ico_video_upscale();
+    IcoVideoOptions o;
+    ico_video_get(&o); /* the Upscaling row's own, waiting or not */
+    const int up = o.upscale;
     if (opt == UI_OPT_UPSCALE_QUALITY) {
         return up == ICO_UPSCALE_FSR3 && ui__temporal_supported();
     }
