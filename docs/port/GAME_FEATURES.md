@@ -1314,6 +1314,21 @@ asked for. Rows 30 and 32, the `clears` count and with them Extras > Credits com
 The June 2001 demo's `DATA.DF` has neither the staff scenes nor END, so rows 30 and 32 cannot be
 earned with it.
 
+The logo's signal and the title's request share a Main tick, and the title's entry starts the hold
+above. The rows are safe because the title is entered at least one vsync later (`StageManager.c`
+waits for the preload request to go first); `achievements_test` `test_ending_then_title` holds the
+order.
+
+An ending reached on those two discs without the signal is counted at the file's read. When its
+`[stats]` visited set names END and `clears` is 0, `ending_from_visit` (`port/game/achievements.c`)
+sets `clears` to 1 and unlocks row 30, with the time of that start, play time 0 and no popup, writes the
+file at once and logs `achievements: the <slug> disc's ending was reached but not counted: ...`. The count then keeps it from happening again. Only play marks END (`update_stats` runs
+neither under the suspension nor in a suspended run, and the Extras credits end before it); a game
+quit during the logo counts too. Row 32 is not given: it needs the play time at the ending, which
+was not kept. All of this is the port's own list. The RetroAchievements client judges the game's memory
+itself and never reads the list's marks but to show them ([RA.md](RA.md#the-achievements-list)), so
+nothing is sent for it.
+
 New Game+ is `gFlagGameClear` set (`ico_gs_game_clear`). On the three 2001-program discs the
 sluice's scene (`actSt06aHeadChk_ntsc`, `_aug6`, `_jun26`) shows one weapon whatever the clear
 flag says; which one was not identified from the code, so row 16 fires there on the scene in a

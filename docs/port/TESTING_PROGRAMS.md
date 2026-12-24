@@ -252,7 +252,10 @@ Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
   `run.slot_N_*` / `run.jpn_slot_N_*` / `run.kor_slot_N_*`, one set of unlocks), with the disc its
   second argument selects (`achievements`, `achievements_jpn`, `achievements_kor`); the play time
   and the save's sofa are written to each disc's own preview words (literals: `[2]`/`[3]` on the
-  European program's discs, `[1]`/`[2]` on the 2001 discs: issue 160).
+  European program's discs, `[1]`/`[2]` on the 2001 discs: issue 160). `test_ending_then_title`:
+  the ending's rows with the title entered on the next tick. `test_ending_from_visit`: END visited
+  with no ending counted gives the clear count and You Were There once on the North American and
+  August 2001 discs, nothing on the others, and only play marks END.
 - `appearance_disc_test.c`: the characters' colours against the disc's CLUTs (`appearance_disc`).
 - `appearance_test.c`: the recolour on synthetic CLUTs: identity, coverage, swatches, randomize
   (`appearance`).
