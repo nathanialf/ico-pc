@@ -403,13 +403,16 @@ typedef struct Load {
    compositor calls back late); room: the job ends no sooner than the
    refresh that shows the picture before (Direct3D 11's wait for room in the
    present queue, rd_thread.c roomAhead); mailbox: the allowance of a surface
-   with one (Vulkan with the submit thread off) */
+   with one (Vulkan with the submit thread off); handBefore: the pull-back at
+   the idle asks alone, the hand-overs posted at the ends as they are (the
+   hand-over's bound missing: testUnselected) */
 typedef struct More {
     unsigned from, to;
     double readsMs, interpMs, gpuMs;
     unsigned waitEvery;
     double waitLoMs, waitHiMs;
     bool room, mailbox;
+    bool handBefore;
 } More;
 
 static const More *s_more;
@@ -1029,7 +1032,7 @@ static Run run_timer(const Load *L)
                     q.gpuTypNs = pace_rt_typ_ns(&se.gpuTyp);
                     q.gpuLongNs = se.gpuLongNs;
                 }
-                if (L->pipeBefore) {
+                if (L->pipeBefore || (s_more != NULL && s_more->handBefore)) {
                     pace_rt_pipe_post(
                         &pipe, pace_rt_pipe_reads_end(&pipe, t, &q, pace_rt_pipe_behind(&q)), &q);
                 } else {
@@ -2950,7 +2953,7 @@ static void testPhoneGl(void)
    with the pipe carried ahead that of the same cell without it (0.98 of
    it), at least the rule before's (0.97 of it), the game's rate within 0.5
    %, no lag dropped, no more late steps than the rule before by more than 1
-   in 200.  The rule before carried ahead must show one picture a game frame
+   in 200 (these pictures are even; testOtherSpikes has the uneven ones).  The rule before carried ahead must show one picture a game frame
    in every cell (the sabotage). */
 static Run other_run(double g, double c, unsigned swap, double aheadMs, const More *more,
                      bool before)
@@ -3027,6 +3030,83 @@ static void testOtherBackends(void)
     }
 }
 
+/* Uneven heavy pictures with no submit thread (testOtherSpikes): 2 % of them
+   with reads 20 ms longer, a GPU of 30 ms, in the shapes of the three
+   backends.  The rule before let few steps be late there because its
+   prediction, too far ahead, held pictures the GPU had time for (30.3 to
+   30.8 a second); held to what the pipe can have, the rule shows more of
+   them, and a long read behind one of them is a late step more often.  The
+   requirement is OpenGL ES's level, the rule measured on the phone: over
+   forty seeds (eight at a time spread by 0.4 % of the steps), late steps no more than OpenGL ES's in the same cell by more
+   than 1 in 400, the rate at least 0.97 of OpenGL ES's and no lower than
+   the rule before's, the game's rate within 0.5 %. */
+#define SPIKE_SEEDS 40u
+
+static void testOtherSpikes(void)
+{
+    static const More room = {.room = true}, mailbox = {.mailbox = true};
+
+    static const struct {
+        const char *name;
+        const More *more;
+        double refresh, reads, close;
+    } k[] = {{"desktop OpenGL, 60 Hz, C 22, the closing step 6.5 ms", NULL, 16666667.0, 22.0, 6.5},
+             {"Direct3D 11, 90 Hz, C 17, the closing step 11 ms", &room, 11111111.0, 17.0, 11.0},
+             {"Vulkan with the submit thread off, 90 Hz, C 22, the closing step 6.5 ms", &mailbox,
+              11111111.0, 22.0, 6.5}};
+
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
+        /* the rule, OpenGL ES's, the rule before */
+        double fps[3] = {0.0, 0.0, 0.0}, late[3], game = 0.0;
+        unsigned misses[3] = {0u, 0u, 0u}, steps[3] = {0u, 0u, 0u};
+
+        for (unsigned a = 0; a < 3; a++) {
+            for (unsigned seed = 0; seed < SPIKE_SEEDS; seed++) {
+                Load L;
+                Run r;
+
+                memset(&L, 0, sizeof L);
+                L.closeMs = k[i].close;
+                L.closeJ = 0.3;
+                L.readsMs = k[i].reads;
+                L.readsJ = 0.1;
+                L.gpuMs = 30.0;
+                L.seconds = 70.0;
+                L.period = NTSC;
+                L.refresh = (uint64_t)k[i].refresh;
+                L.wakeMs = 0.25;
+                L.grid = true;
+                L.gl = true;
+                L.glSwap = 1u;
+                L.spikeShare = 0.02;
+                L.spikeMs = 20.0;
+                L.otherBackend = a != 1u;
+                L.pipeBefore = a == 2u;
+                s_rng = 4242u + seed * 7919u;
+                s_wake = 2025u + seed;
+                s_more = k[i].more;
+                r = run_timer(&L);
+                s_more = NULL;
+                fps[a] += r.shownFps / SPIKE_SEEDS;
+                misses[a] += r.misses;
+                steps[a] += r.steps;
+                if (a == 0u) {
+                    game += r.gameFps / SPIKE_SEEDS;
+                }
+            }
+            late[a] = 100.0 * misses[a] / steps[a];
+        }
+        printf("%s, G 30, 2 %% of the reads 20 ms longer: shown %.1f a second, %.2f %% of the "
+               "steps late (OpenGL ES's rule %.1f, %.2f %%; the rule before %.1f, %.2f %%); the "
+               "game %5.2f\n",
+               k[i].name, fps[0], late[0], fps[1], late[1], fps[2], late[2], game);
+        cell(late[0] <= late[1] + 0.25, "late steps at OpenGL ES's level", k[i].name);
+        cell(fps[0] >= 0.97 * fps[1], "the rate at OpenGL ES's level", k[i].name);
+        cell(fps[0] >= fps[2], "the rate against the rule before", k[i].name);
+        cell(game > 29.97 * 0.995 && game < 29.97 * 1.005, "the game's rate", k[i].name);
+    }
+}
+
 /* A window not selected in a heavy place, then a light one (issue 243, a
    Chromebook on desktop OpenGL at 60 Hz): for 60 s reads of 51 ms (3 of
    them the interpolation) and 37 ms of GPU a picture, every third present
@@ -3039,8 +3119,12 @@ static void testOtherBackends(void)
    25 ms, C 9.6) at 0.9 of 1000 / G with no more late steps than the same
    place under the rule before without the spell; the game's rate within 0.5
    %, the newer GPU end within what the pipe can hold at every ask and
-   hand-over, the spell's too.  The rule before must run it seconds ahead
-   and show one picture a game frame (the sabotage). */
+   hand-over, the spell's too.  The rate is the idle ask's pull-back's: it
+   alone (More.handBefore) shows the same 60.  The hand-over's bound is what
+   stops the lead growing between the asks, so the lead is what tests it:
+   without it the lead must pass what the pipe can hold by seconds.  The
+   rule before must run it seconds ahead and show one picture a game frame
+   (both the sabotage). */
 static void testUnselected(void)
 {
     static const double gs[] = {14.4, 25.0}, cs[] = {5.3, 9.6};
@@ -3054,12 +3138,16 @@ static void testUnselected(void)
                                     .waitLoMs = 50.0,
                                     .waitHiMs = 60.0};
 
+    More noBound = unselected;
+
+    noBound.handBefore = true;
     for (unsigned i = 0; i < 2; i++) {
-        Run r[3];
+        Run r[4];
         char name[128];
 
-        /* the rule, the rule before, and the rule before without the spell */
-        for (unsigned k = 0; k < 3; k++) {
+        /* the rule, the rule before, the rule before without the spell, and
+           the rule without the hand-over's bound */
+        for (unsigned k = 0; k < 4; k++) {
             Load L;
 
             memset(&L, 0, sizeof L);
@@ -3075,10 +3163,10 @@ static void testUnselected(void)
             L.grid = true;
             L.gl = true;
             L.otherBackend = true;
-            L.pipeBefore = k != 0;
+            L.pipeBefore = k == 1u || k == 2u;
             s_rng = 243u;
             s_wake = 2025u;
-            s_more = k == 2u ? NULL : &unselected;
+            s_more = k == 2u ? NULL : k == 3u ? &noBound : &unselected;
             r[k] = run_timer(&L);
             s_more = NULL;
         }
@@ -3086,13 +3174,23 @@ static void testUnselected(void)
                  "desktop OpenGL, 60 Hz, a window not selected for 60 s, then G %.1f C %.1f", gs[i],
                  cs[i]);
         printf("%s: shown %5.1f a second (the rule before %5.1f; without the spell %5.1f); the "
-               "newer GPU end at most %.0f ms ahead (before %.0f); late steps %u of %u (before, "
+               "newer GPU end at most %.0f ms ahead (before %.0f; with the idle ask's pull-back "
+               "alone %.0f, shown %5.1f); late steps %u of %u (before, "
                "without the spell, %u); the game %5.2f\n",
                name, r[0].shownFps, r[1].shownFps, r[2].shownFps, r[0].leadMaxMs, r[1].leadMaxMs,
-               r[0].misses, r[0].steps, r[2].misses, r[0].gameFps);
+               r[3].leadMaxMs, r[3].shownFps, r[0].misses, r[0].steps, r[2].misses, r[0].gameFps);
         cell(r[0].shownFps >= floors[i], "the rate after the spell", name);
         cell(r[0].gameFps > 29.97 * 0.995 && r[0].gameFps < 29.97 * 1.005, "the game's rate", name);
-        cell(r[0].leadOver == 0u, "the GPU's end within what the pipe holds", name);
+        if (r[0].leadOver != 0u) {
+            printf("the hand-over's bound (pace_rt_pipe_hand) is missing or too loose: the "
+                   "predicted GPU end ran %.0f ms ahead, past what the pipe can hold after %u asks "
+                   "and hand-overs\n",
+                   r[0].leadMaxMs, r[0].leadOver);
+        }
+        cell(r[0].leadOver == 0u, "the hand-over's bound: the GPU's end within what the pipe holds",
+             name);
+        cell(r[3].leadOver != 0u && r[3].leadMaxMs > 2000.0,
+             "the hand-over's bound missing caught by the lead", name);
         cell(r[0].misses <= r[2].misses, "no more late steps", name);
         cell(r[1].leadMaxMs > 2000.0 && r[1].shownFps < 30.5,
              "the rule before caught, one picture a game frame", name);
@@ -3557,6 +3655,7 @@ int main(void)
     testPhoneJudder();
     testPhoneGl();
     testOtherBackends();
+    testOtherSpikes();
     testUnselected();
     testPhoneEsPlay();
     testFifoHitch();
