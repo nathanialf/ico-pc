@@ -86,6 +86,11 @@ RdTarget rd_shadow_count_target(uint32_t gsW, uint32_t gsH)
         }
     }
     s_id = rd_temp_target(gsW, gsH, 0, 0).id;
+    if (s_id != 0 && rd__picture_held()) {
+        /* its view too, while the picture of the frame before is kept back:
+           made at the blur's first read, it would wait for that picture */
+        (void)rd_target_texture((RdTarget){s_id}, RD_VIEW_RGBA);
+    }
     return (RdTarget){s_id};
 }
 

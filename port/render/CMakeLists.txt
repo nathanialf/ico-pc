@@ -631,6 +631,15 @@ target_compile_options(rd_display_change_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${
 target_include_directories(rd_display_change_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
 target_link_libraries(rd_display_change_test PRIVATE ico_render)
 
+# rd_next_frame_test: Frame rate Original's next frame opened and recorded
+# beside the walk of the picture before (rd_thread.h "the next frame"): the
+# step's rate with a slow walk, every picture's bytes with meshes rewritten
+# and textures updated meanwhile, and a caller without rd_frame_go.
+add_executable(rd_next_frame_test test/rd_next_frame_test.c)
+target_compile_options(rd_next_frame_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_next_frame_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
+target_link_libraries(rd_next_frame_test PRIVATE ico_render)
+
 # start_screen_present_test: the start-up screen drawn by the renderer
 # (port/platform/start_screen_draw.c) through rd_present_blank: the bar's
 # rectangles the layout gives (the shaderless OpenGL screen's), the word in
@@ -1161,7 +1170,7 @@ ico_copy_sdl3_dll(texpack_test texpack_e2e_test texpack_export_test rd_replay_to
                   rd_raw_test rd_debug_test
                   rd_present_test rd_filter_test rd_icon_pass_test rd_icon_hold_test rd_interp_test rd_still_test rd_mirror_test rd_msaa_test rd_mip_test
                   rd_jitter_test rd_upscale_test
-                  rd_perf_test rd_display_change_test rd_set_resume_test rd_boot_present_test rd_crt_test
+                  rd_perf_test rd_display_change_test rd_next_frame_test rd_set_resume_test rd_boot_present_test rd_crt_test
                   start_screen_present_test
                   texpack_load_test rd_png_mem_test gsb_cull_test
                   rd_native_test rd_passring_test rd_stream_audit_test rd_alpha_plan_test
@@ -1533,6 +1542,9 @@ if(ICO_RUN_TESTS)
     set_tests_properties(rd_perf PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME rd_display_change COMMAND rd_display_change_test)
     set_tests_properties(rd_display_change PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME rd_next_frame COMMAND rd_next_frame_test)
+    # its rates are times: alone
+    set_tests_properties(rd_next_frame PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
     add_test(NAME rd_set_resume COMMAND rd_set_resume_test)
     set_tests_properties(rd_set_resume PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME start_screen_present COMMAND start_screen_present_test)

@@ -74,7 +74,14 @@ static void sceneScaleEnv(RdSettings *st); /* the file's end */
 
 static RdHostCall s_hostCall;
 static RdReplayGate s_replayGate; /* rd_set_replay_gate: Frame rate Original's skip */
-static int s_origBusyBy;          /* rd_original_busy_by: the gate's busy, by what (game thread) */
+/* The picture kept back from the close until the next frame is open
+ * (rd_thread.h "the next frame"): its frame, NULL none, and what was busy at
+ * its gate; and whether rd_frame_go came after the frame closed before, so a
+ * caller that never calls it has its pictures handed over at the close */
+static const RdFrame *s_heldPicture;
+static int s_heldBusyBy;
+static bool s_goComes;
+static int s_origBusyBy; /* rd_original_busy_by: the gate's busy, by what (game thread) */
 
 double rd__now_ms(void)
 {
@@ -546,7 +553,7 @@ bool rd__apply_state(RdStateBlock *s, const RdCmd *c)
 
 void rd__frame_reset(RdFrame *f)
 {
-    rd__texlock_wait(); /* the render thread's reads of a picture ended (rd_thread.h) */
+    rd__texlock_own(); /* the render thread's reads of a picture ended (rd_thread.h) */
     for (int l = 0; l < RD_LIST_COUNT; l++) {
         f->lists[l].count = 0;
     }
@@ -1274,7 +1281,7 @@ uint32_t rd__temp_target_alloc(uint32_t w, uint32_t h, int withDepth, int keepAc
 
 uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int keepAcross, int block)
 {
-    rd__texlock_wait();
+    rd__texlock_own();
     RdTargetRec want;
     memset(&want, 0, sizeof(want));
     want.w = w ? w : 1;
@@ -1337,16 +1344,18 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     return (t->gen << 16) | (uint32_t)(pick + 1);
 }
 
+static void texDestroy(RdTex tex);
+
 void rd__temp_target_free(uint32_t id)
 {
-    rd__texlock_wait();
+    rd__texlock_own();
     RdTargetRec *t = rd__target_rec(id);
     if (!t || t->named) {
         return;
     }
     for (int v = 0; v < 3; v++) {
         if (t->viewTex[v]) {
-            rd_destroy_texture((RdTex){t->viewTex[v]});
+            texDestroy((RdTex){t->viewTex[v]});
         }
     }
     /* parked with its textures for the next allocation of its size,
@@ -1413,6 +1422,8 @@ static RdTarget tempTarget(uint32_t gsW, uint32_t gsH, int withDepth, int keepAc
     if (id && !keepAcrossFrames) {
         if (f && f->tempCount < RD_MAX_TEMP_PER_FRAME) {
             f->tempTargets[f->tempCount++] = id;
+            /* a picture kept back clears its own new targets only */
+            rd__target_rec(id)->ahead = rd__picture_held();
         } else {
             rd__log("rd_temp_target outside a frame or past %d per frame: it is never freed",
                     RD_MAX_TEMP_PER_FRAME);
@@ -1493,7 +1504,7 @@ static uint32_t s_texGenFloor;
 
 static uint32_t texAlloc(void)
 {
-    rd__texlock_wait();
+    rd__texlock_own();
     for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
         if (!t->live) {
@@ -1527,6 +1538,7 @@ RdTex rd__create_texture_fmt(uint32_t w, uint32_t h, const void *px, uint8_t for
     if (!g_rd.inited || w == 0 || h == 0 || format >= RD_TEXEL_COUNT) {
         return (RdTex){0};
     }
+    rd__texlock_wait(); /* texels to upload: after a picture kept back */
     uint32_t id = texAlloc();
     RdTexRec *t = rd__tex_rec(id);
     if (!t) {
@@ -1564,6 +1576,7 @@ RdTex rd__create_texture_replacement(struct TexpackImage *img, uint32_t uvW, uin
     if (!p) {
         return (RdTex){0};
     }
+    rd__texlock_wait();
     uint32_t id = texAlloc();
     RdTexRec *t = rd__tex_rec(id);
     if (!t) {
@@ -1749,6 +1762,13 @@ void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint3
 void rd_destroy_texture(RdTex tex)
 {
     rd__texlock_wait();
+    texDestroy(tex);
+}
+
+/* rd_destroy_texture after its wait; a freed temporary's views, which no
+ * closed frame but the one it goes with reads, go through here alone */
+static void texDestroy(RdTex tex)
+{
     RdTexRec *t = rd__tex_rec(tex.id);
     if (!t) {
         return;
@@ -1776,7 +1796,8 @@ void rd_destroy_texture(RdTex tex)
 
 RdTex rd_target_texture(RdTarget target, RdTexView view)
 {
-    rd__texlock_wait();
+    /* a view made already is read beside a picture's walk: the target's id,
+     * its views and the view's record change on the game thread alone */
     RdTargetRec *tr = rd__target_rec(target.id);
     if (!tr || (unsigned)view > RD_VIEW_DEPTH) {
         return (RdTex){0};
@@ -1784,6 +1805,7 @@ RdTex rd_target_texture(RdTarget target, RdTexView view)
     if (tr->viewTex[view] && rd__tex_rec(tr->viewTex[view])) {
         return (RdTex){tr->viewTex[view]};
     }
+    rd__texlock_own();
     uint32_t id = texAlloc();
     RdTexRec *t = rd__tex_rec(id);
     if (!t) {
@@ -2043,6 +2065,8 @@ void rd_shutdown(void)
         return;
     }
     rd__thread_local_pause(); /* the tools' render thread ends first */
+    s_heldPicture = NULL;
+    s_goComes = false;
     /* the decodes in flight into their textures, the pool's threads
        stopped, before the textures go */
     rdtex__decode_shutdown();
@@ -2554,7 +2578,12 @@ static void postOnHost(void *arg)
 
 void rd_begin_frame(void)
 {
-    rd__texlock_wait();
+    if (rd__fog_probe_pending() || g_rd.settingsPending || g_rd.scenePressure ||
+        g_rd.recIndex >= 0) {
+        rd__texlock_wait(); /* what changes below is read by a picture kept back */
+    } else {
+        rd__texlock_own(); /* a slot and temporaries no closed frame uses */
+    }
     if (!g_rd.inited) {
         return;
     }
@@ -2758,6 +2787,7 @@ void rd_frame_post_take(RdFramePost *out)
 
 bool rd_frame_post_last_take(RdFramePostLast *out)
 {
+    rd__picture_go(); /* a step's end: no picture stays back past it */
     const bool have = s_postLastHave;
     *out = s_postLast;
     s_postLastHave = false;
@@ -2846,9 +2876,32 @@ static void postNote(uint32_t frame, int how, double ms, double waitMs, bool wai
  * its walk or its present, is left out, the last picture staying, unless it
  * is a keep frame); then the hand-over, the step going on at once; where
  * there is none, the replay inside the step as before. */
+static void originalShow(const RdFrame *f, int busyBy);
+
+bool rd__picture_held(void)
+{
+    return s_heldPicture != NULL;
+}
+
+void rd__picture_go(void)
+{
+    const RdFrame *f = s_heldPicture;
+    if (f != NULL && !rd_thread_on_render()) {
+        s_heldPicture = NULL;
+        originalShow(f, s_heldBusyBy);
+    }
+}
+
+void rd_frame_go(void)
+{
+    s_goComes = true;
+    rd__picture_go();
+}
+
 static void originalPicture(const RdFrame *f)
 {
-    const double t0 = rd__now_ms();
+    const bool goComes = s_goComes;
+    s_goComes = false;
     /* what is busy (rd.h RD_BUSY_*): the 10 s line's skips by cause */
     const int busyBy = s_replayGate != NULL ? rd__thread_picture_busy() : RD_BUSY_NONE;
     const bool busy = busyBy != RD_BUSY_NONE;
@@ -2860,6 +2913,23 @@ static void originalPicture(const RdFrame *f)
                  false, busyBy);
         return;
     }
+    if (goComes && s_replayGate != NULL && s_dumpEvery == 0 && rd__replay_frame_post_ok()) {
+        s_heldPicture = f;
+        s_heldBusyBy = busyBy;
+        return;
+    }
+    originalShow(f, busyBy);
+}
+
+/* the picture the gate let through: handed over, or replayed here */
+static void originalShow(const RdFrame *f, int busyBy)
+{
+    if (rd__mesh_updates_held()) {
+        rd__texlock_own(); /* rewrites made while f recorded: f draws them */
+        rd__mesh_updates_apply();
+    }
+    const double t0 = rd__now_ms();
+    const bool busy = busyBy != RD_BUSY_NONE;
     /* rd_last_present_info, as rd_present notes its own: the hand-over
        notes it after its wait for the picture before (a keep frame told
        busy), so that picture's screenshot check still reads its own frame */
@@ -2916,6 +2986,12 @@ void rd_end_frame(int keep)
     }
     f->camera.freeCamera = f->freeCamera ? 1 : 0;
     rd__frame_head_resolve(f, f->keep); /* the flip's head in the first replayed list */
+    for (uint32_t i = 0; i < f->tempCount; i++) {
+        RdTargetRec *t = rd__target_rec(f->tempTargets[i]);
+        if (t) {
+            t->ahead = 0;
+        }
+    }
     f->closed = 1;
     f->serial = ++s_closeSerial ? s_closeSerial : ++s_closeSerial; /* never 0 */
     RdStateBlock s = f->startState;

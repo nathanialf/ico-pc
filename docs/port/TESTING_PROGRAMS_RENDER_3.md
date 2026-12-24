@@ -598,3 +598,9 @@ the start-up screen as the renderer draws it, and three entries the first page h
 - `rd_shot_draws_test.c`: a capture's character draws in words on made-up frames: the bones' largest
   value, ones not finite, the move since the tick before, a payload that does not hold them, the
   rows' limit, a short buffer (`rd_shot_draws`; CPU only).
+- `rd_next_frame_test.c` (ctest `rd_next_frame`, about 4 s; SKIP 77 without a device; run alone): Frame
+  rate Original's picture kept back until the next frame is open ([RENDER_THREAD.md](RENDER_THREAD.md),
+  "The next frame"). Order: nine pictures with a mesh rewritten and a texture updated between them,
+  byte for byte the pictures of the render thread off, with `rd_frame_go` and without it. Rate: a
+  60 ms walk and a 45 ms game tick; opening the next frame waits less than a quarter of the walk, and
+  a step is shorter than with the picture handed over at the close by at least 0.6 of the tick.

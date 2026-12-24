@@ -764,6 +764,12 @@ void rd_begin_frame(void);
 /* dl_Swap: closes the frame.  keep != 0 replays lists 11..12 only (fbKeep).
  * Hands the RdFrame to the presenter; returns immediately. */
 void rd_end_frame(int keep);
+/* Frame rate Original with the render thread: the frame after the one
+ * rd_end_frame closed is open and its head recorded; the closed frame's
+ * picture, kept back until now, is handed over (rd_thread.h "the next
+ * frame").  The game's scheduler calls it after each flip.  Without the call
+ * the next pictures are handed over at the close; elsewhere it does nothing. */
+void rd_frame_go(void);
 /* Where the GPU work the game's calls cause runs (rd_end_frame's replay and
  * present with interpolation off, rd_begin_frame's target re-creation, the
  * FMV picture's present).  The game calls rd from a fiber with a 256 KB

@@ -951,6 +951,7 @@ rd_native_vtxpos_sabotage 12.91
 rd_native_vtxpos_selftest 22.00
 rd_no_volume 0.00
 rd_no_volume_ab 324.12
+rd_next_frame 6  # estimate: 3.8 s on a build PC (linux-x64, gcc, lavapipe)
 rd_no_volume_ab_gl 43.02
 rd_no_volume_break_ab 1316.42
 rd_no_volume_break_ab_gl 60.95

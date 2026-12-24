@@ -53,6 +53,22 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   original_async = false` (`ICO_RD_ORIGINAL_ASYNC=0`). The pictures' bytes are those of the replay
   inside the step (the same replay, the same submit; `rd_tex`'s `threadOriginal`). The interpolated
   presets' path is not touched. The lines: [DISPLAY.md](DISPLAY.md#pacing) path 1.
+- The next frame. At Original the game opens its next frame (`rd_begin_frame`) and records its head
+  right after the close, so a picture handed over at the close held the game's whole next tick for
+  its walk: with a step of 23 to 30 ms of a 33.3 ms frame and a walk of 34 to 50 ms, 1.3 to 5
+  pictures a second with the GPU idle (issue 253). The close now keeps the picture back
+  (`rd__picture_held`), and `rd_frame_go`, called by the game's scheduler once the next frame is
+  open (`ico2/common/src/main.c`, after `gsb_UpdateGSSystem`), hands it over; the tick then records
+  beside the walk. Taking the next frame's slot and its temporary targets waits for the reads alone
+  (`rd__texlock_own`); any call that changes what the picture reads hands the picture over first,
+  then waits (`rd__texlock_wait`), so changes and pictures keep the game's order. Beside the walk
+  the recording writes the open frame alone; a bind that finds its texture (`rdtex_find`) and a
+  mesh's draw read what only the game thread writes; a mesh rewritten is copied and written at the
+  next wait (`rd_mesh.c`, up to 256 rewrites and 4 MB, past that the call waits). Still waited for:
+  a new texture or mesh, a texture store, `rd_end_frame` of the next frame for what is left of the
+  walk, and `rd_frame_go` for the job before (its fence wait included). A picture that waits (a
+  capture, a dump run) or a run without the gate keeps the old order. `rd_next_frame_test` holds
+  the bytes and the step's time.
 - The window and the slot ahead. A present's job runs the interpolation (reads the retained
   frames), its wait for its frame slot (`rd__wait_frame`: the submit thread's jobs of that slot and
   the GPU's fence of the picture two before; reads nothing the game thread changes), the ring, the

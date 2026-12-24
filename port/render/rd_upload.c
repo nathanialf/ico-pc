@@ -1049,7 +1049,7 @@ void rd__clear_new_targets(void)
     int named = 0;
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *t = &g_rd.targets[i];
-        if (!t->live || !t->clearPending || !t->color.id) {
+        if (!t->live || !t->clearPending || !t->color.id || t->ahead) {
             continue;
         }
         t->clearPending = 0;
