@@ -93,6 +93,9 @@ int main(void)
     }
     CHECK(made == 0u, "%u made between pictures of play", made);
 
+    /* a load as the game has it: neither play nor a cutscene, another stage's */
+    rd__ppj_begin(&r, 4, false, RD_AB_AUTO, false);
+    rd__ppj_end();
     const double t0 = rd__now_ms();
     uint32_t pictures = 0, most = 0, early = 0;
     bool first = false;

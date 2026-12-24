@@ -178,6 +178,11 @@ bool rd_pp_may_time(const RdPpJudge *j)
                            memFind(j, j->stage) < 0);
 }
 
+bool rd_pp_may_later(const RdPpJudge *j)
+{
+    return j->t.active || (!j->stopped && j->trials < RD_PP_TRIALS);
+}
+
 RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool ready)
 {
     if (stage != j->stage) {

@@ -137,6 +137,8 @@ double rd_pp_cost(double gpuMs, double cpuMs);
 bool rd_pp_wanted(bool prepassOn, bool virtualDevice, bool forced);
 /* whether a trial may still come in the stage now, or runs */
 bool rd_pp_may_time(const RdPpJudge *j);
+/* or in a later stage of the run (a load is no scenery) */
+bool rd_pp_may_later(const RdPpJudge *j);
 /* a replay begins: its form and its tag.  ready: a trial may begin now (work
    for the pre-pass, both forms' pipelines made, no other attempt on trial) */
 RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool ready);

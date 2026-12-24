@@ -196,6 +196,7 @@ static void testWhere(void)
     s_nLines = 0;
     double t = run(&s, 0.0, 200);
     CHECK(s_without == 0 && s_nLines == 0 && s_j.serial == 0, "timed outside the scenery");
+    CHECK(!rd_pp_may_time(&s_j) && rd_pp_may_later(&s_j), "a later stage's trial may still come");
     printf("the start's wait:\n");
     start();
     run(&s, 0.0, 40); /* 2000 ms: the 41st picture's */

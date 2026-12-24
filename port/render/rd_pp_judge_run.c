@@ -285,7 +285,7 @@ bool rd__ppj_second_next(bool mayMake, RdPipeKeyInt *out)
         s_secondMade = false;
         return false;
     }
-    if (!s_auto || (!rd_pp_may_time(&s_j) && !s_j.off)) {
+    if (!s_auto || (!rd_pp_may_later(&s_j) && !s_j.off)) {
         return false; /* nothing will be timed: none is needed */
     }
     if (s_secondStale) {
