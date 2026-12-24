@@ -135,7 +135,7 @@ int ico_capsule_manifest_text(char *out, size_t cap, const IcoCapsuleManifest *m
                  m->copy_ms, m->copy_reused ? "into the held buffers" : "into new buffers");
         if (m->syms_built) {
             at = add(out, cap, at,
-                     "symbols %.1f ms on the host loop's thread when the state was written\n",
+                     "symbols %.1f ms on the writer thread when the state was written\n",
                      m->syms_ms);
         } else {
             at = add(out, cap, at, "the symbols record is built when a report writes the state\n");

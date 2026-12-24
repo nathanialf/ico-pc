@@ -1110,7 +1110,7 @@ endif()
 # decisions that need no game (state_rules.h).  Both in the program, either
 # build (the renderer's part of a load under ICO_RD's twin, !ICO_HEADLESS).
 if(TARGET ico_pc)
-    target_sources(ico_pc PRIVATE state_host.c state_rules.c capsule.c)
+    target_sources(ico_pc PRIVATE state_host.c state_rules.c state_ready.c capsule.c)
 endif()
 
 # state_host: the conditions (each refusal reachable), the result texts, the
@@ -1130,7 +1130,7 @@ if(ICO_RUN_TESTS)
     add_test(NAME capsule COMMAND capsule_test)
 endif()
 
-add_executable(state_host_test test/state_host_test.c state_rules.c)
+add_executable(state_host_test test/state_host_test.c state_rules.c state_ready.c)
 target_include_directories(state_host_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(state_host_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_link_libraries(state_host_test PRIVATE ico_platform)

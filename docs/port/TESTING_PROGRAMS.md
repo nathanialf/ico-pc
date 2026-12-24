@@ -522,7 +522,9 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   box's shape) and box filter; the pause picture's path, its copy to a slot's picture and its steps
   (taken once from play to the pause menu, kept over the pages, dropped on play); after a load the
   loaded slot's picture copied to `pause.png` with its size from the PNG header (none without a
-  picture, no size for a header that is not a PNG's) and on to a later save's slot; a Permadeath
+  picture, no size for a header that is not a PNG's) and on to a later save's slot; the next save's
+  buffers made ahead (`state_ready.h`: sizes, pages touched, taken once, dropped; with their
+  thread held midway: the page closed, a save, low memory, each freeing them after); a Permadeath
   journey in force (`IcoStateConds.locked`): a load and a save refused as `ICO_STATE_PERMADEATH`
   right after "off", before every other condition, with their own log words; a state's own
   difficulty record read by its bytes (`ico_state_record_permadeath`): Permadeath on refuses it,
@@ -1067,7 +1069,12 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   table with its namesakes file in place of the symbol file tells the changed `g_sel` apart (and
   refuses both changed) and judges a function its `taken.z` names that the file does not hold as
   held once, and a held window inside a compiler-private object is found by its object, then
-  refused once its bytes change (`test_legacy_judge`) (`state_name`).
+  refused once its bytes change (`test_legacy_judge`). The windows kept between a run's saves: the
+  second save searches the read-only data for nothing the first one did, a new word alone is
+  searched for, another image's windows are not used, and the bytes are those of a save that
+  searches for them all (`test_kept_windows`); a first save of 1500 texts reads that data a few
+  times, not once a word, and the index it uses gives every word the window a search of all the
+  data gives (`test_index`) (`state_name`).
 - `state_legacy_test.c`: the committed legacy tables (`port/state_legacy`, the source tree's
   folder as its argument) read by the game's loader (`state_legacy.c`). Each table the index
   names is found by its platform and commit and loads. Its manifest's commit, code hash count and
@@ -1147,7 +1154,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   packing to under an eighth), a skipped section left alone, a second write replacing the first, BUSY
   while one is in flight; each validity field changed alone gives its result and detail; every
   damaged file (magic, version, a header byte, truncation, an appended byte, a flipped packed byte) is
-  `ICO_STATE_BAD_FILE`; a write into a missing folder fails on its thread and leaves no `.tmp`; the
+  `ICO_STATE_BAD_FILE`; a write into a missing folder fails on its thread and leaves no `.tmp`; a
+  section made on the writer thread is made after the caller has its thread back, and one that
+  fails leaves its reason, no `.tmp` and the state before it; the
   build id is stable and changes with the commit and with one more block; no key or hash refuses,
   `ico_state_keys_diff` names each difference (order, a short buffer): a retired key passed over,
   `(now absent)` without the function, a listed key that differs and a key only the state lists
@@ -1185,7 +1194,7 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   one at 20, the places as offsets from the data's own, the rows lettered as Options; Square doing nothing there) and the
   Continue screen's Square prompt ([UI.md](UI.md#save-states)), the pictures' box at their own
   shape, and the Save states page shortcut (the page from play and from the pause menu, back to the
-  game, a late press, each ignore, on Android as elsewhere), on a Permadeath journey (the pause row greyed and still shown, the page's line
+  game, a late press, each ignore, on Android as elsewhere), the host told once at each close, on a Permadeath journey (the pause row greyed and still shown, the page's line
   "cannot be made", the Continue screen's prompt hidden with its line and Square opening nothing,
   all back with Normal), after a load the hold type, language and Debug menu set back to this
   run's, and the status line's every text in every language (the note, the title's hint, the

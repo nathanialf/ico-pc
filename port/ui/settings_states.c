@@ -214,6 +214,9 @@ void ui__states_release(void)
     for (int i = 0; i < UI_STATES_SLOTS; i++) {
         statesDropPicture(i);
     }
+    if (s_stOpen && s_statesHostSet && s_statesHost.closed != NULL) {
+        s_statesHost.closed();
+    }
     s_stOpen = 0;
     s_stConfirmSlot = -1;
     memset(s_stInfo, 0, sizeof(s_stInfo));

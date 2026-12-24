@@ -141,6 +141,9 @@ IcoStateDoneFn ico_state_get_done_callback(void **user);
 /* Slot listing for the UI: fills out[0..ICO_STATE_SLOTS-1]; cheap (reads
    the headers; cached until a save or delete). */
 void ico_state_list(IcoStateSlotInfo out[ICO_STATE_SLOTS]);
+/* The page that lists the slots closed: what each listing made ready for a
+   save is let go (port/game/state_ready.h). */
+void ico_state_page_closed(void);
 
 /* The folder of the current disc's states (<pref>/states/<slug>), made on
    demand; "" when the pref dir is unknown. */

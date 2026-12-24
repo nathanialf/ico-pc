@@ -24,6 +24,10 @@
  *   writes       too many sections, a long name: refused at once; a folder
  *                that does not exist: the write fails on its thread and
  *                leaves no .tmp behind
+ *   prepare      a section made on the writer thread (a save's symbols
+ *                record): the caller has its thread back before it is
+ *                made, its bytes are read back; one that fails leaves its
+ *                reason, no .tmp and the state before it
  *   build id     stable for the same inputs; changes with the commit and
  *                with one more registered block; the text names them
  *   retired keys a key the saved text lists that this version retired
@@ -41,6 +45,7 @@
 #include <string.h>
 
 #include "../host_fs.h"
+#include "../ico_thread.h"
 #include "../state_file.h"
 #include "../state_registry.h"
 #include "xxh3.h"
@@ -576,6 +581,89 @@ static void test_build_id(void)
     ico_state_registry_reset();
 }
 
+/* --- a section made on the writer thread ----------------------------------------- */
+
+typedef struct Prep {
+    int back;   /* the caller has its thread back (atomic) */
+    int waited; /* prepare saw that */
+    int calls, fail;
+    unsigned char made[64];
+} Prep;
+
+/* the last section's bytes, made only once ico_state_file_write_with has
+   returned (or 5 s later, which the test reports) */
+static int make_section(void *user, IcoStateSection *s, int n, char *why, size_t why_n)
+{
+    Prep *p = (Prep *)user;
+    const double t0 = ico_thread_now_ms();
+    int i;
+
+    p->calls++;
+    while (!__atomic_load_n(&p->back, __ATOMIC_ACQUIRE) && ico_thread_now_ms() - t0 < 5000.0) {}
+    p->waited = __atomic_load_n(&p->back, __ATOMIC_ACQUIRE);
+    if (p->fail) {
+        snprintf(why, why_n, "no section today");
+        return -1;
+    }
+    for (i = 0; i < (int)sizeof p->made; i++) {
+        p->made[i] = (unsigned char)(i * 3);
+    }
+    s[n - 1].data = p->made;
+    s[n - 1].bytes = sizeof p->made;
+    return 0;
+}
+
+/* a save's symbols record takes seconds on a slow processor: it is made on
+   the writer thread, and the caller goes on meanwhile */
+static void test_prepare(void)
+{
+    IcoStateHeader h;
+    IcoStateSection s[4];
+    IcoStateWriteResult res;
+    static Prep p;
+    int n = make_sections(s);
+    int i;
+    FILE *f;
+    char tmp[700];
+
+    make_header(&h);
+    remove(path);
+    s[3].data = NULL; /* the bytes come from make_section */
+    s[3].bytes = 0;
+    memset(&p, 0, sizeof p);
+    CHECK(ico_state_file_write_with(path, &h, s, n, make_section, &p) == ICO_STATE_OK);
+    __atomic_store_n(&p.back, 1, __ATOMIC_RELEASE);
+    CHECK(ico_state_file_busy());
+    CHECK(ico_state_file_flush(&res) == 1 && res.result == ICO_STATE_OK);
+    CHECK(p.calls == 1);
+    CHECK(p.waited); /* the caller had its thread back while the section was made */
+    CHECK(res.sections[3].raw_bytes == sizeof p.made);
+    CHECK(ico_state_file_read(path, NULL, want_section, NULL) == ICO_STATE_OK);
+    for (i = 0; i < (int)sizeof p.made; i++) {
+        if (out_buf[3] == NULL || out_buf[3][i] != (unsigned char)(i * 3)) {
+            printf("FAIL the made section's byte %d\n", i);
+            fails++;
+            break;
+        }
+    }
+    CHECK(out_buf[1] != NULL && memcmp(out_buf[1], odd, ODD_BYTES) == 0);
+
+    /* it fails: its reason, no file, and the state before stays */
+    memset(&p, 0, sizeof p);
+    p.fail = 1;
+    p.back = 1;
+    CHECK(ico_state_file_write_with(path, &h, s, n, make_section, &p) == ICO_STATE_OK);
+    CHECK(ico_state_file_flush(&res) == 1 && res.result == ICO_STATE_IO);
+    CHECK(strcmp(res.why, "no section today") == 0);
+    snprintf(tmp, sizeof tmp, "%s.tmp", path);
+    f = fopen(tmp, "rb");
+    CHECK(f == NULL);
+    if (f != NULL) {
+        fclose(f);
+    }
+    CHECK(ico_state_file_read_header(path, &h) == ICO_STATE_OK);
+}
+
 int main(int argc, char **argv)
 {
     snprintf(dir, sizeof dir, "%s", argc > 1 ? argv[1] : ".");
@@ -587,6 +675,7 @@ int main(int argc, char **argv)
     test_retired_keys();
     test_bad_files();
     test_writes();
+    test_prepare();
     remove(path);
     if (fails != 0) {
         printf("state_format_test: %d failure(s)\n", fails);

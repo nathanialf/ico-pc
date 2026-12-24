@@ -191,7 +191,7 @@ static void test_manifest(void)
     m.syms_built = 1;
     ico_capsule_manifest_text(text, sizeof text, &m);
     CHECK(strstr(text, "anchor cost: copy 22.1 ms on the host loop's thread (into the held "
-                       "buffers); symbols 5.0 ms on the host loop's thread when the state was "
+                       "buffers); symbols 5.0 ms on the writer thread when the state was "
                        "written\n") != NULL);
     CHECK(strstr(text, "  video.video_mode=60hz\n  gameplay.stick_fix=false\n") != NULL);
     CHECK(strstr(text, "# a header\n") != NULL);

@@ -46,7 +46,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/ui/strings_ru_bobttz.c`, `strings_ru_cobra838.c`, `strings_pt_br.c` | the Russian (bob-ttz), Russian (cobra838) and Brazilian Portuguese (Igor Chagas, ichagas7) tables of the port's strings and the game's menu words |
 | `port/platform/steam_shortcut.h` | Add to Steam |
 | `port/platform/gpu_driver.h` | the Android build's graphics driver packages |
-| `port/game/state_host.c`, `state_rules.h`, `state_rules.c` | save states: the save, the load, the slots, the picture, the [dev] keys; the conditions and the listing |
+| `port/game/state_host.c`, `state_rules.h`, `state_rules.c`, `state_ready.h`, `state_ready.c` | save states: the save, the load, the slots, the picture, the [dev] keys; the conditions and the listing; the next save's buffers made ahead |
 
 ## Gameplay options
 

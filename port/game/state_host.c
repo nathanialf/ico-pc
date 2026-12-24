@@ -50,6 +50,7 @@
 #include "state_port.h"
 #include "state_registry.h"
 #include "state_reloc.h"
+#include "state_ready.h"
 #include "state_rules.h"
 #include "state_syms.h"
 #include "state_xbuild.h"
@@ -765,14 +766,16 @@ __attribute__((constructor)) static void snap_game_data(void)
 #define SYMS_FILE_MAX (64ll << 20)
 
 static IcoSymTab *s_tab;
+/* the read-only data's windows found by this run's saves (state_xbuild.h) */
+static IcoXbWindows *s_windows;
 static int s_tab_tried;
 
 /* The symbols lock: the program's table (s_tab, read once) and its units'
    code hashes (computed on first use, state_syms.c) are shared, and so are
-   the static work arrays of build_syms, legacy_record and xb_probe; the save
-   (the writer's build_syms), a load's check and the Save states listing's
-   verdict (another thread may ask) each hold it for their whole use of the
-   table (state_xbuild.c and state_legacy.c keep no statics of their own: a
+   the windows kept between saves (s_windows) and the static work arrays of
+   build_syms, legacy_record and xb_probe; the save (build_syms on the writer
+   thread), a load's check and the Save states listing's verdict (another
+   thread may ask) each hold it for their whole use of the table (state_xbuild.c and state_legacy.c keep no statics of their own: a
    legacy table is loaded per check and freed). Made before main.
    Lock order: the verdicts' work lock (state_verdicts.h) first, then this
    one, never the other way.  A load's check and the listing's worker reach
@@ -804,7 +807,8 @@ static void xb_unlock(void)
 /* The program's symbol table (state_syms.h), read at the first save, load
    or listing that needs it and kept; NULL when there is none (logged once:
    this build's states then load only into this build, and no other
-   version's state loads here). */
+   version's state loads here).  The caller holds the symbols lock
+   (s_xb_lock): whichever thread comes first reads it. */
 static IcoSymTab *sym_table(void)
 {
     char name[160], why[160];
@@ -991,7 +995,10 @@ static void xb_scan_stack(IcoXbRefs *r, const IcoFiberImage *f)
    of the copied regions that points into the program (the regions a load
    relocates: the arena, the game's data, the scanned blocks, the model
    tables, the scheduler's tables, the fibers' control blocks and stacks)
-   and the registry's blocks.  0, or -1 when memory ran out. */
+   and the registry's blocks.  Reads the copy and what does not change while
+   the program runs (its code, its read-only data, the blocks' places), so
+   any thread may build it while the game goes on.  0, or -1 when memory ran
+   out. */
 static int build_syms_locked(Copy *c, IcoXbStats *st)
 {
     static IcoSchedImage img;
@@ -1012,6 +1019,10 @@ static int build_syms_locked(Copy *c, IcoXbStats *st)
     }
     p.snap = s_snap;
     p.snap_words = s_snap_words;
+    if (s_windows == NULL) {
+        s_windows = ico_xb_windows_create();
+    }
+    p.kept = s_windows; /* NULL (no memory): every window searched for */
     r = ico_xb_begin(&p);
     if (r == NULL) {
         return -1;
@@ -1136,9 +1147,12 @@ static int unnamed_pins(const IcoXbStats *x)
 static struct {
     int slot; /* 0: none in flight */
     Copy copy;
-    double copy_ms, syms_ms;
+    /* on the host loop's thread: the wait for a report's write, the copy,
+       and all of the save */
+    double wait_ms, copy_ms, host_ms;
+    int ready; /* the copy went into buffers made ahead (state_ready.h) */
     int fibers;
-    IcoXbStats syms;
+    IcoXbStats syms; /* the writer thread's (save_syms) until the write is collected */
     char path[ICO_PATH_MAX];
 } s_save;
 
@@ -1189,6 +1203,22 @@ static void shot_forget(const char *why);
 static void shot_from_slot(int slot);
 
 static unsigned s_list_gen; /* a save, a load or a delete since the listing */
+
+/* the symbols record, on the writer thread (state_file.h IcoStatePrepareFn):
+   working it out can take a second on a slow processor, and needs only the
+   copy */
+static int save_syms(void *user, IcoStateSection *s, int n, char *why, size_t why_n)
+{
+    (void)user;
+    (void)n;
+    if (build_syms(&s_save.copy, &s_save.syms) != 0) {
+        snprintf(why, why_n, "memory ran out for the symbols record");
+        return -1;
+    }
+    s[SEC_SYMS].data = s_save.copy.p[SEC_SYMS];
+    s[SEC_SYMS].bytes = s_save.copy.n[SEC_SYMS];
+    return 0;
+}
 
 static void save_finished(const IcoStateWriteResult *w)
 {
@@ -1241,8 +1271,17 @@ static void save_finished(const IcoStateWriteResult *w)
                     x->windows, x->texts, x->blocks, x->values, x->left,
                     (unsigned long long)x->first_unnamed, x->pages, x->producers,
                     x->code_from ? "the symbol file's sections" : "the loader's segments", x->bytes,
-                    s_save.syms_ms);
+                    w->prepare_ms);
         }
+        fprintf(
+            stderr,
+            "state: slot %d's save by part: the game stopped for %.1f ms (%.1f waiting for a "
+            "report's write, %.1f the copy into %s); on the writer thread, the game going on: "
+            "the symbols record %.1f ms (%u windows searched for in %u readings of the read-only "
+            "data, %u known from an earlier save), the file %.1f ms (%.1f of it the sync to the disk)\n",
+            s_save.slot, s_save.host_ms, s_save.wait_ms, s_save.copy_ms,
+            s_save.ready ? "buffers made ahead" : "new buffers", w->prepare_ms, x->searched,
+            x->passes, x->known, w->write_ms, w->sync_ms);
         if (x->plain > 0) {
             fprintf(stderr,
                     "state: slot %d: %u words lie in the program's unwind tables, where no "
@@ -1276,6 +1315,7 @@ static void vd_join(void);
 static void flush_at_exit(void)
 {
     collect_save(1);
+    ico_state_ready_end();
     anchor_at_exit();
     vd_join();
     if (s_thumb.th != NULL) {
@@ -1287,6 +1327,39 @@ static void flush_at_exit(void)
 #endif
 }
 
+/* The Save states page is open (ico_state_list): the next save's buffers
+   made on a thread (state_ready.h), the large sections, at the sizes every
+   copy has; the threads' stacks and the small sections are left to the
+   copy. */
+static void ready_begin(void)
+{
+    size_t n[SEC_COUNT] = {0};
+
+    if (!s_on || s_save.slot != 0 || !ico_state_can_save_here()) {
+        return;
+    }
+    n[SEC_ARENA] = ico_arena_size();
+    n[SEC_GDATA] = (size_t)(s_gdata[ICO_GAME_DATA].hi - s_gdata[ICO_GAME_DATA].lo);
+    n[SEC_GBSS] = (size_t)(s_gdata[ICO_GAME_BSS].hi - s_gdata[ICO_GAME_BSS].lo);
+    n[SEC_REG] = reg_bytes(0);
+    n[SEC_AUDIO] = reg_bytes(1);
+    ico_state_ready_begin(n, SEC_COUNT);
+}
+
+static void ready_poll(void)
+{
+    char line[240];
+
+    if (ico_state_ready_poll(ico_state_can_save_here(), line, sizeof line)) {
+        fprintf(stderr, "%s\n", line);
+    }
+}
+
+void ico_state_page_closed(void)
+{
+    ico_state_ready_drop();
+}
+
 static void perform_save(int slot)
 {
     IcoStateConds c;
@@ -1294,7 +1367,9 @@ static void perform_save(int slot)
     IcoStateHeader *h = &s_now;
     const char *what = "";
     IcoStateResult r;
-    double t0;
+    const double start = ico_thread_now_ms();
+    uint64_t cap[SEC_COUNT];
+    double t0, waited;
     int i;
 
     sample(&c);
@@ -1302,9 +1377,11 @@ static void perform_save(int slot)
     /* the replay capsule's anchor shares the writer: a save waits for its
        write rather than being refused as busy (on the pause menu, so the
        wait shows as a slower save, at most the anchor's write time) */
+    t0 = ico_thread_now_ms();
     if (r == ICO_STATE_OK) {
         anchor_collect(1);
     }
+    waited = ico_thread_now_ms() - t0; /* s_save may still be the last save's */
     /* one at a time, the picture included: a second save while the
        first's picture is still to come (the next present, or its thread)
        is refused as busy, so the first slot keeps its picture (review
@@ -1324,18 +1401,15 @@ static void perform_save(int slot)
         return;
     }
     t0 = ico_thread_now_ms();
-    if (copy_live(&s_save.copy, NULL) != 0) {
+    memset(&s_save.copy, 0, sizeof s_save.copy);
+    memset(cap, 0, sizeof cap);
+    s_save.ready = ico_state_ready_take(s_save.copy.p, cap, SEC_COUNT);
+    if (copy_live(&s_save.copy, cap) != 0) {
         done(0, slot, ICO_STATE_NOT_PAUSED, "the scheduler is not at rest or memory ran out");
         return;
     }
     s_save.copy_ms = ico_thread_now_ms() - t0;
-    t0 = ico_thread_now_ms();
-    if (build_syms(&s_save.copy, &s_save.syms) != 0) {
-        copy_free(&s_save.copy);
-        done(0, slot, ICO_STATE_IO, "memory ran out for the symbols record");
-        return;
-    }
-    s_save.syms_ms = ico_thread_now_ms() - t0;
+    s_save.wait_ms = waited;
     memcpy(&s_save.fibers, s_save.copy.p[SEC_FIBERS], sizeof s_save.fibers);
     now_header();
     h->saved_at = (int64_t)time(NULL);
@@ -1353,7 +1427,8 @@ static void perform_save(int slot)
     secs[SEC_ARENA].addr = (uint64_t)(uintptr_t)ico_arena_base();
     secs[SEC_GDATA].addr = s_gdata[ICO_GAME_DATA].lo;
     secs[SEC_GBSS].addr = s_gdata[ICO_GAME_BSS].lo;
-    r = ico_state_file_write(s_save.path, h, secs, SEC_COUNT);
+    /* the symbols record is made there first (save_syms), not here */
+    r = ico_state_file_write_with(s_save.path, h, secs, SEC_COUNT, save_syms, NULL);
     if (r != ICO_STATE_OK) {
         copy_free(&s_save.copy);
         done(0, slot, r, "the writer could not start");
@@ -1367,6 +1442,7 @@ static void perform_save(int slot)
     s_thumb.polls = 0;
     shot_to_slot(slot);
 #endif
+    s_save.host_ms = ico_thread_now_ms() - start;
 }
 
 /* --- the replay capsule's anchor (capsule.h, docs/port/REPLAY_CAPSULE.md) ------ */
@@ -1424,6 +1500,7 @@ int ico_state_anchor_busy(void)
 void ico_state_anchor_low_memory(void)
 {
     __atomic_store_n(&s_anchor_low, 1, __ATOMIC_RELEASE);
+    ico_state_ready_low_memory(); /* its own flag: anchor_poll takes the one above */
 }
 
 static void anchor_release(const char *why)
@@ -1443,15 +1520,22 @@ static void anchor_release(const char *why)
     s_anchor.bytes = 0;
 }
 
+static void capsule_manifest(int set, unsigned tick, IcoCapsuleWhy why, int no_state);
+
 static void anchor_finished(const IcoStateWriteResult *w)
 {
+    if (w->result == ICO_STATE_OK && !s_anchor.syms_built) {
+        /* the record was made for this write: the manifest says so */
+        s_anchor.syms_ms = w->prepare_ms;
+        s_anchor.syms_built = 1;
+        capsule_manifest(s_anchor.slot.set, s_anchor.slot.tick, s_anchor.slot.why, 0);
+    }
     if (w->result == ICO_STATE_OK) {
         s_anchor.slot.written = 1;
         s_anchor.written_bytes = (unsigned long long)w->file_bytes;
         fprintf(stderr,
                 "capsule: anchor written for %s (capsule-%c.ics, Main tick %u): file %llu bytes, "
-                "symbols %.1f ms on the host loop's thread before it, write %.1f ms on the "
-                "writer thread\n",
+                "symbols %.1f ms and write %.1f ms on the writer thread\n",
                 s_anchor.write_why, s_anchor.slot.set ? 'b' : 'a', s_anchor.slot.tick,
                 (unsigned long long)w->file_bytes, s_anchor.syms_ms, w->write_ms);
     } else {
@@ -1479,18 +1563,30 @@ static void anchor_collect(int wait)
     }
 }
 
-static void capsule_manifest(int set, unsigned tick, IcoCapsuleWhy why, int no_state);
+/* the anchor's symbols record, on the writer thread (IcoStatePrepareFn) */
+static int anchor_syms(void *user, IcoStateSection *s, int n, char *why, size_t why_n)
+{
+    (void)user;
+    (void)n;
+    if (s_anchor.copy.p[SEC_SYMS] == NULL && build_syms(&s_anchor.copy, &s_anchor.syms) != 0) {
+        snprintf(why, why_n, "memory ran out for the symbols record");
+        return -1;
+    }
+    s[SEC_SYMS].data = s_anchor.copy.p[SEC_SYMS];
+    s[SEC_SYMS].bytes = s_anchor.copy.n[SEC_SYMS];
+    return 0;
+}
 
 /* the held anchor to its set's .ics on the writer thread (the copy stays:
-   it is still the anchor).  Its symbols record is built here first, on the
-   host loop's thread, from the held copy: only a report pays it, not
-   every stage change; the manifest is written again with its time. */
+   it is still the anchor, and nothing replaces or releases it while the
+   write runs).  Its symbols record is built there first, from the held
+   copy: only a report asks for it, not every stage change; the manifest is
+   written again with its time (anchor_finished). */
 static void anchor_write_start(void)
 {
     IcoStateSection secs[SEC_COUNT];
     char path[ICO_PATH_MAX];
     IcoStateResult r;
-    double t0;
     int i;
 
     __atomic_store_n(&s_anchor_req, 0, __ATOMIC_RELEASE);
@@ -1505,19 +1601,6 @@ static void anchor_write_start(void)
     if (capsule_path(path, sizeof path, s_anchor.slot.set, ".ics") != 0) {
         return;
     }
-    if (!s_anchor.syms_built) {
-        t0 = ico_thread_now_ms();
-        if (build_syms(&s_anchor.copy, &s_anchor.syms) != 0) {
-            fprintf(stderr,
-                    "capsule: the anchor could not be written for %s: memory ran out for the "
-                    "symbols record\n",
-                    s_anchor.write_why);
-            return;
-        }
-        s_anchor.syms_ms = ico_thread_now_ms() - t0;
-        s_anchor.syms_built = 1;
-        capsule_manifest(s_anchor.slot.set, s_anchor.slot.tick, s_anchor.slot.why, 0);
-    }
     for (i = 0; i < SEC_COUNT; i++) {
         secs[i].name = sec_names[i];
         secs[i].data = s_anchor.copy.p[i];
@@ -1528,7 +1611,7 @@ static void anchor_write_start(void)
     secs[SEC_ARENA].addr = (uint64_t)(uintptr_t)ico_arena_base();
     secs[SEC_GDATA].addr = s_gdata[ICO_GAME_DATA].lo;
     secs[SEC_GBSS].addr = s_gdata[ICO_GAME_BSS].lo;
-    r = ico_state_file_write(path, &s_anchor.h, secs, SEC_COUNT);
+    r = ico_state_file_write_with(path, &s_anchor.h, secs, SEC_COUNT, anchor_syms, NULL);
     if (r != ICO_STATE_OK) {
         fprintf(stderr, "capsule: the anchor could not be written for %s: %s\n", s_anchor.write_why,
                 ico_state_result_text(r));
@@ -1687,7 +1770,7 @@ static void capsule_manifest(int set, unsigned tick, IcoCapsuleWhy why, int no_s
     m.platform = ico_state_platform_tag();
     m.slug = ico_region_cur()->slug;
     m.disc_id = ico_region_cur()->disc_id;
-    m.stage = stage_no;
+    m.stage = s_anchor.h.stage_no; /* the anchor's, not the room now */
     m.tick = tick;
     m.vsync = s_anchor.h.vsync;
     m.why = why;
@@ -4311,6 +4394,7 @@ static void perform_load(int slot)
     s_kept_points = NULL;
     /* a save in flight first (it may be this slot's) */
     collect_save(1);
+    ico_state_ready_drop(); /* a load has two copies of its own */
     sample(&c);
     r = ico_state_conditions(&c, 0, &what);
     if (r != ICO_STATE_OK) {
@@ -4774,6 +4858,7 @@ void ico_state_list(IcoStateSlotInfo out[ICO_STATE_SLOTS])
         memset(out, 0, sizeof(IcoStateSlotInfo) * ICO_STATE_SLOTS);
         return;
     }
+    ready_begin();
     now = now_header();
     vd_refresh_now(0);
     vd_gen = vd() != NULL ? ico_vd_gen(s_vd) : 0;
@@ -4802,7 +4887,6 @@ void ico_state_list(IcoStateSlotInfo out[ICO_STATE_SLOTS])
             }
         }
         if (pending) {
-            (void)sym_table(); /* read here: its first call is not for two threads */
             if (ico_vd_kick(s_vd) < 0) {
                 /* no thread: worked out above (ico_vd_kick ran the queue) */
                 for (i = 0; i < ICO_STATE_SLOTS; i++) {
@@ -5172,6 +5256,7 @@ void ico_state_host_poll(void)
     collect_save(0);
     thumb_poll();
     shot_poll();
+    ready_poll();
     if (s_on) {
         note_host_blocks();
     }

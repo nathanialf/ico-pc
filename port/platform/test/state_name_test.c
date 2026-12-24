@@ -37,6 +37,14 @@
  *            code and data words nothing names still refuse.
  *   hashed   a window longer than the record's pool holds: named by its
  *            length, hash and first bytes, found again; missing refused.
+ *   kept     the windows kept between a run's saves: a second save searches
+ *            the read-only data for nothing the first one did, one more
+ *            word alone is searched for, another image's windows are not
+ *            used, and every record's bytes are those of a save that
+ *            searches for them all.
+ *   index    many words' windows found through the index of the read-only
+ *            data are those found by reading it all: small windows, three
+ *            ranges of odd lengths, 6 bytes at a range's very end.
  *   format   a version 2 record (a text point of at most 24 bytes) loads
  *            as before; a version 2 record's unnamed words refuse with the
  *            words they always had and no list; a damaged version 3 window.
@@ -978,6 +986,255 @@ static void test_hashed(void)
     free(sec);
     big_free(&a);
     big_free(&b);
+}
+
+/* --- the windows kept between saves -------------------------------------------------- */
+
+#define KW_WORDS 48
+
+/* one save's record of n words with the windows in k (NULL: none kept) */
+static void *kw_save(const Big *g, IcoXbWindows *k, const uint64_t *w, int n, size_t *sn,
+                     IcoXbStats *st)
+{
+    IcoXbProc p;
+    IcoXbRefs *r;
+    void *sec = NULL;
+
+    *sn = 0;
+    memset(st, 0, sizeof *st);
+    memset(&p, 0, sizeof p);
+    p.tab = g->tab;
+    big_image(g, &p.image);
+    p.any_address = 1;
+    p.judge_lo = 0x0000007400000000ull;
+    p.kept = k;
+    r = ico_xb_begin(&p);
+    if (r != NULL) {
+        ico_xb_where(r, "the arena");
+        ico_xb_scan(r, w, (size_t)n * sizeof w[0], 0x3C00000000ull, 1);
+        CHECK(ico_xb_finish(r, &sec, sn, st) == 0, "ico_xb_finish");
+    }
+    return sec;
+}
+
+/* A save searches the read-only data for each word's window (its cost is
+   the data's size times the words, seconds on a slow processor with the
+   shaders in the data), so a later save of the run must search only for the
+   words no save held yet, and write the same bytes as a save that searches
+   for them all. */
+static void test_kept_windows(void)
+{
+    Big a, b;
+    IcoXbWindows *k;
+    IcoXbStats st, plain;
+    uint64_t w[KW_WORDS];
+    void *s0, *s1, *s2;
+    size_t n0, n1, n2;
+    int i;
+
+    if (big_make(&a, 0, 1) != 0 || big_make(&b, 0, 1) != 0) {
+        big_free(&a);
+        big_free(&b);
+        return;
+    }
+    k = ico_xb_windows_create();
+    CHECK(k != NULL, "ico_xb_windows_create");
+    for (i = 0; i < KW_WORDS; i++) {
+        /* 24 distinct bytes around each word, texts and others */
+        const uint64_t at = 0x1000u + (uint64_t)i * 0x100u;
+        int j;
+
+        for (j = 0; j < 24; j++) {
+            a.mem[at - 12 + (uint64_t)j] = (uint8_t)(j == 20        ? 0
+                                                     : (i & 1) != 0 ? 0x21 + (i + j) % 90
+                                                                    : 0x80 + (i * 5 + j));
+        }
+        a.mem[at - 9] = (uint8_t)(i + 1);
+        w[i] = a.lo + at;
+    }
+    memcpy(b.mem, a.mem, a.ro_bytes);
+    b.mem[0x1000] ^= 0x40; /* another program: another window at the first word */
+
+    s0 = kw_save(&a, NULL, w, KW_WORDS - 1, &n0, &plain);
+    CHECK(plain.windows == KW_WORDS - 1 && plain.searched == KW_WORDS - 1 && plain.known == 0,
+          "nothing kept: %u windows, %u searched for, %u known", plain.windows, plain.searched,
+          plain.known);
+    s1 = kw_save(&a, k, w, KW_WORDS - 1, &n1, &st);
+    CHECK(st.searched == KW_WORDS - 1 && st.known == 0, "the first save: %u searched for, %u known",
+          st.searched, st.known);
+    CHECK(s0 != NULL && s1 != NULL && n0 == n1 && memcmp(s0, s1, n0) == 0,
+          "the first save's bytes (%zu, %zu)", n0, n1);
+    s2 = kw_save(&a, k, w, KW_WORDS - 1, &n2, &st);
+    CHECK(st.searched == 0 && st.known == KW_WORDS - 1,
+          "the second save of a run searches for nothing again: %u searched for, %u known",
+          st.searched, st.known);
+    CHECK(s0 != NULL && s2 != NULL && n0 == n2 && memcmp(s0, s2, n0) == 0,
+          "the second save's bytes (%zu, %zu)", n0, n2);
+    free(s0);
+    free(s2);
+    /* one word more: it alone */
+    s0 = kw_save(&a, NULL, w, KW_WORDS, &n0, &plain);
+    s2 = kw_save(&a, k, w, KW_WORDS, &n2, &st);
+    CHECK(st.searched == 1 && st.known == KW_WORDS - 1, "a new word: %u searched for, %u known",
+          st.searched, st.known);
+    CHECK(s0 != NULL && s2 != NULL && n0 == n2 && memcmp(s0, s2, n0) == 0,
+          "the bytes with a new word (%zu, %zu)", n0, n2);
+    free(s0);
+    free(s2);
+    /* another image: nothing kept is used */
+    for (i = 0; i < KW_WORDS; i++) {
+        w[i] = w[i] - a.lo + b.lo;
+    }
+    s0 = kw_save(&b, NULL, w, KW_WORDS, &n0, &plain);
+    s2 = kw_save(&b, k, w, KW_WORDS, &n2, &st);
+    CHECK(st.searched == KW_WORDS && st.known == 0, "another image: %u searched for, %u known",
+          st.searched, st.known);
+    CHECK(s0 != NULL && s2 != NULL && n0 == n2 && memcmp(s0, s2, n0) == 0,
+          "another image's bytes (%zu, %zu)", n0, n2);
+    free(s0);
+    free(s2);
+    free(s1);
+    /* more words than the table's first size: it grows, all are known */
+    {
+        static uint64_t many[1500];
+
+        for (i = 0; i < 1500; i++) {
+            const uint64_t at = 0x10000u + (uint64_t)i * 16u;
+
+            snprintf((char *)a.mem + at, 16, "text %d", i);
+            many[i] = a.lo + at;
+        }
+        s1 = kw_save(&a, k, many, 1500, &n1, &st);
+        CHECK(st.searched == 1500, "1500 texts: %u searched for", st.searched);
+        /* the run's first save: the data is read a few times, not once or
+           more for each word */
+        CHECK(st.passes <= 64, "1500 texts: the read-only data read %u times", st.passes);
+        s2 = kw_save(&a, k, many, 1500, &n2, &st);
+        CHECK(st.searched == 0 && st.known == 1500, "1500 texts again: %u searched for, %u known",
+              st.searched, st.known);
+        CHECK(s1 != NULL && s2 != NULL && n1 == n2 && memcmp(s1, s2, n1) == 0,
+              "the 1500 texts' bytes (%zu, %zu)", n1, n2);
+        free(s1);
+        free(s2);
+    }
+    ico_xb_windows_free(k);
+    big_free(&a);
+    big_free(&b);
+}
+
+/* --- the index of the read-only data ------------------------------------------------- */
+
+#define IX_WORDS 400
+#define IX_RANGES 3
+
+static void *ix_save(const Big *g, const IcoStateImage *im, const uint64_t *w, int n, size_t *sn,
+                     IcoXbStats *st)
+{
+    IcoXbProc p;
+    IcoXbRefs *r;
+    void *sec = NULL;
+
+    memset(&p, 0, sizeof p);
+    p.tab = g->tab;
+    p.image = *im;
+    p.any_address = 1;
+    p.judge_lo = 0x0000007400000000ull;
+    r = ico_xb_begin(&p);
+    if (r != NULL) {
+        ico_xb_scan(r, w, (size_t)n * sizeof w[0], 0x3C00000000ull, 1);
+        CHECK(ico_xb_finish(r, &sec, sn, st) == 0, "ico_xb_finish");
+    }
+    return sec;
+}
+
+/* the point of word w in a record, or NULL */
+static const uint8_t *ix_point(const void *sec, uint64_t w)
+{
+    const uint8_t *s = (const uint8_t *)sec;
+    const uint8_t *q = s + 80u + (size_t)get32le(s + 20) * 48u + (size_t)get32le(s + 24) * 48u;
+    uint32_t i;
+
+    for (i = 0; i < get32le(s + 28); i++, q += 64) {
+        if ((get32le(q) | (uint64_t)get32le(q + 4) << 32) == w) {
+            return q;
+        }
+    }
+    return NULL;
+}
+
+/* Many words together are found through the index, a few alone by reading
+   the data (state_xbuild.c window_of): every word's window must be the same
+   both ways.  The data is made to trip the index: few different bytes, so
+   windows of every small size, in three ranges of odd lengths, two of them
+   ending 3 bytes past a whole 4-byte block with 6 bytes that lie nowhere
+   else, or in the other's end too. */
+static void test_index(void)
+{
+    static const uint64_t k_lo[IX_RANGES] = {0x1000, 0x9001, 0x20002};
+    static const uint64_t k_hi[IX_RANGES] = {0x8003, 0x1F004, 0x24005};
+    Big g;
+    IcoStateImage im;
+    IcoXbStats st;
+    uint64_t w[IX_WORDS];
+    uint32_t rnd = 20261224u;
+    void *all, *few;
+    size_t n;
+    int round, i, r;
+
+    if (big_make(&g, 0, 0) != 0) {
+        big_free(&g);
+        return;
+    }
+    for (round = 0; round < 4; round++) {
+        /* round 0 and 1: 3 letters and NUL; 2 and 3: 12 values */
+        const uint32_t kinds = round < 2 ? 4u : 12u;
+        unsigned windows = 0;
+
+        big_image(&g, &im);
+        im.n_ro = IX_RANGES;
+        for (i = 0; i < 0x25000; i++) {
+            rnd = rnd * 1103515245u + 12345u;
+            g.mem[i] = (uint8_t)((rnd >> 16) % kinds == 0 ? 0 : 0x60 + (rnd >> 16) % kinds);
+        }
+        for (r = 0; r < IX_RANGES; r++) {
+            im.ro_lo[r] = g.lo + k_lo[r];
+            im.ro_hi[r] = g.lo + k_hi[r];
+        }
+        /* "x\0" 2 bytes in: its second window is the range's last 6 bytes */
+        memcpy(g.mem + k_hi[0] - 6, "QRx\0TU", 6);
+        memcpy(g.mem + k_hi[2] - 6, (round & 1) != 0 ? "QRx\0TU" : "qrx\0tu", 6);
+        for (i = 0; i < IX_WORDS; i++) {
+            r = i % IX_RANGES;
+            rnd = rnd * 1103515245u + 12345u;
+            w[i] = im.ro_lo[r] + (rnd >> 4) % (im.ro_hi[r] - im.ro_lo[r]);
+        }
+        w[0] = im.ro_hi[0] - 4;
+        w[1] = im.ro_hi[2] - 4;
+        w[2] = im.ro_lo[1];
+        w[3] = im.ro_hi[1] - 1;
+        all = ix_save(&g, &im, w, IX_WORDS, &n, &st);
+        CHECK(st.passes < st.searched / 2, "the index is used: %u readings for %u words", st.passes,
+              st.searched);
+        for (i = 0; i < IX_WORDS && all != NULL; i += 8) {
+            int j;
+
+            few = ix_save(&g, &im, w + i, 8, &n, &st);
+            for (j = i; j < i + 8 && few != NULL; j++) {
+                const uint8_t *a = ix_point(all, w[j]), *b = ix_point(few, w[j]);
+
+                /* the word, its kind, the window's length, place, flags and hash */
+                CHECK((a == NULL) == (b == NULL) && (a == NULL || memcmp(a, b, 32) == 0),
+                      "round %d word %d (+0x%llx): the same window both ways (%u and %u bytes)",
+                      round, j, (unsigned long long)(w[j] - g.lo), a != NULL ? get32le(a + 12) : 0u,
+                      b != NULL ? get32le(b + 12) : 0u);
+                windows += b != NULL;
+            }
+            free(few);
+        }
+        CHECK(windows > IX_WORDS / 2, "round %d: %u windows compared", round, windows);
+        free(all);
+    }
+    big_free(&g);
 }
 
 /* --- the format --------------------------------------------------------------------- */
@@ -5260,6 +5517,8 @@ int main(void)
     test_refuse();
     test_unwind();
     test_hashed();
+    test_kept_windows();
+    test_index();
     test_format();
     test_layout();
     test_masked();
