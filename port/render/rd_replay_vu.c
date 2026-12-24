@@ -2715,6 +2715,7 @@ typedef struct VuPre {
     uint8_t nativeHave, nativeForm;
     int8_t nativeWhy;
     uint32_t nativeSaved;
+    uint64_t ppSig; /* rd__ppj_cmd_sig */
 } VuPre;
 
 static VuPre *s_pre;
@@ -3965,6 +3966,10 @@ static void vuPrepassRun(const RdFrame *f, int keep)
             if (!e->frame.group.id) {
                 e->count = 0; /* no FrameCB for its target: the old way */
             }
+            if (e->count) {
+                e->ppSig = rd__ppj_cmd_sig(&st.ds, st.color, st.depth, (uint8_t)c->type, e->src.vs,
+                                           e->src.m);
+            }
             s_preN++;
         }
     }
@@ -4009,7 +4014,11 @@ static void vuPrepassRun(const RdFrame *f, int keep)
     if (rd__vu_record_skip(nv + nt)) {
         return; /* [dev] vu_prepass_min: every entry keeps rec 0, the old way */
     }
-    if (rd__ppj_skip(vel)) {
+    bool known = true; /* no command would make a pipeline without the record */
+    for (uint32_t i = 0; i < s_preN && known; i++) {
+        known = !s_pre[i].count || rd__ppj_cmd_known(s_pre[i].ppSig);
+    }
+    if (rd__ppj_skip(vel, known)) {
         return; /* left out while it is timed or once it was the slower (rd_pp_judge.h) */
     }
     const uint32_t rowsV = vuRows(nv), rowsT = vuRows(nt);
@@ -4857,6 +4866,7 @@ void rd__replay_vu(Replay *r, const RdFrame *f, const RdCmd *c)
     vuVelMaybe(r);                             /* the walk past list 0: the velocity pass first */
     const bool half = rd__sheet_half_enter(r); /* lists 4-6's sheets reduced (rd_sheet_half.h) */
     doVuDraw(r, f, c);
+    rd__ppj_cmd_end();
     rd__sheet_half_leave(r, half);
     s_velArm = NULL;
     g_rdVun.on = false;
@@ -5037,6 +5047,9 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     const VuSource *src = pre ? &pre->src : &local;
     if (!pre && !vuSource(f, c, &local)) {
         return;
+    }
+    if (pre && pre->count) {
+        rd__ppj_cmd_begin(pre->ppSig); /* its pipelines without the pre-pass (rd_pp_judge_run.h) */
     }
     /* lists 4-6's zero work (rd_zero_cut.h): a FIX 0 mesh or a particle
        command none of whose sprites adds a level not drawn, where SCENE's

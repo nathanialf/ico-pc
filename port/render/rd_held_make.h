@@ -11,7 +11,7 @@
  *
  * The rule, pure: nothing in a hold's first RD_HELD_LEAD_MS (the screen still
  * fades there), then one pipeline after a picture, and only while the time
- * spent making them in this hold is at most half of the hold so far.  A slow
+ * spent making them in this hold is at most a quarter of the hold so far.  A slow
  * driver so makes few in a load and goes on in the next; the bound follows the
  * device's own times, and a hold grows by the last one made at the most. */
 #ifndef PORT_RENDER_RD_HELD_MAKE_H
@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 #define RD_HELD_LEAD_MS 500.0
+#define RD_HELD_SHARE 4.0 /* of the hold so far: a quarter */
 
 typedef struct RdHeldMake {
     bool held;      /* the last picture was a held one */

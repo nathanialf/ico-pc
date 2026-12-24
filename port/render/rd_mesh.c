@@ -3598,6 +3598,6 @@ uint32_t rd__enumerate_reachable_vu(RdPipeKeyInt *out, uint32_t max, uint32_t n)
             n = rd__add_pipe_key(out, max, n, &k);
         }
     }
-    rd__ppj_set_changed(); /* the keys may be others: the second set looked at again */
+    rd__ppj_set_changed(); /* the keys may be others: what the draws ask for learnt again */
     return enumerateVuDraws(out, max, n, false);
 }

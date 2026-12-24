@@ -96,6 +96,7 @@
 #include "rd_pp_judge_run.h" /* the second set */
 #include "rd_later.h"        /* rd__later_count: OpenGL's merge builds after the start */
 #include "rd_internal.h"
+#include "rd_ab_run.h" /* rd__ab_in_game */
 #include "rd_ro_stencil.h"
 #include "rd_bench_pipes.h"  /* the rc bench's pipelines made again: the bind's turn */
 #include "rd_check_diag.h"   /* RdPipeOrigin: how each entry was made */
@@ -3776,8 +3777,8 @@ static void twinKeep(const RhiPipeline *bp)
                      s_twin.bk[j].gs.program, s_twin.bk[j].gs.blend, s_twin.bk[j].vs,
                      s_twin.bk[j].fs, why);
             __atomic_add_fetch(&s_twin.blockFailed, 1u, __ATOMIC_RELAXED);
-            if (rd__ppj_second_has(&s_twin.bk[j])) {
-                rd__ppj_second_fault(what); /* rd_pp_judge_run.h */
+            if (rd__ppj_own_has(&s_twin.bk[j])) {
+                rd__ppj_own_fault(what); /* rd_pp_judge_run.h */
             } else if (rd__vl_key_is_lean(s_twin.bk[j].fs)) {
                 /* list 0's lean entries' (rd_vu_lean.h) */
                 rd__vl_fault_of(s_twin.bk[j].gs.nodual != 0u, what);
@@ -3871,7 +3872,7 @@ static void twinBegin(uint32_t most, bool drawOnce)
            limit, port/platform/gpu_hang.c ico_pipe_note_creating) */
         int w = snprintf(s_batchNote, sizeof(s_batchNote),
                          "creating %u pipelines of the %s in the background: %s", nb,
-                         rd__ppj_second_has(&s_twin.bk[0])     ? "set without the VU pre-pass"
+                         rd__ppj_own_has(&s_twin.bk[0])        ? "set without the VU pre-pass"
                          : rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
                          : rd__vpm_key_is_pm(s_twin.bk[0].fs) || rd__vez_key_is(s_twin.bk[0].fs)
                              ? "premultiplied lean entries"
@@ -3913,38 +3914,42 @@ static bool twinUsers(void)
     return rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on() || rd__vpm_on();
 }
 
-/* a virtual graphics device: the draws without the VU pre-pass (the choice of
-   the form waits for them; the queue's keys have stand-ins), then the queue, one pipeline after a picture while a stage load holds the picture
-   and drawn with once there whatever its size (rd_held_make.h); none between
-   two pictures of play, where its first draw would stop the whole device */
+/* a virtual graphics device: the queue (the draws without the VU pre-pass that
+   pictures asked for first: the choice of the form waits for them, the others
+   have stand-ins), one pipeline after a picture while a stage load of the game
+   holds the picture (not the start-up screen's pictures) and drawn with once
+   there whatever its size (rd_held_make.h); none between two pictures of play,
+   where its first draw would stop the whole device */
 static RdHeldMake s_held;
 
 void rd__held_picture_note(bool keep)
 {
     RdHeldMake e;
-    if (rd_held_picture(&s_held, keep, rd__now_ms(), &e)) {
+    if (rd_held_picture(&s_held, keep && rd__ab_in_game(), rd__now_ms(), &e)) {
         rd__log("pipelines: %u made while a load held the picture for %.1f s: %.0f ms in all, the "
                 "longest %.0f ms; still to make, at the next load: %u of those without the VU "
-                "pre-pass, %u others asked for",
+                "pre-pass, %u in all",
                 e.made, (rd__now_ms() - e.sinceMs) / 1000.0, e.spentMs, e.longestMs,
-                rd__ppj_second_left(), s_twin.n);
+                rd__ppj_own_left(), s_twin.n);
     }
 }
 
-/* k moved to the queue's front; false when it is not in the queue */
-static bool twinFront(const RdPipeKeyInt *k)
+/* asked for before the others: k made next */
+void rd__pipeline_twin_front(const RdPipeKeyInt *k)
 {
+    if (rd__pipeline_twin(k).id) {
+        return;
+    }
     RdPipeKeyInt tmp;
     k = drawKey(k, &tmp);
-    for (uint32_t i = 0; i < s_twin.n; i++) {
+    for (uint32_t i = 1; i < s_twin.n; i++) {
         if (keyEqual(&s_twin.q[i], k)) {
             const RdPipeKeyInt own = s_twin.q[i];
             memmove(s_twin.q + 1, s_twin.q, (size_t)i * sizeof(s_twin.q[0]));
             s_twin.q[0] = own;
-            return true;
+            return;
         }
     }
-    return false;
 }
 
 static void heldTick(void)
@@ -3953,11 +3958,6 @@ static void heldTick(void)
         return;
     }
     const bool may = rd_held_may(&s_held, rd__now_ms());
-    RdPipeKeyInt k;
-    if (rd__ppj_second_next(may, &k) && !rd__pipeline_twin(&k).id && !twinFront(&k) &&
-        s_twin.n < RD_TWIN_QUEUE) {
-        rd__ppj_second_fault("a pipeline without it could not be made before");
-    }
     if (!may || s_twin.n == 0u) {
         return;
     }

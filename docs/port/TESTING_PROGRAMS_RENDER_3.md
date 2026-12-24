@@ -584,17 +584,20 @@ the start-up screen as the renderer draws it, and three entries the first page h
   stays, long pictures now and then change nothing; pictures 15 % either way at random turn it off in
   at most 10 of 1000 runs; the lines whole; no trial in a movie or a menu, within 2 s of a loaded
   save state, on a device's own driver, with a pipeline missing or beside another attempt's; once a
-  stage, eight a run; a renderer made again, a device loss; the 10 s line; the rule of
-  `rd_held_make.h`: none in play nor in a hold's first half second, then half of the hold at most.
+  stage, eight a run; a renderer made again, a device loss; the 10 s line;
+  the trial's beginning, the pictures a second before it and after the answer; `rd_held_make.h`: none
+  in play nor in a hold's first half second, then a quarter of the hold at most.
 - `rd_held_make_test.c` (`rd_held_make`): on llvmpipe's OpenGL as a virtual graphics device, the
-  start-up set holds no pipeline of the second set, 200 pictures of play make none though one was
-  asked for, and a held picture makes them one a picture, the set before the
-  rest of the queue, until the set is ready. No device: SKIP.
+  start-up set holds no pipeline of the draws without the VU pre-pass and has the native forms of each
+  VU draw it holds; 200 pictures of play and the start-up screen make none though three were asked
+  for; a load makes the three one a picture, those of the draws without the pre-pass first, and no
+  other; after an answer for off a picture with a new command, or one whose pipeline is missing, is
+  drawn with the pre-pass and makes none. No device: SKIP.
 - `rd_vu_env_ab.cmake` as `rd_pp_judge_ab`, `rd_pp_judge_alt` and `rd_pp_judge_same`, and
   `rd_pp_judge_keys.cmake` (`rd_pp_judge_keys`): the fixtures of `test/fixtures/lists/pp_judge.txt`
   on llvmpipe's OpenGL as a virtual graphics device (`ICO_GL_FAKE_LATE_COMPILE_MS`): every target the
   same bytes with the pre-pass and without it, and after replays with, without, without and with it;
   no pass recorded in the replays without it. `_keys`, the game's own start-up tests run first or not:
   every pipeline the frames draw with in the start-up set, but the entries a stand-in draws
-  meanwhile and, without the pre-pass, the programs' own (the second set's). `_same` leaves the fake out: the switch
+  meanwhile and, without the pre-pass, the programs' own. `_same` leaves the fake out: the switch
   changes nothing, the pre-pass draws. No device: SKIP.

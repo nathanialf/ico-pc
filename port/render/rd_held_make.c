@@ -25,7 +25,7 @@ bool rd_held_picture(RdHeldMake *h, bool keep, double nowMs, RdHeldMake *ended)
 bool rd_held_may(const RdHeldMake *h, double nowMs)
 {
     const double held = nowMs - h->sinceMs;
-    return h->held && held >= RD_HELD_LEAD_MS && h->spentMs * 2.0 <= held;
+    return h->held && held >= RD_HELD_LEAD_MS && h->spentMs * RD_HELD_SHARE <= held;
 }
 
 void rd_held_made(RdHeldMake *h, double ms)

@@ -19,7 +19,7 @@
  *   - the renderer made again forgets, a device loss ends every trial;
  *   - the 10 s line;
  *   - rd_held_make.h: none made in play nor in a hold's first half second,
- *     then at most half of the hold spent making them. */
+ *     then at most a quarter of the hold spent making them. */
 #include "rd_pp_judge.h"
 #include "rd_ab.h"
 #include "rd_held_make.h"
@@ -42,7 +42,8 @@ static int failures;
 
 static RdPpJudge s_j; /* large: not on the stack */
 static char s_last[RD_PP_LINE];
-static int s_nLines;
+static char s_rate[RD_PP_LINE]; /* the last line of the pictures a second */
+static int s_nLines, s_nBegun;
 static bool s_quiet;
 
 static void lines(void)
@@ -51,6 +52,14 @@ static void lines(void)
     while (rd_pp_take_line(&s_j, l, sizeof(l))) {
         if (!s_quiet) {
             printf("  %s\n", l);
+        }
+        if (strstr(l, ": a trial begins (")) {
+            s_nBegun++;
+            continue;
+        }
+        if (strstr(l, ": pictures a second: ")) {
+            snprintf(s_rate, sizeof(s_rate), "%s", l);
+            continue;
         }
         snprintf(s_last, sizeof(s_last), "%s", l);
         s_nLines++;
@@ -196,7 +205,7 @@ static void testWhere(void)
     s_nLines = 0;
     double t = run(&s, 0.0, 200);
     CHECK(s_without == 0 && s_nLines == 0 && s_j.serial == 0, "timed outside the scenery");
-    CHECK(!rd_pp_may_time(&s_j) && rd_pp_may_later(&s_j), "a later stage's trial may still come");
+    CHECK(!rd_pp_may_time(&s_j) && rd_pp_may_off(&s_j), "a later stage's trial may still come");
     printf("the start's wait:\n");
     start();
     run(&s, 0.0, 40); /* 2000 ms: the 41st picture's */
@@ -306,6 +315,43 @@ static void testHold(void)
     CHECK(began > 0, "no trial once let go");
 }
 
+/* the log says by itself whether the rate rose, that a trial began and why
+   none runs: a picture 200 ms with it, 160 without */
+static void testLog(void)
+{
+    printf("the rate before and after:\n");
+    start();
+    s_rate[0] = '\0';
+    s_nBegun = 0;
+    double t = 0.0;
+    const char *none = rd_pp_why_none(&s_j, 0.0, true);
+    CHECK(strcmp(none, "no play or cutscene now") == 0, "%s", none); /* no stage yet */
+    for (int i = 0; i < 400; i++) {
+        const RdPpTag tag = rd_pp_begin(&s_j, 10, t, false, t >= 12000.0);
+        if (i == 5) {
+            none = rd_pp_why_none(&s_j, t, false);
+            CHECK(strcmp(none, "the scenery has just begun") == 0, "%s", none);
+        } else if (i == 30) {
+            none = rd_pp_why_none(&s_j, t, false);
+            CHECK(strstr(none, "every pipeline made") != NULL, "%s", none);
+        } else if (i == 65) {
+            none = rd_pp_why_none(&s_j, t, true);
+            CHECK(strcmp(none, "being timed") == 0, "%s", none);
+        }
+        const double ms = tag.off ? 160.0 : 200.0;
+        const RdPpIn in = {tag, true, ms, 20.0, 10000.0};
+        rd_pp_collect(&s_j, &in);
+        t += ms;
+        lines();
+    }
+    CHECK(s_nBegun == 1, "%d trials begun", s_nBegun);
+    CHECK(strcmp(s_rate, "VU pre-pass timed in play, stage 10: pictures a second: 5.0 before the "
+                         "trial (on), 6.2 in the 30 s after the answer (off)") == 0,
+          "%s", s_rate);
+    none = rd_pp_why_none(&s_j, t, true);
+    CHECK(strcmp(none, "this stage was timed") == 0, "%s", none);
+}
+
 static void testBlock(void)
 {
     RdPpBlock b = {0};
@@ -337,16 +383,16 @@ static void testHeld(void)
     CHECK(!rd_held_picture(&h, true, 2000, &e) && !rd_held_may(&h, 2499), "none in the lead");
     CHECK(rd_held_may(&h, 2500), "one after it");
     rd_held_made(&h, 900); /* a slow one: 2500 to 3400 */
-    CHECK(!rd_held_picture(&h, true, 3400, &e) && !rd_held_may(&h, 3700),
-          "more than half of the hold spent");
-    CHECK(rd_held_may(&h, 3800), "half of it");
+    CHECK(!rd_held_picture(&h, true, 3400, &e) && !rd_held_may(&h, 5500),
+          "more than a quarter of the hold spent");
+    CHECK(rd_held_may(&h, 5600), "a quarter of it");
     rd_held_made(&h, 100);
-    CHECK(rd_held_picture(&h, false, 4000, &e) && e.made == 2 && e.spentMs == 1000 &&
+    CHECK(rd_held_picture(&h, false, 6000, &e) && e.made == 2 && e.spentMs == 1000 &&
               e.longestMs == 900 && e.sinceMs == 2000,
           "the hold's end: %u in %.0f, the longest %.0f, since %.0f", e.made, e.spentMs,
           e.longestMs, e.sinceMs);
-    CHECK(!rd_held_may(&h, 1e6) && !rd_held_picture(&h, true, 5000, &e) && !rd_held_may(&h, 5499) &&
-              rd_held_may(&h, 5500) && !rd_held_picture(&h, false, 6000, &e),
+    CHECK(!rd_held_may(&h, 1e6) && !rd_held_picture(&h, true, 7000, &e) && !rd_held_may(&h, 7499) &&
+              rd_held_may(&h, 7500) && !rd_held_picture(&h, false, 8000, &e),
           "the next hold on its own, a hold with none made not told");
 }
 
@@ -357,6 +403,7 @@ int main(void)
     testWhere();
     testStages();
     testHold();
+    testLog();
     testBlock();
     if (failures) {
         printf("rd_pp_judge: %d failures\n", failures);

@@ -40,6 +40,9 @@
  *     without it 27.0 ms (GPU 27.0, render thread 24.0); the median pair
  *     15.6 % dearer with it, 8 of 8 dearer, 0 left out: off from here (it was
  *     on)
+ *   VU pre-pass timed in play, stage 10: pictures a second: 4.1 before the
+ *     trial (on), 5.2 in the 30 s after the answer (off)
+ *   VU pre-pass timed in play, stage 10: a trial begins (it is on)
  *   VU pre-pass timed in play, stage 10: 16 pairs, ...: no clear difference
  *     (5 % and 13 of 16 one way are asked): it stays on
  *   VU pre-pass timed in play, stage 10: no answer (the scenery ended, 3
@@ -63,6 +66,10 @@
 #define RD_PP_PAIRS 16u     /* the answer's pairs */
 #define RD_PP_FAVOUR 13u    /* of RD_PP_PAIRS, those that must agree */
 #define RD_PP_GIVE_UP 320u  /* a trial's pictures at most */
+
+#define RD_PP_RATE_MS 10000.0       /* the pictures a second before a trial: its last window */
+#define RD_PP_RATE_LEAST_MS 1000.0  /* the least such window */
+#define RD_PP_RATE_AFTER_MS 30000.0 /* and after an answer, in the same scenery */
 
 #define RD_PP_STAGES 16 /* stages' answers kept (RD_PP_TRIALS keeps it under) */
 #define RD_PP_LINES 4
@@ -120,6 +127,15 @@ typedef struct RdPpJudge {
         double v[2][3][RD_PP_PAIRS]; /* [without][cost, gpu, cpu] */
     } t;
 
+    /* the pictures a second the player sees, outside the trials: a window in
+       one stage's scenery and its forerunner; before the trial; after it */
+    struct {
+        double sinceMs, last, before;
+        uint32_t n;
+        bool after, beforeOff;
+        int32_t stage;
+    } rate;
+
     char lines[RD_PP_LINES][RD_PP_LINE];
     int lineHead, lineN;
 } RdPpJudge;
@@ -137,11 +153,14 @@ double rd_pp_cost(double gpuMs, double cpuMs);
 bool rd_pp_wanted(bool prepassOn, bool virtualDevice, bool forced);
 /* whether a trial may still come in the stage now, or runs */
 bool rd_pp_may_time(const RdPpJudge *j);
-/* or in a later stage of the run (a load is no scenery) */
-bool rd_pp_may_later(const RdPpJudge *j);
+/* whether a picture may still come without it: a trial in this stage or a later
+   one of the run, an answer in force or kept */
+bool rd_pp_may_off(const RdPpJudge *j);
 /* a replay begins: its form and its tag.  ready: a trial may begin now (work
    for the pre-pass, both forms' pipelines made, no other attempt on trial) */
 RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool ready);
+/* why no trial runs now, in words (one runs: "being timed"); ready as above */
+const char *rd_pp_why_none(const RdPpJudge *j, double nowMs, bool ready);
 void rd_pp_collect(RdPpJudge *j, const RdPpIn *in);
 /* game scenery now (rd_ab.h rd_ab_scenery_of) */
 void rd_pp_scenery(RdPpJudge *j, bool scenery, double nowMs);

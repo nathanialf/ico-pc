@@ -145,6 +145,11 @@ static void allow(void)
     s_allowed = allowed;
 }
 
+bool rd__ab_in_game(void)
+{
+    return __atomic_load_n(&s_scene, __ATOMIC_ACQUIRE) != 0u;
+}
+
 void rd__ab_scene(int stage, uint32_t first)
 {
     const uint64_t v = ((uint64_t)(uint32_t)(stage + 1) << 32) | first;

@@ -330,6 +330,8 @@ void rd__nd_fault(const char *what);
    (the cache's), else {0}, the key asked for (gathered while the self-test
    gathers, else queued for the background: never made here) */
 RhiPipeline rd__pipeline_twin(const struct RdPipeKeyInt *k);
+/* the same, made before the others asked for (rd_pp_judge_run.h) */
+void rd__pipeline_twin_front(const struct RdPipeKeyInt *k);
 /* the queue's next step (between pictures: rd__pipe_finish_tick; a
    replay's start under the tests' =1 with wait): a batch in flight taken
    once its compiles ended (wait: at once), else the next one begun on the

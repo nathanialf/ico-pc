@@ -121,6 +121,39 @@ static void endUnanswered(RdPpJudge *j, const char *why, bool counted, bool time
     capCheck(j);
 }
 
+/* the window of the pictures a second begun anew */
+static void rateFrom(RdPpJudge *j, double nowMs)
+{
+    j->rate.sinceMs = nowMs;
+    j->rate.n = 0;
+    j->rate.after = false;
+    j->rate.last = 0.0;
+}
+
+static double rateNow(const RdPpJudge *j, double nowMs)
+{
+    const double ms = nowMs - j->rate.sinceMs;
+    return ms >= RD_PP_RATE_LEAST_MS ? j->rate.n * 1000.0 / ms : j->rate.last;
+}
+
+/* a picture of the scenery outside a trial */
+static void ratePicture(RdPpJudge *j, double nowMs)
+{
+    if (j->rate.after && nowMs - j->rate.sinceMs >= RD_PP_RATE_AFTER_MS) {
+        line(j,
+             "VU pre-pass timed in play, stage %ld: pictures a second: %.1f before the trial (%s), "
+             "%.1f in the %.0f s after the answer (%s)",
+             (long)j->rate.stage, j->rate.before, word(j->rate.beforeOff), rateNow(j, nowMs),
+             RD_PP_RATE_AFTER_MS / 1000.0, word(j->off));
+        rateFrom(j, nowMs);
+    } else if (!j->rate.after && nowMs - j->rate.sinceMs >= RD_PP_RATE_MS) {
+        const double r = rateNow(j, nowMs);
+        rateFrom(j, nowMs);
+        j->rate.last = r;
+    }
+    j->rate.n++;
+}
+
 static void answer(RdPpJudge *j, double nowMs)
 {
     const uint32_t n = j->t.pairs;
@@ -168,8 +201,24 @@ static void answer(RdPpJudge *j, double nowMs)
     j->t.active = false;
     j->answered = true;
     j->answerMs = nowMs;
+    rateFrom(j, nowMs);
+    j->rate.after = true;
+    j->rate.stage = j->t.stage;
     memPut(j, j->t.stage);
     capCheck(j);
+}
+
+const char *rd_pp_why_none(const RdPpJudge *j, double nowMs, bool ready)
+{
+    return j->t.active                   ? "being timed"
+           : j->stopped                  ? "no more on this start: the graphics device was lost"
+           : j->trials >= RD_PP_TRIALS   ? "the run's trials are used up"
+           : !j->scenery || j->stage < 0 ? "no play or cutscene now"
+           : memFind(j, j->stage) >= 0   ? "this stage was timed"
+           : j->answered && nowMs - j->answerMs < RD_PP_GAP_MS ? "too soon after the last answer"
+           : nowMs - j->stageMs < RD_PP_START_MS               ? "the scenery has just begun"
+           : !ready ? "too few pictures in a row had work for it and every pipeline made"
+                    : "it begins with the next picture";
 }
 
 bool rd_pp_may_time(const RdPpJudge *j)
@@ -178,17 +227,22 @@ bool rd_pp_may_time(const RdPpJudge *j)
                            memFind(j, j->stage) < 0);
 }
 
-bool rd_pp_may_later(const RdPpJudge *j)
+bool rd_pp_may_off(const RdPpJudge *j)
 {
-    return j->t.active || (!j->stopped && j->trials < RD_PP_TRIALS);
+    bool off = j->off;
+    for (int i = 0; i < j->nMem; i++) {
+        off = off || j->mem[i].off;
+    }
+    return off || j->t.active || (!j->stopped && j->trials < RD_PP_TRIALS);
 }
 
 RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool ready)
 {
     if (stage != j->stage) {
-        endUnanswered(j, "the stage ended", true, false);
+        endUnanswered(j, "the stage ended", false, false);
         j->stage = stage;
         j->stageMs = nowMs;
+        rateFrom(j, nowMs);
         const int m = memFind(j, stage);
         if (m >= 0) {
             j->off = j->mem[m].off;
@@ -209,6 +263,13 @@ RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool r
         j->t.stage = stage;
         j->t.serial = ++j->serial;
         j->trials++;
+        j->rate.before = rateNow(j, nowMs);
+        j->rate.beforeOff = j->off;
+        line(j, "VU pre-pass timed in play, stage %ld: a trial begins (it is %s)", (long)stage,
+             word(j->off));
+    }
+    if (!j->t.active && j->scenery && !keep) {
+        ratePicture(j, nowMs);
     }
     RdPpTag tag = {0, 0, stage, j->epoch, j->off};
     if (j->t.active && !keep) {
@@ -300,6 +361,7 @@ void rd_pp_break(RdPpJudge *j, const char *why, double nowMs)
 {
     endUnanswered(j, why, false, false);
     j->stageMs = nowMs;
+    rateFrom(j, nowMs);
 }
 
 void rd_pp_scenery(RdPpJudge *j, bool scenery, double nowMs)
