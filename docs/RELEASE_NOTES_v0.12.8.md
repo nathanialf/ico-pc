@@ -1,5 +1,7 @@
 # ICO PC v0.12.8
 
+Happy holidays!
+
 ## New
 
 - In Developer mode, Options > Developer > Keep stage settings between areas keeps the values you change in the debug menu's Stage Setting tools (light, shadows, fog, film noise and the other settings) when the next area loads. Off by default.
