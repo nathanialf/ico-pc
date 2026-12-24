@@ -817,7 +817,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   pictures and four steps, the pictures at least 0.95 of `min(1000 / D, (1 - S / P) / W)`; at 130 and
   150 ms the skip before under 0.65 of the game's rate, on the lock's own code too), `testSlowUneven`,
   `testSlowSteps` (steps of 8 to 18 ms: the speed attainable, the longest gap, the pictures' floor),
-  `testPlayLog` (three stretches of play by their blocks' own reads, submits and step times: every
+  `testPlayLog` (four stretches of play by their blocks' own reads, submits and step times: every
   block at the game's speed but for the lag's bound, no second more than that ahead; the rule before
   reaches over 1.4 times the speed in a block, as the log did),
   `testSlowRules` (the skip's, the owed lag's and the allowance's arms one by one) and
