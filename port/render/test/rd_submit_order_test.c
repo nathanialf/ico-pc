@@ -35,6 +35,10 @@
  *     rd__thread_picture_busy, RD_BUSY_NONE), under FIFO 0 (RD_BUSY_SUBMIT);
  *     a job posted behind it clears it (REVIEW-final L1); on every other
  *     device 0.
+ *   - A driver's present that waits for the GPU while the call's split says
+ *     0.01 ms: OpenGL's split (3, the log's alone) leaves the ahead order's
+ *     guard as it is with no split at all, off after its long calls; a split
+ *     timed for the pacing (1) is what the guard reads.
  *   - The hand-over clause where the backend cannot tell (the fence sync:
  *     reads -1, waits RHI_WAIT_NONE): "not known", no wait counted.
  */
@@ -86,6 +90,7 @@ static bool s_readFails;         /* the timeline sync, its counter read failing:
 static bool s_waitNone;          /* reads answered, the wait not made (RHI_WAIT_NONE at once) */
 static IcoCond *s_subC;          /* a submission made (the poster's wait for one) */
 static bool s_allPosted;         /* the poster has posted its last picture */
+static uint8_t s_split;          /* the present's split as the backend gives it (0.01 ms) */
 static _Thread_local bool t_submitter; /* this thread made a submission (the submit thread) */
 static bool s_mailbox = true;
 static RhiLimits s_lim;
@@ -322,7 +327,8 @@ bool rd__present_will_show(void)
 void rd__present_split_take(RdSubmitJob *j, bool presented)
 {
     (void)presented;
-    j->presentSplit = 0;
+    j->presentSplit = s_split;
+    j->presentCallMs = s_split != 0 ? 0.01 : 0.0;
 }
 
 void rd__perf_submit_times(const RdSubmitJob *j)
@@ -664,6 +670,53 @@ static void testPresentAlone(void)
     rd__submit_test_one_at_a_time(-1);
 }
 
+/* a driver whose present returns at the end of the newest submission */
+static void waitingPresent(void)
+{
+    ico_mutex_lock(s_m);
+    const uint64_t v = s_sub;
+    ico_mutex_unlock(s_m);
+    waitTo(endOf(v), 0.0);
+}
+
+/* what the pacing reads of a present timed apart (rd__split_pacing_call_ms) */
+static void testSplitPacing(void)
+{
+    static const RdSubmitTestGpu k_waiting = {.present = waitingPresent};
+    Out o[4];
+
+    deviceStart(&k_devs[1]);
+    rd__submit_test_gpu_first(2);
+    rd__submit_test_gpu(&k_waiting);
+    for (unsigned split = 0; split < 4u; split++) {
+        if (split == 2u) {
+            continue; /* no driver call made: not judged */
+        }
+        s_split = (uint8_t)split;
+        o[split] = run(17.0, true);
+        printf("a present that waits, split %u: off %d, %u timed, %u long, longest %.1f ms\n",
+               split, o[split].ahead.off, o[split].block.guardTimed, o[split].block.guardLong,
+               o[split].block.guardMaxMs);
+    }
+    s_split = 0;
+    rd__submit_test_gpu(NULL);
+    rd__submit_test_gpu_first(-1);
+    CHECK(o[0].ahead.off == RD_AHEAD_OFF_GUARD && o[0].block.guardLong > 0, "no split: off %d",
+          o[0].ahead.off);
+    CHECK(o[3].ahead.off == RD_AHEAD_OFF_GUARD && o[3].block.guardLong > 0 &&
+              o[3].block.guardMaxMs > 1.0,
+          "OpenGL's split reached the guard: off %d, %u long, longest %.2f ms", o[3].ahead.off,
+          o[3].block.guardLong, o[3].block.guardMaxMs);
+    CHECK(o[1].ahead.off == RD_AHEAD_OFF_NONE && o[1].block.guardLong == 0,
+          "Vulkan's split not read: off %d, %u long", o[1].ahead.off, o[1].block.guardLong);
+    /* the even cadence's self-check: the call's time where it is Vulkan's,
+       nothing for OpenGL's or with none (rd_perf.c) */
+    CHECK(rd__split_pacing_call_ms(0u, 0.0, 0.0) == 0.0 &&
+              rd__split_pacing_call_ms(1u, 4.0, 0.0) == 4.0 &&
+              rd__split_pacing_call_ms(3u, 4.0, 0.0) == 0.0,
+          "the self-check's present time");
+}
+
 /* the game's step at Frame rate Original while a present call runs (the
    gate, rd_thread.c rd__thread_picture_busy: with the submit thread busy, a
    job alone in its GPU wait or its present call is not busy, else the
@@ -822,6 +875,7 @@ int main(void)
     testReadFailed();
     testWaitNotMade();
     testNotApart();
+    testSplitPacing();
     testGateStep();
     if (s_fail) {
         printf("rd_submit_order_test: %d failures\n", s_fail);

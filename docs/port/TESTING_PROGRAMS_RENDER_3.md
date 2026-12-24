@@ -578,3 +578,6 @@ the start-up screen as the renderer draws it, and three entries the first page h
   in play (the rule on the least call kept the buffer, at 0.005 against 0.004 ms). At 0 none waits
   and the buffer is kept. Every time is made up, the start's too (`ICO_GL_FAKE_UPLOAD_MS`), so a
   busy machine's own waits decide nothing.
+- `rd_shot_draws_test.c`: a capture's character draws in words on made-up frames: the bones' largest
+  value, ones not finite, the move since the tick before, a payload that does not hold them, the
+  rows' limit, a short buffer (`rd_shot_draws`; CPU only).

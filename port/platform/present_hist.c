@@ -91,6 +91,10 @@ int present_split_text(const PresentStallRec *r, unsigned blockGpuN, double bloc
         snprintf(split, sizeof split,
                  "no present call made: the swapchain lock %.1f ms, other %.1f ms", r->lockMs,
                  other);
+    } else if (r->split && r->glSwap) {
+        snprintf(split, sizeof split,
+                 "inside SDL_GL_SwapWindow %.1f ms, the copy to the window before it %.1f ms",
+                 r->callMs, other);
     } else if (r->split) {
         snprintf(split, sizeof split,
                  "inside vkQueuePresentKHR %.1f ms, the swapchain lock %.1f ms, the surface poll "

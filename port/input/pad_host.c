@@ -78,6 +78,8 @@ static unsigned int s_tap_age[ICO_INPUT_PLAYERS]; /* calls since the held press,
 static unsigned long s_tap_kept, s_tap_dropped;
 /* the game's reads of each connected port (ico_input_pad_reads) */
 static unsigned long s_reads[ICO_INPUT_PLAYERS];
+/* the last of player 1's reads that had each button down (ico_input_pad_seen) */
+static unsigned long s_seen[16];
 
 /* the axes Invert camera X / Y turn (camera_turn) */
 #define TURN_X 1u
@@ -174,6 +176,11 @@ unsigned long ico_input_tap_kept(void)
 unsigned long ico_input_pad_reads(int port)
 {
     return (unsigned int)port < ICO_INPUT_PLAYERS ? s_reads[port] : 0ul;
+}
+
+const unsigned long *ico_input_pad_seen(void)
+{
+    return s_seen;
 }
 
 /* the game has read port's frame: the kept presses are handed out; the
@@ -650,6 +657,9 @@ int scePadRead(int port, int slot, void *data)
         s_reads[port]++;
     }
     if (port == 0) {
+        for (unsigned int b = 0; b < 16u && f.buttons != 0; b++) {
+            s_seen[b] = (f.buttons >> b & 1u) != 0 ? s_reads[0] : s_seen[b];
+        }
         s_camGiven = s_camNext;
         s_camGiven.reads = s_reads[0];
     }

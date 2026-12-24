@@ -224,6 +224,9 @@ if(ICO_RUN_TESTS)
     add_test(NAME libsd_irx COMMAND libsd_irx_test)
 endif()
 
+# the voices cut short and called again, for the log (voice_note.c)
+include(voice_note.cmake)
+
 # pan_test: the mirror mode's left/right swap of the
 # rendered blocks (ico_audio_pan_mirror) and the option it reads
 # (host_config.c: the toml writer behind ico_config, as options_test has it)

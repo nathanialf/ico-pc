@@ -1606,6 +1606,9 @@ include(start_box.cmake)
 # the window's lines' counts across a renderer made again (count_since.h)
 include(count_since.cmake)
 
+# the renderer's long calls, the window's other events (long_call.h)
+include(long_call.cmake)
+
 # the rc bench's own parts' tests under the label "bench" (port/render/rd_bench.cmake
 # says why; docs/port/TESTING.md "The bench's tests"): the held frames, the bench's
 # plan and picture check, the flicker and cut watches' rules

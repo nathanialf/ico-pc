@@ -1819,3 +1819,18 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   outside the window ([RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)).
 - `options_test.c`, added: the log line `video: effects switched off: ...` names every Effects row
   that is off, and comes again only when the set changes.
+- `long_call_test.c`: the renderer's long calls and the swap by the window's state (`port/platform/long_call.h`)
+  on made-up times: no verdict before 16 calls, the limit from the run's median and the refresh, the
+  line word for word, three lines a block, the time not selected, SDL's 50 ms wait counted (`long_call`).
+- `window_events_test.c`: the window system's events that get a line, their words, and the ones that
+  get none (`window_events`; the window build).
+- `shot_note_test.c`: a capture's `scene.txt`, word for word (`shot_note`).
+- `press_count_test.c`: what became of the presses, through the pad host's real reads: taps lost between two
+  reads and the same taps kept for the next, held ones, ones a menu had, two pads, the bindings, the line
+  word for word (`press_count`).
+- `voice_note_test.c`: the voices cut short and called again, through the real sequencer, driver and
+  SPU2 over a synthetic bank at half speed: a stop half way, a sound played out, a repeat inside and
+  past 5 s, a loop's voice taken, a name kept from the voice's end, a save state loaded in between, an effect
+  not noted, nothing before the install (`voice_note`).
+- `place_line_test.c`: the save screen's name for each stage or none, the line word for word in two
+  languages (`place_line`).

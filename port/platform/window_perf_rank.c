@@ -34,6 +34,7 @@
 #include "report.h"           /* the report's scene-ledger.txt */
 #include "rhi.h"
 #include "window_clock_trap.h" /* window_clock_trap_ranked */
+#include "window_diag.h"       /* the place's name in the log */
 #include "window_lines.h"      /* window_log_cost_part */
 #include "window_present.h"    /* window_slow_target_hz: the rate clause's rate in force */
 #include "pic_log_live.h"      /* the per-picture table and the rate clause */
@@ -126,6 +127,11 @@ void window_perf_rank_pieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_
 void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
 {
     const char *name = ico_gs_stage_name();
+    static int s_placeStage = -1; /* this function's thread alone */
+    if (stage != s_placeStage) {
+        s_placeStage = stage;
+        window_diag_place(stage, name); /* the place's name in the log */
+    }
     SDL_LockSpinlock(&s_lock);
     window_scene_note(&s_share, kind, ns);
     if (stage != s_stage ||

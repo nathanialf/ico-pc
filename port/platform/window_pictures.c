@@ -32,6 +32,7 @@
 #include "upscale_pictures.h"
 #include "window_blended.h"
 #include "window_present.h"
+#include "window_shot_note.h"
 #if ICO_RC_TOOLS && defined(__ANDROID__)
 #include "android/host_android.h"
 #include "share_report.h"
@@ -140,6 +141,9 @@ void frame_dump(int forReport)
                                 sizeof(why));
     }
     s_pres.presentDumpPrev = havePrev && zr >= 0;
+    if (zr >= 0) {
+        window_shot_note(dump, zip); /* scene.txt: the zoom, the rates, the characters */
+    }
     if (forReport == 1 && zr >= 0) {
         /* the run's automatic zips still on disk, so one attachment brings
            them (the slow-scene and skin-check zips stay on a phone) */

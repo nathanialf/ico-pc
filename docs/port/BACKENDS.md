@@ -968,6 +968,12 @@ an area change of 85 textures 460 and 60 ms; with nothing queued the two forms c
     twice in a row over 1 ms a picture: the two forms are measured` and `...: in play, from the upload
     buffer M ms, from client memory N ms a call (the middle of 7 samples, J and K calls, V samples
     for a change, presents P to Q, trial T): ... kept`.
+  - Every 10 s with an upload in them (`gl_upload_tally.h`): `rhi_gl: texture uploads on OpenGL: 214 in 11
+    of 412 pictures: from the upload buffer 34 calls, 310.2 ms, longest 21.0; from client memory 180
+    calls, 25.4 ms, longest 1.1; the dearest picture 88.0 ms; client memory kept`. It says what the
+    uploads cost in play in the form chosen, stage by stage beside the block's stage lines; a dear
+    call from client memory says the driver waits whatever the form. OpenGL ES has its own lines
+    (`GL calls' uploads apart`).
 - Client memory needs an upload buffer the CPU may read: the copy in memory where there is no
   buffer storage, whose texture bytes are then not sent to the GPU's buffer either; with
   buffer storage the upload buffers are mapped readable too (`GL_MAP_READ_BIT`), only where the

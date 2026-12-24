@@ -1394,12 +1394,14 @@ bool rhi_present_shown(void);
  * (the submit thread's or the render thread's present, read right after it
  * on that thread).  called: the driver's call was made; without it (no
  * present slot, the present-signal submit failed) lockNs is still the
- * lock's wait and callNs, pollNs are 0.  False, *out zeroed: the backend
- * does not time them apart (OpenGL, Direct3D 11 and 12), or the calling
- * thread has not presented. */
+ * lock's wait and callNs, pollNs are 0.  OpenGL: callNs is
+ * SDL_GL_SwapWindow, lockNs and pollNs 0, the rest of the present the blit
+ * before it.  False, *out zeroed: the backend does not time them apart
+ * (Direct3D 11 and 12), or the calling thread has not presented. */
 typedef struct RhiPresentSplit {
     uint64_t lockNs, callNs, pollNs;
     bool called;
+    bool logOnly; /* OpenGL: for the log's lines; the pacing's checks keep the whole present */
 } RhiPresentSplit;
 
 bool rhi_present_split(RhiPresentSplit *out);

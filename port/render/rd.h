@@ -2427,6 +2427,9 @@ void rd_dump_on_demand_log(void);
  *                         alpha 1); -2 while armed or with nothing armed
  *                         (nothing reported) */
 bool rd_dump_blended_arm(const char *path);
+/* The last closed frame's character draws in words, for a capture's scene.txt
+ * (rd_shot_draws.h): the length.  On the thread that closes frames. */
+size_t rd_shot_draws_text(char *out, size_t cap);
 int rd_dump_blended_result(uint32_t *frame, float *alpha);
 
 /* The device-loss dump (port/platform/window_host.c loss_dump;
@@ -3043,8 +3046,9 @@ typedef struct RdPerfRecord {
     double totalMs, interpMs, waitMs, acquireMs, uploadMs, walkMs, bindMs, submitMs, presentMs,
         readbackMs;
     double fenceWaitMs; /* the backend's blocked time on GPU completion (inside wait, readback) */
-    /* presentMs timed apart (rhi.h rhi_present_split, Vulkan; presentSplit
-     * 0 elsewhere, 1 with the driver's call, 2 the lock's wait only, no
+    /* presentMs timed apart (rhi.h rhi_present_split, Vulkan, and OpenGL's
+     * swap as the driver's call; presentSplit 0 elsewhere, 1 with the
+     * driver's call, 3 the same for the log alone (OpenGL), 2 the lock's wait only, no
      * present call made): the swapchain lock's wait, the driver's present call
      * (vkQueuePresentKHR), the surface poll after it; presentEndMs the
      * present's end on rd's monotonic ms clock (startMs's), 0 when nothing

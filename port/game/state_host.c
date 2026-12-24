@@ -86,6 +86,7 @@
 #include "variants.h"
 #include "video_options.h"
 #include "yorda_look.h"
+#include "../audio/voice_note.h"
 
 #ifndef ICO_HEADLESS
 #include "rd.h"        /* rd_capture_shot, rd_present_box_size */
@@ -4328,6 +4329,7 @@ static void settings_loaded(int slot, const char *saved_keys)
     (void)ui_settings_reapply_after_state_load(saved_keys);
     ico_yorda_look_state_loaded();
     ico_stage_tool_state_loaded();
+    ico_voice_note_state_loaded(); /* the log's voice lines begin again */
     if ((systemStatus[0] != 0) != (boot_pal != 0)) {
         fprintf(stderr,
                 "state: slot %d runs at %d Hz as it was saved; the video mode set (%d Hz) applies "
