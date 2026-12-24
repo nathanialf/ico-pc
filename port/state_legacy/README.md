@@ -56,7 +56,8 @@ whose `locals.z` was recorded before the jump-table rule can have them in a
 `jumps.z` of its own, added by `jumps`), and `taken.z`: the functions whose address
 the release's code or data takes, which the package gate judges by the load's
 rule for a function pointer (below), and `frames.z`: the functions a paused
-thread can sit in (below). `check` enforces all of this.
+thread can sit in (below), and `homes.z`: the source of each of its functions
+of a repeated name (below). `check` enforces all of this.
 
 `index.txt` lists the tables. Each line gives the platform, the kind, the
 folder and the commit text that the version's states carry.
@@ -192,7 +193,8 @@ package gate compares with it, and its states compare through it when the
 rules change again. The previous newest release's table then drops its symbol
 file for its namesakes file (`build --hashes-only` again, which writes it) and
 keeps its `taken.z` (`taken --apk` from its APK when the rebuild dropped it).
-Its `ro.z`, `rohold.z`, `locals.z` and `jumps.z` go too, so from then on a load
+Its `frames.z` stays (`build` writes it).
+Its `ro.z`, `rohold.z`, `locals.z`, `jumps.z` and `homes.z` go too, so from then on a load
 finds its states' words in compiler-private objects by their windows alone
 (against v0.12.7's library, one of v0.12.6's 2,155 held windows is lost that
 way: the `"D"` of `pac_MakePacket`'s switch table, below);
@@ -600,8 +602,8 @@ such a state over a word inside a copy of `snprintf`: 1149 of v0.12.7's 19807
 functions would have done it. It makes the same states with the word in the
 thread's live stack, for every function whose code is here or that no thread
 can sit in (`frames.z`): one refused (`stack refused`) fails the package for
-the newest release and is listed for an earlier one, whose table has no
-`frames.z`. So does a newest table without `frames.z`. For the newest release (its
+every release whose table has `frames.z` (v0.12.5 on) and is listed for an
+earlier one. A newest table without `frames.z` fails too. For the newest release (its
 states are the promised ones), a table the load cannot read fails the
 package, and so does every refusal that `not_held.txt` does not prove or
 `code_changes.txt` does not record (`changed` for a start, `window` for a
@@ -654,8 +656,35 @@ python3 -I tools/state_legacy_table.py frames --name <table> \
     (--so <the release's libmain.so> --syms <its libmain.syms.gz> | --apk <its APK>)
 ```
 
-`check` wants it in the newest release's table. A table without it means what
-it meant before: the load keeps no such word by it.
+`check` wants it in the newest release's table. v0.12.5's and v0.12.6's were
+added from their released APKs (`--apk`). A table without it means what it
+meant before: the load keeps no such word by it.
+
+**The files of the repeated names.** The code hash leaves out what a function
+calls. When a release drops a static and gains one of the same name and shape
+in an earlier file, count, number and hash all stay as they were, and a thread
+waiting in the first would go on in the other file's function; nothing in a
+state shows it. So the newest release's table has `homes.z`: each function of a
+name held more than once that a state can hold (a paused thread's frame, or
+its start by `taken.z`), with the object its link map gives it. The gate
+(`gate_homes`) fails for each one that the load would find here by its number
+(as many of the name, the same hash; or its start, told apart from its
+namesakes) and that this build's link map gives another source file:
+`FAIL <name#N> is <object>'s here and <object>'s in <table>`. The same file
+name in another target or folder counts as the same file when no other
+function of that name comes from a file so called. Give the new static another
+name; only for the same function in a renamed file add
+`home <table> <name#N> <the object here>` to `code_changes.txt`. The count
+line: `gate against <table>: N functions of a repeated name its states can hold
+and the load finds by their number, N from another file (...)`. `build --map`
+writes the file; v0.12.7's was added by
+
+```
+python3 -I tools/state_legacy_table.py homes --name <table> --so <the release's libmain.so> \
+    --syms <its libmain.syms.gz> --map <its link map>
+```
+
+A name held once in both builds is taken by its name alone and not judged so.
 
 The namesake rule takes part with the changed one's own code: its row must be in the
 table and its code there must differ from every namesake's there. Two

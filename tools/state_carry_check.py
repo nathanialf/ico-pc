@@ -1092,6 +1092,10 @@ def legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, newes
               "name it holds by its start, ICO_XB_NAMESAKE_RULE) takes its checkpoint here" % (pre, name))
         return 1
     bad, listed, unsaid = [], 0, set()
+    # a release's table that says where a thread can sit (frames.z) promises the words on a
+    # waiting thread's stack too, the last release's and an earlier one's alike
+    sits = kind == "release" and not any(l.startswith("insides ") and l.endswith(" no-frames")
+                                         for l in out.splitlines())
     starts = locals_line = insides = None
     for line in out.splitlines():
         t = line.split()
@@ -1138,8 +1142,7 @@ def legacy_one(a, probe, prog, workdir, files, tables, kind, name, commit, newes
             where = "saved data (the arena, with a copy in dead stack)" if t[0] == "inside" else \
                 "waiting thread's stack"
             here = "" if t[0] == "inside" else ", though its code is here"
-            # an earlier release's table does not say where a thread can sit: listed, as ever
-            if newest or (kind == "release" and t[0] == "inside"):
+            if newest or sits or (kind == "release" and t[0] == "inside"):
                 bad.append(t[2])
                 print("%s: FAIL a state%s whose %s holds a word inside %s is not resumed exactly%s: %s" % (
                     pre, "" if newest else " of %s" % name, where, t[2], here, why))

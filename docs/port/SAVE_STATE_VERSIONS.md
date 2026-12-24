@@ -209,6 +209,9 @@ in its legacy table when the record is older. With none of these the function is
 for an older record of a build that has no legacy table at all (a desktop program, or a build that
 was never released): it is taken at its number when the record itself names as many of them as are
 here, or when one function alone of that name has that code here, which is likely and not proven.
+One static gone and another of its shape added in an earlier file keep count, number and hash
+alike, which no record shows; the package gate compares the source files of such functions with
+the last release's and fails (`gate_homes`, `homes.z`).
 A function that a thread may sit in is never looked for at another number: nothing in a record
 says which of several alike was the saver's.
 

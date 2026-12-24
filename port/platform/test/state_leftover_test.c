@@ -211,7 +211,8 @@ enum {
     T_UNASKED = 0, /* its table not read yet */
     T_NONE,        /* looked for: there is none */
     T_SILENT,      /* a table without frames.z */
-    T_FULL         /* with it */
+    T_FULL,        /* with it */
+    T_OTHER        /* with it, of another build: another function at the word's start */
 };
 
 static int check(const void *sec, size_t n, const Build *a, const Build *b, int table,
@@ -220,6 +221,8 @@ static int check(const void *sec, size_t n, const Build *a, const Build *b, int 
     IcoXbNow now;
     IcoXbFiber f;
     IcoXbRegion rg;
+    uint64_t other[3 * ROWS];
+    size_t i;
 
     memset(&now, 0, sizeof now);
     now.tab = b->tab;
@@ -235,7 +238,16 @@ static int check(const void *sec, size_t n, const Build *a, const Build *b, int 
         now.old_tab = a->tab;
         now.old_hash = a->rows;
         now.n_old_hash = a->n_row;
-        now.old_holds = table == T_FULL ? holds : NULL;
+        now.old_holds = table >= T_FULL ? holds : NULL;
+        if (table == T_OTHER) {
+            /* the same addresses, other code at each */
+            memcpy(other, a->rows, sizeof other);
+            for (i = 0; i < a->n_row; i++) {
+                other[3 * i + 1] ^= 1;
+                other[3 * i + 2] ^= 1;
+            }
+            now.old_hash = other;
+        }
     }
     memset(&f, 0, sizeof f);
     f.slot_base = (uint64_t)(uintptr_t)s_slot;
@@ -347,6 +359,19 @@ static const Case kCase[] = {
      IN_LIVE,
      T_FULL,
      1,
+     0,
+     ICO_XB_CODE,
+     0,
+     0},
+    {"moved, the table is another build's",
+     {{1, X}, {2, X}},
+     {{5, X}, {1, X}, {2, X}},
+     2,
+     3,
+     1,
+     IN_LIVE,
+     T_OTHER,
+     0,
      0,
      ICO_XB_CODE,
      0,

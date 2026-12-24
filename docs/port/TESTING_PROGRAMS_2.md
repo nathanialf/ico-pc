@@ -94,11 +94,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `state_carry_check.py legacy` on the load's answer for a word inside a function held by the
   saved data alone (`inside_cases`): one refused fails for a release and is listed for a release
   candidate, an answer without the count is an error; one on a waiting thread's stack fails for
-  the last release and is listed for an earlier one; a table without `frames.z` fails for the last.
+  a release whose table has `frames.z` and is listed for one whose table has not; a table without `frames.z` fails for the last.
   The functions a paused thread can sit in (`frame_cases`, `frame_words`), on hand-made code: the
   yield and what reaches it by a call, a tail, `b.cond` or `tbz` branch or by running on; a call
   or jump through a register; an import that calls back or is not known; stdio once `funopen` is
   imported; two of one name judged apart.
+  A repeated name's function from another file at the same number with the same code (`home_cases`,
+  `gate_homes`): fails naming both objects; recorded in `code_changes.txt` with the object here it
+  passes, with another it fails; its code changed too, it is not judged; the last release's table
+  without `homes.z` fails; a file moved to another target is the same (`same_home`).
   The read-only windows a state holds by construction (`port/state_legacy/README.md`): which
   addresses the code makes no state can hold (`dead_at_make`), on hand-built code: left in x9
   at a return or a `blr`, or with fewer than 64 words before the call, dead; at a `cbz`, `tbz`
@@ -500,7 +504,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`ICO_XB_STALE_RULE`, `ICO_XB_NUMBER_RULE`), builds A (it saved) and B (it loads) with statics
   `g_sel`, saved, checked and put through the restore's own scan. In live stack (`test_cases`): one
   more in front, changed or gone, kept as it is when A's table says no thread sits there; refused
-  when one can, when the table does not say, or when there is none (asking for it when it was not
+  when one can, when the table does not say or is another build's, or when there is none (asking for it when it was not
   read). Refused: A's own edited while another file brings one of its shape that calls something
   else, its name held once or twice in A; one of the same shape in front, whose number and hash
   agree, held inside or by its start, also by the record's count alone. As many in both: the word

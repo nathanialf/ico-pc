@@ -824,7 +824,10 @@ typedef struct IcoXbVerdict {
    (IcoXbNow.no_table: a desktop program's, or an Android build that was
    never released) is taken at its number when the record itself names as
    many of them as are here, or when one function alone of that name has that
-   code here: likely, not proven.  Else the function counts as changed. */
+   code here: likely, not proven.  Else the function counts as changed.
+   One static gone and another of its shape added in an earlier file keep
+   count, number and hash alike, which no record shows: the package gate
+   fails such a build (tools/state_legacy_table.py gate_homes). */
 #define ICO_XB_NUMBER_RULE 1
 
 #define ICO_XB_BLOCK_ABSENT UINT64_MAX
