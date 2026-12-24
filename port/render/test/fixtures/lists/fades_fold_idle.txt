@@ -1,0 +1,5 @@
+# Fixtures for rd_fades_fold_idle_ab
+# (port/render/test/rd_fades_fold_idle_ab.cmake): frames whose list 11 ends
+# with a full-frame lerp sprite of factor 0 at Original, a name a line.
+#
+fx-puddle-0200

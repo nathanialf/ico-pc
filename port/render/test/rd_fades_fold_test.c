@@ -9,6 +9,10 @@
  *             exact quotient; both inside 0..255
  *   applies   gs_fold_applies's truth table: the count, a bar step only on
  *             the bars' rows, the "no bar" words
+ *   idle      rd__fades_fold_idle: whole-frame steps of factor 0 left out of
+ *             the reduction at scale 1 give the stepped draw's texel under
+ *             every texture function it takes; a factor, a bar step or a
+ *             HIGHLIGHT keeps the steps
  *   filter    above 1x the steps follow the filter: a bilinear of four
  *             taps as two lerps of 8-bit weights (rounded, or truncated):
  *             a step of k 0 or 0x80 gives the same bytes before or after it;
@@ -694,8 +698,108 @@ static void checkGsbase(void)
     checkCase("brightness + fade + letterbox", all, 3, false);
 }
 
+/* fx_sprite.hlsl fx_tfx */
+static void fxTfx(const uint t[4], const uint32_t col[4], uint32_t flags, uint o[4])
+{
+    const uint tfx = (flags >> RD_FXF_TFX_SHIFT) & 3u;
+    const bool tcc = (flags & RD_FXF_TCC) != 0u;
+    for (int c = 0; c < 3; c++) {
+        uint v = t[c];
+        if (tfx != 1u) {
+            v = (t[c] * col[c]) >> 7;
+            v = v > 255u ? 255u : v;
+            if (tfx >= 2u) {
+                v = v + col[3] > 255u ? 255u : v + col[3];
+            }
+        }
+        o[c] = v;
+    }
+    uint a = tcc ? t[3] : col[3];
+    if (tcc && tfx == 0u) {
+        a = (t[3] * col[3]) >> 7;
+    } else if (tcc && tfx == 2u) {
+        a = t[3] + col[3];
+    }
+    o[3] = a > 255u ? 255u : a;
+}
+
+/* rd__fades_fold_idle: where it takes the steps out of the draw, the texture
+ * function's output is the stepped draw's, every channel; and it takes only
+ * whole-frame steps of factor 0 */
+static void checkIdle(void)
+{
+    static const uint8_t kA[] = {0, 1, 64, 127, 128, 129, 255};
+    long taken = 0, bad = 0;
+    for (uint32_t tfx = 0; tfx < 4; tfx++) {
+        for (uint32_t tcc = 0; tcc < 2; tcc++) {
+            for (uint32_t ca = 0; ca < sizeof(kA); ca++) {
+                for (uint32_t n = 1; n <= RD_FADES_FOLD_STEPS; n++) {
+                    for (uint32_t al = 0; al < sizeof(kA); al++) {
+                        RdFadesFold p;
+                        memset(&p, 0, sizeof(p));
+                        p.n = n;
+                        p.bars = 0xFFFF0000u;
+                        p.meta = n | (al & 1u ? 8u : 0u);
+                        for (uint32_t m = 0; m < n; m++) {
+                            p.steps[m] = 0x00A05014u + m; /* a colour at factor 0 */
+                            p.alphas |= (uint32_t)kA[(al + n - 1u - m) % sizeof(kA)] << (8u * m);
+                        }
+                        IcoDrawCB cb;
+                        memset(&cb, 0, sizeof(cb));
+                        cb.col[0] = 128;
+                        cb.col[1] = 255;
+                        cb.col[2] = 7;
+                        cb.col[3] = kA[ca];
+                        cb.mode[0] = RD_FXF_TEXTURED | RD_FXF_LINEAR | (tfx << RD_FXF_TFX_SHIFT) |
+                                     (tcc ? RD_FXF_TCC : 0u);
+                        IcoDrawCB plain = cb;
+                        const bool idle = rd__fades_fold_idle(&p, &plain);
+                        CHECK(idle == (tfx < 2u), "idle: texture function %u taken %d", tfx, idle);
+                        if (!idle) {
+                            CHECK(memcmp(&plain, &cb, sizeof(cb)) == 0, "idle: refused, changed");
+                            continue;
+                        }
+                        taken++;
+                        for (uint t = 0; t < 256; t++) {
+                            uint tex[4] = {t, 255u - t, t ^ 0x5Au, (t * 37u) & 255u};
+                            uint raw[4], st[4], a[4], b[4];
+                            memcpy(raw, tex, sizeof(raw));
+                            for (uint i = 0; i < n; i++) {
+                                for (uint c = 0; c < 3; c++) {
+                                    tex[c] =
+                                        gs_fold_ch(p.steps[i], c, tex[c], (p.meta & 8u) ? 64 : 0);
+                                }
+                                tex[3] = (p.alphas >> (8u * i)) & 255u;
+                            }
+                            memcpy(st, tex, sizeof(st));
+                            fxTfx(st, cb.col, cb.mode[0], a);
+                            fxTfx(raw, plain.col, plain.mode[0], b);
+                            bad += memcmp(a, b, sizeof(a)) != 0;
+                        }
+                        /* a factor, or a bar step, keeps the steps */
+                        RdFadesFold q = p;
+                        q.steps[n - 1u] |= 1u << 24;
+                        plain = cb;
+                        CHECK(!rd__fades_fold_idle(&q, &plain) &&
+                                  memcmp(&plain, &cb, sizeof(cb)) == 0,
+                              "idle: a factor of 1 taken");
+                        q = p;
+                        q.meta |= 1u << (3u + n);
+                        CHECK(!rd__fades_fold_idle(&q, &plain), "idle: a bar step taken");
+                    }
+                }
+            }
+        }
+    }
+    CHECK(taken > 0 && bad == 0, "idle: %ld texels of %ld draws not the stepped draw's", bad,
+          taken);
+    printf("  idle: %ld draws without their steps of factor 0, every texel the stepped draw's\n",
+           taken);
+}
+
 int main(void)
 {
+    checkIdle();
     checkStep();
     checkApplies();
     checkFilter();

@@ -569,6 +569,14 @@ const char *rd__fades_fold_plan(const RdFrame *f, int keep, const RdFadesFoldEnv
 void rd__fades_fold_scan(const RdFrame *f, int keep);
 bool rd__fades_fold_skip(uint32_t ord);
 void rd__fades_fold_fx(IcoDrawCB *cb, uint8_t kind, const RdTargetRec *src);
+/* true where the steps of p leave every texel's colour as it is (each over
+ * the whole frame with a factor of 0, as a fade's sprite at rest) and cb, the
+ * reduction's DrawCB at scale 1, now holds the draw without them: the same
+ * bytes (a step sets the texel's alpha, so with TCC the sprite's alpha
+ * becomes the texture function of the last step's, TCC cleared); false,
+ * cb unchanged, where the steps have to run */
+bool rd__fades_fold_idle(const RdFadesFold *p, IcoDrawCB *cb);
+void rd__fades_fold_line(void); /* the 10 s line */
 /* rd_aura_box.c (rd_internal.h has the rest), from rd_replay.c
  * doBlurSpriteDraw: its sprite drawn in two passes when it is the aura's
  * read of SCENE (src, its colour srcTex in SHADER_READ) into FEED128
