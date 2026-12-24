@@ -39,6 +39,7 @@
 #include "mix_gain.h"
 #include "sndn2_host.h"
 #include "state_registry.h"
+#include "voice_note.h"
 
 #ifndef ICO_UNCACHED
 #define ICO_UNCACHED(p) (p) /* as ico2/common/include/typedef.h on the host */
@@ -373,6 +374,8 @@ static void sgHostKeyOffCheck(int voice, const char *path)
 {
     if (voice >= 0 && voice < 48 && sgSlotContext[voice][0x51] == 3) {
         ico_sndn2_stream_keyoff(voice, path);
+    } else if (voice >= 0 && voice < 48 && sgSlotContext[voice][0x51] == 2) {
+        ico_voice_note_keyoff(voice, path); /* a voice cut before its end (voice_note.h) */
     }
 }
 
@@ -444,6 +447,10 @@ int _SgSeMain(int *seq)
     }
     mask <<= slot;
     s = _SgGetSlotContext(slot);
+    /* PC port: whose voice it was, for the log (voice_note.h) */
+    ico_voice_note_start(slot, s[0x51] == 2, *(unsigned short *)((char *)seq + 0x18),
+                         *(unsigned short *)((char *)seq + 0x1A),
+                         *(unsigned short *)((char *)seq + 0x1C));
     if (head[1][0xF] & 1) {
         *(int *)s = *(volatile int *)s | 4;
     } else {
@@ -2654,6 +2661,7 @@ int SgSePlay(int vabflags, int prog, int tone)
                         p[0] |= 0x1000;
                     }
                     ret = i;
+                    ico_voice_note_play(vabid, prog, tone); /* PC port: the log */
                 }
             }
             p[0] &= 0xFFFFDFFF;

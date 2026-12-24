@@ -97,6 +97,7 @@ set(_ui_sources
     menu_text.c
     menu_text_discs.c
     pad_glyphs.c
+    place_line.c
     popup.c
     soft_notice.c
     start_lettering.c
@@ -108,7 +109,7 @@ set(_ui_sources
 # layout_ext.h includes the game's layout_texture.h (LtProp, LtProperty),
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
-set_source_files_properties(layout_ext.c menu_font.c menu_text.c menu_text_discs.c popup.c settings.c start_lettering.c ui_fps_text.c
+set_source_files_properties(layout_ext.c menu_font.c menu_text.c menu_text_discs.c place_line.c popup.c settings.c start_lettering.c ui_fps_text.c
                             settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c settings_dumps.c settings_journey.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
@@ -1043,3 +1044,6 @@ if(ICO_RUN_TESTS)
         set_tests_properties(ui menu_text font_edge PROPERTIES ENVIRONMENT "${_env}")
     endif()
 endif()
+
+# the place names in the log (place_line.c)
+include(place_line.cmake)

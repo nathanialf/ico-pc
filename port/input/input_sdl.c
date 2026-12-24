@@ -33,6 +33,7 @@
 #include "pad_kind.h"
 #include "pad_light.h" /* the light bar */
 #include "pointer.h"
+#include "press_count.h" /* the presses against the game's reads */
 #include "touch.h"
 #include "touch_eaten.h"
 #include "touch_edit.h"
@@ -1048,11 +1049,89 @@ static int touch_synth_mouse(SDL_MouseID which)
     return which == SDL_TOUCH_MOUSEID && s_touchDevice && s_bind.touch_mode != ICO_TOUCH_MODE_OFF;
 }
 
+static IcoPressCount s_presses;
+
+/* a controller button's event code as the bindings name it (0: one they do
+   not know) */
+static int pad_event_code(unsigned button)
+{
+    static const unsigned char code[SDL_GAMEPAD_BUTTON_COUNT] = {
+        [SDL_GAMEPAD_BUTTON_SOUTH] = ICO_GP_SOUTH,
+        [SDL_GAMEPAD_BUTTON_EAST] = ICO_GP_EAST,
+        [SDL_GAMEPAD_BUTTON_WEST] = ICO_GP_WEST,
+        [SDL_GAMEPAD_BUTTON_NORTH] = ICO_GP_NORTH,
+        [SDL_GAMEPAD_BUTTON_BACK] = ICO_GP_BACK,
+        [SDL_GAMEPAD_BUTTON_START] = ICO_GP_START,
+        [SDL_GAMEPAD_BUTTON_LEFT_STICK] = ICO_GP_LSTICK,
+        [SDL_GAMEPAD_BUTTON_RIGHT_STICK] = ICO_GP_RSTICK,
+        [SDL_GAMEPAD_BUTTON_LEFT_SHOULDER] = ICO_GP_LSHOULDER,
+        [SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER] = ICO_GP_RSHOULDER,
+        [SDL_GAMEPAD_BUTTON_DPAD_UP] = ICO_GP_DPUP,
+        [SDL_GAMEPAD_BUTTON_DPAD_DOWN] = ICO_GP_DPDOWN,
+        [SDL_GAMEPAD_BUTTON_DPAD_LEFT] = ICO_GP_DPLEFT,
+        [SDL_GAMEPAD_BUTTON_DPAD_RIGHT] = ICO_GP_DPRIGHT,
+        [SDL_GAMEPAD_BUTTON_MISC1] = ICO_GP_MISC1,
+        [SDL_GAMEPAD_BUTTON_MISC2] = ICO_GP_MISC2,
+        [SDL_GAMEPAD_BUTTON_MISC3] = ICO_GP_MISC3,
+        [SDL_GAMEPAD_BUTTON_MISC4] = ICO_GP_MISC4,
+        [SDL_GAMEPAD_BUTTON_MISC5] = ICO_GP_MISC5,
+        [SDL_GAMEPAD_BUTTON_MISC6] = ICO_GP_MISC6,
+        [SDL_GAMEPAD_BUTTON_TOUCHPAD] = ICO_GP_TOUCHPAD,
+    };
+
+    return button < SDL_GAMEPAD_BUTTON_COUNT ? code[button] : 0;
+}
+
+/* a key's or a controller button's event into the presses' count */
+static void press_count(const SDL_Event *e)
+{
+    const Uint64 now = SDL_GetTicksNS();
+    IcoPressEvent p = {0};
+    Uint64 at;
+
+    if (e->type == SDL_EVENT_KEY_DOWN || e->type == SDL_EVENT_KEY_UP) {
+        if (e->key.repeat || (unsigned)e->key.scancode >= SDL_SCANCODE_COUNT ||
+            s_sdl_to_key[e->key.scancode] == 0) {
+            return;
+        }
+        p.code = (unsigned)e->key.scancode;
+        p.down = e->key.down;
+        p.buttons = ico_press_count_buttons(&s_bind, 0, s_sdl_to_key[e->key.scancode]);
+        at = e->key.timestamp;
+    } else if (e->type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || e->type == SDL_EVENT_GAMEPAD_BUTTON_UP) {
+        p.pad = 1;
+        p.dev = e->gbutton.which;
+        p.code = e->gbutton.button;
+        p.down = e->gbutton.down;
+        /* player 1's controller alone: another's presses are not the game's
+           first pad's */
+        if (s_pad[0] != NULL && SDL_GetGamepadID(s_pad[0]) == e->gbutton.which) {
+            p.buttons = ico_press_count_buttons(&s_bind, 1, pad_event_code(e->gbutton.button));
+        }
+        at = e->gbutton.timestamp;
+    } else {
+        return;
+    }
+    p.waitMs = now > at ? (double)(now - at) / 1e6 : -1.0;
+    ico_press_count_event(&s_presses, &p, ico_input_pad_reads(0), ico_input_pad_seen());
+}
+
+void ico_input_sdl_block_line(void)
+{
+    char text[480];
+
+    if (ico_press_count_block(&s_presses, ico_input_pad_reads(0), ico_input_pad_seen(), text,
+                              sizeof(text)) > 0) {
+        fprintf(stderr, "input: %s\n", text);
+    }
+}
+
 void ico_input_sdl_event(const SDL_Event *e)
 {
     if (!s_ready) {
         return;
     }
+    press_count(e);
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:

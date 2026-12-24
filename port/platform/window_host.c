@@ -72,7 +72,9 @@
 #include "log_cost.h" /* LOG_COST_DRAIN */
 #include "mem_watch.h"
 #include "window_lines.h"
+#include "window_long_call.h"
 #include "window_loss.h"
+#include "window_diag.h"
 #include "window_patience.h" /* an OpenGL driver's time for one call (issue 243) */
 #include "card_route_host.h"
 #include "window_pipeline_skip.h"
@@ -3793,6 +3795,8 @@ int ico_window_pump(void)
     ui_host_vsync(ico_host_main_ticks());
     s_pres.pumpMs = (double)(SDL_GetTicksNS() - t0) / 1e6;
     s_pres.pumpSumMs += s_pres.pumpMs;
+    window_long_call_state(s_window);
+    window_long_call_pump(s_pres.pumpMs);
     s_pres.pumpCount++;
     if (s_pres.pumpMs > s_pres.pumpMaxMs) {
         s_pres.pumpMaxMs = s_pres.pumpMs;
@@ -4429,6 +4433,7 @@ static void perf_drain(void)
             present_hist_add(&s_perf.presentHist, r.presentMs);
         }
         window_stall_after(&r, &s_perf.gpuGap); /* the record after a present that blocked */
+        window_long_call_record(&r);            /* a call far over its usual (long_call.h) */
         pic_log_window_record(&r);              /* its row in the per-picture table (pic_log.h) */
         if (r.presented && r.presentMs > WINDOW_STALL_MS) {
             present_blocked(&r);
@@ -4728,6 +4733,7 @@ static void perf_log(void)
         if (present_hist_text(&s_perf.presentHist, hist, sizeof(hist)) > 0) {
             fprintf(stderr, "window: %s\n", hist);
         }
+        window_diag_block();      /* the long calls, the time not selected, presses, voices */
         window_stall_gpu_block(); /* Android: the kernel GPU driver's block */
         window_perf_hint_block();
         window_display_rate_line(s_window);
@@ -5439,6 +5445,7 @@ void ico_window_pace(int hz)
 
         s_pres.stepNs = now - s_pres.paceEnd; /* the present allowance's step time */
         s_pres.stepSumMs += ms;
+        window_long_call_step(ms);
         s_pres.stepMaxMs = ms > s_pres.stepMaxMs ? ms : s_pres.stepMaxMs;
         s_pres.stepCount++;
         /* its CPU time: the game thread's own between the two reads; -1

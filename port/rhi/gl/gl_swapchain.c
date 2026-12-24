@@ -127,11 +127,19 @@ bool rhi_present_shown(void)
     return g_gl.presentShown;
 }
 
-/* rhi.h: the present is not timed apart here */
+/* the last rhi_present's SDL_GL_SwapWindow, timed apart from the blit before
+   it (the one thread that holds the context presents) */
+static uint64_t s_swapCallNs;
+static bool s_swapCalled;
+
+/* rhi.h: the swap apart; no swapchain lock and no surface poll here */
 bool rhi_present_split(RhiPresentSplit *out)
 {
     memset(out, 0, sizeof(*out));
-    return false;
+    out->callNs = s_swapCallNs;
+    out->called = s_swapCalled;
+    out->logOnly = true;
+    return s_swapCalled;
 }
 
 /* rhi.h: the acquire does not wait (the swap returns at once; FIFO's full
@@ -235,6 +243,8 @@ static void gl_blit_backbuffer(const GlTexture *t, int ww, int wh)
 void rhi_present(void)
 {
     g_gl.presentShown = false;
+    s_swapCalled = false;
+    s_swapCallNs = 0;
     if (!g_gl.surface || !g_gl.acquired || !g_gl.backbuffer || !g_gl.window) {
         return;
     }
@@ -251,15 +261,19 @@ void rhi_present(void)
         gl_blit_backbuffer(t, ww, wh);
         gl_swap_peek(ww, wh); /* a release candidate's switch: what goes to the swap */
     }
+    const uint64_t swap0 = gl_now_ns();
     const bool swapped = SDL_GL_SwapWindow(g_gl.window);
     {
         const uint64_t now = gl_now_ns();
+        s_swapCallNs = now - swap0;
+        s_swapCalled = true;
         rhi_patience_picture(now - g_gl.presentAtNs); /* the first: a long one */
         g_gl.presentAtNs = now;
     }
     g_gl.presentNs += gl_now_ns() - t0; /* RhiStats */
     g_gl.presents++;
-    gl_calls_picture(); /* OpenGL ES's GL calls by class, every 10 s */
+    gl_upload_picture_end(); /* desktop OpenGL's uploads by form, every 10 s */
+    gl_calls_picture();      /* OpenGL ES's GL calls by class, every 10 s */
     if (gl_profile_es() && (g_gl.presents == 1u || g_gl.presents == 600u)) {
         gl_es_storage_read_test((uint32_t)g_gl.presents); /* gl_es_read.c */
         gl_es_record_copy_test((uint32_t)g_gl.presents);

@@ -89,6 +89,9 @@
 
 void ico_input_sdl_init(const char *config_path);
 void ico_input_sdl_event(const SDL_Event *e);
+/* The 10 s block's line on the presses that arrived and what the game's
+   reads took of them (press_count.h); none for a block without one */
+void ico_input_sdl_block_line(void);
 void ico_input_sdl_set_capture(int mode);
 /* a scene (la_game_demo) or a movie plays now: Touch controls "Always, Start
    only in scenes" hides every control but Start while it is set; called once a

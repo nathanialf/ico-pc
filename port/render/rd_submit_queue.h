@@ -70,7 +70,8 @@ typedef struct RdSubmitJob {
     double submitMs;  /* the end and the submit (rhi_end_commands, rhi_submit) */
     double presentMs; /* the present (rhi_present) */
     /* the present timed apart (rhi.h rhi_present_split; presentSplit 0
-       where the backend does not, 1 timed with the driver's call, 2 the
+       where the backend does not, 1 timed with the driver's call, 3 the
+       same for the log alone (OpenGL), 2 the
        lock's wait only, no present call made): the swapchain lock's wait,
        the driver's present call, the surface poll after it; and presentEndMs the
        present's end on rd's monotonic ms clock (rd__now_ms: the window's
@@ -101,6 +102,15 @@ typedef struct RdSubmitJob {
        over with it (rd__overlap_hand) */
     RdOverlapNote ov;
 } RdSubmitJob;
+
+/* The present call's time as the pacing's checks read it (the GPU's end
+   first's verdict, the ahead order's guard, the even cadence's self-check):
+   the driver's call where it is timed apart for them (split 1), else `whole`,
+   the caller's own time; OpenGL's (split 3) is the log's alone */
+static inline double rd__split_pacing_call_ms(unsigned split, double callMs, double whole)
+{
+    return split == 1u || split == 2u ? callMs : whole;
+}
 
 /* RdSubmitJob.gfSample: none; a job not of Frame rate Original; an
    Original job without a present; a timed present under
