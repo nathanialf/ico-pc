@@ -1772,6 +1772,16 @@ clear count above 0 (`port/game/credits.c` (`ico_credits_unlocked`)). Under the 
 - `end.c` (`actStaff3RollChk`) goes back to the title when the roll ends;
 - `end.c` (`actEndingSave`) saves nothing.
 
+Start leaves the playback (`ico_credits_main_tick`, called at the end of each Main tick by
+`port/platform/trace_host.c`); Escape and Android's Back press Start there (`ico_escape_target`).
+The press is kept until the scene can be left: no stage change under way, the scene up for 30 Main
+ticks, no sound request pending (a stream opened after the fade would play on over the title) and
+the roll running. The title is then requested as `actStaff3RollChk` requests it, every stream
+faded, and the roll is stopped as the title is entered. The real ending never sets the flag, so its
+roll does not react. Left early or watched to the end, Options opens again on Extras, on the
+Credits row (`ui_settings_reopen_row`). The ending's completion signal and save are in
+`actEndingSave` alone, which no playback reaches.
+
 The engine (`port/game/credits_live.c`) keeps everything a save holds with the game's own
 `gamesysMemorySave`, plus the checkpoint image, `gFlagGameClear` and `systemStatus[2..4]`, changes
 stage as a load from the title does and puts the boy at the entrance the real ending uses. As stage

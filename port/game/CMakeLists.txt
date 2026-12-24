@@ -1027,7 +1027,8 @@ if(TARGET ico_pc)
     target_include_directories(ico_credits_live PRIVATE "${_ico_gs_include}" ${_ico_gs_game_incs})
     target_compile_definitions(ico_credits_live PRIVATE ${ICO_GAME_DEFINITIONS})
     target_compile_options(ico_credits_live PRIVATE ${ICO_SEMANTIC_OPTIONS}
-                           ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes)
+                           ${ICO_GAME_LAYOUT_OPTIONS} ${ICO_PORT_WARNINGS} -Wno-strict-prototypes
+                           -iquote "${CMAKE_SOURCE_DIR}/port/ui")
     target_sources(ico_pc PRIVATE $<TARGET_OBJECTS:ico_credits_live>)
     target_link_libraries(ico_pc PRIVATE ico_achievements)
     # the Unused content engine: the game's tables (stageData, objLayout),
@@ -1394,7 +1395,9 @@ endif()
 # credit's lines come after the disc's, the heading then the name in the
 # roll's forms, and the roll ends after them; then the lock ([dev]
 # unlock_credits through the ini) and a start with no engine; then
-# credits_live.c's failure paths over stubs of the game. CPU only.
+# credits_live.c's failure paths and the ways out (Start in each scene, the
+# roll's end, back to Extras' Credits row; the real ending's roll does not
+# react) over stubs of the game and Settings. CPU only.
 ico_include_dirs(common _ico_credits_incs)
 add_executable(credits_test test/credits_test.c credits.c credits_live.c game_state_keep.c
     "${CMAKE_SOURCE_DIR}/ico2/common/src/staffroll.c" ../platform/host_config.c)
@@ -1402,7 +1405,7 @@ target_include_directories(credits_test PRIVATE ${_ico_credits_incs} "${_ico_gs_
                            "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_SOURCE_DIR}/port/platform")
 target_compile_definitions(credits_test PRIVATE ICO_HOST=1)
 target_compile_options(credits_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
-                       ${ICO_GAME_WARNINGS})
+                       ${ICO_GAME_WARNINGS} -iquote "${CMAKE_SOURCE_DIR}/port/ui")
 target_link_libraries(credits_test PRIVATE ico_config ico_platform)
 if(ICO_RUN_TESTS)
     add_test(NAME credits COMMAND credits_test "${CMAKE_CURRENT_BINARY_DIR}")

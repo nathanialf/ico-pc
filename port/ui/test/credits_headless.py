@@ -15,12 +15,16 @@ scene to the title.  The log must show, in order:
   credits: the port's last line is posted (Extras > Credits)
   credits: back at the title           the flags put back, the flag cleared
   stage_no 62 -> 1                     the title's stage after the last scene
+  credits: Options open again on Extras
 
 then 1,500 Main ticks of the title (the boy's records put back: without
 them its camera fell through a null boy), exit code 0, and no "credits:
 failed".  No save is written: the saves folder after the run holds
 what a boot-only run of the same length leaves (nothing, on an empty card
 folder), compared by name and content.
+
+A second playback is left with Start during the roll: the title is requested,
+the state put back, Options open on Extras, and no save is written either.
 
   credits_headless.py <ico_pc> <disc image> <work folder>
 Exit 77 without the disc image.
@@ -54,16 +58,14 @@ ROLL_S = 255
 TICKS = CROSS_TICK + ROLL_S * TPS + 1500 + 600
 
 
-def pad_script(src):
+def pad_script(src, leave=False):
     pad = PadScript(src)
     pad.to_extras()
     pad.press("4000")          # Models
     pad.press("4000")          # Credits
     pad.press("0040")          # Credits (tick 815)
-    # Triangle and Start during the roll: the playback has no skip, as the
-    # real ending has none, so these must change nothing
-    pad.press("0010", at=3000)
-    pad.press("0800")
+    # Triangle during the roll changes nothing; Start leaves the playback
+    pad.press("0800" if leave else "0010", at=3000)
     return pad.text()
 
 
@@ -92,6 +94,17 @@ def run(exe, iso, work, ticks, pad, unlock):
     with open(os.path.join(work, "logs", "ico-pc.log"), errors="replace") as f:
         log = f.read()
     return r.returncode, log, listing(os.path.join(work, "saves"))
+
+
+def in_order(lines, want, fails):
+    at = 0
+    for w in want:
+        idx = [i for i, ln in enumerate(lines) if w in ln and i >= at]
+        if not idx:
+            fails.append("no '%s' (in order)" % w)
+            continue
+        print("%5d  %s" % (idx[0], lines[idx[0]].strip()[:150]))
+        at = idx[0]
 
 
 def main():
@@ -133,21 +146,32 @@ def main():
             "credits: the port credit is posted (Extras > Credits)",
             "credits: the port's last line is posted (Extras > Credits)",
             "credits: back at the title",
-            "stage_no 62 -> 1"]
-    at = 0
-    for w in want:
-        idx = [i for i, ln in enumerate(lines) if w in ln and i >= at]
-        if not idx:
-            fails.append("no '%s' (in order)" % w)
-            continue
-        print("%5d  %s" % (idx[0], lines[idx[0]].strip()[:150]))
-        at = idx[0]
+            "stage_no 62 -> 1",
+            "credits: Options open again on Extras"]
+    in_order(lines, want, fails)
+    if "credits: Start pressed" in log:
+        fails.append("the full playback was left early")
     for bad in ("stage_no 62 -> 39", "stage_no 39 ->", "achievements: unlocked"):
         if bad in log:
             fails.append("'%s' in the log" % bad)
     if saves != saves0:
         fails.append("the saves folder differs from the locked run's: %s vs %s" %
                      (sorted(saves), sorted(saves0)))
+
+    pad = pad_script(os.path.join(root, "port", "input", "pad-boot.txt"), leave=True)
+    rc, log, saves = run(exe, iso, os.path.join(work, "leave"), 4500, pad, True)
+    if rc != 0:
+        fails.append("left with Start: exit code %d" % rc)
+    in_order(log.splitlines(),
+             ["credits: enter",
+              "credits: Start pressed",
+              "credits: left at",
+              "credits: back at the title (left with Start)",
+              "credits: Options open again on Extras"], fails)
+    if "credits: failed" in log or "achievements: unlocked" in log:
+        fails.append("left with Start: a failure or an unlock in the log")
+    if saves != saves0:
+        fails.append("left with Start: the saves folder differs from the locked run's")
     for f in fails:
         print("FAIL:", f)
     print("credits_headless: %s" % ("ok" if not fails else "%d failure(s)" % len(fails)))

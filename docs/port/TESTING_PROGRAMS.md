@@ -257,7 +257,8 @@ Linux only) are listed with the program: [DIAGNOSE.md](DIAGNOSE.md#the-tests).
 - `appearance_test.c`: the recolour on synthetic CLUTs: identity, coverage, swatches, randomize
   (`appearance`).
 - `credits_test.c`: `staffroll.c` over a short table with the port credit appended, and the
-  credits row's lock (`credits`); with `jpn` or `kor`, the same on that disc's region: STAFF1 58,
+  credits row's lock, Start leaving the Extras playback in each scene and the real roll not
+  reacting (`credits`); with `jpn` or `kor`, the same on that disc's region: STAFF1 58,
   the song 47, the scene layout 52, the roll offset 151,050 ms (the Korean build is the Japanese
   program), the roll start's log line, which names the disc (`credits_jpn`, `credits_kor`).
 - `unused_content_test.c`: Extras > Unused content's rows, flag and start and its engine over

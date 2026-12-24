@@ -17,8 +17,8 @@
  *                      turns into degrees of the photo camera
  *
  * The same state decides what Escape (and Android's Back) presses: Start
- * in play, so the pause menu opens, nothing on the game's Button
- * configuration screen, the disc's back (Triangle, Cross on the Japanese
+ * in play, so the pause menu opens, and in the Extras credits, which Start
+ * leaves, nothing on the game's Button configuration screen, the disc's back (Triangle, Cross on the Japanese
  * disc) everywhere else.
  *
  * The game runs on a fiber of the window's thread, so the accumulator needs
@@ -79,7 +79,7 @@ int ico_mouse_capture_rule(const IcoCaptureState *s);
    Button configuration screen (ICO_CAPTURE_LAYOUT_KEY_CONFIG, where
    Triangle would be assigned to the highlighted action), ICO_T_START in
    play (the same test as ICO_CAPTURE_STICK, without the focus and mouse
-   camera conditions), the disc's back anywhere else (the pause menu, the
+   camera conditions) and in the Extras credits, the disc's back anywhere else (the pause menu, the
    title, the port's pages, photo mode): ICO_T_TRIANGLE, ICO_T_CROSS on the
    Japanese disc, whose menus cancel with Cross (region.h pad_back). The quit is the title's row or the
    window's close button, never Escape. */

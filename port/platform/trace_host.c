@@ -28,6 +28,8 @@ int gflagChk(int bit_idx);         /* script/src/gflag.c:58 */
 int ico_opt_developer_mode(void);
 /* port/game/yorda_look.h: Look at Yorda's tick (yorda_look_live.c) */
 void ico_yorda_look_tick(void);
+/* port/include/ico_credits.h: Start leaves the Extras credits (credits_live.c) */
+void ico_credits_main_tick(void);
 /* read by the heartbeat (ico_host_status) */
 extern int fadeStatus;                   /* seki/src/Basic.c:124 */
 extern int mpegPlay;                     /* common/src/StageManager.c:73 */
@@ -76,6 +78,7 @@ void ico_host_main_tick(void)
        the count moves, as the boy's collision thread looked in the tick;
        the camera's next step takes its request */
     ico_yorda_look_tick();
+    ico_credits_main_tick();
     if (main_ticks == 0) {
         ico_diag_milestone("first Main tick done (stage_no %d)", stage_no);
     }

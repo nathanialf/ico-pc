@@ -18,6 +18,17 @@
  * scenes as in the real ending (end.c); under the flag actStaff3RollChk
  * goes back to the title when the roll ends.
  *
+ * Start leaves the playback, as it skips the game's films and scenes
+ * (ico_credits_main_tick, on the Main thread at a tick's end): the title is
+ * requested the way actStaff3RollChk does it, every stream faded.  The press
+ * is kept until the scene can be left: no stage change under way, the scene
+ * up for SETTLE_TICKS (its own sound request is made by then), no sound
+ * request pending (the game's own skips wait for that too) and the roll
+ * running.  The roll keeps drawing under the fade and is stopped as the
+ * title is entered.  The real ending never sets the flag, so none of this
+ * runs there.  Either way out, Options opens again on Extras, on the Credits
+ * row (as Extras > Unused content's page does after its film).
+ *
  * The state kept: everything a save holds (game_state_keep.c, shared with
  * Extras > Unused content's test rooms): the flags, the object records
  * that place the boy and Yorda in a stage, the generators, hints, the
@@ -46,7 +57,11 @@
 
 #include "adpcm_init.h"
 #include "game_state_keep.h"
+#include "layout_texture.h" /* current_layout_id, lt_switch_layout */
 #include "s_init.h"
+#include "settings.h" /* the title return */
+#include "staffroll.h"
+#include "typedef.h" /* PadState */
 
 /* the game's side, declared here as the callers in the game do */
 extern int stage_no;
@@ -60,6 +75,8 @@ extern unsigned int ico_host_main_ticks(void);
 extern struct SqEntry *sea; /* end.c: the ending's song */
 extern int RequestStageChangeSimple(int no, float speed, float wait, unsigned char r,
                                     unsigned char gr, unsigned char b);
+extern int scpAdpcmPlayRequestNum(void); /* script.c */
+extern PadState pad[16];                 /* main.c */
 
 /* The ending's song, "ICO -You were there-" (adpcmFile 47, event/39_8.int,
    265.6 s), starts in actEndDemo06Chk, six scenes before the roll.  Run
@@ -95,6 +112,18 @@ extern int RequestStageChangeSimple(int no, float speed, float wait, unsigned ch
 #define REACH_TICKS 1500
 #define REACH_LIMIT 4500
 #define RETURN_TICKS 1500
+/* the title's menu after the return, as unused_live.c's: past this Options
+   is not opened again (a log line) */
+#define REOPEN_TICKS 250u
+
+/* Start in pad[0].flags, the button that skips the game's scenes */
+#define PAD_START 0x800
+/* Main ticks a staff scene is up before it can be left: its script asks for
+   its sound in the first few (actStaff3Chk), and a request made after the
+   streams are faded would play on over the title */
+#define SETTLE_TICKS 30u
+/* AdpcmFadeCloseAll's step at the roll's end (end.c actStaff3RollChk) */
+#define FADE_STEP 80
 
 /* PH_RETURNING: the start failed and the title was requested; the flag
    stays set (a late STAFF1 runs the Extras' ending, not the real one's
@@ -113,6 +142,15 @@ static int s_songStartMs; /* the playback's start of the song, ms into it (secto
    it opened at: the real ending's measure of the song at the roll */
 static int s_seaOpen;
 static unsigned int s_seaTick;
+/* Start was pressed: leave once the scene can be left; then the title has
+   been requested by it */
+static int s_leaveAsked, s_leaving;
+/* the scene as the Main tick last saw it, and the tick it came up at */
+static int s_sceneStage;
+static unsigned int s_sceneTick;
+/* back at the title: Options opens on Extras once its menu is up */
+static int s_reopen;
+static unsigned int s_reopenTick;
 
 static int begin(void)
 {
@@ -136,6 +174,10 @@ static int begin(void)
     s_lastStage = stage_no;
     s_songTick = 0;
     s_songSeen = 0;
+    s_leaveAsked = 0;
+    s_leaving = 0;
+    s_sceneStage = -1;
+    s_reopen = 0;
     /* as la_load_processing leaves the title for a save's stage */
     seEnvForceClose = 1;
     if (titleAdpcm != 0) {
@@ -155,18 +197,25 @@ static void finish(const char *why, int restore)
     int n = restore ? ico_game_keep_put_back(&s_kept) : 0;
 
     ico_adpcm_set_start(-1, 0); /* a song start not taken is not kept */
+    /* a roll left part way: it would go on drawing over the title */
+    staffRollStartFlag = 0;
 
     ico_credits_set_active(0);
     s_phase = PH_IDLE;
     fprintf(stderr, "credits: %s at Main tick %u%s (%d game flag%s differed after the load)\n", why,
             ico_host_main_ticks(), restore ? ", the game's state put back" : "", n,
             n == 1 ? "" : "s");
+    /* the title comes up with no menu and no logo until its card check has
+       decided, then Options opens on Extras (the poll) */
+    ui_settings_title_return(UI_PAGE_EXTRAS);
+    s_reopen = 1;
+    s_reopenTick = ico_host_main_ticks();
 }
 
 void ico_credits_stage_enter(int stage)
 {
     if (s_phase == PH_PLAYING && stage == ICO_CREDITS_TITLE_STAGE) {
-        finish("back at the title", 1);
+        finish(s_leaving ? "back at the title (left with Start)" : "back at the title", 1);
     } else if (s_phase == PH_RETURNING && stage == ICO_CREDITS_TITLE_STAGE) {
         finish("failed: back at the title", 1);
     }
@@ -190,8 +239,71 @@ static void failStart(void)
     RequestStageChangeSimple(ICO_CREDITS_TITLE_STAGE, 16.0f, 8.0f, 0, 0, 0);
 }
 
+void ico_credits_main_tick(void)
+{
+    if (s_phase != PH_PLAYING || s_leaving) {
+        return;
+    }
+    if ((pad[0].flags & PAD_START) != 0 && !s_leaveAsked) {
+        s_leaveAsked = 1;
+        fprintf(stderr, "credits: Start pressed at Main tick %u (stage %d)\n",
+                ico_host_main_ticks(), stage_no);
+    }
+    if (systemStatus[6] != 0) {
+        s_sceneStage = -1;
+        return;
+    }
+    if (stage_no != s_sceneStage) {
+        s_sceneStage = stage_no;
+        s_sceneTick = ico_host_main_ticks();
+    }
+    if (!s_leaveAsked || ico_host_main_ticks() - s_sceneTick < SETTLE_TICKS ||
+        scpAdpcmPlayRequestNum() != 0 || staffRollStartFlag == 0) {
+        return;
+    }
+    /* refused while the scene's own change to the next one is asked: tried
+       again in that one */
+    if (RequestStageChangeSimple(ICO_CREDITS_TITLE_STAGE, 16.0f, 8.0f, 0, 0, 0) == 0) {
+        return;
+    }
+    AdpcmFadeCloseAll(FADE_STEP);
+    s_leaving = 1;
+    fprintf(stderr, "credits: left at Main tick %u (stage %d), the title requested\n",
+            ico_host_main_ticks(), stage_no);
+}
+
+/* back at the title: Options on Extras once the title's menu is up and faded
+   in (lt_switch_layout works only then), as unused_live.c's reopenPoll */
+static void reopenPoll(void)
+{
+    const IcoRegionInfo *ri = ico_region_cur();
+
+    if (stage_no == ICO_CREDITS_TITLE_STAGE && systemStatus[6] == 0 && lt_fade_status() == 2 &&
+        ui_settings_title_decided() &&
+        (current_layout_id == ri->layout_title_continue ||
+         current_layout_id == ri->layout_title_new)) {
+        const int to = ui_settings_reopen_row(UI_PAGE_EXTRAS, UI_OPT_EXTRAS_CREDITS);
+
+        s_reopen = 0;
+        if (to >= 0) {
+            lt_switch_layout(to);
+        }
+        fprintf(stderr, "credits: Options open again on Extras (layout %d)\n", to);
+    } else if (ico_host_main_ticks() - s_reopenTick > REOPEN_TICKS) {
+        s_reopen = 0;
+        ui_settings_title_return(-1);
+        fprintf(stderr,
+                "credits: the title's menu did not come back; Options not reopened (stage %d, "
+                "layout %d)\n",
+                stage_no, current_layout_id);
+    }
+}
+
 void ico_credits_host_poll(void)
 {
+    if (s_reopen) {
+        reopenPoll();
+    }
     if ((sea != 0) != s_seaOpen) {
         s_seaOpen = sea != 0;
         s_seaTick = ico_host_main_ticks();
@@ -206,7 +318,7 @@ void ico_credits_host_poll(void)
     if (s_phase == PH_SWITCHING) {
         if (stage_no == ICO_CREDITS_STAGE && systemStatus[6] == 0) {
             s_phase = PH_PLAYING;
-            fprintf(stderr, "credits: stage %d up at Main tick %u\n", stage_no,
+            fprintf(stderr, "credits: stage %d up at Main tick %u; Start leaves\n", stage_no,
                     ico_host_main_ticks());
         } else {
             const unsigned int t = ico_host_main_ticks() - s_startTick;
@@ -227,8 +339,8 @@ void ico_credits_host_poll(void)
         fprintf(stderr, "credits: the ending's song is playing at Main tick %u (requested at %u)\n",
                 ico_host_main_ticks(), s_songTick);
     }
-    /* playing: the roll's end changes to the title (end.c,
-       actStaff3RollChk), and ico_credits_stage_enter ends the playback */
+    /* playing: the roll's end (end.c, actStaff3RollChk) or Start
+       (ico_credits_main_tick) changes to the title, and ico_credits_stage_enter ends the playback */
 }
 
 int ico_credits_song_start(void)
