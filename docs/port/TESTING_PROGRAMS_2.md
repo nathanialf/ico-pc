@@ -288,6 +288,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   key held past a read let go at once; a release with no press seen, a repeat, a new press of a
   kept key; the bound (`ICO_INPUT_TAP_MAX_CALLS` samples) and its count; the focus lost
   (`key_hold`).
+- `pad_hold_test.c`: a controller's press that came and went between two reads (`port/input/pad_hold.c`,
+  [INPUT.md](INPUT.md#devices)): events, samples, the binding step and `scePadRead`: taps, a held
+  button, press-release-press, a double tap, mashing, triggers and their stages, a bound stick
+  direction, a shortcut, the drops, the presses' line, a recording and its replay (`pad_hold`).
+- `pad_tap_sdl_test.c`: the same through SDL's virtual controllers and `port/input/input_sdl.c`, both
+  players (`pad_tap_sdl`; the window build).
 - `pad_kind_test.c`: the kind of controller pressed last (`port/input/pad_kind.c`,
   [INPUT.md](INPUT.md#devices)): every value of SDL 3.4.18's gamepad type to its kind (Xbox 360,
   Xbox One, Steam: Xbox; Switch Pro, Joy-Con pair: Nintendo; GameCube: GameCube; a single

@@ -2372,8 +2372,10 @@ before it.
   the button; `lost`, let go before any read and in none of the reads after; `read past`, held over a read
   that did not have it (a menu of the port's was open, or a shortcut took it). The three add up to the
   presses on player 1's buttons.
-- `lost ... on a controller`: the controllers' buttons are sampled once a pump, so a press let go within
-  one is not seen; it comes with long steps. With none lost and none read past, the game took every press.
+- `lost ... on a controller`: a press let go between two reads is kept for the next one, and several of
+  one button are given one after the other (`port/input/pad_hold.c`, [INPUT.md](INPUT.md#devices)), so
+  this is 0 but for a button mashed faster than the game reads the pad, or a stretch with no reads. With
+  none lost and none read past, the game took every press.
 - `let go before its next read`: a short press that was kept down until the game read the pad.
 - A long time from the press to the program says the events waited behind a long step or pump (by the
   event's own time, where the system gives one).
