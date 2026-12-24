@@ -17,6 +17,9 @@
  *     _SgSeqSeVolume tags) is voice for the bank's vab and effects for any
  *     other; not installed, effects; Voice volume then scales the tagged
  *     slot and re-issues it, and only it;
+ *   - a sound's label for the log (ico_sound_name): by the bank its row
+ *     names being resident at the vab, its program and tone; none for
+ *     another vab, tone or a bank that is not resident;
  *   - the hint voice's streams per disc: on every disc of the region
  *     tables, every adpcmFile row a stream can be opened from is voice
  *     exactly when it is one of that disc's hint voices
@@ -29,8 +32,10 @@
 /* the table is the game's writable one, as port/data/gen/table_defs.c
    defines it under the header's const declaration */
 #define seFile seFile_header_decl
+#define seList seList_header_decl
 #include "s_init.h"
 #undef seFile
+#undef seList
 #include "../../core/region.h"
 #include "../../audio/mix_gain.h"
 #include "../../audio/spu2.h"
@@ -52,6 +57,8 @@ static int failures;
 /* --- the game, stubbed ------------------------------------------------------- */
 
 SeBank seFile[104];
+SeKind seList[4096];
+SeDef seDef[2048];
 
 static SqEntry area[16];
 
@@ -228,8 +235,32 @@ static void testHintPerDisc(void)
     ico_audio_gain_reset();
 }
 
+static void testName(void)
+{
+    char n[40] = "";
+
+    CHECK(ico_region_select("pal") == 0, "select pal");
+    memset(area, 0, sizeof(area));
+    setEntry(0, 5, 11, 0, 3);
+    setEntry(1, 6, 11, 0, 4);
+    seList[10] = (SeKind){6, 1, 2, 77}; /* the same program and tone in another bank */
+    seList[11] = (SeKind){5, 1, 2, 78};
+    seList[12] = (SeKind){7, 1, 3, 79}; /* its bank not resident */
+    seDef[20].kind = 77;
+    seDef[21].kind = 78;
+    seDef[22].kind = 79;
+    snprintf(seDef[20].name, sizeof(seDef[20].name), "other");
+    memset(seDef[21].name, 'y', sizeof(seDef[21].name)); /* no end inside the field */
+    CHECK(ico_sound_name(3, 1, 2, n, sizeof(n)) == 1 && strlen(n) == 32 && n[0] == 'y', "%s", n);
+    CHECK(ico_sound_name(4, 1, 2, n, sizeof(n)) == 1 && strcmp(n, "other") == 0, "%s", n);
+    CHECK(ico_sound_name(5, 1, 2, n, sizeof(n)) == 0, "a vab no entry has");
+    CHECK(ico_sound_name(3, 1, 3, n, sizeof(n)) == 0, "a bank that is not resident");
+    memset(area, 0, sizeof(area));
+}
+
 int main(void)
 {
+    testName();
     testFile();
     testRows();
     testVab();

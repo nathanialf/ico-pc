@@ -665,7 +665,7 @@ endif()
 # the installed test making the sequencer's SE category voice through the
 # real gains (mix_gain.c), and effects for any other vab; the hint voice's
 # streams per disc against the region tables. CPU only, the game stubbed.
-add_executable(voice_bank_test test/voice_bank_test.c voice_bank_live.c)
+add_executable(voice_bank_test test/voice_bank_test.c voice_bank_live.c sound_name_live.c)
 ico_include_dirs(fumi _ico_voice_bank_incs)
 target_include_directories(voice_bank_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_SOURCE_DIR}/port/include" ${_ico_voice_bank_incs})
@@ -1086,7 +1086,7 @@ if(TARGET ico_pc)
     # Voice volume's sound effects: the characters' voice bank among the
     # sequencer's vabs (voice_bank_live.c), the gains' test that host_loop.c
     # installs; reads the game's tables only
-    add_library(ico_voice_bank_live OBJECT voice_bank_live.c)
+    add_library(ico_voice_bank_live OBJECT voice_bank_live.c sound_name_live.c)
     target_include_directories(ico_voice_bank_live PRIVATE "${_ico_gs_include}"
                                "${CMAKE_CURRENT_SOURCE_DIR}" ${_ico_gs_game_incs})
     target_compile_definitions(ico_voice_bank_live PRIVATE ${ICO_GAME_DEFINITIONS})
