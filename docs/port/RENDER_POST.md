@@ -376,9 +376,23 @@ hold's copy, WORK0's alpha, the paste) and picks one plan:
 - **whole** (the chain as before), counted by reason: a grey fill (postEffect 4 and 5, the bloom),
   any other form, the MSAA epoch, the sun's fans on the picture, the sun's branch with the lamps,
   the sun's glare onto SCENE, a later command reading WORK1, WORK2 or WORK3, a command reading
-  SCENE's alpha (a texture of SCENE, DATE, a blend on Ad, a copy) before a sprite rewrites it whole
+  SCENE's alpha (a texture of SCENE, DATE, a blend on Ad) before a sprite rewrites it whole
   (the aura's paste or list 11's full-frame sprite does in every corpus frame), SCENE's alpha not
-  rewritten in the frame.
+  rewritten in the frame and read by nothing.
+
+One reader does not refuse the plan: a sprite that takes SCENE's RGB alone (`carriesAlpha`:
+MODULATE, no alpha test that can fail, no DATE, blended by FIX or not at all). In a room without the
+aura the softening (`gsb_antiAlias`) is the first command after the paste, and its copies of SCENE
+into AA0 and AA1 and back are such sprites: before, a glow with no light was drawn whole in every
+such room (49.4 ms of a 130 ms picture on a Mali-G31, issue 253). The sprite's target then holds the
+other alpha as well, and the scan follows it as it does SCENE (`heldStep`, up to four targets), every
+later command judged by the same rule, so an alpha that reaches a colour, a test or a blend refuses
+the plan in that very picture. At the frame's end an alpha may be left in SCENE, AA0, AA1 and
+DISPLAY. SCENE's is cleared by the next frame's head (asked of the frame itself: without its own
+clear the plan is refused), and the targets left are watched in the frames after (`s_left`): one read
+for more than its RGB before it is written turns the plan off from then on, logged with the command.
+Under a temporal upscaler, which reads SCENE itself, the old rule stands. The log's line for a
+refusal names the command that refused it and whether the glow had light.
 
 The fans keep the chain whole: the sun's tint (the eye blur's last sprite, Cs * As + Cd) takes As
 from one texel of WORK1 at the sun, which the shrink copies from WORK3, the eye blur from WORK0,

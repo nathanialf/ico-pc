@@ -32,7 +32,14 @@
  *                  form the scan refuses: the fill is judged first);
  *   DATE reader    the dark frame with a DATE sprite into SCENE after the
  *                  paste: WHOLE, SCENE's alpha read;
- * each frame ending with a sprite that rewrites SCENE's alpha whole, as the
+ *   softening      the dark frame, the screen softening after the paste (SCENE
+ *                  to AA0 and AA1 and back, the RGB alone blended) and no
+ *                  rewrite of SCENE's alpha, as in a room without the aura:
+ *                  DARK, RGB the chain's in every target, the alpha too but
+ *                  also on AA0, AA1 and DISPLAY, which take SCENE's; with the
+ *                  lamps LAMPS; with a DATE sprite into SCENE after it, a
+ *                  reader of the alpha it carried back, WHOLE;
+ * each other frame ending with a sprite that rewrites SCENE's alpha whole, as the
  * aura's paste does in play (else the plan refuses: SCENE's alpha not
  * rewritten).  At 1x the same plans and the same rules: the plan applies at
  * every scale (Original's 1x included, the owner's choice). */
@@ -41,9 +48,9 @@
 static uint8_t *s_glBuf[2][RD_TARGET_COUNT];
 static size_t s_glSize[2][RD_TARGET_COUNT];
 
-static const int kGlTargets[] = {RD_TARGET_SCENE,   RD_TARGET_DISPLAY,  RD_TARGET_WORK0,
-                                 RD_TARGET_WORK1,   RD_TARGET_WORK2,    RD_TARGET_WORK3,
-                                 RD_TARGET_FEED128, RD_TARGET_WORK2_PAD};
+static const int kGlTargets[] = {
+    RD_TARGET_SCENE, RD_TARGET_DISPLAY, RD_TARGET_WORK0,     RD_TARGET_WORK1, RD_TARGET_WORK2,
+    RD_TARGET_WORK3, RD_TARGET_FEED128, RD_TARGET_WORK2_PAD, RD_TARGET_AA0,   RD_TARGET_AA1};
 
 static void glRead(int which)
 {
@@ -68,7 +75,7 @@ static void glRead(int which)
 
 /* the bytes the plan (0) and the chain (1) leave apart: RGB anywhere, the
  * alpha outside WORK1, WORK2, WORK3 and SCENE (or anywhere without
- * alphaFree); the first three printed */
+ * alphaFree; 2: on AA0, AA1 and DISPLAY too); the first three printed */
 static void glDiffer(const char *what, int alphaFree, int *rgbBad, int *alphaBad)
 {
     *rgbBad = *alphaBad = 0;
@@ -81,8 +88,11 @@ static void glDiffer(const char *what, int alphaFree, int *rgbBad, int *alphaBad
             CHECK(0, "%s: %s read one way only", what, kTargetNames[id]);
             continue;
         }
-        const int free = alphaFree && (id == RD_TARGET_WORK1 || id == RD_TARGET_WORK2 ||
-                                       id == RD_TARGET_WORK3 || id == RD_TARGET_SCENE);
+        const int free =
+            alphaFree && (id == RD_TARGET_WORK1 || id == RD_TARGET_WORK2 || id == RD_TARGET_WORK3 ||
+                          id == RD_TARGET_SCENE ||
+                          (alphaFree > 1 && (id == RD_TARGET_AA0 || id == RD_TARGET_AA1 ||
+                                             id == RD_TARGET_DISPLAY)));
         int rgb = 0, a = 0;
         for (size_t i = 0; i < s_glSize[0][id]; i++) {
             if (s_glBuf[0][id][i] == s_glBuf[1][id][i]) {
@@ -119,12 +129,23 @@ enum {
     GL_GREY,
     GL_DATE,
     GL_AURA,
+    GL_SOFT,
+    GL_SOFT_LAMPS,
+    GL_SOFT_DATE,
     GL_KINDS
 };
 
-static const char *const kGlKind[GL_KINDS] = {
-    "dark, sky", "dark, no sky", "sun, fans off", "fans on",
-    "lamps",     "grey",         "DATE reader",   "dark with the aura"};
+static const char *const kGlKind[GL_KINDS] = {"dark, sky",
+                                              "dark, no sky",
+                                              "sun, fans off",
+                                              "fans on",
+                                              "lamps",
+                                              "grey",
+                                              "DATE reader",
+                                              "dark with the aura",
+                                              "softening",
+                                              "softening, lamps",
+                                              "softening, DATE reader"};
 
 /* an untextured full-frame sprite into SCENE: alpha a, the RGB kept
  * (Cs * As + Cd with Cs 0), DATE (DATM 0) when date */
@@ -149,6 +170,20 @@ static void glSceneSprite(uint8_t a, int date)
     p.scalar[0] = p.scalar[1] = 1024.0f;
     p.scalar[2] = 1.0f;
     rd_post(RD_POST_FLARE, &p);
+}
+
+/* the screen softening (gsb_antiAlias: SCENE halved into AA0, that into AA1,
+ * both blended back by FIX), as a room without the aura records it right
+ * after the glow */
+static void glSoftening(void)
+{
+    RdPostParams p;
+    memset(&p, 0, sizeof(p));
+    p.lines = 2;
+    rd_post(RD_POST_AA_DOWNSAMPLE, &p);
+    p.rgba[0] = 48;
+    p.rgba[1] = 32;
+    rd_post(RD_POST_AA_COMPOSITE, &p);
 }
 
 /* one frame of kind k: drawn with the plan off (against the CPU model with
@@ -184,7 +219,7 @@ static void glFrame(const char *cfg, int k, int model, int above1x)
     s_fanWork2 = k == GL_SUN_OFF ? 2 : (k == GL_FANS_ON ? 1 : 0);
     FullScreenEffectBefore();
     s_fanWork2 = 0;
-    if (k == GL_LAMPS) {
+    if (k == GL_LAMPS || k == GL_SOFT_LAMPS) {
         dl_SetDLPriority(7);
         putImage(rd_target(RD_TARGET_WORK2), rd_target(RD_TARGET_SCENE), W, H, 200, 260, 0, 0);
     }
@@ -196,9 +231,16 @@ static void glFrame(const char *cfg, int k, int model, int above1x)
     if (k == GL_DATE) {
         glSceneSprite(0, 1); /* reads SCENE's alpha's MSB */
     }
-    glSceneSprite(0, 0); /* SCENE's alpha rewritten, as the aura's paste does */
+    if (k >= GL_SOFT) {
+        glSoftening(); /* the paste's alpha to AA0, AA1 and back, never rewritten */
+        if (k == GL_SOFT_DATE) {
+            glSceneSprite(0, 1);
+        }
+    } else {
+        glSceneSprite(0, 0); /* SCENE's alpha rewritten, as the aura's paste does */
+    }
     rd__glow_light_force(0);
-    if (model) {
+    if (model && k < GL_SOFT) { /* the model has no softening */
         (void)runFrame(what, failures < 10);
     } else {
         dl_Swap();
@@ -234,12 +276,12 @@ static void glFrame(const char *cfg, int k, int model, int above1x)
     if (k == GL_FANS_ON) {
         want = RD_GLOW_LIGHT_WHOLE;
         wantWhy = RD_GLOW_LIGHT_WHY_FANS;
-    } else if (k == GL_LAMPS) {
+    } else if (k == GL_LAMPS || k == GL_SOFT_LAMPS) {
         want = RD_GLOW_LIGHT_LAMPS;
     } else if (k == GL_GREY) {
         want = RD_GLOW_LIGHT_WHOLE;
         wantWhy = RD_GLOW_LIGHT_WHY_GREY;
-    } else if (k == GL_DATE) {
+    } else if (k == GL_DATE || k == GL_SOFT_DATE) {
         want = RD_GLOW_LIGHT_WHOLE;
         wantWhy = RD_GLOW_LIGHT_WHY_SCENE;
     }
@@ -253,7 +295,9 @@ static void glFrame(const char *cfg, int k, int model, int above1x)
     /* the alpha may differ where WORK2 kept the fill (the marked
        background) under DARK and LAMPS only */
     const int alphaFree =
-        (plan == RD_GLOW_LIGHT_DARK || plan == RD_GLOW_LIGHT_LAMPS) && k != GL_DARK;
+        (plan == RD_GLOW_LIGHT_DARK || plan == RD_GLOW_LIGHT_LAMPS) && k != GL_DARK
+            ? (k >= GL_SOFT ? 2 : 1)
+            : 0;
     int rgb = 0, a = 0;
     glDiffer(what, alphaFree, &rgb, &a);
     uint32_t again = 0;
