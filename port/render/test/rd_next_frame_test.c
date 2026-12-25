@@ -35,9 +35,13 @@
  *             the close, the same bytes
  *
  * Exit 77 without a device or on OpenGL (no renderer's own thread there). */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1 /* asan_keep_driver.h */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "asan_keep_driver.h"
 #include "ico_thread.h"
 #include "pace_policy.h"
 #include "rd_internal.h"
@@ -723,6 +727,7 @@ int main(void)
         printf("no device: skipped\n");
         return 77;
     }
+    asan_keep_driver();
     if (rhi_backend_is_gl(rhi_backend())) {
         printf("OpenGL: no renderer's own thread here: skipped\n");
         rd_shutdown();
