@@ -1065,7 +1065,7 @@ rd_plain_cost 25.39
 rd_plain_draw_ab 54.33
 rd_plain_eval 0.02
 rd_plain_eval_ab 54.33
-rd_play_scale 9.4  # estimate: 4.7 s on the build PC (linux-x64, gcc) times 2
+rd_play_scale 15  # estimate: 7.5 s on the build PC (linux-x64, gcc) times 2
 rd_png_mem 0.01
 rd_post_cost_ab 568.93
 rd_post_lean 0.02

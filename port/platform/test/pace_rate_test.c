@@ -1778,18 +1778,20 @@ static void testOriginalGpuBound(void)
                 name, now.gameFps, now.picFps, can, close.gameFps, close.picFps, now.lateMs,
                 now.endMs, now.ageMs, reads.picFps, reads.endMs, reads.ageMs);
             cell(now.picFps >= 0.98 * can, "the pictures the GPU can make", name);
-            /* 45 to 50 ms: the next close's picture and the GPU's end nearly
-               meet, and a few closes that did not wait let it run dry */
-            const bool edge = cells[i].gpu >= 45.0 && cells[i].gpu <= 50.0;
-            cell(now.picFps >= (edge ? 0.99 : 0.995) * close.picFps,
+            /* NTSC at 45 ms alone (0.9947): the next close's picture and the
+               GPU's end nearly meet, and a few closes that did not wait let it
+               run dry */
+            const bool dry = vs[v] == NTSC && cells[i].gpu == 45.0;
+            cell(now.picFps >= (dry ? 0.99 : 0.995) * close.picFps,
                  "pictures not under the order before", name);
             cell(now.gameFps > 0.995 * rate, "the game's rate", name);
             cell(now.lateMs < (double)vs[v] / 1e6, "no step a period late", name);
             /* the GPU-bound hint reads the busy ones (window_scene.h) */
             cell(now.skipLate == 0, "a frame left out for the GPU counted as busy", name);
             /* no older frames on screen for no more pictures: a GPU with work
-               past the next close is not queued behind */
-            if (!edge) {
+               past the next close is not queued behind (45 to 50 ms, where the
+               two nearly meet, apart) */
+            if (cells[i].gpu < 45.0 || cells[i].gpu > 50.0) {
                 cell(now.picFps > reads.picFps + 0.1 ||
                          (now.endMs <= reads.endMs + 1.0 && now.ageMs <= reads.ageMs + 1.0),
                      "no older frames without more pictures", name);

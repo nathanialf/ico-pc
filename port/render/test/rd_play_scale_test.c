@@ -10,8 +10,11 @@
  *   value     1080 rows over 448 lines are what the game's division gives
  *   mode      the thread's own mode is as it was after each
  *   pictures  (a device) one frame drawn after the start and the game's first
- *             frame size, and again after two other sizes: the same bytes; the
- *             hashes are printed
+ *             frame size, and again after two other sizes: the same bytes, at
+ *             full and half rows, half of an odd height among them, and where
+ *             the memory left halves the scale; every draw mapped to the texel
+ *             size its target's texture has; the hashes are printed (argv[1]
+ *             "all": at every window of the list and both rows, to compare two builds by)
  *
  * CPU only but for the pictures, which are left out without a device. */
 #include <stdio.h>
@@ -20,6 +23,7 @@
 
 #include "fpenv.h"
 #include "rd_internal.h"
+#include "vk/rhi_vk.h"
 #include "../../test/ico_check.h"
 
 #define MAX_TARGETS 24
@@ -239,7 +243,7 @@ static void frame(uint32_t gsW, uint32_t gsH)
     rd_end_frame(0);
 }
 
-#define PX_CAP ((size_t)3200 * 1700 * 4)
+#define PX_CAP ((size_t)5200 * 2200 * 4)
 
 static uint64_t hashOf(const uint8_t *p, uint32_t w, uint32_t h)
 {
@@ -269,21 +273,33 @@ static bool shoot(uint8_t *px, Shot *s)
 }
 
 /* a window's new size as the window hands it over and the game's flip takes it */
-static void resize(uint32_t w, uint32_t h)
+static void resize(uint32_t w, uint32_t h, int full)
 {
     RdSettings st;
     ico_fpenv_host_enter();
-    settings(&st, w, h, 1);
+    settings(&st, w, h, full);
     rd_set_settings(&st);
     ico_fpenv_sim_enter();
     rd_reset_scene((uint32_t)ico_frame_width_for(st.aspect), 448);
 }
 
-static bool pictures(uint32_t w, uint32_t h)
+static void said(const char *when, uint32_t w, uint32_t h, int full, const Shot *s)
+{
+    const RdTargetRec *d = rd__target_rec(rd_target(RD_TARGET_DISPLAY).id);
+    printf("picture %ux%u %s rows, %s (scale %.9g x %.9g, DISPLAY %ux%u): scene %016llx display "
+           "%016llx present %016llx\n",
+           w, h, full ? "full" : "half", when, (double)g_rd.sceneSx, (double)g_rd.sceneSy, d->tw,
+           d->th, (unsigned long long)s->scene, (unsigned long long)s->display,
+           (unsigned long long)s->present);
+}
+
+static bool s_halvedSeen; /* the last one's scale was lowered */
+
+static bool pictures(uint32_t w, uint32_t h, int full)
 {
     static uint8_t noise[64 * 64 * 4];
     RdSettings st;
-    settings(&st, w, h, 1);
+    settings(&st, w, h, full);
     const uint32_t gsW = (uint32_t)ico_frame_width_for(st.aspect);
     if (!rd_init(gsW, 448, &st, NULL)) {
         return false;
@@ -296,22 +312,28 @@ static bool pictures(uint32_t w, uint32_t h)
     rd_set_host_call(hostCall);
     ico_fpenv_sim_enter();
     rd_reset_scene(gsW, 448); /* the game's first frame */
+    const uint32_t off = rd__frame_map_off();
     Shot a, b;
     frame(gsW, 448);
     frame(gsW, 448);
     CHECK(px && shoot(px, &a), "%ux%u: no readback", w, h);
-    resize(640, 480);
+    said("after the start", w, h, full, &a);
+    resize(640, 480, full);
     frame(512, 448);
-    resize(w, h);
+    resize(w, h, full);
     frame(gsW, 448);
     frame(gsW, 448);
     CHECK(px && shoot(px, &b), "%ux%u: no second readback", w, h);
-    printf("picture %ux%u (scale %.9g x %.9g): scene %016llx display %016llx present %016llx\n", w,
-           h, (double)g_rd.sceneSx, (double)g_rd.sceneSy, (unsigned long long)b.scene,
-           (unsigned long long)b.display, (unsigned long long)b.present);
+    said("chosen again", w, h, full, &b);
+    s_halvedSeen = g_rd.sceneFellBack;
     CHECK(memcmp(&a, &b, sizeof(a)) == 0,
-          "%ux%u: the picture after the start is not the one the size has when it is chosen again",
-          w, h);
+          "%ux%u, %s rows: the picture after the start is not the one the size has when it is "
+          "chosen again",
+          w, h, full ? "full" : "half");
+    CHECK(rd__frame_map_off() == off,
+          "%ux%u, %s rows: %u times a target's draws were mapped for another texel size than its "
+          "texture's",
+          w, h, full ? "full" : "half", rd__frame_map_off() - off);
     ico_fpenv_host_enter();
     rd_set_host_call(NULL);
     rd_shutdown();
@@ -319,9 +341,22 @@ static bool pictures(uint32_t w, uint32_t h)
     return true;
 }
 
-int main(void)
+/* the scale halved because its textures do not fit: half of 1243 rows is a
+   tie at full rows, SCENE's too */
+static void halved(void)
+{
+    vkr_test_fail_texels_above(2200u * 1243u); /* the targets are two texels wider */
+    if (pictures(2200, 1243, 1)) {
+        CHECK(s_halvedSeen, "2200x1243: the scale was not halved");
+    }
+    vkr_test_fail_texels_above(0);
+}
+
+int main(int argc, char **argv)
 {
     _Static_assert(RD_TARGET_COUNT < MAX_TARGETS, "MAX_TARGETS");
+    const bool every = argc > 1 && strcmp(argv[1], "all") == 0;
+    setvbuf(stdout, NULL, _IONBF, 0); /* whole lines beside the log's */
     ico_fpenv_host_enter();
     if (!rd__init_record_only(512, 448)) {
         printf("FAIL rd__init_record_only\n");
@@ -330,13 +365,19 @@ int main(void)
     bits();
     value();
     rd_shutdown();
-    static const uint32_t kShown[][2] = {
-        {1440, 1080}, {1920, 1080}, {1437, 811}, {1111, 777}, {900, 700}};
-    for (size_t i = 0; i < sizeof(kShown) / sizeof(kShown[0]); i++) {
-        if (!pictures(kShown[i][0], kShown[i][1])) {
-            printf("play_scale: the pictures left out: no device\n");
-            break;
+    bool device = true;
+    if (every) {
+        for (size_t i = 0; device && i < 2u * sizeof(kWin) / sizeof(kWin[0]); i++) {
+            device = pictures(kWin[i / 2u][0], kWin[i / 2u][1], (int)(i & 1u));
         }
+    } else {
+        device = pictures(1440, 1080, 1) && pictures(1437, 811, 1) && pictures(900, 700, 0) &&
+                 pictures(1437, 811, 0) && pictures(1001, 603, 0) && pictures(1999, 1117, 0);
+    }
+    if (!device) {
+        printf("play_scale: the pictures left out: no device\n");
+    } else if (rhi_backend() == RHI_BACKEND_VULKAN) {
+        halved(); /* the hook is the Vulkan backend's */
     }
     return ico_check_summary("rd_play_scale_test");
 }

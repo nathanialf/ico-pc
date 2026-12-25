@@ -538,10 +538,10 @@ __attribute__((noinline)) static bool applyDisplay(void)
         if (temporal && rd__upscale_by_fsr3()) {
             const RdFsr3Stats *fs = rd__fsr3_stats();
             const float fw = cropWe > 0.0f ? cropWe : gw;
-            const uint32_t rw = (uint32_t)floor((double)(fw * sx) + 0.5);
-            const uint32_t rh = (uint32_t)floor((double)(gh * sy) + 0.5);
-            const uint32_t dw = (uint32_t)floor((double)(fw * dsx) + 0.5);
-            const uint32_t dh = (uint32_t)floor((double)(gh * dsy) + 0.5);
+            const uint32_t rw = rd__texels(1u, fw * sx);
+            const uint32_t rh = rd__texels(g_rd.gsH, sy);
+            const uint32_t dw = rd__texels(1u, fw * dsx);
+            const uint32_t dh = rd__texels(g_rd.gsH, dsy);
             char mem[48];
             if (fs->made && fs->renderW == rw && fs->renderH == rh && fs->displayW == dw &&
                 fs->displayH == dh) {
@@ -591,16 +591,17 @@ __attribute__((noinline)) static bool applyDisplay(void)
             snprintf(upNote, sizeof(upNote),
                      " (render scale %gx%g), display %.0fx%.0f (scale %gx%g; upscaler ratio %.2f "
                      "asked, %.2f in force%s)",
-                     (double)sx, (double)sy, floor((double)dispW + 0.5),
-                     floor((double)(gh * dsy) + 0.5), (double)dsx, (double)dsy,
+                     (double)sx, (double)sy, (double)rd__texels(1u, dispW),
+                     (double)rd__texels(g_rd.gsH, dsy), (double)dsx, (double)dsy,
                      (double)rd__upscale_ratio(), (double)(dsy / sy),
                      st->upscaleRenderCap > 0.0f ? ", under Auto's cap" : "");
         }
         rd__log("display: scene %gx%g (%.0fx%.0f)%s%s, aspect %.3f, filter %u, %s height, "
                 "full pixel %s, vsync %s%s%s%s%s%s, %s",
-                (double)sx, (double)sy, floor((double)sceneW + 0.5), floor((double)(gh * sy) + 0.5),
-                upNote, crtLock ? " (CRT: 1x)" : "", (double)aspect, (unsigned)filter,
-                full ? "full" : "half", st->fullPixel ? "on" : "off", st->vsync ? "on" : "off",
+                (double)sx, (double)sy, (double)rd__texels(1u, sceneW),
+                (double)rd__texels(g_rd.gsH, sy), upNote, crtLock ? " (CRT: 1x)" : "",
+                (double)aspect, (unsigned)filter, full ? "full" : "half",
+                st->fullPixel ? "on" : "off", st->vsync ? "on" : "off",
                 aaMode == RD_AA_OFF ? "" : rd__aa_label(aaMode),
                 rd_aa_samples(aaMode) > 1u ? " (asked)" : "", ssaaNote,
                 down && (sx > 1.0f || sy > 1.0f) ? ", downsampled to original size" : "", fsrNote,

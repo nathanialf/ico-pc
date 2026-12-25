@@ -1456,6 +1456,18 @@ and give the caller's back (`port/platform/fpenv_scope.h`), and so does the star
 (`window_host.c` `window_start_frame`). A new value that both threads derive belongs under it too
 (`rd_play_scale`, `rd_display_checks_play`).
 
+The texels a target has for its GS pixels come from the scale in one function, `rd__texels`
+(`rd_core.c`), in the same rounding: the texture (`rd__target_scale_of`), the draws' mapping to it
+(`rd_replay.c` `rd__frame_group_ex`), the layer before the upscaler (`rd_layer.c`), the soft fold's
+check and the log's sizes. Half of an odd height is a tie, so it matters there: with Full-height
+picture Off in a window 1437x811 DISPLAY has 224 x 1.81 = 405.5 rows,
+rounded to 405 for both. Two counts apart (405 and 406) put DISPLAY's draws up to a row off its
+texture, so the picture at such a height is only right, and the same after the start and after a
+change of size, with one. The same holds at full rows where the scale was halved (MSAA's budget on a
+tile-based GPU, or too little memory) and the height is odd; at every other size either rounding
+gives the same count. A target whose draws are mapped for another size is logged once (`frame map: a
+target of ... texels has its draws mapped for ...`), which no run should show.
+
 A change names what it ran, with the reason where a kept result was not taken, and each one's time:
 `display change: the checks that ran: const 45.1 ms, ...; 9 taken from kept results, 3 with nothing
 to run`. A change back to a size already checked runs none and writes no such line.
