@@ -95,7 +95,8 @@ enum {
 
 const char *rd__reduce_spec_why_text(int why);
 
-/* ICO_RD_REDUCE_SPEC: -1 unset, 0, 1, 2 sabotage (the tests); env NULL
+/* ICO_RD_REDUCE_SPEC: -1 unset, 0, 1, 2 sabotage, 3 rowsabotage: refused
+ * where DISPLAY has full rows alone (the tests); env NULL
  * reads the environment, else parses env */
 int rd__reduce_spec_env(const char *env);
 

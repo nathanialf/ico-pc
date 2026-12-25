@@ -8,7 +8,8 @@
 # rd_display_checks (test/rd_display_checks_test.c): a display change's checks all behind its progress
 # screen, one step each; a size chosen again takes the verdicts it had; a start after a run through
 # many sizes finds its own lines in the record. rd_display_checks_fail: the same units failing, off
-# after a kept verdict as after their check. No device: SKIP.
+# after a kept verdict as after their check. rd_display_checks_rows: which verdicts a change at
+# SCENE's own size leaves standing for the new state (rd_check_state.h). No device: SKIP.
 # rd_display_shown (test/rd_display_shown_test.c): the pictures shown around a display change: none
 # recorded for the layout before it, byte for byte. rd_display_shown_turned: a blank present after a
 # picture on a turned swapchain is turned into the image too. No device: SKIP.
@@ -52,7 +53,10 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_display_checks_fail
              COMMAND rd_display_checks_test
                      "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_fail_test.txt" failing)
-    set_tests_properties(rd_display_checks rd_display_checks_fail PROPERTIES SKIP_RETURN_CODE 77
+    add_test(NAME rd_display_checks_rows
+             COMMAND rd_display_checks_test
+                     "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_rows_test.txt" rows)
+    set_tests_properties(rd_display_checks rd_display_checks_fail rd_display_checks_rows PROPERTIES SKIP_RETURN_CODE 77
                          TIMEOUT 600)
     add_test(NAME rd_display_shown COMMAND rd_display_shown_test)
     add_test(NAME rd_display_shown_turned COMMAND rd_display_shown_test turned)
@@ -60,6 +64,7 @@ if(ICO_RUN_TESTS)
                          TIMEOUT 300)
     if(_dc_env)
         set_tests_properties(rd_above1x_wait rd_display_checks rd_display_checks_fail
+                             rd_display_checks_rows
                              rd_display_shown PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
     set_tests_properties(rd_display_shown_turned PROPERTIES ENVIRONMENT

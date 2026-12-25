@@ -73,6 +73,9 @@ int rd__reduce_spec_env(const char *env)
     if (strcmp(e, "sabotage") == 0) {
         return 2;
     }
+    if (strcmp(e, "rowsabotage") == 0) {
+        return 3;
+    }
     return e[0] == '0' ? 0 : 1;
 }
 
@@ -239,6 +242,7 @@ static void stateNote(void)
                       : s_rs.env == 0  ? "ICO_RD_REDUCE_SPEC=0"
                       : s_rs.env == 1  ? "ICO_RD_REDUCE_SPEC=1"
                       : s_rs.env == 2  ? "ICO_RD_REDUCE_SPEC=sabotage"
+                      : s_rs.env == 3  ? "ICO_RD_REDUCE_SPEC=rowsabotage"
                                        : (RD_REDUCE_SPEC_DEFAULT ? "the build's default"
                                                                  : "RD_REDUCE_SPEC_DEFAULT 0");
     if (!wanted()) {
@@ -672,7 +676,8 @@ bool rd__reduce_spec_selftest(void)
         cases[0].sw = sc->tw;
         cases[0].sh = sc->th;
     }
-    const bool sabotage = s_rs.env == 2;
+    /* rowsabotage: a device that fails it at full rows alone (the tests) */
+    const bool sabotage = s_rs.env == 2 || (s_rs.env == 3 && dc && sc && dc->sy > sc->sy);
     uint64_t texels = 0;
     const char *why = NULL;
     int bad = -1;
@@ -704,7 +709,7 @@ bool rd__reduce_spec_selftest(void)
                 "%02X%02X%02X%02X for %02X%02X%02X%02X%s: fx_sprite_ps draws the reduction",
                 bad, (uint32_t)bad % c->w, (uint32_t)bad / c->w, c->name, c->w, c->h, got[0],
                 got[1], got[2], got[3], want[0], want[1], want[2], want[3],
-                sabotage ? " (ICO_RD_REDUCE_SPEC=sabotage)" : "");
+                sabotage ? " (ICO_RD_REDUCE_SPEC, the tests' word)" : "");
     }
     stateNote();
     return s_rs.test == 1;

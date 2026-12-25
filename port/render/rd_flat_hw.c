@@ -1083,7 +1083,8 @@ bool rd__flat_hw_guard_raise(const char *who)
             if (s_fhCkIn) {
                 /* under the flat check's own lookup key, so the next start's
                    flat check asks for this level */
-                rd__ckr_keep_at("flat", s_fhCkIn, true, fhGuardDetail(), s_fhCkDigest);
+                rd__ckr_keep_at(RD_CHECK_FLAT_HW, "flat", s_fhCkIn, true, fhGuardDetail(),
+                                s_fhCkDigest);
             }
             rd__log("flat: second-source guard raised from level %d to level %d: %s failed "
                     "under level %d (the flat cases drawn once are the same bytes under level "
