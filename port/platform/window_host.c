@@ -20,6 +20,7 @@
 #include "display_clock.h"
 #include "dump_zip.h"
 #include "exit_info.h"
+#include "fpenv_scope.h"
 #include "font.h" /* port/ui: ico_window_progress's text and bar */
 #include "host_config.h"
 #include "host_fs.h"
@@ -5733,7 +5734,10 @@ static unsigned int window_start_frame(unsigned int gsH, int w, int h, const cha
 {
     IcoFrame f;
 
+    /* in the rounding the game's own latch has (GsBase.c gsbHostFrameLatch) */
+    const unsigned long long fp = ico_fpenv_scope_enter();
     ico_video_frame(&f, (int)gsH);
+    ico_fpenv_scope_leave(fp);
     fprintf(stderr,
             "window: start: the renderer's frame is the game's first, %dx%d GS pixels (aspect "
             "%.3f, the exact width %.2f, %s %dx%d pixels): the start-up checks run at the size "

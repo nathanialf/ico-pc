@@ -11,6 +11,7 @@ all of it in place.
 | path | what it holds |
 | --- | --- |
 | `port/platform/fpenv.c`, `fpenv.h` | the simulation's FP mode and the host's (MXCSR, FPCR) |
+| `port/platform/fpenv_scope.h` | the simulation's rounding for a few operations on any thread |
 | `port/platform/fpenv_test.c` | the FP mode test (`fpenv`, `fpenv_trap`) |
 | `port/math/ps2float.h`, `ps2float.c` | the PS2 float models: divider, multiplier, adder, square roots, conversions |
 | `port/math/softdouble.h`, `softdouble.c` | the EE's `double` arithmetic in integers (libgcc's soft float) |
@@ -62,6 +63,13 @@ Where each mode is entered:
 - `ico_sched_call_on_host` runs its host function in the host mode and puts the simulation mode
   back afterwards, whatever the function left in the register (`port/platform/sched.c`
   (`run_host_call`)).
+- `ico_fpenv_scope_enter` and `ico_fpenv_scope_leave` (`port/platform/fpenv_scope.h`) put the
+  simulation's rounding around a few operations on any thread and give the caller's register back,
+  no exception unmasked: for a value the host works out at the start and the game's thread works out
+  again in play, such as the scene scale ([RENDER_PERF_4.md](RENDER_PERF_4.md#the-checks-of-a-display-change)).
+  The operations stand in a function that is not inlined, since the compiler knows nothing of the
+  mode. `fegetround` cannot tell the simulation's mode on Linux x86-64: glibc reads the x87 control
+  word, and the mode is MXCSR's.
 - In the [window build](ARCHITECTURE.md#terms) the main loop enters the host mode before it pumps
   the window, SDL and the renderer; the next `ico_host_step` puts the simulation mode back
   (`port/platform/main_host.c` (the `ico_window_pump` call)).
@@ -77,7 +85,8 @@ invalid on all lanes (`port/math/ps2float.h` (`ps2_ftoi`)).
 
 `fpenv_test` checks the two modes bit for bit: in the simulation mode 1/3 is `0x3EAAAAAA`,
 `FLT_MIN * 0.5` is zero and a denormal input reads as zero; in the host mode 1/3 is `0x3EAAAAAB`
-and the denormals survive. With `ICO_FPTRAP`, `fpenv_test trap` checks that 1/0 in the simulation
+and the denormals survive; the scope rounds as the simulation does and leaves either mode's register
+as it was. With `ICO_FPTRAP`, `fpenv_test trap` checks that 1/0 in the simulation
 mode raises SIGFPE (`port/platform/fpenv_test.c` (`main`)). `fiber_test` checks that a fiber
 whose entry sets the simulation mode sees the host thread's register and leaves it as it was
 (`port/platform/test/fiber_test.c` (`test_fp_state`)); `sched_test` checks that a host call runs in

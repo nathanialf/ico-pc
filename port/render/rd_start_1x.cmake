@@ -10,6 +10,12 @@
 # many sizes finds its own lines in the record. rd_display_checks_fail: the same units failing, off
 # after a kept verdict as after their check. rd_display_checks_rows: which verdicts a change at
 # SCENE's own size leaves standing for the new state (rd_check_state.h). No device: SKIP.
+# rd_display_checks_play: the renderer made by the host's thread at the window's size, then the game's
+# first frame and changes on a thread that rounds as the game's does: the start's verdicts stand, and
+# the first return to the start's size runs no check. No device: SKIP.
+# rd_play_scale (test/rd_play_scale_test.c): the scales and every target's size worked out by the
+# host's thread and by the game's, bit for bit (port/platform/fpenv_scope.h); with a device, one
+# frame's bytes after the start and after two other sizes.
 # rd_display_shown (test/rd_display_shown_test.c): the pictures shown around a display change: none
 # recorded for the layout before it, byte for byte. rd_display_shown_turned: a blank present after a
 # picture on a turned swapchain is turned into the image too. No device: SKIP.
@@ -31,8 +37,8 @@ foreach(_t check_apart compile_sum)
     endif()
 endforeach()
 
-foreach(_t above1x_wait display_checks display_shown)
-    add_executable(rd_${_t}_test test/rd_${_t}_test.c)
+foreach(_t above1x_wait display_checks display_shown play_scale)
+    add_executable(rd_${_t}_test test/rd_${_t}_test.c "${CMAKE_SOURCE_DIR}/port/platform/fpenv.c")
     target_compile_options(rd_${_t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
     target_include_directories(rd_${_t}_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                      "${CMAKE_SOURCE_DIR}/port/rhi"
@@ -56,7 +62,12 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_display_checks_rows
              COMMAND rd_display_checks_test
                      "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_rows_test.txt" rows)
-    set_tests_properties(rd_display_checks rd_display_checks_fail rd_display_checks_rows PROPERTIES SKIP_RETURN_CODE 77
+    add_test(NAME rd_display_checks_play
+             COMMAND rd_display_checks_test
+                     "${CMAKE_CURRENT_BINARY_DIR}/rd_display_checks_play_test.txt" play)
+    add_test(NAME rd_play_scale COMMAND rd_play_scale_test)
+    set_tests_properties(rd_display_checks rd_display_checks_fail rd_display_checks_rows
+                         rd_display_checks_play rd_play_scale PROPERTIES SKIP_RETURN_CODE 77
                          TIMEOUT 600)
     add_test(NAME rd_display_shown COMMAND rd_display_shown_test)
     add_test(NAME rd_display_shown_turned COMMAND rd_display_shown_test turned)
@@ -64,7 +75,7 @@ if(ICO_RUN_TESTS)
                          TIMEOUT 300)
     if(_dc_env)
         set_tests_properties(rd_above1x_wait rd_display_checks rd_display_checks_fail
-                             rd_display_checks_rows
+                             rd_display_checks_rows rd_display_checks_play rd_play_scale
                              rd_display_shown PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
     set_tests_properties(rd_display_shown_turned PROPERTIES ENVIRONMENT

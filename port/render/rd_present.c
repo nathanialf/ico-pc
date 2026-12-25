@@ -95,6 +95,7 @@
 #include "rd_try_rows.h" /* the rc bench's scale rows */
 #include "rd_internal.h"
 #include "rd_layout_epoch.h"
+#include "fpenv_scope.h"
 #include "rd_cpu_phase.h"   /* a release candidate's split of the begin */
 #include "rd_device_rows.h" /* rd__device_value */
 #include "rd_diag_notes.h"  /* the display line once more at the width's first change */
@@ -350,7 +351,7 @@ void rd_log_frame_state(const char *when)
             (unsigned long long)rd__scene_border_repeat_count());
 }
 
-bool rd__apply_display(void)
+__attribute__((noinline)) static bool applyDisplay(void)
 {
     const RdSettings *st = &g_rd.settings;
     /* every option applies whatever the preset; a zeroed
@@ -619,14 +620,29 @@ bool rd__apply_display(void)
     g_rd.outAspect = aspect;
     g_rd.filterUpgrade = filter;
     g_rd.fullHeight = full;
+    g_rd.vsyncApplied = vs;
+    return changed;
+}
+
+/* The scales in the game's rounding whichever thread asks: the game's thread
+ * applies a change, toward zero, and the host's makes the renderer at the
+ * start, to nearest.  1080 / 448 is 2.41071415 in the one and 2.41071439 in
+ * the other: the start's checks, pipelines and targets were for a scale play
+ * did not have (rd_check_state.h compares to the last bit) */
+bool rd__apply_display(void)
+{
+    const RdSettings *st = &g_rd.settings;
+    const uint32_t vsWas = g_rd.vsyncApplied;
+    const unsigned long long fp = ico_fpenv_scope_enter();
+    const bool changed = applyDisplay();
+    ico_fpenv_scope_leave(fp);
     /* vsync: the swapchain's present mode (Vulkan FIFO, else MAILBOX or
      * IMMEDIATE; D3D12 the sync interval) */
-    if (g_rd.vsyncApplied && g_rd.vsyncApplied != vs && g_rd.hasDevice &&
+    if (vsWas && vsWas != g_rd.vsyncApplied && g_rd.hasDevice &&
         rhi_swapchain_format() != RHI_FMT_UNKNOWN && st->outputWidth && st->outputHeight) {
         rhi_wait_idle();
         rhi_resize_swapchain(st->outputWidth, st->outputHeight, st->vsync != 0);
     }
-    g_rd.vsyncApplied = vs;
     return changed;
 }
 

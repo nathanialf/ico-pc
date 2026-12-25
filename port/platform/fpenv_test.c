@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "fpenv.h"
+#include "fpenv_scope.h"
 
 static unsigned int bits(float f)
 {
@@ -77,6 +78,22 @@ int main(int argc, char **argv)
     expect("host 1/3 rounds to nearest", bits(one / three), 0x3EAAAAABu);
     expect("host FLT_MIN*0.5 is denormal", bits(tiny * half), 0x00400000u);
     expect("host denormal input kept", bits(denorm + zero), 0x00000001u);
+
+    /* the scope (fpenv_scope.h): the simulation's rounding on this thread,
+       its own mode back after it; nothing changed on the simulation's */
+    unsigned long long before = ico_fpenv_raw(), was = ico_fpenv_scope_enter();
+    expect("scope 1/3 rounds toward zero", bits(one / three), 0x3EAAAAAAu);
+    expect("scope FLT_MIN*0.5 flushes to zero", bits(tiny * half), 0x00000000u);
+    ico_fpenv_scope_leave(was);
+    expect("the register after the scope", (unsigned int)ico_fpenv_raw(), (unsigned int)before);
+    expect("host 1/3 after the scope", bits(one / three), 0x3EAAAAABu);
+    ico_fpenv_sim_enter();
+    before = ico_fpenv_raw();
+    was = ico_fpenv_scope_enter();
+    expect("sim: the register in the scope", (unsigned int)ico_fpenv_raw(), (unsigned int)before);
+    ico_fpenv_scope_leave(was);
+    expect("sim: the register after it", (unsigned int)ico_fpenv_raw(), (unsigned int)before);
+    ico_fpenv_host_enter();
 
     printf("fpenv: %s (raw 0x%llX)\n", fails ? "FAILED" : "ok", ico_fpenv_raw());
     return fails != 0;
