@@ -167,6 +167,31 @@ static uint64_t original_room(const PaceOrigAsk *a, uint64_t nowNs, uint64_t due
     return frame > used ? frame - used : 0;
 }
 
+/* Leaving out the frame of a close due at dueNs lets the GPU run dry, or
+   that is not known (pace_policy.h "the GPU stays fed"): the picture before,
+   ended at its job's end, goes on for gpuNs after it where the job held no
+   GPU work of its own; the next close's picture reaches the GPU after its
+   reads and rest.  0.9: the GPU's time varies by a few per cent */
+static bool original_dry(const PaceOrigAsk *a, uint64_t nowNs, uint64_t dueNs, uint64_t frameNs,
+                         uint64_t readsNs)
+{
+    if (a->gpuNs == 0 || a->jobNs == 0 || frameNs == 0 ||
+        a->jobNs >= readsNs + a->gpuNs / 10u * 9u) {
+        return true;
+    }
+    const uint64_t jobEnd = a->shownNs + a->jobNs;
+    const uint64_t dry = (jobEnd > nowNs ? jobEnd : nowNs) + a->gpuNs;
+    const int64_t own = (int64_t)readsNs + a->restNs;
+
+    return dueNs + frameNs + (own > 0 ? (uint64_t)own : 0u) + 1000000u > dry;
+}
+
+void pace_original_gpu(PaceOrigAsk *a, uint64_t gpuNs, int64_t restNs)
+{
+    a->gpuNs = gpuNs;
+    a->restNs = restNs;
+}
+
 PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
                            uint64_t periodNs, uint64_t readsAgoNs, uint64_t endedAgoNs,
                            uint64_t readWaitNs)
@@ -179,10 +204,14 @@ PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs,
         a->firstNs = nowNs;
         a->tickNs = all > out ? all - out : 0;
         a->roomNs = original_room(a, nowNs, dueNs, periodNs, readsAgoNs);
+        const uint64_t frame = a->dueNs != 0 && dueNs > a->dueNs ? dueNs - a->dueNs : 0;
         a->dueNs = dueNs;
         const uint64_t longest = a->roomNs < periodNs ? a->roomNs : periodNs;
         if (a->jobNs != 0 && a->shownNs + a->jobNs > dueNs + longest) {
             a->roomNs = 0; /* a job as long as the last would not end in the wait */
+        } else if (a->roomNs != 0 &&
+                   !original_dry(a, nowNs, dueNs, frame, nowNs - readsAgoNs - a->shownNs)) {
+            a->roomNs = 0; /* the GPU has work past the next close's picture */
         }
     }
     const PaceOrig g = pace_original_gate(keep, busy, nowNs, dueNs, periodNs);

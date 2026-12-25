@@ -128,6 +128,7 @@ static int s_presentAlone;
 static uint64_t s_gpuFirstWaits;
 /* rd_thread_submit_free_ns; noted for the job tail runs (its thread's own) */
 static uint64_t s_freeNs;
+static uint64_t s_ownNs; /* rd_thread_submit_own_ns */
 static bool s_freeNoted;
 /* of those, the waits the backend made and that returned true */
 static uint64_t s_gpuFirstWaited;
@@ -1171,6 +1172,7 @@ static bool aheadStep(Ahead *a)
     ico_mutex_lock(s_st.m);
     {
         const double ms = j.submitMs + j.presentMs;
+        __atomic_store_n(&s_ownNs, (uint64_t)(j.submitMs * 1e6), __ATOMIC_RELAXED);
         const uint64_t ns = ms > 0.0 ? (uint64_t)(ms * 1e6) : 1u;
         s_st.jobMaxNs = ns > s_st.jobMaxNs ? ns : s_st.jobMaxNs;
     }
@@ -1235,6 +1237,7 @@ static void stMain(void *u)
             ico_mutex_lock(s_st.m);
             {
                 const double ms = j.submitMs + j.presentMs;
+                __atomic_store_n(&s_ownNs, (uint64_t)(j.submitMs * 1e6), __ATOMIC_RELAXED);
                 const uint64_t ns = ms > 0.0 ? (uint64_t)(ms * 1e6) : 1u; /* 0 is "none" */
 
                 s_st.jobMaxNs = ns > s_st.jobMaxNs ? ns : s_st.jobMaxNs;
@@ -1830,6 +1833,11 @@ void rd__submit_ahead_tally(RdAheadTally *out)
 uint64_t rd_thread_submit_free_ns(void)
 {
     return __atomic_load_n(&s_freeNs, __ATOMIC_RELAXED);
+}
+
+uint64_t rd_thread_submit_own_ns(void)
+{
+    return __atomic_load_n(&s_ownNs, __ATOMIC_RELAXED);
 }
 
 uint64_t rd_thread_submit_drain(void)

@@ -469,8 +469,9 @@ _Static_assert((int)PIC_BUSY_RENDER == (int)RD_BUSY_RENDER &&
                    (int)PIC_BUSY_SUBMIT == (int)RD_BUSY_SUBMIT,
                "pic_log.h PIC_BUSY_* are rd.h RD_BUSY_*");
 
-int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz)
+int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz, uint64_t gpuNs)
 {
+    pace_original_gpu(&s_origAsk, gpuNs, rd_original_rest_ns());
     switch (pace_original_ask(&s_origAsk, keep != 0, busy, nowNs, dueNs, period_ns(hz),
                               rd_original_reads_ago_ns(), rd_original_ended_ago_ns(),
                               rd_thread_read_wait_ns())) {

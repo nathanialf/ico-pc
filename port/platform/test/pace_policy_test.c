@@ -1134,6 +1134,45 @@ static void testOriginalRule(void)
         }
     }
     {
+        /* the GPU stays fed without this close's picture: not waited for.
+           Shown at 140 ms, reads of 18, a job of `job`; the next close at 180,
+           frames of 40.  The close after's picture is at the GPU by 180 + 40
+           + 18 + rest, and 1 ms is left; the GPU goes on to the job's end +
+           gpu, unless the job held its own GPU work (18 + 0.9 gpu or more) */
+        static const struct {
+            unsigned job, gpu;
+            int rest;
+            bool waits;
+        } fed[] = {
+            {45, 54, 0, false},  /* work to 239: fed */
+            {45, 53, 0, true},   /* to 238: dry */
+            {45, 54, 1, true},   /* the next picture 1 ms later: dry */
+            {45, 53, -1, false}, /* less a wait inside its reads: fed */
+            {60, 47, 0, false},  /* 60 is under 18 + 42.3 */
+            {60, 46, 0, true},   /* over 18 + 41.4: its own GPU work, idle after */
+            {45, 0, 0, true},    /* the GPU's time not known */
+            {0, 54, 0, true},    /* the job's length not known */
+        };
+
+        for (unsigned i = 0; i < sizeof fed / sizeof fed[0]; i++) {
+            const uint64_t job = fed[i].job * MS;
+            PaceOrigAsk a;
+
+            memset(&a, 0, sizeof a);
+            CHECK(ask_ended(&a, false, 60 * MS, 60 * MS, p, UINT64_MAX, UINT64_MAX) ==
+                  PACE_ORIG_PRESENT);
+            pace_original_slept(&a, 72 * MS);
+            CHECK(ask_ended(&a, false, 140 * MS, 140 * MS, p, 62 * MS,
+                            job != 0 ? 80 * MS - job : UINT64_MAX) == PACE_ORIG_PRESENT &&
+                  a.jobNs == job);
+            pace_original_slept(&a, 32 * MS);
+            pace_original_gpu(&a, fed[i].gpu * MS, fed[i].rest * (int64_t)MS);
+            CHECK(ask_ended(&a, true, 180 * MS, 180 * MS, p, 22 * MS, UINT64_MAX) ==
+                  (fed[i].waits ? PACE_ORIG_WAIT : PACE_ORIG_BUSY));
+            CHECK(a.roomNs == (fed[i].waits ? 22 * MS : 0));
+        }
+    }
+    {
         /* a display change of 3 s behind its progress screen in a tick of
            8 ms: the due time moves by it, so the close after it is shown and
            not left out as late, and the tick measured is still 8 ms */

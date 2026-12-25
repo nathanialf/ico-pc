@@ -1131,7 +1131,15 @@ bool pace_original_present(bool keep, uint64_t nowNs, uint64_t dueNs, uint64_t p
  * they take as long again, and the game keeps its rate.  Not where that wait
  * cannot succeed: the hand-over and the last ended job's length (jobNs) past
  * its end (a job of 66 ms, a tick of 20: 15.0 pictures a second, 13.1 with
- * the wait).  A close on time at its first ask that used its wait up is
+ * the wait).
+ * Nor where the GPU stays fed without it (pace_original_gpu): a picture
+ * shown now only queues behind a GPU that has work anyway, and the screen
+ * shows an older frame for no more pictures.  The GPU goes on for one
+ * picture's time (gpuNs) after the last job's end, where that job held no
+ * GPU work of its own (it was shorter than its reads and 0.9 of that time);
+ * the next close's picture reaches the GPU a frame after this due time and
+ * its own work later (the reads and restNs), and 1 ms is left between.  A
+ * GPU time or a job not known: waited for, as above.  A close on time at its first ask that used its wait up is
  * PACE_ORIG_BUSY, a period late or not: the picture before was the cause,
  * not the step.  T: the time from the frame shown before to the close,
  * without the pace's sleeps, the host's pauses and the display changes (all
@@ -1147,6 +1155,8 @@ typedef struct PaceOrigAsk {
     uint64_t dueNs;   /* the last close's due time (the frame's length from it) */
     uint64_t roomNs;  /* how late this close may be shown, the next on time */
     uint64_t jobNs;   /* the last ended job, from its frame's show to its end (0: not known) */
+    uint64_t gpuNs;   /* a picture's GPU time (pace_original_gpu; 0: not known) */
+    int64_t restNs;   /* the last job's own work after its reads, less its waits inside them */
     uint64_t firstNs; /* that ask; 0: no close is being asked about */
     unsigned waited;  /* the frames shown after a wait here, their time */
     uint64_t waitedNs;
@@ -1156,6 +1166,10 @@ PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs,
                            uint64_t periodNs, uint64_t readsAgoNs, uint64_t endedAgoNs,
                            uint64_t readWaitNs);
 void pace_original_slept(PaceOrigAsk *a, uint64_t ns);
+/* For the next ask: a picture's GPU time (0: not known) and the last job's
+ * own work after its reads (its submit, not its present call) less the waits
+ * inside them (the slot's fence, the acquire) */
+void pace_original_gpu(PaceOrigAsk *a, uint64_t gpuNs, int64_t restNs);
 /* A display change (its targets, pipelines and checks behind the progress
  * screen) held the step for changeNs, which is lateNs past its due time: how
  * far the due time moves, so the frame closed after it is judged by its own

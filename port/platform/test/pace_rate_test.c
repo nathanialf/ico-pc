@@ -1493,13 +1493,17 @@ typedef struct OSlow {
     double lateMs; /* the most a step started late */
     unsigned resyncs, kept, waited;
     unsigned skipLate, skipBusy; /* the frames left out, by the gate's answer */
+    double endMs;                /* a picture's frame, from its tick to its end on the GPU, mean */
+    double ageMs;                /* what the screen shows: its tick's age, the mean over the time */
 } OSlow;
 
 #define ORIG_RESYNC_NS 100000000ull /* window_present.h RESYNC_NS */
 
 typedef enum Owed { OWED_NONE, OWED_OLD, OWED_NOW } Owed;
 
-typedef enum Order { ORDER_CLOSE, ORDER_ONCE, ORDER_NOW } Order;
+/* ORDER_READS: ORDER_NOW without the wait for the frame's room: the reads'
+   tick alone (roomNs 0 where the last close's due time is not known) */
+typedef enum Order { ORDER_CLOSE, ORDER_ONCE, ORDER_NOW, ORDER_READS } Order;
 
 typedef struct OSlowRun {
     uint64_t vsync;
@@ -1510,6 +1514,7 @@ typedef struct OSlowRun {
     uint64_t stallAt;
     double stallMs;
     double gpuMs;  /* a picture's GPU time, the present waiting for the picture before's; 0: none */
+    bool ownEnd;   /* the present waiting for its own picture's instead */
     bool even;     /* presentMs within 2 %, not 10 */
     double openMs; /* the next frame's opening, which the hand-over comes after beside the walk */
 } OSlowRun;
@@ -1518,6 +1523,8 @@ static OSlow run_original_cost(const OSlowRun *R)
 {
     const uint64_t warm = 10000000000ull, end = warm + 60000000000ull, vsync = R->vsync;
     uint64_t now = 0, due = 0, readsEnd = 0, renderFree = 0, dropped = 0, waitAll = 0, gpuEnd = 0;
+    uint64_t ticked = 0, shownTick = 0, shownEnd = 0; /* the frame's tick; the one on screen */
+    int64_t rest = 0;
     unsigned frames = 0, pics = 0, step = 0, made = 0, waited = 0;
     PaceOwed o;
     PaceOrigAsk ask;
@@ -1542,8 +1549,12 @@ static OSlow run_original_cost(const OSlowRun *R)
 
             wait = readsEnd > now ? readsEnd - now : 0;
             now += wait;
-            if (R->order == ORDER_NOW) {
+            if (R->order == ORDER_NOW || R->order == ORDER_READS) {
+                pace_original_gpu(&ask, (uint64_t)(R->gpuMs * 1e6), rest);
                 for (;;) {
+                    if (R->order == ORDER_READS) {
+                        ask.dueNs = 0;
+                    }
                     g = pace_original_ask(&ask, false, renderFree > now, now, due, vsync,
                                           made != 0 ? now - readsEnd : UINT64_MAX,
                                           made != 0 && renderFree <= now ? now - renderFree
@@ -1568,11 +1579,23 @@ static OSlow run_original_cost(const OSlowRun *R)
 
                 readsEnd = now + open + w;
                 renderFree = readsEnd + spread(R->presentMs, R->even ? 0.02 : 0.1);
+                rest = (int64_t)(renderFree - readsEnd);
                 if (R->gpuMs > 0.0) {
                     /* OpenGL ES without a submit thread: the swap returns once
                        the GPU has ended the picture before */
                     renderFree = renderFree > gpuEnd ? renderFree : gpuEnd;
                     gpuEnd = renderFree + spread(R->gpuMs, 0.01);
+                    if (R->ownEnd) {
+                        renderFree = gpuEnd;
+                    }
+                    if (now >= warm) {
+                        const double on = (double)(gpuEnd - shownEnd) / 1e6;
+
+                        r.endMs += (double)(gpuEnd - ticked) / 1e6;
+                        r.ageMs += on * ((double)(shownEnd - shownTick) / 1e6 + on / 2.0);
+                    }
+                    shownEnd = gpuEnd;
+                    shownTick = ticked;
                 }
                 pace_rt_typ_note(&reads, w); /* render_thread.c's readsTyp */
                 pics += now >= warm ? 1u : 0u;
@@ -1583,6 +1606,7 @@ static OSlow run_original_cost(const OSlowRun *R)
             }
             frames += now >= warm ? 1u : 0u;
             own += R->tickMs + R->openMs;
+            ticked = now;
         }
         if (R->stallAt != 0 && step - 1u == R->stallAt) {
             /* a pipeline made inside the walk: one wait far over a picture's */
@@ -1608,6 +1632,8 @@ static OSlow run_original_cost(const OSlowRun *R)
     }
     r.gameFps = frames / ((double)(end - warm) / 1e9);
     r.picFps = pics / ((double)(end - warm) / 1e9);
+    r.endMs = pics != 0 ? r.endMs / pics : 0.0;
+    r.ageMs /= (double)(end - warm) / 1e6;
     r.droppedMs = (double)dropped / 1e6;
     r.kept = o.kept;
     r.waited = waited;
@@ -1713,7 +1739,8 @@ static void testOriginalGpuBound(void)
         double gpu, tick, open;
     } cells[] = {{38.2, 5, 0.1}, {38.2, 5, 1.0}, {38.2, 5, 2.0},  {36.1, 5, 0.1},
                  {33.6, 5, 1.0}, {31.0, 5, 1.0}, {42.0, 5, 1.0},  {45.0, 5, 1.0},
-                 {50.0, 5, 1.0}, {70.0, 5, 1.0}, {38.2, 10, 1.0}, {20.0, 5, 1.0}};
+                 {50.0, 5, 1.0}, {70.0, 5, 1.0}, {38.2, 10, 1.0}, {20.0, 5, 1.0},
+                 {60.0, 5, 0.1}, {66.0, 5, 0.1}, {80.0, 5, 0.1},  {100.0, 5, 0.1}};
 
     const uint64_t vs[] = {PAL, NTSC};
 
@@ -1732,26 +1759,72 @@ static void testOriginalGpuBound(void)
                           .openMs = cells[i].open};
             const double can = 1000.0 / cells[i].gpu < rate ? 1000.0 / cells[i].gpu : rate;
             char name[96];
-            OSlow now, close;
+            OSlow now, close, reads;
 
             s_rng = 253u;
             now = run_original_cost(&R);
             R.order = ORDER_CLOSE;
             s_rng = 253u;
             close = run_original_cost(&R);
+            R.order = ORDER_READS;
+            s_rng = 253u;
+            reads = run_original_cost(&R);
             snprintf(name, sizeof name, "Original %s GPU %.1f tick %.0f opening %.1f",
                      v ? "NTSC" : "PAL", cells[i].gpu, cells[i].tick, cells[i].open);
-            printf("%s: game / pictures a second %4.1f/%4.1f of %4.1f (handed over at the close "
-                   "%4.1f/%4.1f), at most %.0f ms late\n",
-                   name, now.gameFps, now.picFps, can, close.gameFps, close.picFps, now.lateMs);
+            printf(
+                "%s: game / pictures a second %4.1f/%4.1f of %4.1f (handed over at the close "
+                "%4.1f/%4.1f), at most %.0f ms late; tick to GPU end %.1f ms, on screen %.1f old "
+                "(without the room %4.1f a second, %.1f, %.1f)\n",
+                name, now.gameFps, now.picFps, can, close.gameFps, close.picFps, now.lateMs,
+                now.endMs, now.ageMs, reads.picFps, reads.endMs, reads.ageMs);
             cell(now.picFps >= 0.98 * can, "the pictures the GPU can make", name);
-            cell(now.picFps >= 0.995 * close.picFps, "pictures not under the order before", name);
+            /* 45 to 50 ms: the next close's picture and the GPU's end nearly
+               meet, and a few closes that did not wait let it run dry */
+            const bool edge = cells[i].gpu >= 45.0 && cells[i].gpu <= 50.0;
+            cell(now.picFps >= (edge ? 0.99 : 0.995) * close.picFps,
+                 "pictures not under the order before", name);
             cell(now.gameFps > 0.995 * rate, "the game's rate", name);
             cell(now.lateMs < (double)vs[v] / 1e6, "no step a period late", name);
             /* the GPU-bound hint reads the busy ones (window_scene.h) */
             cell(now.skipLate == 0, "a frame left out for the GPU counted as busy", name);
+            /* no older frames on screen for no more pictures: a GPU with work
+               past the next close is not queued behind */
+            if (!edge) {
+                cell(now.picFps > reads.picFps + 0.1 ||
+                         (now.endMs <= reads.endMs + 1.0 && now.ageMs <= reads.ageMs + 1.0),
+                     "no older frames without more pictures", name);
+            }
         }
     }
+}
+
+/* The same GPU where the present returns at its own picture's end: the job
+   holds its own GPU work, so the GPU is idle once it ends and every close
+   that finds it busy by a little is worth its wait */
+static void testOriginalOwnEnd(void)
+{
+    OSlowRun R = {.vsync = NTSC,
+                  .walk = {2.0, 0.0, 0, 0.0},
+                  .presentMs = 0.6,
+                  .stepMs = 0.2,
+                  .tickMs = 5.0,
+                  .owed = OWED_NOW,
+                  .order = ORDER_NOW,
+                  .gpuMs = 38.2,
+                  .ownEnd = true,
+                  .openMs = 0.1};
+    OSlow now, reads;
+
+    s_rng = 253u;
+    now = run_original_cost(&R);
+    R.order = ORDER_READS;
+    s_rng = 253u;
+    reads = run_original_cost(&R);
+    printf("Original NTSC GPU 38.2, the present at its own end: %.1f pictures a second (%.1f "
+           "without the room)\n",
+           now.picFps, reads.picFps);
+    cell(now.picFps > reads.picFps + 1.0, "more pictures", "Original, the present at its own end");
+    cell(now.gameFps > 29.8, "the game's rate", "Original, the present at its own end");
 }
 
 static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, double stepMs,
@@ -3911,6 +3984,7 @@ int main(void)
     testOriginalSlowReads();
     testOriginalBeside();
     testOriginalGpuBound();
+    testOriginalOwnEnd();
     testOriginalUneven();
     testSlowPictures();
     testSlowUneven();

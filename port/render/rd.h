@@ -1278,6 +1278,11 @@ uint64_t rd_original_reads_ago_ns(void);
  * gate's busy: its job, and the submit thread's part of it), ns (UINT64_MAX:
  * none yet); while one is busy, the one before's */
 uint64_t rd_original_ended_ago_ns(void);
+/* The last of those pictures' own work after its reads (its lists' end and
+ * submit, on whichever thread; not its present call) less the waits inside
+ * its reads (the slot's fence, the acquire), ns: below 0 where they are
+ * longer */
+int64_t rd_original_rest_ns(void);
 /* dl_Clear without dl_Swap (gsb_UpdateGSSystem(1)
  * on the movie path, gsb_UpdateGSSystem before gsSystemReady): the lists
  * recorded since rd_begin_frame are dropped unreplayed, as the PS2 drops a

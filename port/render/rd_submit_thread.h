@@ -307,6 +307,8 @@ bool rd_thread_submit_unfinished(void);
  * 0: none): its end, or the start of its GPU wait or present call alone, which
  * the gate does not count busy (any thread, no lock; rd_original_ended_ago_ns) */
 uint64_t rd_thread_submit_free_ns(void);
+/* Its last job's submit, without its present, ns (any thread, no lock) */
+uint64_t rd_thread_submit_own_ns(void);
 /* The tests' seam (rd_tex_test): fn() on the submit thread inside every
  * job, after its submit and before its present call, while the job is
  * still unfinished (rd_thread_submit_unfinished true): a driver's present

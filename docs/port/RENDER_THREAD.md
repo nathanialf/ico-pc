@@ -84,12 +84,16 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   as long as the last ended one (`jobNs`) would end after it: that wait only made the next close late
   (a 66 ms job beside a tick of 20: 15.0 pictures a second, 13.1 with it). A close that used its wait
   up counts as the render thread busy, not as the step late, so a GPU that cannot keep up is named as
-  the cause. The cost is latency, wherever a picture takes the GPU longer than a frame: a picture that
-  would have been left out queues behind the one before. The phone's replay start to present return
-  is about 6 ms longer at 38 ms of GPU. In the model (that phone's present, NTSC, walks to 17.5 ms and ticks to 15)
-  the time from a tick to its picture's end on the GPU grows by 8 to 14 ms on average at 34 to 45 ms
-  of GPU, where pictures are gained; by 8 at 50 and 3 at 55; and by 10 to 13 (21 at most) at 66 to
-  100, with no more pictures from 50 up. Where the whole job of a picture fits in the frame nothing
+  the cause. Nor is it
+  made where the GPU stays fed without it (`pace_original_gpu`): the GPU goes on for one picture's time
+  after the last job's end, where that job held no GPU work of its own, and if the next close's
+  picture reaches the GPU before that ends, a picture shown now would only queue behind it and put an
+  older frame on the screen for no more pictures. Without a GPU time or a job's length it waits.
+  The cost is latency where a picture takes the GPU a little longer than a frame: a picture that
+  would have been left out queues behind the one before. In the model of that phone (its present,
+  walk and tick, NTSC), against no wait, what the screen shows is older by about 4 ms at 36 ms of GPU,
+  5 at 38.2 and 10 at 42, for 1.3 to 1.4 more pictures a second; by 9 at 45 and 12 at 50 for none, where the next picture and
+  the GPU's end nearly meet; from 55 up by nothing. Where the whole job of a picture fits in the frame nothing
   waits and nothing is later. The tick is measured from the frame
   shown before to the close, without the pace's sleeps and the waits for reads. `pace_rate_test`
   (`testOriginalBeside`, `testOriginalGpuBound`) and `rd_next_frame_test` hold the pictures and the game's speed against the

@@ -878,7 +878,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   pictures lost. Pictures bound by the GPU on OpenGL ES's path (`testOriginalGpuBound`: 20 to 70 ms
   of GPU, the present returning at the end of the picture before): 0.98 of the pictures the GPU can
   make, never under the hand-over at the close, the game at its rate, no step a period late, every frame left
-  out counted as busy. Original's
+  out counted as busy, and the screen's frame older than without the wait only where more pictures
+  come (but for 45 to 50 ms of GPU); a present that returns at its own picture's end
+  (`testOriginalOwnEnd`) keeps its gain. Original's
   uneven pictures (`testOriginalUneven`: 100 to 150 ms with long ones of 260 to 340 among them, a rise
   from 30 to 200, 400 throughout): no more lag dropped and no fewer pictures than with the owed lag
   unbounded. Pictures the processor draws at every other frame rate (issue 243), `pace_lock_vsync` at
