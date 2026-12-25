@@ -30,7 +30,7 @@ void rd__plan_pipelines(uint32_t missing);
 /* they were made in ms (0 made: nothing) */
 void rd__plan_made(uint32_t made, double ms);
 /* the state in force has its verdicts and pipelines.  The checks the change did
- * not ask for (SCENE has the size it had: the filter, DISPLAY's rows or the
+ * not ask for (SCENE has the size it had: the filter, the samples or the
  * box alone changed) stand as they were judged in the state before.  One that
  * looks at nothing the two states differ in (rd_check_state.h rd__cs_carries)
  * is kept for this one too (rd_check_kept.h rd__kept_carry, rd_check_record.h

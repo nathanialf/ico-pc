@@ -48,13 +48,9 @@ typedef struct RdCheckState {
 /* the state now */
 void rd__cs_read(RdCheckState *s);
 
-/* the parts that differ.  Two scales that put no point of the target 1/256 of
- * a texel apart are one (exact false): that is the step a device's rasteriser
- * snaps a corner to at best (Vulkan's subPixelPrecisionBits, 8 on the devices
- * met), and the same picture size worked out from the window twice can differ
- * by a float's last places.  A whole scale is the same as itself alone: the
- * renderer draws some passes by other entries at one */
-uint32_t rd__cs_diff(const RdCheckState *a, const RdCheckState *b, bool exact);
+/* the parts that differ, a scale to its last bit: a unit's window or step can
+ * turn over anywhere (the glow's rows go from 16 texels to 24 at one) */
+uint32_t rd__cs_diff(const RdCheckState *a, const RdCheckState *b);
 
 /* the state now as a number: the one of the state of this run it is equal to
  * (rd__cs_diff), else its own.  rd__cs_find: that state, NULL when it was

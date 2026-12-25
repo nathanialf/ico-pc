@@ -71,41 +71,35 @@ void rd__plan_forget(void)
     memset(&s_plan, 0, sizeof(s_plan));
 }
 
-/* the change's line that names a state: one used before that is not the same to
- * the last bit, or a new one beside the nearest of the ones used */
-static void stateLine(int at)
+/* the change's line for a state new to this run at a size of SCENE's it used:
+ * what differs from the nearest one of that size */
+static void newStateLine(void)
 {
     RdCheckState now;
-    const RdCheckState *near = at >= 0 ? rd__cs_find(s_plan.state[at]) : NULL;
+    const RdCheckState *near = NULL;
     uint32_t parts = 0;
     int least = 99;
     char values[600];
     rd__cs_read(&now);
-    for (uint32_t i = 0; at < 0 && i < KNOWN_MAX && i < s_plan.n; i++) {
+    for (uint32_t i = 0; i < KNOWN_MAX && i < s_plan.n; i++) {
         const RdCheckState *s = rd__cs_find(s_plan.state[i]);
+        if (s == NULL || memcmp(s->size[0], now.size[0], sizeof(now.size[0])) != 0) {
+            continue; /* a new size: the change's own line has it */
+        }
+        /* what the checks leave is no part of a state's number */
+        const uint32_t p = rd__cs_diff(s, &now) & (RD_CS_DST - 1u);
         int n = 0;
-        for (uint32_t d = s != NULL ? rd__cs_diff(s, &now, false) : RD_CS_ALL; d != 0u; d >>= 1) {
+        for (uint32_t d = p; d != 0u; d >>= 1) {
             n += (int)(d & 1u);
         }
-        if (s != NULL && n < least) {
+        if (n < least) {
             least = n;
             near = s;
+            parts = p;
         }
     }
-    if (near == NULL) {
-        return;
-    }
-    parts = rd__cs_diff(near, &now, at >= 0);
-    parts &= RD_CS_DST - 1u; /* what the checks leave is no part of a state's number */
-    if (parts == 0u || memcmp(near->size[0], now.size[0], sizeof(now.size[0])) != 0) {
-        return; /* or a new size of SCENE's: the change's own line has it */
-    }
-    rd__cs_values(parts, near, &now, values, sizeof(values));
-    if (at >= 0) {
-        rd__log("display change: a state this run used before; what differs moves no point of the "
-                "picture 1/256 of a pixel: %s",
-                values);
-    } else {
+    if (near != NULL) {
+        rd__cs_values(parts, near, &now, values, sizeof(values));
         rd__log(
             "display change: a state new to this run at a size it used; from the nearest one: %s",
             values);
@@ -124,7 +118,9 @@ void rd__plan_begin(void)
     s_plan.known = at >= 0 && n == 0;
     s_plan.checksMs = n > 0 ? rd__checks_expect_ms(runs) : 0.0;
     s_plan.missing = 0;
-    stateLine(at);
+    if (at < 0) {
+        newStateLine();
+    }
 }
 
 void rd__plan_pipelines(uint32_t missing)
@@ -176,7 +172,7 @@ void rd__plan_known(void)
             memset(s_plan.said[at], 0, sizeof(s_plan.said[at]));
         }
         const int was = s_plan.stood && s_plan.before != state ? find(s_plan.before) : -1;
-        uint32_t parts = was >= 0 ? rd__cs_diff(&s_plan.stoodIn, &now, false) : 0u;
+        uint32_t parts = was >= 0 ? rd__cs_diff(&s_plan.stoodIn, &now) : 0u;
         const uint32_t differs = parts;
         bool apart = false;
         int carried = 0;

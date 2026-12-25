@@ -38,11 +38,12 @@
  *           another size runs none either
  *   rows    (argv[2] "rows") the parts of a state a verdict depends on
  *           (rd_check_state.h): DISPLAY's full rows run the reduction's and
- *           the motion blur's checks again when they come back, and the
- *           renderer says so before it starts; another fog depth path the
- *           fog's two; a verdict judged in a state is not replaced by the one
- *           brought along from another; a scale a float's last place off is
- *           the same state
+ *           the motion blur's checks, those alone, once, and the renderer says
+ *           so before it starts; a reduction that failed at them is off on
+ *           every arrival; another fog depth path runs the fog's two when the
+ *           state comes back; a verdict judged in a state is not replaced by
+ *           the one brought along from another; a scale a float's last place
+ *           off is another state
  *   guard   (argv[2] "guard", OpenGL ES with the Adreno 640's fault faked,
  *           ICO_GL_FAKE_FIRST_PASS_DUAL=1f) the second-source guard's level
  *           raised inside the start's soft fold check, after the motion
@@ -64,6 +65,7 @@
 #include "rd_fog_straight.h"
 #include "rd_glow_box.h"
 #include "rd_change_plan.h"
+#include "rd_check_kept.h"
 #include "rd_check_state.h"
 #include "rd_flat_hw.h"
 #include "rd_internal.h"
@@ -598,8 +600,10 @@ static void table(void)
               rd__check_name(i));
         CHECK(rd__cs_carries(i, RD_CS_FOG_PATH) == !fog, "table: %s and the fog's path",
               rd__check_name(i));
-        CHECK(rd__cs_carries(i, RD_CS_PRESET | RD_CS_FILTER) == rd__cs_row(i),
-              "table: %s, the preset and the filter", rd__check_name(i));
+        CHECK(rd__cs_carries(i, RD_CS_PRESET) == !fog, "table: %s and the preset",
+              rd__check_name(i));
+        CHECK(rd__cs_carries(i, RD_CS_FILTER) == rd__cs_row(i), "table: %s and the filter",
+              rd__check_name(i));
         CHECK(!rd__cs_carries(i, RD_CS_SCENE) && !rd__cs_carries(i, RD_CS_VERDICTS),
               "table: %s and SCENE's size, a check before it", rd__check_name(i));
     }
@@ -639,23 +643,28 @@ static int rows(void)
         rd_shutdown();
         return 77;
     }
-    /* full rows, never judged there */
+    /* full rows, never judged there: the checks at DISPLAY's size, once */
     state(2.0f, 0, 0);
     state(2.0f, 1, 0);
-    CHECK(s_w.all == 0, "rows: DISPLAY's rows changed: %d checks begun", s_w.all);
-    CHECK(rd__plan_under(RD_CHECK_REDUCE) == RD_UNDER_AGAIN &&
-              rd__plan_under(RD_CHECK_MBLUR_SPEC) == RD_UNDER_AGAIN &&
-              rd__plan_under(RD_CHECK_PASTE) != RD_UNDER_AGAIN,
-          "rows: reduce %u, mblur %u, paste %u", rd__plan_under(RD_CHECK_REDUCE),
-          rd__plan_under(RD_CHECK_MBLUR_SPEC), rd__plan_under(RD_CHECK_PASTE));
+    CHECK(strcmp(s_names, "reduce,mblur") == 0, "rows: DISPLAY's rows changed: ran %s", s_names);
+    CHECK(!s_p.known && s_p.expectMs > 0.0 && s_p.opens == 1 && s_p.ends == 1,
+          "rows: known %d, %.1f ms expected, the screen opened %d times, ended %d", s_p.known,
+          s_p.expectMs, s_p.opens, s_p.ends);
+    state(2.0f, 0, 0);
+    again("rows: half rows again");
+    state(2.0f, 1, 0);
+    again("rows: full rows again");
     state(1.0f, 0, 0);
     state(2.0f, 1, 0);
-    CHECK(strcmp(s_names, "reduce,mblur") == 0, "rows: back at the full rows ran: %s", s_names);
-    CHECK(!s_p.known && s_p.expectMs > 0.0, "rows: known %d, %.1f ms expected", s_p.known,
-          s_p.expectMs);
+    again("rows: full rows from another size");
+
+    /* a verdict judged in a state stays when another's is brought there */
     state(1.0f, 0, 0);
+    state(2.0f, 0, 0);
+    rd__plan_gone(rd__kept_state(), RD_CHECK_PASTE);
     state(2.0f, 1, 0);
-    again("rows: the full rows again");
+    CHECK(rd__plan_under(RD_CHECK_PASTE) != RD_UNDER_AGAIN,
+          "rows: paste judged at the full rows is to run again there");
 
     /* the fog's checks brought along to a state on another depth path */
     state(1.0f, 0, 0);
@@ -677,18 +686,18 @@ static int rows(void)
     CHECK(!s_p.known && ran("fog straight") && !ran("mblur") && !ran("paste"),
           "rows: back from another depth path: known %d, ran: %s", s_p.known, s_names);
 
-    /* the last place of a scale */
+    /* the last place of a scale: another state, by its own checks */
+    const float last = nextafterf(2.40625f, 3.0f);
     state(2.40625f, 0, 0);
     state(1.0f, 0, 0);
-    state(nextafterf(2.40625f, 3.0f), 0, 0);
+    state(last, 0, 0);
     CHECK(g_rd.sceneSx != 2.40625f, "rows: the scale is 2.40625 to the last place");
-    again("rows: a scale a float's last place above 2.40625");
-    RdCheckState a, b;
-    rd__cs_read(&a);
-    a.scale[0][0] = 2.0f;
-    b = a;
-    b.scale[0][0] = nextafterf(2.0f, 3.0f);
-    CHECK(rd__cs_diff(&a, &b, false) == RD_CS_SCENE, "rows: a whole scale and one beside it");
+    CHECK(!s_p.known && s_p.expectMs > 0.0 && ran("paste") && ran("glow box"),
+          "rows: a scale a float's last place above 2.40625: known %d, %.1f ms expected, ran: %s",
+          s_p.known, s_p.expectMs, s_names);
+    state(1.0f, 0, 0);
+    state(last, 0, 0);
+    again("rows: that scale again");
     rd_shutdown();
 
     /* a device that fails the reduction's check at full rows alone */
@@ -697,29 +706,30 @@ static int rows(void)
     state(2.0f, 0, 0);
     CHECK(rd__reduce_spec_on(), "rows: the reduction off at half rows");
     state(2.0f, 1, 0);
-    state(1.0f, 0, 0);
-    state(2.0f, 1, 0);
     CHECK(ran("reduce") && !rd__reduce_spec_on(), "rows: failing at full rows: ran %s, it is %s",
           s_names, rd__reduce_spec_on() ? "on" : "off");
-    /* judged there now: the half rows' verdict brought along does not
-       replace it */
-    state(1.0f, 0, 0);
+    /* judged there now: in force on every arrival, by the rows or by the size */
     state(2.0f, 0, 0);
+    again("rows: half rows after the failure");
     CHECK(rd__reduce_spec_on(), "rows: the reduction off at half rows again");
     state(2.0f, 1, 0);
-    CHECK(s_w.all == 0, "rows: DISPLAY's rows changed again: %d checks begun", s_w.all);
-    state(1.0f, 0, 0);
-    state(2.0f, 1, 0);
-    again("rows: back where the reduction failed");
-    CHECK(!rd__reduce_spec_on(), "rows: a verdict brought along replaced the state's own");
-    /* the half rows' pass brought to the full rows, which failed it, and on to
-       a third state: neither is that one's */
+    again("rows: full rows after the failure");
+    CHECK(!rd__reduce_spec_on(), "rows: on where it failed, from the half rows");
     state(1.0f, 0, 0);
     state(2.0f, 0, 0);
     state(2.0f, 1, 0);
-    state(2.0f, 1, 1);
-    CHECK(rd__plan_under(RD_CHECK_REDUCE) == RD_UNDER_AGAIN,
-          "rows: a verdict not in force brought along (%u)", rd__plan_under(RD_CHECK_REDUCE));
+    CHECK(!rd__reduce_spec_on(), "rows: on where it failed, from another size and the half rows");
+    state(1.0f, 0, 0);
+    state(2.0f, 1, 0);
+    /* the ones after it in the table were judged with it passing: once more
+       under what it says here, expected, and the reduction not among them */
+    CHECK(!ran("reduce") && ran("glow box") && !s_p.known && s_p.expectMs > 0.0,
+          "rows: back where the reduction failed: known %d, %.1f ms expected, ran: %s", s_p.known,
+          s_p.expectMs, s_names);
+    state(1.0f, 0, 0);
+    state(2.0f, 1, 0);
+    again("rows: back where the reduction failed, the second time");
+    CHECK(!rd__reduce_spec_on(), "rows: on where it failed, from another size");
     rd_shutdown();
     word("ICO_RD_REDUCE_SPEC", "");
     return -1;

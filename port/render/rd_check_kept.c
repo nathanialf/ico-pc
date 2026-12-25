@@ -79,6 +79,7 @@ static const char *missWhy(int check)
     static char why[240];
     const RdCheckState *now = rd__cs_find(s_cur.set);
     uint32_t least = RD_CS_ALL;
+    bool sized = false; /* one at this size of SCENE's */
     for (int i = 0; i < RD_KEPT_SLOTS; i++) {
         const Kept *k = &s_kept[i];
         if (k->age == 0u || k->check != check) {
@@ -91,10 +92,15 @@ static const char *missWhy(int check)
             return "again: another check before it came out differently";
         }
         const RdCheckState *s = rd__cs_find(k->set);
-        const uint32_t d = s != NULL && now != NULL ? rd__cs_diff(s, now, false) : RD_CS_ALL;
+        if (s == NULL || now == NULL ||
+            memcmp(s->size[0], now->size[0], sizeof(now->size[0])) != 0) {
+            continue;
+        }
+        const uint32_t d = rd__cs_diff(s, now);
         least = bits(d) < bits(least) ? d : least;
+        sized = true;
     }
-    if (least & RD_CS_SCENE) {
+    if (!sized) {
         return "the first time at this size";
     }
     char names[200];

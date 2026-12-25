@@ -238,13 +238,13 @@ the start-up screen as the renderer draws it, and three entries the first page h
   the same words, as its check did, passing and failing; a check that draws is named to the crash
   record first and a kept one is not; the background set's list holds every pipeline the verdicts
   reach (Vulkan); and a start after more sizes than a unit keeps lines for takes its own lines of
-  `checks.txt`; a setting changed at SCENE's own size asks for no check, and coming back to it from
+  `checks.txt`; a setting changed at SCENE's own size asks for none of its checks, and coming back to it from
   another size runs none. The `rows` run (`rd_display_checks_rows`, `rd_start_1x.cmake`, Vulkan): which
   verdicts such a change leaves for the new state, over the whole table (`rd_check_state.h`); DISPLAY's
-  full rows run the reduction's and the motion blur's checks, those alone, when they come back, said
-  before they do; another depth path the fog's; a reduction that fails at full rows alone
-  (`ICO_RD_REDUCE_SPEC=rowsabotage`) is off there, and still off after the half rows' verdict was
-  brought along; a scale a float's last place off is the same state. The `guard` run, on llvmpipe's OpenGL ES with the Adreno 640's fault faked
+  full rows run the reduction's and the motion blur's checks, those alone, once, said before they do;
+  another depth path the fog's when the state comes back; a reduction that fails at full rows alone
+  (`ICO_RD_REDUCE_SPEC=rowsabotage`) is off there on every arrival and on at half rows; a scale a
+  float's last place off is another state. The `guard` run, on llvmpipe's OpenGL ES with the Adreno 640's fault faked
   (`ICO_GL_FAKE_FIRST_PASS_DUAL=1f`), has the second-source guard raised inside the start's soft fold
   check: up and back runs no check from the first time back; after a further raise the checks it can
   change run once more at each size, said before they do; a check that kept nothing while the guard was

@@ -1,7 +1,6 @@
 /* rd_check_state.c: the state a check's verdict is judged in (rd_check_state.h). */
 #include "rd_check_state.h"
 
-#include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -10,7 +9,6 @@
 #include "rd_start_checks.h"
 
 #define STATES_MAX 64 /* the oldest given up for a new one */
-#define APART (1.0f / 256.0f)
 
 static struct {
     RdCheckState s[STATES_MAX];
@@ -38,15 +36,17 @@ static const char *const kWord[RD_CS_WORDS] = {"the preset",
  * quads with the a1x entry */
 #define BASE (RD_CS_SCENE | RD_CS_DISC | RD_CS_NODUAL | RD_CS_LOCAL | RD_CS_DST | RD_CS_VERDICTS)
 
-/* And each one's own parts, by its frame.  Three parts are in no row but the
- * default's:
- *   the preset, the texture filter: these checks record sprites, shadow
- *     strips, clears and fog sheets, no VU draw (rd__vu_extended,
- *     rd_pixel_plan.c), and their textures have one level, so neither
- *     texSampler nor the level choice (rd_replay.c, rd_upload.c) looks at
- *     them; the crack fill's own test does not ask for the preset;
- *   the samples: every replay but the two rows' that name them holds MSAA off
- *     (g_rd.msaaBlocked), or draws on textures of its own.
+/* And each one's own parts, by its frame.  Two parts are in few rows:
+ *   the preset: a fog on SCENE above 1x has the store plan ask whether the
+ *     crack fill will read its depth again (rd_store_plan.c, rd_crack_fill.c
+ *     rd__crack_fill_may), which the preset decides; so the four that draw
+ *     that fog.  The others record sprites, shadow strips and clears, no VU
+ *     draw (rd__vu_extended, rd_pixel_plan.c) and no fog;
+ *   the texture filter: in none.  It is for a mipmapped texture that is
+ *     minified linearly (rd_replay.c texSampler): theirs have one level, and
+ *     the blend's are drawn nearest.
+ * The samples are in the two rows that draw with MSAA; every other replay
+ * holds it off (g_rd.msaaBlocked) or draws on textures of its own.
  * A check without a row depends on every part. */
 static const struct {
     bool row;
@@ -72,7 +72,7 @@ static const struct {
     [RD_CHECK_MASK] = {true, 0},
     /* the scene as the settings ask for it, multisampled too; the path is
        what it chose */
-    [RD_CHECK_FOG] = {true, RD_CS_SAMPLES | RD_CS_FOG_PATH | RD_CS_BLOCKED},
+    [RD_CHECK_FOG] = {true, RD_CS_PRESET | RD_CS_SAMPLES | RD_CS_FOG_PATH | RD_CS_BLOCKED},
     /* the count in the MSAA epoch, resolved into the work buffer the
        composites read */
     [RD_CHECK_MSAA_SHADOW] = {true, RD_CS_SAMPLES | RD_CS_BLOCKED | RD_CS_WORK2},
@@ -80,9 +80,9 @@ static const struct {
     [RD_CHECK_AA0_PAIRS] = {true, RD_CS_AA0},
     [RD_CHECK_AA0_QUADS] = {true, RD_CS_AA0},
     /* they draw, or have nothing to draw, by the fog's depth path */
-    [RD_CHECK_FOG_FILL] = {true, RD_CS_FOG_PATH | RD_CS_BLOCKED},
-    [RD_CHECK_FOG_STRAIGHT] = {true, RD_CS_FOG_PATH | RD_CS_BLOCKED},
-    [RD_CHECK_FOG_ZTEST] = {true, RD_CS_FOG_PATH | RD_CS_BLOCKED},
+    [RD_CHECK_FOG_FILL] = {true, RD_CS_PRESET | RD_CS_FOG_PATH | RD_CS_BLOCKED},
+    [RD_CHECK_FOG_STRAIGHT] = {true, RD_CS_PRESET | RD_CS_FOG_PATH | RD_CS_BLOCKED},
+    [RD_CHECK_FOG_ZTEST] = {true, RD_CS_PRESET | RD_CS_FOG_PATH | RD_CS_BLOCKED},
     [RD_CHECK_COUNT_STRAIGHT] = {true, 0},
     /* the last step at SCENE's size, on textures of its own */
     [RD_CHECK_TAIL_DEPTH] = {true, 0},
@@ -135,18 +135,12 @@ void rd__cs_read(RdCheckState *s)
     s->word[8] = g_rd.msaaBlocked ? 1u : 0u;
 }
 
-uint32_t rd__cs_diff(const RdCheckState *a, const RdCheckState *b, bool exact)
+uint32_t rd__cs_diff(const RdCheckState *a, const RdCheckState *b)
 {
     uint32_t parts = 0;
     for (int i = 0; i < RD_CS_TARGETS; i++) {
-        bool same = memcmp(a->size[i], b->size[i], sizeof(a->size[i])) == 0;
-        for (int k = 0; k < 3 && same; k++) {
-            const float over = k < 2 ? (float)a->size[i][k] : 1.0f;
-            const float d = fabsf(a->scale[i][k] - b->scale[i][k]);
-            const bool whole = a->scale[i][k] == floorf(a->scale[i][k]) ||
-                               b->scale[i][k] == floorf(b->scale[i][k]);
-            same = exact || whole ? d == 0.0f : d * over < APART;
-        }
+        const bool same = memcmp(a->size[i], b->size[i], sizeof(a->size[i])) == 0 &&
+                          memcmp(a->scale[i], b->scale[i], sizeof(a->scale[i])) == 0;
         parts |= same ? 0u : 1u << i;
     }
     for (int i = 0; i < RD_CS_WORDS; i++) {
@@ -172,7 +166,7 @@ uint64_t rd__cs_now(void)
     RdCheckState s;
     rd__cs_read(&s);
     for (int i = 0; i < STATES_MAX; i++) {
-        if (s_cs.id[i] != 0u && (rd__cs_diff(&s_cs.s[i], &s, false) & NUMBERED) == 0u) {
+        if (s_cs.id[i] != 0u && (rd__cs_diff(&s_cs.s[i], &s) & NUMBERED) == 0u) {
             return s_cs.id[i];
         }
     }

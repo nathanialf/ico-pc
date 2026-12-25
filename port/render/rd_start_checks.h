@@ -241,7 +241,7 @@ bool rd__above1x_now(void);
 
 /* a display change's checks (rd_core.c displayPipelines, after the new
  * state's pipelines are made and before a replay draws at it): the ones that
- * waited for a target above 1x and the ones SCENE's new size or sample count
+ * waited for a target above 1x and the ones SCENE's new size or sample count, or DISPLAY's size,
  * asks for again (rd_fog_path.c rd__scene_check_due), in the table's order.
  * _due counts them; _run runs them with one count on the display change's
  * progress screen: base the steps it already shows (the pipelines,
