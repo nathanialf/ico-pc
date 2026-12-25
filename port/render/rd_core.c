@@ -83,6 +83,7 @@ static RdReplayGate s_replayGate; /* rd_set_replay_gate: Frame rate Original's s
  * caller that never calls it has its pictures handed over at the close */
 static const RdFrame *s_heldPicture;
 static int s_heldBusyBy;
+static double s_heldAtMs; /* when it was kept back (rd__now_ms) */
 static bool s_goComes;
 static int s_origBusyBy; /* rd_original_busy_by: the gate's busy, by what (game thread) */
 
@@ -2870,6 +2871,7 @@ static void closeNote(double ms)
 static RdFramePost s_post;
 static RdFramePostLast s_postLast;
 static bool s_postLastHave;
+static double s_askedMs; /* the last close's RD_GATE_WAITs (RdFramePostLast.askedMs) */
 
 void rd_frame_post_take(RdFramePost *out)
 {
@@ -2895,14 +2897,15 @@ void rd_frame_post_text(const RdFramePost *p, char *out, size_t cap)
     if (p->posts == 0 && p->inlines == 0 && p->busySkips == 0) {
         return;
     }
-    snprintf(out, cap,
-             "; its picture handed over in %.1f ms (longest %.1f ms; %u waited for the picture "
-             "before, %.1f ms in all; %u skipped: render thread busy (%u on the picture before, %u "
-             "at its wait for the picture two before's GPU work, %u for the submit thread's "
-             "present)); presents waited inside the step: %u (%.1f ms)",
-             p->posts ? p->postMs / p->posts : 0.0, p->postMaxMs, p->postWaits, p->postWaitMs,
-             p->busySkips, p->busyBy[RD_BUSY_RENDER], p->busyBy[RD_BUSY_SLOT],
-             p->busyBy[RD_BUSY_SUBMIT], p->inlines, p->inlineMs);
+    snprintf(
+        out, cap,
+        "; its picture handed over in %.1f ms (longest %.1f ms; %.1f ms after the close; %u "
+        "waited for the picture before, %.1f ms in all; %u skipped: render thread busy (%u on the picture before, %u "
+        "at its wait for the picture two before's GPU work, %u for the submit thread's "
+        "present)); presents waited inside the step: %u (%.1f ms)",
+        p->posts ? p->postMs / p->posts : 0.0, p->postMaxMs, p->posts ? p->keptMs / p->posts : 0.0,
+        p->postWaits, p->postWaitMs, p->busySkips, p->busyBy[RD_BUSY_RENDER],
+        p->busyBy[RD_BUSY_SLOT], p->busyBy[RD_BUSY_SUBMIT], p->inlines, p->inlineMs);
 }
 
 void rd_frame_post_last_text(const RdFramePostLast *p, char *out, size_t cap)
@@ -2928,13 +2931,17 @@ void rd_frame_post_last_text(const RdFramePostLast *p, char *out, size_t cap)
     default:
         break;
     }
+    if (p->askedMs > 0.0) {
+        const size_t n = strlen(out);
+        snprintf(out + n, cap - n, "; the close waited %.1f ms for the one before", p->askedMs);
+    }
 }
 
 /* waited: a picture handed over that found the render thread busy (a keep
  * frame the gate presents: it waited for the picture before, waitMs) */
 static void postNote(uint32_t frame, int how, double ms, double waitMs, bool waited, int busyBy)
 {
-    s_postLast = (RdFramePostLast){frame, how, ms, waitMs};
+    s_postLast = (RdFramePostLast){frame, how, ms, waitMs, s_askedMs};
     s_postLastHave = true;
     switch (how) {
     case RD_POST_HANDED:
@@ -2980,6 +2987,7 @@ void rd__picture_go(void)
     const RdFrame *f = s_heldPicture;
     if (f != NULL && !rd_thread_on_render()) {
         s_heldPicture = NULL;
+        s_post.keptMs += rd__now_ms() - s_heldAtMs;
         originalShow(f, s_heldBusyBy);
     }
 }
@@ -2999,12 +3007,16 @@ static void originalPicture(const RdFrame *f)
     }
     /* what is busy (rd.h RD_BUSY_*): the 10 s line's skips by cause */
     int busyBy, gate;
+    bool asked = false;
+    const double askedAt = rd__now_ms();
     do {
         busyBy = s_replayGate != NULL ? rd__thread_picture_busy() : RD_BUSY_NONE;
         s_origBusyBy = busyBy; /* the gate reads it (rd_original_busy_by) */
         gate =
             s_replayGate != NULL ? s_replayGate(f->keep, busyBy != RD_BUSY_NONE) : RD_GATE_PRESENT;
+        asked = asked || gate == RD_GATE_WAIT;
     } while (gate == RD_GATE_WAIT); /* the picture before has a moment left to end in */
+    s_askedMs = asked ? rd__now_ms() - askedAt : 0.0;
     if (gate != RD_GATE_PRESENT) {
         /* the window's skip: the last picture stays */
         postNote(f->number, gate == RD_GATE_BUSY ? RD_POST_SKIP_BUSY : RD_POST_SKIP_LATE, 0.0, 0.0,
@@ -3014,6 +3026,7 @@ static void originalPicture(const RdFrame *f)
     if (goComes && s_replayGate != NULL && s_dumpEvery == 0 && rd__replay_frame_post_ok()) {
         s_heldPicture = f;
         s_heldBusyBy = busyBy;
+        s_heldAtMs = rd__now_ms();
         return;
     }
     originalShow(f, busyBy);

@@ -683,13 +683,14 @@ with a fake clock and swapchain; the window only supplies its I/O (`port/platfor
    run on the submit thread; ... but a kept frame (a fade, a load) still waits for the picture
    before, its present included ...` (or `... is replayed and presented inside the game step, the game
    thread waiting ([dev] original_async = false)`); the 10 s game-thread line's `(closing a frame
-   ...; its picture handed over in 0.6 ms (longest 14.2 ms; 3 waited for the picture before, 31.0 ms
-   in all; 12 skipped: render thread busy); presents waited inside the step: 0 (0.0 ms))`; the 10 s
+   ...; its picture handed over in 0.6 ms (longest 14.2 ms; 0.8 ms after the
+   close; 3 waited for the picture before, 31.0 ms in all; 12 skipped: render thread busy); presents waited inside the step: 0 (0.0 ms))`; the 10 s
    line's `steps late N (frames not presented M: the step late L, the render thread busy B;
    frames handed over while the picture before waited for its GPU work G; frames that waited for the
    rest of the picture before R, their time)`; a slow
    step's `, the picture handed over 0.5 ms (0.0 ms waiting for the one before)`, `, the picture
-   replayed inside the step 165.6 ms` or `, the picture not presented (...)`; a present that blocked
+   replayed inside the step 165.6 ms` or `, the picture not presented (...)`, with `; the close waited
+   12.3 ms for the one before` where it did; a present that blocked
    `window: a present blocked N ms in the driver's present call (...; on the submit thread)` or `(...;
    inside the game step)`. `pace_policy_test`'s `testOriginalSplit` holds the hand-over's rates:
    walks of 5 to 40 ms and presents of 1 to 300 ms, the game at 50 steps a second within 2 % and no

@@ -1274,6 +1274,15 @@ int rd_original_busy_by(void);
 /* The time since the last picture handed over at Original ended its reads,
  * ns (UINT64_MAX: none yet), for the gate on the game thread */
 uint64_t rd_original_reads_ago_ns(void);
+/* The time since the last of those pictures to end stopped being busy (the
+ * gate's busy: its job, and the submit thread's part of it), ns (UINT64_MAX:
+ * none yet); while one is busy, the one before's */
+uint64_t rd_original_ended_ago_ns(void);
+/* The last of those pictures' own work after its reads (its lists' end and
+ * submit, on whichever thread; not its present call) less the waits inside
+ * its reads (the slot's fence, the acquire), ns: below 0 where they are
+ * longer */
+int64_t rd_original_rest_ns(void);
 /* dl_Clear without dl_Swap (gsb_UpdateGSSystem(1)
  * on the movie path, gsb_UpdateGSSystem before gsSystemReady): the lists
  * recorded since rd_begin_frame are dropped unreplayed, as the PS2 drops a
@@ -4103,6 +4112,7 @@ typedef struct RdFramePost {
     unsigned posts, postWaits, inlines, busySkips, lateSkips;
     unsigned busyBy[RD_BUSY_REASONS];
     double postMs, postMaxMs, postWaitMs, inlineMs;
+    double keptMs; /* from the closes to the hand-overs, the next frame opened between */
 } RdFramePost;
 
 void rd_frame_post_take(RdFramePost *out);
@@ -4114,7 +4124,8 @@ void rd_frame_post_take(RdFramePost *out);
  * window_orig_words). */
 unsigned rd_thread_gpu_wait_posts_take(void);
 /* The clause of the 10 s line from p: "; its picture handed over in 0.6 ms
- * (longest 14.2 ms; 3 waited for the picture before, 31.0 ms in all; 12
+ * (longest 14.2 ms; 0.8 ms after the close; 3 waited for the picture before,
+ * 31.0 ms in all; 12
  * skipped: render thread busy (2 on the picture before, 10 at its wait for
  * the picture two before's GPU work, 0 for the submit thread's present));
  * presents waited inside the step: 0 (0.0 ms)"; empty when p counts nothing
@@ -4134,13 +4145,16 @@ typedef struct RdFramePostLast {
     uint32_t frame;
     int how;
     double ms, waitMs;
+    double askedMs; /* the gate's asks at the close while the one before was busy (RD_GATE_WAIT) */
 } RdFramePostLast;
 
 bool rd_frame_post_last_take(RdFramePostLast *out);
 /* The slow-step line's words for p: ", the picture handed over 0.5 ms (0.0
  * ms waiting for the one before)", ", the picture replayed inside the step
  * 165.6 ms", ", the picture not presented (the render thread busy)" or ",
- * the picture not presented (the step late)"; out always terminated */
+ * the picture not presented (the step late)", and where the close waited for
+ * the picture before (askedMs) "; the close waited 12.3 ms for the one
+ * before"; out always terminated */
 void rd_frame_post_last_text(const RdFramePostLast *p, char *out, size_t cap);
 
 /* The pieces of timed replay `replay` (RdPerfRecord.passTimed): their

@@ -1933,7 +1933,8 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
 static int orig_gate(int keep, bool busy)
 {
     window_change_paused(true);
-    const int g = window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz);
+    const int g =
+        window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz, s_pres.gpuNs);
     if (g == RD_GATE_WAIT) {
         SDL_DelayNS(200000); /* asked again (pace_policy.h pace_original_ask) */
     }

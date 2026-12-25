@@ -73,10 +73,30 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   once, the gate left out every second picture (walk 35 ms, tick 3 ms: 15 a second for 26), so while
   the picture is busy the gate asks again (`RD_GATE_WAIT`, `port/platform/pace_policy.h`
   (`pace_original_ask`)) until its reads ended one tick ago or the step is a period late, whichever is
-  first: the time it had before, never more. Where the walk is shorter than the tick and both fit in
-  the frame, that time is over at the close and nothing waits. The tick is measured from the frame
+  first. A frame with time to spare waits longer, for as long as the next close stays on time if the
+  reads and the tick take as long again: the
+  frame less the longer of the last picture's reads and the tick (`roomNs`). It is for pictures that
+  take the GPU a little longer than a frame (38 ms for 33.4) where the present returns at the end of
+  the picture before (OpenGL ES): that end comes a few ms after a close, and a frame left out there
+  leaves the GPU without work until the next close. On a phone with 38.2 ms of GPU a picture: 23.3 a
+  second without this wait, 23.7 with the picture handed over at the close, 25.7 with it, of the 26.2
+  the GPU could make. The wait ends as soon as the picture before does. It is not made where a job
+  as long as the last ended one (`jobNs`) would end after it: that wait only made the next close late
+  (a 66 ms job beside a tick of 20: 15.0 pictures a second, 13.1 with it). A close that used its wait
+  up counts as the render thread busy, not as the step late, so a GPU that cannot keep up is named as
+  the cause. Nor is it
+  made where the GPU stays fed without it (`pace_original_gpu`): the GPU goes on for one picture's time
+  after the last job's end, where that job held no GPU work of its own, and if the next close's
+  picture reaches the GPU before that ends, a picture shown now would only queue behind it and put an
+  older frame on the screen for no more pictures. Without a GPU time or a job's length it waits.
+  The cost is latency where a picture takes the GPU a little longer than a frame: a picture that
+  would have been left out queues behind the one before. In the model of that phone (its present,
+  walk and tick, NTSC), against no wait, what the screen shows is older by about 4 ms at 36 ms of GPU,
+  5 at 38.2 and 10 at 42, for 1.3 to 1.4 more pictures a second; by 9 at 45 and 12 at 50 for none, where the next picture and
+  the GPU's end nearly meet; from 55 up by nothing. Where the whole job of a picture fits in the frame nothing
+  waits and nothing is later. The tick is measured from the frame
   shown before to the close, without the pace's sleeps and the waits for reads. `pace_rate_test`
-  (`testOriginalBeside`) and `rd_next_frame_test` hold the pictures and the game's speed against the
+  (`testOriginalBeside`, `testOriginalGpuBound`) and `rd_next_frame_test` hold the pictures and the game's speed against the
   order before, for walks of 2 to 300 ms and ticks of 3 to 30. A picture that waits (a
   capture, a dump run) or a run without the gate keeps the old order. `rd_next_frame_test` holds
   the bytes and the step's time.

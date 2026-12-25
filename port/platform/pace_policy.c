@@ -149,22 +149,82 @@ PaceOrig pace_original_gate(bool keep, bool busy, uint64_t nowNs, uint64_t dueNs
     return busy ? PACE_ORIG_BUSY : PACE_ORIG_PRESENT;
 }
 
-PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
-                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t readWaitNs)
+/* How late a close may hand its picture over with the next close still on
+   time (pace_policy.h): the frame less the longer of the last picture's reads
+   and the tick, which run beside each other; 0 where one is not known */
+static uint64_t original_room(const PaceOrigAsk *a, uint64_t nowNs, uint64_t dueNs,
+                              uint64_t periodNs, uint64_t readsAgoNs)
 {
-    if (a->firstNs == 0) {
+    const uint64_t frame = a->dueNs != 0 && dueNs > a->dueNs ? dueNs - a->dueNs : 0;
+
+    if (frame > 4u * periodNs || a->shownNs == 0 || readsAgoNs >= nowNs ||
+        nowNs - readsAgoNs < a->shownNs) {
+        return 0; /* a load or a resync between; or no reads since the picture */
+    }
+    const uint64_t reads = nowNs - readsAgoNs - a->shownNs;
+    const uint64_t used = reads > a->tickNs ? reads : a->tickNs;
+
+    return frame > used ? frame - used : 0;
+}
+
+/* Leaving out the frame of a close due at dueNs lets the GPU run dry, or
+   that is not known (pace_policy.h "the GPU stays fed"): the picture before,
+   ended at its job's end, goes on for gpuNs after it where the job held no
+   GPU work of its own; the next close's picture reaches the GPU after its
+   reads and rest.  0.9: the GPU's time varies by a few per cent */
+static bool original_dry(const PaceOrigAsk *a, uint64_t nowNs, uint64_t dueNs, uint64_t frameNs,
+                         uint64_t readsNs)
+{
+    if (a->gpuNs == 0 || a->jobNs == 0 || frameNs == 0 ||
+        a->jobNs >= readsNs + a->gpuNs / 10u * 9u) {
+        return true;
+    }
+    const uint64_t jobEnd = a->shownNs + a->jobNs;
+    const uint64_t dry = (jobEnd > nowNs ? jobEnd : nowNs) + a->gpuNs;
+    const int64_t own = (int64_t)readsNs + a->restNs;
+
+    return dueNs + frameNs + (own > 0 ? (uint64_t)own : 0u) + 1000000u > dry;
+}
+
+void pace_original_gpu(PaceOrigAsk *a, uint64_t gpuNs, int64_t restNs)
+{
+    a->gpuNs = gpuNs;
+    a->restNs = restNs;
+}
+
+PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
+                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t endedAgoNs,
+                           uint64_t readWaitNs)
+{
+    const bool again = a->firstNs != 0;
+    if (!again) {
         const uint64_t out = a->sleptNs + (readWaitNs - a->readsNs);
         const uint64_t all = a->shownNs != 0 && nowNs > a->shownNs ? nowNs - a->shownNs : 0;
 
         a->firstNs = nowNs;
         a->tickNs = all > out ? all - out : 0;
+        a->roomNs = original_room(a, nowNs, dueNs, periodNs, readsAgoNs);
+        const uint64_t frame = a->dueNs != 0 && dueNs > a->dueNs ? dueNs - a->dueNs : 0;
+        a->dueNs = dueNs;
+        const uint64_t longest = a->roomNs < periodNs ? a->roomNs : periodNs;
+        if (a->jobNs != 0 && a->shownNs + a->jobNs > dueNs + longest) {
+            a->roomNs = 0; /* a job as long as the last would not end in the wait */
+        } else if (a->roomNs != 0 &&
+                   !original_dry(a, nowNs, dueNs, frame, nowNs - readsAgoNs - a->shownNs)) {
+            a->roomNs = 0; /* the GPU has work past the next close's picture */
+        }
     }
     const PaceOrig g = pace_original_gate(keep, busy, nowNs, dueNs, periodNs);
 
-    if (g == PACE_ORIG_BUSY && dueNs != 0 && readsAgoNs < a->tickNs) {
+    if (g == PACE_ORIG_BUSY && dueNs != 0 &&
+        (readsAgoNs < a->tickNs || nowNs < dueNs + a->roomNs)) {
         return PACE_ORIG_WAIT;
     }
     if (g == PACE_ORIG_PRESENT) {
+        /* the job of the frame shown before, ended (a keep frame shown over a
+           busy one: not known) */
+        const bool ended = a->shownNs != 0 && !busy && endedAgoNs < nowNs - a->shownNs;
+        a->jobNs = ended ? nowNs - endedAgoNs - a->shownNs : 0;
         if (nowNs > a->firstNs) {
             a->waited++;
             a->waitedNs += nowNs - a->firstNs;
@@ -174,7 +234,9 @@ PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs,
         a->readsNs = readWaitNs;
     }
     a->firstNs = 0;
-    return g;
+    /* on time and busy at its first ask, the wait used up: the picture
+       before's doing (also where that one ended in the last 0.2 ms) */
+    return g == PACE_ORIG_LATE && again ? PACE_ORIG_BUSY : g;
 }
 
 void pace_original_slept(PaceOrigAsk *a, uint64_t ns)
