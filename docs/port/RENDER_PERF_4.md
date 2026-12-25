@@ -1446,6 +1446,16 @@ is named with every digit (`display change: a state new to this run at a size it
 one: SCENE's scale 2.8125 x 2.41071 -> ...`), so a check that runs again there has its reason in the
 log. `checks.txt`'s keys hold the sizes in texels alone.
 
+The scale is therefore worked out in one rounding whichever thread asks. The host's thread makes the
+renderer at the start and rounds to nearest; the game's thread applies every change after it and
+rounds toward zero ([MATH.md](MATH.md)): 1080 rows over 448 lines are 2.41071439 in the one and
+2.41071415 in the other, so the start's verdicts were for a scale play did not have, and the first
+return to the window's size ran its checks once more. `rd__apply_display` (`rd_present.c`),
+`rd__target_scale_of` and the reading of `ICO_RD_SCENE_SCALE` (`rd_core.c`) take the game's rounding
+and give the caller's back (`port/platform/fpenv_scope.h`), and so does the start's frame width
+(`window_host.c` `window_start_frame`). A new value that both threads derive belongs under it too
+(`rd_play_scale`, `rd_display_checks_play`).
+
 A change names what it ran, with the reason where a kept result was not taken, and each one's time:
 `display change: the checks that ran: const 45.1 ms, ...; 9 taken from kept results, 3 with nothing
 to run`. A change back to a size already checked runs none and writes no such line.

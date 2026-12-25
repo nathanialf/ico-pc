@@ -244,12 +244,20 @@ the start-up screen as the renderer draws it, and three entries the first page h
   full rows run the reduction's and the motion blur's checks, those alone, once, said before they do;
   another depth path the fog's when the state comes back; a reduction that fails at full rows alone
   (`ICO_RD_REDUCE_SPEC=rowsabotage`) is off there on every arrival and on at half rows; a scale a
-  float's last place off is another state. The `guard` run, on llvmpipe's OpenGL ES with the Adreno 640's fault faked
+  float's last place off is another state. The `play` run (`rd_display_checks_play`): the start on a
+  thread in the host's rounding, the game's first frame and the changes on one in the simulation's; the
+  start's state is play's to the last bit, the first frame runs no check, and
+  the first return to the start's size runs none. The `guard` run, on llvmpipe's OpenGL ES with the Adreno 640's fault faked
   (`ICO_GL_FAKE_FIRST_PASS_DUAL=1f`), has the second-source guard raised inside the start's soft fold
   check: up and back runs no check from the first time back; after a further raise the checks it can
   change run once more at each size, said before they do; a check that kept nothing while the guard was
   raised in it is to run again; the next start takes the motion blur's
   line. What a check drew is the RHI's own draw count across it. No device: SKIP.
+- `rd_play_scale_test.c` (ctest `rd_play_scale`; `rd_start_1x.cmake`): the scales, every named
+  target's size, scale and left edge and a scene-sized temporary's over 30 window sizes, both frame
+  heights, half and full rows, worked out in the host's rounding and in the simulation's: the same
+  bits, the thread's own mode unchanged after it. With a device one frame's SCENE, DISPLAY and present
+  after the start and after two other sizes are the same bytes; their hashes are printed.
 - `rd_display_shown_test.c` (ctests `rd_display_shown`, `rd_display_shown_turned`;
   `rd_start_1x.cmake`): the output read back around a display change made with a frame open: after a
   change between Enhanced's width and Original's the screen keeps the picture before it, byte for

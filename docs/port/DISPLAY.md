@@ -177,7 +177,8 @@ the texels an output pixel on the sparser axis), then both axes are held to the 
 target (4096 on a tile-based GPU) with the shape kept; MSAA on a tile-based GPU halves the scale
 until the multisampled pair fits `RD_MSAA_TILER_BUDGET`. The work buffers keep the PS2's sizes
 at every scale ([RENDER.md](RENDER.md#the-glow-size)). A change logs one `display: scene ...`
-line (`port/render/rd_present.c` (`rd__apply_display`)).
+line (`port/render/rd_present.c` (`rd__apply_display`)). Every thread gets the same bits
+([RENDER_PERF_4.md](RENDER_PERF_4.md#the-checks-of-a-display-change)).
 
 ## Video options and presets
 

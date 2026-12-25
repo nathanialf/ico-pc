@@ -34,6 +34,7 @@
 #include "rd_log_line.h"
 #include "rd_change_plan.h"
 #include "rd_layout_epoch.h"
+#include "fpenv_scope.h"
 #include "rd_made_outside.h" /* what play makes outside the key cache, named */
 #include "rd_internal.h"
 #include "rd_glow_source.h"
@@ -853,7 +854,7 @@ static uint32_t scaled(uint32_t n, float k)
  * ICO_RD_WATER_SCALE=0 (g_rd.waterPs2).  Every other temporary target and
  * every other named target (the work buffers, the shadow levels) is at its
  * GS size, the PS2's, at every scale. */
-void rd__target_scale_of(RdTargetRec *t, int named)
+__attribute__((noinline)) static void targetScaleOf(RdTargetRec *t, int named)
 {
     float sx = 1.0f, sy = 1.0f;
     int scene = named >= 0 ? sceneClass(named) : (t->w == g_rd.gsW && t->h == g_rd.gsH);
@@ -908,6 +909,16 @@ void rd__target_scale_of(RdTargetRec *t, int named)
             t->tw = cw;
         }
     }
+}
+
+/* in the game's rounding, whichever thread makes the target (rd_present.c
+ * rd__apply_display): a named one is made by the host's at the start and
+ * after a change, by the game's at its first frame (rd_reset_scene) */
+void rd__target_scale_of(RdTargetRec *t, int named)
+{
+    const unsigned long long fp = ico_fpenv_scope_enter();
+    targetScaleOf(t, named);
+    ico_fpenv_scope_leave(fp);
 }
 
 static const char *const s_targetNames[RD_TARGET_COUNT] = {
@@ -3751,7 +3762,7 @@ const RdStats *rd_get_stats(void)
  * whatever the Resolution row says (RdSettings.sceneScale, sceneWidth and
  * sceneHeight 0), so a phone run tells the passes' fill (which scales with
  * the texels) from their fixed costs (which do not).  Said once a value */
-static void sceneScaleEnv(RdSettings *st)
+__attribute__((noinline)) static void sceneScaleRead(RdSettings *st)
 {
     static char s_said[16];
     const char *e = getenv("ICO_RD_SCENE_SCALE");
@@ -3778,6 +3789,14 @@ static void sceneScaleEnv(RdSettings *st)
         st->sceneWidth = 0;
         st->sceneHeight = 0;
     }
+}
+
+/* strtof rounds as the thread does: the game's rounding at the start too */
+static void sceneScaleEnv(RdSettings *st)
+{
+    const unsigned long long fp = ico_fpenv_scope_enter();
+    sceneScaleRead(st);
+    ico_fpenv_scope_leave(fp);
 }
 
 int rd_texture_texels(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint8_t *out,

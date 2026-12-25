@@ -44,6 +44,10 @@
  *           state comes back; a verdict judged in a state is not replaced by
  *           the one brought along from another; a scale a float's last place
  *           off is another state
+ *   play    (argv[2] "play") the start on the host's thread at the window's
+ *           size, the game's first frame size and every change on a thread that
+ *           rounds toward zero as the game's does: the start's state is play's
+ *           to the last bit, the first return to it runs no check
  *   guard   (argv[2] "guard", OpenGL ES with the Adreno 640's fault faked,
  *           ICO_GL_FAKE_FIRST_PASS_DUAL=1f) the second-source guard's level
  *           raised inside the start's soft fold check, after the motion
@@ -61,6 +65,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "fpenv.h"
 #include "rd_const_spec.h"
 #include "rd_fog_straight.h"
 #include "rd_glow_box.h"
@@ -735,6 +740,79 @@ static int rows(void)
     return -1;
 }
 
+/* port/platform/sched.c run_host_call: a call from the game's thread */
+static void hostCall(void (*fn)(void *), void *arg)
+{
+    ico_fpenv_host_enter();
+    fn(arg);
+    ico_fpenv_sim_enter();
+}
+
+/* the window at another size, taken at the game's flip */
+static void window(uint32_t w, uint32_t h)
+{
+    RdSettings st;
+    ico_fpenv_host_enter();
+    settings(&st, 0.0f);
+    st.outputWidth = w;
+    st.outputHeight = h;
+    watchReset();
+    rd_set_settings(&st);
+    ico_fpenv_sim_enter();
+    rd_begin_frame();
+    rd_end_frame(0);
+}
+
+static int play(void)
+{
+    /* 270 rows over 224 lines: 1.20535719 to nearest, 1.20535707 toward zero */
+    RdSettings st;
+    ico_fpenv_host_enter();
+    settings(&st, 0.0f);
+    st.outputWidth = 360;
+    st.outputHeight = 270;
+    if (!rd_init(256, 224, &st, NULL)) {
+        printf("SKIP: no device\n");
+        return 77;
+    }
+    rd_precreate_pipelines();
+    (void)rd_fog_selftest();
+    rd_set_display_progress(progress, NULL);
+    rd_set_late_check_fn(late);
+    rd_set_host_call(hostCall);
+    RdCheckState atStart, inPlay;
+    rd__cs_read(&atStart);
+
+    /* the game's first frame at the size the renderer was made for */
+    watchReset();
+    ico_fpenv_sim_enter();
+    rd_reset_scene(256, 224);
+    rd_begin_frame();
+    rd_end_frame(0);
+    ico_fpenv_host_enter();
+    rd__cs_read(&inPlay);
+    char values[400] = "";
+    rd__cs_values(rd__cs_diff(&atStart, &inPlay), &atStart, &inPlay, values, sizeof(values));
+    CHECK(rd__cs_diff(&atStart, &inPlay) == 0, "play: another state at the first frame: %s",
+          values);
+    /* (a pipeline the start's last verdicts chose may be made here) */
+    CHECK(s_w.all == 0, "play: the first frame ran %d checks (%s)", s_w.all, s_names);
+
+    window(360, 270); /* the window's first event: nothing new in it */
+    CHECK(s_w.all == 0, "play: the window's own size ran %d checks (%s)", s_w.all, s_names);
+    window(500, 375);
+    CHECK(s_w.all > 0, "play: a new size ran no check");
+    window(480, 360);
+    window(360, 270);
+    again("play: the first return to the start's size");
+    window(500, 375);
+    again("play: the second size again");
+    ico_fpenv_host_enter();
+    rd_set_host_call(NULL);
+    rd_shutdown();
+    return -1;
+}
+
 /* the motion blur's draws at a start */
 static uint64_t s_mblurAt, s_mblurDraws;
 
@@ -824,6 +902,12 @@ int main(int argc, char **argv)
         const int skip = rows();
         (void)remove(file);
         return skip >= 0 ? skip : ico_check_summary("rd_display_checks_test rows");
+    }
+    if (argc > 2 && strcmp(argv[2], "play") == 0) {
+        rd_set_check_progress_fn(watch);
+        const int skip = play();
+        (void)remove(file);
+        return skip >= 0 ? skip : ico_check_summary("rd_display_checks_test play");
     }
     const bool failing = argc > 2 && strcmp(argv[2], "failing") == 0;
     if (failing) {
