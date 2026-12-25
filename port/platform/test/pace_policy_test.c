@@ -1062,6 +1062,36 @@ static void testOriginalRule(void)
         CHECK(pace_original_ask(&a, false, true, 160 * MS, 0, p, 0, 10 * MS) == PACE_ORIG_BUSY);
     }
     {
+        /* the room of a frame: shown at 100 ms (due then, a frame of 2
+           periods), its reads ended at 118, a tick of 8 ms.  The next close
+           may be 40 - 18 ms late with the one after it on time, so a busy
+           picture is asked about again until the step is a period late; with
+           reads of 35 ms only 5 ms; after a load (due far later) not at all */
+        PaceOrigAsk a;
+
+        memset(&a, 0, sizeof a);
+        CHECK(pace_original_ask(&a, false, false, 100 * MS, 100 * MS, p, UINT64_MAX, 0) ==
+              PACE_ORIG_PRESENT);
+        pace_original_slept(&a, 32 * MS);
+        PaceOrigAsk b = a, c = a;
+        pace_original_slept(&b, 4 * MS);
+        CHECK(pace_original_ask(&a, false, true, 140 * MS, 140 * MS, p, 22 * MS, 0) ==
+              PACE_ORIG_WAIT);
+        CHECK(a.tickNs == 8 * MS && a.roomNs == 2 * p - 18 * MS);
+        CHECK(pace_original_ask(&a, false, true, 159 * MS, 140 * MS, p, 41 * MS, 0) ==
+              PACE_ORIG_WAIT);
+        CHECK(pace_original_ask(&a, false, true, 140 * MS + p, 140 * MS, p, 42 * MS, 0) ==
+              PACE_ORIG_LATE);
+        CHECK(pace_original_ask(&b, false, true, 144 * MS, 140 * MS, p, 9 * MS, 0) ==
+              PACE_ORIG_WAIT);
+        CHECK(b.roomNs == 5 * MS);
+        CHECK(pace_original_ask(&b, false, true, 145 * MS, 140 * MS, p, 10 * MS, 0) ==
+              PACE_ORIG_BUSY);
+        CHECK(pace_original_ask(&c, false, true, 400 * MS, 400 * MS, p, 282 * MS, 0) ==
+              PACE_ORIG_BUSY);
+        CHECK(c.roomNs == 0);
+    }
+    {
         /* a display change of 3 s behind its progress screen in a tick of
            8 ms: the due time moves by it, so the close after it is shown and
            not left out as late, and the tick measured is still 8 ms */

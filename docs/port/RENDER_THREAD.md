@@ -73,10 +73,15 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   once, the gate left out every second picture (walk 35 ms, tick 3 ms: 15 a second for 26), so while
   the picture is busy the gate asks again (`RD_GATE_WAIT`, `port/platform/pace_policy.h`
   (`pace_original_ask`)) until its reads ended one tick ago or the step is a period late, whichever is
-  first: the time it had before, never more. Where the walk is shorter than the tick and both fit in
-  the frame, that time is over at the close and nothing waits. The tick is measured from the frame
+  first. A frame with time to spare waits longer, for as long as the next close stays on time: the
+  frame less the longer of the last picture's reads and the tick (`roomNs`). It is for pictures that
+  take the GPU a little longer than a frame (38 ms for 33.4) where the present returns at the end of
+  the picture before (OpenGL ES): that end comes a few ms after a close, and a frame left out there
+  leaves the GPU without work until the next close, more often the later the hand-over is. The wait
+  ends as soon as the picture before does. Where the whole job of a picture fits in the frame nothing
+  waits. The tick is measured from the frame
   shown before to the close, without the pace's sleeps and the waits for reads. `pace_rate_test`
-  (`testOriginalBeside`) and `rd_next_frame_test` hold the pictures and the game's speed against the
+  (`testOriginalBeside`, `testOriginalGpuBound`) and `rd_next_frame_test` hold the pictures and the game's speed against the
   order before, for walks of 2 to 300 ms and ticks of 3 to 30. A picture that waits (a
   capture, a dump run) or a run without the gate keeps the old order. `rd_next_frame_test` holds
   the bytes and the step's time.

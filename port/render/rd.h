@@ -4103,6 +4103,7 @@ typedef struct RdFramePost {
     unsigned posts, postWaits, inlines, busySkips, lateSkips;
     unsigned busyBy[RD_BUSY_REASONS];
     double postMs, postMaxMs, postWaitMs, inlineMs;
+    double keptMs; /* from the closes to the hand-overs, the next frame opened between */
 } RdFramePost;
 
 void rd_frame_post_take(RdFramePost *out);
@@ -4114,7 +4115,8 @@ void rd_frame_post_take(RdFramePost *out);
  * window_orig_words). */
 unsigned rd_thread_gpu_wait_posts_take(void);
 /* The clause of the 10 s line from p: "; its picture handed over in 0.6 ms
- * (longest 14.2 ms; 3 waited for the picture before, 31.0 ms in all; 12
+ * (longest 14.2 ms; 0.8 ms after the close; 3 waited for the picture before,
+ * 31.0 ms in all; 12
  * skipped: render thread busy (2 on the picture before, 10 at its wait for
  * the picture two before's GPU work, 0 for the submit thread's present));
  * presents waited inside the step: 0 (0.0 ms)"; empty when p counts nothing

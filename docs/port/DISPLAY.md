@@ -681,8 +681,8 @@ with a fake clock and swapchain; the window only supplies its I/O (`port/platfor
    run on the submit thread; ... but a kept frame (a fade, a load) still waits for the picture
    before, its present included ...` (or `... is replayed and presented inside the game step, the game
    thread waiting ([dev] original_async = false)`); the 10 s game-thread line's `(closing a frame
-   ...; its picture handed over in 0.6 ms (longest 14.2 ms; 3 waited for the picture before, 31.0 ms
-   in all; 12 skipped: render thread busy); presents waited inside the step: 0 (0.0 ms))`; the 10 s
+   ...; its picture handed over in 0.6 ms (longest 14.2 ms; 0.8 ms after the
+   close; 3 waited for the picture before, 31.0 ms in all; 12 skipped: render thread busy); presents waited inside the step: 0 (0.0 ms))`; the 10 s
    line's `steps late N (frames not presented M: the step late L, the render thread busy B;
    frames handed over while the picture before waited for its GPU work G; frames that waited for the
    rest of the picture before R, their time)`; a slow

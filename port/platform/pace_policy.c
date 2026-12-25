@@ -149,6 +149,24 @@ PaceOrig pace_original_gate(bool keep, bool busy, uint64_t nowNs, uint64_t dueNs
     return busy ? PACE_ORIG_BUSY : PACE_ORIG_PRESENT;
 }
 
+/* How late a close may hand its picture over with the next close still on
+   time (pace_policy.h): the frame less the longer of the last picture's reads
+   and the tick, which run beside each other; 0 where one is not known */
+static uint64_t original_room(const PaceOrigAsk *a, uint64_t nowNs, uint64_t dueNs,
+                              uint64_t periodNs, uint64_t readsAgoNs)
+{
+    const uint64_t frame = a->dueNs != 0 && dueNs > a->dueNs ? dueNs - a->dueNs : 0;
+
+    if (frame > 4u * periodNs || a->shownNs == 0 || readsAgoNs >= nowNs ||
+        nowNs - readsAgoNs < a->shownNs) {
+        return 0; /* a load or a resync between; or no reads since the picture */
+    }
+    const uint64_t reads = nowNs - readsAgoNs - a->shownNs;
+    const uint64_t used = reads > a->tickNs ? reads : a->tickNs;
+
+    return frame > used ? frame - used : 0;
+}
+
 PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
                            uint64_t periodNs, uint64_t readsAgoNs, uint64_t readWaitNs)
 {
@@ -158,10 +176,13 @@ PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs,
 
         a->firstNs = nowNs;
         a->tickNs = all > out ? all - out : 0;
+        a->roomNs = original_room(a, nowNs, dueNs, periodNs, readsAgoNs);
+        a->dueNs = dueNs;
     }
     const PaceOrig g = pace_original_gate(keep, busy, nowNs, dueNs, periodNs);
 
-    if (g == PACE_ORIG_BUSY && dueNs != 0 && readsAgoNs < a->tickNs) {
+    if (g == PACE_ORIG_BUSY && dueNs != 0 &&
+        (readsAgoNs < a->tickNs || nowNs < dueNs + a->roomNs)) {
         return PACE_ORIG_WAIT;
     }
     if (g == PACE_ORIG_PRESENT) {

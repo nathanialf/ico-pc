@@ -1987,7 +1987,7 @@ static void threadOriginal(void)
                   fp.lateSkips);
         }
         {
-            char text[320];
+            char text[384];
             rd_frame_post_text(&fp, text, sizeof(text));
             CHECK(strstr(text, "; its picture handed over in ") != NULL &&
                       strstr(text, "); presents waited inside the step: ") != NULL,
