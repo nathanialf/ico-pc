@@ -34,13 +34,13 @@ Happy holidays!
 - Quick button presses on a controller or the touch buttons are no longer missed when the game runs slowly.
 - The first start at Original resolution is shorter: the game prepares only what that resolution uses. The rest is prepared the first time you raise the resolution, behind a progress screen; on a slow handheld that can take around half a minute, once.
 - Emptying the logs folder no longer makes the next start slower.
-- On Linux devices with little memory the game sizes its graphics memory to what is free.
+- On Linux devices with little memory the game sizes its largest graphics buffer to what is free.
 - Changing the resolution, the preset or the window size no longer freezes the game silently while it checks the new picture; where that takes time it now happens behind the progress screen, and going back to a resolution you already used is quicker.
 - With Resolution set to Window, the picture stays on screen while you resize the window, and is sharp again a moment after you stop. Before, the game could stand still for many seconds. On Windows the game still pauses while you hold the window's edge.
 - After a change of the preset or the aspect ratio, one picture in the old shape no longer flashes up.
 - On phones using Vulkan, the progress screen now appears when changing the preset or the resolution takes long. It used to stay hidden.
 - On Options > Graphics, stepping through several values of Resolution and the rows like it changes the picture once, when you stop. A value you already used since the game started applies at once. Before, every press changed the picture.
 - On a Chromebook that draws with its graphics chip, the game now measures while you play which of two ways of drawing the 3D scenes is quicker there, and keeps the quicker one. Not yet tried on a Chromebook.
-- On slower devices, busy rooms no longer hold the game up while each picture is being prepared, so more pictures reach the screen at Frame rate Original.
+- On slower devices, busy rooms hold the game up less while each picture is being prepared, so more pictures reach the screen at Frame rate Original.
 - On handhelds without a desktop, copying the game data on the first run now shows its progress. It was a blank screen.
-- If the game data on the storage was damaged, the game now says so while it copies it again.
+- If the game's program file on the storage was damaged, the game now says so while it copies the game data again.
