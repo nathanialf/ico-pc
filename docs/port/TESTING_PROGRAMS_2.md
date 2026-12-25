@@ -872,8 +872,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   one 3 s stall is still dropped; the rule's arms one by one. The tick beside the
   walk (`testOriginalBeside`): walks of 2 to 300 ms and ticks of 3 to 30, the gate asked as the window
   asks it (`pace_original_ask`), against the picture handed over at the close: neither fewer pictures
-  nor a slower game, the game at its rate, no step later; a walk shorter than its tick, both in the
-  frame: the same pictures and no wait; asked once at the walk's end, pictures lost. Original's
+  nor a slower game, the game at its rate, no step later (two cells may be, by their tick and 3 ms at
+  most, for more pictures), a job a little under two frames not waited for; a walk shorter than
+  its tick, the whole job in the frame: the same pictures and no wait; asked once at the walk's end,
+  pictures lost. Pictures bound by the GPU on OpenGL ES's path (`testOriginalGpuBound`: 20 to 70 ms
+  of GPU, the present returning at the end of the picture before): 0.98 of the pictures the GPU can
+  make, never under the hand-over at the close, the game at its rate, no step a period late, every frame left
+  out counted as busy, and the screen's frame older than without the wait only where more pictures
+  come (but for 45 to 50 ms of GPU); a present that returns at its own picture's end
+  (`testOriginalOwnEnd`) keeps its gain. Original's
   uneven pictures (`testOriginalUneven`: 100 to 150 ms with long ones of 260 to 340 among them, a rise
   from 30 to 200, 400 throughout): no more lag dropped and no fewer pictures than with the owed lag
   unbounded. Pictures the processor draws at every other frame rate (issue 243), `pace_lock_vsync` at

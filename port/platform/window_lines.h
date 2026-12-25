@@ -65,7 +65,9 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
    hz (50: 20 ms, else 16.683 ms), with the render thread busy with the
    picture before or not, counting the frames it leaves out by reason.
    RD_GATE_WAIT: the picture before still has its tick's time to end in
-   (pace_policy.h pace_original_ask): asked again after a short sleep.
+   (pace_policy.h pace_original_ask): asked again after a short sleep; a
+   frame left out at that wait's end is a busy one, not a late one.
+   gpuNs: a picture's GPU time (s_pres.gpuNs; 0: not known).
    window_orig_slept: the Original pace's sleep, a pause of the host or a
    display change, not the tick's own time.
    window_orig_step: after each Original pace, whether the step ran past
@@ -80,7 +82,7 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
    longest, in ms), the picture's time (replaySumMs / replays: the replays'
    block mean, the submit thread's times in it) and the frame rate's words;
    then the counts start again. */
-int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz);
+int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz, uint64_t gpuNs);
 void window_orig_slept(uint64_t ns);
 void window_orig_step(bool late);
 const char *window_orig_words(bool original);

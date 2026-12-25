@@ -1798,6 +1798,22 @@ static struct {
     int mode;
 } s_og;
 
+/* The slow-step line's words for a close (rd_frame_post_last_text): the
+ * wait for the picture before named only where there was one */
+static void postLastTextChecks(void)
+{
+    char text[160];
+    RdFramePostLast p = {7, RD_POST_HANDED, 0.5, 0.0, 12.34};
+    rd_frame_post_last_text(&p, text, sizeof(text));
+    CHECK(strcmp(text, ", the picture handed over 0.5 ms (0.0 ms waiting for the one before); the "
+                       "close waited 12.3 ms for the one before") == 0,
+          "slow step: %s", text);
+    p = (RdFramePostLast){8, RD_POST_SKIP_BUSY, 0.0, 0.0, 0.0};
+    rd_frame_post_last_text(&p, text, sizeof(text));
+    CHECK(strcmp(text, ", the picture not presented (the render thread busy)") == 0,
+          "slow step: %s", text);
+}
+
 static int origGate(int keep, bool busy)
 {
     const unsigned n = s_og.calls++;
@@ -1987,7 +2003,7 @@ static void threadOriginal(void)
                   fp.lateSkips);
         }
         {
-            char text[320];
+            char text[384];
             rd_frame_post_text(&fp, text, sizeof(text));
             CHECK(strstr(text, "; its picture handed over in ") != NULL &&
                       strstr(text, "); presents waited inside the step: ") != NULL,
@@ -4468,6 +4484,7 @@ int main(void)
     cacheChecks();
     r8Checks();
     textUploadLogChecks();
+    postLastTextChecks();
     replacementChecks();
     photoGrainChecks();
     slotReloadChecks();

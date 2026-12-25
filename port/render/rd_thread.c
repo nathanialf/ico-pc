@@ -49,6 +49,8 @@ static _Thread_local bool t_retireKept;
 /* the game thread's read waits in all, ns (rd_thread_read_wait_ns) */
 static uint64_t s_readWaitTotalNs;
 static double s_origReadsEndMs; /* the last Original picture's reads ended (s_lk; 0: none) */
+static int64_t s_origRestNs;    /* rd_original_rest_ns's part of this thread (atomic) */
+static uint64_t s_origEndNs; /* the last one's job ended on the render thread (atomic; 0: none) */
 /* what the render thread does in the open hand-over (RdReadPhase: set at
  * the hand-over on the game thread, then by the render thread; read when a
  * game-thread call begins to wait) */
@@ -417,6 +419,12 @@ static void runTramp(Tramp *t, bool picture)
          * end, submit and present there, this thread free for the next */
         rd__submit_post_pending();
         rd__overlay_hand_over_drop(); /* a picture whose present drew nothing */
+        if (t->busy == &s_picBusy) {
+            const double rest = rd__now_ms() - s_origReadsEndMs; /* this thread's own store */
+            __atomic_store_n(&s_origRestNs,
+                             (int64_t)(rest * 1e6) - (int64_t)t_presentNs - (int64_t)t_waitNs,
+                             __ATOMIC_RELAXED);
+        }
         lk();
         publishLocked();
         if (picture) {
@@ -433,6 +441,7 @@ static void runTramp(Tramp *t, bool picture)
         if (t->busy != NULL) {
             if (t->busy == &s_picBusy) {
                 __atomic_store_n(&s_picAhead, 0, __ATOMIC_RELEASE);
+                __atomic_store_n(&s_origEndNs, (uint64_t)(rd__now_ms() * 1e6), __ATOMIC_RELAXED);
             } else if (s_testHook) {
                 s_testHook(RD_THREAD_HOOK_POST_END);
             }
@@ -670,6 +679,25 @@ uint64_t rd_original_reads_ago_ns(void)
     ulk();
     const double ms = rd__now_ms() - at;
     return at == 0.0 ? UINT64_MAX : ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u;
+}
+
+uint64_t rd_original_ended_ago_ns(void)
+{
+    uint64_t at = s_on ? __atomic_load_n(&s_origEndNs, __ATOMIC_RELAXED) : 0;
+    if (at == 0) {
+        return UINT64_MAX;
+    }
+    /* the submit thread's part, where the gate counts it (rd__thread_picture_busy) */
+    const uint64_t submit = rd_thread_submit_ahead_now() ? 0 : rd_thread_submit_free_ns();
+    at = submit > at ? submit : at;
+    const uint64_t now = (uint64_t)(rd__now_ms() * 1e6);
+    return now > at ? now - at : 0;
+}
+
+int64_t rd_original_rest_ns(void)
+{
+    return __atomic_load_n(&s_origRestNs, __ATOMIC_RELAXED) +
+           (rd_thread_submit_on() ? (int64_t)rd_thread_submit_own_ns() : 0);
 }
 
 uint64_t rd_thread_read_wait_ns(void)
