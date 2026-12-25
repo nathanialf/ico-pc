@@ -572,9 +572,80 @@ static struct {
    first name is a change's first again. */
 static void lateEnd(void);
 
+/* what each open check did with its verdict, by its depth: the passes the
+   second-source guard can change drawn before it (rd__check_guard_free), and
+   the counts of the checks run and of the verdicts kept */
+static struct {
+    uint64_t dual[DEPTH_MAX];
+    uint32_t ran[DEPTH_MAX], stored[DEPTH_MAX];
+    uint32_t ranAll, storedAll;
+    uint8_t took; /* RD_UNDER_*: the verdict taken since the last check began */
+} s_under;
+
+static int running(void);
+
+static uint64_t dualPasses(void)
+{
+    RhiStats st;
+    memset(&st, 0, sizeof(st));
+    rhi_get_stats(&st);
+    return st.dualNoDepthPasses;
+}
+
+bool rd__check_guard_free(void)
+{
+    if (running() >= 0 && running() <= RD_CHECK_FLAT_HW) {
+        return true; /* up to the check that asks for the guard: never judged by its level */
+    }
+    return s_c.depth > 0 && s_c.depth <= DEPTH_MAX && dualPasses() == s_under.dual[s_c.depth - 1];
+}
+
+void rd__check_stored(void)
+{
+    s_under.storedAll++;
+}
+
+static uint8_t underNow(bool any)
+{
+    const int level = rd__flat_hw_guard_level();
+    if (any && (level > 0 || (running() >= 0 && running() <= RD_CHECK_FLAT_HW))) {
+        return RD_UNDER_ANY;
+    }
+    return (uint8_t)(RD_UNDER_LEVEL + level); /* no guard: a guard set later is another key */
+}
+
+void rd__check_took(bool any)
+{
+    s_under.took = underNow(any);
+}
+
+static void underBegin(void)
+{
+    if (s_c.depth < DEPTH_MAX) {
+        s_under.dual[s_c.depth] = dualPasses();
+        s_under.ran[s_c.depth] = s_under.ranAll;
+        s_under.stored[s_c.depth] = s_under.storedAll;
+    }
+    s_under.took = RD_UNDER_NOTHING;
+}
+
+static void underEnd(int id)
+{
+    const int d = s_c.depth - 1;
+    if (d < 0 || d >= DEPTH_MAX) {
+        return;
+    }
+    const uint8_t u = s_under.ranAll == s_under.ran[d]
+                          ? (s_under.took ? s_under.took : RD_UNDER_IDLE)
+                      : s_under.storedAll == s_under.stored[d] ? RD_UNDER_AGAIN
+                                                               : underNow(rd__check_guard_free());
+    rd__plan_judged(id, u);
+}
+
 void rd__checks_init(void)
 {
     lateEnd();
+    memset(&s_under, 0, sizeof(s_under));
     memset(s_waits, 0, sizeof(s_waits));
     memset(&s_c, 0, sizeof(s_c));
     memset(s_verdict, 0, sizeof(s_verdict)); /* a renderer made again: its checks again */
@@ -642,6 +713,7 @@ void rd__check_begin(RdCheckId id)
         return;
     }
     const double now = rd__now_ms();
+    underBegin();
     lock();
     if (!s_c.roundOpen) {
         /* a round: the start's, or the re-runs at a new SCENE size */
@@ -696,6 +768,7 @@ void rd__check_end(RdCheckId id)
         return;
     }
     const double now = rd__now_ms();
+    underEnd((int)id);
     lock();
     if (s_c.depth > 0) {
         const int top = running();
@@ -786,9 +859,8 @@ static uint64_t foldWord(uint64_t h, uint64_t v)
 /* From the verdicts in force, in the table's order, never from the history
  * of the checks run: a size that comes back finds the digest it had, and a
  * start at that size the digest a change to it left */
-uint64_t rd__checks_digest(void)
+static uint64_t digest(int id, bool any)
 {
-    const int id = running() >= 0 ? running() : RD_CHECK_COUNT;
     const bool inner = id < RD_CHECK_COUNT && kChecks[id].nested;
     const bool above = rd__above1x_now();
     uint64_t h = 14695981039346656037ull; /* FNV-1a 64's basis */
@@ -803,7 +875,7 @@ uint64_t rd__checks_digest(void)
        sets it), the destination read's form, the scene's samples and, after
        the fog's own check, the depth path it chose */
     if (id > RD_CHECK_FLAT_HW && rd__flat_hw_guard_level() > 0) {
-        h = foldWord(h, (uint64_t)rd__flat_hw_guard_level());
+        h = foldWord(h, any ? 128u : (uint64_t)rd__flat_hw_guard_level());
     }
     if (g_rd.inited) {
         const uint32_t samples = rd_aa_samples(rd__aa_requested());
@@ -816,6 +888,32 @@ uint64_t rd__checks_digest(void)
         }
     }
     return h;
+}
+
+uint64_t rd__checks_digest(void)
+{
+    return digest(running() >= 0 ? running() : RD_CHECK_COUNT, false);
+}
+
+uint64_t rd__checks_digest_any(void)
+{
+    return digest(running() >= 0 ? running() : RD_CHECK_COUNT, true);
+}
+
+uint64_t rd__checks_digest_of(int i, bool any)
+{
+    return digest(i, any);
+}
+
+bool rd__check_holds(int i, bool any, int level)
+{
+    const int now = rd__flat_hw_guard_level();
+    return any ? i <= RD_CHECK_FLAT_HW || (level > 0) == (now > 0) : level == now;
+}
+
+int rd__check_running(void)
+{
+    return running();
 }
 
 /* The checks of units that draw only where a frame target is above 1x: the
@@ -960,6 +1058,7 @@ static const char *s_lateWhy; /* and why no kept result was taken for it */
 
 void rd__check_will_run(const char *why)
 {
+    s_under.ranAll++;
     if (s_lateName != NULL) {
         s_lateRan = true;
         s_lateWhy = why;
@@ -978,14 +1077,19 @@ void rd__checks_kept_note(bool kept)
 
 static bool dueNow(int i, bool above);
 
-double rd__checks_expect_ms(void)
+bool rd__check_display_due(int i)
+{
+    return dueNow(i, rd__checks_above1x_waiting() > 0u);
+}
+
+double rd__checks_expect_ms(const bool *runs)
 {
     const bool above = rd__checks_above1x_waiting() > 0u;
     uint32_t tw, th, have = 0, lack = 0;
     double all = 0.0;
     sceneSize(&tw, &th);
     for (int i = 0; i < RD_CHECK_COUNT; i++) {
-        if (!dueNow(i, above)) {
+        if (!runs[i] || !dueNow(i, above)) {
             continue;
         }
         if (!(s_cost[i].ms > 0.0) || !(s_cost[i].texels > 0.0)) {

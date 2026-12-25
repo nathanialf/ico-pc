@@ -8,7 +8,10 @@
  *   - a state this renderer was in already (the targets' sizes and the
  *     settings the checks' frames are drawn under, rd_check_kept.h
  *     rd__kept_state): its verdicts and its pipelines are kept, so nothing
- *     of it runs again and the change is quick;
+ *     of it runs again and the change is quick.  A check of it whose verdict
+ *     does not hold any more (reached under another level of the
+ *     second-source guard, or not kept) does run: the change is expected to
+ *     take what those took, and is not told as made before;
  *   - else what is due: each check's own time from its last run here, scaled
  *     to the new size (rd_start_checks.h rd__checks_expect_ms), and the
  *     pipelines missing at the time one took in the last change.
@@ -26,8 +29,24 @@ void rd__plan_begin(void);
 void rd__plan_pipelines(uint32_t missing);
 /* they were made in ms (0 made: nothing) */
 void rd__plan_made(uint32_t made, double ms);
-/* the state in force has its verdicts and pipelines */
+/* the state in force has its verdicts and pipelines.  The checks the change did
+ * not ask for (SCENE has the size it had: the filter, DISPLAY's rows or the
+ * box alone changed) stand as they were judged in the state before, and are
+ * kept for this one too (rd_check_kept.h rd__kept_carry,
+ * rd_check_record.h rd__ckr_carry) */
 void rd__plan_known(void);
+
+/* what a check's verdict holds under, for the state it is judged in */
+#define RD_UNDER_NOTHING 0 /* not asked for: the verdict before stands */
+#define RD_UNDER_IDLE 1    /* asked for, and it had nothing to run */
+#define RD_UNDER_ANY 2     /* whatever the second-source guard's level */
+#define RD_UNDER_AGAIN 3   /* nothing kept: the check runs again */
+#define RD_UNDER_LEVEL 4   /* + the guard's level it was reached under */
+/* a check ended (rd_start_checks.c rd__check_end) */
+void rd__plan_judged(int check, uint8_t under);
+/* a state's kept verdict was given up; a check's were, in every state */
+void rd__plan_gone(uint64_t state, int check);
+void rd__plan_gone_all(int check);
 
 /* what a check takes at texels: a part that is always there and one by the
  * texels, from its last run (ms at `at` texels) and the last at another size

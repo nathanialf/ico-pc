@@ -209,6 +209,24 @@ void rd__checks_run(RdCheckId first, RdCheckId last, void (*name)(const char *))
  * depends on what is in force and not on how often a check ran, so a size left and chosen again
  * has the digest it had */
 uint64_t rd__checks_digest(void);
+/* the same for a verdict that holds at every level of the second-source guard: that a guard is in
+ * force is in it, its level is not */
+uint64_t rd__checks_digest_any(void);
+/* the same two for check i, whichever runs */
+uint64_t rd__checks_digest_of(int i, bool any);
+/* whether a verdict of check i holds under the second-source guard's level now: one reached at
+ * level, any: the guard cannot change it (it still knows a guard from none) */
+bool rd__check_holds(int i, bool any, int level);
+/* the innermost check open, -1 none */
+int rd__check_running(void);
+/* whether the running check has drawn nothing the guard's level can change so far: no pass without a
+ * depth that blends by the second source (rhi.h RhiStats.dualNoDepthPasses).  Its verdict is the same
+ * at every level then: run again it would draw the same passes */
+bool rd__check_guard_free(void);
+/* the running check's verdict was kept, or was taken from a kept one (any: one that holds at every
+ * level of the guard) */
+void rd__check_stored(void);
+void rd__check_took(bool any);
 
 /* Whether a target the frame draws into is above 1x on either axis (true
  * where nothing says: no renderer yet).  At 1x the units that draw only
@@ -247,9 +265,12 @@ void rd__check_will_run(const char *why);
 /* a check bracketed outside the table (the blend's, the fog's, the count's
  * under MSAA) took a kept verdict, or not */
 void rd__checks_kept_note(bool kept);
-/* how long the checks a change has due would take if each ran, in ms: each
- * one's last run here, scaled up by SCENE's texels; 0 with nothing measured */
-double rd__checks_expect_ms(void);
+/* whether a display change has check i due (it runs, or takes a kept result) */
+bool rd__check_display_due(int i);
+/* how long the checks a change has due take if the ones of runs (by RdCheckId)
+ * run, in ms: each one's last run here, scaled up by SCENE's texels; 0 with
+ * nothing measured */
+double rd__checks_expect_ms(const bool *runs);
 void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesMs,
                             RdDisplayChecks *out);
 /* how many wait and can run now (0 at 1x) */

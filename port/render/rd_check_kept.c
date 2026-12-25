@@ -3,6 +3,8 @@
 
 #include <string.h>
 
+#include "rd_change_plan.h"
+#include "rd_flat_hw.h"
 #include "rd_internal.h"
 #include "rd_start_checks.h"
 
@@ -13,6 +15,8 @@ typedef struct Kept {
     uint32_t age;  /* 0: a free slot */
     int check;
     bool ok;
+    bool any;  /* holds at every level of the second-source guard ... */
+    int level; /* ... else at this one */
     uint8_t bytes[RD_KEPT_BYTES];
 } Kept;
 
@@ -75,13 +79,18 @@ uint64_t rd__kept_state(void)
     return setOf(sizeNow());
 }
 
-/* everything a verdict of this run can depend on */
+/* everything a verdict of this run can depend on but the second-source
+   guard's level, which is the slot's own (Kept.any, .level) */
+static uint64_t keyOf(uint64_t set, int check, uint64_t digest)
+{
+    return fold(fold(set, &check, sizeof(check)), &digest, sizeof(digest));
+}
+
 static void keyNow(int check)
 {
-    const uint64_t d = rd__checks_digest();
     s_cur.size = sizeNow();
     s_cur.set = setOf(s_cur.size);
-    s_cur.key = fold(fold(s_cur.set, &check, sizeof(check)), &d, sizeof(d));
+    s_cur.key = keyOf(s_cur.set, check, rd__checks_digest_any());
 }
 
 /* why no verdict is taken, for the change's line */
@@ -92,6 +101,9 @@ static const char *missWhy(int check)
         const Kept *k = &s_kept[i];
         if (k->age == 0u || k->check != check || k->size != s_cur.size) {
             continue;
+        }
+        if (k->key == s_cur.key) {
+            return "again: the second-source guard's level is another one since";
         }
         if (k->set == s_cur.set) {
             return "again: another check before it came out differently";
@@ -130,6 +142,7 @@ void rd__kept_drop(int check)
             memset(&s_kept[i], 0, sizeof(s_kept[i]));
         }
     }
+    rd__plan_gone_all(check);
 }
 
 bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
@@ -151,7 +164,8 @@ bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
     keyNow(s_cur.check);
     for (int i = 0; i < RD_KEPT_SLOTS && !s_cur.fresh; i++) {
         Kept *k = &s_kept[i];
-        if (k->age != 0u && k->check == s_cur.check && k->key == s_cur.key) {
+        if (k->age != 0u && k->check == s_cur.check && k->key == s_cur.key &&
+            (k->any || k->level == rd__flat_hw_guard_level())) {
             size_t at = 0;
             for (int p = 0; p < n; p++) {
                 memcpy(parts[p].at, k->bytes + at, parts[p].size);
@@ -159,12 +173,54 @@ bool rd__kept_take(const RdKeptPart *parts, int n, bool *ok)
             }
             k->age = ++s_age;
             s_cur.taken = true;
+            rd__check_took(k->any);
             *ok = k->ok;
             return true;
         }
     }
     rd__check_will_run(missWhy(s_cur.check));
     return false;
+}
+
+/* the place for a verdict: the same key's slot, else a free one, else the
+   oldest, given up */
+static Kept *slotFor(int check, uint64_t key)
+{
+    Kept *k = &s_kept[0];
+    for (int i = 0; i < RD_KEPT_SLOTS; i++) {
+        if (s_kept[i].age != 0u && s_kept[i].check == check && s_kept[i].key == key) {
+            return &s_kept[i];
+        }
+        if (s_kept[i].age < k->age) {
+            k = &s_kept[i];
+        }
+    }
+    if (k->age != 0u) {
+        rd__plan_gone(k->set, k->check);
+    }
+    return k;
+}
+
+bool rd__kept_carry(int check, uint64_t before)
+{
+    const Kept *from = NULL;
+    for (int i = 0; i < RD_KEPT_SLOTS; i++) {
+        const Kept *k = &s_kept[i];
+        if (k->age != 0u && k->check == check && k->set == before &&
+            rd__check_holds(check, k->any, k->level) && (from == NULL || k->age > from->age)) {
+            from = k;
+        }
+    }
+    if (from == NULL) {
+        return false;
+    }
+    Kept v = *from;
+    v.size = sizeNow();
+    v.set = setOf(v.size);
+    v.key = keyOf(v.set, check, rd__checks_digest_of(check, true));
+    v.age = ++s_age;
+    *slotFor(check, v.key) = v;
+    return true;
 }
 
 bool rd__kept_end(int check, bool ok)
@@ -181,18 +237,12 @@ bool rd__kept_end(int check, bool ok)
     if (drop || (!decided && strncmp(words, "not run", 7) == 0) || rhi_device_lost()) {
         return false;
     }
-    Kept *k = &s_kept[0]; /* the same key's slot, else a free one, else the oldest */
-    for (int i = 0; i < RD_KEPT_SLOTS; i++) {
-        if (s_kept[i].age != 0u && s_kept[i].check == check && s_kept[i].key == s_cur.key) {
-            k = &s_kept[i];
-            break;
-        }
-        if (s_kept[i].age < k->age) {
-            k = &s_kept[i];
-        }
-    }
+    Kept *k = slotFor(check, s_cur.key);
     k->age = ++s_age;
     k->key = s_cur.key;
+    k->any = rd__check_guard_free();
+    k->level = rd__flat_hw_guard_level(); /* now: the check itself may have raised it */
+    rd__check_stored();
     k->size = s_cur.size;
     k->set = s_cur.set;
     k->check = check;

@@ -1405,6 +1405,17 @@ own self-tests are kept the same way, and so is the word of a check that found n
 run: the fog's depth path is local"). 512 results are held, so a session through many sizes keeps
 its first ones. The lines `checks.txt` gets are held back and written once a change.
 
+The second-source guard's level (below) counts for the checks it can change alone. A check that drew
+no pass without a depth that blends by the second source (`RhiStats.dualNoDepthPasses`) has the same
+verdict at every level, and is kept, and written to `checks.txt`, as such. Any other's verdict is
+kept under the level in force when it ended, since the check itself may have raised it. Without this
+the motion blur's check (judged at level 1) and the soft fold's (which raised it to 4) ran again at
+the first way back to the start's size on the Adreno 640's OpenGL ES.
+
+A change that leaves SCENE's size (the texture filter, DISPLAY's rows) asks for no check: the
+verdicts stand, and are kept for that state too (`rd__kept_carry`, and `rd__ckr_carry` for the recorded ones; one line: `display change: N kept
+results stand for this state too`), so coming back to it from another size runs none.
+
 A change names what it ran, with the reason where a kept result was not taken, and each one's time:
 `display change: the checks that ran: const 45.1 ms, ...; 9 taken from kept results, 3 with nothing
 to run`. A change back to a size already checked runs none and writes no such line.
@@ -1843,7 +1854,7 @@ one of them fails, the guard is raised (`rd__flat_hw_guard_raise`) to level 3, t
 kept under the flat check's own record key, so the next start asks for it at the flat check's
 turn; and the level in force is part of the checks' digest (`rd__checks_digest`), so
 no later unit's recorded verdict is taken under another level than the one it was reached
-under. On the phone the flat cases held under level 1, and whether a later pass without a depth
+under, unless its check drew nothing the guard can change. On the phone the flat cases held under level 1, and whether a later pass without a depth
 is right there is what these two checks now say: the fold's check drawn twice without a guard
 had failed at its two smaller cases. No setting; a device without the fault never asks, and draws as
 before. No time is given here for any level: the rc bench's rows "v125: second-source guard

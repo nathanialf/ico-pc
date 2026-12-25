@@ -33,6 +33,17 @@
  *   order   a run whose set is finished in the background: the list made
  *           after a change has every pipeline the verdicts reach
  *
+ *   stands  a change that leaves SCENE's size (the texture filter; DISPLAY's
+ *           rows) asks for no check, and coming back to that state from
+ *           another size runs none either
+ *   guard   (argv[2] "guard", OpenGL ES with the Adreno 640's fault faked,
+ *           ICO_GL_FAKE_FIRST_PASS_DUAL=1f) the second-source guard's level
+ *           raised inside the start's soft fold check, after the motion
+ *           blur's was judged: up and back runs no check from the first time
+ *           back, and the next start takes the motion blur's line; a level
+ *           raised after a size was left: the checks its passes can change
+ *           run again there, once, and the renderer says so before it starts
+ *
  * A check that draws is named to the crash record first, a kept one is not.
  * What a check drew is the RHI's own draw count across it.  77 without a
  * device. */
@@ -44,6 +55,7 @@
 #include "rd_fog_straight.h"
 #include "rd_glow_box.h"
 #include "rd_change_plan.h"
+#include "rd_flat_hw.h"
 #include "rd_internal.h"
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
@@ -165,7 +177,8 @@ static int progress(void *ctx, uint32_t done, uint32_t total)
 }
 
 static int s_named, s_namedEnd, s_namedFog;
-static int s_loseAt; /* the device is lost in the change's check of this number */
+static char s_names[400]; /* every name since watchReset */
+static int s_loseAt;      /* the device is lost in the change's check of this number */
 
 static void late(const char *name)
 {
@@ -175,6 +188,10 @@ static void late(const char *name)
     }
     snprintf(s_lastNamed, sizeof(s_lastNamed), "%s", name != NULL ? name : "");
     s_named += name != NULL;
+    if (name != NULL) {
+        const size_t n = strlen(s_names);
+        snprintf(s_names + n, sizeof(s_names) - n, "%s%s", n ? "," : "", name);
+    }
     s_namedEnd += name == NULL;
     s_namedFog += name != NULL && strcmp(name, "fog") == 0;
     if (s_loseAt != 0 && s_named == s_loseAt) {
@@ -187,6 +204,7 @@ static void watchReset(void)
     memset(&s_w, 0, sizeof(s_w));
     memset(&s_p, 0, sizeof(s_p));
     s_named = s_namedEnd = s_namedFog = 0;
+    s_names[0] = '\0';
 }
 
 static void settings(RdSettings *st, float scale)
@@ -244,7 +262,7 @@ static void again(const char *what)
 {
     CHECK(s_w.allDraws == 0u, "%s: the change's checks drew %llu times", what,
           (unsigned long long)s_w.allDraws);
-    CHECK(s_named == 0, "%s: %d checks named to the crash record", what, s_named);
+    CHECK(s_named == 0, "%s: %d checks named to the crash record: %s", what, s_named, s_names);
     CHECK(s_p.known && s_p.expectMs == 0.0, "%s: the renderer expected %.1f ms of it (known %d)",
           what, s_p.expectMs, s_p.known);
 }
@@ -499,6 +517,7 @@ static void fogError(void)
     CHECK(s_namedFog == 0 && g_rd.fogPath == path, "fog error: 1x: named %d times, path %s",
           s_namedFog, rd__fog_path_name(g_rd.fogPath));
     change(2.25f);
+    CHECK(!s_p.known, "fog error: the check that runs again was not expected");
     CHECK(s_namedFog == 1 && g_rd.fogPath == path,
           "fog error: the size of the failed replay again: the check named %d times, path %s",
           s_namedFog, rd__fog_path_name(g_rd.fogPath));
@@ -524,6 +543,92 @@ static void lostInside(void)
     CHECK(s_named == 0 || s_namedEnd == 1, "lost: the next change's end came %d times", s_namedEnd);
 }
 
+/* one setting changed at SCENE's size, another size, and back to it */
+static void stands(void)
+{
+    for (int k = 0; k < 2; k++) {
+        const char *what = k ? "stands: DISPLAY's rows" : "stands: the texture filter";
+        RdSettings st;
+        change(2.0f);
+        for (int i = 0; i < 3; i++) {
+            settings(&st, i == 1 ? 1.0f : 2.0f);
+            st.filterUpgrade = k ? 0 : 1;
+            st.fullHeightScene = k ? 1 : 0;
+            watchReset();
+            rd_set_settings(&st);
+            rd_begin_frame();
+            rd_end_frame(0);
+            if (i == 0) {
+                CHECK(s_w.all == 0, "%s changed: %d checks begun", what, s_w.all);
+            } else if (i == 2) {
+                again(what);
+            }
+        }
+    }
+    change(1.0f);
+}
+
+/* the motion blur's draws at a start */
+static uint64_t s_mblurAt, s_mblurDraws;
+
+static void watchMblur(int what, const char *name)
+{
+    if (strcmp(name, "mblur") == 0 && what == RD_CHECK_PROGRESS_BEGIN) {
+        s_mblurAt = drawsNow();
+    } else if (strcmp(name, "mblur") == 0 && what == RD_CHECK_PROGRESS_END) {
+        s_mblurDraws += drawsNow() - s_mblurAt;
+    }
+    watch(what, name);
+}
+
+static int guard(void)
+{
+    word("ICO_RD_CHECKS_ONLY", "flat,crack fill swap,lamps,paste,mblur,soft fold,tail depth");
+    rd_set_check_progress_fn(watchMblur);
+    if (!start(2.0f)) {
+        printf("SKIP: no device\n");
+        return 77;
+    }
+    const int level = rd__flat_hw_guard_level();
+    CHECK(level == 3, "guard: the start left it at level %d", level);
+    CHECK(s_mblurDraws > 0u, "guard: the start's motion blur check drew nothing");
+    change(3.0f);
+    CHECK(s_named > 0 && !s_p.known, "guard: a new size named %d checks", s_named);
+    change(2.0f);
+    again("guard: back at the start's size, the first time");
+    change(3.0f);
+    again("guard: up again");
+    /* the level raised with both sizes behind: the size in force has every
+       check judged under the level before */
+    CHECK(rd__flat_hw_guard_raise("a test") && rd__flat_hw_guard_level() == 4,
+          "guard: level %d after a raise from 3", rd__flat_hw_guard_level());
+    for (int i = 0; i < 2; i++) {
+        const float at = i ? 3.0f : 2.0f;
+        change(at);
+        CHECK(!s_p.known && s_p.expectMs > 0.0,
+              "guard: at %gx after a raise: known %d, %.1f ms expected", (double)at, s_p.known,
+              s_p.expectMs);
+        CHECK(strstr(s_names, "soft fold") != NULL && strstr(s_names, "mblur") == NULL &&
+                  strstr(s_names, "paste") == NULL,
+              "guard: at %gx after a raise ran: %s", (double)at, s_names);
+    }
+    change(2.0f);
+    again("guard: 2x after a raise, the second time");
+    change(3.0f);
+    again("guard: 3x after a raise, the second time");
+    rd_shutdown();
+    /* the next start: the guard's level and the motion blur's verdict, which
+       was reached under another one, from the record */
+    s_mblurDraws = 0;
+    CHECK(start(2.0f), "guard: no second start");
+    CHECK(rd__flat_hw_guard_level() == 4, "guard: the second start's level %d",
+          rd__flat_hw_guard_level());
+    CHECK(s_mblurDraws == 0u, "guard: the second start's motion blur check drew %llu times",
+          (unsigned long long)s_mblurDraws);
+    rd_shutdown();
+    return -1;
+}
+
 int main(int argc, char **argv)
 {
     costs();
@@ -535,6 +640,11 @@ int main(int argc, char **argv)
     word("ICO_RD_CHECKS_ONLY",
          "shadow count,crack fill swap,lamps,paste,const,mask,aa0 pairs,aa0 quads,"
          "count straight,fog straight,tail depth,glow box,volume pairs,fog ztest");
+    if (argc > 2 && strcmp(argv[2], "guard") == 0) {
+        const int skip = guard();
+        (void)remove(file);
+        return skip >= 0 ? skip : ico_check_summary("rd_display_checks_test guard");
+    }
     const bool failing = argc > 2 && strcmp(argv[2], "failing") == 0;
     if (failing) {
         /* read once a run by some of the units: so a run of its own */
@@ -604,6 +714,7 @@ int main(int argc, char **argv)
     CHECK(rd_display_change_ms() < 0.0, "a new renderer has a change's time (%g)",
           rd_display_change_ms());
     verdicts("passing", true);
+    stands();
     fogError();
     lostInside();
     rd_shutdown();

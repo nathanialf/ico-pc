@@ -150,6 +150,12 @@ int rd__ckr_take(const char *unit, const char *inputs, char *was, size_t wasCap,
  * rerun)" or "<unit>: off for the run (self-test failed on ...)" */
 int rd__ckr_front(const char *unit, const char *inputs, char *was, size_t wasCap, char *detail,
                   size_t detailCap);
+/* A change that did not ask for check again left its recorded units' verdicts in force: this run
+ * takes them at the targets it has now too (in memory, not in the file; rd_check_kept.h
+ * rd__kept_carry is the same for the others).  sameDigest: what the check stands under is what it
+ * was, so a unit whose key does not hold the targets is found as it is.  False: it has none, or
+ * one that does not hold here */
+bool rd__ckr_carry(int check, bool sameDigest);
 /* a recorded unit's verdict written (rd__ckr_store with its words) */
 void rd__ckr_keep(const char *unit, const char *inputs, bool pass, const char *detail);
 /* the same under the checks' digest as it stood at the unit's own lookup (digest: what
