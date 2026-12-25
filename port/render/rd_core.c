@@ -829,10 +829,24 @@ bool rd__work_class(const RdTargetRec *t)
     return !sceneClass(id) && !shadowLevel(id);
 }
 
-static uint32_t scaled(uint32_t n, float k)
+/* the answer goes to memory: the compiler keeps the call between the scope's
+ * two (fpenv_scope.h) */
+__attribute__((noinline)) static void texelsOf(uint32_t n, float k, uint32_t *out)
 {
-    uint32_t v = (uint32_t)((float)n * k + 0.5f);
-    return v ? v : 1;
+    const uint32_t v = (uint32_t)((float)n * k + 0.5f);
+    *out = v ? v : 1u;
+}
+
+/* rd__texels (rd_internal.h) */
+uint32_t rd__texels(uint32_t n, float k)
+{
+    uint32_t v = n;
+    if (k != 1.0f) {
+        const unsigned long long fp = ico_fpenv_scope_enter();
+        texelsOf(n, k, &v);
+        ico_fpenv_scope_leave(fp);
+    }
+    return v;
 }
 
 /* The texture size and scale of a target of GS size t->w x t->h: named is
@@ -882,8 +896,8 @@ __attribute__((noinline)) static void targetScaleOf(RdTargetRec *t, int named)
     }
     t->sx = sx;
     t->sy = sy;
-    t->tw = sx == 1.0f ? t->w : scaled(t->w, sx);
-    t->th = sy == 1.0f ? t->h : scaled(t->h, sy);
+    t->tw = rd__texels(t->w, sx);
+    t->th = rd__texels(t->h, sy);
     t->ox = 0.0f;
     /* Full pixel (rd__apply_display: g_rd.frameCropWe): a frame-wide
      * scene-class target holds the frame's exact visible width, its texels
@@ -900,7 +914,7 @@ __attribute__((noinline)) static void targetScaleOf(RdTargetRec *t, int named)
      * floor(tw / 2) (rd_replay.c rd__frame_group_ex) */
     if (scene && g_rd.frameCropWe > 0.0f && t->w == g_rd.gsW && g_rd.frameCropWe < (float)t->w &&
         sx > 1.0f) {
-        const uint32_t cw = scaled(1u, g_rd.frameCropWe * sx) + 2u * RD_FULL_PIXEL_GUARD;
+        const uint32_t cw = rd__texels(1u, g_rd.frameCropWe * sx) + 2u * RD_FULL_PIXEL_GUARD;
         if (cw < t->tw) {
             /* the frame's centre on the texture's middle texel edge,
              * floor(tw / 2): a whole texel at every width, so the 4:3

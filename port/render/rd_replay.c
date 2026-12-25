@@ -605,6 +605,9 @@ static const RdTargetRec *s_frameCrop;
 /* frameGroupOf's jitter (rd_jitter.h), else NULL */
 static const float *s_frameJitter;
 
+/* the texel size the last FrameCB under the exact viewport was made for */
+static uint32_t s_mapped[2];
+
 RdUniform rd__frame_group_ex(uint32_t targetW, uint32_t targetH, float originX, float originY,
                              float zScale, float regionScale, float scaleX, float scaleY)
 {
@@ -672,11 +675,11 @@ RdUniform rd__frame_group_ex(uint32_t targetW, uint32_t targetH, float originX, 
     cb.misc[1] = (float)g_rd.settings.preset;
     if (s_vpExact && targetW && targetH) {
         /* the viewport setViewport gives the target: its texture size is
-         * rd_core.c rd__target_scale_of's (scaled), the target's texels per
+         * rd_core.c rd__target_scale_of's (rd__texels), the target's texels per
          * GS pixel that over the GS size (the scale itself at an integer
          * scale) */
-        uint32_t tw = scaleX == 1.0f ? targetW : (uint32_t)((float)targetW * scaleX + 0.5f);
-        const uint32_t th = scaleY == 1.0f ? targetH : (uint32_t)((float)targetH * scaleY + 0.5f);
+        uint32_t tw = rd__texels(targetW, scaleX);
+        const uint32_t th = rd__texels(targetH, scaleY);
         float kx = (float)tw / (float)targetW;
         if (crop) {
             /* Full pixel: the texture holds the frame's exact width (tw),
@@ -687,6 +690,8 @@ RdUniform rd__frame_group_ex(uint32_t targetW, uint32_t targetH, float originX, 
             kx = scaleX;
             cb.vpo[2] = crop->ox;
         }
+        s_mapped[0] = tw;
+        s_mapped[1] = th;
         const uint32_t pw = vpExtent(tw ? tw : 1), ph = vpExtent(th ? th : 1);
         cb.vp[0] = 2.0f / (float)pw;
         cb.vp[1] = 2.0f / (float)ph;
@@ -719,6 +724,13 @@ RdUniform rd__frame_group_ex(uint32_t targetW, uint32_t targetH, float originX, 
     return u;
 }
 
+static uint32_t s_mapOff; /* rd__frame_map_off */
+
+uint32_t rd__frame_map_off(void)
+{
+    return s_mapOff;
+}
+
 /* FrameCB of a draw on target tc with XYOFFSET (ox, oy): its GS size,
  * scale and region scale, and its texture's own width where Full pixel
  * crops it (s_frameCrop) */
@@ -728,6 +740,13 @@ static RdUniform frameGroupOf(const RdTargetRec *tc, float ox, float oy, float z
     s_frameJitter = rd__frame_jitter_of(tc);
     const RdUniform u =
         rd__frame_group_ex(tc->w, tc->h, ox, oy, zScale, rd__region_scale(tc), tc->sx, tc->sy);
+    if (s_vpExact && tc->w && tc->h && (s_mapped[0] != tc->tw || s_mapped[1] != tc->th) &&
+        s_mapOff++ == 0u) {
+        rd__log("frame map: a target of %ux%u texels has its draws mapped for %ux%u (%ux%u GS "
+                "pixels at %.9g x %.9g; reported once)",
+                tc->tw, tc->th, s_mapped[0], s_mapped[1], tc->w, tc->h, (double)tc->sx,
+                (double)tc->sy);
+    }
     s_frameCrop = NULL;
     s_frameJitter = NULL;
     return u;

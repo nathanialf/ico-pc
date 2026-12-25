@@ -668,8 +668,7 @@ static void preDisplay(Replay *r, const RdFrame *f)
     g.w = d->w;
     g.h = d->h;
     g.sy = sy;
-    g.th = (uint32_t)((float)d->h * sy + 0.5f);
-    g.th = g.th ? g.th : 1u;
+    g.th = rd__texels(d->h, sy);
     if (!rd__layer_slot_make(RD_LAYER_SLOT_PRE, &g, 0u, "rd pre-upscale display")) {
         return;
     }

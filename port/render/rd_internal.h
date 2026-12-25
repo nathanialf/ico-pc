@@ -3820,6 +3820,13 @@ bool rd__apply_display(void);
 /* tw, th, sx, sy, wide of a target record from its GS size;
  * named = its RdTargetId, -1 for a temporary target (rd_core.c). */
 void rd__target_scale_of(RdTargetRec *t, int named);
+/* The texels n GS pixels have at scale k, to the nearest, at least 1: the one
+ * place a target's size comes from its scale.  In the game's rounding on
+ * every thread (port/platform/fpenv_scope.h): half of an odd height is a tie
+ * (811 / 448 of 224 rows, 405.5), which each rounding settles its own way, so
+ * the texture and the draws' mapping to it (rd_replay.c rd__frame_group_ex)
+ * must not work it out apart. */
+uint32_t rd__texels(uint32_t n, float k);
 bool rd__present_acquire(void);
 /* After a swapchain image is acquired (rd__present_acquire, the
  * movie's acquireOut): the output size becomes the swapchain's when they
@@ -4357,6 +4364,9 @@ RdUniform rd__frame_group_z(uint32_t targetW, uint32_t targetH, float originX, f
  * in g_z.yz. */
 RdUniform rd__frame_group_ex(uint32_t targetW, uint32_t targetH, float originX, float originY,
                              float zScale, float regionScale, float scaleX, float scaleY);
+/* FrameCBs made for a target of another texel size than its texture's: a
+ * fault (logged once), 0 in every run */
+uint32_t rd__frame_map_off(void);
 /* The region scale of a draw into tc: 512 / W on a target of the native
  * frame's GS size W x H (g_rd.gsW x gsH: SCENE, WORK2, AURA_WORK, the shadow
  * count, a block the game sizes as the frame) when W is not 512 (FrameCB

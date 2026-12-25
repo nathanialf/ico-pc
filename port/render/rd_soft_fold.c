@@ -1726,9 +1726,9 @@ bool rd__soft_fold_selftest(void)
     };
     const RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     const bool own = sc && sc->w >= 16u && sc->h >= 16u && sc->th && sc->sx > 1.0f &&
-                     sc->sy > 1.0f && (uint32_t)lrintf((float)sc->w * sc->sx) >= sc->w;
+                     sc->sy > 1.0f && rd__texels(sc->w, sc->sx) >= sc->w;
     if (own) {
-        cases[0].w = (uint32_t)lrintf((float)sc->w * sc->sx);
+        cases[0].w = rd__texels(sc->w, sc->sx);
         cases[0].h = sc->th;
         cases[0].gsW = sc->w;
         cases[0].gsH = sc->h;

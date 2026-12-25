@@ -257,7 +257,10 @@ the start-up screen as the renderer draws it, and three entries the first page h
   target's size, scale and left edge and a scene-sized temporary's over 30 window sizes, both frame
   heights, half and full rows, worked out in the host's rounding and in the simulation's: the same
   bits, the thread's own mode unchanged after it. With a device one frame's SCENE, DISPLAY and present
-  after the start and after two other sizes are the same bytes; their hashes are printed.
+  after the start and after two other sizes are the same bytes, at full and half rows, half of an odd
+  height among them, and (Vulkan) where textures that do not fit halve the scale at full rows; every
+  draw is mapped to the texel size of its target's texture (`rd__frame_map_off`). The hashes are
+  printed; the argument `all` draws all 30 sizes at both rows, to compare two builds by.
 - `rd_display_shown_test.c` (ctests `rd_display_shown`, `rd_display_shown_turned`;
   `rd_start_1x.cmake`): the output read back around a display change made with a frame open: after a
   change between Enhanced's width and Original's the screen keeps the picture before it, byte for
