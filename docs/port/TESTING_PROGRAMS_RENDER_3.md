@@ -239,10 +239,16 @@ the start-up screen as the renderer draws it, and three entries the first page h
   record first and a kept one is not; the background set's list holds every pipeline the verdicts
   reach (Vulkan); and a start after more sizes than a unit keeps lines for takes its own lines of
   `checks.txt`; a setting changed at SCENE's own size asks for no check, and coming back to it from
-  another size runs none. The `guard` run, on llvmpipe's OpenGL ES with the Adreno 640's fault faked
+  another size runs none. The `rows` run (`rd_display_checks_rows`, `rd_start_1x.cmake`, Vulkan): which
+  verdicts such a change leaves for the new state, over the whole table (`rd_check_state.h`); DISPLAY's
+  full rows run the reduction's and the motion blur's checks, those alone, when they come back, said
+  before they do; another depth path the fog's; a reduction that fails at full rows alone
+  (`ICO_RD_REDUCE_SPEC=rowsabotage`) is off there, and still off after the half rows' verdict was
+  brought along; a scale a float's last place off is the same state. The `guard` run, on llvmpipe's OpenGL ES with the Adreno 640's fault faked
   (`ICO_GL_FAKE_FIRST_PASS_DUAL=1f`), has the second-source guard raised inside the start's soft fold
   check: up and back runs no check from the first time back; after a further raise the checks it can
-  change run once more at each size, said before they do; the next start takes the motion blur's
+  change run once more at each size, said before they do; a check that kept nothing while the guard was
+  raised in it is to run again; the next start takes the motion blur's
   line. What a check drew is the RHI's own draw count across it. No device: SKIP.
 - `rd_display_shown_test.c` (ctests `rd_display_shown`, `rd_display_shown_turned`;
   `rd_start_1x.cmake`): the output read back around a display change made with a frame open: after a

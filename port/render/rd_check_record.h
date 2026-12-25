@@ -153,16 +153,18 @@ int rd__ckr_front(const char *unit, const char *inputs, char *was, size_t wasCap
 /* A change that did not ask for check again left its recorded units' verdicts in force: this run
  * takes them at the targets it has now too (in memory, not in the file; rd_check_kept.h
  * rd__kept_carry is the same for the others).  sameDigest: what the check stands under is what it
- * was, so a unit whose key does not hold the targets is found as it is.  False: it has none, or
- * one that does not hold here */
+ * was, so a unit whose key does not hold the targets is found as it is.  A verdict judged at the
+ * targets it has now (this run's, or a line of the file) is never replaced.  False: it has none,
+ * or one that does not hold here */
 bool rd__ckr_carry(int check, bool sameDigest);
 /* a recorded unit's verdict written (rd__ckr_store with its words) */
 void rd__ckr_keep(const char *unit, const char *inputs, bool pass, const char *detail);
 /* the same under the checks' digest as it stood at the unit's own lookup (digest: what
  * rd__checks_digest returned then), for a verdict's detail changed by a later check in the
  * same run (the second-source guard's raised level, rd_flat_hw.h): written with the digest of
- * the moment it would lie under a key no later start looks up */
-void rd__ckr_keep_at(const char *unit, const char *inputs, bool pass, const char *detail,
+ * the moment it would lie under a key no later start looks up.  check: the unit's own; the
+ * check that runs meanwhile has kept nothing by it */
+void rd__ckr_keep_at(int check, const char *unit, const char *inputs, bool pass, const char *detail,
                      uint64_t digest);
 /* the inputs most units' tests read, for their keys: SCENE's size in texels
  * and in GS pixels, DISPLAY's in texels, the blend's form ("SCENE 3042x1440

@@ -31,9 +31,11 @@ void rd__plan_pipelines(uint32_t missing);
 void rd__plan_made(uint32_t made, double ms);
 /* the state in force has its verdicts and pipelines.  The checks the change did
  * not ask for (SCENE has the size it had: the filter, DISPLAY's rows or the
- * box alone changed) stand as they were judged in the state before, and are
- * kept for this one too (rd_check_kept.h rd__kept_carry,
- * rd_check_record.h rd__ckr_carry) */
+ * box alone changed) stand as they were judged in the state before.  One that
+ * looks at nothing the two states differ in (rd_check_state.h rd__cs_carries)
+ * is kept for this one too (rd_check_kept.h rd__kept_carry, rd_check_record.h
+ * rd__ckr_carry); any other is to run when this state comes back, and is
+ * expected to.  A verdict judged in this state before stays its own */
 void rd__plan_known(void);
 
 /* what a check's verdict holds under, for the state it is judged in */
@@ -42,6 +44,8 @@ void rd__plan_known(void);
 #define RD_UNDER_ANY 2     /* whatever the second-source guard's level */
 #define RD_UNDER_AGAIN 3   /* nothing kept: the check runs again */
 #define RD_UNDER_LEVEL 4   /* + the guard's level it was reached under */
+/* the same of check in the state now */
+uint8_t rd__plan_under(int check);
 /* a check ended (rd_start_checks.c rd__check_end) */
 void rd__plan_judged(int check, uint8_t under);
 /* a state's kept verdict was given up; a check's were, in every state */

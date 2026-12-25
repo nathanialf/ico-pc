@@ -1408,13 +1408,43 @@ its first ones. The lines `checks.txt` gets are held back and written once a cha
 The second-source guard's level (below) counts for the checks it can change alone. A check that drew
 no pass without a depth that blends by the second source (`RhiStats.dualNoDepthPasses`) has the same
 verdict at every level, and is kept, and written to `checks.txt`, as such. Any other's verdict is
-kept under the level in force when it ended, since the check itself may have raised it. Without this
+kept under the level in force when it ended, since the check itself may have raised it; the flat
+check's line that a raise writes meanwhile is no result of the check that raised. Without this
 the motion blur's check (judged at level 1) and the soft fold's (which raised it to 4) ran again at
 the first way back to the start's size on the Adreno 640's OpenGL ES.
 
 A change that leaves SCENE's size (the texture filter, DISPLAY's rows) asks for no check: the
-verdicts stand, and are kept for that state too (`rd__kept_carry`, and `rd__ckr_carry` for the recorded ones; one line: `display change: N kept
-results stand for this state too`), so coming back to it from another size runs none.
+verdicts in force stay. Whether such a verdict is also kept for the new state, so that coming back to
+it from another size does not run the check, is asked of each check by what its frame looks at
+(`rd_check_state.h` `rd__cs_carries`; the table with its reasons is in `rd_check_state.c`):
+
+| check | its verdict depends on |
+|---|---|
+| every one | SCENE's size, scale and left edge, the disc's shadow step, the two-pass blend, the destination read's form, the fog's local read, the verdicts of the checks before it |
+| reduce, mblur, mblur forms, mblur gather, mblur axis | and DISPLAY's size and scale (a case from or at DISPLAY's own size) |
+| aa0 pairs, aa0 quads | and AA0's |
+| fog fill, fog straight, fog ztest | and the fog's depth path, and whether MSAA is held off |
+| fog | and the scene's samples, the path, MSAA held off |
+| the shadow count under MSAA | and the samples, MSAA held off, WORK2's size and scale |
+| blend, shadow count, paste, soft fold, const, mask, count straight, tail depth, glow box, volume bounds, volume pairs | nothing more |
+| a check without a row | everything |
+
+The preset and the texture filter are in no row but the last: these checks draw sprites, shadow
+strips, clears and fog sheets on textures of one level, and no VU geometry. A verdict that depends
+on a part that differs is not kept for the new state: its check runs when that state comes back, and
+the change is expected to take its time. A verdict judged in the new state earlier in the run stays
+its own; the one brought along never replaces it, nor a line of `checks.txt`. One line says it:
+`display change: N kept results stand for this state too, which differs in DISPLAY's size ...; to run
+again when it comes back: reduce, mblur`.
+
+Two states whose scales put no point of a target 1/256 of a texel apart are one state (`rd__cs_diff`):
+the scale is worked out from the window again at each change and can differ in a float's last places. A
+whole scale is the same as itself alone: some passes have other entries there.
+The log says so with every digit (`display change: a state this run used before; what differs moves
+no point of the picture 1/256 of a pixel: SCENE's scale ...`), and a state that is new at a size
+already used is named the same way (`display change: a state new to this run at a size it used; from
+the nearest one: ...`), so a check that runs again there has its reason in the log. `checks.txt`'s keys
+hold the sizes in texels alone.
 
 A change names what it ran, with the reason where a kept result was not taken, and each one's time:
 `display change: the checks that ran: const 45.1 ms, ...; 9 taken from kept results, 3 with nothing

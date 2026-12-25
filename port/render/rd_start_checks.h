@@ -217,12 +217,17 @@ uint64_t rd__checks_digest_of(int i, bool any);
 /* whether a verdict of check i holds under the second-source guard's level now: one reached at
  * level, any: the guard cannot change it (it still knows a guard from none) */
 bool rd__check_holds(int i, bool any, int level);
+/* check i's verdict in force: 0 none (one the digest does not hold too: the blend's, the fog's),
+ * 1 failed, 2 passed */
+int rd__check_verdict(int i);
 /* the innermost check open, -1 none */
 int rd__check_running(void);
 /* whether the running check has drawn nothing the guard's level can change so far: no pass without a
  * depth that blends by the second source (rhi.h RhiStats.dualNoDepthPasses).  Its verdict is the same
  * at every level then: run again it would draw the same passes */
 bool rd__check_guard_free(void);
+/* the checks up to the one that asks for the guard: never judged by its level */
+bool rd__check_guard_free_id(int i);
 /* the running check's verdict was kept, or was taken from a kept one (any: one that holds at every
  * level of the guard) */
 void rd__check_stored(void);

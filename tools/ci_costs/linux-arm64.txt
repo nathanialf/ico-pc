@@ -611,6 +611,7 @@ rd_display_change_gl 4.01
 rd_display_checks 38  # estimate: 19 s on the build PC (linux-x64, gcc) times 2
 rd_display_checks_fail 11  # estimate: 5.4 s on the build PC (linux-x64, gcc) times 2
 rd_display_checks_guard_gles 24  # estimate: 12 s on the build PC (linux-x64, gcc) times 2
+rd_display_checks_rows 24  # estimate: 12 s on the build PC (linux-x64, gcc) times 2
 rd_display_shown 40  # estimate: 20 s on the build PC (linux-x64, gcc) times 2
 rd_display_shown_turned 10  # estimate: 5 s on the build PC (linux-x64, gcc) times 2
 rd_draw_pattern_adreno 78.82

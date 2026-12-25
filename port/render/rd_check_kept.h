@@ -62,7 +62,9 @@ void rd__kept_drop(int check);
 uint64_t rd__kept_state(void);
 /* a change that did not ask for check again left its verdict in force: the one
  * kept for the state before (rd__kept_state then) is kept for the state now
- * too, so that a change back to it takes it.  False: none was kept there */
+ * too, so that a change back to it takes it.  The caller asks
+ * rd_check_state.h rd__cs_carries first.  A verdict judged in the state now is
+ * never replaced.  False: none was kept there */
 bool rd__kept_carry(int check, uint64_t before);
 void rd__kept_forget(void);
 

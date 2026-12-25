@@ -592,10 +592,15 @@ static uint64_t dualPasses(void)
     return st.dualNoDepthPasses;
 }
 
+bool rd__check_guard_free_id(int i)
+{
+    return i >= 0 && i <= RD_CHECK_FLAT_HW;
+}
+
 bool rd__check_guard_free(void)
 {
-    if (running() >= 0 && running() <= RD_CHECK_FLAT_HW) {
-        return true; /* up to the check that asks for the guard: never judged by its level */
+    if (rd__check_guard_free_id(running())) {
+        return true;
     }
     return s_c.depth > 0 && s_c.depth <= DEPTH_MAX && dualPasses() == s_under.dual[s_c.depth - 1];
 }
@@ -911,6 +916,11 @@ bool rd__check_holds(int i, bool any, int level)
     return any ? i <= RD_CHECK_FLAT_HW || (level > 0) == (now > 0) : level == now;
 }
 
+int rd__check_verdict(int i)
+{
+    return s_verdict[i];
+}
+
 int rd__check_running(void)
 {
     return running();
@@ -1053,15 +1063,15 @@ static void lateEnd(void)
     s_lateSaid = false;
 }
 
-static bool s_lateRan;        /* the check of a display change ran */
-static const char *s_lateWhy; /* and why no kept result was taken for it */
+static bool s_lateRan;      /* the check of a display change ran */
+static char s_lateWhy[240]; /* and why no kept result was taken for it, "" nothing to say */
 
 void rd__check_will_run(const char *why)
 {
     s_under.ranAll++;
     if (s_lateName != NULL) {
         s_lateRan = true;
-        s_lateWhy = why;
+        snprintf(s_lateWhy, sizeof(s_lateWhy), "%s", why != NULL ? why : "");
         if (s_lateFn != NULL) {
             s_lateFn(s_lateName); /* a run that ends in it: named at the next start */
             s_lateSaid = true;
@@ -1167,7 +1177,7 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
         s_waits[i] = false;
         s_lateName = kChecks[i].name;
         s_lateRan = false;
-        s_lateWhy = NULL;
+        s_lateWhy[0] = '\0';
         if (alwaysRuns(i)) {
             rd__check_will_run(first ? NULL : "again: no result of it is kept");
         }
@@ -1193,8 +1203,8 @@ void rd__checks_display_run(uint32_t base, uint32_t pipelines, double pipelinesM
         if (!kept && s_lateRan) {
             costNote(i, ms);
             const int k = snprintf(ran + ranAt, sizeof(ran) - ranAt, "%s%s %.1f ms%s%s%s",
-                                   ranAt ? ", " : "", kChecks[i].name, ms, s_lateWhy ? " (" : "",
-                                   s_lateWhy ? s_lateWhy : "", s_lateWhy ? ")" : "");
+                                   ranAt ? ", " : "", kChecks[i].name, ms, s_lateWhy[0] ? " (" : "",
+                                   s_lateWhy, s_lateWhy[0] ? ")" : "");
             ranAt += k > 0 && (size_t)k < sizeof(ran) - ranAt ? (size_t)k : 0u;
         }
         if (waited) {

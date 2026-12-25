@@ -263,9 +263,11 @@ static const char *wordSet(const char *const *names, char *buf, size_t cap)
     return NULL;
 }
 
-/* rd__ckr_keep_at's digest, in force for its one write */
+/* rd__ckr_keep_at's digest, in force for its one write, and the check whose
+   unit it writes for (-1: the check that runs) */
 static bool s_keyDigestSet;
 static uint64_t s_keyDigest;
+static int s_storeFor = -1;
 /* the key of a verdict that holds at every level of the second-source guard */
 static bool s_keyAny;
 
@@ -446,11 +448,10 @@ static void sceneNow(uint32_t *tw, uint32_t *th)
     *th = sc != NULL ? sc->th : 0u;
 }
 
-static void forceNote(const char *unit, const char *inputs, bool pass, bool any, const char *date,
-                      const char *detail)
+static void forceNote(int check, const char *unit, const char *inputs, bool pass, bool any,
+                      const char *date, const char *detail)
 {
     char tg[160], head[80], tail[320];
-    const int check = rd__check_running();
     rd__ckr_targets(tg, sizeof tg);
     inputs = inputs != NULL ? inputs : "?";
     const char *p = strstr(inputs, tg);
@@ -490,6 +491,17 @@ static void forceNote(const char *unit, const char *inputs, bool pass, bool any,
     snprintf(s_force[i].detail, sizeof s_force[i].detail, "%s", detail != NULL ? detail : "-");
 }
 
+static bool readText(const char *path);
+
+/* whether checks.txt has a line of the unit under this key, whatever it says */
+static bool inFile(const char *unit, const char *key)
+{
+    const char *file = fileName();
+    char date[32], detail[256];
+    return file != NULL && readText(file) &&
+           rd_ckr_decide(s_text, unit, key, date, sizeof date, detail, sizeof detail) != RD_CKR_RUN;
+}
+
 bool rd__ckr_carry(int check, bool sameDigest)
 {
     char tg[160], in[600], key[700];
@@ -512,8 +524,11 @@ bool rd__ckr_carry(int check, bool sameDigest)
         s_keyDigestSet = true;
         keyOf(in, key, sizeof key);
         s_keyDigestSet = false;
-        memPut(markOf(s_force[i].unit, strlen(s_force[i].unit), key, strlen(key)), s_force[i].pass,
-               s_force[i].date, s_force[i].detail);
+        const uint64_t at = markOf(s_force[i].unit, strlen(s_force[i].unit), key, strlen(key));
+        /* one judged at these targets, in this run or in checks.txt, is theirs */
+        if (memGet(at, NULL, 0, NULL, 0) == RD_CKR_RUN && !inFile(s_force[i].unit, key)) {
+            memPut(at, s_force[i].pass, s_force[i].date, s_force[i].detail);
+        }
         any = true;
     }
     return any;
@@ -665,8 +680,8 @@ int rd__ckr_lookup(const char *unit, const char *const *wordNames, const char *i
         }
         if (v != RD_CKR_RUN) {
             rd__check_took(keys == 1 || k > 0);
-            forceNote(unit, inputs, v == RD_CKR_PASSED, keys == 1 || k > 0, date ? date : "?",
-                      detail);
+            forceNote(rd__check_running(), unit, inputs, v == RD_CKR_PASSED, keys == 1 || k > 0,
+                      date ? date : "?", detail);
         }
     }
     if (recorded != RD_CKR_RUN && v == RD_CKR_RUN) {
@@ -730,8 +745,13 @@ void rd__ckr_store(const char *unit, const char *const *wordNames, const char *i
     }
     (void)rd_ckr_put_held(s_text, unit, pass, now, detail, key, out, sizeof out, startLine);
     memPut(own, pass, now, detail);
-    rd__check_stored();
-    forceNote(unit, inputs, pass, any, now, detail);
+    if (s_storeFor < 0) {
+        rd__check_stored();
+        forceNote(rd__check_running(), unit, inputs, pass, any, now, detail);
+    } else {
+        /* another check's line, written while this one runs: no verdict of it */
+        forceNote(s_storeFor, unit, inputs, pass, rd__check_guard_free_id(s_storeFor), now, detail);
+    }
     if (s_hold.on) {
         memcpy(s_text, out, strlen(out) + 1u);
         s_hold.found = s_hold.dirty = true;
@@ -773,13 +793,15 @@ void rd__ckr_keep(const char *unit, const char *inputs, bool pass, const char *d
     rd__ckr_store(unit, rd_ckr_unit_words(unit), inputs, pass, detail);
 }
 
-void rd__ckr_keep_at(const char *unit, const char *inputs, bool pass, const char *detail,
+void rd__ckr_keep_at(int check, const char *unit, const char *inputs, bool pass, const char *detail,
                      uint64_t digest)
 {
+    s_storeFor = check;
     s_keyDigest = digest;
     s_keyDigestSet = true;
     rd__ckr_store(unit, rd_ckr_unit_words(unit), inputs, pass, detail);
     s_keyDigestSet = false;
+    s_storeFor = -1;
 }
 
 void rd__ckr_targets(char *out, size_t cap)

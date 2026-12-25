@@ -36,17 +36,26 @@
  *   stands  a change that leaves SCENE's size (the texture filter; DISPLAY's
  *           rows) asks for no check, and coming back to that state from
  *           another size runs none either
+ *   rows    (argv[2] "rows") the parts of a state a verdict depends on
+ *           (rd_check_state.h): DISPLAY's full rows run the reduction's and
+ *           the motion blur's checks again when they come back, and the
+ *           renderer says so before it starts; another fog depth path the
+ *           fog's two; a verdict judged in a state is not replaced by the one
+ *           brought along from another; a scale a float's last place off is
+ *           the same state
  *   guard   (argv[2] "guard", OpenGL ES with the Adreno 640's fault faked,
  *           ICO_GL_FAKE_FIRST_PASS_DUAL=1f) the second-source guard's level
  *           raised inside the start's soft fold check, after the motion
  *           blur's was judged: up and back runs no check from the first time
  *           back, and the next start takes the motion blur's line; a level
  *           raised after a size was left: the checks its passes can change
- *           run again there, once, and the renderer says so before it starts
+ *           run again there, once, and the renderer says so before it starts;
+ *           the line the raise writes is no result of the check it is in
  *
  * A check that draws is named to the crash record first, a kept one is not.
  * What a check drew is the RHI's own draw count across it.  77 without a
  * device. */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -55,10 +64,12 @@
 #include "rd_fog_straight.h"
 #include "rd_glow_box.h"
 #include "rd_change_plan.h"
+#include "rd_check_state.h"
 #include "rd_flat_hw.h"
 #include "rd_internal.h"
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
+#include "rd_reduce_spec.h"
 #include "rd_start_checks.h"
 #include "rd_thread.h"
 #include "rd_volume_pairs.h"
@@ -568,6 +579,152 @@ static void stands(void)
     change(1.0f);
 }
 
+/* the checks whose verdicts a state's parts reach */
+static void table(void)
+{
+    static const int kRows[] = {RD_CHECK_REDUCE, RD_CHECK_MBLUR_SPEC, RD_CHECK_MBLUR_FORMS,
+                                RD_CHECK_MBG, RD_CHECK_MBLUR_AXIS};
+    static const int kFog[] = {RD_CHECK_FOG, RD_CHECK_FOG_FILL, RD_CHECK_FOG_STRAIGHT,
+                               RD_CHECK_FOG_ZTEST};
+    for (int i = 0; i < RD_CHECK_COUNT; i++) {
+        bool rows = !rd__cs_row(i), fog = rows;
+        for (size_t k = 0; k < sizeof(kRows) / sizeof(kRows[0]); k++) {
+            rows = rows || kRows[k] == i;
+        }
+        for (size_t k = 0; k < sizeof(kFog) / sizeof(kFog[0]); k++) {
+            fog = fog || kFog[k] == i;
+        }
+        CHECK(rd__cs_carries(i, RD_CS_DISPLAY) == !rows, "table: %s and DISPLAY's size",
+              rd__check_name(i));
+        CHECK(rd__cs_carries(i, RD_CS_FOG_PATH) == !fog, "table: %s and the fog's path",
+              rd__check_name(i));
+        CHECK(rd__cs_carries(i, RD_CS_PRESET | RD_CS_FILTER) == rd__cs_row(i),
+              "table: %s, the preset and the filter", rd__check_name(i));
+        CHECK(!rd__cs_carries(i, RD_CS_SCENE) && !rd__cs_carries(i, RD_CS_VERDICTS),
+              "table: %s and SCENE's size, a check before it", rd__check_name(i));
+    }
+}
+
+static void state(float scale, int full, int filter)
+{
+    RdSettings st;
+    settings(&st, scale);
+    st.fullHeightScene = (uint8_t)full;
+    st.filterUpgrade = (uint8_t)filter;
+    watchReset();
+    rd_set_settings(&st);
+    rd_begin_frame();
+    rd_end_frame(0);
+}
+
+static bool ran(const char *name)
+{
+    char all[420], one[70];
+    snprintf(all, sizeof(all), ",%s,", s_names);
+    snprintf(one, sizeof(one), ",%s,", name);
+    return strstr(all, one) != NULL;
+}
+
+static int rows(void)
+{
+    word("ICO_RD_CHECKS_ONLY", "crack fill swap,lamps,paste,reduce,mblur,fog fill,fog straight,"
+                               "tail depth,glow box");
+    table();
+    if (!start(1.0f)) {
+        printf("SKIP: no device\n");
+        return 77;
+    }
+    if (!rd__reduce_spec_on()) {
+        printf("SKIP: the reduction's own entry is not on with this graphics API\n");
+        rd_shutdown();
+        return 77;
+    }
+    /* full rows, never judged there */
+    state(2.0f, 0, 0);
+    state(2.0f, 1, 0);
+    CHECK(s_w.all == 0, "rows: DISPLAY's rows changed: %d checks begun", s_w.all);
+    CHECK(rd__plan_under(RD_CHECK_REDUCE) == RD_UNDER_AGAIN &&
+              rd__plan_under(RD_CHECK_MBLUR_SPEC) == RD_UNDER_AGAIN &&
+              rd__plan_under(RD_CHECK_PASTE) != RD_UNDER_AGAIN,
+          "rows: reduce %u, mblur %u, paste %u", rd__plan_under(RD_CHECK_REDUCE),
+          rd__plan_under(RD_CHECK_MBLUR_SPEC), rd__plan_under(RD_CHECK_PASTE));
+    state(1.0f, 0, 0);
+    state(2.0f, 1, 0);
+    CHECK(strcmp(s_names, "reduce,mblur") == 0, "rows: back at the full rows ran: %s", s_names);
+    CHECK(!s_p.known && s_p.expectMs > 0.0, "rows: known %d, %.1f ms expected", s_p.known,
+          s_p.expectMs);
+    state(1.0f, 0, 0);
+    state(2.0f, 1, 0);
+    again("rows: the full rows again");
+
+    /* the fog's checks brought along to a state on another depth path */
+    state(1.0f, 0, 0);
+    state(2.0f, 0, 0);
+    const int path = g_rd.fogPath;
+    const int other = path == RD_FOG_COPY ? RD_FOG_BUFFER : RD_FOG_COPY;
+    rd__set_fog_path(other);
+    state(2.0f, 0, 1);
+    CHECK(s_w.all == 0, "rows: the filter changed: %d checks begun", s_w.all);
+    CHECK(rd__plan_under(RD_CHECK_FOG_FILL) == RD_UNDER_AGAIN &&
+              rd__plan_under(RD_CHECK_FOG_STRAIGHT) == RD_UNDER_AGAIN &&
+              rd__plan_under(RD_CHECK_MBLUR_SPEC) != RD_UNDER_AGAIN,
+          "rows: on the path %s: fog fill %u, fog straight %u, mblur %u", rd__fog_path_name(other),
+          rd__plan_under(RD_CHECK_FOG_FILL), rd__plan_under(RD_CHECK_FOG_STRAIGHT),
+          rd__plan_under(RD_CHECK_MBLUR_SPEC));
+    rd__set_fog_path(path);
+    state(1.0f, 0, 0);
+    state(2.0f, 0, 1);
+    CHECK(!s_p.known && ran("fog straight") && !ran("mblur") && !ran("paste"),
+          "rows: back from another depth path: known %d, ran: %s", s_p.known, s_names);
+
+    /* the last place of a scale */
+    state(2.40625f, 0, 0);
+    state(1.0f, 0, 0);
+    state(nextafterf(2.40625f, 3.0f), 0, 0);
+    CHECK(g_rd.sceneSx != 2.40625f, "rows: the scale is 2.40625 to the last place");
+    again("rows: a scale a float's last place above 2.40625");
+    RdCheckState a, b;
+    rd__cs_read(&a);
+    a.scale[0][0] = 2.0f;
+    b = a;
+    b.scale[0][0] = nextafterf(2.0f, 3.0f);
+    CHECK(rd__cs_diff(&a, &b, false) == RD_CS_SCENE, "rows: a whole scale and one beside it");
+    rd_shutdown();
+
+    /* a device that fails the reduction's check at full rows alone */
+    word("ICO_RD_REDUCE_SPEC", "rowsabotage");
+    CHECK(start(1.0f), "rows: no second start");
+    state(2.0f, 0, 0);
+    CHECK(rd__reduce_spec_on(), "rows: the reduction off at half rows");
+    state(2.0f, 1, 0);
+    state(1.0f, 0, 0);
+    state(2.0f, 1, 0);
+    CHECK(ran("reduce") && !rd__reduce_spec_on(), "rows: failing at full rows: ran %s, it is %s",
+          s_names, rd__reduce_spec_on() ? "on" : "off");
+    /* judged there now: the half rows' verdict brought along does not
+       replace it */
+    state(1.0f, 0, 0);
+    state(2.0f, 0, 0);
+    CHECK(rd__reduce_spec_on(), "rows: the reduction off at half rows again");
+    state(2.0f, 1, 0);
+    CHECK(s_w.all == 0, "rows: DISPLAY's rows changed again: %d checks begun", s_w.all);
+    state(1.0f, 0, 0);
+    state(2.0f, 1, 0);
+    again("rows: back where the reduction failed");
+    CHECK(!rd__reduce_spec_on(), "rows: a verdict brought along replaced the state's own");
+    /* the half rows' pass brought to the full rows, which failed it, and on to
+       a third state: neither is that one's */
+    state(1.0f, 0, 0);
+    state(2.0f, 0, 0);
+    state(2.0f, 1, 0);
+    state(2.0f, 1, 1);
+    CHECK(rd__plan_under(RD_CHECK_REDUCE) == RD_UNDER_AGAIN,
+          "rows: a verdict not in force brought along (%u)", rd__plan_under(RD_CHECK_REDUCE));
+    rd_shutdown();
+    word("ICO_RD_REDUCE_SPEC", "");
+    return -1;
+}
+
 /* the motion blur's draws at a start */
 static uint64_t s_mblurAt, s_mblurDraws;
 
@@ -600,8 +757,15 @@ static int guard(void)
     again("guard: up again");
     /* the level raised with both sizes behind: the size in force has every
        check judged under the level before */
+    rd__check_begin(RD_CHECK_SOFT_FOLD);
+    rd__check_will_run(NULL);
     CHECK(rd__flat_hw_guard_raise("a test") && rd__flat_hw_guard_level() == 4,
           "guard: level %d after a raise from 3", rd__flat_hw_guard_level());
+    rd__check_end(RD_CHECK_SOFT_FOLD);
+    rd__plan_known();
+    CHECK(rd__plan_under(RD_CHECK_SOFT_FOLD) == RD_UNDER_AGAIN,
+          "guard: a check that kept nothing, the guard raised in it, stands as %u",
+          rd__plan_under(RD_CHECK_SOFT_FOLD));
     for (int i = 0; i < 2; i++) {
         const float at = i ? 3.0f : 2.0f;
         change(at);
@@ -644,6 +808,12 @@ int main(int argc, char **argv)
         const int skip = guard();
         (void)remove(file);
         return skip >= 0 ? skip : ico_check_summary("rd_display_checks_test guard");
+    }
+    if (argc > 2 && strcmp(argv[2], "rows") == 0) {
+        rd_set_check_progress_fn(watch);
+        const int skip = rows();
+        (void)remove(file);
+        return skip >= 0 ? skip : ico_check_summary("rd_display_checks_test rows");
     }
     const bool failing = argc > 2 && strcmp(argv[2], "failing") == 0;
     if (failing) {
