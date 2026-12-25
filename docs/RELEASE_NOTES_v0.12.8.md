@@ -11,7 +11,7 @@ Happy holidays!
 
 - Android save states made with v0.12.7 resume where they were saved, as those of earlier versions do; until version 1.0 a state from another version may still go back to its last checkpoint.
 - On Options > Remap controls, the arrow that shows there are more rows sits closer to the list.
-- On some computers a room's wind or running water could be missing after a slow room change, with only the birds left. They no longer lose their place.
+- On some computers a room's wind or running water could be missing after a slow room change, with only the birds left. These sounds now stay.
 - On phones using OpenGL ES, and on PCs using OpenGL or Direct3D with vsync on, the game could stay at 30 pictures a second for a whole session after a short hitch at start-up. It now goes back to full speed by itself, usually within a few seconds.
 - On computers whose pictures take long to draw (the processor drawing them, or a Chromebook's graphics chip), the game no longer runs at half speed at frame rates of 60 and above, and no longer slows down and then runs too fast to catch up, which also put the sound of cutscenes seconds behind. It can still lose a moment right after the picture suddenly gets heavier, such as on entering a new area. Not yet tried on a Chromebook.
 - The climbing test room (Extras > Unused content) no longer closes the game shortly after you enter it on computers.
@@ -36,7 +36,7 @@ Happy holidays!
 - Emptying the logs folder no longer makes the next start slower.
 - On Linux devices with little memory the game sizes its graphics memory to what is free.
 - Changing the resolution, the preset or the window size no longer freezes the game silently while it checks the new picture; where that takes time it now happens behind the progress screen, and going back to a resolution you already used is quicker.
-- With Resolution set to Window, the picture stays on screen while you resize the window, and is sharp again a moment after you stop. Before, the game could stand still for many seconds.
+- With Resolution set to Window, the picture stays on screen while you resize the window, and is sharp again a moment after you stop. Before, the game could stand still for many seconds. On Windows the game still pauses while you hold the window's edge.
 - After a change of the preset or the aspect ratio, one picture in the old shape no longer flashes up.
 - On phones using Vulkan, the progress screen now appears when changing the preset or the resolution takes long. It used to stay hidden.
 - On Options > Graphics, stepping through several values of Resolution and the rows like it changes the picture once, when you stop. A value you already used since the game started applies at once. Before, every press changed the picture.
