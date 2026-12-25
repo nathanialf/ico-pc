@@ -99,6 +99,11 @@ import struct
 import sys
 
 
+# the start of a map line's fifth word, by the words before it: its text may
+# stand in the address too (the variable db at 31bdbc0)
+FIFTH = re.compile(r"\s*(?:\S+\s+){4}")
+
+
 def private_objects(path):
     """[(address, size, name, file, nm type)] of the compiler's private objects in lld's link
     map: every input section of .data.rel.ro (type d, named without ".data.rel.ro."), and every
@@ -124,7 +129,7 @@ def private_objects(path):
         t = line.split()
         if len(t) < 5 or not re.fullmatch(r"[0-9a-f]+", t[0]):
             continue
-        pos = line.find(t[4], line.find(t[3]) + len(t[3]))
+        pos = FIFTH.match(line).end()
         if pos >= symc:
             if cur is not None and not t[4].startswith("$"):
                 cur[5] = True  # a symbol (not an ARM mapping symbol) names it
@@ -215,7 +220,7 @@ def game_section_objects(path):
             t = line.split()
             if len(t) < 5 or not re.fullmatch(r"[0-9a-f]+", t[0]):
                 continue
-            pos = line.find(t[4], line.find(t[3]) + len(t[3]))
+            pos = FIFTH.match(line).end()
             if pos >= symc:
                 if cur is not None and not t[4].startswith("$"):
                     cur[3].append(t[4])

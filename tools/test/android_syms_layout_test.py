@@ -42,6 +42,19 @@ GAME_OBJ = " ico_gdata      0x0000000000a00000      0x1200 port/libico_game.a(la
 ROOM_OBJ = " ico_gbss       0x0000000000b00000       0x600 port/CMakeFiles/ico_data.dir/data/reserved/tables.c.o\n"
 
 
+def lld(addr, size, align, name, col):
+    return ("%16x %16x %8x %5d " % (addr, addr, size, align)).ljust(col) + name + "\n"
+
+
+LLD_MAP = ("             VMA              LMA     Size Align Out     In      Symbol\n" +
+           lld(0x31bdbc0, 0x5d64c8, 64, "ico_gbss", 0) +
+           lld(0x31bdbc0, 0x230, 16, "libico_game.a(main.c.o):(ico_gbss)", 57) +
+           lld(0x31bdbc0, 0x230, 1, "db", 65) + "%s" +
+           lld(0x3793a88, 0x600, 8, "libico_game.a(tables.c.o):(ico_gbss)", 57) +
+           lld(0x3793a88, 0x1ec, 1, "loaded_count", 65))
+LLD_PORT = lld(0x31bdf00, 0x8, 8, "CMakeFiles/ico_pc.dir/port/game/state_host.c.o:(ico_gbss)", 57)
+
+
 def gamesec_cases(bad):
     rc, out = run(GAME_OBJ + ROOM_OBJ, verb="gamesec", suffix=".map")
     if rc != 0:
@@ -53,6 +66,14 @@ def gamesec_cases(bad):
     rc, out = run(GAME_OBJ, verb="gamesec", suffix=".map")
     if rc == 0 or "reserved room" not in out:
         bad.append("gamesec, without the room: exit %d: %s" % (rc, out))
+    # lld's map: a variable whose name stands in its own address (db at 31bdbc0) is a symbol,
+    # not the next section, so the room after it is seen; a port object there is too
+    rc, out = run(LLD_MAP % "", verb="gamesec", suffix=".map")
+    if rc != 0:
+        bad.append("gamesec, a name inside its address: exit %d: %s" % (rc, out))
+    rc, out = run(LLD_MAP % LLD_PORT, verb="gamesec", suffix=".map")
+    if rc == 0 or "state_host.c.o" not in out:
+        bad.append("gamesec, a port object after it: exit %d: %s" % (rc, out))
 
 
 def main():
