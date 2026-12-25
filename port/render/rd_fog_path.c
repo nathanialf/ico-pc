@@ -82,6 +82,7 @@
 #include <string.h>
 
 #include "rd_check_kept.h"
+#include "rd_check_state.h"
 #include "rd_internal.h"
 #include "rd_start_checks.h" /* the start-up checks' order (its table runs them) */
 #include "rd_device_rows.h"  /* rd__device_value */
@@ -1355,6 +1356,27 @@ static bool errorAsked(int path)
     return e != NULL && e[0] != '\0' && pathOf(e, strlen(e)) == path;
 }
 
+/* whether DISPLAY has another size or scale than at the last call */
+static bool displayRemade(void)
+{
+    static struct {
+        uint32_t size[4];
+        float scale[3];
+    } was;
+
+    const RdTargetRec *d = rd__target_rec(rd_target(RD_TARGET_DISPLAY).id);
+    if (!d) {
+        return false;
+    }
+    const uint32_t size[4] = {d->w, d->h, d->tw, d->th};
+    const float scale[3] = {d->sx, d->sy, d->ox};
+    const bool same =
+        memcmp(was.size, size, sizeof(size)) == 0 && memcmp(was.scale, scale, sizeof(scale)) == 0;
+    memcpy(was.size, size, sizeof(size));
+    memcpy(was.scale, scale, sizeof(scale));
+    return !same;
+}
+
 static bool runSelftest(void)
 {
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
@@ -1366,6 +1388,7 @@ static bool runSelftest(void)
     s_st.h = t->h;
     s_st.tw = t->tw;
     s_st.th = t->th;
+    (void)displayRemade(); /* the checks after it run at DISPLAY's size too */
     /* the scene as the settings ask for it: the replays below draw it
        multisampled when MSAA is asked for, and the paths are tried on that */
     const bool wasBlocked = g_rd.msaaBlocked;
@@ -1704,9 +1727,10 @@ bool rd_fog_selftest(void)
 }
 
 /* what a display change left for the checks, until they ran
- * (rd__scene_checks_end): SCENE's new size, its new sample count */
+ * (rd__scene_checks_end): SCENE's new size, its new sample count, DISPLAY's
+ * new size alone */
 static struct {
-    bool scene, aa;
+    bool scene, aa, display;
 } s_due;
 
 void rd__scene_aa_note(void)
@@ -1739,7 +1763,8 @@ void rd__scene_aa_note(void)
  * table keeps the start's verdict: exact by construction at any scale, a
  * property of the device, or off in a release (tools/check_scene_rerun.py
  * holds every check that draws at SCENE's size to this list or to its
- * reasons; the first render review's L2):
+ * reasons; the first render review's L2).  Where DISPLAY's size alone is new
+ * (its rows), the ones that draw at it too run: rd_check_state.c's table.
  *   SHADOW          the count's one draw at the new size and scale
  *   PASTE .. MASK   the glow's paste, the reduction, the motion blur's entry,
  *                   the softening fold's gate, the constant fold, the mask:
@@ -1781,7 +1806,8 @@ void rd__scene_checks_note(void)
     }
     const RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (!t || (t->w == s_st.w && t->h == s_st.h && t->tw == s_st.tw && t->th == s_st.th)) {
-        if (t && s_st.armed) {
+        s_due.display = (t && displayRemade() && s_st.armed) || s_due.display;
+        if (t && s_st.armed && !s_due.display) {
             /* the targets made again at the size the checks ran at (the
                game's first frame where the window made the renderer at
                it, a save state's load): every verdict stands */
@@ -1795,6 +1821,7 @@ void rd__scene_checks_note(void)
     s_st.h = t->h;
     s_st.tw = t->tw;
     s_st.th = t->th;
+    (void)displayRemade();
     s_probe.armed = !probedAt(t->w, t->h, t->tw, t->th); /* read once a size: it copies and waits */
     s_due.scene = s_st.armed;
 }
@@ -1818,7 +1845,8 @@ bool rd__scene_check_due(int id)
             return true;
         }
     }
-    return false;
+    /* DISPLAY's rows, SCENE as it was: the checks that draw at its size */
+    return s_due.display && rd__cs_row(id) && !rd__cs_carries(id, RD_CS_DISPLAY);
 }
 
 void rd__scene_check_run(int id)
@@ -1849,13 +1877,15 @@ void rd__scene_check_run(int id)
 
 bool rd__scene_checks_end(void)
 {
-    const bool scene = s_due.scene, aa = s_due.aa;
+    const bool scene = s_due.scene, aa = s_due.aa, display = s_due.display;
     char why[64];
-    s_due.scene = s_due.aa = false;
+    s_due.scene = s_due.aa = s_due.display = false;
     if (scene) {
         snprintf(why, sizeof(why), "a new SCENE size, %ux%u texels", s_st.tw, s_st.th);
     } else if (aa) {
         snprintf(why, sizeof(why), "a new sample count, %u", s_st.samples);
+    } else if (display) {
+        snprintf(why, sizeof(why), "a new DISPLAY size");
     } else {
         return false;
     }
@@ -1890,7 +1920,7 @@ void rd__fog_path_shutdown(void)
     s_probe.pending = false;
     s_probed.n = 0;
     s_st.armed = false;
-    s_due.scene = s_due.aa = false;
+    s_due.scene = s_due.aa = s_due.display = false;
 }
 
 /* the window's start-up screen between two self-tests (rd.h

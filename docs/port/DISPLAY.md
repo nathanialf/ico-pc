@@ -278,7 +278,9 @@ The renderer makes the targets, then the pipelines and checks the new state lack
 ([RENDER_PERF_4.md](RENDER_PERF_4.md)). What it will cost is known before the first of them runs:
 
 - A state this renderer was in has nothing to prepare: no check, no pipeline, no screen
-  (`port/render/rd_change_plan.c`).
+  (`port/render/rd_change_plan.c`). Where a check of it must run again after all (its kept result was
+  reached under another level of the second-source guard, or could not be kept), the change is
+  expected to take what that check took, and is not called quick.
 - For any other, each check about to run counts what it took at the last two sizes it ran at (a fixed
   part and one by the texels; with one size measured, half of it is taken as the texels'), and each
   missing pipeline the time one took in the last change (`rd_display_expected_ms`).

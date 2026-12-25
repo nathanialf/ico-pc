@@ -617,6 +617,16 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
         set_tests_properties(rd_fades_fold_idle_ab_gles PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                              TIMEOUT 600 LABELS "gl;gles"
                              ENVIRONMENT "ICO_RHI_BACKEND=opengles;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        # rd_display_checks_guard_gles (test/rd_display_checks_test.c, "guard"):
+        # that fault again: the guard's level raised inside a start-up check
+        # leaves the verdicts of the checks before it to a display change
+        # back, and a check that must run again is expected
+        add_test(NAME rd_display_checks_guard_gles
+                 COMMAND rd_display_checks_test
+                         "${CMAKE_CURRENT_BINARY_DIR}/gles/rd_display_checks_guard.txt" guard)
+        set_tests_properties(rd_display_checks_guard_gles PROPERTIES SKIP_RETURN_CODE 77
+                             TIMEOUT 900 LABELS "gl;gles"
+                             ENVIRONMENT "ICO_RHI_BACKEND=opengles;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_GL_FAKE_FIRST_PASS_DUAL=1f")
         # rd_first_pass_gles (test/rd_first_pass.cmake): a list's first pass
         # blending by the first output where it has no depth
         # (ICO_GL_FAKE_FIRST_PASS_DUAL): the flat self-test's probe names it

@@ -1405,6 +1405,47 @@ own self-tests are kept the same way, and so is the word of a check that found n
 run: the fog's depth path is local"). 512 results are held, so a session through many sizes keeps
 its first ones. The lines `checks.txt` gets are held back and written once a change.
 
+The second-source guard's level (below) counts for the checks it can change alone. A check that drew
+no pass without a depth that blends by the second source (`RhiStats.dualNoDepthPasses`) has the same
+verdict at every level, and is kept, and written to `checks.txt`, as such. Any other's verdict is
+kept under the level in force when it ended, since the check itself may have raised it; the flat
+check's line that a raise writes meanwhile is no result of the check that raised. Without this
+the motion blur's check (judged at level 1) and the soft fold's (which raised it to 4) ran again at
+the first way back to the start's size on the Adreno 640's OpenGL ES.
+
+A change of DISPLAY's size or scale alone (its rows) asks for the five checks that draw at it (the
+table below), which run once there and are kept; any other change that leaves SCENE's size (the texture
+filter) asks for none: the verdicts in force stay. Whether such a verdict is also kept for the new state, so that coming back to
+it from another size does not run the check, is asked of each check by what its frame looks at
+(`rd_check_state.h` `rd__cs_carries`; the table with its reasons is in `rd_check_state.c`):
+
+| check | its verdict depends on |
+|---|---|
+| every one | SCENE's size, scale and left edge, the disc's shadow step, the two-pass blend, the destination read's form, the fog's local read, the verdicts of the checks before it |
+| reduce, mblur, mblur forms, mblur gather, mblur axis | and DISPLAY's size and scale (a case from or at DISPLAY's own size) |
+| aa0 pairs, aa0 quads | and AA0's |
+| fog fill, fog straight, fog ztest | and the preset, the fog's depth path, and whether MSAA is held off |
+| fog | and the preset, the scene's samples, the path, MSAA held off |
+| the shadow count under MSAA | and the samples, MSAA held off, WORK2's size and scale |
+| blend, shadow count, paste, soft fold, const, mask, count straight, tail depth, glow box, volume bounds, volume pairs | nothing more |
+| a check without a row | everything |
+
+The preset is in the fog's rows because a fog on SCENE above 1x has the store plan ask whether the
+crack fill reads its depth again (`rd__crack_fill_may`). The others draw sprites, shadow strips and
+clears, no VU geometry and no fog. The texture filter is in no row but the last: their textures have
+one level, or are drawn nearest. A verdict that depends
+on a part that differs is not kept for the new state: its check runs when that state comes back, and
+the change is expected to take its time. A verdict judged in the new state earlier in the run stays
+its own; the one brought along never replaces it, nor a line of `checks.txt`. One line says it:
+`display change: N kept results stand for this state too, which differs in the fog's depth path 0
+-> 1; to run again when it comes back: fog fill, fog straight`.
+
+States are compared exactly, a scale to its last bit: a unit's step or window can turn over between
+any two (the glow's rows go from 16 texels to 24 at one). A state that is new at a size already used
+is named with every digit (`display change: a state new to this run at a size it used; from the nearest
+one: SCENE's scale 2.8125 x 2.41071 -> ...`), so a check that runs again there has its reason in the
+log. `checks.txt`'s keys hold the sizes in texels alone.
+
 A change names what it ran, with the reason where a kept result was not taken, and each one's time:
 `display change: the checks that ran: const 45.1 ms, ...; 9 taken from kept results, 3 with nothing
 to run`. A change back to a size already checked runs none and writes no such line.
@@ -1843,7 +1884,7 @@ one of them fails, the guard is raised (`rd__flat_hw_guard_raise`) to level 3, t
 kept under the flat check's own record key, so the next start asks for it at the flat check's
 turn; and the level in force is part of the checks' digest (`rd__checks_digest`), so
 no later unit's recorded verdict is taken under another level than the one it was reached
-under. On the phone the flat cases held under level 1, and whether a later pass without a depth
+under, unless its check drew nothing the guard can change. On the phone the flat cases held under level 1, and whether a later pass without a depth
 is right there is what these two checks now say: the fold's check drawn twice without a guard
 had failed at its two smaller cases. No setting; a device without the fault never asks, and draws as
 before. No time is given here for any level: the rc bench's rows "v125: second-source guard
