@@ -1545,6 +1545,8 @@ if(ICO_RUN_TESTS)
     set_tests_properties(rd_display_change PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME rd_next_frame COMMAND rd_next_frame_test)
     # its rates are times: alone
+    # under asan the leak check is on: the test keeps the driver mapped to its
+    # exit (test/asan_keep_driver.h, CI run 51775412751)
     set_tests_properties(rd_next_frame PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
     add_test(NAME rd_set_resume COMMAND rd_set_resume_test)
     set_tests_properties(rd_set_resume PROPERTIES SKIP_RETURN_CODE 77)
