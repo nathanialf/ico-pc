@@ -126,7 +126,8 @@ static int gateWindow(int keep, bool busy)
         g = pace_original_gate(keep != 0, busy, now, s_g.due, VSYNC_NS);
     } else {
         g = pace_original_ask(&s_g.ask, keep != 0, busy, now, s_g.due, VSYNC_NS,
-                              rd_original_reads_ago_ns(), rd_thread_read_wait_ns());
+                              rd_original_reads_ago_ns(), rd_original_ended_ago_ns(),
+                              rd_thread_read_wait_ns());
     }
     if (g == PACE_ORIG_WAIT) {
         spin(0.2);

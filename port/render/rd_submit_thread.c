@@ -126,6 +126,9 @@ static int s_waitAlone;
    hand-over waits for that call (rd_thread.c rd__replay_frame_post) */
 static int s_presentAlone;
 static uint64_t s_gpuFirstWaits;
+/* rd_thread_submit_free_ns; noted for the job tail runs (its thread's own) */
+static uint64_t s_freeNs;
+static bool s_freeNoted;
 /* of those, the waits the backend made and that returned true */
 static uint64_t s_gpuFirstWaited;
 
@@ -239,6 +242,16 @@ void rd__submit_lists(const RdSubmitJob *j)
     }
 }
 
+/* the running job holds the next picture no longer: noted once a job, before
+   the flag that says so is stored */
+static void freeNote(void)
+{
+    if (!s_freeNoted) {
+        s_freeNoted = true;
+        __atomic_store_n(&s_freeNs, (uint64_t)(stNow() * 1e6), __ATOMIC_RELAXED);
+    }
+}
+
 /* the GPU's end first: the job's wait for it begins (on) or ends; alone
    when no job is queued behind the running one */
 static void gpuWaitPhase(bool on)
@@ -248,6 +261,9 @@ static void gpuWaitPhase(bool on)
         return;
     }
     ico_mutex_lock(s_st.m);
+    if (s_st.q.count == 1u) {
+        freeNote();
+    }
     __atomic_store_n(&s_waitAlone, s_st.q.count == 1u ? 1 : 0, __ATOMIC_RELEASE);
     ico_mutex_unlock(s_st.m);
 }
@@ -560,12 +576,16 @@ static void presentPhase(const RdSubmitJob *j, bool on)
         return;
     }
     ico_mutex_lock(s_st.m);
+    if (s_st.q.count == 1u) {
+        freeNote();
+    }
     __atomic_store_n(&s_presentAlone, s_st.q.count == 1u ? 1 : 0, __ATOMIC_RELEASE);
     ico_mutex_unlock(s_st.m);
 }
 
 static void tail(RdSubmitJob *j)
 {
+    s_freeNoted = false;
     gpuHandOver(j, true);
     const double t0 = stNow();
     rd__submit_lists(j);
@@ -1220,6 +1240,7 @@ static void stMain(void *u)
                 s_st.jobMaxNs = ns > s_st.jobMaxNs ? ns : s_st.jobMaxNs;
             }
             rd__sq_finish(&s_st.q, &j);
+            freeNote();
             __atomic_sub_fetch(&s_slotJobs[j.slot % RHI_FRAMES_IN_FLIGHT], 1u, __ATOMIC_RELEASE);
             if (rd__sq_idle(&s_st.q)) {
                 /* what the job wrote is the other threads' once they read this */
@@ -1804,6 +1825,11 @@ void rd__submit_ahead_tally(RdAheadTally *out)
     out->guardBrief = __atomic_load_n(&s_guardBrief, __ATOMIC_ACQUIRE);
     out->guardFailed = __atomic_load_n(&s_guardFailed, __ATOMIC_ACQUIRE);
     out->off = __atomic_load_n(&s_aheadLastOff, __ATOMIC_ACQUIRE);
+}
+
+uint64_t rd_thread_submit_free_ns(void)
+{
+    return __atomic_load_n(&s_freeNs, __ATOMIC_RELAXED);
 }
 
 uint64_t rd_thread_submit_drain(void)

@@ -73,15 +73,24 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   once, the gate left out every second picture (walk 35 ms, tick 3 ms: 15 a second for 26), so while
   the picture is busy the gate asks again (`RD_GATE_WAIT`, `port/platform/pace_policy.h`
   (`pace_original_ask`)) until its reads ended one tick ago or the step is a period late, whichever is
-  first. A frame with time to spare waits longer, for as long as the next close stays on time: the
+  first. A frame with time to spare waits longer, for as long as the next close stays on time if the
+  reads and the tick take as long again: the
   frame less the longer of the last picture's reads and the tick (`roomNs`). It is for pictures that
   take the GPU a little longer than a frame (38 ms for 33.4) where the present returns at the end of
   the picture before (OpenGL ES): that end comes a few ms after a close, and a frame left out there
   leaves the GPU without work until the next close. On a phone with 38.2 ms of GPU a picture: 23.3 a
   second without this wait, 23.7 with the picture handed over at the close, 25.7 with it, of the 26.2
-  the GPU could make. The wait ends as soon as the picture before does; pictures then queue a little
-  longer (about 6 ms from the replay's start to the present's return on that phone). Where the whole job of a picture fits in the frame nothing
-  waits. The tick is measured from the frame
+  the GPU could make. The wait ends as soon as the picture before does. It is not made where a job
+  as long as the last ended one (`jobNs`) would end after it: that wait only made the next close late
+  (a 66 ms job beside a tick of 20: 15.0 pictures a second, 13.1 with it). A close that used its wait
+  up counts as the render thread busy, not as the step late, so a GPU that cannot keep up is named as
+  the cause. The cost is latency, wherever a picture takes the GPU longer than a frame: a picture that
+  would have been left out queues behind the one before. The phone's replay start to present return
+  is about 6 ms longer at 38 ms of GPU. In the model (that phone's present, NTSC, walks to 17.5 ms and ticks to 15)
+  the time from a tick to its picture's end on the GPU grows by 8 to 14 ms on average at 34 to 45 ms
+  of GPU, where pictures are gained; by 8 at 50 and 3 at 55; and by 10 to 13 (21 at most) at 66 to
+  100, with no more pictures from 50 up. Where the whole job of a picture fits in the frame nothing
+  waits and nothing is later. The tick is measured from the frame
   shown before to the close, without the pace's sleeps and the waits for reads. `pace_rate_test`
   (`testOriginalBeside`, `testOriginalGpuBound`) and `rd_next_frame_test` hold the pictures and the game's speed against the
   order before, for walks of 2 to 300 ms and ticks of 3 to 30. A picture that waits (a

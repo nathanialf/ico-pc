@@ -472,7 +472,8 @@ _Static_assert((int)PIC_BUSY_RENDER == (int)RD_BUSY_RENDER &&
 int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz)
 {
     switch (pace_original_ask(&s_origAsk, keep != 0, busy, nowNs, dueNs, period_ns(hz),
-                              rd_original_reads_ago_ns(), rd_thread_read_wait_ns())) {
+                              rd_original_reads_ago_ns(), rd_original_ended_ago_ns(),
+                              rd_thread_read_wait_ns())) {
     case PACE_ORIG_WAIT:
         return RD_GATE_WAIT;
     case PACE_ORIG_LATE:

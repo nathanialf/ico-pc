@@ -168,9 +168,11 @@ static uint64_t original_room(const PaceOrigAsk *a, uint64_t nowNs, uint64_t due
 }
 
 PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
-                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t readWaitNs)
+                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t endedAgoNs,
+                           uint64_t readWaitNs)
 {
-    if (a->firstNs == 0) {
+    const bool again = a->firstNs != 0;
+    if (!again) {
         const uint64_t out = a->sleptNs + (readWaitNs - a->readsNs);
         const uint64_t all = a->shownNs != 0 && nowNs > a->shownNs ? nowNs - a->shownNs : 0;
 
@@ -178,6 +180,10 @@ PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs,
         a->tickNs = all > out ? all - out : 0;
         a->roomNs = original_room(a, nowNs, dueNs, periodNs, readsAgoNs);
         a->dueNs = dueNs;
+        const uint64_t longest = a->roomNs < periodNs ? a->roomNs : periodNs;
+        if (a->jobNs != 0 && a->shownNs + a->jobNs > dueNs + longest) {
+            a->roomNs = 0; /* a job as long as the last would not end in the wait */
+        }
     }
     const PaceOrig g = pace_original_gate(keep, busy, nowNs, dueNs, periodNs);
 
@@ -186,6 +192,10 @@ PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs,
         return PACE_ORIG_WAIT;
     }
     if (g == PACE_ORIG_PRESENT) {
+        /* the job of the frame shown before, ended (a keep frame shown over a
+           busy one: not known) */
+        const bool ended = a->shownNs != 0 && !busy && endedAgoNs < nowNs - a->shownNs;
+        a->jobNs = ended ? nowNs - endedAgoNs - a->shownNs : 0;
         if (nowNs > a->firstNs) {
             a->waited++;
             a->waitedNs += nowNs - a->firstNs;
@@ -195,7 +205,9 @@ PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs,
         a->readsNs = readWaitNs;
     }
     a->firstNs = 0;
-    return g;
+    /* on time and busy at its first ask, the wait used up: the picture
+       before's doing (also where that one ended in the last 0.2 ms) */
+    return g == PACE_ORIG_LATE && again ? PACE_ORIG_BUSY : g;
 }
 
 void pace_original_slept(PaceOrigAsk *a, uint64_t ns)

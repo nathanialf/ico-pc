@@ -1492,6 +1492,7 @@ typedef struct OSlow {
     double gameFps, picFps, droppedMs;
     double lateMs; /* the most a step started late */
     unsigned resyncs, kept, waited;
+    unsigned skipLate, skipBusy; /* the frames left out, by the gate's answer */
 } OSlow;
 
 #define ORIG_RESYNC_NS 100000000ull /* window_present.h RESYNC_NS */
@@ -1509,6 +1510,7 @@ typedef struct OSlowRun {
     uint64_t stallAt;
     double stallMs;
     double gpuMs;  /* a picture's GPU time, the present waiting for the picture before's; 0: none */
+    bool even;     /* presentMs within 2 %, not 10 */
     double openMs; /* the next frame's opening, which the hand-over comes after beside the walk */
 } OSlowRun;
 
@@ -1543,7 +1545,10 @@ static OSlow run_original_cost(const OSlowRun *R)
             if (R->order == ORDER_NOW) {
                 for (;;) {
                     g = pace_original_ask(&ask, false, renderFree > now, now, due, vsync,
-                                          made != 0 ? now - readsEnd : UINT64_MAX, waitAll + wait);
+                                          made != 0 ? now - readsEnd : UINT64_MAX,
+                                          made != 0 && renderFree <= now ? now - renderFree
+                                                                         : UINT64_MAX,
+                                          waitAll + wait);
                     if (g != PACE_ORIG_WAIT) {
                         break;
                     }
@@ -1554,13 +1559,15 @@ static OSlow run_original_cost(const OSlowRun *R)
             } else {
                 g = pace_original_gate(false, renderFree > now, now, due, vsync);
             }
+            r.skipLate += now >= warm && g == PACE_ORIG_LATE;
+            r.skipBusy += now >= warm && g == PACE_ORIG_BUSY;
             if (g == PACE_ORIG_PRESENT) {
                 const uint64_t w = spread(cost_ms(&R->walk, made++, now), 0.05);
                 const uint64_t open =
                     R->openMs > 0.0 && R->order != ORDER_CLOSE ? spread(R->openMs, 0.4) : 0;
 
                 readsEnd = now + open + w;
-                renderFree = readsEnd + spread(R->presentMs, 0.1);
+                renderFree = readsEnd + spread(R->presentMs, R->even ? 0.02 : 0.1);
                 if (R->gpuMs > 0.0) {
                     /* OpenGL ES without a submit thread: the swap returns once
                        the GPU has ended the picture before */
@@ -1613,19 +1620,30 @@ static OSlow run_original_cost(const OSlowRun *R)
    the tick fits in the frame; and where the walk is shorter than the tick
    and the whole job fits in the frame the very same pictures, with nothing
    waited for (a rest past the frame's end, 40 ms, is waited for).
+   A job a little under two frames beside a tick of 20 (NTSC, 66 ms: 13.4 a
+   second at the close) had 13.0 while its close waited without a chance.
    Asked once at the walk's end (ORDER_ONCE) every second picture of a long
    walk with a light tick was left out: held here as found.  The heavy ticks
    (23 to 30 ms with walks of 34 to 50) are issue 253's. */
 static void testOriginalBeside(void)
 {
+    /* what a cell holds beside the pictures: no step later than the order
+       before (ANY); LATER, later by the tick and 3 ms at most for its more
+       pictures; NARROW, NTSC alone, an even job a little under two frames;
+       SAME, a walk shorter than its tick and the whole job in the frame */
+    enum { ANY, LATER, NARROW, SAME };
+
     static const struct {
         double walk, tick, rest;
-    } cells[] = {{35, 3, 0.5},  {45, 3, 0.5},   {35, 15, 0.5},  {45, 15, 0.5}, {35, 27, 0.5},
-                 {10, 27, 0.5}, {31, 27, 0.5},  {45, 27, 0.5},  {34, 23, 2.0}, {40, 25, 2.0},
-                 {50, 28, 2.0}, {50, 30, 2.0},  {35, 3, 8.0},   {30, 3, 2.0},  {28, 10, 8.0},
-                 {60, 3, 5.0},  {139, 3, 20.0}, {300, 3, 20.0}, {20, 25, 8.0}, {12, 20, 30.0},
-                 {5, 10, 40.0}},
-      same[] = {{2, 3, 0.5}, {5, 10, 0.5}, {10, 15, 4.0}, {12, 15, 12.0}};
+        int kind;
+    } cells[] = {
+        {35, 3, 0.5, ANY},     {45, 3, 0.5, ANY},     {35, 15, 0.5, ANY},   {45, 15, 0.5, ANY},
+        {35, 27, 0.5, ANY},    {10, 27, 0.5, ANY},    {31, 27, 0.5, ANY},   {45, 27, 0.5, ANY},
+        {34, 23, 2.0, ANY},    {40, 25, 2.0, ANY},    {50, 28, 2.0, ANY},   {50, 30, 2.0, ANY},
+        {35, 3, 8.0, ANY},     {30, 3, 2.0, ANY},     {28, 10, 8.0, ANY},   {60, 3, 5.0, ANY},
+        {139, 3, 20.0, ANY},   {300, 3, 20.0, ANY},   {20, 25, 8.0, ANY},   {0.5, 20, 65.5, NARROW},
+        {2, 20, 64.0, NARROW}, {12, 20, 30.0, LATER}, {5, 10, 40.0, LATER}, {2, 3, 0.5, SAME},
+        {5, 10, 0.5, SAME},    {10, 15, 4.0, SAME},   {12, 15, 12.0, SAME}};
 
     const uint64_t vs[] = {PAL, NTSC};
     unsigned lost = 0;
@@ -1633,18 +1651,20 @@ static void testOriginalBeside(void)
     for (int v = 0; v < 2; v++) {
         const double rate = 1e9 / (2.0 * (double)vs[v]);
 
-        for (unsigned i = 0; i < sizeof cells / sizeof cells[0] + sizeof same / sizeof same[0];
-             i++) {
-            const bool eq = i >= sizeof cells / sizeof cells[0];
-            const double W = eq ? same[i - sizeof cells / sizeof cells[0]].walk : cells[i].walk;
-            const double T = eq ? same[i - sizeof cells / sizeof cells[0]].tick : cells[i].tick;
-            const double P = eq ? same[i - sizeof cells / sizeof cells[0]].rest : cells[i].rest;
+        for (unsigned i = 0; i < sizeof cells / sizeof cells[0]; i++) {
+            const double W = cells[i].walk, T = cells[i].tick, P = cells[i].rest;
+            const int kind = cells[i].kind;
+
+            if (kind == NARROW && v == 0) {
+                continue;
+            }
             OSlowRun R = {.vsync = vs[v],
                           .walk = {W, 0.0, 0, 0.0},
                           .presentMs = P,
                           .stepMs = 0.2,
                           .tickMs = T,
-                          .owed = OWED_NOW};
+                          .owed = OWED_NOW,
+                          .even = kind == NARROW};
             OSlow r[3];
             char name[96];
 
@@ -1653,7 +1673,7 @@ static void testOriginalBeside(void)
                 s_rng = 253u;
                 r[k] = run_original_cost(&R);
             }
-            snprintf(name, sizeof name, "Original %s walk %.0f tick %.0f rest %.1f",
+            snprintf(name, sizeof name, "Original %s walk %.1f tick %.0f rest %.1f",
                      v ? "NTSC" : "PAL", W, T, P);
             printf("%s: game / pictures a second %4.1f/%4.1f (handed over at the close "
                    "%4.1f/%4.1f, asked once %4.1f/%4.1f), at most %.0f ms late (%.0f)\n",
@@ -1662,11 +1682,13 @@ static void testOriginalBeside(void)
             cell(r[2].picFps >= 0.99 * r[0].picFps, "pictures not under the order before", name);
             cell(r[2].gameFps >= 0.995 * r[0].gameFps, "the game not under the order before", name);
             cell(r[2].gameFps > 0.995 * rate, "the game's rate", name);
-            /* later only for more pictures, a period and a tick at most */
-            cell(r[2].lateMs <= r[0].lateMs + 1.0 ||
-                     (r[2].picFps > 1.05 * r[0].picFps && r[2].lateMs <= (double)vs[v] / 1e6 + T),
-                 "no later than the order before, or more pictures", name);
-            if (eq) {
+            if (kind == LATER) {
+                cell(r[2].picFps > 1.05 * r[0].picFps && r[2].lateMs <= T + 3.0,
+                     "later by the tick and 3 ms at most, for more pictures", name);
+            } else {
+                cell(r[2].lateMs <= r[0].lateMs + 1.0, "no later than the order before", name);
+            }
+            if (kind == SAME) {
                 cell(r[2].picFps == r[0].picFps && r[2].gameFps == r[0].gameFps && r[2].waited == 0,
                      "a walk shorter than its tick: the same pictures, no wait", name);
             }
@@ -1726,6 +1748,8 @@ static void testOriginalGpuBound(void)
             cell(now.picFps >= 0.995 * close.picFps, "pictures not under the order before", name);
             cell(now.gameFps > 0.995 * rate, "the game's rate", name);
             cell(now.lateMs < (double)vs[v] / 1e6, "no step a period late", name);
+            /* the GPU-bound hint reads the busy ones (window_scene.h) */
+            cell(now.skipLate == 0, "a frame left out for the GPU counted as busy", name);
         }
     }
 }

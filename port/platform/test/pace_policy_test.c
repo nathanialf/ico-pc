@@ -998,6 +998,13 @@ static void testLateSkipLoop(void)
     CHECK(r.late == 0 && r.slow == 0 && r.resyncs == 0 && r.unshownRun == 0);
 }
 
+/* pace_original_ask, not a keep frame, no read waits: the job's end alone */
+static PaceOrig ask_ended(PaceOrigAsk *a, bool busy, uint64_t nowNs, uint64_t dueNs, uint64_t p,
+                          uint64_t readsAgoNs, uint64_t endedAgoNs)
+{
+    return pace_original_ask(a, false, busy, nowNs, dueNs, p, readsAgoNs, endedAgoNs, 0);
+}
+
 /* Frame rate Original's late skip (pace_original_present): the frame is
    left out when, at the point its replay starts, the step is a whole period
    or more past its due time; a keep frame is always drawn; the pacer not
@@ -1036,30 +1043,36 @@ static void testOriginalRule(void)
         PaceOrigAsk a;
 
         memset(&a, 0, sizeof a);
-        CHECK(pace_original_ask(&a, false, false, 100 * MS, 100 * MS, p, UINT64_MAX, 0) ==
-              PACE_ORIG_PRESENT);
+        CHECK(pace_original_ask(&a, false, false, 100 * MS, 100 * MS, p, UINT64_MAX, UINT64_MAX,
+                                0) == PACE_ORIG_PRESENT);
         pace_original_slept(&a, 5 * MS);
-        CHECK(pace_original_ask(&a, false, true, 123 * MS, 120 * MS, p, 0, 10 * MS) ==
+        CHECK(pace_original_ask(&a, false, true, 123 * MS, 120 * MS, p, 0, UINT64_MAX, 10 * MS) ==
               PACE_ORIG_WAIT);
         CHECK(a.tickNs == 8 * MS);
-        CHECK(pace_original_ask(&a, false, true, 130 * MS, 120 * MS, p, 7 * MS, 10 * MS) ==
-              PACE_ORIG_WAIT);
-        PaceOrigAsk b = a, c = a, d = a;
+        CHECK(pace_original_ask(&a, false, true, 130 * MS, 120 * MS, p, 7 * MS, UINT64_MAX,
+                                10 * MS) == PACE_ORIG_WAIT);
+        PaceOrigAsk b = a, c = a, d = a, e = a;
+        e.firstNs = 0;
         /* it ended: shown, the wait counted */
-        CHECK(pace_original_ask(&b, false, false, 130 * MS, 120 * MS, p, 7 * MS, 10 * MS) ==
-                  PACE_ORIG_PRESENT &&
+        CHECK(pace_original_ask(&b, false, false, 130 * MS, 120 * MS, p, 7 * MS, UINT64_MAX,
+                                10 * MS) == PACE_ORIG_PRESENT &&
               b.waited == 1 && b.waitedNs == 7 * MS);
         /* its reads' end a tick ago: left out, as before */
-        CHECK(pace_original_ask(&c, false, true, 131 * MS, 120 * MS, p, 8 * MS, 10 * MS) ==
-              PACE_ORIG_BUSY);
-        /* the step a period late first */
-        CHECK(pace_original_ask(&d, false, true, 120 * MS + p, 120 * MS, p, 7 * MS, 10 * MS) ==
-              PACE_ORIG_LATE);
+        CHECK(pace_original_ask(&c, false, true, 131 * MS, 120 * MS, p, 8 * MS, UINT64_MAX,
+                                10 * MS) == PACE_ORIG_BUSY);
+        /* the step a period late first: the picture before's doing, the close
+           was on time (the GPU-bound hint counts it).  Its first ask that
+           late already: the step's */
+        CHECK(pace_original_ask(&d, false, true, 120 * MS + p, 120 * MS, p, 7 * MS, UINT64_MAX,
+                                10 * MS) == PACE_ORIG_BUSY);
+        CHECK(pace_original_ask(&e, false, true, 120 * MS + p, 120 * MS, p, 7 * MS, UINT64_MAX,
+                                10 * MS) == PACE_ORIG_LATE);
         /* a keep frame and a pacer not started never wait */
-        CHECK(pace_original_ask(&a, true, true, 130 * MS, 120 * MS, p, 0, 10 * MS) ==
+        CHECK(pace_original_ask(&a, true, true, 130 * MS, 120 * MS, p, 0, UINT64_MAX, 10 * MS) ==
               PACE_ORIG_PRESENT);
         pace_original_slept(&a, 0);
-        CHECK(pace_original_ask(&a, false, true, 160 * MS, 0, p, 0, 10 * MS) == PACE_ORIG_BUSY);
+        CHECK(pace_original_ask(&a, false, true, 160 * MS, 0, p, 0, UINT64_MAX, 10 * MS) ==
+              PACE_ORIG_BUSY);
     }
     {
         /* the room of a frame: shown at 100 ms (due then, a frame of 2
@@ -1070,26 +1083,55 @@ static void testOriginalRule(void)
         PaceOrigAsk a;
 
         memset(&a, 0, sizeof a);
-        CHECK(pace_original_ask(&a, false, false, 100 * MS, 100 * MS, p, UINT64_MAX, 0) ==
-              PACE_ORIG_PRESENT);
+        CHECK(pace_original_ask(&a, false, false, 100 * MS, 100 * MS, p, UINT64_MAX, UINT64_MAX,
+                                0) == PACE_ORIG_PRESENT);
         pace_original_slept(&a, 32 * MS);
         PaceOrigAsk b = a, c = a;
         pace_original_slept(&b, 4 * MS);
-        CHECK(pace_original_ask(&a, false, true, 140 * MS, 140 * MS, p, 22 * MS, 0) ==
+        CHECK(pace_original_ask(&a, false, true, 140 * MS, 140 * MS, p, 22 * MS, UINT64_MAX, 0) ==
               PACE_ORIG_WAIT);
         CHECK(a.tickNs == 8 * MS && a.roomNs == 2 * p - 18 * MS);
-        CHECK(pace_original_ask(&a, false, true, 159 * MS, 140 * MS, p, 41 * MS, 0) ==
+        CHECK(pace_original_ask(&a, false, true, 159 * MS, 140 * MS, p, 41 * MS, UINT64_MAX, 0) ==
               PACE_ORIG_WAIT);
-        CHECK(pace_original_ask(&a, false, true, 140 * MS + p, 140 * MS, p, 42 * MS, 0) ==
-              PACE_ORIG_LATE);
-        CHECK(pace_original_ask(&b, false, true, 144 * MS, 140 * MS, p, 9 * MS, 0) ==
+        CHECK(pace_original_ask(&a, false, true, 140 * MS + p, 140 * MS, p, 42 * MS, UINT64_MAX,
+                                0) == PACE_ORIG_BUSY);
+        CHECK(pace_original_ask(&b, false, true, 144 * MS, 140 * MS, p, 9 * MS, UINT64_MAX, 0) ==
               PACE_ORIG_WAIT);
         CHECK(b.roomNs == 5 * MS);
-        CHECK(pace_original_ask(&b, false, true, 145 * MS, 140 * MS, p, 10 * MS, 0) ==
+        CHECK(pace_original_ask(&b, false, true, 145 * MS, 140 * MS, p, 10 * MS, UINT64_MAX, 0) ==
               PACE_ORIG_BUSY);
-        CHECK(pace_original_ask(&c, false, true, 400 * MS, 400 * MS, p, 282 * MS, 0) ==
+        CHECK(pace_original_ask(&c, false, true, 400 * MS, 400 * MS, p, 282 * MS, UINT64_MAX, 0) ==
               PACE_ORIG_BUSY);
         CHECK(c.roomNs == 0);
+    }
+    {
+        /* the last ended job's length: shown at 100 ms and ended at 155, so
+           55 ms, taken as the next frame is shown (at 180).  The one after,
+           asked about from 220 ms (due then), may wait for 18 (22 of reads):
+           a job of 55 ends at 235, in the wait; one of 60 past it, and the
+           close does not wait at all */
+        for (int k = 0; k < 2; k++) {
+            const uint64_t job = (k == 0 ? 55 : 60) * MS;
+            PaceOrigAsk a;
+
+            memset(&a, 0, sizeof a);
+            CHECK(ask_ended(&a, false, 100 * MS, 100 * MS, p, UINT64_MAX, UINT64_MAX) ==
+                      PACE_ORIG_PRESENT &&
+                  a.jobNs == 0);
+            pace_original_slept(&a, 72 * MS);
+            CHECK(ask_ended(&a, false, 180 * MS, 180 * MS, p, 58 * MS, 80 * MS - job) ==
+                      PACE_ORIG_PRESENT &&
+                  a.jobNs == job);
+            pace_original_slept(&a, 32 * MS);
+            CHECK(ask_ended(&a, true, 220 * MS, 220 * MS, p, 18 * MS, UINT64_MAX) ==
+                  (k == 0 ? PACE_ORIG_WAIT : PACE_ORIG_BUSY));
+            CHECK(a.roomNs == (k == 0 ? 18 * MS : 0));
+            /* a keep frame shown over the busy one: its length is not known */
+            PaceOrigAsk b = a;
+            CHECK(pace_original_ask(&b, true, true, 220 * MS, 220 * MS, p, 18 * MS, 90 * MS, 0) ==
+                      PACE_ORIG_PRESENT &&
+                  b.jobNs == 0);
+        }
     }
     {
         /* a display change of 3 s behind its progress screen in a tick of
@@ -1099,19 +1141,20 @@ static void testOriginalRule(void)
         PaceOrigAsk a;
 
         memset(&a, 0, sizeof a);
-        CHECK(pace_original_ask(&a, false, false, 116 * MS, due, p, UINT64_MAX, 0) ==
+        CHECK(pace_original_ask(&a, false, false, 116 * MS, due, p, UINT64_MAX, UINT64_MAX, 0) ==
               PACE_ORIG_PRESENT);
         CHECK(pace_original_gate(false, false, now, due, p) == PACE_ORIG_LATE);
         const uint64_t pause = pace_change_pause(change, now - due);
         CHECK(pause == change);
         pace_original_slept(&a, change);
         PaceOrigAsk b = a;
-        CHECK(pace_original_ask(&a, false, false, now, due + pause, p, UINT64_MAX, 0) ==
+        CHECK(pace_original_ask(&a, false, false, now, due + pause, p, UINT64_MAX, UINT64_MAX, 0) ==
                   PACE_ORIG_PRESENT &&
               a.waited == 0);
-        CHECK(pace_original_ask(&b, false, true, now, due + pause, p, 7 * MS, 0) == PACE_ORIG_WAIT);
+        CHECK(pace_original_ask(&b, false, true, now, due + pause, p, 7 * MS, UINT64_MAX, 0) ==
+              PACE_ORIG_WAIT);
         CHECK(b.tickNs == 8 * MS);
-        CHECK(pace_original_ask(&b, false, true, now + MS, due + pause, p, 8 * MS, 0) ==
+        CHECK(pace_original_ask(&b, false, true, now + MS, due + pause, p, 8 * MS, UINT64_MAX, 0) ==
               PACE_ORIG_BUSY);
         /* a change that ended before the step was due moves nothing past now */
         CHECK(pace_change_pause(change, 0) == 0 && pace_change_pause(change, 5 * MS) == 5 * MS);

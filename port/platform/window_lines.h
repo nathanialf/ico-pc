@@ -65,7 +65,8 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
    hz (50: 20 ms, else 16.683 ms), with the render thread busy with the
    picture before or not, counting the frames it leaves out by reason.
    RD_GATE_WAIT: the picture before still has its tick's time to end in
-   (pace_policy.h pace_original_ask): asked again after a short sleep.
+   (pace_policy.h pace_original_ask): asked again after a short sleep; a
+   frame left out at that wait's end is a busy one, not a late one.
    window_orig_slept: the Original pace's sleep, a pause of the host or a
    display change, not the tick's own time.
    window_orig_step: after each Original pace, whether the step ran past

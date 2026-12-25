@@ -1127,13 +1127,18 @@ bool pace_original_present(bool keep, uint64_t nowNs, uint64_t dueNs, uint64_t p
  * could make, 23.7 with the picture handed over at the close, and 25.7 with
  * this wait).  So a busy close also waits while the frame's
  * length (its due time less the last close's) still holds the longer of the
- * last picture's reads and T after it (roomNs): the next close is on time
- * all the same, and the game keeps its rate.  T: the time from the frame shown
- * before to the close, without the pace's sleeps, the host's pauses and the
- * display changes (all pace_original_slept) and
- * the waits for pictures' reads (readWaitNs, their sum since the start).
- * dueNs 0: never PACE_ORIG_WAIT.  pace_rate_test and rd_next_frame_test
- * hold the rates. */
+ * last picture's reads and T after it (roomNs): the next close is on time if
+ * they take as long again, and the game keeps its rate.  Not where that wait
+ * cannot succeed: the hand-over and the last ended job's length (jobNs) past
+ * its end (a job of 66 ms, a tick of 20: 15.0 pictures a second, 13.1 with
+ * the wait).  A close on time at its first ask that used its wait up is
+ * PACE_ORIG_BUSY, a period late or not: the picture before was the cause,
+ * not the step.  T: the time from the frame shown before to the close,
+ * without the pace's sleeps, the host's pauses and the display changes (all
+ * pace_original_slept) and the waits for pictures' reads (readWaitNs, their
+ * sum since the start).  endedAgoNs: the time since the last picture's job
+ * ended (UINT64_MAX: none), read where not busy.  dueNs 0: never
+ * PACE_ORIG_WAIT.  pace_rate_test and rd_next_frame_test hold the rates. */
 typedef struct PaceOrigAsk {
     uint64_t shownNs; /* the frame shown before: from here (0: none) */
     uint64_t sleptNs; /* the pace's sleeps since */
@@ -1141,13 +1146,15 @@ typedef struct PaceOrigAsk {
     uint64_t tickNs;  /* T, taken at the close's first ask */
     uint64_t dueNs;   /* the last close's due time (the frame's length from it) */
     uint64_t roomNs;  /* how late this close may be shown, the next on time */
+    uint64_t jobNs;   /* the last ended job, from its frame's show to its end (0: not known) */
     uint64_t firstNs; /* that ask; 0: no close is being asked about */
     unsigned waited;  /* the frames shown after a wait here, their time */
     uint64_t waitedNs;
 } PaceOrigAsk;
 
 PaceOrig pace_original_ask(PaceOrigAsk *a, bool keep, bool busy, uint64_t nowNs, uint64_t dueNs,
-                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t readWaitNs);
+                           uint64_t periodNs, uint64_t readsAgoNs, uint64_t endedAgoNs,
+                           uint64_t readWaitNs);
 void pace_original_slept(PaceOrigAsk *a, uint64_t ns);
 /* A display change (its targets, pipelines and checks behind the progress
  * screen) held the step for changeNs, which is lateNs past its due time: how
