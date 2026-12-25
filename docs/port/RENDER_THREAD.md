@@ -77,8 +77,10 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   frame less the longer of the last picture's reads and the tick (`roomNs`). It is for pictures that
   take the GPU a little longer than a frame (38 ms for 33.4) where the present returns at the end of
   the picture before (OpenGL ES): that end comes a few ms after a close, and a frame left out there
-  leaves the GPU without work until the next close, more often the later the hand-over is. The wait
-  ends as soon as the picture before does. Where the whole job of a picture fits in the frame nothing
+  leaves the GPU without work until the next close. On a phone with 38.2 ms of GPU a picture: 23.3 a
+  second without this wait, 23.7 with the picture handed over at the close, 25.7 with it, of the 26.2
+  the GPU could make. The wait ends as soon as the picture before does; pictures then queue a little
+  longer (about 6 ms from the replay's start to the present's return on that phone). Where the whole job of a picture fits in the frame nothing
   waits. The tick is measured from the frame
   shown before to the close, without the pace's sleeps and the waits for reads. `pace_rate_test`
   (`testOriginalBeside`, `testOriginalGpuBound`) and `rd_next_frame_test` hold the pictures and the game's speed against the

@@ -1123,8 +1123,9 @@ bool pace_original_present(bool keep, uint64_t nowNs, uint64_t dueNs, uint64_t p
  * Where the frame has time to spare, more is waited for: with pictures a
  * little longer on the GPU than a frame (38 ms against 33.4) the picture
  * before ends just after the close, and leaving this one out let the GPU run
- * dry until the next close, more often still since the hand-over comes once
- * the next frame is open.  So a busy close also waits while the frame's
+ * dry until the next close (a phone showed 23.3 a second of the 26.2 its GPU
+ * could make, 23.7 with the picture handed over at the close, and 25.7 with
+ * this wait).  So a busy close also waits while the frame's
  * length (its due time less the last close's) still holds the longer of the
  * last picture's reads and T after it (roomNs): the next close is on time
  * all the same, and the game keeps its rate.  T: the time from the frame shown

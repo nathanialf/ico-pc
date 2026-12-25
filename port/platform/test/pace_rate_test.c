@@ -1683,13 +1683,13 @@ static void testOriginalBeside(void)
    that rate less 2 %, and never under the order before (handed over at the
    close); the game at its rate; no step a period late.  A close that found the
    picture before unfinished by a few ms and left its own out let the GPU run
-   dry until the next: 24 of 26 pictures at 38.2 ms, more lost by the later
-   hand-over than in the order before it. */
+   dry until the next: 24 of 26 pictures at 38.2 ms.  The hand-over came 0.1
+   ms after the close on that phone; the cells hold later ones too. */
 static void testOriginalGpuBound(void)
 {
     static const struct {
         double gpu, tick, open;
-    } cells[] = {{38.2, 5, 1.0}, {38.2, 5, 0.5}, {38.2, 5, 2.0},  {36.1, 5, 1.0},
+    } cells[] = {{38.2, 5, 0.1}, {38.2, 5, 1.0}, {38.2, 5, 2.0},  {36.1, 5, 0.1},
                  {33.6, 5, 1.0}, {31.0, 5, 1.0}, {42.0, 5, 1.0},  {45.0, 5, 1.0},
                  {50.0, 5, 1.0}, {70.0, 5, 1.0}, {38.2, 10, 1.0}, {20.0, 5, 1.0}};
 
