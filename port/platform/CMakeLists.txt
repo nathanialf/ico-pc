@@ -1462,6 +1462,26 @@ function(_ico_window_video_test)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_video_test)
 
+# The id the window carries and the applications-menu entry's change of id on
+# ChromeOS (desktop_host.c), read back from SDL's metadata; as window_video
+# above, without a video driver.
+function(_ico_desktop_host_test)
+    if(NOT TARGET SDL3::SDL3-shared OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    add_executable(desktop_host_test "${_dir}/test/desktop_host_test.c" "${_dir}/desktop_host.c"
+                                     "${_dir}/desktop_icon.c" "${_dir}/desktop_entry.c")
+    target_include_directories(desktop_host_test PRIVATE "${_dir}")
+    target_compile_options(desktop_host_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(desktop_host_test PRIVATE ico_render ico_platform ico_miniz ico_host_fs
+                                                    SDL3::SDL3-shared)
+    if(ICO_RUN_TESTS)
+        add_test(NAME desktop_host COMMAND desktop_host_test "${CMAKE_BINARY_DIR}/port/platform")
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_desktop_host_test)
+
 # The events of the game's other SDL windows (the OpenGL compile thread's
 # hidden 1x1 one) kept from its handlers (window_own.c, issue 243), on SDL's
 # offscreen video driver; as window_video above.

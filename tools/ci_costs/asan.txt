@@ -103,6 +103,7 @@ data_desc_fresh_jun26 11.24
 data_desc_fresh_ntsc 11.06
 data_map_selftest 0.10
 desktop_entry 0.02
+desktop_host 0.1  # estimate: unmeasured there, a new test about desktop_entry's size
 df_index_disc 0.01
 diag 66.35  # estimate: 51.35 measured, plus 15 s for the slow driver cases
 diag_patience 0.01

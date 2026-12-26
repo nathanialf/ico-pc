@@ -1200,7 +1200,7 @@ request on X11, this one on Wayland. The troubleshooting guide tells such a play
 | OpenGL and OpenGL ES windows (`window_host.c` (`window_flags`), `window_gles.c`, `gl_device.c`) | EGL (X11: GLX for OpenGL, EGL for OpenGL ES through `SDL_HINT_OPENGL_ES_DRIVER`) | SDL's; the OpenGL compile thread's hidden window with a context of its own (`gl_make_own_window` is not that path: the thread shares the game's video system) was run on X11 (`gl_compile_hold_*`) and on the offscreen driver's EGL only |
 | Sleep and screen lock (`SDL_DisableScreenSaver`) | D-Bus first (the portal or `org.freedesktop.ScreenSaver`), `zwp_idle_inhibit_manager_v1` on the window | SDL's; the `window: video driver` line says which driver took it |
 | The window's icon (`app_icon_window.c`) | `xdg_toplevel_icon_v1`, on compositors that have it | [APP_ICON.md](APP_ICON.md#applying-the-icon) |
-| The desktop entry's match (`desktop_entry.h`) | the window's `app_id` is the app id (`com.defnf.icopc`) | [APP_ICON.md](APP_ICON.md#the-applications-menu) |
+| The desktop entry's match (`desktop_entry.h`) | the window's `app_id` is the app id (`com.defnf.icopc`; on ChromeOS the entry's own id) | [APP_ICON.md](APP_ICON.md#the-applications-menu) |
 | gamescope (the Steam Deck's Game Mode) | gamescope gives its games an X server | unchanged: x86-64 starts on X11 there |
 
 ### ChromeOS: Wayland first

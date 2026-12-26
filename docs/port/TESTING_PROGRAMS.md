@@ -2051,7 +2051,11 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   folder: the PNG byte for byte, both files under the app id's name, no `.tmp`, a second install
   replacing the first; and the start's refresh (`desktop_icon.c`): an entry without the
   keywords line and a bare icon brought up to date with the program's path kept, nothing written at the
-  next start, for no entry (no folder either), for a changed entry or for the player's own picture (`desktop_entry`).
+  next start, for no entry (no folder either), for a changed entry or for the player's own picture; and on ChromeOS the change to the present id
+  over two runs, a killed first run, a press, the player's own files left, a second copy's lock, which program
+  the entry starts, and the picture's look held to the id (`desktop_entry`).
+- `desktop_host_test.c`: the window's id read back from SDL's metadata, the carry waiting for the
+  capture or the close (`desktop_host`, Linux).
 - `steam_shortcut_test.c`: Add to Steam's CRC and id, a sample `shortcuts.vdf` appended byte-true,
   the duplicate check, `loginusers.vdf`, and the recorded program path: the AppImage file when
   `APPIMAGE` names one and the program lies under `APPDIR`, else the program itself

@@ -1369,9 +1369,16 @@ and Achievement pop-ups. The rows that change how the game plays are under
   (once you have, the game keeps the icon up to date when it starts):
   `com.defnf.icopc.desktop` in `~/.local/share/applications` and the icon
   in `~/.local/share/icons/hicolor/256x256/apps` (if you have set
-  `XDG_DATA_HOME`, that folder replaces `~/.local/share`). The menu entry
+  `XDG_DATA_HOME`, that folder replaces `~/.local/share`). On a Chromebook
+  the two files are called `com.defnf.icopc.icon2`: by its published source
+  code ChromeOS keeps the first icon it read for an entry's name, so an
+  entry from a different version is written again under that name, and the old
+  one goes when you close the game (this has not been tried on a
+  Chromebook). The menu entry
   starts the program you are running now: the AppImage file when you run
-  one, so if you move or rename the game, press the row again from there.
+  one, so if you move or rename the game, press the row again from there
+  (when the old program file is gone and the new one has the same name, the
+  entry follows by itself at the next start).
   The icon is the I from the title on a dark circle, once the game has
   made it; until then the entry is written without it, and the game adds
   it by itself at the next title screen. An entry or icon you changed
