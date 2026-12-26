@@ -2140,6 +2140,8 @@ static void bg_add_system(const char *line)
 /* --- The system's low-memory signals (issue 93) ------------------------------ */
 
 static volatile unsigned int low_memory_count;
+/* of them those that say memory is short (ico_diag_low_memory_shortages) */
+static unsigned int low_memory_shortages;
 
 void ico_diag_set_pipelines_made(unsigned int n)
 {
@@ -2447,10 +2449,20 @@ int ico_diag_low_memory_stop(char *why, size_t size)
     return 1;
 }
 
+unsigned int ico_diag_low_memory_shortages(void)
+{
+    return __atomic_load_n(&low_memory_shortages, __ATOMIC_ACQUIRE);
+}
+
 void ico_diag_note_low_memory(int level)
 {
     char line[ACT_BATCH_BYTES - sizeof act_system_prefix], pipes[96], mem[160], lv[128];
     const unsigned int nth = ++low_memory_count;
+    /* the shortages: "running low", "running critical", "complete" (the app
+       is among the next to be closed) and a signal without a level */
+    if (level == 10 || level == 15 || level == 80 || level < 0) {
+        __atomic_fetch_add(&low_memory_shortages, 1u, __ATOMIC_RELEASE);
+    }
     /* before the line: the set reads the flag between two batches */
     low_memory_stop_note(level);
     /* the background finisher ends (ico_diag_background_memory): "running

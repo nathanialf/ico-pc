@@ -62,6 +62,8 @@
  *            through the same packets: the sprites show the replacements'
  *            texels at the same place; a 1024x1024 replacement (over the
  *            ring's 4 MB, its own upload buffer) reads back exactly.
+ *   scroll on the device: Texture.c's scroll of 16 states uploads nothing
+ *            from its second round on, each frame's sprite its state's texels
  *   thread   (not OpenGL) the frame replayed on the renderer's own thread
  *            while this thread records and updates (threadPixels: the
  *            same SCENE); in sync mode a picture is waited for and not
@@ -980,6 +982,7 @@ static void replacementChecks(void)
 }
 
 static void recordFrame(void);
+static void sprite(int px, int py, int w, int h);
 
 /* the entry key (table index, generation) Texture.c stores a texture
    under: the generation is serial * 8 + level, found by asking */
@@ -1079,6 +1082,51 @@ static void replacementPixels(void)
     rd_destroy_texture(big);
     free(ref);
     free(got);
+}
+
+/* Texture.c's own scroll on the device: the texture with csSpd 1 and csStp 1
+   over 16 entries goes round in 16 game frames; from its second round on
+   no frame uploads anything (rd_tex_phases.h), and the sprite shows the
+   texels of the frame's state */
+static void scrollPixels(void)
+{
+    static const uint8_t black[4] = {0, 0, 0, 0};
+    const RdTarget scene = rd_target(RD_TARGET_SCENE);
+    uint8_t *px = malloc(512 * 512 * 4);
+    uint32_t round[3] = {0, 0, 0};
+    int bad = 0;
+
+    for (int i = 0; px && i < 48; i++) {
+        uint32_t w = 0, h = 0;
+        gif_HostFrameReset();
+        dl_Clear();
+        tex_ResetVram(); /* the scroll's step */
+        dl_SetDLPriority(0);
+        rd_set_target(scene, scene, 512, 512, 1);
+        rd_clear_target(scene, black, 1, 0);
+        tex_TransTexture(s_scroll.id, 11);
+        gif_StartPacketPri(11);
+        sprite(0, 0, 16, 16);
+        gif_EndPacket();
+        dl_Swap();
+        round[i / 16] += g_rdPerf.textureUploads;
+        const RdTexRec *t = texRec(s_scroll.id);
+        if (!t || !rd__read_target(scene, px, 512 * 512 * 4, &w, &h) || w != 512) {
+            CHECK(0, "scroll: SCENE readback");
+            break;
+        }
+        for (int n = 0; n < 16 * 16; n++) {
+            bad +=
+                memcmp(&px[((256 + n / 16) * 512 + 256 + n % 16) * 4], &t->pixels[n * 4], 4) != 0;
+        }
+    }
+    printf("scroll on the device: %u, %u, %u texture uploads in rounds of 16 frames\n", round[0],
+           round[1], round[2]);
+    CHECK(bad == 0, "scroll on the device: %d pixels differ", bad);
+    CHECK(round[0] >= 16, "scroll: %u uploads in the first round, 16 states", round[0]);
+    CHECK(round[1] == 0 && round[2] == 0, "scroll: %u uploads in the second round, %u in the third",
+          round[1], round[2]);
+    free(px);
 }
 
 /* --------------------------------------------- the decoder and the frame */
@@ -4524,6 +4572,7 @@ int main(void)
     threadFair();
     r8Pixels();
     replacementPixels();
+    scrollPixels();
     threadRoomAhead();   /* it gives the output a size */
     threadOriginal();    /* after it: its pictures present */
     threadPresentFree(); /* Frame rate Original's GPU's end first, at rate */

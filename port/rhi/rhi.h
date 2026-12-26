@@ -225,7 +225,13 @@ typedef enum RhiTextureUsage {
      * its stencil left undefined (Vulkan: VkImageCopy's aspect mask DEPTH
      * on both sides).  The other backends ignore the bit and copy both
      * aspects (the same depth).  Only with RHI_FMT_D32F_S8 and COPY_DST */
-    RHI_TEX_DEPTH_ALONE = 1 << 10
+    RHI_TEX_DEPTH_ALONE = 1 << 10,
+    /* one of many small textures of a size (the states of a texture whose
+     * content comes back, port/render/rd_tex_phases.c): Vulkan gives up to
+     * 16 of them one memory allocation, each its range (vk_resource.c
+     * vkr_block_take).  The other backends ignore the bit: their driver or
+     * runtime places a texture */
+    RHI_TEX_SHARED_MEMORY = 1 << 11
 } RhiTextureUsage;
 
 typedef struct RhiTextureDesc {
@@ -1887,7 +1893,9 @@ typedef struct RhiStats {
     uint64_t buffersCreated, buffersDestroyed;
     uint64_t texturesCreated, texturesDestroyed;
     uint64_t memoryAllocs, memoryFrees; /* device memory allocations (VkDeviceMemory, heaps) */
-    uint64_t bindGroups;                /* transient bind groups created */
+    /* of memoryAllocs, those shared by RHI_TEX_SHARED_MEMORY textures (Vulkan) */
+    uint64_t sharedAllocs;
+    uint64_t bindGroups;    /* transient bind groups created */
     uint64_t pipelineBinds; /* pipeline changes recorded (a repeat of the bound one is not) */
     /* dynamic depth and blend commands recorded (vkCmdSetDepthTestEnable
      * and the five others, each one): a value equal to the one in force is
