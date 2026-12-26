@@ -566,6 +566,16 @@ if(ICO_RUN_TESTS)
     add_test(NAME model_viewer_cam COMMAND model_viewer_cam_test)
 endif()
 
+# motion_name (port/game/test): the viewer's motion names, EUC-JP signs in
+# the game's table, as ASCII (port/game/motion_name.c). CPU only.
+add_executable(motion_name_test "${CMAKE_SOURCE_DIR}/port/game/test/motion_name_test.c"
+    "${CMAKE_SOURCE_DIR}/port/game/motion_name.c")
+target_include_directories(motion_name_test PRIVATE "${CMAKE_SOURCE_DIR}/port/game")
+target_compile_options(motion_name_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME motion_name COMMAND motion_name_test)
+endif()
+
 # strings_complete: every language's table defines every UiStrId with the
 # English entry's printf conversions (ui_str_in would fall back to English
 # without a word), the serial notes with each disc's serial (ui_str_serial),

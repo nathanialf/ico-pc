@@ -598,6 +598,7 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   in tick 1, the 90-tick wait, step 5's wait for stage 1's load and the end two ticks after, with
   and without Skip the opening.
 - `model_viewer_cam_test.c`: the viewer's camera step without the game (`model_viewer_cam`).
+- `motion_name_test.c`: the viewer's motion names from the table's EUC-JP, as ASCII (`motion_name`).
 - `model_viewer_test.c`: the viewer's table against its motion-kind blocks and the game's table
   sizes, its names in five languages (`model_viewer`); its three member rows (the early show
   title art) over a fake of each disc's logo pack directory, read from the ISOs

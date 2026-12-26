@@ -1183,7 +1183,7 @@ if(TARGET ico_pc)
     # (charFileManager.c ico_char_file_image); title_icon.c: the application
     # icon's capture on the title (the letter I alone over black and white,
     # title_icon.h), stepped from title_logo.c
-    add_library(ico_model_viewer_live OBJECT model_viewer.c model_viewer_cam.c model_viewer_member.c model_viewer_motion.c model_viewer_table.c title_logo.c title_icon.c)
+    add_library(ico_model_viewer_live OBJECT model_viewer.c model_viewer_cam.c model_viewer_member.c model_viewer_motion.c model_viewer_table.c motion_name.c title_logo.c title_icon.c)
     ico_include_dirs(sugipon _ico_mv_game_incs)
     # port/data: df_pack.h (the June 2001 demo's DATA.DF asked for a stage's pack)
     # port/platform: app_icon.h (title_icon.c)
