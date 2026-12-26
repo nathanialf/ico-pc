@@ -970,7 +970,8 @@ an area change of 85 textures 460 and 60 ms; with nothing queued the two forms c
     memory again and again: 22 % of the pictures over 8 ms and 3.6 times the buffer's time in ten
     minutes of made-up pictures. Now a wait seen once keeps the form out and one seen twice makes the
     watch leave it: 0.14 % and 1.02 times at most (`rhi_gl_upload` holds the rates for waits in 0 to
-    100 % of the pictures). One call held up by something else moves nothing, whichever form it hits.
+    100 % of the pictures). One call held up by something else causes no change, whichever
+    form it hits.
   - Why old figures are not believed: on a Chromebook on OpenGL ES (virgl) a trial of 64 uploads made
     while the start-up checks drew said 14.121 against 16.990 ms a call. That was the run's only
     trial, and the title's 2 uploads a picture then took 28 ms for 88 minutes; the next start's trial
@@ -1008,8 +1009,8 @@ an area change of 85 textures 460 and 60 ms; with nothing queued the two forms c
 - OpenGL ES times nothing at the start and keeps the upload buffer there: `rhi_gl: texture uploads on
   OpenGL ES: the upload buffer kept at the start; watched in play (...)`. Its first trial is made of
   the first uploads after the start-up checks (and after those of a display change), whatever they
-  cost. Block formats and odd row pitches
-  keep the unpack buffer. By device:
+  cost, and leaves out each form's dearest sample, so one call held up does not decide it either way.
+  Block formats and odd row pitches keep the unpack buffer. By device:
   - No `GL_EXT_buffer_storage` (virgl): the buffers' copies in memory are the other form, as on desktop.
   - With it (the Adreno 640): the other form reads the buffers' mapping, which is asked for writing
     alone, so only a trial and a form a trial chose read it. Its single trials said 0.05

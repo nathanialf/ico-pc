@@ -244,7 +244,7 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   either form over ten minutes: the uploads within 1.1 times the cheaper form's time, at most 0.5 %
   of the pictures over 8 ms and the trials within a tenth of the uploads' time;
   the trials' price for a device that gains nothing (1 % at most over ten minutes); OpenGL ES's first
-  trial; the 10 s line's words by form and texture, and with more textures than its table;
+  trial, also with 300 ms in any one of its calls; the 10 s line's words by form and texture, and with more textures than its table;
   OpenGL ES's block formats kept on the unpack buffer (`rhi_gl_upload`).
 - `rhi_gl_sync_wait_test.c`: the OpenGL backend's fence wait with a limit on the CPU
   (`port/rhi/gl/gl_sync_wait.c`, `gl_device.c` `gl_wait_sync`) over a stub fence and a fake clock: one

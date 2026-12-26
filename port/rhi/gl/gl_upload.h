@@ -85,7 +85,7 @@ static inline void gl_upload_start_least(uint64_t ns[2][GL_UP_START_ROUNDS], uin
  * In a trial the forms take turns inside each picture and GL_UP_SAMPLES
  * samples are taken.  The other form is kept where all its samples together
  * cost under half of the kept form's without its dearest one, and those are
- * worth the floor.  So one call held up by something else moves nothing
+ * worth the floor.  So one call held up by something else causes no change
  * whichever form it hits, and a form that is quick in most pictures and waits
  * long in some is judged by what it costs, not by its usual call: it is not
  * taken when one such wait was seen, and left when two were.  What a trial
@@ -95,7 +95,9 @@ static inline void gl_upload_start_least(uint64_t ns[2][GL_UP_START_ROUNDS], uin
  * OpenGL ES's first trial needs no reason and no floor (GlUploadWatch.first):
  * it had one trial a run, whatever its uploads cost, and phones take client
  * memory by it at a load (0.45 against 0.09 ms a call on the Adreno 640,
- * under the floor in play).
+ * under the floor in play).  It leaves out the other form's dearest sample
+ * too: a call held up there would keep a wrong form for ten times that call's
+ * time in uploads, and a form that waits now and then is found out in play.
  *
  * The renderer's start-up checks are left out (gl_upload_forget): the
  * driver compiles and its queue is full there.
@@ -188,7 +190,7 @@ static inline void gl_upload_decide(GlUploadWatch *w, uint64_t figures[2])
     }
     (void)gl_upload_sum(w->cost, &cost);
     if ((w->first || cost >= (uint64_t)GL_UP_FLOOR_NS * (GL_UP_SAMPLES - 1u)) &&
-        gl_upload_half(less[k], sum[!k])) {
+        gl_upload_half(less[k], w->first ? less[!k] : sum[!k])) {
         w->kept = !k;
         w->again = w->changes < GL_UP_AGAIN_MOST ? w->changes : GL_UP_AGAIN_MOST;
         w->changes++;

@@ -413,6 +413,28 @@ static void firstTrial(void)
     }
     want("a phone's first trial in play, begun again after a check: the upload buffer",
          !r.w.kept && r.decided == 1, &r);
+
+    /* 300 ms in any one call of the trial, whichever form it hits: a phone's
+       load of 85 textures (4 pictures of 14 are its 7 samples), and the two
+       textures of a Chromebook's title */
+    const Driver phone = {{2090000, 95000}, {0, 0}, 0};
+    const Driver title = {{14 * MS, 167000}, {0, 0}, 0};
+    for (uint32_t at = 0; at < 56; at++) {
+        r = (Run){.w = {.trial = true, .first = true}};
+        for (uint32_t i = 0; i < 6; i++) {
+            picture(&r, &phone, 14, 1, i == at / 14u ? 300 * MS : 0, at % 14u);
+        }
+        want("a phone's first trial with one call held up: client memory",
+             r.w.kept == 1 && r.decided == 1, &r);
+    }
+    for (uint32_t at = 0; at < 14; at++) {
+        r = (Run){.w = {.trial = true, .first = true}};
+        for (uint32_t i = 0; i < 8; i++) {
+            picture(&r, &title, 2, 1, i == at / 2u ? 300 * MS : 0, at % 2u);
+        }
+        want("a Chromebook title's first trial with one call held up: client memory",
+             r.w.kept == 1 && r.decided == 1, &r);
+    }
 }
 
 /* the 10 s line by form and by texture (gl_upload_tally.h) */
