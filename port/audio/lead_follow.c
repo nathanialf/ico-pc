@@ -12,8 +12,6 @@ const int ico_lead_ms[ICO_LEAD_SIZES] = {0, 20, 30, 50, 70, 100};
 void ico_lead_rest(IcoLead *l)
 {
     l->window = 0;
-    l->strikes = 0;
-    l->up = 0;
 }
 
 void ico_lead_took(IcoLead *l, int size)
@@ -31,52 +29,53 @@ void ico_lead_took(IcoLead *l, int size)
     }
     l->no_help = 0;
     l->size = size;
+    l->up = 0;
+    l->bad = 0;
+    memset(l->found, 0, sizeof l->found);
     ico_lead_rest(l);
 }
 
-/* A window's end: what it found, and l->up or l->no_help with proof */
-static IcoLeadWhy window_end(IcoLead *l, const uint64_t over[ICO_LEAD_SIZES], int64_t lost_now,
-                             int most)
+/* A window's end at `now`: what it found, and l->up or l->no_help with proof.
+   A window that is not bad proves nothing against a bad one before it or a
+   size asked for: both stand (ICO_LEAD_KEEP_NS). */
+static IcoLeadWhy window_end(IcoLead *l, uint64_t now, const uint64_t over[ICO_LEAD_SIZES],
+                             int64_t lost_now, int most)
 {
-    const uint64_t late = over[l->size] - l->at[l->size];
+    const int second = l->bad != 0 && now - l->bad <= ICO_LEAD_KEEP_NS;
+    const int in_a_row = second && l->bad == l->window;
     IcoLeadWhy why = ICO_LEAD_FIRST;
     int i;
 
-    if (late < ICO_LEAD_DRY) {
-        why = ICO_LEAD_FEW;
-    } else if (lost_now < ICO_LEAD_LOST_FRAMES) {
-        why = ICO_LEAD_KEPT_UP;
-    } else if (l->halves != 3) {
-        why = ICO_LEAD_STRETCH;
+    if (over[l->size] - l->at[l->size] < ICO_LEAD_DRY) {
+        return ICO_LEAD_FEW;
     }
-    if (why != ICO_LEAD_FIRST) {
-        l->strikes = 0;
-        l->up = 0; /* it went by while a moment was waited for */
-        return why;
+    if (lost_now < ICO_LEAD_LOST_FRAMES) {
+        return ICO_LEAD_KEPT_UP;
     }
-    if (++l->strikes == 1) {
-        memcpy(l->before, l->at, sizeof l->before);
-        return why;
+    if (l->halves != 3) {
+        return ICO_LEAD_STRETCH;
     }
-    l->strikes = 1;
-    if (l->size == ICO_LEAD_SIZES - 1) {
-        l->no_help = lost_now >= l->lost_own * 3 / 4;
+    if (l->size < ICO_LEAD_SIZES - 1 && lost_now > l->lost_short) {
+        l->lost_short = lost_now;
+    }
+    if (second && l->size == ICO_LEAD_SIZES - 1) {
+        l->no_help = in_a_row && lost_now >= l->lost_short * 3 / 4;
         why = l->no_help ? ICO_LEAD_NO_HELP : ICO_LEAD_LONGEST;
-    } else if (l->size >= most) {
+    } else if (second && l->size >= most) {
         why = ICO_LEAD_LONGEST;
-    } else {
+    } else if (second) {
         for (i = l->size + 1; i < most; i++) {
-            if (over[i] - l->before[i] <= 1) {
+            if (l->late[i] + (over[i] - l->at[i]) <= 1) {
                 break;
             }
-        }
-        if (l->size == 0) {
-            l->lost_own = lost_now;
         }
         l->up = i;
         why = ICO_LEAD_UP;
     }
-    memcpy(l->before, l->at, sizeof l->before);
+    for (i = 0; i < ICO_LEAD_SIZES; i++) {
+        l->late[i] = over[i] - l->at[i];
+    }
+    l->bad = now;
     return why;
 }
 
@@ -110,12 +109,20 @@ int ico_lead_look(IcoLead *l, uint64_t now, const uint64_t over[ICO_LEAD_SIZES],
         l->said_late = over[l->size] - l->at[l->size];
         l->said_lost = lost - l->lost_at;
         l->said_halves = (l->halves & 1) + (l->halves >> 1);
-        l->said = window_end(l, over, lost - l->lost_at, most);
+        l->said = window_end(l, now, over, lost - l->lost_at, most);
+        l->found[l->said]++;
         l->windows++;
         l->window = now;
         l->lost_at = lost;
         l->halves = 0;
         memcpy(l->at, over, sizeof l->at);
+    }
+    if (l->bad != 0 && now - l->bad > ICO_LEAD_KEEP_NS) {
+        l->bad = 0;
+    }
+    if (l->up != 0 && now - l->since[l->size] >= ICO_LEAD_KEEP_NS) {
+        l->dropped = l->up;
+        l->up = 0;
     }
     if (l->size > 0 && l->no_help) {
         return 0;

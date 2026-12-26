@@ -1361,16 +1361,33 @@ stays queued after each take, through `spu2_render` and the mirror swap
 
   | | when | to |
   | --- | --- | --- |
-  | longer | each of two windows of 10 s in a row had at least 4 callbacks later than the period, some in either half of the window, and at least 60 ms of sound lost for good | the shortest of 20, 30, 50, 70 and 100 ms that covers all but one of them, in one step |
+  | longer | two bad windows of 10 s, the second's end no more than two minutes after the first's; a bad one had at least 4 callbacks later than the period, some in either half of it, and at least 60 ms of sound lost for good | the shortest of 20, 30, 50, 70 and 100 ms that covers all but one of the two windows' late callbacks, in one step |
   | shorter | none later than the shorter size for two minutes, and no film's PCM open; the wait doubles, up to 16 minutes, when it had to go up again | the shortest size that holds, the device's own at best |
   | 50 ms at most | a film's PCM is open; after it, what it was before | |
-  | its own, for good | the device does not grant a longer one, an open failed, or at 100 ms it still loses three quarters of what it lost at its own | until another device is chosen |
+  | its own, for good | the device does not grant a longer one, an open failed, or at 100 ms two bad windows in a row each lose three quarters of the most a bad window lost at a shorter period | until another device is chosen |
 
   Late callbacks alone prove nothing: a device that asks in bursts (a mixer working in blocks of
   1,024 frames) or holds several periods has them and plays on. Lost for good is `device_time`'s
   count, the least shortfall of the second after the last late callback, so what quicker calls made
-  up is not in it. One bad stretch of up to 10 s (a load, a shader) cannot reach all four halves,
-  wherever it falls.
+  up is not in it. One bad stretch of up to 10 s (a load, a shader) makes one bad window at most,
+  wherever it falls, and one alone changes nothing. The two need not follow each other: a machine
+  short of processors has bad windows singly, with better ones between them. Four sessions on a
+  machine with two cores had 59 blocks of 10 s that lost that much with that many late callbacks: the
+  next one followed at once 17 times, within two minutes 25 times and later 13 times. A phone lost
+  21 ms at most in any of 1,578 blocks.
+
+  A longer period once asked for stays asked for, whatever the windows after it find: until the
+  device has it, or until no callback has come later than the period in use for two minutes (only
+  where the wait below does not end by itself: a film's limit). A pause of the output keeps it too.
+
+  What that comes to for a thread kept from the processor for 60 ms five times in a bad window, with
+  sound playing (`audio_follow`, from 10 ms):
+
+  | bad windows | opened again | after it |
+  | --- | --- | --- |
+  | two in a row, then fewer late callbacks | 10 s after the second | none lost, sound about 90 ms later |
+  | one every 80 or 110 s | 10 s after the second | the same |
+  | one alone, or one every 140 s | never | no delay added; 250 ms lost in each such window |
 
   WASAPI is left alone: SDL opens it in shared mode, where the engine's own period is the longest
   there is (SDL clamps to `GetSharedModeEnginePeriod`'s maximum, 10 ms with the usual drivers), SDL
@@ -1379,7 +1396,7 @@ stays queued after each take, through `spu2_render` and the mirror swap
 
   The change (`port/audio/out_sdl.c` (`lead_step`)) holds up no picture. It waits for 100 ms of
   silence on top of a period (a load, a pause, a fade between rooms), 10 s at most on the way up, 5
-  minutes on the way down, and not at all when a film opens, whose sound ring is shorter than the
+  minutes on the way down (then it goes ahead with the sound playing), and not at all when a film opens, whose sound ring is shorter than the
   bound at 100 ms. Then the callback fades out over 2 ms, a thread closes the stream and
   opens the next with `SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES` at the new size (SDL keeps a device's
   period until its last stream closes), each vsync meanwhile renders the game's frames and drops
@@ -1405,10 +1422,11 @@ stays queued after each take, through `spu2_render` and the mirror swap
   streams' debt is not touched by it. A device that loses no sound keeps its period, its delay and
   every sample. The lines:
 
-      audio: the device's thread keeps coming late (up to 93 ms; its period is 10 ms) and sound is lost: the output opens again with 100 ms a callback; every sound comes about 135 ms later
+      audio: the device's thread keeps coming late (up to 93 ms; its period is 10 ms) and sound is lost: the output opens again with 100 ms a callback; every sound comes about 135 ms later (with sound playing, as no quiet moment came after 10.0 s)
       audio: the output opened again in 34 ms (SDL pipewire): 4800 frames a callback (100.0 ms at the device's 48000 Hz), 10.0 ms kept ahead
-      audio: the device's thread has long been punctual: the output opens again with 10 ms a callback; every sound comes about 135 ms sooner
-      audio: the film is over: the output opens again with 100 ms a callback, as before it; every sound comes about 75 ms later
+      audio: the device's thread has long been punctual: the output opens again with 10 ms a callback; every sound comes about 135 ms sooner (in a quiet moment after 41.3 s)
+      audio: the film is over: the output opens again with 100 ms a callback, as before it; every sound comes about 75 ms later (in a quiet moment after 0.2 s)
+      audio: 70 ms a callback is not needed now: no callback came more than a period late for 120 s
       audio: the device keeps its own period; it stays at this one
       audio: the output has not opened again in 2000 ms with 50 ms a callback; trying the device's own period
       audio: the output did not open again (12 ms, try 2)
@@ -1416,7 +1434,15 @@ stays queued after each take, through `spu2_render` and the mirror swap
   and with the 10 s line, for a window with 4 late callbacks or more (`lead_text`), why it was or was
   not done, once for as long as the reason stays the same:
 
-      audio: the device's period: 10.0 ms (480 frames at 48000 Hz, SDL pipewire; its own 10.0 ms); in the last 10 s window 14 callbacks came more than a period late (in 2 of 2 halves) and 472 ms of sound were lost for good (4 callbacks and 60 ms count): a longer period needs a second such window in a row
+      audio: the device's period: 10.0 ms (480 frames at 48000 Hz, SDL pipewire; its own 10.0 ms); in the last 10 s window 14 callbacks came more than a period late (in 2 of 2 halves) and 472 ms of sound were lost for good (4 callbacks and 60 ms count): a longer period needs a second such window within two minutes
+
+  The first 10 s line ends with how the windows went since the device was opened with this period,
+  the sound lost in that time, in a block without a lost line the thread's nice value and time ready
+  (Linux and Android), and what is pending: a period asked for with its wait so far and how long ago
+  sound was last heard, or the time since the last bad window:
+
+      ...; windows of 10 s at this period: 1 bad, 0 late in one half only, 2 late with little lost, 9 clean; 310 ms lost since it began; its thread (nice 0) stood ready 171 ms with no processor free; the last bad one ended 52 s ago
+      ...; 1310 ms lost since it began; 70 ms a callback has waited 4.2 s for a quiet moment (10 s at most; the last sound 3 ms ago)
 - SDL moves a stream on the default device to the new default itself (headphones plugged in), and
   posts nothing when only the period differs. When 50 callbacks in a row ask for a size far from the
   period, it is read again (`lead_device`), the lead follows it and the measuring starts again:
@@ -1524,7 +1550,7 @@ port"):
 | `audio_open` (`audio_open_test.c`, window build) | the start's open ([The open](#the-open)) with the device open replaced by a fake on its thread and the waits shortened: adopted in the init on the device's clock (the next vsync renders nothing, a device's take renders); adopted by the first vsync after a late open (the game's clock rendering each vsync until then, the move refused, the watchdog's vsync reset, nothing rendered on that vsync); opened again with a longer period on SDL's dummy driver, the SPU2 kept with the game meanwhile, and its own period again after a move; that open failing twice, at a film's start (the long period not tried after it), and hanging (a move from Settings refused until it returns, no open by the fall-back), ending with the device's own period and its callbacks; a stream's faster pitch ended by the fall-back; failing at once and late (the game's clock, `no device`); never returning (the 10 s line twice in 20 s of vsyncs, the shutdown back within its bound, the thread left behind) |
 | `audio_queue` (`audio_queue_test.c`, window build) | `out_sdl.c`'s push on a real SDL stream without a device: the first cushion of two vsyncs, the refill and doubling after a dry queue up to 120 ms with its ramp down from the last pushed frame after the frames still queued, plain silence after a queue run empty, the resume's prime, the halving after 20 s, the trim and drop limit following the cushion, the queued-ms query |
 | `audio_pull` (`audio_pull_test.c`, window build) | `out_sdl.c`'s pull path on a real SDL stream without a device over the real SPU2: a writer thread under the audio lock and a pulling thread, fenced so no write lands late, render the frames one thread renders; 10 s free-running with the writes stamped as the serve stamps them: every pull full, the frames rendered and the silence equal to the frames taken plus the lead left, no miss (the lock's wait bound at 500 ms there, so scheduler delays cannot make one); with the lock held elsewhere the lead, then a 96-frame ramp to 0, then silence, two misses, and the ramp in after; the lead as the queue and a cushion of 0; the 10 s line's numbers and the mode choice; with the game's frames frozen, exactly the bound's 120 ms rendered, then the ramp and silence held back and counted, the hold kept until 40 ms under the bound, the sound ramping in after, and the trim on over 64 ms ahead and off under 32 (every other part steps the game by the frames each pull takes); a looping sound keyed on once by the real sequencer and driver after a stall of 0 to 330 ms, in simulated time, keeps its slot and sounds. The program to run under ThreadSanitizer ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md#portaudiotest)) |
-| `audio_follow` (`audio_follow_test.c`, window build) | the ADPCM streams kept with the game on a device served late, in simulated time: 80 s with 6 s of holes at 15 pictures a second and a stall of the game, the stream never over 150 ms from the game (two streams at once: 200 ms), its blocks in order, both channels on the same block, an effect beside it not moved; a punctual device's frames, and those of one 5 to 20 ms late once a second, by their checksums from before streams followed the game; 20 ms late every 6 s made up by playing 0.25 % faster alone; the device's period on a device with one buffer whose thread is kept away for 20 to 100 ms three times a second: no hole once it is longer, its own again after two punctual minutes, one try only on a device that keeps its own; no open for an hour of bursts with nothing lost, after a move to a device of 1,024 frames, for a bad stretch of 1, 5 and 9.8 s at 40 phases of the windows, or on WASAPI, whose reason is logged once; at once in silence; no step down from 100 ms while sound plays; 50 ms in a film from its start and less read between two refills than its ring holds; the lock lost between two parts of a render waited for a quarter period at most; the 10 s line's reason; no step at a cut's join; the 10 s line of lost device time with the late part and the lock's holder |
+| `audio_follow` (`audio_follow_test.c`, window build) | the ADPCM streams kept with the game on a device served late, in simulated time: 80 s with 6 s of holes at 15 pictures a second and a stall of the game, the stream never over 150 ms from the game (two streams at once: 200 ms), its blocks in order, both channels on the same block, an effect beside it not moved; a punctual device's frames, and those of one 5 to 20 ms late once a second, by their checksums from before streams followed the game; 20 ms late every 6 s made up by playing 0.25 % faster alone; the device's period on a device with one buffer whose thread is kept away for 20 to 100 ms three times a second: no hole once it is longer, its own again after two punctual minutes, one try only on a device that keeps its own; bad windows 80 and 110 s apart, a request followed by better windows and one with a pause in its wait, each opened again once within 10 s of the second bad window and nothing lost after; one bad window in 10 minutes and one every 140 s left alone; no open for an hour of bursts with nothing lost, after a move to a device of 1,024 frames, for a bad stretch of 1, 5 and 9.8 s at 40 phases of the windows, or on WASAPI, whose reason is logged once; at once in silence; no step down from 100 ms while sound plays; 50 ms in a film from its start and less read between two refills than its ring holds; the lock lost between two parts of a render waited for a quarter period at most; the 10 s line's reason; no step at a cut's join; the 10 s line of lost device time with the late part and the lock's holder |
 | `mix_gain` (`mix_gain_test.c`) | the gains: identity at 100 % (a voice slot too), scaling, sweep words, the stream categories (the hint voice as voice), the SE category with and without a voice bank test, the cache and its re-issue (a voice gain change re-issues the voice slots only) |
 | `voice_bank` (`port/game/test/voice_bank_test.c`) | the voice bank's file told by its name (any folder or case, nothing else); the rows of a synthetic `seFile` naming it (one, two, none, read again for another disc only); a vab is the bank's only while a voice row's effect bank entry is open with that id; the installed test through the real gains; every disc's hint voice streams against its region row |
 | `adpcm_slots` (`adpcm_slots_test.c`) | the game's `adpcm_init.c` with the driver stubbed: a stream already fading out gives its slot up at once when both stream slots are taken; the ending's six streams opened one over the other alternate the two slots and the two voice pairs, each open's line names its voices and hands the log watch its length |
