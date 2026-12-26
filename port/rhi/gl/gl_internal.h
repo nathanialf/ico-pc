@@ -1083,18 +1083,26 @@ void gl_es_fall_shutdown(void);
 /* gl_upload.c: the form of the uploads into textures, measured.  _start: at
  * the device's start, before the first rhi_create_buffer; _map_read: the
  * start chose client memory, so an UPLOAD buffer's mapping is made readable;
- * _form: this upload's; _done: a texel format's upload in one call, timed */
+ * _form: this upload's, timed from here; _done: to here, a texel format's in one call;
+ * _tally: any upload, for the 10 s line, with its whole cost */
 enum {
+    GL_UPLOAD_NONE = -1,    /* refused: none made */
     GL_UPLOAD_BUFFER,       /* the unpack buffer */
     GL_UPLOAD_CLIENT,       /* client memory, chosen */
     GL_UPLOAD_TRIAL_BUFFER, /* timed for the choice, either form */
     GL_UPLOAD_TRIAL_CLIENT
 };
 
+static inline bool gl_upload_client(int form)
+{
+    return form == GL_UPLOAD_CLIENT || form == GL_UPLOAD_TRIAL_CLIENT;
+}
+
 void gl_upload_start(void);
 bool gl_upload_map_read(void);
 int gl_upload_form(const GlBuffer *sb, const GlFormat *fm, uint32_t rowPitch, uint64_t bytes);
-void gl_upload_done(int form, uint64_t ns, const GlFormat *fm);
+void gl_upload_done(int form);
+void gl_upload_tally(int form, uint64_t ns, uint64_t bytes, const GlTexture *t);
 /* a picture presented: the uploads' line every 10 s (gl_upload_tally.h) */
 void gl_upload_picture_end(void);
 

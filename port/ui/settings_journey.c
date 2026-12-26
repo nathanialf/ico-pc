@@ -128,6 +128,7 @@ int ui__journey_build(void)
         if (!addLine(STATS_Y + i * STATS_PITCH, kStatLabel[i], &s_statLabel[i], &s_statValue[i])) {
             return -1;
         }
+        lt_ext_set_counter(s_statValue[i], i == STAT_PLAY_TIME);
     }
     if (!addLine(STATS_Y + STAT_LINES * STATS_PITCH, UI_STR_STATS_WAY, &s_wayLabel, &s_wayValue)) {
         return -1;

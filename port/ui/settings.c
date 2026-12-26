@@ -2985,6 +2985,7 @@ static void setNote(int row, int strId)
     }
     ui__settings_wrap_text(noteText(strId, text, sizeof(text)), NOTE_SIZE, 580.0f, buf,
                            sizeof(buf));
+    lt_ext_set_counter(row, 0); /* a progress was here */
     lt_ext_set_text(row, buf);
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
         s_noteStr[i] = strId;
@@ -3047,6 +3048,8 @@ static void buildGalleryBar(void)
                                     NOTE_SIZE, UI_ALIGN_RIGHT);
     s_galTotal = ui_settings_add_row(GAL_BAR_X + GAL_BAR_W + GAL_TIME_GAP, ty, 100, 30, 0, -1, 0,
                                      " ", NOTE_SIZE, UI_ALIGN_LEFT);
+    lt_ext_set_counter(s_galTime, 1);
+    lt_ext_set_counter(s_galTotal, 1);
     ui_hint_build(&s_galHint, GAL_HINT_Y, NOTE_SIZE, ui_hint_gallery, UI_HINT_GAL_COUNT);
 }
 
@@ -5863,6 +5866,7 @@ static void gfxNote(int row)
     const UiStrId id = ui__gfx_waiting() ? UI_STR_GRAPHICS_KEEP_WAIT : UI_STR_GRAPHICS_KEEP_ASK;
     ui__settings_wrap_text(intText(id, secs, text, sizeof(text)), NOTE_SIZE, 580.0f, buf,
                            sizeof(buf));
+    lt_ext_set_counter(row, 1);
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -5879,6 +5883,7 @@ static void texExportNote(int row, const UiTextureExportStatus *st)
     ui__settings_wrap_text(
         fmtText(UI_STR_EXPORT_TEXTURES_PROGRESS, "dd", v, NULL, text, sizeof(text)), NOTE_SIZE,
         580.0f, buf, sizeof(buf));
+    lt_ext_set_counter(row, 1);
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -5886,12 +5891,14 @@ static void texExportNote(int row, const UiTextureExportStatus *st)
     }
 }
 
-/* a note's own words (the backup rows'), wrapped; the note cache is
+/* a note's own words (the backup rows', the chosen driver's), wrapped;
+   counts: they are a progress (lt_ext_set_counter); the note cache is
    cleared as gfxNote's */
-static void liveNoteText(int row, const char *text)
+static void liveNoteText(int row, const char *text, int counts)
 {
     char buf[256];
     ui__settings_wrap_text(text, NOTE_SIZE, 580.0f, buf, sizeof(buf));
+    lt_ext_set_counter(row, counts);
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -6057,7 +6064,7 @@ static void refreshPage(Page *pg, int id, int cur)
             r->noteStr = ui__backup_note(r->opt, text, sizeof(text));
             liveNote = text[0] != '\0';
             if (liveNote && r->note >= 0) {
-                liveNoteText(r->note, text);
+                liveNoteText(r->note, text, r->noteStr != UI_STR_RESTORE_ASK_NOTE);
             }
         }
         if (r->opt == UI_OPT_REPORT_PICTURE && r->note >= 0) {
@@ -6104,7 +6111,7 @@ static void refreshPage(Page *pg, int id, int cur)
             const int ni = r->note - LT_GAME_PROPERTY_COUNT;
             if (ni < 0 || ni >= LT_EXT_MAX_PROPERTIES || s_noteStr[ni] != -1 ||
                 strcmp(s_written, s_gpuLiveNote) != 0) {
-                liveNoteText(r->note, s_gpuLiveNote);
+                liveNoteText(r->note, s_gpuLiveNote, 0);
                 snprintf(s_written, sizeof(s_written), "%s", s_gpuLiveNote);
             }
             liveNote = 1;

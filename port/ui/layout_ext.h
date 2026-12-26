@@ -81,6 +81,12 @@ int lt_ext_add_property(const LtProperty *row, const LtExtText *text);
 /* Changes a port row's label (a value that changes, a language switch);
    -1 if index is not a port row. */
 int lt_ext_set_text(int index, const char *utf8);
+/* Says that row index's label counts while it shows (a frame number, a
+   clock, a progress count): it is drawn with font.h UI_COUNTER, the same
+   picture without a new strip for every number.  Cleared by lt_ext_reset;
+   -1 if index is not a port row.  lt_ext_row_counter: whether it is set. */
+int lt_ext_set_counter(int index, int on);
+int lt_ext_row_counter(int index);
 int lt_ext_set_str(int index, int strId);
 /* Changes a port label's em (a line of button prompts set smaller to fit);
    -1 if index is not a port row. */

@@ -178,7 +178,7 @@ endif()
 # rhi_patience.c: the time from the GPU hang limit and the run's longest wait
 # that came back, one record for the backend's waits and the window's watchdog
 # (gl/gl_device.c, port/platform/window_patience.c)
-add_library(ico_rhi_patience STATIC rhi_patience.c)
+add_library(ico_rhi_patience STATIC rhi_patience.c rhi_checks.c)
 target_include_directories(ico_rhi_patience PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_options(ico_rhi_patience PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 # --- The form of the OpenGL backend's texture uploads (CPU only, every target) --

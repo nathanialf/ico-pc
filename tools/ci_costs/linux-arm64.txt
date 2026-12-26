@@ -287,13 +287,18 @@ memory_floor 0.00
 menu_look_cn 0.00
 menu_look_jpn 0.00
 menu_look_kor 0.00
-menu_text 0.91
+menu_text 6.12  # estimate: 4.82 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
 menu_text_aug6 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_cn 0.00
 menu_text_jpn 0.00
 menu_text_jun26 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_kor 0.00
 menu_text_ntsc 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
+menu_text_warm_chinese 4.80  # estimate: 3.78 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_european 7.16  # estimate: 5.64 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_japanese 8.05  # estimate: 6.34 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_japanese_title 4.34  # estimate: 3.42 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_korean 5.04  # estimate: 3.97 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
 mix_gain 0.01
 model_viewer 0.00
 model_viewer_cam 0.00
@@ -1298,8 +1303,13 @@ rd_upload_form_storage_ab 9.6  # estimate: 9.6 s on a 20-thread PC (linux-x64, g
 rd_upload_grow 0.7  # estimate: 0.7 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_grow_gl 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_levels_ab 8.9  # estimate: 8.9 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_queue_checks_gles 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_queue_gl 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_queue_gles 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_queue_none_gl 1.2  # estimate: 1.2 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_queue_none_gles 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_queue_send_gles 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_queue_storage_gles 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_trial_ab 5.7  # estimate: 5.7 s on a 20-thread PC (linux-x64, gcc)
 rd_upscale 21.59
 rd_upscale_gl 24.06

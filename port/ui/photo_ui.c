@@ -668,7 +668,7 @@ void ui_photo_draw_overlay(const struct RdOverlayCtx *ctx)
         if (it->text && it->text[0]) {
             /* the menus' look, the 1x strip magnified */
             ui_draw_menu_text(HUD_X + at[i].textX, mid, size, it->line == 0 ? titleCol : body,
-                              it->text, UI_VALIGN_MIDDLE, UI_INK_LIGHT, NULL);
+                              it->text, UI_VALIGN_MIDDLE | UI_COUNTER, UI_INK_LIGHT, NULL);
         }
     }
     ui_end_overlay();

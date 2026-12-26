@@ -32,6 +32,7 @@
 # [-DES_REGEX=<regex;...>] lines the OpenGL ES run must also print (the
 # replacement twins: the backend's "OpenGL ES replacement ran" line for
 # the fake's replacement, docs/port/BACKENDS.md "Replacements")
+# [-DES_ONCE=<regex>] a line one OpenGL ES run of the list must print
 # [-DES_FORBID=<regex;...>] lines the OpenGL ES run must not print (the
 # in-play record check's twins: a check that found words apart)
 # [-DGL_ENV=<VAR=value;...>] words added to the desktop run alone
@@ -148,6 +149,9 @@ foreach(e IN LISTS dumps)
           math(EXPR failures "${failures} + 1")
         endif()
       endforeach()
+      if(ES_ONCE AND text MATCHES "${ES_ONCE}")
+        set(esOnceSeen TRUE)
+      endif()
       foreach(re IN LISTS ES_FORBID)
         if(text MATCHES "${re}")
           message(SEND_ERROR "${name} es: a line matching ${re}:\n${err}")
@@ -206,6 +210,10 @@ foreach(e IN LISTS dumps)
   endif()
 endforeach()
 math(EXPR failures "${failures} + ${RDFX_FAILURES}")
+if(ES_ONCE AND NOT esOnceSeen)
+  message(SEND_ERROR "rd_gles_ab: no OpenGL ES run printed a line matching ${ES_ONCE}")
+  math(EXPR failures "${failures} + 1")
+endif()
 if(compared EQUAL 0)
   message(SEND_ERROR "rd_gles_ab: nothing compared")
   math(EXPR failures "${failures} + 1")
