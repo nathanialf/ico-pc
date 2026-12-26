@@ -10,6 +10,8 @@
 #include <string.h>
 
 #include "attempt_ledger.h"
+#include "card_route_host.h" /* card_route_poll */
+#include "diag_host.h"       /* ico_diag_uptime: the heartbeat's seconds */
 #include "ico_gamestate.h"
 #include "ico_thread.h" /* ico_thread_now_ms: the seconds' clock (perf_secs.h) */
 #include "log_cost.h"
@@ -136,8 +138,11 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
     }
     SDL_LockSpinlock(&s_lock);
     window_scene_note(&s_share, kind, ns);
-    if (stage != s_stage ||
-        strncmp(s_stageName, name != NULL ? name : "", sizeof s_stageName - 1)) {
+    if (stage != s_stage || {
+            /* the bridge program's new lines, with the time (card_route_host.h) */
+            RdReplayWork w;
+            card_route_poll(ico_diag_uptime(), rd_perf_last_replay_work(&w) ? w.replay : 0u);
+        } strncmp(s_stageName, name != NULL ? name : "", sizeof s_stageName - 1)) {
         s_stage = stage;
         snprintf(s_stageName, sizeof s_stageName, "%s", name != NULL ? name : "");
     }

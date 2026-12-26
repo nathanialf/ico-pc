@@ -2338,7 +2338,8 @@ The choice and the config are never changed by any of it.
 on one end of a socket pair; the other end is the client's connection (`WAYLAND_SOCKET`). There is
 no socket file. The kernel ends the bridge when the game ends without collecting it
 (`PR_SET_PDEATHSIG`), its core limit is 0, its lines go to `logs/card-route-bridge.txt`
-(in play each new one is in the log's 10 s block too, four a block and forty a run at most:
+(in play each new one is in the log too, four in 10 s and forty a run at most, with the second it
+was read at, ten looks a second, and the replay finished last; the same time follows it in the file:
 `card_bridge_echo.h`). Before a
 client is given the connection the bridge is asked for an answer on it (`card_bridge_ready`: one
 `wl_display.sync`, whose two events leave the connection as new): a program that does not know
