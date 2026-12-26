@@ -1,1 +1,1 @@
---preset android-arm64 -B /primary/dev/ico-pc-wt/ESPIX/andcc_test/out -DANDROID_NDK=/primary/dev/ico-pc-wt/ESPIX/andcc_test/ndk -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER_LAUNCHER=
+--preset android-arm64 -B /primary/dev/ico-pc-wt/ICON243B/andcc_test/out -DANDROID_NDK=/primary/dev/ico-pc-wt/ICON243B/andcc_test/ndk -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DCMAKE_C_COMPILER_LAUNCHER=

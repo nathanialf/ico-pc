@@ -117,6 +117,7 @@
 #include "window_switch.h"
 #include "window_video.h"
 #include "gl_switch_rule.h"     /* OpenGL ES's way back at the start */
+#include "desktop_host.h"       /* the window's id and the menu entry */
 #include "gpu_access_linux.h"   /* the graphics device's access (issue 243) */
 #include "window_soft.h"        /* the notice when the processor draws (issue 243) */
 #include "window_gles.h"        /* the OpenGL ES window */
@@ -129,9 +130,6 @@
 #include "android/host_android.h"
 #elif !defined(ICO_IOS)
 #include "steam_shortcut.h"
-#if defined(__linux__) && !defined(__ANDROID__)
-#include "desktop_host.h"
-#endif
 #endif
 #include "upscale_pictures.h"
 #if ICO_RC_TOOLS && defined(__ANDROID__)
