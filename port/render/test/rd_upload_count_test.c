@@ -595,7 +595,9 @@ static void pausedHidden(void)
                pass ? "a texture waiting" : "every change uploaded", held, up);
         static uint32_t want;
         want = pass ? want : held;
-        CHECK(held != 0 && held >= want && up == 0,
+        /* the hold is Vulkan's and OpenGL's (rd_hold.c deviceWhy) */
+        const bool holds = rhi_backend() == RHI_BACKEND_VULKAN || rhi_backend_is_gl(rhi_backend());
+        CHECK((held != 0) == holds && held >= want && up == 0,
               "paused with a texture waiting: %u held, %u at least; %u up", held, want, up);
         s_pausedNow = 0;
         const RdTex t = wear();
