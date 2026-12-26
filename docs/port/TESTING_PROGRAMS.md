@@ -1734,6 +1734,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   file is refused (the state letter from a stat line, a command with its own parenthesis; the words
   with the errnos, the wait channel given, `0`, not read); the line word for word,
   without a sampler or a name, and cut short safely (CPU only).
+- `window_cutscene_test.c` (ctest `window_cutscene`): which cutscene of a stage a
+  block was in, with a pause in it, its subtitles and the next stage.
 - `slow_judge_test.c` (ctest `slow_judge`; `port/platform/slow_judge.cmake`): what slow pictures
   and steps are judged against (`port/platform/slow_judge.h`, issue 179): a table of pacing states
   (the PAL disc at Frame rate Original on 60 Hz: 40 ms, the step bound 8 x 40 / 16.666667; 60 a

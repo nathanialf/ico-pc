@@ -36,6 +36,8 @@
 #include "dump_zip.h"         /* the captures' scene-ledger.txt */
 #include "report.h"           /* the report's scene-ledger.txt */
 #include "rhi.h"
+#include "subtitle_text.h"     /* ui_subtitle_shown */
+#include "window_cutscene.h"   /* which cutscene the block was in */
 #include "window_clock_trap.h" /* window_clock_trap_ranked */
 #include "window_diag.h"       /* the place's name in the log */
 #include "window_lines.h"      /* window_log_cost_part */
@@ -60,6 +62,7 @@ static double s_mbMs;
    name at the last step (the window's thread reads the game's state) */
 static SceneShare s_share;
 static int s_stage;
+static CutsceneNote s_cut; /* which cutscene (window_cutscene.h) */
 static char s_stageName[64];
 /* the last block's info (the target rate for a block in progress) */
 static RdPerfRankInfo s_lastInfo;
@@ -136,13 +139,16 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
         s_placeStage = stage;
         window_diag_place(stage, name); /* the place's name in the log */
     }
+    {
+        /* the bridge program's new lines, with the time (card_route_host.h) */
+        RdReplayWork w;
+        card_route_poll(ico_diag_uptime(), rd_perf_last_replay_work(&w) ? w.replay : 0u);
+    }
     SDL_LockSpinlock(&s_lock);
     window_scene_note(&s_share, kind, ns);
-    if (stage != s_stage || {
-            /* the bridge program's new lines, with the time (card_route_host.h) */
-            RdReplayWork w;
-            card_route_poll(ico_diag_uptime(), rd_perf_last_replay_work(&w) ? w.replay : 0u);
-        } strncmp(s_stageName, name != NULL ? name : "", sizeof s_stageName - 1)) {
+    window_cutscene_step(&s_cut, kind, stage, ui_subtitle_shown());
+    if (stage != s_stage ||
+        strncmp(s_stageName, name != NULL ? name : "", sizeof s_stageName - 1)) {
         s_stage = stage;
         snprintf(s_stageName, sizeof s_stageName, "%s", name != NULL ? name : "");
     }
@@ -179,33 +185,33 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
     rd_ledger_scene(stage, name);
 }
 
+double window_perf_rank_upload_ms(unsigned replays)
+{
+    static uint64_t s_last;
+    RhiStats st;
+
+    rhi_get_stats(&st);
+    /* another graphics API begins its counters again */
+    const uint64_t ns = st.textureUploadNs - (st.textureUploadNs >= s_last ? s_last : 0u);
+    s_last = st.textureUploadNs;
+    return replays != 0 ? (double)ns / 1e6 / (double)replays : 0.0;
+}
+
+void window_perf_rank_slow_left(const SlowSceneBlock *b)
+{
+    char line[320];
+
+    if (window_slow_scene_left(line, sizeof line, b) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
+}
+
 /* the scene's key (window_scene_key): the stage and its name on every kind,
    the keep frames when they were most of the block's pictures (the black
    boot, a held screen) */
 static void sceneName(SceneKind kind, int stage, const char *stageName, char *buf, size_t n)
 {
     const bool keep = s_block.n && 2u * s_block.keep > s_block.n;
-    double window_perf_rank_upload_ms(unsigned replays)
-    {
-        static uint64_t s_last;
-        RhiStats st;
-
-        rhi_get_stats(&st);
-        /* another graphics API begins its counters again */
-        const uint64_t ns = st.textureUploadNs - (st.textureUploadNs >= s_last ? s_last : 0u);
-        s_last = st.textureUploadNs;
-        return replays != 0 ? (double)ns / 1e6 / (double)replays : 0.0;
-    }
-
-    void window_perf_rank_slow_left(const SlowSceneBlock *b)
-    {
-        char line[320];
-
-        if (window_slow_scene_left(line, sizeof line, b) > 0) {
-            fprintf(stderr, "window: %s\n", line);
-        }
-    }
-
     (void)window_scene_key(buf, n, kind, stage, stageName, keep);
 }
 
@@ -480,7 +486,10 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
            against what the pictures' times allow (with pictures between
            frames the game's two steps and the reads in series: (2P - S) /
            C a frame) and the rate in force, marked under 0.9 of the lower */
-        const size_t at = (size_t)rd_perf_rank_scene_text(&s_block, &info, &v, line, sizeof line);
+        size_t at = (size_t)rd_perf_rank_scene_text(&s_block, &info, &v, line, sizeof line);
+        if (at < sizeof line) {
+            at += window_cutscene_text(&s_cut, line + at, sizeof line - at);
+        }
         const double frameMs = in->original || in->paceHz <= 0 ? 0.0
                                : in->paceHz == 50              ? 40.0
                                                                : 2.0 * 16.683333;

@@ -565,6 +565,9 @@ their stage; `title` before any stage), the vibration choice, the memory card's 
 the Continue screen's file list, the load and the save's confirmation each with a word of its own
 (`vibration setting`, `memory card files`, `Continue files`, `loading`, `save done`; `window_scene_key`,
 `port/platform/window_scene.c`), `(keep frames)` when most of its pictures were keep frames. The
+line says, in a block with a cutscene in it, which one, after the slot's figures: `; the scene: the
+stage's cutscene 2, from its tick 1840, subtitles 14 to 19` (`port/platform/window_cutscene.c`; the opening's cutscenes are
+stages of their own, those inside a stage have no number in the game). The
 figures below are the unit test's made-up block of stage 3 play's shape (`rd_perf_rank_test`), not
 a phone's.
 
