@@ -21,6 +21,10 @@ int ico_config_get_bool(const char *path, int def);
 long long ico_config_get_int(const char *path, long long def);
 double ico_config_get_float(const char *path, double def);
 
+/* where path's value comes from: "ico-pc.ini", "config.toml", or NULL (in
+   neither: the caller's default) */
+const char *ico_config_source(const char *path);
+
 /* 0, or -1 (out of memory). */
 int ico_config_set_string(const char *path, const char *value);
 int ico_config_set_bool(const char *path, int value);

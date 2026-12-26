@@ -9,7 +9,9 @@
 
 #include "rd.h"
 #include "resize_settle.h"
+#include "window_made.h"
 #include "window_present.h"
+#include "window_video.h"
 
 /* a change that follows a new size starts at the game's next flip: later
    than this after it was handed over it is another one */
@@ -24,6 +26,7 @@ static Uint64 s_causedNs;
 void window_resize_made(int w, int h)
 {
     resize_settle_reset(&s_resize, w, h);
+    window_made(window_sdl()); /* each window comes by here once, attached and synced */
 }
 
 void window_resize_in_use(int w, int h, int *useW, int *useH)
@@ -54,6 +57,9 @@ void window_resize_pump(int now)
 {
     char said[200];
 
+#if !defined(__ANDROID__) && !defined(ICO_IOS)
+    ico_window_video_tick(window_sdl(), SDL_GetTicksNS());
+#endif
     output_pump(now);
     if (now || resize_settle_layout_due(&s_resize, SDL_GetTicksNS())) {
         resize_settle_layout_done(&s_resize);

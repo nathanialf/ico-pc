@@ -43,6 +43,10 @@
      Options > Display shows Fullscreen) */
 IcoWindowPlace window_start_place(int mode, int w, int h);
 
+/* The last window_start_place's window into p: 1 once after each, 0 then
+   (the next window is a change of the Graphics API's) */
+int window_place_take(IcoWindowPlace *p);
+
 /* 1 where the last window_start_place found such a driver */
 int window_place_display_only(void);
 

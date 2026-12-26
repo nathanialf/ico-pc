@@ -2034,8 +2034,10 @@ weapon_kinds_disc_ntsc 0.00
 win_frame 0.7  # estimate: a run on a build PC (linux-x64, gcc), its short limits
 wind_field 0.01  # estimate: a local time on the build host (linux-x64, gcc): table look-ups, no child process
 window_events 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+window_made 0.01  # estimate: a local time on the build host (linux-x64, gcc): made-up facts
 window_own 0.2  # estimate: a run on a build PC (linux-x64, gcc)
 window_scene 0.00
+window_size 0.01  # estimate: a local time on the build host (linux-x64, gcc): no window, a made-up clock
 window_soft 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process
 window_soft_x11 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process
 window_video 0.01
