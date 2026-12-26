@@ -343,7 +343,7 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   held 6 s asleep given up on after 3 s while a thread of the test spins on a core
   (`rhi_gl_compile_hold_later`); a start-up compile held 8 s asleep given up on after 3 s while the
   after-the-start thread spends 9 s on the CPU (`rhi_gl_compile_hold_others`); a texture's read by
-  the compile thread's context held 1.5 s while the caller goes on, a shader wanted at once meanwhile made by the caller,
+  the compile thread's context held until the test removes a file while the caller goes on, a shader wanted at once meanwhile made by the caller,
   one read dropped inside it (`rhi_gl_compile_hold_read`; `rhi_gles_compile_hold_read` on OpenGL ES,
   where a module queued after the start is not held behind the read either); on OpenGL ES
   (SDL's offscreen driver, EGL), a module queued after the start from the wait's pump during a

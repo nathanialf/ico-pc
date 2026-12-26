@@ -64,11 +64,13 @@
  *    it should the driver return.  rhi_shutdown drops the queued ones and
  *    waits for the one running under the same limit (then leaves it).
  *
- * ICO_GL_COMPILE_TEST_HOLD=<shader>:busy|blocked:<ms>[,...] (the tests
+ * ICO_GL_COMPILE_TEST_HOLD=<shader>:busy|blocked|file:<ms>[,...] (the tests
  * only, port/platform/test/gl_compile_hold.cmake, port/rhi/test/
  * rhi_gl_compile_hold_test.c): a compile thread holds that shader's compile
  * for ms before the driver call, using the CPU or blocked, as a slow
- * compiler and a stalled one would; up to GL_HOLD_MAX shaders.
+ * compiler and a stalled one would; file: asleep while the file named by
+ * ICO_GL_COMPILE_TEST_HOLD_FILE is there, ms at most, so a test ends the
+ * hold itself, whatever the machine's load; up to GL_HOLD_MAX shaders.
  *
  * Without the hooks (the tests, the replay tool) or with ICO_GL_COMPILE_THREAD=0
  * the threads are not made; KHR_parallel_shader_compile, where the driver
@@ -168,11 +170,13 @@ static int s_leftN;
 typedef struct GlHold {
     char name[96];
     bool busy;
+    bool file; /* until s_holdFile is gone */
     uint32_t ms;
 } GlHold;
 
 static GlHold s_hold[GL_HOLD_MAX];
 static int s_holdN;
+static char s_holdFile[1024];
 /* compile threads left beyond GL_LEFT_MAX: never watched, counted */
 static int s_leftUnwatched;
 
@@ -189,6 +193,8 @@ static int s_leftUnwatched;
 static void holdRead(void)
 {
     s_holdN = 0;
+    const char *path = getenv("ICO_GL_COMPILE_TEST_HOLD_FILE");
+    snprintf(s_holdFile, sizeof(s_holdFile), "%s", path ? path : "");
     const char *v = getenv("ICO_GL_COMPILE_TEST_HOLD");
     if (!v || !v[0]) {
         return;
@@ -203,22 +209,28 @@ static void holdRead(void)
         const size_t n = a ? (size_t)(a - one) : 0u;
         const bool busy = a && strncmp(a + 1, "busy:", 5) == 0;
         const bool blocked = a && strncmp(a + 1, "blocked:", 8) == 0;
+        const bool file = a && s_holdFile[0] && strncmp(a + 1, "file:", 5) == 0;
         const long ms = b ? strtol(b + 1, NULL, 10) : 0;
-        if (!n || n >= sizeof(s_hold[0].name) || !(busy || blocked) || ms <= 0 ||
+        if (!n || n >= sizeof(s_hold[0].name) || !(busy || blocked || file) || ms <= 0 ||
             s_holdN >= GL_HOLD_MAX) {
-            GL_LOG_DIRECT("ICO_GL_COMPILE_TEST_HOLD entry %s is not <shader>:busy|blocked:<ms> "
-                          "(or past %d): not held",
-                          one, GL_HOLD_MAX);
+            GL_LOG_DIRECT(
+                "ICO_GL_COMPILE_TEST_HOLD entry %s is not <shader>:busy|blocked|file:<ms> "
+                "(or past %d): not held",
+                one, GL_HOLD_MAX);
             continue;
         }
         GlHold *h = &s_hold[s_holdN++];
         memcpy(h->name, one, n);
         h->name[n] = '\0';
         h->busy = busy;
+        h->file = file;
         h->ms = (uint32_t)ms;
         GL_LOG_DIRECT("ICO_GL_COMPILE_TEST_HOLD: the compile of %s held %u ms before the driver's "
                       "call, %s (the tests' stand-in for a slow compiler and a stalled one)",
-                      h->name, h->ms, h->busy ? "using the CPU" : "blocked");
+                      h->name, h->ms,
+                      h->busy   ? "using the CPU"
+                      : h->file ? "at most, until the test's file is gone"
+                                : "blocked");
     }
 }
 
@@ -242,6 +254,10 @@ static void holdMaybe(const char *name)
             for (int i = 0; i < 10000; i++) {
                 x = x * 1664525u + 1013904223u;
             }
+        }
+    } else if (h->file) {
+        while (SDL_GetTicksNS() < end && SDL_GetPathInfo(s_holdFile, NULL)) {
+            SDL_Delay(2);
         }
     } else {
         SDL_DelayNS(end - SDL_GetTicksNS());

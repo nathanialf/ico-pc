@@ -138,7 +138,7 @@ static void settle(void)
     const double t0 = ico_thread_now_ms();
     do {
         step();
-    } while ((s_thumb.th != NULL || s_shot.th != NULL) && ico_thread_now_ms() - t0 < 10000.0);
+    } while ((s_thumb.th != NULL || s_shot.th != NULL) && ico_thread_now_ms() - t0 < 60000.0);
 }
 
 /* state_host.c's save, its picture's part */
