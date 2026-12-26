@@ -689,9 +689,11 @@ static int readFormatCell(void)
     return endDevice("read format cell", failures);
 }
 
-/* The window path on an SDL offscreen window: 0 passed, 1 failed, 77 no
- * OpenGL window. */
-static int swapchainPass(void)
+/* The window path on an SDL offscreen window, `frames` pictures of it: 0
+ * passed, 1 failed, 77 no OpenGL window.  Run twice (main): the 10 s line of
+ * OpenGL ES's calls counts from the device before nothing (gl_calls_forget),
+ * the 7th present having begun a span that the first device never ended. */
+static int swapchainPass(int frames)
 {
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "offscreen");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
@@ -718,7 +720,7 @@ static int swapchainPass(void)
     }
     RhiStats s0, s1;
     rhi_get_stats(&s0);
-    for (int n = 0; n < 6 && !failures; n++) {
+    for (int n = 0; n < frames && !failures; n++) {
         uint32_t w = n < 3 ? 64u : 96u, h = n < 3 ? 48u : 64u;
         if (n == 3) {
             SDL_SetWindowSize(win, (int)w, (int)h);
@@ -741,9 +743,9 @@ static int swapchainPass(void)
     const uint64_t presents = s1.presents - s0.presents;
     rhi_test_log("rhi_gl_test swapchain: %llu presents, mode %s, last shown %d\n",
                  (unsigned long long)presents, rhi_present_mode_name(), (int)rhi_present_shown());
-    if (!failures && presents != 6) {
-        rhi_test_log("FAIL swapchain: %llu presents counted (want 6)\n",
-                     (unsigned long long)presents);
+    if (!failures && presents != (uint64_t)frames) {
+        rhi_test_log("FAIL swapchain: %llu presents counted (want %d)\n",
+                     (unsigned long long)presents, frames);
         failures++;
     }
     rhi_wait_idle();
@@ -798,7 +800,8 @@ int main(int argc, char **argv)
     failures += stencilViewCell();
     failures += readOrderCell();
     failures += storageCopyCell();
-    const int swap = swapchainPass();
+    failures += swapchainPass(7) == 1;
+    const int swap = swapchainPass(6);
     failures += swap == 1;
     if (failures) {
         rhi_test_log("rhi_gl_test: FAILED\n");

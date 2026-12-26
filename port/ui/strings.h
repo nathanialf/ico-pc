@@ -619,6 +619,13 @@ typedef enum UiStrId {
     UI_STR_STATS_SAVES,
     UI_STR_STATS_ENEMIES,
     UI_STR_STATS_AREA,
+    /* the line under them on a virtual graphics device: how the 3D scenes are
+       drawn, and whether the game has timed its two ways */
+    UI_STR_STATS_WAY,
+    UI_STR_STATS_WAY_UNTIMED,
+    UI_STR_STATS_WAY_DIRECT,
+    UI_STR_STATS_WAY_STEPS,
+    UI_STR_STATS_WAY_NEVER, /* no answer, and nothing times it any more */
     /* the photo panel's action words, each beside its button
        picture or key (photo_ui.c) */
     UI_STR_PHOTO_ACT_MOVE,

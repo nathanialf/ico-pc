@@ -5,7 +5,7 @@
  * thread of ours can take that from the picture.  So what the start-up set
  * leaves out there and the picture can do without (a pass's lean and early
  * entries, whose stand-in draws the same picture; the pipelines of the draws
- * without the VU pre-pass, rd_pp_judge_run.h) is not made between two pictures
+ * with the VU pre-pass, rd_pp_judge_run.h) is not made between two pictures
  * of play, as elsewhere (rd_pipeline.c rd__pipeline_twin_tick), but while a
  * stage load holds the picture (the keep frames).
  *

@@ -363,7 +363,10 @@
  *                         picture, and after the gpu line one more, "<dump>:
  *                         gpu median of R replays: total X ms, list 0 Y ms,
  *                         VU pre-pass Z ms" over the records that came back
- *                         (R, the first replay after the picture left out)
+ *                         (R, the first replay after the picture left out);
+ *                         and "<dump>: gpu longest of N replays: total X ms,
+ *                         gap Y ms", over every replay after the picture that
+ *                         came back (the gap: rd.h gpuGapNs)
  *   --occlusion           the hidden-draw measurement (docs/port/RENDER.md,
  *                         "Culling"; rd_occlusion.c): the picture's replay
  *                         draws each list-0 GPU draw inside an occlusion
@@ -2040,8 +2043,8 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
 /* a key the picture does without until it is made: a VU pass's lean,
  * premultiplied or early entry, drawn by its stand-in and made in the
  * background (rd__pipeline_twin; on a virtual graphics device while a load
- * holds the picture), or one of the set for the draws without the VU
- * pre-pass where it is timed in play (rd_pp_judge_run.h) */
+ * holds the picture), or one of the set for the draws with the VU pre-pass
+ * where it is timed in play (rd_pp_judge_run.h) */
 static bool keyLater(const RdPipeKeyInt *k)
 {
     static RdPipeKeyInt second[256];
@@ -4715,11 +4718,15 @@ int main(int argc, char **argv)
         double *repTotal = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
         double *repList0 = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
         double *repPre = gpuRepeat > 1 ? calloc((size_t)gpuRepeat + 4, sizeof(double)) : NULL;
-        int repN = 0;
+        int repN = 0, maxN = 0;
+        double maxTotal = 0.0, maxGap = 0.0;
         for (int k = 0; k < RHI_FRAMES_IN_FLIGHT + 1 + gpuRepeat; k++) {
             rd__replay_frame(rf, (int)rf->keep, pw != 0);
             while (rd_perf_pop(&pr)) {
                 if (pr.gpuValid) {
+                    maxN++;
+                    maxTotal = fmax(maxTotal, pr.gpuMs);
+                    maxGap = fmax(maxGap, pr.gpuGapValid ? (double)pr.gpuGapNs / 1e6 : 0.0);
                     if (repTotal && repList0 && repPre && pr.replay > pictureReplay + 1u &&
                         repN < gpuRepeat + 4) {
                         repTotal[repN] = pr.gpuMs;
@@ -4754,6 +4761,8 @@ int main(int argc, char **argv)
                        "%.3f ms\n",
                        dump, repN, medianOf(repTotal, repN), medianOf(repList0, repN),
                        medianOf(repPre, repN));
+                printf("%s: gpu longest of %d replays: total %.3f ms, gap %.3f ms\n", dump, maxN,
+                       maxTotal, maxGap);
             }
             if (passTimes) {
                 /* the warm replay pass by pass, then the window's texts */

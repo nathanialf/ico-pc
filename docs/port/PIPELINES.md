@@ -2227,43 +2227,83 @@ records](RENDER.md#performance-records)).
 
 The pre-pass evaluates each vertex once and costs passes and copies of its own. On a device's own
 driver the gain is known. Behind a virtual graphics device (Mesa's virgl, ChromeOS's Linux
-environment: `RhiLimits.firstDrawCompiles`) it is not: on a replica whose host drew with its
-processor the pre-pass took 76 to 110 ms of a picture of about 205 ms for some 3,000 vertices, and
-what a graphics chip does there nobody has measured. So there, and nowhere else, the game times
-both forms while it is played and keeps the quicker (`rd_pp_judge.{h,c}` the rule, pure;
+environment: `RhiLimits.firstDrawCompiles`) it is not. On an Intel chip behind virgl, on desktop
+OpenGL, the pre-pass took 99.8 of a picture's 118.0 ms of GPU time, about 7 pictures a second; the
+same scenes without it, on OpenGL ES, took about 21 ms. On a replica whose host drew with its
+processor it took 76 to 110 ms of about 205. So there, and nowhere else, the scenes start without it, and the game
+times both forms while it is played and keeps the quicker (`rd_pp_judge.{h,c}` the rule, pure;
 `rd_pp_judge_run.{h,c}` the renderer's side; issue 243).
 
 **Where** (`rd_pp_wanted`): the pre-pass is on, the device compiles behind a virtual one, nothing
 asked for the pre-pass by name (`ICO_RD_VU_PREPASS=on`). A driver of the device's own is never
-timed, on Vulkan, Direct3D, OpenGL or OpenGL ES: nothing of this runs and nothing is logged.
+timed, on Vulkan, Direct3D, OpenGL or OpenGL ES: nothing of this runs and nothing is logged. On a
+virtual device the start says which it is and why (`rd__ppj_decide`): the scenes start without the
+pre-pass and it is timed, or `VU pre-pass timed in play: does not run here:` and the reason. OpenGL
+ES is such a place: the pre-pass is off by the device table there on every device
+(`gl_es_prepass_limit`, a speed measured on the Adreno 640 and nothing about correctness), so there
+is no second way to time.
 
-**The rule.** The pre-pass starts on. A trial begins 2 s into a stage's scenery (play or a
-cutscene; not the title, a menu or a movie, nor within 2 s of a loaded save state), once pictures
-have work for the pre-pass and both forms' pipelines are made. Its pictures go in spans of four:
-with it, without, without, with. The first of a span is left out (it waits for the other form's
-picture), the median of the rest is the span's cost: the larger of the GPU's work and the render
-thread's own time. Two spans are a pair, left out where their triangles differ by over 10 %. Eight
-pairs all one way with the median pair at least 5 % settle it; else sixteen pairs, the median at
-least 5 % and thirteen of them one way; else the form in force stays. The answer holds until
-another stage's: at most one trial a stage, 60 s from one answer to the next trial, eight a run. A
-scenery that ends or a save state loaded ends a trial without an answer, and it is taken again
-later. A renderer made again forgets the answers; a device loss ends the trials. No other attempt
-is timed in play meanwhile ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull-timed-in-play)),
-and no twin pipeline is asked for.
+**The rule.** The pre-pass starts off. A trial begins 2 s into a stage's scenery (play, a cutscene
+or the title's scene, `rd_pp_title_scene`; not a menu or a movie, nor within 2 s of a loaded save
+state), once pictures have work for the pre-pass and both forms' pipelines are made. Its pictures go
+in spans of four: with it, without, without, with. The first of a span is left out (it waits for the
+other form's picture), the median of the rest is the span's cost: the larger of the GPU's work and
+the render thread's own time. Two spans are a pair, left out where their triangles differ by over
+10 %. Four pairs, each at least 1.5 times apart the same way, are a clear answer: the trial ends
+there, and no other stage is timed on that renderer. Where the triangles hold steady that is after at
+most 24 pictures with the pre-pass; pairs left out make it longer, up to 320 pictures, half of them
+with the pre-pass.
+Else eight pairs all one way with the median pair at least 5 % settle it; else sixteen pairs, the
+median at least 5 % and thirteen of them one way; else the form in force stays. The answer holds
+until another stage's: at most one trial a stage, 60 s from one answer to the next trial, eight a
+renderer. A scenery that ends or a save state loaded ends a trial without an answer. That is not one of the eight, but a stage has two of them at most on a
+renderer, however often it is come back to: scenes that each cut a trial short cannot bring the dearer
+form back for good, and a player who goes on quickly still has a trial in the next new stage. No other attempt is timed in play meanwhile
+([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull-timed-in-play)), and no twin pipeline is
+asked for.
+
+**The title.** A player's first title has no trial: the pipelines with the pre-pass are made only
+while a stage load holds the picture, and none has. Whoever stays there is covered by the start's
+form. A title come back to from the game is timed like a stage.
+
+**What ends the trials.** The GPU's own sign of a reset (`rd_perf_reset_why`: stamps of finished work
+unwritten, a picture's first list run twice, or a clock that began again while the GPU had work)
+stops them on that renderer, a device loss for the run. A renderer made again (an API switched)
+forgets the answers and a reset's stop, and is timed anew.
+
+On a virtual device the clock's step alone is not taken as a reset
+(`rd_perf_reset_sign_clockless`). The evidence is the device's own: its driver says that it hands the
+work to another machine's, so the time it gives is made there, from a counter the game knows nothing
+of. The steps measured behind virgl, 17 in the logs at hand, went back 300.5 to 355.2 ms, 222 to 225 s
+apart, with the pictures' times the same before and after. That fits a 19.2 MHz counter whose halves
+are scaled apart, as Mesa's `intel_device_info_timebase_scale` (`src/intel/dev/intel_device_info.h`)
+does: 357.9 ms every 223.7 s. The host's driver version is not known, and one step of 3,578 s, a
+36-bit counter come round, is not what every version of that driver would give. On a device's own
+driver the step stops the trials of every attempt, on Vulkan, Direct3D, OpenGL and OpenGL ES alike:
+issue 123's stalls on an Adreno came with just that
+([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)). What this leaves out: a hang on the host that ends
+without the device being lost has no sign on a virtual device. OpenGL's reset status is not asked for,
+and a loss is known there by a wait that never ends or a context that fails.
+
+By the same arithmetic every twelfth step goes 3.94 s ahead. On a virtual device a picture whose
+stamps lie over a second further apart than the time from its start to their being read counts as one
+without stamps, and a gap between two pictures by the same measure as none (`rd_perf_gap_jumped`), so
+the step is in no 10 s mean and no trial. A step back inside a picture leaves out the stamps after it
+and shortens that one picture; the trials compare medians, which one picture does not move.
 
 **The picture is the same.** On virgl over llvmpipe two recorded scenes came out the same to
 the byte in every target with either form in the Original preset, and one of them at Enhanced 2x; the pre-pass's
 self-test, whose triangles are chosen to be hard, has 35 of 393,216 bytes one level apart there (the
 translation loses the exact order of the arithmetic), which the test allows on such a device.
 Without the pre-pass every command goes through its program's own entry, as under `[dev]
-vu_prepass_min`. A frame whose record a velocity draw reads (temporal upscaling) is drawn with it.
+vu_prepass_min`. A frame whose record a velocity draw reads (temporal upscaling) is drawn with it
+always.
 
-**The pipelines without it.** The start-up set on such a device is what it was (261 pipelines in the
-Original preset on llvmpipe): the timing adds nothing to the start. A draw without the pre-pass
-takes its program's own entry, 42 pipelines in all that can be reached (`rd__vu_second_keys`), of
-which a scene takes a few (the recorded scenes of the fixtures: at most five each). So they are made
-as the pictures ask for them: a picture drawn with the pre-pass looks up the pipeline each draw
-would take without it and queues a missing one before the others that wait
+**The pipelines with it.** The start-up set on such a device is a device's that draws without the
+pre-pass: the programs' own entries. A draw with it takes the record's 15 stages and the two main
+shaders (`rd__vu_second_keys`: all that can be reached), of which a scene takes a part. So they are
+made as the pictures ask for them: a picture drawn without the pre-pass looks up the pipelines each
+command would take with it and queues a missing one before the others that wait
 (`rd__ppj_pipeline`). The queue is worked off while a stage load of the game holds the picture
 (`rd_held_make.{h,c}` the rule, pure; `rd_pipeline.c` `heldTick`; the start-up screen is none):
 nothing in a hold's first half second (the screen still fades), then one after a picture, and only
@@ -2271,21 +2311,21 @@ while making them has taken at most a quarter of the hold so far. Each is drawn 
 is made, however small, because such a device compiles at the first draw with everything standing
 still. The lean, premultiplied and early entries of the VU passes, which elsewhere are made between
 two pictures of play, are made in the same way there; a pass keeps its stand-in, the same picture,
-until then. A trial may begin once eight pictures in a row missed none; one they do not ask for is
-not waited for.
+until then. A trial may begin once eight pictures in a row, each with work for the pre-pass, missed
+none; one they do not ask for is not waited for.
 
-A picture without the pre-pass makes none either. Before the form of a picture is settled the
-pipelines each of its commands would take without it are planned from what the draw's plan reads:
-the state, the targets, the program, the alpha range of the mesh or the sprites under the texture
-and the fade, code 36's cut draws (`rd_pp_ahead.c`; DATE by the snapshot and by the stencil bit,
-where the device has it). They are asked for whether or not the command draws in this picture: one
-that adds nothing now, or whose batches have no cut triangle, may draw in the next. A command is
-known by its state and those pipelines (`rd__ppj_command`), never by the mesh's place in memory.
-With a command not seen before, or with a pipeline missing (planned, or asked for by its draws: `rd__ppj_cmd_known`), the
-picture is drawn with the pre-pass, which draws everything from the start, and the missing ones are
-queued for the next load. What is left: a draw whose own pass changes its pipeline in a way neither
-the plan nor an earlier draw of the command had; it makes it then, logged and counted. A pipeline
-that cannot be made ends the timing for the run.
+A picture with the pre-pass makes none either. Before the form of a picture is settled the
+pipelines each of its commands would take with it are planned from what the draw's plan reads:
+the state, the targets, the program, the record's stages it goes through, the alpha range of the
+mesh or the sprites under the texture and the fade, code 36's cut draws (`rd_pp_ahead.c`; DATE by the
+snapshot and by the stencil bit, where the device has it). They are asked for whether or not the
+command draws in this picture: one that adds nothing now, or whose batches have no cut triangle, may
+draw in the next. A command is known by its state and those pipelines (`rd__ppj_command`), never by
+the mesh's place in memory. With a command not seen before, or with a pipeline missing (planned, or
+asked for by its draws: `rd__ppj_cmd_known`), the picture is drawn without the pre-pass, which draws
+everything from the start, and the missing ones are queued for the next load. What is left: a draw
+whose own pass changes its pipeline in a way neither the plan nor an earlier draw of the command had;
+it makes it then, logged and counted. A pipeline that cannot be made ends the timing for the run.
 
 **Without GPU times** nothing is timed: the forms differ in the GPU's work, which the render
 thread's time does not hold. After 120 pictures in a row without one the log says so once. The
@@ -2294,13 +2334,14 @@ whatever is in force and are not judged.
 
 **The lines.** After each hold `pipelines: N made while a load held the picture for ... s: ... ms in
 all, the longest ... ms; still to make, at the next load: ...`; then `VU pre-pass timed in play:
-ready: the N pipelines without it that the pictures ask for are made, ... s after the first was
-asked for`, `VU pre-pass timed in play, stage 10: a trial begins (it is on)` and one line an answer,
+ready: the N pipelines with it that the pictures ask for are made, ... s after the first was
+asked for`, `VU pre-pass timed in play, stage 10: a trial begins (it is off)` and one line an answer,
 with both costs:
 
-    rd: VU pre-pass timed in play, stage 10: 8 pairs (all one way: the early answer), a picture with it 115.0 ms (GPU 115.0, render thread 20.0), without it 100.1 ms (GPU 100.1, render thread 20.0); the median pair 14.7 % dearer with it, 8 of 8 dearer, 0 left out: off from here (it was on)
+    rd: VU pre-pass timed in play, stage 10: 8 pairs (all one way: the early answer), a picture with it 115.0 ms (GPU 115.0, render thread 20.0), without it 100.1 ms (GPU 100.1, render thread 20.0); the median pair 14.7 % dearer with it, 8 of 8 dearer, 0 left out: it stays off
 
-It ends `it stays on` or `it stays off` where nothing changed, `no clear difference (...)` before
+It ends `on from here (it was off)` or `off from here (it was on)` where the form changed, with `; no
+other stage is timed` after a clear answer, `no clear difference (...)` before
 that where neither form was clearly quicker, and reads `no answer (<why>, N pairs, M left out)`
 where the trial could not settle it. Then
 the rate the player sees, in the same stage: `VU pre-pass timed in play, stage 10: pictures a
@@ -2310,11 +2351,20 @@ each form's pictures apart:
     rd: VU pre-pass in play: off (stage 10's answer); pictures with it: 2, GPU 205.0 ms, of it the pre-pass 91.0 (2.5k vertices, 10.1k triangle slots), render thread 31.0 ms, 32.0k triangles; without it: 48, GPU 120.0 ms, render thread 28.0 ms, 32.0k triangles; now: this stage was timed
 
 The figures are means a picture. After `now:` stands why no trial runs (or `being timed`): the
-pipelines still to make, no play or cutscene, the stage timed already, too soon after the last
-answer, the run's trials used up, the device lost. Where there were any it adds the pictures drawn
-with it for a draw not seen before and the pipelines made between pictures of play. The pre-pass's part is what it costs; the slots are the triangles
-it took over, whose corners the draws evaluate three times each without it. Tests: `rd_pp_judge` (the rules and the lines), `rd_held_make` (none made
-in play, the commands left out or with another mesh, no GPU times, a loaded state, a check's replay), `rd_pp_judge_ab`, `_alt`, `_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
+pipelines still to make, no play, cutscene or title scene, the stage timed already or a clear answer
+before it, too soon after the last answer, the renderer's trials used up, a reset's sign or the device
+lost. Where there were any it adds the pictures drawn without it for a draw not seen before and the pipelines made between pictures of play. The pre-pass's part is what it costs; the slots are the triangles
+it took over, whose corners the draws evaluate three times each without it.
+
+**What the player sees.** Under the pause menu's journey lines, on such a device alone, `3D scenes`
+and which way they are drawn, and whether the game timed it (`rd_scene_way`, `settings_journey.c`):
+"direct" is without the pre-pass, "two steps" with it. "not timed yet" stands while a trial may still
+come, in this stage or a later one; "can't be timed" once none can and there is no answer (eight stages
+given up, a reset's sign, a pipeline that cannot be made, no GPU times).
+
+Tests: `rd_pp_judge` (the rules and the lines), `rd_clock_step` (the steps, on a virtual device and on
+one with a driver of its own), `rd_held_make` (none made
+in play, the commands left out or with another mesh, no GPU times, a loaded state, a check's replay, a renderer made again), `rd_pp_judge_ab`, `_alt`, `_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
 timed).
 
 ### The plain path

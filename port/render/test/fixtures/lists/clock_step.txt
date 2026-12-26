@@ -1,0 +1,3 @@
+# rd_clock_step (port/render/rd_pp_judge.cmake, test/rd_clock_step.cmake): one
+# frame whose VU commands go through the pre-pass, so its replays are timed
+fx-vu-1985

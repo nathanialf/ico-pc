@@ -71,6 +71,9 @@ void rd__ab_renderer(void);
    with no verdict when it stops (rd_ab.h rd_ab_set_scenery); 0 until said
    (the replay tool, which has no stage either) */
 void rd_ab_scenery(int scenery);
+/* the title's scene is shown (any thread, the same step; rd_pp_judge.h
+   rd_pp_title_scene): scenery for the pre-pass's timing alone */
+void rd_ab_title_scene(int title);
 /* the replay's record ends (rd__perf_end): no arm read after it */
 void rd__ab_end(void);
 /* a record's GPU times read back (rd__perf_collect_gpu) */

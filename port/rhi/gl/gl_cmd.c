@@ -2888,6 +2888,11 @@ void gl_calls_end(int cls, uint64_t t0)
     }
 }
 
+void gl_calls_forget(void)
+{
+    s_calls.since = 0;
+}
+
 void gl_calls_picture(void)
 {
     if (!gl_profile_es()) {

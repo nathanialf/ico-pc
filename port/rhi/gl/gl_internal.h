@@ -655,6 +655,9 @@ enum { GL_CALL_DRAW, GL_CALL_BIND, GL_CALL_UPLOAD, GL_CALL_READ, GL_CALL_QUERY, 
 uint64_t gl_calls_begin(void);
 void gl_calls_end(int cls, uint64_t t0);
 void gl_calls_picture(void);
+/* a device begins (rhi_init): its counters are at 0, the line's baselines are
+   the one before's (an API switched to and back) */
+void gl_calls_forget(void);
 /* gl_cmd.c: a render pass's end and a timestamp, for the 10 s line's pass
    counts (OpenGL ES) */
 void gl_passes_end(void);
