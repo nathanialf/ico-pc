@@ -82,11 +82,8 @@ extern "C" {
 #define ICO_TITLE_ICON_HOLD_MAX 60
 /* ticks the pass waits for the renderer to hold a picture */
 #define ICO_TITLE_ICON_HELD_WAIT 10
-/* ticks without an answer: a dropped shot (one read took 989 ms over a
-   virtual graphics device, rd_shot_late.h; a present that drops the shot
-   answers at once) */
-#define ICO_TITLE_ICON_TIMEOUT 180
-#define ICO_TITLE_ICON_RETRIES 3 /* shots armed again in a run before giving up */
+#define ICO_TITLE_ICON_TIMEOUT 60 /* ticks without an answer: a dropped shot */
+#define ICO_TITLE_ICON_RETRIES 3  /* shots armed again in a run before giving up */
 
 typedef struct IcoTitleIconOps {
     int (*wanted)(void); /* ico_app_icon_wanted: 1, 0 or ICO_APP_ICON_NOT_PLAIN */
