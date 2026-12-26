@@ -1736,8 +1736,10 @@ void rhi_get_stats(RhiStats *out)
     out->acquireNs = g_gl.acquireNs;
     out->fenceWaits = g_gl.fenceWaits;
     out->fenceWaitNs = g_gl.fenceWaitNs;
-    /* the swap returns at once and the driver waits for FIFO's queue in the
-     * next fence wait (gl_wait_sync): the display's wait is in fenceWaitNs */
+    /* the display's wait is in presentNs where the swap itself waits (SDL on
+     * Wayland, some drivers) and in fenceWaitNs where the swap returns at once
+     * and the driver waits for FIFO's queue in the next fence wait
+     * (gl_wait_sync): both are taken as the display's */
     out->fenceWaitsHoldDisplay = !(g_gl.vsync && gl_price_swap_zero()); /* gl_price.h */
     out->pipelinePoolSize = g_gl.pipelines.cap;
     out->pipelinesLive = g_gl.pipelines.next - g_gl.pipelines.freeCount;

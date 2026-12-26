@@ -2062,7 +2062,8 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   keywords line and a bare icon brought up to date with the program's path kept, nothing written at the
   next start, for no entry (no folder either), for a changed entry or for the player's own picture; and on ChromeOS the change to the present id
   over two runs, a killed first run, a press, the player's own files left, a second copy's lock, which program
-  the entry starts, and the picture's look held to the id (`desktop_entry`).
+  the entry starts, the log's id and crc32, and the picture there (the letter in black, nothing else) held to
+  the id; the other desktops' picture byte for byte (`desktop_entry`).
 - `desktop_host_test.c`: the window's id read back from SDL's metadata, the carry waiting for the
   capture or the close (`desktop_host`, Linux).
 - `steam_shortcut_test.c`: Add to Steam's CRC and id, a sample `shortcuts.vdf` appended byte-true,

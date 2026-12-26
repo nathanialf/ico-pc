@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/file.h>
 #include <unistd.h>
 
@@ -91,10 +92,47 @@ void ico_desktop_icon_round(const uint8_t *rgba, int size, IcoDesktopIconRound *
     out->round = out->width >= 0.625 && out->width <= 1.2 && out->off < 0.02;
 }
 
-int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n, IcoDesktopIconRound *round)
+/* ChromeOS's picture: the letter of a 256 x 256 image in black, its box's
+   centre on the image's.  The captured letter lets some of its background
+   through, which would leave a grey one: its alpha is stretched so that its
+   body is opaque (body: the middle one of its alphas over half).  0, or -1
+   (no letter). */
+static int black_letter(const uint8_t *src, uint8_t *dst)
+{
+    const int S = ICO_ICON_SIZE;
+    IcoIconBox box;
+    int count[256] = {0}, solid = 0, body = 255;
+
+    if (ico_icon_bbox(src, S, S, ICO_ICON_MIN_ALPHA, &box) != 0) {
+        return -1;
+    }
+    for (int i = 0; i < S * S; i++) {
+        count[src[i * 4 + 3]]++;
+        solid += src[i * 4 + 3] >= 128;
+    }
+    for (int over = 0; solid > 0 && body > 128; body--) {
+        over += count[body];
+        if (over * 2 >= solid) {
+            break;
+        }
+    }
+    memset(dst, 0, (size_t)S * (size_t)S * 4);
+    const int dx = (S - (box.x1 - box.x0 + 1)) / 2 - box.x0;
+    const int dy = (S - (box.y1 - box.y0 + 1)) / 2 - box.y0;
+    for (int y = box.y0; y <= box.y1; y++) {
+        for (int x = box.x0; x <= box.x1; x++) {
+            const int a = (src[(y * S + x) * 4 + 3] * 255 + body / 2) / body;
+            dst[((y + dy) * S + x + dx) * 4 + 3] = (uint8_t)(a > 255 ? 255 : a);
+        }
+    }
+    return 0;
+}
+
+int ico_desktop_icon_png(const char *iconPath, int chromeos, uint8_t **out, size_t *n,
+                         IcoDesktopIconRound *round)
 {
     uint8_t *file = malloc(ICON_FILE_MAX);
-    uint8_t *plated = malloc((size_t)ICO_ICON_SIZE * ICO_ICON_SIZE * 4);
+    uint8_t *made = malloc((size_t)ICO_ICON_SIZE * ICO_ICON_SIZE * 4);
     FILE *f = ico_fopen(iconPath, "rb");
     TexpackImage img = {0};
     size_t got = 0;
@@ -106,18 +144,19 @@ int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n, IcoDesk
         got = file != NULL ? fread(file, 1, ICON_FILE_MAX, f) : 0;
         fclose(f);
     }
-    if (got > 0 && plated != NULL && texpack_load_png(file, got, iconPath, &img) == 0) {
+    if (got > 0 && made != NULL && texpack_load_png(file, got, iconPath, &img) == 0) {
         ok = img.w == ICO_ICON_SIZE && img.h == ICO_ICON_SIZE &&
              img.lv[0].pitch == ICO_ICON_SIZE * 4 &&
              img.lv[0].size == (size_t)ICO_ICON_SIZE * ICO_ICON_SIZE * 4 &&
-             ico_icon_plate(img.lv[0].data, plated) == 0 &&
-             rd_write_png_mem(plated, ICO_ICON_SIZE, ICO_ICON_SIZE, ICO_ICON_SIZE * 4, 1, out, n);
+             (chromeos ? black_letter(img.lv[0].data, made)
+                       : ico_icon_plate(img.lv[0].data, made)) == 0 &&
+             rd_write_png_mem(made, ICO_ICON_SIZE, ICO_ICON_SIZE, ICO_ICON_SIZE * 4, 1, out, n);
         if (ok && round != NULL) {
-            ico_desktop_icon_round(plated, ICO_ICON_SIZE, round);
+            ico_desktop_icon_round(made, ICO_ICON_SIZE, round);
         }
         texpack_free_image(&img);
     }
-    free(plated);
+    free(made);
     free(file);
     if (!ok) {
         fprintf(stderr, "ico_pc: applications menu: no picture could be made from %s\n", iconPath);
@@ -134,16 +173,17 @@ static const char *kind_name(IcoDesktopEntryKind k)
                                              : "none";
 }
 
-static const char *round_text(const IcoDesktopIconRound *rd, char *out, size_t size)
+static const char *round_text(int chromeos, const IcoDesktopIconRound *rd, char *out, size_t size)
 {
-    snprintf(out, size, "%s (%.3f of the width, %.2f %% off a circle)",
-             rd->round ? "round" : "not round", rd->width, rd->off * 100);
+    snprintf(out, size, "%s%s (%.3f of the width, %.2f %% off a circle)",
+             chromeos ? "black letter, " : "", rd->round ? "round" : "not round", rd->width,
+             rd->off * 100);
     return out;
 }
 
 /* "picture crc32 0123abcd (before: none), round (...)" */
-static const char *picture_text(const IcoDesktopEntryChange *ch, const IcoDesktopIconRound *rd,
-                                char *out, size_t size)
+static const char *picture_text(int chromeos, const IcoDesktopEntryChange *ch,
+                                const IcoDesktopIconRound *rd, char *out, size_t size)
 {
     char before[32] = "none", round[96];
 
@@ -151,7 +191,7 @@ static const char *picture_text(const IcoDesktopEntryChange *ch, const IcoDeskto
         snprintf(before, sizeof(before), "%08x", (unsigned)ch->oldCrc);
     }
     snprintf(out, size, "picture crc32 %08x (before: %s), %s", (unsigned)ch->newCrc, before,
-             round_text(rd, round, sizeof(round)));
+             round_text(chromeos, rd, round, sizeof(round)));
     return out;
 }
 
@@ -194,11 +234,12 @@ int ico_desktop_icon_press(const char *dataHome, int chromeos, const char *exe,
     int r;
 
     if (iconPath[0] != '\0') {
-        (void)ico_desktop_icon_png(iconPath, &png, &n, &rd);
+        (void)ico_desktop_icon_png(iconPath, chromeos, &png, &n, &rd);
     }
     if (png != NULL) {
         snprintf(text, sizeof(text), "with the icon, crc32 %08x, %s",
-                 (unsigned)mz_crc32(MZ_CRC32_INIT, png, n), round_text(&rd, round, sizeof(round)));
+                 (unsigned)mz_crc32(MZ_CRC32_INIT, png, n),
+                 round_text(chromeos, &rd, round, sizeof(round)));
     }
     r = ico_desktop_entry_install(dataHome, id, exe, png, n);
     fprintf(stderr, "ico_pc: applications menu: %s in %s as %s (%s; entry before: %s): %s\n", exe,
@@ -239,7 +280,7 @@ int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *exe
                 from, id);
         return ICO_DESKTOP_WAITS;
     }
-    if (ico_desktop_icon_png(iconPath, &png, &n, &rd) != 0) {
+    if (ico_desktop_icon_png(iconPath, chromeos, &png, &n, &rd) != 0) {
         return 0;
     }
     r = from == id ? ico_desktop_entry_refresh(dataHome, id, exe, png, n, &ch)
@@ -249,7 +290,7 @@ int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *exe
         return 0;
     }
     (void)ico_desktop_entry_path(entry, sizeof(entry), dataHome, id);
-    picture_text(&ch, &rd, text, sizeof(text));
+    picture_text(chromeos, &ch, &rd, text, sizeof(text));
     if (ch.program) {
         snprintf(program, sizeof(program), "%s, was %s", exe, ch.was);
     } else if (ch.ownExec) {

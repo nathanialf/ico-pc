@@ -628,6 +628,17 @@ uint32_t rhi_gl_left_in_driver(const void *window, bool *holdsWindow)
     return n;
 }
 
+/* SDL's error kept for the caller's line: SDL_GetError's own text lasts only
+   until the second failure after it (SDL_error.c keeps two), and the swap
+   interval asked again and the compiler's parts freed may each add one.  One
+   maker at a time (the window's thread) */
+static const char *sdlWhy(void)
+{
+    static char s_why[256];
+    snprintf(s_why, sizeof(s_why), "%s", SDL_GetError());
+    return s_why;
+}
+
 /* a compile thread, NULL (and why) when it cannot be made; on the
    window's thread with the device's context current */
 static GlCompiler *gl_compile_thread_make(bool later, const char **why)
@@ -695,14 +706,17 @@ static GlCompiler *gl_compile_thread_make(bool later, const char **why)
                       SDL_GetError());
     }
     if (!c->ctx) {
-        *why = SDL_GetError();
+        *why = sdlWhy();
+        gl_swap_interval_again("a compile thread's context was refused");
         gl_compile_free(c);
         return NULL;
     }
+    gl_swap_interval_again(later ? "the second compile thread's context"
+                                 : "the compile thread's context");
 made:
     c->thread = SDL_CreateThread(gl_compile_main, later ? "ico_gl_later" : "ico_gl_compile", c);
     if (!c->thread) {
-        *why = SDL_GetError();
+        *why = sdlWhy();
         gl_compile_free(c);
         return NULL;
     }

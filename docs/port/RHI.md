@@ -2229,8 +2229,25 @@ drops the backbuffer and keeps the context; `rhi_recreate_surface` makes the sam
 the window again, so nothing made on it is lost. Creation logs
 `rhi_gl: swapchain WxH: an RGBA8 texture blitted to the window, swap interval N`. After each swap
 interval asked (the swapchain made, vsync changed) `SDL_GL_GetSwapInterval` is read back and
-logged when the interval asked, SDL's answer or the interval read differs from the last line's:
-`rhi_gl: swap interval 1 asked: taken; the interval in force 1`.
+logged at a device's first swapchain and when the interval asked, SDL's answer or the interval read
+differs from the last line's: `rhi_gl: swap interval 1 asked: taken; the interval in force 1`.
+SDL 3.4 sets the interval to 0 with every context it makes through EGL (`SDL_egl.c`,
+`SDL_EGL_CreateContext`: every OpenGL and OpenGL ES context on Wayland and KMSDRM, OpenGL ES on X11;
+on Android only where the compile thread's context could not be made through EGL directly) and keeps
+one number for all of them, so the interval is asked for again after each compile thread's context
+(`gl_swap_interval_again`): `rhi_gl: swap interval 1 asked again after the compile thread's context
+(it read 0): taken; the interval in force 1`. Without that, vsync on ran above the display's rate on
+Wayland until a resize made the swapchain again; on KMSDRM (in the arm64 Linux builds' SDL) a 0 lets
+SDL ask for flips that do not wait where the display driver has them and SDL does not use atomic mode
+setting. SDL's GLX and WGL code sets none with a context. In play the presenting thread reads it at a
+device's first present that succeeds (`rhi_gl: the interval read back at the first present: 1 with 1 asked (read
+again every 10 s)`) and every 10 s, and sets it again where it differs (`rhi_gl: swap interval read
+0 in play with 1 asked: set again: taken; the interval in force 1`). A driver that keeps
+its own is asked three times in a row (`GL_SWAP_WATCH_TRIES`: at the first present and the two checks
+after it, past any start), then left: `rhi_gl: the driver keeps its own swap interval: 1 asked, 0
+reported after 3 tries; not asked again, still read`, and a later change of what it reports has a line
+(`port/rhi/gl/gl_swap_watch.h`). Through EGL the number is SDL's own record, since EGL has no question for it;
+through GLX and WGL it is the driver's.
 
 **Limits**: dual-source blending where `GL_MAX_DUAL_SOURCE_DRAW_BUFFERS` is at least 1;
 `msaaCounts` the counts `glGetInternalformativ` gives for RGBA8, RGBA8UI and `GL_DEPTH32F_STENCIL8`
@@ -2282,7 +2299,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_RHI_GL_LOCAL_READ` | OpenGL ES: 0 keeps the local read off before its self-test; `noncoherent` takes the Qualcomm non-coherent fetch with its barrier (a release candidate's A/B) |
 | `ICO_RHI_GL_TEXT_FIX` | OpenGL ES: `fetch`, `mix` or `both` rewrites every text's constant-offset fetches, integer `mix` or both before the compile (a release candidate's A/B) |
 | `ICO_RHI_GL_SWAP_PEEK` | OpenGL and OpenGL ES: `N[,P]` reads N presents as sent to the swap every P s and logs each as 64x36 cells (a release candidate's diagnosis, `rhi_gles_swap_peek`) |
-| `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`) |
+| `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`); both profiles: the period of the swap interval's check in play (`rhi_gl_swap_interval`) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |
 | `ICO_GL_EXPECT_CONTEXT` | tests: `4.2` ends the process with exit code 3 unless the context made is OpenGL 4.2 after the 4.3 request was refused (`4.3`: 4.3 at the first request) ([BACKENDS.md](BACKENDS.md#opengl-42)) |
