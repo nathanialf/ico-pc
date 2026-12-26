@@ -3253,7 +3253,7 @@ def source_starts(taken, old, new, settled):
     return out
 
 
-SOURCE_EXT = (".c", ".cc", ".cpp", ".h")
+SOURCE_EXT = (".c", ".cc", ".cpp", ".h", ".inc")  # .inc: a part of a .c kept in a file of its own
 SOURCE_TOPS = ("port", "ico2", "ico")
 
 
