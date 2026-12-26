@@ -45,6 +45,7 @@
 #include "rd_ratecard.h" /* rd_rate_card: the device's unit costs at start-up */
 #include "ratecard_env.h"
 #include "rd.h"
+#include "rd_perf_more.h" /* rd_perf_more_vu_invocations */
 #include "rd_bisect_plan.h"
 #include "rd_pass_order.h" /* every piece in its order, the 10 s line */
 #include "rd_passring.h"
@@ -287,6 +288,7 @@ static struct {
        drawn the old way (rd.h RdPerfRecord.vuPre*) */
     uint64_t vuPreVerts, vuPreDraws, vuPreFallbacks;
     uint64_t vuDraws, vuTris, vuLeftOut; /* the VU draws, their triangles, left out (rd.h) */
+    uint64_t vuInv;                      /* rd_perf_more_vu_invocations */
     uint64_t twinDraws, twinInv;         /* the skin check's twins' draws and invocations */
     /* the timed replays' (vertex invocations, GPU work ms) for the VU line's
        least-squares line (window_scene.h SceneVuFit, issue 179): vertex
@@ -4503,8 +4505,7 @@ static void perf_drain(void)
                 s_perf.gpuList[l] += r.gpuListMs[l];
             }
             window_scene_vu_fit_add(
-                &s_perf.vuFit,
-                window_scene_vu_invocations(r.vuTris, r.vuPreVertices, rd_vu_prepass_of(&r)),
+                &s_perf.vuFit, rd_perf_more_vu_invocations(&r, rd_vu_prepass_of(&r)),
                 window_scene_gpu_work_ms(r.gpuMs, r.gpuDisplayWaitMs, r.gpuPresentMs));
             for (int p = 0; p < RD_PERF_POST_COUNT; p++) {
                 s_perf.gpuPost[p] += r.gpuPostMs[p];
@@ -4548,6 +4549,7 @@ static void perf_drain(void)
         s_perf.vuPreVerts += r.vuPreVertices;
         s_perf.vuDraws += r.vuDraws;
         s_perf.vuTris += r.vuTris;
+        s_perf.vuInv += rd_perf_more_vu_invocations(&r, rd_vu_prepass_of(&r));
         s_perf.vuLeftOut += r.vuTrisLeftOut;
         s_perf.twinDraws += r.skinTwinDraws;
         s_perf.twinInv += r.skinTwinInvocations;
@@ -4593,8 +4595,7 @@ static void perf_drain(void)
         s_perf.fenceWaits += r.fenceWaits;
         s_perf.waitIdles += r.waitIdles;
         s_perf.readbacks += r.readbacks;
-        window_perf_rank_record(&r, (double)window_scene_vu_invocations(r.vuTris, r.vuPreVertices,
-                                                                        rd_vu_prepass_of(&r)));
+        window_perf_rank_record(&r, (double)rd_perf_more_vu_invocations(&r, rd_vu_prepass_of(&r)));
     }
     if (s_perf.csv != NULL) {
         fflush(s_perf.csv);
@@ -4684,8 +4685,9 @@ static void perf_log(void)
         /* the VU work of a replay: where the vertex shader's time goes */
         char vu[256], fit[192], twins[96], sh[256], zc[RD_VU_ZERO_TEXT_MAX + 1280];
 
-        (void)window_scene_vu_text(vu, sizeof(vu), s_perf.vuDraws, s_perf.vuTris, s_perf.vuPreVerts,
-                                   b->n, rd_vu_prepass_on(), s_perf.vuLeftOut);
+        (void)window_scene_vu_text(vu, sizeof(vu), s_perf.vuDraws, s_perf.vuTris,
+                                   rd_vu_prepass_on() ? s_perf.vuPreVerts : s_perf.vuInv, b->n,
+                                   rd_vu_prepass_on(), s_perf.vuLeftOut);
         /* the skin check's own share (issue 123): its twins' draws */
         (void)window_scene_twins_text(twins, sizeof(twins), s_perf.twinDraws, s_perf.twinInv, b->n);
         (void)rd_vu_share_text(sh, sizeof(sh), b->n); /* the shared vertices (issue 179) */

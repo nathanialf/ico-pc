@@ -268,6 +268,17 @@ static void test_lines(void)
             "0, the draws' 468k (9 a triangle without the pre-pass; never summed); glow plans: "
             "lamps 1",
             __LINE__);
+    /* the native draw without the pre-pass: its own invocations, 9 a triangle
+       of the others alone; with the pre-pass its vertices, whatever was drawn */
+    r.vuNativeTris = 40000;
+    r.vuNativeInv = 50000;
+    CHECK(rd_perf_more_vu_invocations(&r, false) == 50000u + 12000u * 9u);
+    CHECK(rd_perf_more_vu_invocations(&r, true) == r.vuPreVertices);
+    rd_perf_more_reset(&b);
+    rd_perf_more_add(&b, &r, false);
+    (void)rd_perf_more_compare_text(&b, "", false, NULL, t, sizeof t);
+    CHECK(strstr(t, "the draws' 158k (at most 50k of them the native draw's, for 40k triangles; "
+                    "9 a triangle for the others without the pre-pass; never summed)") != NULL);
     /* a short buffer: cut and terminated */
     {
         char s[32];

@@ -128,14 +128,15 @@ void rd_overlap_observe(RdOverlap *o, double nowMs, bool blocked, RdOverlapReadF
             p->state = after;
             continue;
         }
-        if (p->value == 0) {
+        if (p->value == 0 && !p->unnumbered) {
             /* its submits not made yet: running (later ones too) */
             p->state = ST_RUNNING;
             stopped = true;
             after = ST_RUNNING;
             continue;
         }
-        const int r = read ? read(p->value, user) : -1;
+        /* no number to read: not known, never "running" */
+        const int r = read && p->value != 0 ? read(p->value, user) : -1;
         if (r == 1) {
             p->endMs = nowMs > 0.0 ? nowMs : 1e-9;
             p->endHow = RD_OV_END_READ;
@@ -236,6 +237,7 @@ void rd_overlap_kept(RdOverlap *o, uint64_t value)
     RdOverlapPic *p = at(o, o->seq);
     if (p && p->value == 0) {
         p->value = value;
+        p->unnumbered = value == 0;
     }
 }
 

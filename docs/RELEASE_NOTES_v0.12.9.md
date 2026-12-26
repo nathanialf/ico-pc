@@ -14,3 +14,4 @@
 - On a Chromebook, the game's icon could stay white after the last update. If you added the game to the applications menu, it now makes a new entry with the dark icon. You may see ICO twice until you close the game, and a shelf pin has to be set again.
 - Moving water, glows and other shimmering surfaces sent their pictures to the graphics card again and again. Once each picture of such a surface has been shown, it is not sent again, unless memory is short.
 - On a Chromebook that draws with its graphics chip, leaving full screen with the full screen key gave a window as large as the screen, and Windowed kept that size from then on. The window now gets its normal size. A window you snap to one side keeps the size ChromeOS gives it.
+- The check that skips invisible smoke, dust and spray does less work. The picture is the same.

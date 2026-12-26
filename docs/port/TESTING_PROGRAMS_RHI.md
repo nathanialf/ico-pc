@@ -258,6 +258,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   a 3 ms and a 5 ms wait reported as such while the limit's clock moves in 15.6 ms steps, a sleep that
   only the reporting clock counts no hang; a dead fence moves the switch's watch only with that evidence
   (`rhi_gl_sync_wait`).
+- `rhi_gl_swap_note_test.c` (`rhi_gl_swap_note`): what a window's swap waited for
+  (`port/rhi/gl/gl_swap_note.c`), told by the frame slots' fences before and after it: a short swap
+  not judged, the window system, the picture before, its own, neither, a fence not read; the line.
 - `rhi_gl_first_draw_test.c`: a pipeline's first draw made when the pipeline is
   (`port/rhi/gl/gl_warm.c`) on llvmpipe, headless, each first draw held past the GPU hang limit
   (`ICO_GL_FAKE_LATE_COMPILE_MS`): no loss, the batch's wait function after each pipeline, the window's
@@ -414,7 +417,9 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   `rhi_gles_stencil_view_refused_mode_off` (`ICO_RHI_GL_STENCIL_MODE=0` with it) the limit off. `rhi_gles_gl_calls` (`ICO_GL_FAKE_CALLS_MS=0`, the GL
   calls' line at every picture) wants the swapchain cell's presents to write the render thread's
   GL calls by class with a read-back counted, and a second device's counts to start at 0; `rhi_gles_gl_binds` (the same run) the draws' binds
-  line beside it, with pipelines that share another's program pipeline and another's VAO.
+  line beside it, with pipelines that share another's program pipeline and another's VAO;
+  `rhi_gles_gl_swaps` (the same run) the swaps' line with every fence read, and passes and submits
+  counted in the calls' line.
   `rhi_gles_storage_read` wants the storage read
   self-test's line at the first present "the same" (`gl_es_read.c`: three rounds of 4096 values
   written through a persistent coherent mapping and read by the vertex stage from a storage block,

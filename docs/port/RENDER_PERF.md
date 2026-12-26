@@ -357,7 +357,8 @@ reader's section 11, [REPORT_READING.md](REPORT_READING.md)):
   them those whose reader was read running at the hand-over, and their bytes. A rewrite goes to a
   fresh range, so this is `0 of 0` but under the tests' `ICO_RD_ARENA_IN_PLACE=1`.
 - **Not known.** Where the backend cannot read a submission's end without a wait (the fence ring
-  of a Vulkan 1.1 driver, OpenGL, Direct3D: `rhi_submitted_finished` -1): `window: the gap in
+  of a Vulkan 1.1 driver, OpenGL, Direct3D: `rhi_submitted_finished` -1, and on the last two no
+  submission has a number, `rhi_last_submitted` 0): `window: the gap in
   numbers: not known (N pictures; the backend cannot read a submission's end without waiting for
   it)`.
 - **Its cost.** A few counter reads a picture (the hand-over count's own kind of read, which the
