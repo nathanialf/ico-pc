@@ -1747,3 +1747,5 @@ foreach(_bt bench_held bench_plan flick_watch flick_watch_mutant cut_watch cut_w
         set_property(TEST ${_bt} APPEND PROPERTY LABELS bench)
     endif()
 endforeach()
+# who had the processor in a block, and what was in view in a slow one
+include(view_block.cmake)

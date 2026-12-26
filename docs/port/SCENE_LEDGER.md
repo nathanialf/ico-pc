@@ -164,6 +164,15 @@ about 1 MB of static data (the mesh cache 576 KB: 36 bytes for each of the 16384
 four stage tables of about 90 KB with their textures: the stage in play, the replay's half, the
 stage being written and the report's copy; the kept text 40 KB).
 
+## A block's models
+
+The perf view line of a slow block ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)) names the
+models that drew the most triangles in it (`rd_ledger_block.c`): the ledger at the block's end less
+the ledger at the block before, one pass over the rows a block on the game's thread. A draw the
+visibility test left out has its triangles added up too (the batches' index counts, on the render
+thread, outside the lock), so a model recorded but not in the picture is not listed. The block in
+which a stage began is not given.
+
 ## The gate
 
 `tools/check_drop_ledger.py` (ctests `drop_ledger_gate` and `drop_ledger_gate_selftest`) fails

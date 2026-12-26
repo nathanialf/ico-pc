@@ -890,6 +890,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_gles_probe.c
                                   port/platform/window_pictures.c port/platform/window_pump.c
                                   port/platform/shot_work.c port/platform/shot_write.c
+                                  port/platform/view_block.c port/platform/window_view_block.c
                                   port/platform/window_resize.c port/platform/window_made.c
                                   port/platform/window_text.c
                                   port/platform/window_video.c port/platform/window_lines.c

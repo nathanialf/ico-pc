@@ -11,6 +11,7 @@
 
 #include "attempt_ledger.h"
 #include "card_route_host.h" /* card_route_poll */
+#include "cpu_who.h"         /* who had the processor */
 #include "diag_host.h"       /* ico_diag_uptime: the heartbeat's seconds */
 #include "ico_gamestate.h"
 #include "ico_thread.h" /* ico_thread_now_ms: the seconds' clock (perf_secs.h) */
@@ -47,7 +48,8 @@
 #include "pic_log_live.h"      /* the per-picture table and the rate clause */
 #include "window_stall.h"      /* window_stall_tally_take, the where table's texts */
 #include "linux_clocks.h"
-#include "window_thermal.h" /* the phone's heat and clocks */
+#include "window_thermal.h"    /* the phone's heat and clocks */
+#include "window_view_block.h" /* what was in view in a slow block */
 
 /* the window's thread and the lifecycle's (SDL's posting thread) both
    reach the block and the run: every entry point holds the lock */
@@ -164,6 +166,7 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
        logo and title's stage whatever its layout (rd_ab.h rd_ab_scenery_of:
        with Skip the opening on that stage sits on the scene layout past
        the judge's 2 s) */
+    window_view_block_step(kind == SCENE_PLAY, SDL_GetTicksNS()); /* the camera, once a second */
     rd_ab_scenery(rd_ab_scenery_of(kind == SCENE_PLAY || kind == SCENE_SCENE, stage,
                                    ico_region_cur()->stage_title));
     /* the pre-pass's timing (a virtual graphics device alone) takes the
@@ -395,6 +398,16 @@ void window_perf_rank_block(const WindowPerfBlock *in)
     if (in != NULL) {
         ledger_lines();
     }
+    {
+        /* who had the processor (cpu_who.h): read at every block's end on
+           this thread, said for play and cutscenes */
+        static char who[768];
+
+        if (cpu_who_block(in != NULL && (in->kind == SCENE_PLAY || in->kind == SCENE_SCENE), who,
+                          sizeof who) > 0) {
+            fprintf(stderr, "window: %s\n", who);
+        }
+    }
     window_log_cost_part(LOG_COST_RANK);
 }
 
@@ -439,6 +452,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         memset(s_drawnHist, 0, sizeof s_drawnHist);
         rd_perf_more_reset(&s_more);
         rd_perf_split_reset(&s_split);
+        window_view_block_end(false, false, 0, "", &s_more);
         tick_reset();
         window_scene_reset(&s_share);
         s_spanN = 0;
@@ -529,6 +543,8 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         /* every block below the rate: the 10 s summaries are the rate limit */
         fprintf(stderr, "window: %s\n", ranked);
     }
+    /* and what was in view in it, in play (view_block.h) */
+    window_view_block_end(in->kind == SCENE_PLAY, v.below, in->stage, scene, &s_more);
     /* the costs a device's next change would cut, and the fields two logs
        of one scene are compared by (rd_perf_more.h) */
     if (rd_perf_more_cost_text(&s_more, line, sizeof line) > 0) {

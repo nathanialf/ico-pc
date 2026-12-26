@@ -11,6 +11,7 @@
  * the stage began (the render thread runs a frame or two behind) is not
  * counted in the new stage: the stage's lateEvents. */
 #include "rd_ledger_live.h"
+#include "rd_ledger_block.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -19,13 +20,14 @@
 #include "rd_vis.h"
 #include "shader_consts.h" /* ICO_VU_MARK_HIDE, ICO_VU_MARK_LATER */
 
-static RdLedgerStage s_cur;     /* the stage in play, the game's half */
-static RdLedgerTable s_rep;     /* the replay's half, under s_lock */
-static uint32_t s_repPictures;  /* under s_lock */
-static uint32_t s_repBetween;   /* under s_lock */
-static uint32_t s_repLate;      /* under s_lock */
-static uint32_t s_repFirst;     /* the stage's first frame, read by the replay */
-static RdLedgerStage s_scratch; /* a stage being written (the game's thread) */
+static RdLedgerStage s_cur;                /* the stage in play, the game's half */
+static RdLedgerTable s_rep;                /* the replay's half, under s_lock */
+static uint64_t s_repOut[RD_LEDGER_SLOTS]; /* s_rep's rows' triangles left out, under s_lock */
+static uint32_t s_repPictures;             /* under s_lock */
+static uint32_t s_repBetween;              /* under s_lock */
+static uint32_t s_repLate;                 /* under s_lock */
+static uint32_t s_repFirst;                /* the stage's first frame, read by the replay */
+static RdLedgerStage s_scratch;            /* a stage being written (the game's thread) */
 static RdLedgerKept s_kept;
 static char s_text[RD_LEDGER_TEXT];
 static int s_open;
@@ -208,13 +210,36 @@ void rd__ledger_picture(uint32_t frame)
     unlock();
 }
 
-void rd__ledger_cull(const RdCmd *c, int v, uint32_t frame)
+/* the triangles of c, a draw the visibility test left out (its verdict read
+   the payload, so the offsets hold): the batches it would have drawn */
+static uint32_t ledgerCullTris(const RdCmd *c, const RdFrame *f, const RdMeshRec *m)
+{
+    RdVuPayload p;
+    uint32_t idx = 0;
+
+    memcpy(&p, f->payload + c->u[1], sizeof(p));
+    if (c->type == RDC_GRID) {
+        return p.vertsPerBatch > 2u ? p.batchCount * (p.vertsPerBatch - 2u) : 0u;
+    }
+    if (c->type == RDC_PARTICLES) {
+        return 2u * p.vertsPerBatch;
+    }
+    for (uint32_t b = p.firstBatch;
+         m != NULL && b < m->batchCount && b - p.firstBatch < p.batchCount; b++) {
+        idx += m->batches[b].indexCount;
+    }
+    return idx / 3u;
+}
+
+void rd__ledger_cull(const RdCmd *c, int v, const RdFrame *f)
 {
     const char *name;
+    const RdMeshRec *m = NULL;
     switch (c->type) {
     case RDC_MESH:
     case RDC_SKINNED:
-        name = meshName(rd__mesh_rec(c->u[0]));
+        m = rd__mesh_rec(c->u[0]);
+        name = meshName(m);
         break;
     case RDC_GRID:
         name = "(a grid)";
@@ -227,11 +252,15 @@ void rd__ledger_cull(const RdCmd *c, int v, uint32_t frame)
         break;
     }
     const int reason = v == RD_VIS_OCCLUDED ? RD_LEDGER_OCCLUDED : RD_LEDGER_FRUSTUM;
+    const uint32_t tris = ledgerCullTris(c, f, m);
     const uint32_t first = __atomic_load_n(&s_repFirst, __ATOMIC_ACQUIRE);
     lock();
-    if (frame >= first) {
-        rd_ledger_note_drop(&s_rep, rd_ledger_slot(&s_rep, name), reason, g_rdPerf.replay,
-                            g_rdPerf.interpolated != 0, 1);
+    if (f->number >= first) {
+        const int slot = rd_ledger_slot(&s_rep, name);
+        rd_ledger_note_drop(&s_rep, slot, reason, g_rdPerf.replay, g_rdPerf.interpolated != 0, 1);
+        if (slot >= 0) {
+            s_repOut[slot] += tris;
+        }
     } else {
         s_repLate++;
     }
@@ -311,6 +340,7 @@ static int stageNow(RdLedgerStage *out, int reset, int mayWait)
     out->lateEvents += s_repLate;
     if (reset) {
         rd_ledger_table_reset(&s_rep);
+        memset(s_repOut, 0, sizeof s_repOut);
         s_repPictures = s_repBetween = s_repLate = 0;
     }
     unlock();
@@ -368,6 +398,16 @@ void rd_ledger_scene(int stage, const char *name)
     rd_ledger_carry(&s_cur, &s_scratch);
     s_epoch++;
     s_open = 1;
+}
+
+void rd_ledger_block_take(RdLedgerBlock *out)
+{
+    static RdLedgerMark s_mark;
+
+    lock();
+    rd_ledger_block_diff(&s_mark, s_open ? s_epoch : 0u, tickNow(), s_repPictures, &s_cur.models,
+                         &s_rep, s_repOut, out);
+    unlock();
 }
 
 void rd__ledger_log_now(const char *when)
