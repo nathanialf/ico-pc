@@ -498,8 +498,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   cuts every function they hash. The compiler-private objects (`ico_legacy_locals`): the newest
   table's `locals.z` gives 563 in address order, `pac_MakePacket`'s two switch tables at
   0x42d5d0 and 0x42d5e8 and `file_LoadFile`'s jump tables at 0x42cfcc among them; the table
-  before it keeps its own, and 11 words v0.12.7's states can hold, whose bytes v0.12.8's library
-  has in more than one place, each lie in an object v0.12.8's table has unchanged under the same
+  before it keeps its own, and 11 words its states can hold, whose bytes the newest library has
+  in more than one place, each lie in an object the newest table has unchanged under the same
   name and number; the table before that keeps none, gives none and loads; a `jumps.z` row the test adds beside it is
   merged in address order; either file cut short is refused, naming it. `frames.z`
   (`check_frames`): the newest table's names the yield and both `thStart` and none of 504 `snprintf`
