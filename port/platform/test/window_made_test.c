@@ -29,7 +29,7 @@ const char *ico_config_get_string(const char *path, const char *def)
 
     return v != NULL ? v : def;
 }
-#ifdef __linux__
+#if defined(__linux__) && !defined(__ANDROID__)
 const IcoGpuAccessFacts *ico_gpu_access_current(void)
 {
     return NULL;
