@@ -32,9 +32,14 @@
  *     steady rows keep their cells, no second page opens and the strips stay
  *     bounded; rows that leave for 100 frames and come back fall back to
  *     nothing either;
- *   - the same counter drawn as one (font.h UI_COUNTER) for 300 frames:
- *     once its digits have been seen, no strip is made and no page's texture
- *     is written; and its pieces show the whole strip's finished texels
+ *   - the same counter drawn as one (font.h UI_COUNTER), to 120 and to 1000:
+ *     on each sheet's geometry (ctest menu_text_warm_<sheet>: --warm 0 .. 4),
+ *     at the callers' sizes down to the smallest a row is shrunk to and at
+ *     every strip scale, once its numbers have come round no strip is made
+ *     and no page's texture is written; two counters
+ *     take idle rows' room before a page; a piece's page is not emptied for
+ *     the next piece of its line; the 10 s log line names no other text's
+ *     words; and the pieces show the whole strip's finished texels
  *     (sheet_ref.h), for every three digits, at the callers' sizes and every
  *     strip scale, and for the callers' own texts;
  *   - the start-up screen's white lettering (UI_RIM_WHITE): its own page
@@ -1767,14 +1772,14 @@ static void idleFrames(void)
     }
 }
 
-static void testCounterPicture(void)
+/* every three digits side by side: a sequence of 1002 that holds each
+   three once (the greedy de Bruijn one); how many it holds */
+static int digitThrees(char seq[1003])
 {
-    static const float kSizes[] = {UI_MENU_TEXT_SIZE, 19.0f, 18.0f, 15.7f};
-    int drawn = 0, wrong = 0;
-    /* every three digits side by side: a sequence of 1002 that holds each
-       three once (the greedy de Bruijn one), 40 at a time */
-    char seq[1003] = "00";
-    static uint8_t used[1000];
+    uint8_t used[1000] = {0};
+    int threes = 0;
+    memset(seq, 0, 1003);
+    seq[0] = seq[1] = '0';
     for (int n = 2; n < 1002; n++) {
         const int pre = ((seq[n - 2] - '0') * 10 + seq[n - 1] - '0') * 10;
         int d = 9;
@@ -1784,10 +1789,18 @@ static void testCounterPicture(void)
         used[pre + d] = 1;
         seq[n] = (char)('0' + d);
     }
-    int threes = 0;
     for (int v = 0; v < 1000; v++) {
         threes += used[v];
     }
+    return threes;
+}
+
+static void testCounterPicture(void)
+{
+    static const float kSizes[] = {UI_MENU_TEXT_SIZE, 19.0f, 18.0f, 15.7f};
+    int drawn = 0, wrong = 0;
+    char seq[1003];
+    const int threes = digitThrees(seq);
     CHECK(threes == 1000, "the sequence of digits holds %d of 1000 threes", threes);
     for (int sc = 1; sc <= ICO_SHEET_SCALE_MAX; sc++) {
         idleFrames();
@@ -1845,61 +1858,6 @@ static void testCounterPicture(void)
            drawn, wrong);
 }
 
-/* The viewer's frame line over 300 ticks of an 80-frame loop, on its own:
-   every number comes round, after the
-   first loop no strip is made, no shelf emptied and no page written */
-static void testCounterWarm(int sc)
-{
-    enum { TICKS = 300, LOOP = 80 };
-
-    int strips = 0, uploads = 0, reclaims = 0, dirty = 0;
-    ui__menu_force_scale(sc);
-    for (int f = 0; f < TICKS; f++) {
-        char text[32];
-        snprintf(text, sizeof(text), "Frame %d / %d", f % LOOP, LOOP);
-        if (f == LOOP) {
-            strips = ui_menu_font_strip_count();
-            uploads = ui_menu_font_uploads();
-            reclaims = ui_menu_font_shelf_reclaims();
-        }
-        UiMenuStrip last;
-        RdTexRec *t = NULL;
-        if (f >= LOOP && ui_menu_font_last_strip(&last) && (t = rd__tex_rec(last.tex)) != NULL) {
-            t->dirty = 0;
-        }
-        counterFrame(text, 24.0f, 19.0f, UI_ALIGN_LEFT | UI_VALIGN_MIDDLE, UI_RIM_FULL,
-                     DRAW_COUNTER);
-        dirty += t && t->dirty;
-    }
-    ui__menu_force_scale(0);
-    printf("menu_text_test: a warm counter at %dx: %d ticks after the first loop: %d new strips, "
-           "%d page writes, %d shelves emptied\n",
-           sc, TICKS - LOOP, ui_menu_font_strip_count() - strips, ui_menu_font_uploads() - uploads,
-           ui_menu_font_shelf_reclaims() - reclaims);
-    CHECK(ui_menu_font_strip_count() == strips && ui_menu_font_uploads() == uploads &&
-              ui_menu_font_shelf_reclaims() == reclaims && dirty == 0,
-          "a warm counter at %dx: %d new strips, %d page writes, %d shelves emptied, the texture "
-          "changed on %d ticks (0)",
-          sc, ui_menu_font_strip_count() - strips, ui_menu_font_uploads() - uploads,
-          ui_menu_font_shelf_reclaims() - reclaims, dirty);
-    /* a longer run, a new number every tick for 1000: the pairs of digits
-       bound the pieces */
-    const int before = ui_menu_font_uploads(), emptied = ui_menu_font_shelf_reclaims();
-    ui__menu_force_scale(sc);
-    for (int f = 0; f < 1000; f++) {
-        char text[32];
-        snprintf(text, sizeof(text), "Frame %d / 1000", f);
-        counterFrame(text, 24.0f, 19.0f, UI_ALIGN_LEFT | UI_VALIGN_MIDDLE, UI_RIM_FULL,
-                     DRAW_COUNTER);
-    }
-    ui__menu_force_scale(0);
-    printf("menu_text_test: a counter to 1000 at %dx: %d page writes, %d shelves emptied\n", sc,
-           ui_menu_font_uploads() - before, ui_menu_font_shelf_reclaims() - emptied);
-    CHECK(ui_menu_font_uploads() - before < 500 && ui_menu_font_shelf_reclaims() == emptied,
-          "a counter to 1000 at %dx: %d page writes, %d shelves emptied (under 500, 0)", sc,
-          ui_menu_font_uploads() - before, ui_menu_font_shelf_reclaims() - emptied);
-}
-
 /* the coverage of strip u's cell on its page now (w x h bytes into out,
    at most cap); 0 when the page is gone or the cell does not fit */
 static int cellCoverage(const UiMenuStrip *u, uint8_t *out, size_t cap)
@@ -1915,6 +1873,347 @@ static int cellCoverage(const UiMenuStrip *u, uint8_t *out, size_t cap)
                (size_t)u->w);
     }
     return 1;
+}
+
+/* the sheets' geometries: the menus' words of the five, and the Japanese
+   sheet's title rows */
+static const struct {
+    const char *name;
+    int sheet, title;
+} kGeometry[] = {
+    {"European", UI_LANG_EN, 0}, {"Japanese", UI_SHEET_JA, 0}, {"Japanese title", UI_SHEET_JA, 1},
+    {"Korean", UI_SHEET_KO, 0},  {"Chinese", UI_SHEET_ZH, 0},
+};
+
+enum { GEOMETRIES = sizeof(kGeometry) / sizeof(kGeometry[0]) };
+
+/* the textures of the menu text pages now; none marked changed */
+static int cleanPages(uint32_t *id, int max)
+{
+    int n = 0;
+    for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
+        RdTexRec *r = &g_rd.textures[i];
+        const uint32_t t = r->gen << 16 | (i + 1); /* rd__tex_rec's id */
+        if (r->live && ui_menu_font_is_page(t)) {
+            r->dirty = 0;
+            if (n < max) {
+                id[n] = t;
+            }
+            n++;
+        }
+    }
+    return n;
+}
+
+static int s_warmRasters; /* the most a second round made */
+
+/* one rd frame of the viewer's line at n numbers from first on */
+static void countFrame(int first, int n, int loop, float size)
+{
+    static const uint8_t col[4] = {0x80, 0x80, 0x80, 0x80};
+    rd_discard_frame();
+    rd_begin_frame();
+    rd_select_list(0);
+    rd_set_target(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), 512, 512, 1);
+    rd_select_list(11);
+    for (int i = first; i < first + n; i++) {
+        char text[32];
+        snprintf(text, sizeof(text), "Frame %d / %d", i % loop, loop);
+        ui_draw_menu_text(24.0f, 200.0f, size, col, text,
+                          UI_ALIGN_LEFT | UI_VALIGN_MIDDLE | UI_COUNTER, UI_INK_LIGHT, NULL);
+    }
+    rd_end_frame(0);
+}
+
+/* The viewer's frame line counting to loop, over and over: once every
+   number has come round no strip is made, no shelf emptied, no page
+   written and no page's texture changed; the first round's writes into
+   *first.  1 when so */
+static int warmCell(int geometry, float size, int sc, int loop, int *first)
+{
+    enum { MAX = 16 };
+
+    uint32_t page[MAX];
+    int strips = 0, uploads = ui_menu_font_uploads(), reclaims = 0, dirty = 0, ticks = 0;
+    int pages = 0, most = 0, rasters = 0;
+    const int before = uploads;
+    ui_set_sheet_language(kGeometry[geometry].sheet);
+    ui_menu_text_set_title(kGeometry[geometry].title);
+    ui__menu_force_scale(sc);
+    /* some numbers a frame, for the time; a round is 24 frames or more */
+    const int per = loop / 24;
+    for (int f = 0; f < 2 * loop + per; f += per) {
+        if (f / per == (loop + per - 1) / per) {
+            strips = ui_menu_font_strip_count();
+            uploads = ui_menu_font_uploads();
+            reclaims = ui_menu_font_shelf_reclaims();
+            rasters = ui__menu_font_piece_rasters();
+            pages = cleanPages(page, MAX);
+        }
+        const int was = ui_menu_font_uploads();
+        countFrame(f, per, loop, size);
+        if (pages == 0) {
+            continue;
+        }
+        ticks += ui_menu_font_uploads() != was;
+        int changed = 0;
+        for (int i = 0; i < pages && i < MAX; i++) {
+            RdTexRec *t = rd__tex_rec(page[i]);
+            changed |= !t || t->dirty;
+            if (t) {
+                t->dirty = 0;
+            }
+        }
+        dirty += changed;
+    }
+    most = cleanPages(page, MAX);
+    /* a few sets of letters may have been pushed out of their bucket */
+    rasters = ui__menu_font_piece_rasters() - rasters;
+    ui__menu_force_scale(0);
+    ui_menu_text_set_title(0);
+    ui_set_sheet_language(UI_LANG_EN);
+    *first = uploads - before;
+    s_warmRasters = rasters > s_warmRasters ? rasters : s_warmRasters;
+    const int ok = ui_menu_font_strip_count() == strips && ui_menu_font_uploads() == uploads &&
+                   ui_menu_font_shelf_reclaims() == reclaims && dirty == 0 && ticks == 0 &&
+                   rasters <= loop / 10 && pages > 0 && pages <= MAX && most == pages;
+    CHECK(
+        ok,
+        "a warm counter, %s sheet, size %.1f, %dx, loop %d: %d new strips, %d page writes on %d "
+        "frames, %d shelves emptied, a texture changed on %d frames (0), %d rasters (a tenth of the loop at most), %d pages (%d before)",
+        kGeometry[geometry].name, (double)size, sc, loop, ui_menu_font_strip_count() - strips,
+        ui_menu_font_uploads() - uploads, ticks, ui_menu_font_shelf_reclaims() - reclaims, dirty,
+        rasters, most, pages);
+    return ok;
+}
+
+/* ctest menu_text_warm_<sheet>: one sheet's geometry at the callers' sizes
+   and what a row is shrunk to (layout_ext.c: to 0.6 of 19 and of 18; the
+   frame rate counter's to 12 lines, 10.3), every scale: loops of 120 and of
+   1000, and the picture of every three digits at the sizes whose cells are
+   narrow, cut in their middles or at their sides */
+static void testCounterWarm(int g)
+{
+    static const float kSize[] = {19.0f, 18.0f, 15.7f, 13.0f, 11.4f, 10.3f};
+    static const int kLoop[] = {120, 1000};
+
+    enum { SIZES = sizeof(kSize) / sizeof(kSize[0]) };
+
+    int cells = 0, bad = 0, most = 0, drawn = 0, wrong = 0;
+    for (int z = 0; z < SIZES; z++) {
+        for (int sc = 1; sc <= ICO_SHEET_SCALE_MAX; sc++) {
+            for (int l = 0; l < 2; l++) {
+                int first = 0;
+                idleFrames();
+                bad += !warmCell(g, kSize[z], sc, kLoop[l], &first);
+                most = first > most ? first : most;
+                cells++;
+            }
+        }
+    }
+    printf("menu_text_test: a warm counter, %s sheet: %d of %d sizes, scales and loops written to "
+           "or rasterised for once warm; the most pieces a first round makes %d, the most "
+           "rasters a second %d\n",
+           kGeometry[g].name, bad, cells, most, s_warmRasters);
+    char seq[1003];
+    CHECK(digitThrees(seq) == 1000, "the sequence of digits does not hold every three");
+    ui_set_sheet_language(kGeometry[g].sheet);
+    ui_menu_text_set_title(kGeometry[g].title);
+    for (int sc = 1; sc <= ICO_SHEET_SCALE_MAX; sc++) {
+        idleFrames();
+        /* a size a scale above 1x's, for the time */
+        for (int z = 0; z < SIZES && wrong < 8; z++) {
+            if (sc > 1 && z % 3 != sc % 3) {
+                continue;
+            }
+            for (int at = 0; at + 2 < 1002 && wrong < 8; at += 38) {
+                char text[41];
+                snprintf(text, sizeof(text), "%.40s", seq + at);
+                wrong += !samePicture(text, 10.0f, kSize[z], UI_ALIGN_LEFT | UI_VALIGN_MIDDLE,
+                                      UI_RIM_FULL, sc, 3);
+                drawn++;
+            }
+        }
+    }
+    ui_menu_text_set_title(0);
+    ui_set_sheet_language(UI_LANG_EN);
+    printf("menu_text_test: narrow digits in pieces, %s sheet: %d texts, %d not the whole strip's "
+           "picture\n",
+           kGeometry[g].name, drawn, wrong);
+}
+
+/* Pieces come before a page: a page full of rows nobody draws any more
+   gives them its room, and the viewer's line to 1000 beside the frame rate
+   counter ends on one page */
+static void testCounterPages(void)
+{
+    for (int sc = 2; sc <= ICO_SHEET_SCALE_MAX; sc++) {
+        ui__menu_force_scale(sc);
+        idleFrames();
+        const int had = lightPagesOf(sc), rows = 60;
+        for (int i = 0; i < rows; i++) { /* more than a page of them, each gone after its frame */
+            char text[48];
+            snprintf(text, sizeof(text), "a row of %d words gone since %dx", i, sc);
+            counterFrame(text, 24.0f, 21.0f, UI_ALIGN_LEFT | UI_VALIGN_MIDDLE, UI_RIM_FULL,
+                         DRAW_WHOLE);
+        }
+        idleFrames();
+        const int before = lightPagesOf(sc);
+        for (int f = 0; f < 1000; f++) {
+            char text[32];
+            snprintf(text, sizeof(text), f & 1 ? "%d fps" : "Frame %d / 1000", f & 1 ? f % 145 : f);
+            counterFrame(text, 24.0f, f & 1 ? 15.7f : 19.0f, UI_ALIGN_LEFT | UI_VALIGN_MIDDLE,
+                         UI_RIM_FULL, DRAW_COUNTER);
+        }
+        const int after = lightPagesOf(sc);
+        ui__menu_force_scale(0);
+        printf("menu_text_test: pages at %dx: %d, after %d rows %d, after two counters %d\n", sc,
+               had, rows, before, after);
+        CHECK(after <= before, "two counters opened %d pages at %dx over the room of idle rows",
+              after - before, sc);
+    }
+}
+
+/* one rd frame: the live rows, then text (a counter or not; NULL none) */
+typedef struct LiveRows {
+    char text[600][28];
+    float size[600];
+    int n;
+} LiveRows;
+
+static void liveFrame(const LiveRows *l, const char *text, float size, unsigned flags)
+{
+    static const uint8_t col[4] = {0x80, 0x80, 0x80, 0x80};
+    rd_discard_frame();
+    rd_begin_frame();
+    rd_select_list(0);
+    rd_set_target(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), 512, 512, 1);
+    rd_select_list(11);
+    for (int i = 0; i < l->n; i++) {
+        ui_draw_menu_text(4.0f, 100.0f, l->size[i], col, l->text[i], UI_ALIGN_LEFT, UI_INK_LIGHT,
+                          NULL);
+    }
+    if (text) {
+        ui_draw_menu_text(24.0f, 200.0f, size, col, text, UI_ALIGN_LEFT | flags, UI_INK_LIGHT,
+                          NULL);
+    }
+    rd_end_frame(0);
+}
+
+/* A kept piece stays while the next piece of the same line looks for room:
+   three pages full of rows drawn every frame, the fourth idle for the
+   frames after which it may be emptied, holding the line's first piece and
+   no room for its new one.  The line needs both: the first one's cell on
+   the fourth page still holds it after the frame */
+static void testPieceKeepsItsPage(void)
+{
+    enum { SC = 4, LAST = 3, CELL = 1 << 18 };
+
+    static LiveRows live;
+    static const float kFill[] = {19.0f, 19.0f, 10.0f, 10.0f};
+    const char *const kWide = "wwwwwwwwwwwwwwwwww";
+    UiMenuStrip u;
+    memset(&u, 0, sizeof(u));
+    live.n = 0;
+    ui__menu_force_scale(SC);
+    idleFrames();
+    /* the first three pages: wide rows, narrow ones beside them, then low
+       ones below, until each kind lands on the fourth */
+    for (int k = 0; k < 4; k++) {
+        for (int i = 0; live.n < 600; i++) {
+            char *t = live.text[live.n];
+            snprintf(t, sizeof(live.text[0]), "%c%c%c%s", 'a' + i % 26, 'a' + i / 26 % 26, 'a' + k,
+                     k & 1 ? "" : kWide);
+            live.size[live.n] = kFill[k];
+            liveFrame(&live, t, kFill[k], 0);
+            if (!ui_menu_font_last_strip(&u) || u.page >= LAST) {
+                break;
+            }
+            live.n++;
+        }
+    }
+    CHECK(u.page == LAST && live.n < 600, "a piece's page: %d rows did not fill three pages",
+          live.n);
+    /* the fourth: low rows until it is full, then, those gone, again until
+       one shelf of the line's height is left */
+    const int reclaims = ui_menu_font_shelf_reclaims();
+    char row[96];
+    int low = 0;
+    for (; low < 200 && ui_menu_font_shelf_reclaims() == reclaims; low++) {
+        for (int f = 0; f < 4; f++) {
+            liveFrame(&live, NULL, 0.0f, 0);
+        }
+        snprintf(row, sizeof(row), "%d%s%s%s%s", low, kWide, kWide, kWide, kWide);
+        liveFrame(&live, row, 10.0f, 0);
+    }
+    int pw = 0, ph = 0;
+    ui_menu_font_last_strip(&u);
+    ui_menu_font_page(0, LAST, &pw, &ph);
+    /* a shelf of the line: 26 rows and a gap of 5, on multiples of 4 */
+    while (u.page == LAST && u.y / SC + 24 + 32 + 31 <= ph / SC && low < 200) {
+        snprintf(row, sizeof(row), "%d%s%s%s%s", low++, kWide, kWide, kWide, kWide);
+        liveFrame(&live, row, 10.0f, 0);
+        ui_menu_font_last_strip(&u);
+    }
+    /* the line's pieces until no more fit */
+    static uint8_t was[CELL], now[CELL];
+    UiMenuStrip first;
+    memset(&first, 0, sizeof(first));
+    const int plain = ui_menu_font_fallbacks();
+    int v = 100, have = 0;
+    for (; v < 1000 && ui_menu_font_fallbacks() == plain; v++) {
+        snprintf(row, sizeof(row), "Frame %d", v);
+        liveFrame(&live, row, 19.0f, UI_COUNTER);
+        if (v == 100) {
+            have = ui_menu_font_last_strip(&first) && first.page == LAST &&
+                   cellCoverage(&first, was, CELL);
+        }
+    }
+    CHECK(have && v > 101 && v < 1000,
+          "a piece's page: the first piece on page %d, the page full at Frame %d", first.page, v);
+    for (int f = 0; f < 4; f++) {
+        liveFrame(&live, NULL, 0.0f, 0);
+    }
+    snprintf(row, sizeof(row), "Frame %d", v - 1);
+    liveFrame(&live, row, 19.0f, UI_COUNTER);
+    const int same = have && cellCoverage(&first, now, CELL) &&
+                     memcmp(was, now, (size_t)first.w * (size_t)first.h) == 0;
+    idleFrames(); /* the rows' pages may be emptied by the tests after this */
+    ui__menu_force_scale(0);
+    printf("menu_text_test: a piece's page: %d live rows, the page full at \"%s\", the first "
+           "piece's cell %s\n",
+           live.n, row, same ? "kept" : "gone");
+    CHECK(same, "a piece's page was emptied for the next piece of the same line");
+}
+
+/* The 10 s line names a counter's words and no other text's: a player's
+   account name is one of those */
+static void testLogWords(void)
+{
+    char line[256];
+    uint64_t t = 1;
+    ui_menu_font_log_tick(t += 20000000000ull);                                 /* a new block */
+    counterFrame("warm", 24.0f, 17.3f, UI_ALIGN_LEFT, UI_RIM_FULL, DRAW_WHOLE); /* its texture */
+    for (int i = 0; i < 3; i++) {
+        char text[48];
+        snprintf(text, sizeof(text), "Signed in as Somebody%d", 7 * i);
+        counterFrame(text, 24.0f, 17.3f, UI_ALIGN_LEFT, UI_RIM_FULL, DRAW_WHOLE);
+    }
+    const int one = ui__menu_font_log_line(10.0, line, sizeof(line));
+    CHECK(one && !strstr(line, "Signed") && !strstr(line, "Somebody") &&
+              strstr(line, "\"words that do not count\": "),
+          "the log line after a text that does not count: \"%s\"", line);
+    ui_menu_font_log_tick(t += 20000000000ull);
+    CHECK(!ui__menu_font_log_line(10.0, line, sizeof(line)) && !line[0],
+          "a line for a block without writes: \"%s\"", line);
+    for (int i = 0; i < 30; i++) {
+        char text[48];
+        snprintf(text, sizeof(text), "Frame %d / 30", i);
+        counterFrame(text, 24.0f, 17.3f, UI_ALIGN_LEFT, UI_RIM_FULL, DRAW_COUNTER);
+    }
+    CHECK(ui__menu_font_log_line(10.0, line, sizeof(line)) && strstr(line, "\"Frame # / #\": "),
+          "the log line after a counter: \"%s\"", line);
+    printf("menu_text_test: the log line: %s\n", line);
 }
 
 /* Rows that leave and come back while the counter runs (the list scrolled
@@ -2308,14 +2607,31 @@ static void testHook(void)
     testCounterStream(3, 64);
     testStaleRowReturns();
     testCounterStream(1, 256);
-    testCounterWarm(1);
-    testCounterWarm(3);
+    testLogWords();
+    testCounterPages();
+    testPieceKeepsItsPage();
     testWhitePages();
     testCounterPicture();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded writes", gif_HostUndecodedTotal());
     ui__set_record_hook(NULL);
     rd_shutdown();
     ui_font_forget_textures();
+}
+
+/* ctest menu_text_warm_<sheet>: testCounterWarm on its own; the exit code */
+static int warmMain(const char *sheet)
+{
+    const int g = atoi(sheet);
+    if (g < 0 || g >= GEOMETRIES || !rd__init_record_only(512, 512)) {
+        printf("menu_text_test: no sheet %s, or no record-only rd\n", sheet);
+        return 1;
+    }
+    ui_font_forget_textures();
+    dl_Init();
+    testCounterWarm(g);
+    rd_shutdown();
+    printf("menu_text_test: %d failures\n", failures);
+    return failures != 0;
 }
 
 /* --------------------------------------------------------------- pixels */
@@ -2520,6 +2836,9 @@ int main(int argc, char **argv)
     setenv("ICO_RD_FADES_FOLD", "0", 1);
 #endif
     ui_set_language(UI_LANG_EN);
+    if (argc > 2 && strcmp(argv[1], "--warm") == 0) {
+        return warmMain(argv[2]);
+    }
     testTable();
     testDiscTables();
     testTranslationsFit();

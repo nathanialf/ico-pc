@@ -196,7 +196,9 @@ int ui_menu_font_shelf_reclaims(void);
 int ui_menu_font_uploads(void);
 /* called often with a monotonic clock (ui_fps_tick); every 10 s in which
    such a write was made one line: "ui: menu text: N new strips in 10.0 s, U
-   written to the text pages (K KB); the most by "Frame # / #": n" */
+   written to the text pages (K KB); the most by "Frame # / #": n".  Only
+   the words of a counter (font.h UI_COUNTER) are printed, never another
+   text's */
 void ui_menu_font_log_tick(uint64_t nowNs);
 /* the white lettering's pages in use now (UI_RIM_WHITE: the start-up
    screen's); they are freed by the first draw of another style once no

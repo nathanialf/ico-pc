@@ -2985,6 +2985,7 @@ static void setNote(int row, int strId)
     }
     ui__settings_wrap_text(noteText(strId, text, sizeof(text)), NOTE_SIZE, 580.0f, buf,
                            sizeof(buf));
+    lt_ext_set_counter(row, 0); /* a progress was here */
     lt_ext_set_text(row, buf);
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
         s_noteStr[i] = strId;
@@ -5890,13 +5891,14 @@ static void texExportNote(int row, const UiTextureExportStatus *st)
     }
 }
 
-/* a note's own words (the backup rows'), wrapped; the note cache is
+/* a note's own words (the backup rows', the chosen driver's), wrapped;
+   counts: they are a progress (lt_ext_set_counter); the note cache is
    cleared as gfxNote's */
-static void liveNoteText(int row, const char *text)
+static void liveNoteText(int row, const char *text, int counts)
 {
     char buf[256];
     ui__settings_wrap_text(text, NOTE_SIZE, 580.0f, buf, sizeof(buf));
-    lt_ext_set_counter(row, 1);
+    lt_ext_set_counter(row, counts);
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -6062,7 +6064,7 @@ static void refreshPage(Page *pg, int id, int cur)
             r->noteStr = ui__backup_note(r->opt, text, sizeof(text));
             liveNote = text[0] != '\0';
             if (liveNote && r->note >= 0) {
-                liveNoteText(r->note, text);
+                liveNoteText(r->note, text, r->noteStr != UI_STR_RESTORE_ASK_NOTE);
             }
         }
         if (r->opt == UI_OPT_REPORT_PICTURE && r->note >= 0) {
@@ -6109,7 +6111,7 @@ static void refreshPage(Page *pg, int id, int cur)
             const int ni = r->note - LT_GAME_PROPERTY_COUNT;
             if (ni < 0 || ni >= LT_EXT_MAX_PROPERTIES || s_noteStr[ni] != -1 ||
                 strcmp(s_written, s_gpuLiveNote) != 0) {
-                liveNoteText(r->note, s_gpuLiveNote);
+                liveNoteText(r->note, s_gpuLiveNote, 0);
                 snprintf(s_written, sizeof(s_written), "%s", s_gpuLiveNote);
             }
             liveNote = 1;

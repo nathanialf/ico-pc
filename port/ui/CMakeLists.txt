@@ -1025,6 +1025,13 @@ if(ICO_RUN_TESTS)
     add_test(NAME menu_text COMMAND menu_text_test "${ICO_DISC_IMAGE}"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(menu_text PROPERTIES SKIP_RETURN_CODE 77)
+    # a counter once its numbers have come round, a sheet's geometry a test
+    set(_n 0)
+    foreach(_sheet european japanese japanese_title korean chinese)
+        add_test(NAME menu_text_warm_${_sheet} COMMAND menu_text_test --warm ${_n}
+                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        math(EXPR _n "${_n} + 1")
+    endforeach()
     add_test(NAME font_edge COMMAND font_edge_test "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(font_edge PROPERTIES SKIP_RETURN_CODE 77)
     set(_ico_vvl "${ICO_DEPS_DIR}/vulkan-validation")

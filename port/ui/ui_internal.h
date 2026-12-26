@@ -163,6 +163,12 @@ int ui__menu_text_raster(const char *utf8, float size, unsigned layout, uint8_t 
    texel (1 .. ICO_SHEET_SCALE_MAX) whatever the scene's or the output's
    scale; 0 goes back to those (menu_font.c mfScale) */
 void ui__menu_force_scale(int scale);
+/* the words of the 10 s line (ui_menu_font_log_tick) for the counts so far
+   into out; 0 (and "") when no strip was written into a page */
+int ui__menu_font_log_line(double seconds, char *out, size_t size);
+/* the pieces of counters (UI_COUNTER) rasterised since the start, whether or
+   not a page was written; 0 without rd */
+int ui__menu_font_piece_rasters(void);
 /* The letters' extra weight, texels across and down (menu_font.c embolden):
    the sheets' strokes are heavier than Arimo Regular's at the same size
    (the fill's amount 0.8 of the sheets' without it); ctest menu_look's fit
