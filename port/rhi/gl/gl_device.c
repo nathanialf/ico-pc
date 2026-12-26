@@ -1448,6 +1448,7 @@ bool rhi_init(const RhiDeviceDesc *desc)
         return true;
     }
     memset(&g_gl, 0, sizeof(g_gl));
+    gl_calls_forget();
     gl_es_fall_start(0); /* the replacements of a device before cleared */
     s_debugErrors = 0;
     s_debugActive = false;
