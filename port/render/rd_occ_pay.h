@@ -198,6 +198,9 @@ struct RdPerfRecord;
 void rd_occ_pay_play(int play);
 /* whether the game is in play now (any thread) */
 bool rd__occ_pay_in_play(void);
+/* whether it has been in play in this run: from the first step of play on,
+   the one whose picture is play's first, a menu over it too (any thread) */
+bool rd__occ_pay_played(void);
 /* whether the occlusion test runs in a replay of stage (the render
    thread, rd_vis.c hizCollect); rule: the replay is under the rule (else
    true) */

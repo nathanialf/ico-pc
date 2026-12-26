@@ -23,6 +23,7 @@
 #define NO_STAGE INT32_MIN
 
 static int s_play;                    /* __atomic: the game is in play (rd_occ_pay_play) */
+static int s_played;                  /* __atomic: it has been, in this run */
 static int32_t s_outStage = NO_STAGE; /* __atomic: the stage the test is left out in */
 static int s_forced = -1;             /* __atomic: a test's decision (rd__occ_pay_set_forced) */
 #define OUT_WORDS ((RD_OCC_PAY_STAGES + 63u) / 64u)
@@ -53,7 +54,15 @@ static void made(void)
 
 void rd_occ_pay_play(int play)
 {
+    if (play) {
+        __atomic_store_n(&s_played, 1, __ATOMIC_RELEASE);
+    }
     __atomic_store_n(&s_play, play != 0, __ATOMIC_RELEASE);
+}
+
+bool rd__occ_pay_played(void)
+{
+    return __atomic_load_n(&s_played, __ATOMIC_ACQUIRE) != 0;
 }
 
 bool rd__occ_pay_in_play(void)

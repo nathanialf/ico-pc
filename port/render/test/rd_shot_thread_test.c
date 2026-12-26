@@ -24,6 +24,7 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_occ_pay.h"
 #include "rd_present_parts.h"
 
 static int failures;
@@ -222,6 +223,36 @@ static void testText(void)
     CHECK(n == 200 && lines == 10, "the first 8, then every 100th: %d of %u", lines, n);
 }
 
+/* What the start-up checks read before play leaves play its own lines, and
+   in play one place's reads leave the others theirs.  No device needed. */
+static void testPlayKept(const char *log)
+{
+    static const char kPlay[] = "a read of the GPU's memory held the thread that draws 91";
+    static const char kPresent[] = "a present held the thread that draws 92";
+    rd_occ_pay_play(0);
+    for (int i = 0; i < 40; i++) {
+        rd__long_read(60.0, "a start-up check", 256, 1);
+        rd__long_read(60.0, "a shared place", 256, 1);
+        rd__present_parts(70.0, 0.0, 0.0);
+    }
+    /* the first step of play, then a menu over it */
+    rd_occ_pay_play(1);
+    rd_occ_pay_play(0);
+    rd__long_read(911.0, "a shared place", 640, 448);
+    CHECK(inLog(log, kPlay) == 1, "a read in play after 80 before it: %d lines", inLog(log, kPlay));
+    rd__present_parts(921.0, 0.0, 0.0);
+    CHECK(inLog(log, kPresent) == 1, "a present in play after 40 before it: %d lines",
+          inLog(log, kPresent));
+    for (int i = 0; i < 40; i++) {
+        rd__long_read(60.0, "a check of a display change", 256, 1);
+    }
+    rd__long_read(912.0, "the pause menu's read", 640, 448);
+    CHECK(inLog(log, kPlay) == 2, "a read of another place after 40 in play: %d lines",
+          inLog(log, kPlay) - 1);
+    CHECK(inLog(log, "a check of a display change") == 8, "a place's first 8 alone: %d lines",
+          inLog(log, "a check of a display change"));
+}
+
 static void testHeld(void)
 {
     setVar("ICO_RD_SHOT_LATE", "0");
@@ -320,6 +351,7 @@ int main(int argc, char **argv)
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     testText();
+    testPlayKept(argv[2]);
     SDL_Window *win = SDL_Init(SDL_INIT_VIDEO)
                           ? SDL_CreateWindow("rd_shot_thread_test", OUT_W, OUT_H, SDL_WINDOW_OPENGL)
                           : NULL;

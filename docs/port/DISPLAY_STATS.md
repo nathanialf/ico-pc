@@ -456,7 +456,10 @@ replays' records.
   the swap 0.1, the calls after it 0.2; the pictures kept or written after it 899.5, 880.0 of them
   reads of the GPU's memory` and `rd: a read of the GPU's memory held the thread that draws 880.0 ms:
   rd__capture_finish, 1600x900 (number 1 this run)` (`port/render/rd_present_parts.c`): what a present
-  or a read of over 50 ms waited in, the first 8 of each and every 100th. A long present with no such
+  or a read of over 50 ms waited in, the first 8 of each and every 100th, counted apart before play and
+  from its first step on, and the reads by place too, so that neither the start-up checks' reads nor a
+  place that reads often keep one in play out of the log; the number counts all of its kind in the run,
+  so a gap in it is lines left out. A long present with no such
   read in it was the window's copy, the swap or the driver's calls after it, by the figures. Presents
   made by the submit thread are not in it.
 - `window: not selected for 6.2 s of the block's 10.0 s (covered 0.0, minimised 0.0, hidden 0.0):

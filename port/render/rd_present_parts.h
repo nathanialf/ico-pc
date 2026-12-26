@@ -11,7 +11,11 @@
  *   rd: a read of the GPU's memory held the thread that draws 880.0 ms:
  *     rd__capture_finish, 1600x900 (number 1 this run)
  *
- * The first 8 of each in a run, then every 100th.  The presents made on
+ * The first 8 of each, then every 100th, counted apart before play and from
+ * its first step on (rd_occ_pay.h rd__occ_pay_played), and the reads by
+ * place too: the start-up checks' reads, 8 lines of them in a phone's start,
+ * leave play its lines, and a place that reads often leaves the others
+ * theirs.  The number in a line counts all of its kind.  The presents made on
  * this thread alone: one handed to the submit thread is in the window's
  * "a present blocked" line.  One thread (the one that draws). */
 #ifndef RD_PRESENT_PARTS_H
@@ -32,8 +36,8 @@ typedef struct RdPresentParts {
     double readMs;   /* of it in reads of the GPU's memory */
 } RdPresentParts;
 
-/* a line due for one of ms, the n-th over the limit this run: the first 8,
-   then every 100th; counts it */
+/* a line due for one of ms, the n-th over the limit in its count: the first
+   8, then every 100th; counts it */
 bool rd_long_wait_due(double ms, unsigned *n);
 int rd_present_parts_text(const RdPresentParts *p, unsigned n, char *buf, size_t size);
 
