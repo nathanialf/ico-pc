@@ -93,7 +93,9 @@ static int failures;
         }                                                                                          \
     } while (0)
 
-/* the reachable set's VU keys by kind */
+/* the reachable set's VU keys by kind.  On a virtual graphics device the scenes
+   start without the pre-pass (rd_pp_judge_run.h): the programs' entries there,
+   none of the pre-pass's */
 static void checkSet(bool on)
 {
     static RdPipeKeyInt keys[RD_PIPELINE_CACHE_MAX];
@@ -109,7 +111,11 @@ static void checkSet(bool on)
     printf("  the reachable set: %u keys, %u of the main shaders, %u pre-pass entries, %u record "
            "stages, %u of the programs' entries\n",
            n, main, pre, stage, prog);
-    if (on) {
+    if (on && rhi_limits()->firstDrawCompiles) {
+        CHECK(main == 0 && pre == 0 && stage == 0 && prog > 0,
+              "a virtual device: %u main keys, %u pre-pass keys, %u stage keys, %u program keys",
+              main, pre, stage, prog);
+    } else if (on) {
         CHECK(main > 0 && pre == 10 && stage == 5 && prog == 0,
               "with the pre-pass: %u main keys, %u pre-pass keys, %u stage keys (5), %u program "
               "keys",
