@@ -1858,6 +1858,25 @@ static void testCounterPicture(void)
            drawn, wrong);
 }
 
+/* Pieces that share a hash are told apart by their letters and texels: with
+   every hash the same the pictures are still the whole strips' */
+static void testCounterHashShared(void)
+{
+    static const char *const kText[] = {"Frame 12 / 345", "Frame 67 / 890", "01:23:45",
+                                        "Frame 12 / 345", "\xD0\x9A 12 / 80"};
+    int wrong = 0;
+    for (int sc = 1; sc <= 2; sc++) {
+        idleFrames();
+        ui__menu_font_piece_hash_bits(0);
+        for (unsigned i = 0; i < sizeof(kText) / sizeof(kText[0]); i++) {
+            wrong += !samePicture(kText[i], 100.0f, 19.0f, UI_ALIGN_LEFT | UI_VALIGN_MIDDLE,
+                                  UI_RIM_FULL, sc, 3);
+        }
+    }
+    ui__menu_font_piece_hash_bits(64);
+    printf("menu_text_test: pieces that share a hash: %d pictures wrong\n", wrong);
+}
+
 /* the coverage of strip u's cell on its page now (w x h bytes into out,
    at most cap); 0 when the page is gone or the cell does not fit */
 static int cellCoverage(const UiMenuStrip *u, uint8_t *out, size_t cap)
@@ -2612,6 +2631,7 @@ static void testHook(void)
     testPieceKeepsItsPage();
     testWhitePages();
     testCounterPicture();
+    testCounterHashShared();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded writes", gif_HostUndecodedTotal());
     ui__set_record_hook(NULL);
     rd_shutdown();

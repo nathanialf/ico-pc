@@ -1881,6 +1881,9 @@ static MfStrip *textStrip(const char *utf8, float em, unsigned layout, int cls, 
      thousand sets of them and more a place, but the pictures they make are
      few: 273 for a count to 1000 at the Korean rows' size.  Letters that
      are new but make a kept picture cost a raster and no upload.
+   Both are looked up by a hash and then compared whole, the letters with
+   the ones kept beside the hash and the texels with the page's: two that
+   share a hash stay two pieces.
    Under MF_NARROW texels a cell, half a digit's outline no longer covers
    its neighbours', and a piece of two halves shows what four digits make;
    there the cuts go between the digits, and a piece is one digit as its two
@@ -1923,7 +1926,27 @@ typedef struct MfCell {
     uint32_t block;  /* its block's (MfStrip.hash) */
     uint16_t strip;  /* the block in s_mf.strips */
     uint16_t x;      /* its first column in the block, sheet texels */
+    uint16_t w;      /* its columns there */
+    uint16_t lead;   /* those before the ones it shows */
+    uint16_t shown;
 } MfCell;
+
+/* what the letters' hash is made of, to be compared: a counter's style and
+   place, then the letters themselves */
+typedef struct MfLook {
+    float em;
+    MfGeo geo;
+    unsigned layout;
+    int cls, sc, zh;
+    int c0, c1, line; /* the slice's columns, the whole strip's */
+    float pen;        /* the first letter's */
+} MfLook;
+
+typedef struct MfLetters {
+    MfLook look;
+    size_t n;
+    char text[]; /* n bytes */
+} MfLetters;
 
 /* a set of letters and the piece they make */
 typedef struct MfKey {
@@ -1931,6 +1954,7 @@ typedef struct MfKey {
     uint32_t serial; /* the cell's; another there: forgotten */
     uint16_t cell;
     uint16_t frame; /* the low bits of rd_frame_number at its last draw */
+    MfLetters *of;  /* the letters */
 } MfKey;
 
 typedef struct MfPieces {
@@ -1941,6 +1965,8 @@ typedef struct MfPieces {
 
 /* the pieces' index, made at the first counter (at the file's end) */
 static MfPieces **piecesAt(void);
+/* a piece's hash, as a test may shorten it (at the file's end) */
+static uint64_t pieceHash(uint64_t h);
 /* a piece rasterised: counted (at the file's end) */
 static void noteRaster(void);
 
@@ -2052,7 +2078,7 @@ static uint64_t sliceTexels(const MfRaster *l, const MfSlice *sl, int cls)
         h = hashBytes(h, l->cov + (size_t)r * (size_t)l->w + x, n);
         h = hashBytes(h, l->rim + (size_t)r * (size_t)l->w + x, n);
     }
-    return h;
+    return pieceHash(h);
 }
 
 static int cellLives(const MfCell *c)
@@ -2148,11 +2174,70 @@ static size_t placePiece(const MfRaster *l, const MfSlice *sl)
     return bytes;
 }
 
+/* a kept piece shows what slice sl's raster l does (sliceTexels' bytes): its
+   columns on the page, and the outline there, which at 1x is made from them
+   as the shader makes it */
+static int cellShows(const MfCell *c, const MfRaster *l, const MfSlice *sl, int cls)
+{
+    const MfStrip *s = &s_mf.strips[c->strip];
+    const int sc = l->sc;
+    if (s->cls != cls || s->scale != sc || s->h != l->rows || c->w != sl->w ||
+        c->lead != sl->c0 - sl->at || c->shown != sl->c1 - sl->c0) {
+        return 0;
+    }
+    const MfPage *p = mfPage(cls, s->page);
+    if (!p->cov) {
+        return 0;
+    }
+    /* above 1x the page has the texel rows above and below; at 1x they are
+       the raster's own, empty */
+    const int over = sc > 1 ? sc : 0;
+    const size_t skip = (size_t)(c->lead * sc - 1), n = (size_t)(c->shown * sc + 2);
+    const size_t at = (size_t)(MF_PAD * sc) + skip;
+    const uint8_t *page =
+        p->cov + (size_t)(s->y - over) * (size_t)p->w + (size_t)(s->x + c->x * sc);
+    for (int r = 0; r < s->h * sc + 2 * over; r++) {
+        const size_t row = (size_t)(sc - over + r) * (size_t)l->w + at;
+        const uint8_t *q = page + (size_t)r * (size_t)p->w + skip;
+        if (memcmp(l->cov + row, q, n) != 0 ||
+            (sc > 1 && memcmp(l->rim + row, q + (size_t)p->h * (size_t)p->w, n) != 0)) {
+            return 0;
+        }
+    }
+    if (sc > 1) {
+        return 1;
+    }
+    const size_t size = (size_t)l->w * (size_t)l->h;
+    uint8_t *own = calloc(2 * size, 1);
+    if (!own) {
+        return 0;
+    }
+    for (int r = 0; r < s->h; r++) {
+        memcpy(own + (size_t)(1 + r) * (size_t)l->w + MF_PAD, page + (size_t)r * (size_t)p->w,
+               c->w);
+    }
+    rd_sheet_rim(own, (uint32_t)l->w, (uint32_t)l->h, 1, MF_PAD, 0, sl->w, l->h, own + size);
+    int same = 1;
+    for (int r = 0; r < l->h && same; r++) {
+        const size_t row = (size_t)r * (size_t)l->w + at;
+        same = memcmp(l->rim + row, own + size + row, n) == 0;
+    }
+    free(own);
+    return same;
+}
+
+static int sameLetters(const MfLetters *k, const MfLook *look, const char *text, size_t n)
+{
+    return k != NULL && k->n == n && memcmp(&k->look, look, sizeof(*look)) == 0 &&
+           memcmp(k->text, text, n) == 0;
+}
+
 /* The piece that shows a slice's columns, into its s and x: known by its
    letters, or by its texels, or new; 0 without room */
-static int findPiece(MfPieces *pc, const MfText *t, int sc, const char *utf8, uint64_t style,
-                     int cls, const UiSheetGlyph *gl, int n, MfSlice *sl)
+static int findPiece(MfPieces *pc, const MfText *t, const char *utf8, MfLook look,
+                     const UiSheetGlyph *gl, int n, MfSlice *sl)
 {
+    const int sc = look.sc, cls = look.cls;
     /* the columns kept: those shown and what the draw reads beside them */
     const int beside = sc > 1 ? 1 : MF_REACH + 1;
     const int a = sl->c0 - beside;
@@ -2168,14 +2253,18 @@ static int findPiece(MfPieces *pc, const MfText *t, int sc, const char *utf8, ui
             to = i + 1;
         }
     }
-    uint64_t h = hashBytes(style, &sl->c0, sizeof(sl->c0));
-    h = hashBytes(h, &sl->c1, sizeof(sl->c1));
-    h = hashBytes(h, &t->w, sizeof(t->w)); /* the raster's edge */
+    const char *letters = utf8;
+    size_t len = 0;
+    look.c0 = sl->c0;
+    look.c1 = sl->c1;
+    look.line = t->w; /* the raster's edge */
     if (to > from) {
-        const size_t end = to < n ? (size_t)gl[to].at : strlen(utf8);
-        h = hashBytes(h, &gl[from].pen, sizeof(gl[from].pen));
-        h = hashBytes(h, utf8 + gl[from].at, end - (size_t)gl[from].at);
+        letters = utf8 + gl[from].at;
+        len = (to < n ? (size_t)gl[to].at : strlen(utf8)) - (size_t)gl[from].at;
+        look.pen = gl[from].pen;
     }
+    const uint64_t h =
+        pieceHash(hashBytes(hashBytes(0xCBF29CE484222325ull, &look, sizeof(look)), letters, len));
     const uint16_t now = (uint16_t)rd_frame_number();
     /* FNV's last bytes hardly reach its high bits: spread before the bucket,
        or a counter's numbers share a few and push each other out */
@@ -2183,7 +2272,9 @@ static int findPiece(MfPieces *pc, const MfText *t, int sc, const char *utf8, ui
     MfKey *const way = &pc->keys[bucket * MF_WAYS];
     MfKey *key = NULL;
     for (int i = 0; i < MF_WAYS && !key; i++) {
-        key = way[i].serial && way[i].letters == h ? &way[i] : NULL;
+        key = way[i].serial && way[i].letters == h && sameLetters(way[i].of, &look, letters, len)
+                  ? &way[i]
+                  : NULL;
     }
     int at = -1;
     if (key && pc->cells[key->cell].serial == key->serial && cellLives(&pc->cells[key->cell])) {
@@ -2197,7 +2288,10 @@ static int findPiece(MfPieces *pc, const MfText *t, int sc, const char *utf8, ui
         noteRaster();
         const uint64_t texels = sliceTexels(&l, sl, cls);
         for (int i = 0; i < MF_CELLS && at < 0; i++) {
-            at = pc->cells[i].texels == texels && cellLives(&pc->cells[i]) ? i : -1;
+            at = pc->cells[i].texels == texels && cellLives(&pc->cells[i]) &&
+                         cellShows(&pc->cells[i], &l, sl, cls)
+                     ? i
+                     : -1;
         }
         if (at < 0) {
             MfStrip *s = blockFor(pc, cls, sc, sl->w, t->h);
@@ -2207,8 +2301,14 @@ static int findPiece(MfPieces *pc, const MfText *t, int sc, const char *utf8, ui
                 free(l.cov);
                 return 0;
             }
-            pc->cells[at] = (MfCell){texels, ++pc->cellSerial, (uint32_t)s->hash,
-                                     (uint16_t)(s - s_mf.strips), (uint16_t)s->ox};
+            pc->cells[at] = (MfCell){texels,
+                                     ++pc->cellSerial,
+                                     (uint32_t)s->hash,
+                                     (uint16_t)(s - s_mf.strips),
+                                     (uint16_t)s->ox,
+                                     (uint16_t)sl->w,
+                                     (uint16_t)(sl->c0 - sl->at),
+                                     (uint16_t)(sl->c1 - sl->c0)};
             sl->s = s;
             sl->x = s->ox;
             s->ox += (sl->w + MF_ALIGN - 1) / MF_ALIGN * MF_ALIGN;
@@ -2223,6 +2323,15 @@ static int findPiece(MfPieces *pc, const MfText *t, int sc, const char *utf8, ui
             key = way;
             for (int i = 1; i < MF_WAYS; i++) {
                 key = (uint16_t)(now - way[i].frame) > (uint16_t)(now - key->frame) ? &way[i] : key;
+            }
+        }
+        if (!sameLetters(key->of, &look, letters, len)) {
+            free(key->of);
+            key->of = malloc(sizeof(*key->of) + len); /* without it: not known next time */
+            if (key->of) {
+                key->of->look = look;
+                key->of->n = len;
+                memcpy(key->of->text, letters, len);
             }
         }
         key->letters = h;
@@ -2259,14 +2368,14 @@ static int counterPieces(const char *utf8, float em, unsigned layout, int cls, i
     if (!*pc) {
         return 0;
     }
-    uint64_t style = hashBytes(0xCBF29CE484222325ull, &em, sizeof(em));
-    style = hashBytes(style, &g, sizeof(g));
-    style = hashBytes(style, &layout, sizeof(layout));
-    style = hashBytes(style, &cls, sizeof(cls));
-    style = hashBytes(style, &sc, sizeof(sc));
-    if (ui__font_chinese_first()) {
-        style = hashBytes(style, "zh", 2);
-    }
+    MfLook look; /* compared as bytes: no field left out */
+    memset(&look, 0, sizeof(look));
+    look.em = em;
+    look.geo = g;
+    look.layout = layout;
+    look.cls = cls;
+    look.sc = sc;
+    look.zh = ui__font_chinese_first() != 0;
     int k = 0, c0 = 0;
     for (int i = 0; i <= n; i++) {
         const int c = i < n ? cutAt(gl, n, i, sc) : t->w;
@@ -2274,7 +2383,7 @@ static int counterPieces(const char *utf8, float em, unsigned layout, int cls, i
             continue;
         }
         sl[k] = (MfSlice){NULL, c0, c, 0, 0, 0};
-        if (!findPiece(*pc, t, sc, utf8, style, cls, gl, n, &sl[k])) {
+        if (!findPiece(*pc, t, utf8, look, gl, n, &sl[k])) {
             k = 0;
             break;
         }
@@ -2625,8 +2734,18 @@ static MfPieces **piecesAt(void)
     return &s_mfPieces;
 }
 
+static uint64_t s_mfHashOff; /* ui__menu_font_piece_hash_bits: the bits left out */
+
+static uint64_t pieceHash(uint64_t h)
+{
+    return h & ~s_mfHashOff;
+}
+
 static void dropPieces(void)
 {
+    for (int i = 0; s_mfPieces && i < MF_KEYS; i++) {
+        free(s_mfPieces->keys[i].of);
+    }
     free(s_mfPieces);
     s_mfPieces = NULL;
 }
@@ -2711,6 +2830,16 @@ int ui__menu_font_piece_rasters(void)
     return s_mfLog.allRasters;
 #else
     return 0;
+#endif
+}
+
+void ui__menu_font_piece_hash_bits(int bits)
+{
+#ifdef ICO_RD
+    dropPieces();
+    s_mfHashOff = bits >= 64 ? 0u : ~0ull << bits;
+#else
+    (void)bits;
 #endif
 }
 
