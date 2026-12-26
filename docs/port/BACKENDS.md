@@ -1002,9 +1002,9 @@ an area change of 85 textures 460 and 60 ms; with nothing queued the two forms c
   keep the unpack buffer. By device:
   - No `GL_EXT_buffer_storage` (virgl): the buffers' copies in memory are the other form, as on desktop.
   - With it (the Adreno 640): the other form reads the buffers' mapping, which is asked for writing
-    alone, so only a trial and a form a trial chose read it. Loads there cost 0.3 to 2.1 ms a call
-    from the buffer and about 0.09 from client memory; in play one small upload a picture, 0.05
-    against 0.1 ms.
+    alone, so only a trial and a form a trial chose read it. Its single trials said 0.05
+    to 2.1 ms a call from the buffer and 0.06 to 0.12 from client memory, now the one form kept and
+    now the other; a picture's uploads took under 1 ms in play in either.
   - A device with one of the [replacements](#opengl-es) for noperspective varyings or vertex storage
     blocks keeps the upload buffer for the run and tries nothing (`not
     measured`).
