@@ -30,7 +30,8 @@
 #include "rd_mesh.h"
 #include "rd_stencil_selftest.h"
 #include "rd_tex.h"
-#include "rd_hold.h" /* a texture changed (the paused scene's hold) */
+#include "rd_tex_phases.h" /* a content the device holds already */
+#include "rd_hold.h"       /* a texture changed (the paused scene's hold) */
 #include "rd_upload_late.h"
 #include "rd_why_fake.h"
 #include "rd_price_env.h" /* a release candidate's textures first on OpenGL */
@@ -337,11 +338,14 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
            rd__mblur_axis_ring_bytes(); /* the motion blur's table (rd_mblur_axis.c) */
 }
 
+static void takeKept(void);
+
 uint64_t rd__texture_ring_bytes(void)
 {
     /* the decodes in flight into their textures first: their dirty
        rectangles are what the ring holds (rd_tex_decode.h) */
     rdtex_settle();
+    takeKept();
     /* as rd__upload_dirty_textures lays them out, but a changed rectangle
        counted whole (a decode or a draw's mip use can widen it), and the
        window's alignment (rd__upload_late_reserve) */
@@ -479,6 +483,20 @@ bool rd__tex_alpha_scan(uint32_t id, RdTexAlphaScan *out)
         return false;
     }
     *out = e->scan;
+    return true;
+}
+
+/* slot i's dirty texture t drawn from a content kept, if it is one */
+static bool takeKeptOne(uint32_t i, RdTexRec *t, uint8_t levels)
+{
+    RdTexAlphaScan scan;
+    bool scanned = false;
+    if (!rd__tex_phases_find(t, levels, &scan, &scanned)) {
+        return false;
+    }
+    texAlphaKeep(i, t, scanned ? &scan : NULL);
+    t->dirty = 0;
+    t->dirtyX0 = t->dirtyY0 = t->dirtyX1 = t->dirtyY1 = 0;
     return true;
 }
 
@@ -640,6 +658,26 @@ static int uploadReplacement(RdTexRec *t)
     return 1;
 }
 
+/* The dirty textures whose content the device holds already (rd_tex_phases.h)
+ * take it here, before the ring is sized for what is left to upload */
+static void takeKept(void)
+{
+    rd__tex_phases_replay();
+    uint32_t left = g_rd.texDirtyCount;
+    for (uint32_t i = 0; left != 0u && i < RD_MAX_TEXTURES; i++) {
+        RdTexRec *t = &g_rd.textures[i];
+        if (!t->live || t->kind != RD_TEXKIND_IMAGE || !t->dirty) {
+            continue;
+        }
+        left--;
+        TexNext x;
+        (void)texNext(t, &x);
+        if (!x.remake && takeKeptOne(i, t, x.levels)) {
+            g_rd.texDirtyCount--;
+        }
+    }
+}
+
 /* the 1x1 white dummy's one upload (once a device: it is never in
  * SHADER_READ before it, so no barrier of it waits for fragment work) */
 static void uploadDummy(void)
@@ -701,6 +739,7 @@ void rd__upload_dirty_textures(void)
              * sheet's layout (its scale, ICO_RD_SHEET_SHADER): a new texture
              * with the new level count or layout (the old one is destroyed
              * after the frames in flight, rhi_destroy_texture) */
+            rd__tex_phases_relayout(t);
             rhi_destroy_texture(t->rhi);
             t->rhi = (RhiTexture){0};
             t->dirty = 1;
@@ -709,20 +748,29 @@ void rd__upload_dirty_textures(void)
         if (!t->dirty) {
             continue;
         }
+        if (takeKeptOne(i, t, levels)) {
+            stillDirty--;
+            continue;
+        }
+        rd__tex_phases_aside(t); /* a content not seen before gets a texture of its own */
         /* the format's bytes per texel; the changed rectangle only, unless
          * the RHI texture is new or has a mip chain to rebuild */
         const uint32_t bpp = rd__tex_device_bytes(t);
         const uint32_t dw = rd__tex_device_w(t), dh = rd__tex_device_h(t);
         int whole = levels > 1;
         /* written in place: an image earlier pictures sample (rd_overlap.h) */
-        const bool inPlace = t->rhi.id != 0;
-        if (!t->rhi.id) {
-            t->rhi = rhi_create_texture(&(RhiTextureDesc){dw, dh, levels, rd__tex_rhi_format(t),
-                                                          RHI_TEX_SAMPLED | RHI_TEX_COPY_DST,
-                                                          t->name[0] ? t->name : "rd texture", 0});
+        bool inPlace = t->rhi.id != 0;
+        if (!inPlace) {
+            const double from = rd__now_ms();
+            t->rhi = rhi_create_texture(
+                &(RhiTextureDesc){dw, dh, levels, rd__tex_rhi_format(t),
+                                  RHI_TEX_SAMPLED | RHI_TEX_COPY_DST | rd__tex_phases_usage(t),
+                                  t->name[0] ? t->name : "rd texture", 0});
+            rd__tex_phases_created(t, rd__now_ms() - from);
             t->state = RHI_STATE_UNDEFINED;
             t->mipLevels = levels;
             t->sheetBaked = baked;
+            inPlace = !t->rhi.id && rd__tex_phases_refused(t);
             if (!t->rhi.id) {
                 rdtex_text_upload_failed(t->name, t->w, t->h, t->format,
                                          "the graphics card refused the texture");
@@ -750,6 +798,7 @@ void rd__upload_dirty_textures(void)
         uint64_t off = rd__ring_alloc((uint64_t)pitch * rh, offA);
         if (off == ~0ull) {
             rdtex_text_upload_failed(t->name, t->w, t->h, t->format, "no room in the upload ring");
+            rd__tex_phases_undo(t);
             continue;
         }
         if (baked) {
@@ -790,6 +839,7 @@ void rd__upload_dirty_textures(void)
         }
         texAlphaKeep(i, t, rgba8 && allLevels ? &scan : NULL);
         rd__transition(rd__replay_cl(), t->rhi, &t->state, RHI_STATE_SHADER_READ);
+        rd__tex_phases_made(t, allLevels, rgba8 && allLevels ? &scan : NULL);
         t->dirty = 0;
         t->dirtyX0 = t->dirtyY0 = t->dirtyX1 = t->dirtyY1 = 0;
         stillDirty--;
@@ -801,8 +851,9 @@ void rd__upload_dirty_textures(void)
         if (t->uploadStreak == 60 && !t->streakLogged) {
             t->streakLogged = 1;
             rd__log("texture \"%s\" (%ux%u) uploaded on 60 replays in a row: its content "
-                    "changes every frame",
-                    t->name, t->w, t->h);
+                    "changes every frame%s",
+                    t->name, t->w, t->h,
+                    rd__tex_phases_keeps(t) ? " and is kept: no upload when it comes back" : "");
         }
     }
     g_rd.texDirtyCount = stillDirty;

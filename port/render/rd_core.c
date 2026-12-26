@@ -54,6 +54,7 @@
 #include "rd_shadowres.h"   /* the shadow levels' start line */
 #include "rd_tex.h"
 #include "rd_tex_decode.h"
+#include "rd_tex_phases.h" /* the contents a texture keeps */
 #include "rd_tone.h"
 #include "rd_upscale_temporal.h"
 #include "rd_upscale.h"
@@ -1660,7 +1661,7 @@ RdTex rd_create_texture(uint32_t w, uint32_t h, const void *rgba8, RdTexA texaMo
     return r;
 }
 
-void rd_update_texture(RdTex tex, const void *rgba8)
+static void updateTexture(RdTex tex, const void *rgba8, bool phases)
 {
     rd__texlock_wait();
     RdTexRec *t = rd__tex_rec(tex.id);
@@ -1673,9 +1674,22 @@ void rd_update_texture(RdTex tex, const void *rgba8)
     if (memcmp(t->pixels, rgba8, bytes) == 0) {
         return;
     }
+    if (phases) {
+        rd__tex_phases_note(t); /* before the texels the device holds go */
+    }
     memcpy(t->pixels, rgba8, bytes);
     texDirtyAll(t);
     g_rd.texFullUpdates++;
+}
+
+void rd_update_texture(RdTex tex, const void *rgba8)
+{
+    updateTexture(tex, rgba8, false);
+}
+
+void rd__update_texture_phases(RdTex tex, const void *rgba8)
+{
+    updateTexture(tex, rgba8, true);
 }
 
 bool rd__tex_take_pixels(RdTex tex, uint8_t *px)
@@ -1808,6 +1822,7 @@ static void texDestroy(RdTex tex)
             tr->viewTex[t->view] = 0;
         }
     }
+    rd__tex_phases_free(t, rd__retire_texture);
     if (t->rhi.id && g_rd.hasDevice) {
         rd__retire_texture(t->rhi); /* after the render thread's submit that may use it */
     }
@@ -2130,6 +2145,7 @@ void rd_shutdown(void)
             s_texGenFloor = t->gen;
         }
         if (t->live) {
+            rd__tex_phases_free(t, rhi_destroy_texture);
             if (t->rhi.id && g_rd.hasDevice) {
                 rhi_destroy_texture(t->rhi);
             }

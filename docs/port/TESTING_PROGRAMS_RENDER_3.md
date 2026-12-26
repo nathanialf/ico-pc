@@ -624,6 +624,19 @@ the start-up screen as the renderer draws it, and three entries the first page h
   change: those two alone; a texture stored under the TEX1 of its draws: nothing at its first draw;
   a texture bound before a mipmapped one keeps one level; levels that find no memory are none. No
   device: 77.
+- `rd_tex_phases_test.c` (`rd_tex_phases`, `rd_tex_phases_gl`, `rd_tex_phases_gles`;
+  `rd_upload.cmake`): a 128x128 texture whose palette goes round in 28 states, stored a state a
+  picture (or every second one) for two rounds: the first uploads each state once, the second nothing and
+  copy no more than a picture at rest, and SCENE after each picture is byte for byte
+  that with every change uploaded: the Original preset, the Enhanced filter's chain at 1x and 2x,
+  draws that reach level 3, the TIM2's own levels, one state a texture pack's, every third state
+  shown, the filter switched in the middle of a round. The bound: 675 MB available of a Chromebook's
+  6580 (every state kept, in three shared allocations at most on Vulkan); 4 MB for one look (cut to 8
+  states, all kept again a look later); the low-memory signal (none until a quarter more is
+  available); the memory up and down at every look, 64 looks (6 cuts at most); a texture not drawn
+  any more, whose states make room; a content that never comes back (given up). The renderer made
+  again and the texture dropped: no state and no memory object left. The OpenGL ES run also wants the
+  log's lines. CI's Windows job runs it on Direct3D 11 (WARP). No device: 77.
 - `rd_upload_grow.cmake` (`rd_upload_grow`, `rd_upload_grow_gl`; `rd_upload.cmake`):
   `rd_upload_count_test --grow`, a texture drawn plain, then at MXL 1, at MXL 3, plain, at two MXL in
   one frame and rewritten, against the same with every chain made whole at once

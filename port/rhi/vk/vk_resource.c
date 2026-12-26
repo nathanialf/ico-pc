@@ -260,6 +260,96 @@ static bool vkr_allocate(const VkMemoryRequirements *req, RhiMemory kind, VkDevi
     return false;
 }
 
+/* ---------------------------------------------- shared texture memory
+ * RHI_TEX_SHARED_MEMORY: textures of one size and one set of memory types
+ * take ranges of one VkDeviceMemory, VKR_BLOCK_PLACES of them (fewer above
+ * VKR_BLOCK_BYTES), so a palette's round of 180 states is 12 allocations and
+ * not 180.  Every image in a block has optimal tiling, so bufferImageGranularity
+ * asks for nothing between them.  A block is freed with its last texture. */
+#define VKR_BLOCK_PLACES 16u
+#define VKR_BLOCK_BYTES ((VkDeviceSize)2u << 20)
+
+typedef struct VkrBlock {
+    struct VkrBlock *next;
+    VkDeviceMemory memory;
+    VkDeviceSize place, size; /* a range's bytes, the allocation's */
+    uint32_t typeBits, places, used;
+} VkrBlock;
+
+static VkrBlock *s_blocks;
+
+static void vkr_block_free(VkrBlock *b)
+{
+    for (VkrBlock **p = &s_blocks; *p; p = &(*p)->next) {
+        if (*p == b) {
+            *p = b->next;
+            break;
+        }
+    }
+    vkr_free_memory(b->memory, b->size);
+    g_vkr.stats.memoryFrees++;
+    free(b);
+}
+
+static void vkr_block_give(VkrBlock *b, uint32_t place)
+{
+    b->used &= ~(1u << place);
+    if (b->used == 0u) {
+        vkr_block_free(b);
+    }
+}
+
+void vkr_blocks_free(void)
+{
+    while (s_blocks) {
+        vkr_block_free(s_blocks);
+    }
+}
+
+/* a range for the image; NULL: the texture takes an allocation of its own */
+static VkrBlock *vkr_block_take(const VkMemoryRequirements *req, uint64_t object, const char *name,
+                                uint32_t *place)
+{
+    const VkDeviceSize align = req->alignment ? req->alignment : 1u;
+    const VkDeviceSize bytes = (req->size + align - 1u) / align * align;
+    const VkDeviceSize fit = bytes ? VKR_BLOCK_BYTES / bytes : 0u;
+    const uint32_t places = fit < VKR_BLOCK_PLACES ? (uint32_t)fit : VKR_BLOCK_PLACES;
+    if (places < 2u) {
+        return NULL;
+    }
+    VkrBlock *b = s_blocks;
+    while (b && (b->place != bytes || b->typeBits != req->memoryTypeBits ||
+                 b->used == (1u << b->places) - 1u)) {
+        b = b->next;
+    }
+    if (!b) {
+        b = calloc(1, sizeof(*b));
+        if (!b) {
+            return NULL;
+        }
+        VkMemoryRequirements all = *req;
+        all.size = bytes * places;
+        if (!vkr_allocate(&all, RHI_MEM_DEVICE, &b->memory, NULL, object, name)) {
+            free(b);
+            return NULL;
+        }
+        g_vkr.stats.memoryAllocs++;
+        g_vkr.stats.sharedAllocs++;
+        b->place = bytes;
+        b->size = all.size;
+        b->typeBits = req->memoryTypeBits;
+        b->places = places;
+        b->next = s_blocks;
+        s_blocks = b;
+    }
+    *place = 0;
+    while (b->used & (1u << *place)) {
+        (*place)++;
+    }
+    b->used |= 1u << *place;
+    return b;
+}
+
 static void vkr_set_name(VkObjectType type, uint64_t handle, const char *name)
 {
     if (!g_vkr.debugUtils || !name || !VKR_FUNCTION_AVAILABLE(vkSetDebugUtilsObjectNameEXT)) {
@@ -357,6 +447,9 @@ static void vkr_destroy_one(const VkrGarbage *e)
         break;
     case VKR_GARBAGE_MEMORY:
         vkr_free_memory((VkDeviceMemory)h, e->size);
+        break;
+    case VKR_GARBAGE_BLOCK:
+        vkr_block_give((VkrBlock *)(uintptr_t)h, (uint32_t)e->size);
         break;
     case VKR_GARBAGE_SAMPLER:
         vkDestroySampler(d, (VkSampler)h, NULL);
@@ -790,8 +883,14 @@ static RhiTexture createTexture(const RhiTextureDesc *desc)
             req.memoryTypeBits = lazy;
         }
     }
-    if (!vkr_allocate(&req, RHI_MEM_DEVICE, &t->memory, NULL, VKR_H(t->image), desc->debugName) ||
-        !VKR_CHECK(vkBindImageMemory(g_vkr.device, t->image, t->memory, 0))) {
+    if ((desc->usage & RHI_TEX_SHARED_MEMORY) && !transient) {
+        t->block = vkr_block_take(&req, VKR_H(t->image), desc->debugName, &t->blockPlace);
+    }
+    if ((!t->block &&
+         !vkr_allocate(&req, RHI_MEM_DEVICE, &t->memory, NULL, VKR_H(t->image), desc->debugName)) ||
+        !VKR_CHECK(vkBindImageMemory(g_vkr.device, t->image,
+                                     t->block ? t->block->memory : t->memory,
+                                     t->block ? t->block->place * t->blockPlace : 0))) {
         goto fail;
     }
     t->memSize = req.size;
@@ -848,7 +947,7 @@ static RhiTexture createTexture(const RhiTextureDesc *desc)
     }
     vkr_set_name(VK_OBJECT_TYPE_IMAGE, VKR_H(t->image), desc->debugName);
     g_vkr.stats.texturesCreated++;
-    g_vkr.stats.memoryAllocs++;
+    g_vkr.stats.memoryAllocs += t->block ? 0u : 1u;
     out.id = id;
     return out;
 
@@ -864,6 +963,9 @@ fail:
     }
     vkDestroyImage(g_vkr.device, t->image, NULL);
     vkr_free_memory(t->memory, req.size);
+    if (t->block) {
+        vkr_block_give(t->block, t->blockPlace);
+    }
     vkr_pool_release(&g_vkr.textures, id);
     return out;
 }
@@ -882,10 +984,14 @@ void rhi_destroy_texture(RhiTexture h)
     vkr_defer(VKR_GARBAGE_VIEW, VKR_H(t->stencilView));
     vkr_defer(VKR_GARBAGE_VIEW, VKR_H(t->uintView));
     vkr_defer(VKR_GARBAGE_IMAGE, VKR_H(t->image));
-    vkr_defer_memory(t->memory, t->memSize);
+    if (t->block) {
+        vkr_defer_sized(VKR_GARBAGE_BLOCK, (uint64_t)(uintptr_t)t->block, t->blockPlace);
+    } else {
+        vkr_defer_memory(t->memory, t->memSize);
+        g_vkr.stats.memoryFrees++;
+    }
     vkr_pool_release(&g_vkr.textures, h.id);
     g_vkr.stats.texturesDestroyed++;
-    g_vkr.stats.memoryFrees++;
 }
 
 uint32_t vkr_register_swapchain_image(VkImage image, VkFormat fmt, RhiFormat rf, uint32_t w,
@@ -1110,6 +1216,7 @@ void vkr_release_all_objects(void)
             }
         }
     }
+    vkr_blocks_free(); /* their images are gone */
     for (uint32_t i = 0; i < g_vkr.samplers.next; i++) {
         if (g_vkr.samplers.live[i]) {
             vkDestroySampler(d, ((VkSampler *)g_vkr.samplers.data)[i], NULL);

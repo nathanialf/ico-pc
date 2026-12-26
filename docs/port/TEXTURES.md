@@ -37,10 +37,11 @@ the list behind the queued ones, so the order of the stores is kept.
 
 `rdtex_settle` decodes on the calling thread the queued jobs no worker has taken, waits for the
 ones a worker is running, then calls `rdtex__job_finish` on every job in the stores' order: the
-re-expansion through `rd_update_texture` (which keeps a texture whose texels did not change from
-being uploaded again), or the new texture's texels replaced by the job's; then the levels as the
-synchronous store set them (`rd__tex_set_levels` with none, then the authored levels) and the
-`textures: "<name>" N mipmap levels, brightness ratio R: ...` line. A job whose texture is gone
+re-expansion through `rd__update_texture_phases` (which keeps a texture whose texels did not
+change from being uploaded again, and one whose content came back too:
+[Palette scrolls](#palette-scrolls)), or the new texture's texels replaced by the job's; then the
+levels as the synchronous store set them (`rd__tex_set_levels` with none, then the authored
+levels) and the `textures: "<name>" N mipmap levels, brightness ratio R: ...` line. A job whose texture is gone
 by then (destroyed after two frame ticks, its slot made again under a new generation) puts
 nothing anywhere.
 
@@ -53,6 +54,29 @@ The decode and the authored test are integer and plain double arithmetic on the 
 memory; the authored test's double ratios run in the worker's floating-point mode, not the
 simulation's, which moves a ratio by an ulp at most against a threshold (1.8) that the disc's
 textures miss by 0.28 or more.
+
+## Palette scrolls
+
+A TIM2 whose ICO block has a CLUT scroll (`csBgn`, `csEnd`, `csSpd`, `csStp`) has its palette
+turned by `tex_scrollClut` once a game frame: every `|csSpd|` frames the entries `csBgn` to
+`csEnd` move by `csStp` places, and between those the colours fade in `|csSpd|` steps. The round
+is `|csSpd|` times the places until the entries are back. The renderer keeps each state it has uploaded
+([RENDER.md](RENDER.md), "Contents that come back"). Read from the discs: PAL, NTSC-J, Korean and Chinese
+have 57 different textures that scroll (156 files), NTSC 49 (88 files), the June 2001 demo 5. No
+round is over 180 states. A state is the texture at 4 bytes a texel (a third more with a mip chain):
+
+| Textures | Size | States | KB in all |
+|---|---|---|---|
+| the sea's shine (`26aumi_spc` and 13 more `*umi_spc`) | 128x128 | 180 | 11520 each |
+| `op_tree_shadow_b`, `tree_shade`; `tree_shade_st06a` | 128x128 | 103; 113 | 6592; 7232 |
+| `22a_mizu2`, `st17b_mizu2`, `st19a_sea` (four), `st2a_mizu`, `st3t_mizu1` | 128x128 | 60 to 150 | 3840 to 9600 |
+| `queen_effect`, `sword_long_tatoo` | 128x128 | 28 | 1792 each |
+| `monyo_sp_cc` | 256x128 | 28 | 3584 |
+| `sekika_boy`, `snow`, `snow_aura` | 256x256 | 30 to 32 | 7680 to 8192 |
+| `sandstorm` | 256x256 | 8 | 2048 |
+| the rivers, slopes, rain and small effects | 32x32 to 128x128 | 6 to 80 | 44 to 2880 |
+
+The title's stage draws two of them, `26aumi_spc` and `op_tree_shadow_b`: 283 states, 18112 KB.
 
 ## The pool's size
 

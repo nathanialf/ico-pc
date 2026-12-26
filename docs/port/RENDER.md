@@ -28,6 +28,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_vuprepass_selftest.c` | the vertex and triangle pre-passes' start-up self-test |
 | `port/render/rd_vu_skin_check.h`, `rd_vu_skin_check.c`, `rd_vu_skin_judge.c`, `rd_vu_skin_selftest.c`, `rd_vu_skin_capture.c` | the skinned draws' bone-block check: a skinned draw probed beside the picture against the CPU, the twins of every skinned draw inside its pass (Turnip), the box check, the start-up probe, the capture on failure ([VU_SKIN_CHECK.md](VU_SKIN_CHECK.md)) |
 | `port/render/rd_upload.c`, `rd_upload_late.h` | the upload ring and what a replay uploads before its first pass: the meshes before the VU pre-pass, the textures and the fog's table after it, in a ring window reserved before it |
+| `port/render/rd_tex_phases.h`, `rd_tex_phases.c` | a texture whose content comes back (a palette scroll) uploaded once a state ("Contents that come back" below) |
 | `port/render/rd_upscale.h`, `rd_upscale.c`, `rd_upscale_hook.c` | the upscale point: the render/display scale split, the marker's replay (the edge guard, the hook's inputs, UPSCALED), the reduction's read of UPSCALED, the per-present jitter; the hook (FSR 3.1, `rd_fsr3.c`, or the test's bilinear stand-in) ([The upscale point](#the-upscale-point)) |
 | `port/render/rd_upscale_capture.h`, `rd_upscale_capture.c` | F12's upscaler pictures (SCENE, VELOCITY, the depth and the composite copied after a dispatch, written after the present) and the 10 s line of what the dispatched frames held ([DISPLAY.md](DISPLAY.md#fsr-31-upscaling), "The upscaler's pictures") |
 | `port/render/rd_layer.h`, `rd_layer.c` | the display layer: under a temporal upscaler, lists 11-12 after their last scene-class command drawn into the display-scale COMPOSITE after the upscale, keep frames held 1:1, PRE_DISPLAY for the motion blur ([DISPLAY_LAYER.md](DISPLAY_LAYER.md)) |
@@ -695,6 +696,44 @@ end). Their GPU time is a stretch of
 its own (`RD_PERF_TS_LATE`, counted in `uploads`). What still holds the record behind the picture
 before: a copy out of a render target at that picture's end (the list's closing barrier orders it
 before the next list's copies); the hold counts name it ([RHI.md](RHI.md#buffer-barriers-scopes)).
+
+**Contents that come back** (`port/render/rd_tex_phases.h`; ctest `rd_tex_phases`, `rd_tex`). A
+palette scroll gives its texture new texels on nearly every game frame and goes round
+([TEXTURES.md](TEXTURES.md#palette-scrolls)). Each content the texture cache gives a texture in
+place is kept as an RHI texture of its own under the XXH3-64 of its texels and of the TIM2's own
+levels, and a change to a content held already takes that RHI texture, before the ring is sized: no
+upload, so a scroll costs one upload a state. `RdTexRec.rhi` changes where the upload would have
+rewritten it; the `RdTex`, the frames that name it and every byte drawn stay the same. The key is
+the content, so nothing depends on how the palette moves. A preset or filter that changes the
+levels, and draws that change the alpha coverage they keep, drop the states and begin again. The
+bound of all textures' states together: an eighth of the memory available without them (MemAvailable:
+Android and Linux, under the start-up set's free-memory floor too, which is there for the pipeline
+compilers), half of the video memory free without them where the adapter says, and half of the memory
+objects the device has left. Two table sizes come on top, neither a figure of the device:
+`RD_PHASES_ALL`, 2048 states (a quarter of `RD_MAX_TEXTURES`; the discs' largest stage has 460), and
+`RD_PHASES_MAX`, 512 of one texture (the longest round is 180), past which its content is taken for
+one without end. The memory is asked for again for every 4 MB and every 10 s.
+
+At the bound the states of textures unchanged for 600 replays go first, another stage's; then no
+state is added, and a texture's contents without one share one more texture that is uploaded at each
+change. When the bound falls a quarter below what is kept the states are cut to it, those of the
+textures changed longest ago first. At the system's low-memory signal all go at once, at the next replay. After
+a cut no state is added for 10 s, twice as long after each further one up to 640 s (after a signal at
+least 60 s, and then only with a quarter more memory available than at the signal). A signal does not
+end the keeping for the run: what is kept is small beside the free memory and is given back in
+one replay. Only a texture past 512 states, and one the graphics card refused a texture for, are
+uploaded at every change until they are loaded again.
+
+A state is made by the change that first draws it: an image, and on Vulkan a sixteenth of a memory
+allocation (`RHI_TEX_SHARED_MEMORY`, `port/rhi/vk/vk_resource.c`: 16 textures of a size share one, at
+most 2 MB). The title's 283 states are about 18 allocations, spread over the 180 game frames of
+its longest round. The log names each texture whose content first came back, each one with contents
+without a state, each cut and each texture given up, with the figures. The 10 s block's line `textures
+whose content changes` has the changes drawn from a state, those uploaded, the states kept, the bound
+with its reason, and the textures made for states in the 10 s, their allocations and the time spent
+making them. A state a texture pack replaces is a texture of its own at each change
+(`rdtex_replace`), as before.
+
 The ring shrinks again ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-upload-ring-shrinks)). Every
 `rd__ring_alloc` caller checks for `~0` (the ring is full) and skips its write and its draw or
 copy, the untextured draws' white texel included, which the next replay uploads

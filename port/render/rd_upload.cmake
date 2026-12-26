@@ -26,6 +26,15 @@ target_include_directories(rd_upload_count_test PRIVATE "${CMAKE_SOURCE_DIR}/por
 target_link_libraries(rd_upload_count_test PRIVATE ico_render)
 ico_copy_sdl3_dll(rd_upload_count_test)
 
+# rd_tex_phases: test/rd_tex_phases_test.c, a texture whose content comes back
+# uploaded once a state (rd_tex_phases.h), and its log lines
+add_executable(rd_tex_phases_test test/rd_tex_phases_test.c)
+target_compile_options(rd_tex_phases_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_tex_phases_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                      "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rd_tex_phases_test PRIVATE ico_render)
+ico_copy_sdl3_dll(rd_tex_phases_test)
+
 # an A/B of test/rd_upload_ab.cmake; ENV its environment, the rest its words
 function(ico_rd_upload_ab name env)
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/upload/${name}")
@@ -45,6 +54,11 @@ endfunction()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_upload_count COMMAND rd_upload_count_test)
     set_tests_properties(rd_upload_count PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME rd_tex_phases COMMAND rd_tex_phases_test)
+    # one lavapipe thread: small pictures, each waited for, cost 20 threads
+    # more in hand-overs than they save (16.7 s against 9.6)
+    set_tests_properties(rd_tex_phases PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
+                         ENVIRONMENT "LP_NUM_THREADS=1")
     add_test(NAME rd_upload_grow
              COMMAND "${CMAKE_COMMAND}" -DTEST=$<TARGET_FILE:rd_upload_count_test>
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/upload/grow"
@@ -54,6 +68,7 @@ if(ICO_RUN_TESTS)
                      "-DREPEATS=1$<SEMICOLON>2" -DFEWER=1)
     if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
         ico_rd_gl_twin(rd_upload_count)
+        ico_rd_gl_twin(rd_tex_phases)
         set(_up_env "ICO_RHI_BACKEND=opengl" "LIBGL_ALWAYS_SOFTWARE=1"
                     "SDL_VIDEO_DRIVER=offscreen")
         add_test(NAME rd_upload_grow_gl
@@ -121,6 +136,16 @@ if(ICO_RUN_TESTS)
         ico_rd_upload_queue_es(rd_upload_queue_send_gles --queue
             "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=0;ICO_GL_FAKE_UPLOAD_SEND_MS=8"
             "-DREGEX=${_up_moves}")
+        # the texture states on OpenGL ES without buffer storage (a Chromebook's
+        # kind), and the log's lines: kept, and given up for the memory and
+        # for want of a round
+        add_test(NAME rd_tex_phases_gles
+                 COMMAND "${CMAKE_COMMAND}" -DNAME=rd_tex_phases_gles
+                         "-DCMD=$<TARGET_FILE:rd_tex_phases_test>"
+                         "-DREGEX=texture .round. .128x128.: its content came back: 28 states kept .1792 KB.$<SEMICOLON>cut to 8 .512 KB.: the free memory fell below$<SEMICOLON>its 40 states .40 KB. are not kept any more .the most states"
+                         -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+        set_tests_properties(rd_tex_phases_gles PROPERTIES TIMEOUT 300 LABELS "gl;gles"
+                             ENVIRONMENT "${_up_es};${_up_copies};LP_NUM_THREADS=1")
         set(_up_words "-DENV_A=ICO_GL_FAKE_UPLOAD_MS=0.1,0.1" "-DENV_B=ICO_GL_FAKE_UPLOAD_MS=10,0.1"
                       "-DREGEX_A=ICO_GL_FAKE_UPLOAD_MS\\): the upload buffer kept"
                       "-DREGEX_B=ICO_GL_FAKE_UPLOAD_MS\\): client memory kept")

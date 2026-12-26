@@ -37,13 +37,14 @@ if(ICO_SANITIZE MATCHES "address")
         # and the texture upload tests (rd_upload.cmake), on Vulkan and OpenGL:
         # the same objects of 56 and 2680 bytes (CI run 51356439213, asan shard
         # 2: six of them), the levels and the chains they store all freed
-        string(FIND "${_afl_cmd}" "rd_upload_count_test" _afl_up)
+        string(REGEX MATCH "rd_upload_count_test|rd_tex_phases_test" _afl_name "${_afl_cmd}")
+        string(LENGTH "${_afl_name}" _afl_up)
         set(_afl_gles -1)
         if(_afl_labels)
             list(FIND _afl_labels "gles" _afl_gles)
         endif()
         if((_afl_fx GREATER -1 AND _afl_tool GREATER -1) OR _afl_gles GREATER -1
-           OR _afl_up GREATER -1)
+           OR _afl_up GREATER 0)
             get_test_property(${_afl_t} ENVIRONMENT _afl_env)
             if(NOT "${_afl_env}" MATCHES "ASAN_OPTIONS=detect_leaks=0")
                 set_property(TEST ${_afl_t} APPEND PROPERTY ENVIRONMENT
