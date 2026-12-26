@@ -1613,10 +1613,12 @@ static uint32_t pageTex(int cls, int page, int lang)
 }
 
 /* a strip drawn now: its shelf too (reclaimShelf leaves a shelf that some
-   frame still draws); pageTex marks the page */
+   frame still draws), and its page before pageTex marks it: the next piece
+   of the same counter may look for a page to empty */
 static void touchStrip(const MfStrip *s)
 {
     MfPage *p = mfPage(s->cls, s->page);
+    p->lastFrame = rd_frame_number();
     if (s->shelf >= 0 && s->shelf < p->nShelves) {
         p->shelves[s->shelf].lastFrame = rd_frame_number();
     }
