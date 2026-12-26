@@ -1584,6 +1584,7 @@ rhi_gl_compile_hold_blocked 14.00
 rhi_gl_compile_hold_busy 8.00
 rhi_gl_compile_hold_later 14.00
 rhi_gl_compile_hold_others 10.00
+rhi_gl_compile_hold_read 3.00  # estimate: 1.5 s asleep twice
 rhi_gl_compute 0.04
 rhi_gl_cpu_clock 0.50
 rhi_gl_current 0.01
@@ -2032,8 +2033,8 @@ win_frame 0.7  # estimate: a run on a build PC (linux-x64, gcc), its short limit
 wind_field 0.01  # estimate: a local time on the build host (linux-x64, gcc): table look-ups, no child process
 window_events 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 window_own 0.2  # estimate: a run on a build PC (linux-x64, gcc)
-window_scene 0.00
 window_cutscene 0.01  # estimate: a pure CPU test
+window_scene 0.00
 window_soft 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process
 window_soft_x11 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process
 window_video 0.01

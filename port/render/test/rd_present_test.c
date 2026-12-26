@@ -4883,6 +4883,7 @@ static void checkShotAt(const char *dir, int crt)
     uint8_t *shown = malloc(n);
     char png[1100], done[1100];
     snprintf(png, sizeof(png), "%s/rd_present_shot_%d.png", dir, crt);
+    setLate("0"); /* the read with a wait: the reference, answered at its present */
     makeNoiseScene();
     RdSettings s = originalSettings();
     s.outputWidth = w;
@@ -4932,11 +4933,12 @@ static void checkShotAt(const char *dir, int crt)
               "shot (crt %d): the present's pixels in the box (%zu differ, %zu not opaque)", crt,
               diff, alpha);
     }
-    /* the state picture read at its slot's recycle (rd_shot_late.h, the
-       tile-based GPUs' path, forced here): no answer at its own present,
-       one within the frames in flight, byte for byte the old read's */
-    if (rhi_backend() == RHI_BACKEND_VULKAN && s_shotA.px) {
-        setLate("1");
+    /* the state picture as the game takes it, read at its slot's recycle
+       (rd_shot_late.h) on every graphics API: no answer at its own present,
+       one within the frames in flight, byte for byte the read's with a
+       wait */
+    if (s_shotA.px) {
+        setLate(NULL);
         shotForget(&s_shotB);
         s_afterBegin = armShotB;
         recordRichFrame(t, 1);
@@ -4964,7 +4966,7 @@ static void checkShotAt(const char *dir, int crt)
         rd_capture_shot_cancel();
         shotForget(&s_shotB);
         shotForget(&s_shotC);
-        setLate(NULL);
+        setLate("0");
     }
 
     /* armed before the frame began: the later frame's present drops it */

@@ -354,7 +354,8 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   and pass tables are taken under a lock; `rd_last_present_info` is behind a sequence lock
   (`port/render/rd_present_info.c`).
 - Save states. The pause picture is a deferred answer the state host takes on the game thread
-  (`rd_capture_shot_arm`, `rd_capture_shot_take`; `port/game/state_host.c` (`shot_poll`)); a
+  (`rd_capture_shot_arm`, `rd_capture_shot_take`; `port/game/state_host.c` (`shot_poll`)), read
+  without a wait on any thread that draws (`port/render/rd_shot_late.h`); a
   load waits for the render thread before the renderer's textures and meshes go.
 - Device loss: `rhi_device_lost` is atomic; `device_lost_quit` waits for the render thread before
   it reads the pass ring and the frames (`port/platform/window_host.c` (`device_lost_quit`)).

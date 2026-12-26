@@ -1256,6 +1256,22 @@ void rhi_plan_end(void);
  * window_switch.c ico_window_switch_pump), and by rhi_init and rhi_shutdown
  * themselves, before the backend's. */
 void rhi_release_leftovers(void);
+
+/* A texture's top left w x h texels read without a wait on the caller's
+ * thread, where a copy into a readback buffer is not enough: OpenGL's reads
+ * wait whatever they read into (gl/gl_read_later.h), so its compile thread
+ * makes this one.  Called after the submission that wrote t, which must live
+ * until the answer; one at a time.  false: not here (another graphics API,
+ * no compile thread): copy it into a buffer (rhi_cmd_copy_texture_to_buffer)
+ * and map that at its frame slot's recycle.
+ * rhi_read_later_take: 0 not done, 1 done (*rgba the caller's to free, R G B
+ * A, w * 4 bytes a row; *ms the read's time on its thread), -1 failed or
+ * none asked for.  rhi_read_later_drop forgets it. */
+bool rhi_read_later(RhiTexture t, uint32_t w, uint32_t h);
+int rhi_read_later_take(uint8_t **rgba, double *ms);
+/* rhi_read_later would take one now */
+bool rhi_read_later_ok(void);
+void rhi_read_later_drop(void);
 /* The threads a backend left inside the driver that are still there
  * (OpenGL's compile threads given up on, after a release pass; 0 for every
  * other backend), on the window's thread.  *holdsWindow (may be NULL): one
@@ -1947,6 +1963,11 @@ typedef struct RhiStats {
      * the other backends (window_scene_acquire_text prints nothing) */
     uint64_t acquireReadyAtSubmit, acquireNotReady;
     uint64_t createNs;
+    /* OpenGL and OpenGL ES: the CPU's time in the texture uploads' calls (a
+     * driver over a virtual graphics device answers each only once the host
+     * has the bytes, and the GPU's span covers that wait); 0 on the others,
+     * whose uploads are commands */
+    uint64_t textureUploadNs;
     /* swapchains made (rhi_resize_swapchain, a surface made again, a
      * rebuild a present found necessary): the first present on a new one
      * carries its warm-up (window_host.c, pace_first_present_pause) */
@@ -1963,29 +1984,24 @@ typedef struct RhiStats {
      * so a picture's uploads, VU record and vertex work cannot overlap the
      * picture before's fragment work across it (issue 179).  A texture
      * upload over a sampled texture is one by its nature (the copy waits
-    /* OpenGL and OpenGL ES: the CPU's time in the texture uploads' calls (a
-     * driver over a virtual graphics device answers each only once the host
-     * has the bytes, and the GPU's span covers that wait); 0 on the others,
-     * whose uploads are commands */
-    uint64_t textureUploadNs;
-     * for the earlier sampling);
-     0 on the other backends * / uint64_t fragmentHolds;
-     /* gauges, not counts: the device memory objects alive now and
+     * for the earlier sampling); 0 on the other backends */
+    uint64_t fragmentHolds;
+    /* gauges, not counts: the device memory objects alive now and
      * the most ever, their bytes, and the device's limit on their number
      * (Vulkan; 0 elsewhere) */
-     uint64_t memoryLive, memoryPeak, memoryLiveBytes, memoryPeakBytes, memoryLimit;
-     /* allocations a memory type of their kind refused that another took
+    uint64_t memoryLive, memoryPeak, memoryLiveBytes, memoryPeakBytes, memoryLimit;
+    /* allocations a memory type of their kind refused that another took
      * (Vulkan: a full PCIe BAR window, uploads then in system memory) */
-     uint64_t memoryFallbacks;
-     /* a gauge: the current swapchain's images (Vulkan; 0 elsewhere), for
+    uint64_t memoryFallbacks;
+    /* a gauge: the current swapchain's images (Vulkan; 0 elsewhere), for
      * the FIFO fallback's line (window_host.c present_fallback_switch) */
-     uint64_t swapImages;
-     /* a gauge: of them, those acquired and not yet handed back by a
+    uint64_t swapImages;
+    /* a gauge: of them, those acquired and not yet handed back by a
      * present (Vulkan; 0 elsewhere), for the 10 s line's "images: 10, in
      * use 1"; while the call guard is busy the hand-over's count, as every
      * counter here */
-     uint64_t swapAcquired;
-     /* The pipeline pool (both backends): its size (RHI_PIPELINE_POOL_MAX),
+    uint64_t swapAcquired;
+    /* The pipeline pool (both backends): its size (RHI_PIPELINE_POOL_MAX),
      * the pipelines alive now and the most alive at once (gauges); the
      * creations refused because the pool was full (pipelinePoolFull) and
      * those that failed otherwise (pipelineFailures: the driver's error,
@@ -1994,18 +2010,18 @@ typedef struct RhiStats {
      * one (a VkResult or an HRESULT), 0 when the last failure was the
      * description's.  The renderer reads them around a creation to say
      * why it failed (rd_pipeline.c failReason). */
-     uint64_t pipelinePoolSize, pipelinesLive, pipelinesPeak;
-     uint64_t pipelinePoolFull, pipelineFailures;
-     int64_t pipelineLastError;
-     /* A property of the backend, not a count: its fence waits (fenceWaitNs)
+    uint64_t pipelinePoolSize, pipelinesLive, pipelinesPeak;
+    uint64_t pipelinePoolFull, pipelineFailures;
+    int64_t pipelineLastError;
+    /* A property of the backend, not a count: its fence waits (fenceWaitNs)
      * hold the display's wait as well as the GPU's (OpenGL: under FIFO the
      * driver blocks in glClientWaitSync, not in the swap, for the display's
      * queue).  Vulkan, D3D12 and D3D11 keep the display's wait in acquireNs
      * and presentNs alone (false).  The window's present allowance then
      * takes the whole wait as the display's (port/platform/window_host.c
      * present_once, pace_policy.h PaceBudget) */
-     bool fenceWaitsHoldDisplay;
-     /* Direct3D 11 (d3d11_cmd.c d11_last_draw_text): a function giving the
+    bool fenceWaitsHoldDisplay;
+    /* Direct3D 11 (d3d11_cmd.c d11_last_draw_text): a function giving the
      * last draw recorded as one line of text (the viewport, scissor,
      * targets, topology, the pipeline's blend, depth and rasterizer state,
      * the constant buffer windows, the feature level and options; NULL
@@ -2013,19 +2029,19 @@ typedef struct RhiStats {
      * (rd_blend_selftest.c, rd_fog_path.c: issue 126, both read back the
      * cleared target).  A function, so the text is made only when a line
      * wants it; NULL on the other backends */
-     const char *(*lastDrawText)(void);
-     /* OpenGL on a virtual graphics device (RhiLimits.firstDrawCompiles;
+    const char *(*lastDrawText)(void);
+    /* OpenGL on a virtual graphics device (RhiLimits.firstDrawCompiles;
      * gl_warm.c): the longest single draw or copy call since the function
      * was last called, in ms, with its words into out: the pipeline's two
      * shaders and whether it was drawn with when it was made (out NULL:
      * forgotten).  NULL on every other device */
-     double (*slowCallTake)(char *out, size_t size);
-     /* Direct3D 11: the bytes the submits wrote from upload buffers' CPU
+    double (*slowCallTake)(char *out, size_t size);
+    /* Direct3D 11: the bytes the submits wrote from upload buffers' CPU
      * copies into their GPU buffers (UpdateSubresource1 and the mapped
      * constant buffers; d3d11_resource.c d11_buffer_flush), a count; 0 on
      * the other backends, whose GPU reads the mapped memory itself */
-     uint64_t uploadWriteBytes;
-     /* Direct3D 11 and 12: the adapter's local video memory segment
+    uint64_t uploadWriteBytes;
+    /* Direct3D 11 and 12: the adapter's local video memory segment
      * (IDXGIAdapter3::QueryVideoMemoryInfo): the budget the system gives
      * this process, what it uses now, and what it can still reserve, bytes.
      * Read at most four times a second.  0 where the adapter does not say
@@ -2033,8 +2049,8 @@ typedef struct RhiStats {
      * budget and use from VK_EXT_memory_budget where offered (free = budget
      * less use), not on a tile-based phone GPU (vk_device.c); 0 there and on
      * OpenGL */
-     uint64_t videoMemBudget, videoMemUsage, videoMemAvailable;
-     /* Vulkan: fragmentHolds by kind and site (vk_cmd.c vkr_hold_note):
+    uint64_t videoMemBudget, videoMemUsage, videoMemAvailable;
+    /* Vulkan: fragmentHolds by kind and site (vk_cmd.c vkr_hold_note):
      * holdSites[RHI_HOLD_KIND_VERTEX] those whose second scope holds vertex or
      * compute work (the top of the pipe, indirect, vertex input, the
      * pre-rasterisation shaders, compute: a picture's VU record and vertex
@@ -2046,8 +2062,8 @@ typedef struct RhiStats {
      * own, a buffer copy's wait, the global barriers, the external
      * compute's bracket).  Counts, summed over both: fragmentHolds; 0 on
      * the other backends */
-     uint64_t holdSites[2][8];
-     /* Every backend (rhi_traffic.h, counted in rhi_backend.c's forwarders,
+    uint64_t holdSites[2][8];
+    /* Every backend (rhi_traffic.h, counted in rhi_backend.c's forwarders,
      * no backend call): the attachment bytes the render passes ask a
      * tile-based GPU to load (LOAD) and store (STORE), colour and
      * depth-stencil apart, those cleared in tile memory (CLEAR: no read),
@@ -2056,9 +2072,9 @@ typedef struct RhiStats {
      * (counted at 4 bytes a texel).  Uncompressed: a driver that compresses
      * or drops a store moves fewer.  Counts for the whole run (a new device
      * does not set them back) */
-     uint64_t passColorLoadBytes, passColorStoreBytes, passDepthLoadBytes, passDepthStoreBytes;
-     uint64_t passClearBytes, passPixels, copyTextureBytes, passUntracked;
-     /* Vulkan (port/rhi/vk/vk_drv_time.h; docs/port/RHI.md "The driver's
+    uint64_t passColorLoadBytes, passColorStoreBytes, passDepthLoadBytes, passDepthStoreBytes;
+    uint64_t passClearBytes, passPixels, copyTextureBytes, passUntracked;
+    /* Vulkan (port/rhi/vk/vk_drv_time.h; docs/port/RHI.md "The driver's
      * recording time"): the time the recording thread spent inside the
      * driver's vkCmd* calls (driverNs, CLOCK_MONOTONIC ns) and their number
      * (driverCalls), by RHI_DRV_* kind, in the timed frame slots alone: one
@@ -2070,13 +2086,13 @@ typedef struct RhiStats {
      * call of another thread than the one that began the timed slot are
      * never timed.  Counting only: every call is made as when untimed.  0 on
      * the other backends */
-     uint64_t driverNs[RHI_DRV_KINDS], driverCalls[RHI_DRV_KINDS];
-     uint64_t driverFrames, driverFramesSeen, driverTimerNs, driverTimerSpans;
-     /* the passes without a depth attachment that drew with a blend naming
+    uint64_t driverNs[RHI_DRV_KINDS], driverCalls[RHI_DRV_KINDS];
+    uint64_t driverFrames, driverFramesSeen, driverTimerNs, driverTimerSpans;
+    /* the passes without a depth attachment that drew with a blend naming
      * the second source, counted once the second-source guard was ever
      * asked for on the device (rhi_guard_dual_no_depth: whatever its level
      * since, 0 too); 0 before, and on the other backends */
-     uint64_t dualNoDepthPasses;
+    uint64_t dualNoDepthPasses;
 } RhiStats;
 
 #define RHI_HOLD_KIND_VERTEX 0

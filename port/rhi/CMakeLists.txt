@@ -668,6 +668,7 @@ if(_ico_have_gl_lib)
         gl/gl_cache_note.c
         gl/gl_cmd.c
         gl/gl_compile.c
+        gl/gl_read_later.c
         gl/gl_cpu_clock.c
         gl/gl_current.c
         gl/gl_device.c
@@ -1439,7 +1440,9 @@ if(_ico_have_gl)
         # GLX, the hidden window a real one) where xvfb-run is found, else on
         # SDL's offscreen driver (EGL).
         find_program(ICO_XVFB_RUN xvfb-run)
-        foreach(_mode busy blocked later others)
+        # rhi_gl_compile_hold_read: a texture read by the compile thread's
+        # context (rhi.h rhi_read_later), held asleep: the caller goes on
+        foreach(_mode busy blocked later others read)
             set(_log "${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_compile_hold_${_mode}.log")
             if(ICO_XVFB_RUN)
                 add_test(NAME rhi_gl_compile_hold_${_mode}

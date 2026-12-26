@@ -380,6 +380,48 @@ void rhi_release_leftovers(void)
 #endif
 }
 
+bool rhi_read_later_ok(void)
+{
+#ifdef RHI_HAVE_GL_LIBRARY
+    return rhi_backend_is_gl(rhi_backend()) && rhi_gl_read_later_ok();
+#else
+    return false;
+#endif
+}
+
+bool rhi_read_later(RhiTexture t, uint32_t w, uint32_t h)
+{
+#ifdef RHI_HAVE_GL_LIBRARY
+    RHI_GUARD();
+    return rhi_backend_is_gl(rhi_backend()) && rhi_gl_read_later(t.id, w, h);
+#else
+    (void)t;
+    (void)w;
+    (void)h;
+    return false;
+#endif
+}
+
+int rhi_read_later_take(uint8_t **rgba, double *ms)
+{
+#ifdef RHI_HAVE_GL_LIBRARY
+    RHI_GUARD();
+    return rhi_gl_read_later_take(rgba, ms);
+#else
+    (void)rgba;
+    (void)ms;
+    return -1;
+#endif
+}
+
+void rhi_read_later_drop(void)
+{
+#ifdef RHI_HAVE_GL_LIBRARY
+    RHI_GUARD();
+    rhi_gl_read_later_drop();
+#endif
+}
+
 uint32_t rhi_left_in_driver(const void *window, bool *holdsWindow)
 {
 #ifdef RHI_HAVE_GL_LIBRARY
