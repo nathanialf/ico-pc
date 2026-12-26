@@ -356,10 +356,11 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                              LABELS "gl;gles"
                              ENVIRONMENT "LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
         # rd_gles_ab_upload: the same with the texture uploads' measured
-        # form from the first picture (ICO_GL_FAKE_UPLOAD_TRIAL=0: eight
+        # form from the first picture (ICO_GL_FAKE_UPLOAD_TRIAL=0: the
         # uploads alternate between the upload buffer and its bytes as
         # client memory, port/rhi/gl/gl_upload.c): the same bytes as
-        # desktop OpenGL, and the trial's line in every OpenGL ES run
+        # desktop OpenGL, the watch's line in every OpenGL ES run and a
+        # whole trial's in one of them
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/gles/ab_upload")
         add_test(NAME rd_gles_ab_upload
                  COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
@@ -369,7 +370,8 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gles/ab_upload" "-DARGS=--enhanced$<SEMICOLON>--resolution$<SEMICOLON>2x"
                          -DCHECKS=none
                          "-DES_ENV=ICO_GL_FAKE_UPLOAD_TRIAL=0"
-                         "-DES_REGEX=texture uploads on OpenGL ES: from the upload buffer [0-9.]+ ms, from client memory [0-9.]+ ms a call \\(4 of each, from present 0\\)"
+                         "-DES_REGEX=texture uploads on OpenGL ES: the upload buffer kept at the start; watched in play"
+                         "-DES_ONCE=texture uploads on OpenGL ES: in play, from the upload buffer [0-9.]+ ms, from client memory [0-9.]+ ms a call [^\n]*presents 0 to"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_gles_ab.cmake")
         set_tests_properties(rd_gles_ab_upload PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 1800
                              LABELS "gl;gles"

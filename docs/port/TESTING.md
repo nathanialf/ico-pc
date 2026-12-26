@@ -425,8 +425,8 @@ cell's later frames upload its second row alone and a texture with two levels it
 and the test wants the cells' bytes unchanged, other storages made, GPU copies, levels copied
 later and none kept in place; `rhi_gles_tex_busy_off` adds `ICO_RHI_GL_TEX_RENAME=0` and wants
 every busy upload kept in place with the 200 ms in its line; `rd_gles_ab_upload` does the same with `ICO_GL_FAKE_UPLOAD_TRIAL=0` (the texture
-uploads' measured form from the first picture, eight uploads alternating between the upload buffer and
-its bytes as client memory) and wants the trial's line in every ES run; `rd_gles_plan` walks the ES start set on the CPU
+uploads' measured form from the first picture, the uploads alternating between the upload buffer and
+its bytes as client memory) and wants a whole trial's line in one ES run; `rd_gles_plan` walks the ES start set on the CPU
 ([PIPELINES.md](PIPELINES.md#opengl-es)). `ctest -L gles` runs them with the backend's ES tests.
 They exist on Linux where `ICO_RHI_OPENGL`, `ICO_RHI_OPENGL_ES` and both GLSL columns are on.
 

@@ -272,7 +272,7 @@ void rhi_present(void)
     }
     g_gl.presentNs += gl_now_ns() - t0; /* RhiStats */
     g_gl.presents++;
-    gl_upload_picture_end(); /* desktop OpenGL's uploads by form, every 10 s */
+    gl_upload_picture_end(); /* the uploads by form and texture, every 10 s */
     gl_calls_picture();      /* OpenGL ES's GL calls by class, every 10 s */
     if (gl_profile_es() && (g_gl.presents == 1u || g_gl.presents == 600u)) {
         gl_es_storage_read_test((uint32_t)g_gl.presents); /* gl_es_read.c */

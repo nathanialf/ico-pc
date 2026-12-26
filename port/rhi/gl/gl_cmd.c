@@ -90,7 +90,6 @@ static void gl_passes_count(const RhiRenderPassDesc *pass, GlTexture *const *col
 static void gl_passes_gone(uint32_t invalidated);
 static void gl_passes_line(double pics);
 static void gl_calls_upload_name(RhiTexture dst, uint64_t t0);
-static void gl_calls_names_line(double pics);
 static bool gl_load_poison(const RhiRenderPassDesc *pass, GlTexture *const *colour,
                            const GlTexture *dt, bool readOnlyDepth);
 
@@ -2097,28 +2096,28 @@ static void gl_copy_buffer_body(RhiCommandList cl, RhiBuffer src, uint64_t srcOf
 /* From the buffer bound as GL_PIXEL_UNPACK_BUFFER, or its bytes as client
  * memory (gl_upload.c), rows rowPitch bytes apart (GL_UNPACK_ROW_LENGTH; row
  * by row when the pitch is no whole number of texels); block formats as
- * whole block rows. */
-static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
-                                           uint32_t rowPitch, RhiTexture dst, uint32_t mip,
-                                           RhiRect region)
+ * whole block rows.  The form it took, GL_UPLOAD_NONE when refused */
+static int gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uint64_t srcOffset,
+                                          uint32_t rowPitch, RhiTexture dst, uint32_t mip,
+                                          RhiRect region)
 {
     static const char what[] = "rhi_cmd_copy_buffer_to_texture";
     GlCmdList *c = gl_cmd(cl);
     GlBuffer *sb = gl_get_buffer(src);
     GlTexture *t = gl_get_texture(dst);
     if (!c || !sb || !t) {
-        return;
+        return GL_UPLOAD_NONE;
     }
     const GlFormat *fm = gl_format(t->format);
     if (mip >= t->mips || t->samples > 1u || fm->depth) {
         gl_copy_refused(what, "not a single-sampled colour texture level");
-        return;
+        return GL_UPLOAD_NONE;
     }
     const uint32_t lw = t->width >> mip ? t->width >> mip : 1u;
     const uint32_t lh = t->height >> mip ? t->height >> mip : 1u;
     if (!gl_region_fits(&region, lw, lh)) {
         gl_copy_refused(what, "the region is outside the level");
-        return;
+        return GL_UPLOAD_NONE;
     }
     const uint32_t rows = fm->block ? (region.h + 3u) / 4u : region.h;
     const uint64_t rowBytes = fm->block ? (uint64_t)((region.w + 3u) / 4u) * fm->texelBytes
@@ -2126,22 +2125,21 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
     if (rowPitch < rowBytes || srcOffset > sb->size ||
         (uint64_t)rowPitch * (rows - 1u) + rowBytes > sb->size - srcOffset) {
         gl_copy_refused(what, "the rows are outside the buffer");
-        return;
+        return GL_UPLOAD_NONE;
     }
     if (gl_profile_es() && fm->format == GL_BGRA) {
         /* OpenGL ES takes BGRA only into a BGRA texture: swapped here */
         gl_es_upload_bgra(what, sb, srcOffset, rowPitch, t, mip, region);
-        return;
+        return GL_UPLOAD_CLIENT; /* its swapped copy */
     }
     /* the unpack buffer, or its bytes as client memory (gl_upload.c) */
     const int form = gl_upload_form(sb, fm, rowPitch, rowBytes * rows);
-    const bool client = form == GL_UPLOAD_CLIENT || form == GL_UPLOAD_TRIAL_CLIENT;
+    const bool client = gl_upload_client(form);
     if (!client && g_gl.esFall) {
         /* without buffer storage: the rows' new bytes sent */
         gl_es_fall_read(c, sb, srcOffset, srcOffset + (uint64_t)rowPitch * (rows - 1u) + rowBytes);
     }
     const uintptr_t from = (client ? (uintptr_t)sb->mapped : 0u) + (uintptr_t)srcOffset;
-    const uint64_t t0 = gl_now_ns();
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, client ? 0u : sb->name);
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
     glf.BindTexture(GL_TEXTURE_2D, t->name);
@@ -2166,7 +2164,7 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
         glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
                           (GLsizei)region.h, fm->format, fm->type, (const void *)from);
         glf.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        gl_upload_done(form, gl_now_ns() - t0, fm);
+        gl_upload_done(form);
     } else {
         for (uint32_t r = 0; r < region.h; r++) {
             glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y + (GLint)r,
@@ -2177,6 +2175,7 @@ static void gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uin
     glf.BindTexture(GL_TEXTURE_2D, 0);
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
     g_gl.counts.copies++;
+    return form;
 }
 
 void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, RhiTexture dst,
@@ -2855,13 +2854,6 @@ static struct {
     uint32_t worstW, worstH;
     int worstKind;
     char worstName[32];
-
-    /* buffer-to-texture uploads by texture name (the first GL_UP_NAMES
-       names of the 10 s; the rest "other") */
-    struct {
-        char name[32];
-        uint64_t n, ns;
-    } byName[8];
 } s_calls;
 
 /* an upload's share of the 10 s line (OpenGL ES) */
@@ -2944,7 +2936,6 @@ void gl_calls_picture(void)
            (double)s_calls.worstNs / 1e6, s_calls.worstKind ? "a texture region" : "a buffer range",
            (double)s_calls.worstBytes / 1024.0, s_calls.worstW, s_calls.worstH,
            s_calls.worstName[0] ? ", texture " : "", s_calls.worstName);
-    gl_calls_names_line(pics);
     gl_es_read_names_line(pics); /* the read-backs by source texture (gl_es_readcopy.c) */
     gl_passes_line(pics);
     gl_guard_line(pics);
@@ -2971,9 +2962,15 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
        after the upload, where the driver would wait for that picture */
     const uint64_t tw = gl_now_ns();
     const GlTexRename rn = gl_tex_rename(src, srcOffset, rowPitch, dst, mip, region);
-    gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
+    const int form = gl_copy_buffer_to_texture_body(cl, src, srcOffset, rowPitch, dst, mip, region);
     gl_tex_rename_finish(dst, mip, region, rn, tw);
     gl_calls_upload_name(dst, t); /* before gl_calls_upload takes the slowest */
+    if (form != GL_UPLOAD_NONE) {
+        const GlTexture *tex = gl_get_texture(dst);
+        const GlFormat *fm = gl_format(tex->format);
+        gl_upload_tally(form, gl_now_ns() - tw,
+                        (uint64_t)rowPitch * (fm->block ? (region.h + 3u) / 4u : region.h), tex);
+    }
     gl_calls_upload(1, t, (uint64_t)rowPitch * region.h, region.w, region.h);
     s_calls.uploadsIn += s_calls.inPass ? 1u : 0u;
     gl_calls_end(GL_CALL_UPLOAD, t);
@@ -3101,48 +3098,14 @@ static bool gl_load_poison(const RhiRenderPassDesc *pass, GlTexture *const *colo
     return true;
 }
 
-/* a buffer-to-texture upload's time by its texture's name (the 10 s
-   line's names; t0 from gl_calls_begin, 0 off OpenGL ES) */
+/* the texture of the 10 s line's slowest upload (t0 from gl_calls_begin, 0
+   off OpenGL ES); each texture's uploads are gl_upload_tally.h's line */
 static void gl_calls_upload_name(RhiTexture dst, uint64_t t0)
 {
     const GlTexture *t = gl_get_texture(dst);
-    if (!t0 || !t) {
-        return;
-    }
-    const uint64_t ns = gl_now_ns() - t0;
-    if (ns > s_calls.worstNs) {
+    if (t0 && t && gl_now_ns() - t0 > s_calls.worstNs) {
         snprintf(s_calls.worstName, sizeof s_calls.worstName, "%s", t->debugName);
     }
-    const size_t n = sizeof s_calls.byName / sizeof s_calls.byName[0];
-    for (size_t i = 0; i < n; i++) {
-        if (s_calls.byName[i].name[0] == '\0' || i == n - 1u ||
-            strcmp(s_calls.byName[i].name, t->debugName) == 0) {
-            if (s_calls.byName[i].name[0] == '\0') {
-                snprintf(s_calls.byName[i].name, sizeof s_calls.byName[i].name, "%s",
-                         i == n - 1u ? "other" : t->debugName);
-            }
-            s_calls.byName[i].n++;
-            s_calls.byName[i].ns += ns;
-            return;
-        }
-    }
-}
-
-static void gl_calls_names_line(double pics)
-{
-    char text[512] = "";
-    size_t at = 0;
-    const size_t n = sizeof s_calls.byName / sizeof s_calls.byName[0];
-    for (size_t i = 0; i < n && s_calls.byName[i].name[0]; i++) {
-        const int w = snprintf(text + at, sizeof text - at, "%s%s %.1f (%.2f ms)", at ? ", " : "",
-                               s_calls.byName[i].name, (double)s_calls.byName[i].n / pics,
-                               (double)s_calls.byName[i].ns / 1e6 / pics);
-        if (w < 0 || (size_t)w >= sizeof text - at) {
-            break;
-        }
-        at += (size_t)w;
-    }
-    GL_LOG("GL calls' uploads into textures by name, a picture's mean: %s", at ? text : "none");
 }
 
 /* ------------------------------------------------- the store draws' check
