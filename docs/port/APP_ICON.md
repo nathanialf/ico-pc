@@ -6,7 +6,8 @@ header is the interface the capture and the window host use), `app_icon_image.c`
 `app_icon_host.c` (the window build's wrappers: the user folder, the disc and the package label, the
 PNG, the "icon changed" flag), `app_icon_window.c`/`.h` (the icon on the window) and
 `macos/app_icon_mac.m` (the Dock icon), `desktop_entry.c`/`.h` (the Linux applications-menu entry),
-`desktop_icon.c`/`.h` (that entry's picture and its refresh at the start),
+`desktop_icon.c`/`.h` (that entry's picture and its refresh at the start), `desktop_host.c`/`.h` (both
+for the window host),
 and for the Windows exe's own icon `app_icon_exe.c`/`.h` (the game's side), `icon_stamp.c`/`.h` (the
 resources built from the `.ico`, the stamp, the command-line quoting) and `tools/ico_icon_stamp.c`
 (the helper that writes them).
@@ -302,7 +303,7 @@ untested here.
 ## The applications menu
 
 Options > Extras > Add to the applications menu (`UI_OPT_EXTRAS_DESKTOP`; Linux only, shown
-from the title while `ui_settings_set_desktop_handler` holds the window host's `desktop_add_handler`,
+from the title while `ui_settings_set_desktop_handler` holds `ico_desktop_host_press` (`desktop_host.c`),
 the Add to Steam row's rule) writes a freedesktop desktop entry and the icon. Nothing is written
 before the press; after it, the start brings those same two files up to date
 ([below](#the-refresh-at-the-start)). `desktop_entry.c` has pure functions over a base folder and the program's path, so
@@ -362,11 +363,15 @@ keep the clear background.
 capture has just made an icon. It acts only on an entry the game itself wrote: the file must be there
 and be, byte for byte but for the program's path, the text above with or without the keywords line
 (`ico_desktop_entry_ours`). Then the icon is written when it is missing or differs, and the keywords
-line is added when the entry lacks it; the program's path stays as the press wrote it. Without such an
+line is added when the entry lacks it. The program's path stays as the press wrote it, unless no file is
+there any more and the running program is the same one (`ico_desktop_entry_same_program`: the same file
+name, or two AppImage files whose names agree up to the version's first digit): such an entry starts
+nothing, so it gets the running program's path, on every desktop. A path that is there is never
+replaced here, another version's included. Without such an
 entry nothing is read further and nothing is written, not even a folder; an entry that somebody
 changed, and an icon that is not a PNG of the game's own form (`ico_app_icon_png_flat` answers -1), are
 left alone. It logs `ico_pc: applications menu: the entry <path> brought up to date:` with what was
-written (`picture`, `keywords line`), the picture's crc32 now and before, and its outline by ChromeOS's
+written (`picture`, `keywords line`, `program`), both programs' paths, the picture's crc32 now and before, and its outline by ChromeOS's
 circle test (`ico_desktop_icon_round`, that test done again), or `could not be brought up to date`, and
 nothing when all is current.
 
@@ -394,7 +399,8 @@ So nothing written into the same entry, the keywords line included, replaces an 
 
 In ChromeOS's Linux environment (`gpu_access_linux.h`, `cros`) the id is therefore
 `ICO_DESKTOP_CHROMEOS_ID` (`desktop_icon.h`, `com.defnf.icopc.icon2`). It is raised by hand when the look
-of the picture changes, and the id it replaces joins `s_earlier` in `desktop_icon.c`; another disc's
+of the picture changes (`desktop_entry_test` holds the look that belongs to the id and fails when only
+one of them changes), and the id it replaces joins `s_earlier` in `desktop_icon.c`; another disc's
 letter or a new capture does not change it, because every new id costs the player's shelf pin (the
 uninstalled app's item is unpinned, `ChromeShelfController::OnAppUninstalledPrepared`). Every other
 Linux desktop keeps `com.defnf.icopc`, one entry, its pins and favourites.
@@ -407,11 +413,19 @@ generic icon. The change of id is therefore spread over the first run:
 1. `ico_desktop_icon_id`, before the window is made: the present id when its entry is there, else an
    earlier id whose entry is there, else the present one.
 2. `ico_desktop_icon_refresh`: the game's own entry under an earlier id is written again under the present
-   one (`ico_desktop_entry_carry`: the program's path as it stands, the picture, the keywords line).
+   one (`ico_desktop_entry_carry`: the picture, the keywords line, the program). It starts the running
+   program when the old path is the same one (each version may have its own folder, and another version's
+   window would carry the old id and match nothing) or is gone; another file that is there, such as a
+   script of the player's, stays. While a new capture of the letter is due (`ico_app_icon_wanted` 1) this
+   waits for the capture, or for the close when none came: ChromeOS may keep the first letter it reads.
    The old one stays, because the open window belongs to it, so the launcher shows the game twice until
    the game is closed. A press of the row in that run writes the present id at once too.
 3. `ico_desktop_icon_close`, when the window is gone: the old entry and its picture are removed. A run
-   that did not close properly leaves that to step 1 of the next start.
+   that did not close properly leaves that to step 1 of the next start. A run whose window carries the old
+   id holds a shared `flock` on the old entry's file, and the removal needs it alone, so a second copy
+   started meanwhile leaves the entry to a later close or start. A copy older than this rule takes no
+   lock; by the source above, removing the entry then closes browser windows only and unpins it, so that
+   window stays and may lose its icon.
 
 An entry somebody changed, or one with the player's own picture, is neither carried nor removed, and the
 window goes on matching it. The start logs `ico_pc: applications menu: ChromeOS: the window is named
@@ -424,7 +438,8 @@ The applications menu's are `desktop_entry_test` (`desktop_entry`: the exact fil
 quoting for a path with a space, `$`, `"`, `\`, a backtick and `%`, the refusals, the data folder
 rule, the install over a fake folder with the PNG byte for byte and no `.tmp` left, and the refresh: an
 entry without the line, one without an icon, none, a changed one, the player's own picture; the change of
-id on ChromeOS and its absence elsewhere; the circle test) and the
+id on ChromeOS and its absence elsewhere; the program's path; the look held to the id; the circle test),
+`desktop_host_test` (`desktop_host`: the id read back from SDL's metadata over a first and a next run) and the
 Extras row's in `settings_desktop_test` (`settings_desktop`: hidden without a handler and on the pause
 menu, after Add to Steam, Cross and the popups, the strings), with the row counts in `settings_test`
 and the other Extras tests.

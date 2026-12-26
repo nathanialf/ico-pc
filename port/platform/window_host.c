@@ -130,8 +130,7 @@
 #elif !defined(ICO_IOS)
 #include "steam_shortcut.h"
 #if defined(__linux__) && !defined(__ANDROID__)
-#include "desktop_entry.h"
-#include "desktop_icon.h"
+#include "desktop_host.h"
 #endif
 #endif
 #include "upscale_pictures.h"
@@ -547,74 +546,6 @@ static int steam_add_handler(void)
 {
     return ico_steam_add_this_game();
 }
-#endif
-
-/* Extras > Add to the applications menu: Linux only (a desktop entry for the
-   freedesktop menus; port/platform/desktop_entry.h). The program is the one
-   Add to Steam starts: the AppImage file when run from one. The picture is
-   the icon the title screen's capture made, on its plate (desktop_icon.h);
-   before it exists the entry is
-   written without one (the menu then shows its generic icon) and the log
-   says so. */
-#if defined(__linux__) && !defined(__ANDROID__)
-/* ChromeOS's Linux environment, whose entry has an id of its own */
-static int on_chromeos(void)
-{
-    const IcoGpuAccessFacts *f = ico_gpu_access_current();
-    return f != NULL && f->cros;
-}
-
-static int desktop_add_handler(void)
-{
-    char exe[1024], home[1024], png[1024];
-
-    if (ico_steam_self_exe(exe, sizeof(exe)) != 0 ||
-        ico_desktop_entry_data_home(home, sizeof(home)) != 0) {
-        fprintf(stderr, "ico_pc: applications menu: no program path or data folder\n");
-        return UI_DESKTOP_FAILED;
-    }
-    if (ico_app_icon_current_path(png, sizeof(png), 0) != 0) {
-        png[0] = '\0';
-    }
-    return ico_desktop_icon_press(home, on_chromeos(), exe, png) == 0 ? UI_DESKTOP_DONE
-                                                                      : UI_DESKTOP_FAILED;
-}
-
-/* an entry an earlier press wrote gets the present icon, at the start and
-   when the title's capture has just made one; nothing without an entry */
-static void desktop_icon_refresh(void)
-{
-    char home[1024], png[1024];
-
-    if (ico_desktop_entry_data_home(home, sizeof(home)) == 0 &&
-        ico_app_icon_current_path(png, sizeof(png), 0) == 0) {
-        (void)ico_desktop_icon_refresh(home, on_chromeos(), png);
-    }
-}
-
-/* the id the window carries (desktop_icon.h), before SDL starts */
-static const char *desktop_window_id(void)
-{
-    char home[1024];
-    (void)ico_desktop_entry_data_home(home, sizeof(home)); /* "" when there is none */
-    return ico_desktop_icon_id(home, on_chromeos());
-}
-
-/* the window is gone: an entry under an earlier id may go too */
-static void desktop_icon_close(void)
-{
-    char home[1024];
-    if (ico_desktop_entry_data_home(home, sizeof(home)) == 0) {
-        (void)ico_desktop_icon_close(home, on_chromeos());
-    }
-}
-#else
-static const char *desktop_window_id(void)
-{
-    return "com.defnf.icopc";
-}
-
-static void desktop_icon_close(void) {}
 #endif
 
 /* Extras > Export textures: the job (texpack_export.h) as the menu's */
@@ -2305,8 +2236,7 @@ int ico_window_open(unsigned int gsH)
     /* the name the desktop shows for the game, e.g. in KDE's list of what
        keeps the computer awake (SDL's D-Bus inhibit sends it); Android and
        iOS set SDL_HINT_APP_NAME, which SDL prefers */
-    SDL_SetAppMetadata("ICO PC", ICO_VERSION_LABEL[0] != '\0' ? ICO_VERSION_LABEL : NULL,
-                       desktop_window_id());
+    ico_desktop_host_metadata(ICO_VERSION_LABEL[0] != '\0' ? ICO_VERSION_LABEL : NULL);
     /* SDL's own log into the pump's ring (pump_watch.h), the controllers'
        and the system's lines down to VERBOSE (issue 105: a stall after a
        controller change is shown beside the joystick drivers' own steps);
@@ -2899,9 +2829,9 @@ open_window:
     ui_settings_set_steam_handler(steam_add_handler);
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
-    /* Extras > Add to the applications menu (Linux only; desktop_add_handler) */
-    ui_settings_set_desktop_handler(desktop_add_handler);
-    desktop_icon_refresh();
+    /* Extras > Add to the applications menu (Linux only; desktop_host.h) */
+    ui_settings_set_desktop_handler(ico_desktop_host_press);
+    ico_desktop_host_refresh(1);
 #endif
     ui_settings_set_texture_export_host(&s_texExportHost);
     /* Graphics > Graphics API lists the renderers this build links (the page
@@ -3607,7 +3537,7 @@ int ico_window_pump(void)
     if (ico_app_icon_changed_take()) {
         (void)ico_app_icon_apply(s_window);
 #if defined(__linux__) && !defined(__ANDROID__)
-        desktop_icon_refresh();
+        ico_desktop_host_refresh(0);
 #endif
     }
     rd_pipelines_lazy_tick();
@@ -5684,7 +5614,9 @@ void ico_window_close(void)
     ico_exit_quit_unwatch_signals();
     /* audio_host.h; start_music_host.h: the music's worker left running */
     window_sdl_end(ico_audio_sdl_open_left() || start_music_host_left());
-    desktop_icon_close();
+#if defined(__linux__) && !defined(__ANDROID__)
+    ico_desktop_host_close();
+#endif
 }
 
 /* The shortcuts pressed in this pump's input step (port/input/shortcuts.h;

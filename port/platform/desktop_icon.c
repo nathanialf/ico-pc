@@ -3,9 +3,14 @@
  */
 #include "desktop_icon.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/file.h>
+#include <unistd.h>
+
+#include <fcntl.h>
 
 #include "miniz.h"
 
@@ -22,6 +27,29 @@
    latest first */
 static const char *const s_earlier[] = {ICO_DESKTOP_APP_ID};
 #define EARLIER (sizeof(s_earlier) / sizeof(s_earlier[0]))
+
+/* the lock on the entry this run's window belongs to, -1 none */
+static int s_held = -1;
+
+/* the entry's file open with the lock how (LOCK_SH, LOCK_EX), or -1; *busy: a
+   running copy of the game has it */
+static int lock_entry(const char *dataHome, const char *id, int how, int *busy)
+{
+    char file[4096];
+    int fd;
+
+    *busy = 0;
+    if (ico_desktop_entry_path(file, sizeof(file), dataHome, id) != 0 ||
+        (fd = open(file, O_RDONLY | O_CLOEXEC)) < 0) {
+        return -1;
+    }
+    if (flock(fd, how | LOCK_NB) != 0) {
+        *busy = errno == EWOULDBLOCK;
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
 
 static const char *present_id(int chromeos)
 {
@@ -142,6 +170,10 @@ const char *ico_desktop_icon_id(const char *dataHome, int chromeos)
             id = s_earlier[i];
         }
     }
+    if (id != present_id(chromeos)) {
+        int busy;
+        s_held = lock_entry(dataHome, id, LOCK_SH, &busy);
+    }
     fprintf(stderr,
             "ico_pc: applications menu: ChromeOS: the window is named %s; the entry %s: %s, an "
             "earlier one: %s\n",
@@ -174,13 +206,14 @@ int ico_desktop_icon_press(const char *dataHome, int chromeos, const char *exe,
     return r;
 }
 
-int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *iconPath)
+int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *exe,
+                             const char *iconPath, int wait)
 {
     const char *id = present_id(chromeos);
     const char *from = id;
     IcoDesktopEntryChange ch;
     IcoDesktopIconRound rd = {0};
-    char entry[4096] = "", text[160];
+    char entry[4096] = "", text[160], program[2200] = "";
     uint8_t *png;
     size_t n;
     int r;
@@ -193,30 +226,47 @@ int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *ico
             }
         }
     }
-    if (ico_desktop_entry_kind(dataHome, from) != ICO_DESKTOP_ENTRY_OURS ||
-        ico_desktop_icon_png(iconPath, &png, &n, &rd) != 0) {
+    if (ico_desktop_entry_kind(dataHome, from) != ICO_DESKTOP_ENTRY_OURS) {
         return 0;
     }
-    r = from == id ? ico_desktop_entry_refresh(dataHome, id, png, n, &ch)
-                   : ico_desktop_entry_carry(dataHome, from, id, png, n, &ch);
+    if (from != id && wait) {
+        fprintf(stderr,
+                "ico_pc: applications menu: the entry %s gets its new name %s once the title "
+                "has made this version's icon, or when the game closes\n",
+                from, id);
+        return ICO_DESKTOP_WAITS;
+    }
+    if (ico_desktop_icon_png(iconPath, &png, &n, &rd) != 0) {
+        return 0;
+    }
+    r = from == id ? ico_desktop_entry_refresh(dataHome, id, exe, png, n, &ch)
+                   : ico_desktop_entry_carry(dataHome, from, id, exe, png, n, &ch);
     free(png);
     if (r == 0) {
         return 0;
     }
     (void)ico_desktop_entry_path(entry, sizeof(entry), dataHome, id);
     picture_text(&ch, &rd, text, sizeof(text));
+    if (ch.program) {
+        snprintf(program, sizeof(program), "%s, was %s", exe, ch.was);
+    } else {
+        snprintf(program, sizeof(program), "%s, kept (running: %s)", ch.was, exe);
+    }
     if (r < 0) {
         fprintf(stderr, "ico_pc: applications menu: the entry %s could not be brought up to date\n",
                 entry);
     } else if (from == id) {
-        fprintf(stderr, "ico_pc: applications menu: the entry %s brought up to date:%s%s; %s\n",
-                entry, ch.picture ? " picture" : "", ch.keywords ? " keywords line" : "", text);
+        fprintf(stderr,
+                "ico_pc: applications menu: the entry %s brought up to date:%s%s%s; %s; "
+                "program %s\n",
+                entry, ch.picture ? " picture" : "", ch.keywords ? " keywords line" : "",
+                ch.program ? " program" : "", text, program);
     } else {
         fprintf(stderr,
-                "ico_pc: applications menu: ChromeOS keeps the first icon it read for an entry's "
-                "name: the entry %s written again as %s (the program's path kept); %s; the "
-                "old one goes when the game closes\n",
-                from, entry, text);
+                "ico_pc: applications menu: ChromeOS: the entry %s written again as %s, a name "
+                "it has kept no icon for (by Chromium's source d9d082a9, read, not run); %s; "
+                "program %s; the old entry goes when the game closes\n",
+                from, entry, text, program);
     }
     return r;
 }
@@ -225,13 +275,29 @@ int ico_desktop_icon_close(const char *dataHome, int chromeos)
 {
     int gone = 0;
 
+    if (s_held >= 0) {
+        close(s_held); /* this run's window is gone */
+        s_held = -1;
+    }
     if (!chromeos ||
         ico_desktop_entry_kind(dataHome, present_id(chromeos)) == ICO_DESKTOP_ENTRY_NONE) {
         return 0;
     }
     for (size_t i = 0; i < EARLIER; i++) {
-        const int r = ico_desktop_entry_remove(dataHome, s_earlier[i]);
+        int busy, r;
+        const int fd = lock_entry(dataHome, s_earlier[i], LOCK_EX, &busy);
 
+        if (busy) {
+            fprintf(stderr,
+                    "ico_pc: applications menu: the earlier entry %s stays: another running "
+                    "copy of the game has its window under it\n",
+                    s_earlier[i]);
+            continue;
+        }
+        r = ico_desktop_entry_remove(dataHome, s_earlier[i]);
+        if (fd >= 0) {
+            close(fd);
+        }
         if (r != 0) {
             fprintf(stderr, "ico_pc: applications menu: the earlier entry %s in %s %s\n",
                     s_earlier[i], dataHome, r > 0 ? "removed" : "could not be removed");

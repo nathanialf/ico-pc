@@ -22,7 +22,8 @@
 #include <stdint.h>
 
 /* The present id on ChromeOS.  Raising it: the id it replaces goes into
-   desktop_icon.c's s_earlier. */
+   desktop_icon.c's s_earlier.  desktop_entry_test holds the look this id
+   stands for. */
 #define ICO_DESKTOP_CHROMEOS_ID "com.defnf.icopc.icon2"
 
 /* The picture's outline as ChromeOS judges it (Chromium's
@@ -51,7 +52,9 @@ int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n,
    is there (ChromeOS finds the window's entry by the id alone, and knows an
    entry this run writes only some seconds later), else the present one.
    First ends what a run that did not close left (ico_desktop_icon_close).
-   One log line on ChromeOS. */
+   A run whose window carries an earlier id holds a lock (flock) on that
+   entry's file until its own close, so another copy of the game started
+   meanwhile leaves the entry.  One log line on ChromeOS. */
 const char *ico_desktop_icon_id(const char *dataHome, int chromeos);
 
 /* Extras > Add to the applications menu: the entry for the program at exe
@@ -63,15 +66,20 @@ int ico_desktop_icon_press(const char *dataHome, int chromeos, const char *exe,
 /* An entry this game wrote under dataHome on an earlier press gets the
    present picture when it has another one or none
    (ico_desktop_entry_refresh); on ChromeOS an entry under an earlier id is
-   written again under the present one (ico_desktop_entry_carry).  Without
-   such an entry nothing is read or written.  One log line when something was
-   written or failed.  1 written, 0 nothing to do, -1 failed. */
-int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *iconPath);
+   written again under the present one (ico_desktop_entry_carry), but with
+   wait not in this call: the letter is about to be made again, and ChromeOS
+   may keep the first one it reads.  exe: the running program ("" not
+   known).  Without such an entry nothing is read or written.  One log line
+   when something was written, failed or waits.  1 written, 0 nothing to do,
+   -1 failed, ICO_DESKTOP_WAITS. */
+#define ICO_DESKTOP_WAITS 2
+int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *exe,
+                             const char *iconPath, int wait);
 
 /* The game's window is gone (or not made yet): on ChromeOS the entries this
    game wrote under earlier ids are removed once the present id's is there.
-   Not before: the open window belongs to the earlier one.  One log line for
-   each.  How many went. */
+   Not before: the open window belongs to the earlier one; and not while
+   another running copy's window does.  One log line for each.  How many went. */
 int ico_desktop_icon_close(const char *dataHome, int chromeos);
 
 #endif

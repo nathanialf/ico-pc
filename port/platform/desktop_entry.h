@@ -71,24 +71,36 @@ typedef struct IcoDesktopEntryChange {
     int hadPicture;  /* there was a picture of the game's before */
     uint32_t oldCrc; /* its crc32 */
     uint32_t newCrc; /* the crc32 of png[0..pngN) */
+    int program;     /* the program's path replaced by the running one */
+    char was[1024];  /* the path that stood there ("" not to be read) */
 } IcoDesktopEntryChange;
+
+/* Whether the programs at was and now are the game: the same file name, or
+   two AppImage files whose names agree up to their first digit (the
+   version). */
+int ico_desktop_entry_same_program(const char *was, const char *now);
 
 /* Brings the two files of an entry this game wrote up to date: the icon when
    it is missing or differs from png[0..pngN), then the entry's keywords
-   line; the program's path in it stays as it is.  Nothing is touched when
+   line.  The program's path in it stays as it is, but for one that starts
+   nothing any more: no file is there and the running program exe ("" or not
+   there: not known) is the same one (ico_desktop_entry_same_program).  Nothing is touched when
    the entry is not the game's (ico_desktop_entry_kind) or the picture there
    is not a file this game writes (ico_app_icon_png_flat -1: the player's
    own).  1 when something was written, 0 when nothing was to do, -1 on a
    failure. */
-int ico_desktop_entry_refresh(const char *dataHome, const char *id, const unsigned char *png,
-                              size_t pngN, IcoDesktopEntryChange *ch);
+int ico_desktop_entry_refresh(const char *dataHome, const char *id, const char *exe,
+                              const unsigned char *png, size_t pngN, IcoDesktopEntryChange *ch);
 
 /* Writes the entry the game wrote as `from` a second time as `to`, with the
-   picture png[0..pngN) and the program's path as it stands in the old one,
-   which stays (ico_desktop_entry_remove).  0 and nothing written when there
+   picture png[0..pngN); the old one stays (ico_desktop_entry_remove).  It
+   starts the running program exe when the old path is the same program (an
+   older version's folder, whose window would carry the old id) or is not
+   there any more; another file that is there (a script of the player's)
+   stays the one to start.  0 and nothing written when there
    is something at `to`, when `from` is not the game's, or when a picture of
    either is the player's own; 1 written, -1 on a failure. */
-int ico_desktop_entry_carry(const char *dataHome, const char *from, const char *to,
+int ico_desktop_entry_carry(const char *dataHome, const char *from, const char *to, const char *exe,
                             const unsigned char *png, size_t pngN, IcoDesktopEntryChange *ch);
 
 /* Removes the entry id and its picture when both are the game's (a missing

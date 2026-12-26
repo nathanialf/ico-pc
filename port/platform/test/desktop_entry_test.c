@@ -9,18 +9,24 @@
  * name, the PNG byte for byte, no .tmp left, a second install replacing the
  * first.  Then the start's refresh (desktop_icon.c) over the same folder: an
  * entry an earlier version wrote gets the plated icon and the keywords line,
- * its program path kept, and a second start writes nothing; no entry, an
+ * its program path kept (but for a file that is gone), and a second start writes nothing; no entry, an
  * entry somebody changed and a picture of the player's own: nothing written.
  * On ChromeOS the same entry goes on under the present id: written again in
  * the first run, the old one removed when the window is gone or at the next
  * start, the window's id the one whose entry ChromeOS knows; the player's
  * own files stay, and no other desktop sees any of it.  The picture's
  * outline by ChromeOS's circle test: the plate passes, a bare letter not.
+ * The look that belongs to the present id is held here: a change of it must
+ * raise the id.
  * argv[1]: a folder the test may write in.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
+#include <unistd.h>
+
+#include <fcntl.h>
 
 #include "../render/rd_png.h"
 #include "app_icon.h"
@@ -93,6 +99,105 @@ static int gone(const char *path)
     return ico_path_kind(path, NULL, NULL) == -1;
 }
 
+#define LOOK(cond)                                                                                 \
+    do {                                                                                           \
+        if (!(cond)) {                                                                             \
+            printf("FAIL %s:%d: %s: the menu picture's look changed. ChromeOS shows a new look "   \
+                   "only under a new id: raise ICO_DESKTOP_CHROMEOS_ID (desktop_icon.h), put the " \
+                   "id it replaces first in desktop_icon.c's s_earlier, then set this look\n",     \
+                   __FILE__, __LINE__, #cond);                                                     \
+            fails++;                                                                               \
+        }                                                                                          \
+    } while (0)
+
+static int near(const uint8_t *p, int r, int g, int b)
+{
+    return p[3] >= 250 && abs(p[0] - r) <= 6 && abs(p[1] - g) <= 6 && abs(p[2] - b) <= 6;
+}
+
+/* the look that goes with the present id: the plate's size and colour, the
+   letter's place and size, of a white bar 60 x 214 */
+static void look_case(const uint8_t *letter)
+{
+    static uint8_t p[ICO_ICON_SIZE * ICO_ICON_SIZE * 4];
+    const int S = ICO_ICON_SIZE;
+    int wide = 0, tall = 0, bar = 0;
+
+    LOOK(strcmp(ICO_DESKTOP_CHROMEOS_ID, "com.defnf.icopc.icon2") == 0);
+    CHECK(ico_icon_plate(letter, p) == 0);
+    for (int i = 0; i < S; i++) {
+        wide += p[(S / 2 * S + i) * 4 + 3] >= 128;
+        tall += p[(i * S + S / 2) * 4] >= 128;
+        bar += p[(S / 2 * S + i) * 4] >= 128;
+    }
+    LOOK(abs(wide - 232) <= 2);
+    LOOK(near(p + (S / 2 * S + 40) * 4, 0x2B, 0x26, 0x20));
+    LOOK(near(p + (S / 2 * S + 215) * 4, 0x2B, 0x26, 0x20));
+    LOOK(near(p + (20 * S + S / 2) * 4, 0x2B, 0x26, 0x20));
+    LOOK(near(p + (S / 2 * S + S / 2) * 4, 255, 255, 255));
+    LOOK(p[3] == 0);
+    LOOK(abs(tall - 177) <= 4 && abs(bar - 50) <= 4);
+}
+
+/* the program an entry starts after the change of id and after a refresh:
+   (was, there: an old path that is there or not; now) */
+static void program_cases(const char *base, const char *data, const char *icon,
+                          const uint8_t *plated, size_t platedN)
+{
+    static const struct {
+        const char *was, *now;
+        int there, carried, refreshed; /* 1: the running program */
+    } k[] = {
+        {"v1/ico_pc", "v2/ico_pc", 1, 1, 0},     /* an older version's folder */
+        {"v1/ico_pc", "v2/ico_pc", 0, 1, 1},     /* the same, deleted */
+        {"v1/play $%.sh", "v2/ico_pc", 1, 0, 0}, /* the player's script */
+        {"v1/play $%.sh", "v2/ico_pc", 0, 1, 0}, /* which is gone */
+        {"v1/ICO-v0.12.8-x86_64.AppImage", "v2/ICO-v0.12.9-x86_64.AppImage", 1, 1, 0},
+        {"v1/ICO-v0.12.8-x86_64.AppImage", "v2/ICO-v0.12.9-x86_64.AppImage", 0, 1, 1},
+        {"v1/ico_pc", "v2/gone", 0, 0, 0}, /* the running one not there */
+    };
+
+    char was[1200], now[1200], p[1200], e[1200], want[4096];
+
+    snprintf(p, sizeof(p), "%s/v1", base);
+    ico_mkdir(p);
+    snprintf(p, sizeof(p), "%s/v2", base);
+    ico_mkdir(p);
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        for (int carry = 0; carry < 2; carry++) {
+            const char *id = carry ? ICO_DESKTOP_CHROMEOS_ID : ID;
+            const int over = carry ? k[i].carried : k[i].refreshed;
+
+            printf("program case %d, %s\n", (int)i, carry ? "new id" : "same id");
+            snprintf(was, sizeof(was), "%s/%s", base, k[i].was);
+            snprintf(now, sizeof(now), "%s/%s", base, k[i].now);
+            if (k[i].there) {
+                put(was, "x", 1);
+            }
+            if (strstr(now, "gone") == NULL) {
+                put(now, "x", 1);
+            }
+            /* the entry an earlier press wrote, its picture up to date */
+            CHECK(ico_desktop_entry_text(want, sizeof(want), ID, was, 1) == 0);
+            snprintf(e, sizeof(e), "%s/applications/" ID ".desktop", data);
+            put(e, want, strlen(want));
+            snprintf(e, sizeof(e), "%s/icons/hicolor/256x256/apps/" ID ".png", data);
+            put(e, plated, platedN);
+            CHECK(ico_desktop_icon_refresh(data, carry, now, icon, 0) == (carry || over));
+            CHECK(ico_desktop_entry_text(want, sizeof(want), id, over ? now : was, 1) == 0);
+            snprintf(e, sizeof(e), "%s/applications/%s.desktop", data, id);
+            CHECK(same_file(e, want, strlen(want)));
+            CHECK(ico_desktop_icon_refresh(data, carry, now, icon, 0) == 0);
+            CHECK(ico_desktop_icon_close(data, carry) == carry);
+            CHECK(ico_desktop_entry_remove(data, id) == 1);
+            ico_remove(was);
+            ico_remove(now);
+        }
+    }
+    CHECK(!ico_desktop_entry_same_program("/a/Other-1.AppImage", "/a/ICO-1.AppImage"));
+    CHECK(!ico_desktop_entry_same_program("/a/ico_pc2", "/a/ico_pc"));
+}
+
 /* the same over ChromeOS's rule (it keeps the first picture it read for an
    id): the entry of an earlier version goes on under the present id */
 static void chromeos_cases(const char *data, const char *icon, const uint8_t *raw, size_t rawN,
@@ -122,17 +227,20 @@ static void chromeos_cases(const char *data, const char *icon, const uint8_t *ra
 
     /* no entry: nothing written; the window already has the present id */
     CHECK(strcmp(ico_desktop_icon_id(data, 1), "com.defnf.icopc.icon2") == 0);
-    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0 && gone(e1) && gone(e2) && gone(p2));
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 0 && gone(e1) && gone(e2) && gone(p2));
 
     /* the first run: the window keeps the id ChromeOS knows, the entry is
        there twice until the window is gone, then once */
     put(e1, old, strlen(old));
     put(p1, plated, platedN);
     CHECK(strcmp(ico_desktop_icon_id(data, 1), ID) == 0);
-    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 1);
+    /* the letter is about to be made again: not yet */
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 1) == ICO_DESKTOP_WAITS && gone(e2));
+    CHECK(gone(p2));
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 1);
     CHECK(same_file(e2, want, strlen(want)) && same_file(p2, plated, platedN));
     CHECK(same_file(e1, old, strlen(old)) && same_file(p1, plated, platedN));
-    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0); /* after a capture */
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 0); /* after a capture */
     CHECK(ico_desktop_icon_close(data, 1) == 1);
     CHECK(gone(e1) && gone(p1) && same_file(e2, want, strlen(want)));
     CHECK(ico_desktop_icon_close(data, 1) == 0);
@@ -140,15 +248,39 @@ static void chromeos_cases(const char *data, const char *icon, const uint8_t *ra
     /* the next run: the present id, nothing written; another letter stays
        under it */
     CHECK(strcmp(ico_desktop_icon_id(data, 1), "com.defnf.icopc.icon2") == 0);
-    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 0);
     put(p2, raw, rawN);
-    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 1);
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 1);
     CHECK(same_file(p2, plated, platedN) && same_file(e2, want, strlen(want)) && gone(e1));
 
     /* a first run that was killed: the next start ends it */
     put(e1, old, strlen(old));
     CHECK(strcmp(ico_desktop_icon_id(data, 1), "com.defnf.icopc.icon2") == 0);
     CHECK(gone(e1) && same_file(e2, want, strlen(want)));
+
+    /* another copy's window is still under the old id (its lock on the
+       file): a second start and close leave the entry, the next takes it */
+    put(e1, old, strlen(old));
+    {
+        const int fd = open(e1, O_RDONLY);
+        CHECK(fd >= 0 && flock(fd, LOCK_SH | LOCK_NB) == 0);
+        CHECK(strcmp(ico_desktop_icon_id(data, 1), "com.defnf.icopc.icon2") == 0);
+        CHECK(ico_desktop_icon_close(data, 1) == 0 && !gone(e1));
+        close(fd);
+    }
+    CHECK(ico_desktop_icon_close(data, 1) == 1 && gone(e1));
+
+    /* and this run's own window under the old id holds that lock itself */
+    ico_remove(e2);
+    put(e1, old, strlen(old));
+    CHECK(strcmp(ico_desktop_icon_id(data, 1), ID) == 0);
+    {
+        const int fd = open(e1, O_RDONLY);
+        CHECK(fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0);
+        (void)ico_desktop_icon_close(data, 1);
+        CHECK(flock(fd, LOCK_EX | LOCK_NB) == 0);
+        close(fd);
+    }
 
     /* the player's changes: an entry of theirs under the old id is neither
        carried nor removed, nor one with their picture */
@@ -157,11 +289,11 @@ static void chromeos_cases(const char *data, const char *icon, const uint8_t *ra
     snprintf(want, sizeof(want), "%sComment=mine\n", old);
     put(e1, want, strlen(want));
     CHECK(strcmp(ico_desktop_icon_id(data, 1), ID) == 0);
-    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0 && gone(e2) && gone(p2));
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 0 && gone(e2) && gone(p2));
     CHECK(ico_desktop_icon_close(data, 1) == 0 && same_file(e1, want, strlen(want)));
     put(e1, old, strlen(old));
     put(p1, theirs, sizeof(theirs));
-    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0 && gone(e2) && gone(p2));
+    CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 0 && gone(e2) && gone(p2));
 
     /* a press in the first run: the present id at once, the old one (its
        picture the game's) at the close; the player's picture keeps it */
@@ -178,7 +310,7 @@ static void chromeos_cases(const char *data, const char *icon, const uint8_t *ra
     put(e1, old, strlen(old));
     put(p1, plated, platedN);
     CHECK(strcmp(ico_desktop_icon_id(data, 0), ID) == 0);
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0);
     CHECK(ico_desktop_icon_press(data, 0, "/games/ico_pc", icon) == 0);
     CHECK(ico_desktop_icon_close(data, 0) == 0 && !gone(e1) && !gone(p1) && gone(e2) && gone(p2));
     ico_remove(e1);
@@ -218,6 +350,7 @@ static void refresh_cases(const char *base)
     CHECK(round.round && round.width > 0.90 && round.width < 0.917 && round.off < 0.001);
     ico_desktop_icon_round(letter, ICO_ICON_SIZE, &round);
     CHECK(!round.round && round.off > 0.02);
+    look_case(letter);
     memset(letter, 255, sizeof(letter));
     ico_desktop_icon_round(letter, ICO_ICON_SIZE, &round);
     CHECK(!round.round && round.width > 1.2);
@@ -244,48 +377,49 @@ static void refresh_cases(const char *base)
     ico_rmdir(data);
 
     /* the row never pressed: not even a folder */
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0);
     CHECK(ico_path_kind(data, NULL, NULL) == -1);
 
     /* the entry and the bare letter of an earlier version */
     CHECK(ico_desktop_entry_install(data, ID, "/games/my dir/ico_pc", raw, rawN) == 0);
     put(entry, old, sizeof(old) - 1);
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 1);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 1);
     snprintf(now, sizeof(now), "%sKeywords=ICO;\n", old);
     CHECK(same_file(pic, plated, platedN));
     CHECK(same_file(entry, now, strlen(now)));
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0); /* the next start */
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0); /* the next start */
 
     /* an entry written before the game had made its icon */
     put(entry, old, sizeof(old) - 1);
     ico_remove(pic);
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 1);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 1);
     CHECK(same_file(pic, plated, platedN) && same_file(entry, now, strlen(now)));
 
     /* the player's own picture: it and the entry stay */
     put(entry, old, sizeof(old) - 1);
     put(pic, theirs, sizeof(theirs));
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0);
     CHECK(same_file(pic, theirs, sizeof(theirs)) && same_file(entry, old, sizeof(old) - 1));
 
     /* entries that are not the game's own words: another name, a line more */
     put(pic, raw, rawN);
     snprintf(now, sizeof(now), "%sComment=mine\n", old);
     put(entry, now, strlen(now));
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0);
     CHECK(same_file(entry, now, strlen(now)) && same_file(pic, raw, rawN));
     snprintf(now, sizeof(now), "%s", old);
     memcpy(strstr(now, "ICO"), "Ico", 3);
     put(entry, now, strlen(now));
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0);
     CHECK(same_file(entry, now, strlen(now)) && same_file(pic, raw, rawN));
 
     /* the entry removed, its icon left: nothing comes back */
     ico_remove(entry);
-    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0);
     CHECK(ico_path_kind(entry, NULL, NULL) == -1 && same_file(pic, raw, rawN));
     ico_remove(pic);
     chromeos_cases(data, icon, raw, rawN, plated, platedN);
+    program_cases(base, data, icon, plated, platedN);
     free(raw);
     free(plated);
 }
