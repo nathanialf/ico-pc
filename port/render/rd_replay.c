@@ -114,6 +114,7 @@
 #include "rd_upscale.h"
 #include "rd_mesh.h"
 #include "rd_tex.h"
+#include "rd_tex_need.h" /* a changed texture uploaded when a draw samples it */
 #include "shader_consts.h"
 #include "shaders_gen.h"
 #include "rd_vu_skin_check.h"
@@ -2055,6 +2056,7 @@ static RhiTexture resolveTexture(Replay *r, RdTargetRec *drawTarget, uint32_t dr
         if (!t->rhi.id || t->state != RHI_STATE_SHADER_READ) {
             return g_rd.dummy;
         }
+        rd__tex_need_sampled(t);
         *w = t->w;
         *h = t->h;
         *textured = 1;
@@ -3584,6 +3586,7 @@ void rd__overlay_draw(RhiCommandList cl, RhiFormat fmt, RdUniform frame, uint8_t
             rd__log_once(RD_ONCE_BAD_TEX, "overlay prims with an unknown or unready texture");
             return;
         }
+        rd__tex_need_sampled(r);
         t = r->rhi;
         tw = r->w;
         th = r->h;
@@ -4886,6 +4889,7 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (d->texEnabled) {
         RdTexRec *t = rd__tex_rec(r->st.tex);
         if (t && t->kind == RD_TEXKIND_IMAGE && t->rhi.id && t->state == RHI_STATE_SHADER_READ) {
+            rd__tex_need_sampled(t);
             srcTex = t->rhi;
             /* texture packs: a replacement's UVs as replacementUv has them */
             tw = t->replacement && t->uvW && t->uvH ? t->uvW : t->w;
@@ -5405,11 +5409,14 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     g_rd.replayCounter++;
     rd__passring_frame(g_rdPerf.replay, f->number, keep); /* the loss report's names */
     rd__diag_frame(NULL, 0);
-    rd_cpu_start();                       /* the upload's phases (rd_cpu_phase.c) */
+    rd_cpu_start(); /* the upload's phases (rd_cpu_phase.c) */
+    const RdFrame *const asked = f;
+    rd__tex_need_named(f);                /* the decodes kept back of its textures */
     f = rd__hold_frame(f, keep, present); /* the paused scene's hold (rd_hold.c) */
-    rd__tex_levels_scan(f, keep);         /* the levels its draws reach (rd_upload.c) */
-    f = rd__vis_frame(f, keep);           /* the scene draws off the target: NOPs (rd_vis.c) */
-    f = rd__f2b_frame(f, keep);           /* list 0's opaque runs front to back (rd_f2b.c) */
+    const bool whole = f == asked && !keep;
+    rd__tex_levels_scan(f, keep); /* the levels its draws reach (rd_upload.c) */
+    f = rd__vis_frame(f, keep);   /* the scene draws off the target: NOPs (rd_vis.c) */
+    f = rd__f2b_frame(f, keep);   /* list 0's opaque runs front to back (rd_f2b.c) */
     rd_cpu_mark(RD_CPU_U_CULL);
     /* the pass window's count starts again (rd__replay_set_window) */
     g_rdWin.passes = g_rdWin.lastDraws = g_rdWin.drawn = 0;
@@ -5424,6 +5431,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
          * ring's size), and the deferred text first (sets g_rd.deferText) */
         rd__overlay_collect(f, keep);
     }
+    rd__tex_need(asked, f, keep, whole); /* the changed textures it draws (rd_tex_need.h) */
     if (!rd__ensure_ring(rd__estimate_ring(f, keep) + rd__overlay_ring_bytes())) {
         rd__log("could not allocate the upload ring");
         return false;

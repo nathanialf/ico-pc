@@ -850,7 +850,9 @@ static void readTex(RdHoldIn *in, uint32_t id, uint32_t l, uint32_t i)
     }
     int what;
     const uint64_t serial = rd__hold_tex_serial(id, &what);
-    const bool waiting = t->dirty != 0;
+    /* one no draw sampled in the last whole replay waits for a draw, not for
+       the next picture (rd_tex_need.h): the scene held has none of it */
+    const bool waiting = t->dirty && !t->left;
     if (serial > in->texGen || (waiting && !in->texWaiting)) {
         in->texId = id;
         in->texList = l;

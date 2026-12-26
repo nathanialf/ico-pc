@@ -117,6 +117,7 @@
 #include "rd_mesh.h"
 #include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
 #include "rd_perf_hooks.h"
+#include "rd_tex_decode.h" /* rdtex__settle_jobs */
 #include "rd_vis.h"
 #include "rd_vis_cost.h" /* the walks' sums for the 10 s line */
 #include "shader_consts.h"
@@ -1705,7 +1706,7 @@ static void hizCollect(VisWalk *w, const RdFrame *f, int keep)
      * proof reads the texels a dirty texture is about to upload.  A wait
      * for the decode workers, timed apart (hizSettleMs), not the test's */
     const double ts = rd__now_ms();
-    rdtex_settle();
+    rdtex__settle_jobs();
     const double t0 = rd__now_ms();
     w->n.hizSettleMs += t0 - ts;
     rd__vis_hiz_collect_begin();

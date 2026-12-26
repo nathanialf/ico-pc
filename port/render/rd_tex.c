@@ -9,6 +9,7 @@
 #include "rd_hold.h"
 #include "rd_ledger_live.h" /* the scene ledger: textures by name */
 #include "rd_tex_decode.h"
+#include "rd_tex_need.h"
 #include "rd_tex_phases.h" /* rd__update_texture_phases */
 #include "shader_consts.h"
 #include "texpack.h"
@@ -616,7 +617,9 @@ static void logAuthored(const char *name, int authored, double worst, uint32_t l
  * the decode to a job (rd_tex_decode.h): queued to the pool's workers with
  * a copy of the images' bytes, or run at once on this thread.  The job's
  * result goes into the texture at rdtex_settle, in the stores' order, by
- * the same calls the store made when it decoded before it returned. */
+ * the same calls the store made when it decoded before it returned.  A
+ * store into a texture no draw of the last frame named keeps its job back
+ * instead (rdtex__late_run, rd_tex_need.h). */
 
 /* The bytes of one CLUT entry of an indexed image's CLUT format */
 static uint32_t clutEntryBytes(uint32_t cpsm)
@@ -767,6 +770,14 @@ void rdtex__job_run(RdTexJob *j)
                                                          j->im, &j->worst));
 }
 
+static void freeJob(RdTexJob *j)
+{
+    free(j->px);
+    free(j->chain);
+    free(j->src);
+    free(j);
+}
+
 void rdtex__job_finish(RdTexJob *j)
 {
     const RdTex t = {j->texId};
@@ -787,10 +798,57 @@ void rdtex__job_finish(RdTexJob *j)
     if (j->n >= 2 && j->chain && j->levels > 1) {
         logAuthored(j->name, j->authored, j->worst, j->levels);
     }
-    free(j->px);
-    free(j->chain);
-    free(j->src);
-    free(j);
+    freeJob(j);
+}
+
+/* ------------------------------------------- the decodes kept back */
+
+static uint32_t s_late; /* RdTexRec.late in use */
+
+uint32_t rdtex__late_count(void)
+{
+    return s_late;
+}
+
+void rdtex__late_free(RdTexRec *t)
+{
+    if (t->late) {
+        freeJob(t->late);
+        t->late = NULL;
+        s_late--;
+    }
+}
+
+/* j, its bytes copied, waits in place of the store before it */
+static void lateKeep(RdTexRec *t, RdTexJob *j)
+{
+    if (t->late) {
+        rdtex__late_free(t);
+        rd__tex_need_undecoded(t);
+    }
+    t->late = j;
+    s_late++;
+}
+
+void rdtex__late_run(RdTexRec *t)
+{
+    RdTexJob *j = t->late;
+    if (!j) {
+        return;
+    }
+    t->late = NULL;
+    t->unnamed = 0;
+    s_late--;
+    s_tc.stats.late++;
+    rdtex__job_run(j);
+    rdtex__job_finish(j);
+}
+
+void rdtex__late_all(void)
+{
+    for (uint32_t i = 0; s_late != 0u && i < RD_MAX_TEXTURES; i++) {
+        rdtex__late_run(&g_rd.textures[i]);
+    }
 }
 
 /* rdtex_store and rdtex_store_levels: n images, the base first */
@@ -826,7 +884,6 @@ static RdTex store(uint32_t id, uint32_t gen, int texa, const RdTexImage *ims, u
     if (texa != RDTEX_TEXA_REPLAY) {
         src = RD_TEXSRC_RGBA32; /* the TEXA baked into the alpha */
     }
-    s_tc.stats.decodes++;
     if (e == NULL) {
         for (uint32_t i = 0; i < RDTEX_MAX_ENTRIES; i++) {
             if (!s_tc.e[i].used) {
@@ -901,6 +958,14 @@ static RdTex store(uint32_t id, uint32_t gen, int texa, const RdTexImage *ims, u
         const size_t bytes = rd__gs_chain_bytes(pw, ph, j->n);
         j->chain = malloc(bytes ? bytes : 1);
     }
+    RdTexRec *rec = rd__tex_rec(e->tex.id);
+    if (j->update && rec->unnamed && copySource(j) == 0) {
+        lateKeep(rec, j); /* no draw names it: decoded when one does */
+        rd__ledger_tex_loaded(debugName);
+        return e->tex;
+    }
+    rdtex__late_free(rec); /* an older store's */
+    s_tc.stats.decodes++;
     const int pool = rdtex__decode_threads() > 0;
     const int queued =
         pool && rdtex__decode_pending() < RDTEX_DECODE_QUEUE_MAX && copySource(j) == 0;

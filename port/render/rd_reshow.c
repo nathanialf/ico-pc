@@ -37,6 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_tex_need.h"
 #include "rd_upscale_capture.h"
 
 static bool switchOn(void)
@@ -138,7 +139,7 @@ bool rd__present_blended(const RdFrame *rf, int first, bool present)
         .hashOk = hashOk,
         .first = first != 0,
         .haveRef = s_ref.have,
-        .stateSame = memcmp(&now, &s_ref.snap, sizeof(now)) == 0 && g_rd.texDirtyCount == 0 &&
+        .stateSame = memcmp(&now, &s_ref.snap, sizeof(now)) == 0 && !rd__tex_need_uploads_owed() &&
                      g_rd.texLevelsFilter == (int)g_rd.filterUpgrade,
         .number = rf->number,
         .refNumber = s_ref.number,

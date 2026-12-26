@@ -1290,12 +1290,13 @@ rd_turn_all 0.05
 rd_turn_all_ab 329.36
 rd_turn_all_sabotage 76.01
 rd_turn_fold_ab 1654.04
-rd_upload_count 5.7  # estimate: 0.95 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
-rd_upload_count_gl 10.2  # estimate: 1.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_count 16.2  # estimate: 2.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_count_gl 24.6  # estimate: 4.1 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_form_ab 79.2  # estimate: 13.2 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_form_storage_ab 57.6  # estimate: 9.6 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_grow 4.2  # estimate: 0.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_grow_gl 9.0  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_hidden_gles 26.4  # estimate: 4.4 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_levels_ab 53.4  # estimate: 8.9 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_queue_checks_gles 9.0  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_queue_gl 9.0  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers

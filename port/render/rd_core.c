@@ -54,6 +54,7 @@
 #include "rd_shadowres.h"   /* the shadow levels' start line */
 #include "rd_tex.h"
 #include "rd_tex_decode.h"
+#include "rd_tex_need.h"
 #include "rd_tex_phases.h" /* the contents a texture keeps */
 #include "rd_tone.h"
 #include "rd_upscale_temporal.h"
@@ -1676,6 +1677,10 @@ static void updateTexture(RdTex tex, const void *rgba8, bool phases)
     }
     if (phases) {
         rd__tex_phases_note(t); /* before the texels the device holds go */
+        t->again = 1;
+        if (t->dirty) {
+            rd__tex_need_passed(t); /* the change before, if it waited for a draw */
+        }
     }
     memcpy(t->pixels, rgba8, bytes);
     texDirtyAll(t);
@@ -1833,6 +1838,7 @@ static void texDestroy(RdTex tex)
     free(t->pixels);
     free(t->gsChain);
     rd__free_pending(t); /* a replacement destroyed before its upload */
+    rdtex__late_free(t);
     uint32_t gen = t->gen;
     memset(t, 0, sizeof(*t));
     t->gen = gen;
@@ -2152,6 +2158,7 @@ void rd_shutdown(void)
             free(t->pixels);
             free(t->gsChain);
             rd__free_pending(t);
+            rdtex__late_free(t);
         }
     }
     rd__made_outside_shutdown(); /* the run's line of what play made outside the key cache */
@@ -3846,7 +3853,10 @@ int rd_texture_texels(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                       RdTexSrc *src)
 {
     rd__texlock_wait();
-    const RdTexRec *t = rd__tex_rec(tex.id);
+    RdTexRec *t = rd__tex_rec(tex.id);
+    if (t) {
+        rdtex__late_run(t); /* a decode kept back while no draw named it */
+    }
     if (!t || t->kind != RD_TEXKIND_IMAGE || t->replacement || t->format != RD_TEXEL_RGBA8 ||
         !t->pixels || !out || w == 0 || h == 0 || x >= t->w || y >= t->h || w > t->w - x ||
         h > t->h - y) {

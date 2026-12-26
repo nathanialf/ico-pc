@@ -716,6 +716,15 @@ typedef struct RdTexRec {
     struct RdTexPhases *phases; /* its contents kept (rd_tex_phases.h), NULL none */
     uint16_t uploadStreak;
     uint8_t streakLogged;
+    /* rd_tex_need.h.  again: the cache rewrote it in place; left: its change
+     * waits for a draw since a replay of a whole frame, leftAt the last
+     * replay that left it, leftChanges the changes passed over since;
+     * unnamed: no draw of that frame named it, so the next stores' decodes
+     * wait too, the last of them in late; namedAt, drawnAt: the replays whose
+     * frame named it and that drew it */
+    uint8_t again, left, unnamed;
+    uint32_t leftAt, leftChanges, namedAt, drawnAt;
+    struct RdTexJob *late;
     /* Texture packs.  replacement: the texels came from a pack file
      * (rdtex_create_replacement), not from the game's TIM2; the sampler
      * treats it as mipmapped and it has no CPU copy in pixels.  uvW, uvH:
@@ -3932,6 +3941,8 @@ void rd__overlay_film_record(RhiCommandList cl, RhiTexture out, RhiFormat fmt, u
  * overlay: the touch controls' and the popups' textures. */
 uint64_t rd__texture_ring_bytes(void);
 void rd__upload_textures(RhiCommandList cl);
+/* rd_present.c: fn for the texture of each batch the overlay collected */
+void rd__overlay_each_texture(void (*fn)(uint32_t tex));
 /* With the CRT filter on, rd__overlay_collect gives the overlay a context
  * of the filter's source grid (rd__crt_grid's vw x the frame's lines, the
  * box the whole of it, the frame's 1x scale) and collects no deferred text;

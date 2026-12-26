@@ -279,6 +279,7 @@ add_library(ico_render STATIC
     rd_tex.c
     rd_uber.c # GS state as shader data where the device orders the colour read
     rd_tex_phases.c # a texture whose content comes back uploaded once a state (palette scrolls)
+    rd_tex_need.c # a changed texture uploaded when a draw samples it
     rd_tex_decode.c # the texture decode pool: rdtex_store's decodes off the game thread
     rd_water.c # block targets, aliases, camera scopes
     rd_video.c # the FMV picture (port/fmv/rd_video.h)
