@@ -849,6 +849,11 @@ void gl_compile_later_forget(struct GlJob *job);
 
 bool gl_swapchain_create(uint32_t w, uint32_t h, bool vsync);
 void gl_swapchain_destroy(void);
+/* after SDL_GL_CreateContext for any context beside the device's, the
+ * device's current again on the calling thread: the swap interval vsync asks
+ * for set again and logged ("swap interval 1 asked again after <after> ...");
+ * nothing without a swapchain */
+void gl_swap_interval_again(const char *after);
 
 /* gl_start_screen.c: the progress screen while the start-up shader set
  * compiles (the file's header says how and when).  gl_start_screen_shader
