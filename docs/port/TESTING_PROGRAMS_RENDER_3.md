@@ -680,7 +680,8 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   5 % the form in force stays, long pictures now and then change nothing; pictures 15 % either way at
   random turn it on in at most 10 of 1000 runs; five times slower is answered after 24 pictures with it
   at most and no other stage is timed; trials cut short are two a stage at most, a new stage has its own and one that lasts gives the
-  answer; after eight stages given up, or a stop, the pause menu's line is "can't be timed"; a step of
+  answer; forty new stages each left early under a moving camera begin sixteen trials in all, and one
+  line says that those cut short count now; after eight stages given up, or a stop, the pause menu's line is "can't be timed"; a step of
   3.94 s in any one picture of a trial changes no answer; the lines whole; the title's scene is timed, a movie or a menu
   is not, nor anything within 2 s of a loaded save state, on a device's own driver, with a pipeline
   missing or beside another attempt's; once a stage, eight a renderer; a renderer made again is timed

@@ -18,7 +18,10 @@
  *   - trials cut short: at most RD_PP_CUTS a stage, however often it is come
  *     back to, none after them there, a new stage its own, and one that lasts
  *     gives the answer; RD_PP_TRIALS stages given up: nothing timed any more,
- *     and the pause menu's line says so, as after a stop;
+ *     and the pause menu's line says so, as after a stop; the first
+ *     RD_PP_TRIALS cut short are not among a renderer's, those after them are,
+ *     and the log says so once: a run of new stages, each left early under a
+ *     moving camera, ends the timing;
  *   - a clock's step of 3.94 s in any one picture of a trial changes no answer;
  *   - once a stage, a stage visited again its own answer, RD_PP_GAP_MS
  *     between, RD_PP_TRIALS a renderer;
@@ -54,6 +57,7 @@ static RdPpJudge s_j; /* large: not on the stack */
 static char s_last[RD_PP_LINE];
 static char s_rate[RD_PP_LINE]; /* the last line of the pictures a second */
 static int s_nLines, s_nBegun;
+static int s_nCutCap; /* the lines that a trial cut short counts from now on */
 static bool s_quiet;
 
 static void lines(void)
@@ -63,6 +67,7 @@ static void lines(void)
         if (!s_quiet) {
             printf("  %s\n", l);
         }
+        s_nCutCap += strstr(l, ": 8 trials cut short: ") != NULL;
         if (strstr(l, ": a trial begins (")) {
             s_nBegun++;
             continue;
@@ -88,6 +93,7 @@ typedef struct Stream {
 
 static uint32_t s_rng = 4321u;
 static uint32_t s_with; /* pictures drawn with it */
+static bool s_moving;   /* the triangles change with every span: no pair is kept */
 
 static double rnd(void)
 {
@@ -113,7 +119,8 @@ static double run(const Stream *s, double t, int pictures)
         }
         const double step = s->stepAt != 0 && i == s->stepAt ? 3937.0 : 0.0;
         q[n++] = (RdPpIn){tag, !s->uncounted, (tag.off ? s->off : s->on) * k + step,
-                          (tag.off ? s->cpuOff : s->cpuOn) * k, 10000.0};
+                          (tag.off ? s->cpuOff : s->cpuOn) * k,
+                          s_moving ? 10000.0 * (1.0 + (i / 4) % 7) : 10000.0};
         t += 50.0;
         lines();
     }
@@ -378,6 +385,34 @@ static void testStep(void)
     CHECK(wrong == 0, "a step of 3.94 s in one picture changed %d of 398 answers", wrong);
 }
 
+/* new stage after new stage, each left before a trial gives up, the camera
+   moving all the time so that no pair is kept */
+static void testCutCap(void)
+{
+    printf("forty stages, each left early under a moving camera:\n");
+    start();
+    Stream s = {118, 21, 20, 20, 0.05, 0, 0, 10, false, false};
+    double t = 0.0;
+    s_quiet = true;
+    s_nCutCap = 0;
+    s_moving = true;
+    const uint32_t serial = s_j.serial;
+    for (int k = 0; k < 40; k++) {
+        s.stage = 10 + k;
+        t = run(&s, t, 300);
+    }
+    s_quiet = s_moving = false;
+    const unsigned n = (unsigned)(s_j.serial - serial);
+    printf("  %u trials, %u pictures with it\n", n, (unsigned)s_with);
+    CHECK(!s_j.answered && s_j.off, "an answer: %s", s_last);
+    CHECK(n == 2u * RD_PP_TRIALS, "%u trials begun, %u wanted", n, 2u * RD_PP_TRIALS);
+    CHECK(s_nCutCap == 1, "%d lines that cuts count now, 1 wanted", s_nCutCap);
+    CHECK(!rd_pp_may_on(&s_j) && rd_pp_way(&s_j) == RD_PP_WAY_OFF_NEVER, "way %d",
+          (int)rd_pp_way(&s_j));
+    rd_pp_forget(&s_j, true);
+    CHECK(rd_pp_may_on(&s_j), "a renderer made again is not timed");
+}
+
 static void testStages(void)
 {
     printf("stages:\n");
@@ -577,6 +612,7 @@ int main(void)
     testWhere();
     testCutShort();
     testStep();
+    testCutCap();
     testStages();
     testHold();
     testLog();

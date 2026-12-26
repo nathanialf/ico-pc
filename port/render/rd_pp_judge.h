@@ -24,8 +24,10 @@
  *     or the title's scene; not a menu, a movie, nor right after a save state
  *     was loaded: rd_pp_scenery, rd_pp_break), once in a stage, a further one
  *     at least RD_PP_GAP_MS after the last answer, at most RD_PP_TRIALS a
- *     renderer.  A trial cut short is not one of them, but a stage has at most
- *     RD_PP_CUTS of those on a renderer, however often it is come back to.  So
+ *     renderer.  The first RD_PP_TRIALS cut short on a renderer are not among
+ *     them, those after that are (said once), so at most twice RD_PP_TRIALS
+ *     begin; a stage has at most RD_PP_CUTS cut short, however often it is
+ *     come back to.  So
  *     a dearer form cannot come back at every change of scene, and a player who
  *     goes on quickly still has a trial in the next new stage.  At most half of
  *     RD_PP_GIVE_UP pictures a trial have it, and 24 before the clear answer
@@ -73,7 +75,7 @@
 
 #define RD_PP_START_MS 2000.0 /* a trial's start into a stage's scenery (as RD_AB_START_MS) */
 #define RD_PP_GAP_MS 60000.0  /* from an answer to the next trial, in another stage */
-#define RD_PP_TRIALS 8u       /* trials a renderer at most, those cut short apart */
+#define RD_PP_TRIALS 8u       /* trials a renderer at most, its first 8 cut short apart */
 #define RD_PP_CUTS 2u         /* trials cut short a stage at most */
 #define RD_PP_STAGE_IDS 256   /* the stages' numbers under it (the game's end at 105) */
 #define RD_PP_SPAN 4u         /* pictures a span, the first not counted */
@@ -130,7 +132,7 @@ typedef struct RdPpJudge {
     bool tied;    /* a trial found no clear difference, and none has an answer */
     char stopWhy[RD_PP_WHY];
     uint16_t epoch;
-    uint32_t serial, trials;
+    uint32_t serial, trials, cuts; /* cuts: the trials cut short and given back */
 
     struct {
         int32_t stage;
