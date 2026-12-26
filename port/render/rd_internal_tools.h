@@ -15,12 +15,23 @@ const RdFrame *rd__prev_frame(void);
 /* the retained closed frame (last or before it) numbered n, else NULL */
 const RdFrame *rd__retained_frame(uint32_t number);
 /* Reads a target's colour (RGBA8, tightly packed, w * h * 4 bytes). */
-bool rd__read_target(RdTarget t, void *dst, size_t dstSize, uint32_t *w, uint32_t *h);
+bool rd__read_target_at(RdReadSite site, RdTarget t, void *dst, size_t dstSize, uint32_t *w,
+                        uint32_t *h);
+#define rd__read_target(...) rd__read_target_at(RD_READ_SITE, __VA_ARGS__)
+/* The count the shadow levels read after the resolve of the count target
+ * `color` (an RdTarget id): at its GS size, RGBA8, w * h * 4 bytes, the
+ * reduced texture above 1x, the target's own colour at 1x; false when no
+ * resolve of that target is held (tests, the shadow self-test).  Waits for
+ * the GPU. */
+bool rd__shadow_count_read_at(RdReadSite site, uint32_t color, void *dst, size_t dstSize,
+                              uint32_t *w, uint32_t *h);
+#define rd__shadow_count_read(...) rd__shadow_count_read_at(RD_READ_SITE, __VA_ARGS__)
 /* The depth buffer of a target with one, as floats (w * h,
  * tests only). */
 bool rd__read_target_depth(RdTarget t, float *dst, size_t dstSize, uint32_t *w, uint32_t *h);
 /* Reads the headless presenter output (RGBA8). */
-bool rd__read_present(void *dst, size_t dstSize, uint32_t *w, uint32_t *h);
+bool rd__read_present_at(RdReadSite site, void *dst, size_t dstSize, uint32_t *w, uint32_t *h);
+#define rd__read_present(...) rd__read_present_at(RD_READ_SITE, __VA_ARGS__)
 /* The last present's downsampled DISPLAY (RdSettings.downsample: its GS
  * size, RGBA8, tightly packed); false when no present has drawn it (tests) */
 bool rd__read_present_downsample(void *dst, size_t dstSize, uint32_t *w, uint32_t *h);
@@ -39,14 +50,17 @@ bool rd__effects_depth_wanted(void);
 /* The photo capture's synchronous readback of an RHI texture (RGBA8 or BGRA8,
  * w x h, tightly packed), leaving it in COPY_SRC (*state follows).  It waits
  * for the GPU: not for a picture in play (rd_shot_late.h); one over 50 ms is
- * logged with who asked */
-bool rd__read_rhi_texture_for(const char *who, RhiTexture t, RhiState *state, uint32_t w,
-                              uint32_t h, void *dst, size_t dstSize);
-#define rd__read_rhi_texture(...) rd__read_rhi_texture_for(__func__, __VA_ARGS__)
+ * logged with the call that asked (rd_read_site.h), as those of the reads
+ * here with a site are */
+bool rd__read_rhi_texture_at(RdReadSite site, RhiTexture t, RhiState *state, uint32_t w, uint32_t h,
+                             void *dst, size_t dstSize);
+#define rd__read_rhi_texture(...) rd__read_rhi_texture_at(RD_READ_SITE, __VA_ARGS__)
 /* Reads an image texture's level 0 back from the GPU as its
  * format holds it (tightly packed, w * h * rd__texel_bytes bytes); false
  * before its first upload. */
-bool rd__read_texture(RdTex t, void *dst, size_t dstSize, uint32_t *w, uint32_t *h);
+bool rd__read_texture_at(RdReadSite site, RdTex t, void *dst, size_t dstSize, uint32_t *w,
+                         uint32_t *h);
+#define rd__read_texture(...) rd__read_texture_at(RD_READ_SITE, __VA_ARGS__)
 
 /* Dumps (rd_dump.c).  Loading creates the frame's textures and temporary
  * targets in the current context and rewrites the ids in the commands. */

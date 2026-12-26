@@ -1712,6 +1712,8 @@ cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_gl_compile_hold_t
 include(slow_judge.cmake)
 # which cutscene the perf scene line was in
 include(window_cutscene.cmake)
+# what the renderer is told of each closed frame (paused, in play)
+include(window_pause.cmake)
 # a game thread's long slice sampled by the watchdog (slice_watch.c)
 include(slice_watch.cmake)
 # the app's own system log lines and the bug report's words (system_log.c,

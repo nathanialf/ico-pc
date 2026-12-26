@@ -7,7 +7,43 @@
 
 #include "rd_internal.h"
 
+/* a place's long reads, counted for its lines at each stage */
+typedef struct ReadPlace {
+    const char *at; /* RdReadSite's, a literal: kept as given */
+    unsigned n[RD_WAIT_STAGES];
+} ReadPlace;
+
+/* more than the calls that read (rd_present_parts.h has their number); one
+   past them counts with the last */
+#define READ_PLACES 256
+
+static ReadPlace s_places[READ_PLACES];
 static double s_readMs;
+static uint32_t s_stage = RD_WAIT_START;
+
+void rd__wait_stage(uint32_t stage)
+{
+    if (stage > s_stage && stage < RD_WAIT_STAGES) {
+        s_stage = stage;
+    }
+}
+
+void rd__wait_stage_start(void)
+{
+    s_stage = RD_WAIT_START;
+}
+
+static unsigned *readCount(const char *at)
+{
+    int i = 0;
+    while (i < READ_PLACES - 1 && s_places[i].at && strcmp(s_places[i].at, at) != 0) {
+        i++;
+    }
+    if (!s_places[i].at) {
+        s_places[i].at = at;
+    }
+    return &s_places[i].n[s_stage];
+}
 
 bool rd_long_wait_due(double ms, unsigned *n)
 {
@@ -39,14 +75,16 @@ int rd_present_parts_text(const RdPresentParts *p, unsigned n, char *buf, size_t
                     p->finishMs + p->keptMs, n, how, p->keptMs, kept);
 }
 
-void rd__long_read(double ms, const char *who, uint32_t w, uint32_t h)
+void rd__long_read(double ms, RdReadSite site, uint32_t w, uint32_t h)
 {
-    static unsigned s_n;
+    static unsigned s_n; /* every place's, for the line */
     s_readMs += ms;
-    if (rd_long_wait_due(ms, &s_n)) {
-        rd__log("a read of the GPU's memory held the thread that draws %.1f ms: %s, %ux%u "
+    s_n += ms > RD_LONG_WAIT_MS;
+    if (rd_long_wait_due(ms, readCount(site.at))) {
+        const char *file = strrchr(site.at, '/');
+        rd__log("a read of the GPU's memory held the thread that draws %.1f ms: %s (%s), %ux%u "
                 "(number %u this run)",
-                ms, who, w, h, s_n);
+                ms, site.who, file ? file + 1 : site.at, w, h, s_n);
     }
 }
 
@@ -57,8 +95,8 @@ double rd__read_ms_total(void)
 
 void rd__present_parts(double finishMs, double keptMs, double readMs)
 {
-    static unsigned s_n;
-    if (!rd_long_wait_due(finishMs + keptMs, &s_n)) {
+    static unsigned s_n[RD_WAIT_STAGES];
+    if (!rd_long_wait_due(finishMs + keptMs, &s_n[s_stage])) {
         return;
     }
     RhiPresentSplit sp;
@@ -68,7 +106,8 @@ void rd__present_parts(double finishMs, double keptMs, double readMs)
         finishMs, split, (double)(sp.beforeNs + sp.lockNs) / 1e6, (double)sp.callNs / 1e6,
         keptMs,   readMs};
     char text[400];
-    (void)rd_present_parts_text(&p, s_n, text, sizeof(text));
+    (void)rd_present_parts_text(&p, s_n[RD_WAIT_START] + s_n[RD_WAIT_SHOWN] + s_n[RD_WAIT_PLAY],
+                                text, sizeof(text));
     rd__log("%s", text);
 }
 

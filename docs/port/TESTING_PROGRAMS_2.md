@@ -1926,3 +1926,5 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   not noted, nothing before the install (`voice_note`).
 - `place_line_test.c`: the save screen's name for each stage or none, the line word for word in two
   languages (`place_line`).
+- `window_pause_test.c`: what the renderer is told of each closed frame, paused and in play, over every
+  menu screen with and without a movie (`window_pause`).
