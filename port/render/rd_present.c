@@ -2533,7 +2533,8 @@ static bool shotLateRecord(RhiCommandList cl, RhiTexture out, RhiState *outState
             rd__fake_read_hold();
         }
         s_late.copyMs = rd__now_ms() - c0;
-        rd__long_read(s_late.copyMs, "the state picture's copy into a buffer", b.w, b.h);
+        rd__long_read(s_late.copyMs, RD_READ_SITE_OF("the state picture's copy into a buffer"), b.w,
+                      b.h);
     }
     rd__transition(cl, out, outState, RHI_STATE_RENDER_TARGET);
     if (inPass) {

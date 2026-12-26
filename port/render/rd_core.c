@@ -61,6 +61,7 @@
 #include "rd_upscale.h"
 #include "rd_velocity.h"
 #include "rd_occ_pay.h"
+#include "rd_present_parts.h" /* a frame's RdWaitStage */
 #include "rd_vis.h"
 #include "rd_vu_record.h" /* the record's write on the display line */
 #include "rd_vu_skin_check.h"
@@ -583,6 +584,7 @@ void rd__frame_reset(RdFrame *f)
     f->textItems = 0;
     f->cullDropCount = 0;
     f->closed = 0;
+    f->waitStage = 0;
     f->texMark = 0;
     f->keep = 0;
     f->number = 0;
@@ -2162,6 +2164,7 @@ void rd_shutdown(void)
             rdtex__late_free(t);
         }
     }
+    rd__wait_stage_start();      /* another start's checks and screens (rd_present_parts.h) */
     rd__made_outside_shutdown(); /* the run's line of what play made outside the key cache */
     if (g_rd.hasDevice) {
         rd_video_shutdown(); /* the FMV path's objects (rd_video.c), before the device */
@@ -3117,6 +3120,8 @@ int rd_original_busy_by(void)
 
 /* rd_set_paused_source's: the game's pause, read as each frame closes */
 static int (*s_pausedFn)(void);
+/* rd_set_play_source's: whether the game is in play, read there too */
+static int (*s_playFn)(void);
 
 /* RdFrame.serial's source: every close a new one, never reset (g_rd's
  * frame numbers start again after a shutdown) */
@@ -3125,6 +3130,11 @@ static uint32_t s_closeSerial;
 void rd_set_paused_source(int (*fn)(void))
 {
     s_pausedFn = fn;
+}
+
+void rd_set_play_source(int (*fn)(void))
+{
+    s_playFn = fn;
 }
 
 /* The state f ends in, and the texture of each draw marked with its number
@@ -3163,6 +3173,8 @@ void rd_end_frame(int keep)
     }
     f->keep = keep ? 1 : 0;
     f->paused = s_pausedFn && s_pausedFn() ? 1u : 0u; /* the paused scene's hold (rd_hold.h) */
+    /* before its present, which at Frame rate Original is made from here */
+    f->waitStage = s_playFn && s_playFn() ? RD_WAIT_PLAY : RD_WAIT_SHOWN;
     if (f->cut) {
         /* a plain cut, the camera's or the frame's, wins over a wall's */
         f->camera.cut = f->cut == RD_CAMERA_CUT_WALL && f->camera.cut != 1 ? RD_CAMERA_CUT_WALL : 1;
@@ -3768,7 +3780,7 @@ bool rd_dump_prev_frame(const char *path)
     return f && p && p->closed && p->number + 1 == f->number ? rd__dump_frame(p, path) : false;
 }
 
-static bool readDisplayHere(void *dst, uint32_t *w, uint32_t *h)
+static bool readDisplayHere(RdReadSite site, void *dst, uint32_t *w, uint32_t *h)
 {
     RdTargetRec *t = rd__target_rec(RD_TARGET_DISPLAY + 1);
     if (!t) {
@@ -3780,7 +3792,8 @@ static bool readDisplayHere(void *dst, uint32_t *w, uint32_t *h)
         *h = t->th;
         return true;
     }
-    if (!rd__read_target(rd_target(RD_TARGET_DISPLAY), dst, (size_t)t->tw * t->th * 4, w, h)) {
+    if (!rd__read_target_at(site, rd_target(RD_TARGET_DISPLAY), dst, (size_t)t->tw * t->th * 4, w,
+                            h)) {
         return false;
     }
     /* Full pixel: the picture without the guard columns (rd__target_scale_of) */
@@ -3797,6 +3810,7 @@ static bool readDisplayHere(void *dst, uint32_t *w, uint32_t *h)
 }
 
 typedef struct ReadDisplay {
+    RdReadSite site;
     void *dst;
     uint32_t *w, *h;
     bool ok;
@@ -3805,18 +3819,18 @@ typedef struct ReadDisplay {
 static void readDisplayJob(void *arg)
 {
     ReadDisplay *r = arg;
-    r->ok = readDisplayHere(r->dst, r->w, r->h);
+    r->ok = readDisplayHere(r->site, r->dst, r->w, r->h);
 }
 
-bool rd_read_display(void *dst, uint32_t *w, uint32_t *h)
+bool rd_read_display_at(RdReadSite site, void *dst, uint32_t *w, uint32_t *h)
 {
     /* the readback on the render thread between pictures (its device and
      * DISPLAY's state are its own there) */
-    ReadDisplay r = {dst, w, h, false};
+    ReadDisplay r = {site, dst, w, h, false};
     if (rd__render_call(readDisplayJob, &r)) {
         return r.ok;
     }
-    return readDisplayHere(dst, w, h);
+    return readDisplayHere(site, dst, w, h);
 }
 
 const RdStats *rd_get_stats(void)

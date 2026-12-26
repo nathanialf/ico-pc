@@ -24,7 +24,6 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_occ_pay.h"
 #include "rd_present_parts.h"
 
 static int failures;
@@ -223,34 +222,94 @@ static void testText(void)
     CHECK(n == 200 && lines == 10, "the first 8, then every 100th: %d of %u", lines, n);
 }
 
-/* What the start-up checks read before play leaves play its own lines, and
-   in play one place's reads leave the others theirs.  No device needed. */
-static void testPlayKept(const char *log)
+/* One stage's reads leave the next its lines, and one place's leave
+   another's its own.  No device needed. */
+static void testReadsKept(const char *log)
 {
-    static const char kPlay[] = "a read of the GPU's memory held the thread that draws 91";
-    static const char kPresent[] = "a present held the thread that draws 92";
-    rd_occ_pay_play(0);
-    for (int i = 0; i < 40; i++) {
-        rd__long_read(60.0, "a start-up check", 256, 1);
-        rd__long_read(60.0, "a shared place", 256, 1);
-        rd__present_parts(70.0, 0.0, 0.0);
+    static const char kRead[] = "a read of the GPU's memory held the thread that draws 91";
+    for (uint32_t stage = RD_WAIT_START; stage < RD_WAIT_STAGES; stage++) {
+        rd__wait_stage(stage);
+        for (int i = 0; i < 40; i++) {
+            rd__long_read(i ? 60.0 : 911.0, RD_READ_SITE_OF("a shared place"), 256, 1);
+        }
+        CHECK(inLog(log, kRead) == (int)stage + 1, "stage %u: its first read has a line (%d lines)",
+              stage, inLog(log, kRead));
     }
-    /* the first step of play, then a menu over it */
-    rd_occ_pay_play(1);
-    rd_occ_pay_play(0);
-    rd__long_read(911.0, "a shared place", 640, 448);
-    CHECK(inLog(log, kPlay) == 1, "a read in play after 80 before it: %d lines", inLog(log, kPlay));
-    rd__present_parts(921.0, 0.0, 0.0);
-    CHECK(inLog(log, kPresent) == 1, "a present in play after 40 before it: %d lines",
-          inLog(log, kPresent));
+    rd__wait_stage(RD_WAIT_SHOWN); /* a frame closed in a menu over play */
+    rd__long_read(912.0, RD_READ_SITE_OF("the pause menu's read"), 640, 448);
+    CHECK(inLog(log, "the pause menu's read (rd_shot_thread_test.c:") == 1,
+          "a place's first read after 40 of another's");
+    CHECK(inLog(log, "a shared place (") == 8 * RD_WAIT_STAGES, "a place's first 8 a stage: %d",
+          inLog(log, "a shared place ("));
+    rd__wait_stage_start();
+}
+
+static int s_play;
+
+static int playNow(void)
+{
+    return s_play;
+}
+
+/* a frame whose present reads its picture with a wait of 60 ms: how many
+   lines of such a present it adds */
+static int longPresent(const char *log)
+{
+    static const char kPresent[] = " of them reads of the GPU's memory";
+    const int before = inLog(log, kPresent);
+    forget(&s_a);
+    frame(&s_a);
+    CHECK(s_a.calls == 1, "the picture read inside the frame's present");
+    return inLog(log, kPresent) - before;
+}
+
+static void drainPresents(void)
+{
     for (int i = 0; i < 40; i++) {
-        rd__long_read(60.0, "a check of a display change", 256, 1);
+        rd__present_parts(60.0, 0.0, 0.0);
     }
-    rd__long_read(912.0, "the pause menu's read", 640, 448);
-    CHECK(inLog(log, kPlay) == 2, "a read of another place after 40 in play: %d lines",
-          inLog(log, kPlay) - 1);
-    CHECK(inLog(log, "a check of a display change") == 8, "a place's first 8 alone: %d lines",
-          inLog(log, "a check of a display change"));
+}
+
+/* The stage goes on with a frame of its kind, that frame's own present
+   already in it: at Frame rate Original it is made inside rd_end_frame.
+   The first renderer of the run: no present counted yet. */
+static void testStageFrames(const char *log)
+{
+    static const char kMade[] = "a present held the thread that draws 93";
+    setVar("ICO_RD_SHOT_LATE", "0");
+    setVar("ICO_RD_FAKE_READ_MS", "60");
+    rd_set_play_source(playNow);
+    drainPresents();
+    CHECK(rd_present_blank(), "a start-up screen's picture");
+    rd__present_parts(931.0, 0.0, 0.0);
+    CHECK(inLog(log, kMade) == 0, "after it the start's count goes on");
+    CHECK(longPresent(log) == 1, "the present of the game's first frame after 41 at the start");
+    drainPresents();
+    s_play = 1;
+    CHECK(longPresent(log) == 1, "the present of play's first frame after 40 before play");
+    s_play = 0;
+    CHECK(longPresent(log) == 1, "a menu's over play");
+    forget(&s_a);
+    rd_set_play_source(NULL);
+    setVar("ICO_RD_FAKE_READ_MS", NULL);
+    setVar("ICO_RD_SHOT_LATE", NULL);
+}
+
+/* two calls of one read in one function: a place each */
+static void testCallsApart(const char *log)
+{
+    static uint8_t px[4 * 1024 * 1024];
+    const RdTarget t = rd_target(RD_TARGET_DISPLAY);
+    uint32_t w = 0, h = 0;
+    setVar("ICO_RD_FAKE_READ_MS", "60");
+    for (int i = 0; i < 9; i++) {
+        CHECK(rd__read_target(t, px, sizeof(px), &w, &h), "DISPLAY read");
+    }
+    const int before = inLog(log, "ms: testCallsApart (rd_shot_thread_test.c:");
+    CHECK(rd__read_target(t, px, sizeof(px), &w, &h), "DISPLAY read");
+    const int after = inLog(log, "ms: testCallsApart (rd_shot_thread_test.c:");
+    CHECK(before == 8 && after == 9, "a call after 9 of another: %d lines, then %d", before, after);
+    setVar("ICO_RD_FAKE_READ_MS", NULL);
 }
 
 static void testHeld(void)
@@ -309,7 +368,7 @@ static void testLines(SDL_Window *win, const char *backend, const char *log)
 {
     static const char kRead[] = "rd: a read of the GPU's memory held the thread that draws ";
     static const char kPresent[] = " of them reads of the GPU's memory";
-    static const char kCopy[] = "the state picture's copy into a buffer, ";
+    static const char kCopy[] = "ms: the state picture's copy into a buffer (";
     setVar("ICO_GL_COMPILE_THREAD", "0");
     if (!start(win, backend)) {
         CHECK(false, "the renderer again without a compile thread");
@@ -337,7 +396,7 @@ static void testLines(SDL_Window *win, const char *backend, const char *log)
         frame(&s_a);
         CHECK(s_a.calls == 1 && same(&s_a), "a read of 60 ms");
     }
-    CHECK(inLog(log, kRead) > reads && inLog(log, "ms: rd__capture_finish, ") >= 1,
+    CHECK(inLog(log, kRead) > reads && inLog(log, "ms: rd__capture_finish (rd_present.c:") >= 1,
           "it names itself (%d lines)", inLog(log, kRead) - reads);
     CHECK(inLog(log, kPresent) > presents, "its present names it");
     rd_shutdown();
@@ -351,7 +410,7 @@ int main(int argc, char **argv)
     }
     setvbuf(stderr, NULL, _IONBF, 0);
     testText();
-    testPlayKept(argv[2]);
+    testReadsKept(argv[2]);
     SDL_Window *win = SDL_Init(SDL_INIT_VIDEO)
                           ? SDL_CreateWindow("rd_shot_thread_test", OUT_W, OUT_H, SDL_WINDOW_OPENGL)
                           : NULL;
@@ -369,6 +428,8 @@ int main(int argc, char **argv)
         printf("rd_shot_thread_test: skipped (no %s device; the log: %s)\n", argv[1], argv[2]);
         return failures ? 1 : 77;
     }
+    testStageFrames(argv[2]);
+    testCallsApart(argv[2]);
     testHeld();
     testLines(win, argv[1], argv[2]);
     rhi_set_wait_hooks(NULL);

@@ -67,6 +67,7 @@
 #include "rd_upload_late.h"
 #include "rd_jitter.h"
 #include "rd_layer.h"
+#include "rd_present_parts.h"
 #include "rd_passring.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
@@ -4005,7 +4006,8 @@ static void doShadowResolve(Replay *r, const RdCmd *c)
     s_shadowCountFor = r->st.color;
 }
 
-bool rd__shadow_count_read(uint32_t color, void *dst, size_t dstSize, uint32_t *w, uint32_t *h)
+bool rd__shadow_count_read_at(RdReadSite site, uint32_t color, void *dst, size_t dstSize,
+                              uint32_t *w, uint32_t *h)
 {
     RdTargetRec *t = rd__target_rec(color);
     if (!g_rd.hasDevice || !color || color != s_shadowCountFor || !t) {
@@ -4019,9 +4021,10 @@ bool rd__shadow_count_read(uint32_t color, void *dst, size_t dstSize, uint32_t *
     }
     if (t->tw != t->w || t->th != t->h) {
         return s_shadowRedFor == color && s_shadowRed.id &&
-               rd__read_rhi_texture(s_shadowRed, &s_shadowRedState, t->w, t->h, dst, dstSize);
+               rd__read_rhi_texture_at(site, s_shadowRed, &s_shadowRedState, t->w, t->h, dst,
+                                       dstSize);
     }
-    return rd__read_rhi_texture(t->color, &t->colorState, t->tw, t->th, dst, dstSize);
+    return rd__read_rhi_texture_at(site, t->color, &t->colorState, t->tw, t->th, dst, dstSize);
 }
 
 RhiTexture rd__shadow_red_of(uint32_t color) /* rd_shadowres.c's empty-area mask */
@@ -5393,6 +5396,9 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
 {
     if (!g_rd.hasDevice || !f) {
         return false;
+    }
+    if (present) {
+        rd__wait_stage(f->waitStage); /* whose picture the long waits from here on are */
     }
     double t = rd__now_ms(), t1;
     rd__wait_frame();

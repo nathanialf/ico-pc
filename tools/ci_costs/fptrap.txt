@@ -2037,6 +2037,7 @@ wind_field 0.01  # estimate: a local time on the build host (linux-x64, gcc): ta
 window_made 0.01  # estimate: a local time on the build host (linux-x64, gcc): made-up facts
 window_own 0.2  # estimate: a run on a build PC (linux-x64, gcc)
 window_cutscene 0.01  # estimate: a pure CPU test
+window_pause 0.01  # estimate: a pure CPU test
 window_scene 0.00
 window_size 0.01  # estimate: a local time on the build host (linux-x64, gcc): no window, a made-up clock
 window_soft 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process

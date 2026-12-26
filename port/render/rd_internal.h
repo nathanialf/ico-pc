@@ -373,6 +373,8 @@ typedef struct RdFrame {
     /* not dumped: the game paused when the frame closed (rd_end_frame,
      * rd_set_paused_source; the paused scene's hold, rd_hold.h) */
     uint32_t paused;
+    /* not dumped: RdWaitStage of a present of it (rd_present_parts.h) */
+    uint32_t waitStage;
     /* not dumped: a number no other close in the process had (rd_end_frame;
      * 0: never closed there, a dump's or a test's own), by which the
      * interpolation keeps a tick pair's pairing (rd_interp_pair.h) */
@@ -2823,12 +2825,6 @@ void rd__shadow_msaa_note(int one, uint32_t samples);
 void rd__shadow_table_texel(uint32_t m, uint32_t step, uint8_t rgba[4]);
 /* frees the one draw's table (rd__shadow_shutdown) */
 void rd__shadow_one_shutdown(void);
-/* The count the shadow levels read after the resolve of the count target
- * `color` (an RdTarget id): at its GS size, RGBA8, w * h * 4 bytes, the
- * reduced texture above 1x, the target's own colour at 1x; false when no
- * resolve of that target is held (tests, the shadow self-test).  Waits for
- * the GPU. */
-bool rd__shadow_count_read(uint32_t color, void *dst, size_t dstSize, uint32_t *w, uint32_t *h);
 /* Drops the reduced count's hold on its target (the shadow self-test, whose
  * count target is SCENE) */
 void rd__shadow_count_forget(void);

@@ -746,7 +746,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   test removes a file (`ICO_GL_COMPILE_TEST_HOLD_FILE`): the presents go on meanwhile, and the bytes are the
   read's with a wait; cancelled while held, never told; replaced, the first told none and the second
   has the picture; the renderer ended while held, told none. Then the lines of a present and a read
-  over 50 ms (`rd_present_parts.h`): the text on made-up figures, a read and a present in play still
-  named after 80 and 40 before it, and a place's after 40 of another's, a read of 60 ms
+  over 50 ms (`rd_present_parts.h`): the text on made-up figures; the first read of each stage of
+  the run named after 40 of the stage before, a place's after 40 of another's, and one of two calls in one
+  function after 9 of the other; the present of the game's first frame, and of play's first, named after 40
+  long ones before it, a start-up screen's picture moving no stage; a read of 60 ms
   (`ICO_RD_FAKE_READ_MS`) naming itself and its present, and without a compile thread the copy into
   the buffer naming itself, the same bytes through it.
