@@ -434,6 +434,7 @@ const char *const
                 [UI_STR_STATS_WAY_UNTIMED] = "직접, 측정 전",
                 [UI_STR_STATS_WAY_DIRECT] = "직접, 측정함",
                 [UI_STR_STATS_WAY_STEPS] = "두 단계, 측정함",
+                [UI_STR_STATS_WAY_NEVER] = "직접, 측정 불가",
                 [UI_STR_PHOTO_ACT_MOVE] = "이동",
                 [UI_STR_PHOTO_ACT_LOOK] = "시점",
                 [UI_STR_PHOTO_ACT_RISE] = "상승·하강",

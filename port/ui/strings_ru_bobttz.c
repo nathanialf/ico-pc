@@ -1115,4 +1115,5 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_STATS_WAY_UNTIMED] = NULL, /* "direct, not timed yet" */
     [UI_STR_STATS_WAY_DIRECT] = NULL,  /* "direct, timed" */
     [UI_STR_STATS_WAY_STEPS] = NULL,   /* "two steps, timed" */
+    [UI_STR_STATS_WAY_NEVER] = NULL,   /* "direct, can't be timed" */
 };

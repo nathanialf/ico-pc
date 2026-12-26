@@ -26,7 +26,7 @@ void ui__journey_show(int show);
 /* How the 3D scenes are drawn, where the game times its two ways on this
    device (rd.h rd_scene_way: 0 not timed here, 1 directly and not timed yet, 2
    directly, the quicker, 3 in two steps, the quicker, 4 directly, no clear
-   difference): the last line, left out at 0 and without the query */
+   difference, 5 directly, could not be timed): the last line, left out at 0 and without the query */
 void ui_settings_set_scene_way_query(int (*fn)(void));
 /* the rows are gone (ui_settings_reset) */
 void ui__journey_reset(void);

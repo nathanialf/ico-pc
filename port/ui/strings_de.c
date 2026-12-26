@@ -433,6 +433,7 @@ const char *const
             [UI_STR_STATS_WAY_UNTIMED] = "direkt, nicht gemessen",
             [UI_STR_STATS_WAY_DIRECT] = "direkt, gemessen",
             [UI_STR_STATS_WAY_STEPS] = "2 Schritte, gemessen",
+            [UI_STR_STATS_WAY_NEVER] = "direkt, nicht messbar",
             [UI_STR_PHOTO_ACT_MOVE] = "bewegen",
             [UI_STR_PHOTO_ACT_LOOK] = "umschauen",
             [UI_STR_PHOTO_ACT_RISE] = "steigen und sinken",

@@ -704,7 +704,8 @@ bool rd_vu_prepass_of(const struct RdPerfRecord *r);
 /* the way the 3D scenes are drawn where the game times the two in play, for the
  * pause menu's line (rd_pp_judge.h RdPpWay): 0 not timed on this device, 1
  * directly and not timed yet, 2 directly, the quicker, 3 in two steps, the
- * quicker, 4 directly, timed with no clear difference; any thread */
+ * quicker, 4 directly, timed with no clear difference, 5 directly, with no
+ * answer and nothing timed any more; any thread */
 int rd_scene_way(void);
 /* How the VU pre-pass writes its record this run (rd_vu_record.h):
  * "stores" (the vertex shaders store it), "compute" (compute dispatches

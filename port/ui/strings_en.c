@@ -494,6 +494,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_STATS_WAY_UNTIMED] = "direct, not timed yet",
     [UI_STR_STATS_WAY_DIRECT] = "direct, timed",
     [UI_STR_STATS_WAY_STEPS] = "two steps, timed",
+    [UI_STR_STATS_WAY_NEVER] = "direct, can't be timed",
     [UI_STR_PHOTO_ACT_MOVE] = "move",
     [UI_STR_PHOTO_ACT_LOOK] = "look",
     [UI_STR_PHOTO_ACT_RISE] = "rise and sink",

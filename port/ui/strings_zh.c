@@ -417,6 +417,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_STATS_WAY_UNTIMED] = "直接繪製，尚未測量",
     [UI_STR_STATS_WAY_DIRECT] = "直接繪製，已測量",
     [UI_STR_STATS_WAY_STEPS] = "分兩步繪製，已測量",
+    [UI_STR_STATS_WAY_NEVER] = "直接繪製，無法測量",
     [UI_STR_PHOTO_ACT_MOVE] = "移動",
     [UI_STR_PHOTO_ACT_LOOK] = "轉向",
     [UI_STR_PHOTO_ACT_RISE] = "上升與下降",

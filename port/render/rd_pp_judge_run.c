@@ -99,7 +99,11 @@ bool rd_vu_prepass_of(const RdPerfRecord *r)
 static void inForce(void)
 {
     __atomic_store_n(&s_inForce, rd__ppj_wanted() && s_j.off ? 1u : 0u, __ATOMIC_RELAXED);
-    __atomic_store_n(&s_way, (uint32_t)rd_pp_way(&s_j), __ATOMIC_RELAXED);
+    RdPpWay way = rd_pp_way(&s_j);
+    if (way == RD_PP_WAY_OFF_UNTIMED && (s_failed || s_untimed >= PPJ_UNTIMED)) {
+        way = RD_PP_WAY_OFF_NEVER; /* a pipeline cannot be made, or no GPU times */
+    }
+    __atomic_store_n(&s_way, (uint32_t)way, __ATOMIC_RELAXED);
 }
 
 static void drain(void)

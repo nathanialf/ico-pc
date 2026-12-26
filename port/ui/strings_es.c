@@ -430,6 +430,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_STATS_WAY_UNTIMED] = "directas, sin medir",
         [UI_STR_STATS_WAY_DIRECT] = "directas, medidas",
         [UI_STR_STATS_WAY_STEPS] = "en 2 pasos, medidas",
+        [UI_STR_STATS_WAY_NEVER] = "directas, no medibles",
         [UI_STR_PHOTO_ACT_MOVE] = "mover",
         [UI_STR_PHOTO_ACT_LOOK] = "mirar",
         [UI_STR_PHOTO_ACT_RISE] = "subir y bajar",

@@ -650,13 +650,19 @@ the start-up screen as the renderer draws it, and three entries the first page h
   off; slower with it by 15 % it stays off, quicker it goes on and stays on in the next stage, within
   5 % the form in force stays, long pictures now and then change nothing; pictures 15 % either way at
   random turn it on in at most 10 of 1000 runs; five times slower is answered after 24 pictures with it
-  at most and no other stage is timed; trials that every scene cuts short end at eight; a step of
+  at most and no other stage is timed; trials cut short are two a stage at most, a new stage has its own and one that lasts gives the
+  answer; after eight stages given up, or a stop, the pause menu's line is "can't be timed"; a step of
   3.94 s in any one picture of a trial changes no answer; the lines whole; the title's scene is timed, a movie or a menu
   is not, nor anything within 2 s of a loaded save state, on a device's own driver, with a pipeline
   missing or beside another attempt's; once a stage, eight a renderer; a renderer made again is timed
   anew, also after a hang's sign, and not after a device loss; what the pause menu says; the 10 s line;
   a stage given up has no answer of its own; the trial's beginning, the pictures a second in it by form and after the answer; `rd_held_make.h`: none
   in play nor in a hold's first half second, then a quarter of the hold at most.
+- `rd_clock_step.cmake` (`rd_clock_step`): `ICO_GL_FAKE_CLOCK_STEP` on llvmpipe's OpenGL, one frame of
+  `test/fixtures/lists/clock_step.txt` replayed 15 times, as a virtual graphics device and as one with a
+  driver of its own: the time stepping back is "not taken as a reset" on the first and stops every
+  trial on the second; 3.94 s ahead between two pictures or within one is in no gap and no picture's GPU
+  time on the first, and is on the second. No device: SKIP.
 - `rd_held_make_test.c` (`rd_held_make`): on llvmpipe's OpenGL as a virtual graphics device, the
   scenes start without the VU pre-pass: the start-up set holds none of its pipelines, the second set all
   15 stages of the record and the drawing ones, and each VU draw of the start-up set has its native

@@ -838,6 +838,30 @@ uint64_t gl_wait_fence(GLsync s, const char *what, uint64_t holdNs)
  * them back. */
 static void gl_collect_busy(GlFrame *f);
 
+/* ICO_GL_FAKE_CLOCK_STEP=<ms>,<n>[,<k>] (the tests): the time the driver gives
+ * steps by ms (under 0 back) in the n-th slot read that has stamps, from its
+ * k-th stamp in the order written (0, the first, when left out), and stays
+ * there: a counter begun again, or one that jumps ahead */
+static void fake_clock_step(const GlFrame *f)
+{
+    static uint32_t s_reads;
+    const char *e = getenv("ICO_GL_FAKE_CLOCK_STEP");
+    if (e == NULL || e[0] == '\0' || f->tsOrderCount == 0) {
+        return;
+    }
+    char *at = NULL;
+    const long long ns = strtoll(e, &at, 10) * 1000000ll;
+    const unsigned long n = *at == ',' ? strtoul(at + 1, &at, 10) : 1ul;
+    const unsigned long from = *at == ',' ? strtoul(at + 1, &at, 10) : 0ul;
+    if (++s_reads < n) {
+        return;
+    }
+    for (uint32_t k = s_reads == n ? (uint32_t)from : 0u; k < f->tsOrderCount; k++) {
+        uint64_t *t = &g_gl.tsResult[f->tsOrder[k]];
+        *t = *t != 0u ? (uint64_t)((int64_t)*t + ns) : 0u;
+    }
+}
+
 static void gl_collect_timestamps_body(GlFrame *f)
 {
     g_gl.tsCount = 0;
@@ -866,6 +890,7 @@ static void gl_collect_timestamps_body(GlFrame *f)
             g_gl.tsCount = i + 1;
         }
     }
+    fake_clock_step(f);
     if (gl_profile_es() && gl_int(GL_ES_GPU_DISJOINT) != 0) {
         /* EXT_disjoint_timer_query: the GPU's clock jumped (a frequency
          * change, a power state) since the last read; the slot's stamps are

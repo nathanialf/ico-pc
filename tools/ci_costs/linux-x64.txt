@@ -475,6 +475,7 @@ rd_check_apart 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_check_diag 0.10
 rd_check_record 0.01
 rd_check_record_runs 29.32
+rd_clock_step 51.00  # estimate: 25.5 s on the build PC (linux-x64, gcc) times 2
 rd_cmd_skip 0.20
 rd_cmd_skip_ab 3275.49
 rd_comp_spec 0.00

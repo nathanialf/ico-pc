@@ -24,10 +24,12 @@
  *     or the title's scene; not a menu, a movie, nor right after a save state
  *     was loaded: rd_pp_scenery, rd_pp_break), once in a stage, a further one
  *     at least RD_PP_GAP_MS after the last answer, at most RD_PP_TRIALS a
- *     renderer.  A trial cut short is one of them, so a dearer form cannot
- *     come back at every change of scene: at most half of RD_PP_GIVE_UP
- *     pictures a trial have it, and 24 before the clear answer where the
- *     triangles hold steady;
+ *     renderer.  A trial cut short is not one of them, but a stage has at most
+ *     RD_PP_CUTS of those on a renderer, however often it is come back to.  So
+ *     a dearer form cannot come back at every change of scene, and a player who
+ *     goes on quickly still has a trial in the next new stage.  At most half of
+ *     RD_PP_GIVE_UP pictures a trial have it, and 24 before the clear answer
+ *     where the triangles hold steady;
  *   - its pictures go in spans of RD_PP_SPAN: with it, without, without, with
  *     (a drift of the content cancels).  A span's first picture is not
  *     counted: it waits for the picture of the other form before it.  A span's cost is the
@@ -71,7 +73,9 @@
 
 #define RD_PP_START_MS 2000.0 /* a trial's start into a stage's scenery (as RD_AB_START_MS) */
 #define RD_PP_GAP_MS 60000.0  /* from an answer to the next trial, in another stage */
-#define RD_PP_TRIALS 8u       /* trials a renderer at most, those cut short too */
+#define RD_PP_TRIALS 8u       /* trials a renderer at most, those cut short apart */
+#define RD_PP_CUTS 2u         /* trials cut short a stage at most */
+#define RD_PP_STAGE_IDS 256   /* the stages' numbers under it (the game's end at 105) */
 #define RD_PP_SPAN 4u         /* pictures a span, the first not counted */
 #define RD_PP_SPAN_LEAST 2u   /* counted pictures a span must have */
 #define RD_PP_WORK_TOL 0.10   /* a pair's triangles within 10 % of the larger */
@@ -134,6 +138,7 @@ typedef struct RdPpJudge {
     } mem[RD_PP_STAGES];
 
     int nMem;
+    uint8_t cut[RD_PP_STAGE_IDS]; /* the trials cut short in each stage */
 
     struct {
         bool active;
@@ -209,6 +214,7 @@ typedef enum RdPpWay {
     RD_PP_WAY_OFF_MEASURED, /* without it, the quicker of the two */
     RD_PP_WAY_ON_MEASURED,  /* with it, the quicker of the two */
     RD_PP_WAY_OFF_SAME,     /* without it, timed: no clear difference */
+    RD_PP_WAY_OFF_NEVER,    /* without it, no answer, and no trial any more */
 } RdPpWay;
 
 RdPpWay rd_pp_way(const RdPpJudge *j);

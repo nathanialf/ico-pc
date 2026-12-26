@@ -15,8 +15,10 @@
  *   - no trial where the device is not a virtual one, nor with a pipeline
  *     missing, nor while another attempt is on trial, and the other way round
  *     (rd_ab_hold);
- *   - trials cut short count too: scenes that all end in one draw no more than
- *     RD_PP_TRIALS trials' pictures with the dearer form, then none;
+ *   - trials cut short: at most RD_PP_CUTS a stage, however often it is come
+ *     back to, none after them there, a new stage its own, and one that lasts
+ *     gives the answer; RD_PP_TRIALS stages given up: nothing timed any more,
+ *     and the pause menu's line says so, as after a stop;
  *   - a clock's step of 3.94 s in any one picture of a trial changes no answer;
  *   - once a stage, a stage visited again its own answer, RD_PP_GAP_MS
  *     between, RD_PP_TRIALS a renderer;
@@ -269,12 +271,12 @@ static void testWhere(void)
           "%s", s_last);
     const uint32_t w = s_with;
     t = run(&s, t, 100);
-    CHECK(s_with == w && s_j.off && s_j.trials == 1, "timed in a movie, or not counted");
+    CHECK(s_with == w && s_j.off && s_j.trials == 0 && s_j.cut[10] == 1, "timed in a movie");
     rd_pp_scenery(&s_j, true, t);
     t = run(&s, t, 30);
     CHECK(s_with == w, "right after the movie");
     run(&s, t, 200);
-    CHECK(!s_j.off && s_j.trials == 2, "not timed again after the movie: %s", s_last);
+    CHECK(!s_j.off && s_j.trials == 1, "not timed again after the movie: %s", s_last);
     printf("a save state loaded in it:\n");
     start();
     t = run(&s, 0.0, 60);
@@ -303,37 +305,59 @@ static void testWhere(void)
 }
 
 /* scenes too short for an answer, the pre-pass the dearer: every trial is cut
-   short, by the scenery's end, a loaded state and a stage's end in turn */
+   short, by the scenery's end, a loaded state and the stage's end in turn */
 static void testCutShort(void)
 {
     printf("every scene cuts its trial short:\n");
     start();
     Stream s = {118, 21, 20, 20, 0.05, 0, 0, 10, false, false};
     double t = 0.0;
-    uint32_t atCap = 0;
+    uint32_t w = 0;
     s_quiet = true;
-    for (int k = 0; k < 60; k++) {
+    for (int k = 0; k < 60; k++) { /* stages 10 to 13 in turn, five visits each */
+        s.stage = 10 + k / 3 % 4;
         t = run(&s, t, 60); /* 2 s of start, then 20 pictures: two pairs */
         if (k % 3 == 0) {
             rd_pp_scenery(&s_j, false, t);
             rd_pp_scenery(&s_j, true, t);
         } else if (k % 3 == 1) {
             rd_pp_break(&s_j, "a save state was loaded", t);
-        } else {
-            s.stage++;
         }
-        if (k == 7) {
-            atCap = s_with;
+        if (k == 11) {
+            w = s_with; /* each of the four visited once */
         }
     }
     s_quiet = false;
-    CHECK(s_j.serial == RD_PP_TRIALS && s_j.off && !s_j.answered, "%u trials",
-          (unsigned)s_j.serial);
-    CHECK(s_with == atCap && s_with <= RD_PP_TRIALS * 12u, "%u pictures with it, %u at the cap",
-          (unsigned)s_with, (unsigned)atCap);
-    CHECK(!rd_pp_may_on(&s_j) && !rd_pp_may_time(&s_j), "its pipelines still asked for");
-    CHECK(strcmp(rd_pp_why_none(&s_j, t, true), "this renderer's trials are used up") == 0,
-          "the reason");
+    CHECK(s_j.serial == 4u * RD_PP_CUTS && s_j.trials == 0 && s_j.off && !s_j.answered,
+          "%u trials in four stages", (unsigned)s_j.serial);
+    CHECK(s_with == w && w <= 4u * RD_PP_CUTS * 12u, "%u pictures with it, %u after one visit each",
+          (unsigned)s_with, (unsigned)w);
+    CHECK(!rd_pp_may_time(&s_j) && rd_pp_may_on(&s_j) && rd_pp_way(&s_j) == RD_PP_WAY_OFF_UNTIMED,
+          "a later stage's trial may still come");
+    const char *none = rd_pp_why_none(&s_j, t, true);
+    CHECK(strcmp(none, "this stage's trials were cut short: the next stage's turn") == 0, "%s",
+          none);
+    s.stage = 30;
+    run(&s, t, 200);
+    CHECK(s_j.settled && s_j.off && s_j.trials == 1, "a stage that lasts: %s", s_last);
+
+    printf("eight stages given up:\n");
+    start();
+    s.uncounted = true;
+    t = 0.0;
+    s_quiet = true;
+    for (int k = 0; k < 9; k++) {
+        CHECK(rd_pp_way(&s_j) == (k < 8 ? RD_PP_WAY_OFF_UNTIMED : RD_PP_WAY_OFF_NEVER),
+              "after %d stages: way %d", k, (int)rd_pp_way(&s_j));
+        s.stage = 10 + k;
+        t = run(&s, t, 400);
+    }
+    s_quiet = false;
+    CHECK(s_j.serial == RD_PP_TRIALS && !rd_pp_may_on(&s_j), "%u trials", (unsigned)s_j.serial);
+    rd_pp_forget(&s_j, true);
+    CHECK(rd_pp_way(&s_j) == RD_PP_WAY_OFF_UNTIMED && s_j.cut[10] == 0, "a renderer made again");
+    rd_pp_stop(&s_j, "the GPU's own sign of a hang", false);
+    CHECK(rd_pp_way(&s_j) == RD_PP_WAY_OFF_NEVER, "after a stop: way %d", (int)rd_pp_way(&s_j));
 }
 
 /* the clock's step ahead in one picture, wherever in the trial: medians */

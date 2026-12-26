@@ -1843,7 +1843,7 @@ stepped: chosen when the journey began`).
   Under them, one wider step below, stands how the 3D scenes are drawn, only where the game times its
   two ways on the device (`ui_settings_set_scene_way_query`, `rd_scene_way`;
   [PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)): `UI_STR_STATS_WAY` and which way, timed or
-  not yet (`UI_STR_STATS_WAY_UNTIMED`, `_DIRECT`, `_STEPS`).
+  not yet, or that it can't be (`UI_STR_STATS_WAY_UNTIMED`, `_DIRECT`, `_STEPS`, `_NEVER`).
   Nothing is drawn behind the lines. Every label and value is the menus' own lettering with its
   outline (the port's full rim, `UI_RIM_FULL`), the labels in the menus' dim tone
   (`lt_ext_set_dim`: the colour at half, as a row the cursor is not on) and the values bright.

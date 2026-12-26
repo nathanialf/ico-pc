@@ -2256,9 +2256,9 @@ with the pre-pass.
 Else eight pairs all one way with the median pair at least 5 % settle it; else sixteen pairs, the
 median at least 5 % and thirteen of them one way; else the form in force stays. The answer holds
 until another stage's: at most one trial a stage, 60 s from one answer to the next trial, eight a
-renderer. A scenery that ends or a save state loaded ends a trial without an answer. It is taken again
-later, but it is one of the eight, so scenes that each cut a trial short cannot bring the dearer form
-back for good. No other attempt is timed in play meanwhile
+renderer. A scenery that ends or a save state loaded ends a trial without an answer. That is not one of the eight, but a stage has two of them at most on a
+renderer, however often it is come back to: scenes that each cut a trial short cannot bring the dearer
+form back for good, and a player who goes on quickly still has a trial in the next new stage. No other attempt is timed in play meanwhile
 ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull-timed-in-play)), and no twin pipeline is
 asked for.
 
@@ -2358,9 +2358,12 @@ it took over, whose corners the draws evaluate three times each without it.
 
 **What the player sees.** Under the pause menu's journey lines, on such a device alone, `3D scenes`
 and which way they are drawn, and whether the game timed it (`rd_scene_way`, `settings_journey.c`):
-"direct" is without the pre-pass, "two steps" with it.
+"direct" is without the pre-pass, "two steps" with it. "not timed yet" stands while a trial may still
+come, in this stage or a later one; "can't be timed" once none can and there is no answer (eight stages
+given up, a reset's sign, a pipeline that cannot be made, no GPU times).
 
-Tests: `rd_pp_judge` (the rules and the lines), `rd_held_make` (none made
+Tests: `rd_pp_judge` (the rules and the lines), `rd_clock_step` (the steps, on a virtual device and on
+one with a driver of its own), `rd_held_make` (none made
 in play, the commands left out or with another mesh, no GPU times, a loaded state, a check's replay, a renderer made again), `rd_pp_judge_ab`, `_alt`, `_keys` and `_same` (`rd_pp_judge.cmake`; `ICO_RD_AB=on|off|alt` fixes the form where it would be
 timed).
 

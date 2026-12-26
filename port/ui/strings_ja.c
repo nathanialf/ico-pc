@@ -423,6 +423,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_STATS_WAY_UNTIMED] = "直接描画、未計測",
     [UI_STR_STATS_WAY_DIRECT] = "直接描画、計測済み",
     [UI_STR_STATS_WAY_STEPS] = "2段階描画、計測済み",
+    [UI_STR_STATS_WAY_NEVER] = "直接描画、計測不可",
     [UI_STR_PHOTO_ACT_MOVE] = "移動",
     [UI_STR_PHOTO_ACT_LOOK] = "視点",
     [UI_STR_PHOTO_ACT_RISE] = "上昇・下降",

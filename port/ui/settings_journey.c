@@ -91,6 +91,8 @@ static int wayStr(void)
         return UI_STR_STATS_WAY_DIRECT;
     case 3:
         return UI_STR_STATS_WAY_STEPS;
+    case 5:
+        return UI_STR_STATS_WAY_NEVER;
     default:
         return 0;
     }

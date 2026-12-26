@@ -1770,9 +1770,10 @@ static void testPauseStats(void)
     frame(0);
     CHECK(statValue(UI_STR_STATS_WAY) == NULL && statsShown(&placed) == 2 * 7,
           "a device whose ways are not timed: seven lines");
-    static const int kWays[4] = {UI_STR_STATS_WAY_UNTIMED, UI_STR_STATS_WAY_DIRECT,
-                                 UI_STR_STATS_WAY_STEPS, UI_STR_STATS_WAY_DIRECT};
-    for (s_way = 1; s_way <= 4; s_way++) {
+    static const int kWays[5] = {UI_STR_STATS_WAY_UNTIMED, UI_STR_STATS_WAY_DIRECT,
+                                 UI_STR_STATS_WAY_STEPS, UI_STR_STATS_WAY_DIRECT,
+                                 UI_STR_STATS_WAY_NEVER};
+    for (s_way = 1; s_way <= 5; s_way++) {
         for (int g = 0; g < UI_LANG_TABLES; g++) {
             ico_opt_set_ui_language(g);
             frame(0);

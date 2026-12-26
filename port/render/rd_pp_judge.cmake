@@ -89,6 +89,16 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET ico_rhi_opengl
         set_tests_properties(rd_pp_judge_${_m} PROPERTIES LABELS "gl;gl43" TIMEOUT 900
             SKIP_REGULAR_EXPRESSION "SKIP:" ENVIRONMENT "${_pj_env}")
     endforeach()
+    # rd_clock_step: the driver's clock steps back or ahead between pictures, on a
+    # virtual device and on one with a driver of its own
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/clock_step")
+    list(REMOVE_ITEM _pj_in "-DLIST=${ICO_FIXTURE_DIR}/lists/pp_judge.txt")
+    add_test(NAME rd_clock_step
+             COMMAND "${CMAKE_COMMAND}" ${_pj_in} "-DLIST=${ICO_FIXTURE_DIR}/lists/clock_step.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/clock_step"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_clock_step.cmake")
+    set_tests_properties(rd_clock_step PROPERTIES LABELS "gl;gl43" TIMEOUT 300
+        SKIP_REGULAR_EXPRESSION "SKIP:" ENVIRONMENT "${_pj_gl}")
     add_test(NAME rd_held_make COMMAND rd_held_make_test)
     set_tests_properties(rd_held_make PROPERTIES LABELS "gl;gl43" TIMEOUT 300 SKIP_RETURN_CODE 77
         ENVIRONMENT "${_pj_gl};ICO_GL_FAKE_LATE_COMPILE_MS=1")
