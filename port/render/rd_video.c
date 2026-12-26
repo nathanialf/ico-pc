@@ -58,6 +58,7 @@
 #include <string.h>
 #include "../fmv/rd_video.h"
 #include "rd_internal.h"
+#include "rd_tex_need.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
 
@@ -462,6 +463,9 @@ static int presentVideo(const RdVideoPicture *pics, uint32_t w, uint32_t h, uint
         rd__overlay_collect_film(&filmBox);
     }
     const bool overlay = !s_warm.warming && rd__overlay_ring_bytes() != 0;
+    if (overlay) {
+        rd__tex_need_all(); /* the uploads below are of every changed texture */
+    }
     /* the ring for the CRT pass's uniforms and the overlay (and the slot kept
        in step with the replays' either way) */
     if (!rd__begin_own_frame(64u * 1024u + rd__overlay_ring_bytes() +

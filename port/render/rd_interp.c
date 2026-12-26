@@ -194,6 +194,7 @@ static bool copyFrame(const RdFrame *cur)
     uint32_t payloadCap = s_out.payloadCap;
     memcpy(lists, s_out.lists, sizeof(lists));
     s_out = *cur;
+    s_out.texMark -= s_out.texMark != 0u; /* draws of the frame before too (rd_tex_need.h) */
     s_out.tempCount = 0;
     for (int l = 0; l < RD_LIST_COUNT; l++) {
         RdCmdList *o = &lists[l];

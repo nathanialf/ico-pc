@@ -225,7 +225,7 @@ void rdtex__decode_add(RdTexJob *j, int queued)
     }
 }
 
-void rdtex_settle(void)
+void rdtex__settle_jobs(void)
 {
     /* the texels go into textures the render thread may be reading */
     rd__texlock_wait();
@@ -294,6 +294,12 @@ void rdtex_settle(void)
                     waited, decoded, s_dp.threads, name, s_dp.waitsOver, RDTEX_WAIT_LOG_MS);
         }
     }
+}
+
+void rdtex_settle(void)
+{
+    rdtex__settle_jobs();
+    rdtex__late_all();
 }
 
 void rdtex__decode_shutdown(void)

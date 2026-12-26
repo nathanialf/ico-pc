@@ -105,7 +105,7 @@ typedef struct RdTexSampler {
 
 typedef struct RdTexCacheStats {
     uint32_t entries;   /* live entries */
-    uint32_t decodes;   /* images decoded (creates + updates) */
+    uint32_t decodes;   /* images decoded (at their store) */
     uint32_t creates;   /* rd textures created */
     uint32_t updates;   /* re-expansions into an existing rd texture */
     uint32_t hits;      /* rdtex_find hits */
@@ -114,6 +114,7 @@ typedef struct RdTexCacheStats {
     uint32_t failures;  /* images that could not be decoded */
     uint32_t replaced;  /* texture packs: entries given a replacement (rdtex_replace) */
     uint32_t pooled;    /* decodes queued to the decode pool's threads */
+    uint32_t late;      /* updates kept back and decoded when a draw named their texture */
     uint32_t fallbacks; /* decodes the game thread ran with the pool on (its queue full) */
 } RdTexCacheStats;
 
@@ -244,9 +245,11 @@ RdTex rdtex_store_levels(uint32_t id, uint32_t gen, int texa, const RdTexImage *
                          const RdTexSampler *smp, const char *debugName);
 /* Every decode the stores queued is finished (the queued ones no worker
  * took are decoded on this thread) and its pixels and levels put into its
- * texture, in the stores' order.  The replay's uploads, the frame dump,
+ * texture, in the stores' order.  The frame dump,
  * rd_shutdown and rdtex_reset call it; a caller that reads a texture's CPU
- * texels (RdTexRec.pixels) right after a store does too.  Logs a wait over
+ * texels (RdTexRec.pixels) right after a store does too.  The decodes kept
+ * back while no draw names their texture (rd_tex_need.h) are run as well;
+ * a replay leaves those (rd_tex_decode.h rdtex__settle_jobs).  Logs a wait over
  * 20 ms: "rd: waited N ms for texture decodes (...)". */
 void rdtex_settle(void);
 /* The decode pool's worker threads: n 0 (every decode on the game thread),

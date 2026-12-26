@@ -76,11 +76,27 @@ void rdtex__decode_init(int windowed);
 void rdtex__decode_shutdown(void);
 /* the workers the pool may use (0: off) */
 int rdtex__decode_threads(void);
+/* rdtex_settle without the decodes kept back for a draw (below): what a
+   replay calls */
+void rdtex__settle_jobs(void);
 /* jobs added and not settled yet */
 uint32_t rdtex__decode_pending(void);
 /* j joins the settle order: queued for the workers (its bytes copied into
    j->src) or, queued 0, already run (rdtex__job_run) */
 void rdtex__decode_add(RdTexJob *j, int queued);
+
+/* rd_tex.c: the decodes kept back (rd_tex_need.h).  A store into a texture
+   no draw names (RdTexRec.unnamed) leaves its job in RdTexRec.late, its
+   bytes copied, in place of the one before; the texture keeps its older
+   texels until rdtex__late_run (a frame that names it, a read of its
+   texels, rdtex_settle).  All with the textures' lock held or on the
+   render thread within a picture's reads */
+struct RdTexRec;
+void rdtex__late_run(struct RdTexRec *t);
+void rdtex__late_all(void);
+/* t is destroyed */
+void rdtex__late_free(struct RdTexRec *t);
+uint32_t rdtex__late_count(void);
 
 #ifdef __cplusplus
 }

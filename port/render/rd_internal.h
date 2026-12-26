@@ -326,6 +326,9 @@ typedef struct RdFrame {
     uint32_t number; /* 1, 2, ... in recording order; 0 = never recorded */
     uint32_t keep;   /* rd_end_frame(keep) */
     uint32_t closed;
+    /* not dumped: its number at the close that marked its draws' textures
+     * (rd_tex_need.h), 0 none: a copy keeps it whatever its number becomes */
+    uint32_t texMark;
     uint32_t gsW, gsH;
     /* the native frame the game built this tick for (rd_frame_head; dump
      * version 10): the display aspect, the visible width in GS pixels (512 k)
@@ -716,6 +719,16 @@ typedef struct RdTexRec {
     struct RdTexPhases *phases; /* its contents kept (rd_tex_phases.h), NULL none */
     uint16_t uploadStreak;
     uint8_t streakLogged;
+    /* rd_tex_need.h.  listed: in its list of changed textures; fresh: a change
+     * not counted yet; left: its change
+     * waits for a draw since a replay of a whole frame, leftAt the last
+     * replay that left it, leftChanges the changes passed over since;
+     * unnamed: no draw of that frame named it, so the next stores' decodes
+     * wait too, the last of them in late; namedAt, drawnAt: the replays whose
+     * frame named it and that drew it */
+    uint8_t listed, fresh, left, unnamed;
+    uint32_t leftAt, leftChanges, namedAt, drawnAt;
+    struct RdTexJob *late;
     /* Texture packs.  replacement: the texels came from a pack file
      * (rdtex_create_replacement), not from the game's TIM2; the sampler
      * treats it as mipmapped and it has no CPU copy in pixels.  uvW, uvH:
@@ -3932,6 +3945,9 @@ void rd__overlay_film_record(RhiCommandList cl, RhiTexture out, RhiFormat fmt, u
  * overlay: the touch controls' and the popups' textures. */
 uint64_t rd__texture_ring_bytes(void);
 void rd__upload_textures(RhiCommandList cl);
+uint32_t rd__upload_table_walks(void); /* the tests': the walks of the texture table for uploads */
+/* rd_present.c: fn for the texture of each batch the overlay collected */
+void rd__overlay_each_texture(void (*fn)(uint32_t tex));
 /* With the CRT filter on, rd__overlay_collect gives the overlay a context
  * of the filter's source grid (rd__crt_grid's vw x the frame's lines, the
  * box the whole of it, the frame's 1x scale) and collects no deferred text;
@@ -4320,7 +4336,7 @@ bool rd__stencil_ops_packed(RdStencilWindow *w, uint32_t depth, bool whole, RhiL
  * keeping the old ring, when it cannot be had), the dirty textures' upload
  * into the replay's list, the static meshes' upload into the device arena,
  * and the first clear of the targets with a new texture. */
-uint64_t rd__estimate_ring(const RdFrame *f, int keep);
+uint64_t rd__estimate_ring(const RdFrame *f, int keep, bool look); /* look: rd__tex_need_begin's */
 bool rd__ensure_ring(uint64_t need);
 /* the shrink rule: a slot whose need stayed under a quarter of its ring for
  * this many replays in a row is remade at half, never under the floor (the

@@ -61,6 +61,7 @@
 #include "rd_hold.h"
 #include "rd_mesh.h"
 #include "rd_internal.h"
+#include "rd_tex_need.h"
 
 static int failures;
 
@@ -824,6 +825,33 @@ static int twinTick(Chain *ch, RdMesh part, RdTex wall)
     return ups;
 }
 
+/* a texture bound but sampled by no draw keeps its change (rd_tex_need.h):
+ * the scene held does not wait for its upload, and waits for one a draw
+ * samples */
+static void testWaitsForDraw(void)
+{
+    uint8_t px[8 * 8 * 4];
+    memset(px, 0x30, sizeof(px));
+    const RdTex wall = rd_create_texture(8, 8, px, (RdTexA)0, "waiting");
+    const RdFrame *f = pausedTick((RdMesh){0}, (RdTex){0}, wall);
+    RdTexRec *t = rd__tex_rec(wall.id);
+    RdHoldIn in;
+    memset(&in, 0, sizeof(in));
+    rd__hold_upload_facts(f, &in);
+    CHECK(!in.texWaiting, "uploaded: waits");
+    t->dirty = 1;
+    g_rd.texDirtyCount = 1;
+    rd__hold_upload_facts(f, &in);
+    CHECK(in.texWaiting && rd__tex_need_uploads_owed(), "changed: does not wait");
+    rd__tex_need_changed(t); /* as the cache's change is listed */
+    t->left = 1;
+    rd__hold_upload_facts(f, &in);
+    CHECK(!in.texWaiting && !rd__tex_need_uploads_owed(),
+          "changed, and no draw samples it: the scene held waits for an upload that is not made");
+    uploaded();
+    rd_destroy_texture(wall);
+}
+
 static void testUploadTwin(void)
 {
     float stream[3][4];
@@ -1029,6 +1057,7 @@ int main(void)
     testShownAgain();
     testPhoneSequence();
     testUploadTwin();
+    testWaitsForDraw();
     testTemps();
     testCmdDiff();
     testFeedPair();

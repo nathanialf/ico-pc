@@ -1995,6 +1995,13 @@ void rd__overlay_collect_film(const RhiRect *box)
     overlayCollect(NULL, 0, box);
 }
 
+void rd__overlay_each_texture(void (*fn)(uint32_t tex))
+{
+    for (uint32_t i = 0; i < s_ov.buf.bCount; i++) {
+        fn(s_ov.buf.b[i].tex);
+    }
+}
+
 uint64_t rd__overlay_ring_bytes(void)
 {
     if (!s_ov.buf.bCount) {

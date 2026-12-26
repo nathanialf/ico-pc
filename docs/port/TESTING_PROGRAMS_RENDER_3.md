@@ -623,8 +623,18 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   the same authored GS levels, and one for another level; the fog's table: one when it changes, none
   while it does not; another aspect, Original to Custom and back, two textures rewritten beside each
   change: those two alone; a texture stored under the TEX1 of its draws: nothing at its first draw;
-  a texture bound before a mipmapped one keeps one level; levels that find no memory are none. No
-  device: 77.
+  a texture bound before a mipmapped one keeps one level; levels that find no memory are none. A
+  texture that changes while no draw samples it (also alone as `--hidden`): its object left out by
+  the draw filter or beyond the picture's side, nothing uploaded, and nothing decoded behind the
+  filter; drawn again, one upload; the filter's levels asked for meanwhile; its texels read
+  meanwhile; a replay of part of a frame; SCENE after every picture byte for byte that with every
+  change uploaded at once. The same for: ten changes in a row, no walk of the texture table (and none
+  of the commands behind the filter), counted; a content kept, asked for only when it is drawn again;
+  pictures between ticks and one shown again; the scene held while paused; the overlay as the only
+  one that draws it; the camera probe's own commands; a film's picture, whose ring has room for it.
+  `rd_upload_hidden_gles` is that part on OpenGL ES with the log's lines, `rd_upload_hidden_noprepass`
+  and `rd_upload_hidden_nomerge` without the vertex pre-pass and without the draw merge.
+  No device: 77.
 - `rd_tex_phases_test.c` (`rd_tex_phases`, `rd_tex_phases_gl`, `rd_tex_phases_gles`;
   `rd_upload.cmake`): a 128x128 texture whose palette goes round in 28 states, stored a state a
   picture (or every second one) for two rounds: the first uploads each state once, the second nothing and

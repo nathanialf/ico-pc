@@ -54,6 +54,7 @@
 #include "rd_shadowres.h"   /* the shadow levels' start line */
 #include "rd_tex.h"
 #include "rd_tex_decode.h"
+#include "rd_tex_need.h"
 #include "rd_tex_phases.h" /* the contents a texture keeps */
 #include "rd_tone.h"
 #include "rd_upscale_temporal.h"
@@ -582,6 +583,7 @@ void rd__frame_reset(RdFrame *f)
     f->textItems = 0;
     f->cullDropCount = 0;
     f->closed = 0;
+    f->texMark = 0;
     f->keep = 0;
     f->number = 0;
     f->serial = 0;
@@ -1679,6 +1681,9 @@ static void updateTexture(RdTex tex, const void *rgba8, bool phases)
     }
     memcpy(t->pixels, rgba8, bytes);
     texDirtyAll(t);
+    if (phases) {
+        rd__tex_need_changed(t); /* it can wait for a draw */
+    }
     g_rd.texFullUpdates++;
 }
 
@@ -1826,6 +1831,7 @@ static void texDestroy(RdTex tex)
     if (t->rhi.id && g_rd.hasDevice) {
         rd__retire_texture(t->rhi); /* after the render thread's submit that may use it */
     }
+    rd__tex_need_gone(t);
     if (t->dirty && g_rd.texDirtyCount) {
         g_rd.texDirtyCount--;
     }
@@ -1833,6 +1839,7 @@ static void texDestroy(RdTex tex)
     free(t->pixels);
     free(t->gsChain);
     rd__free_pending(t); /* a replacement destroyed before its upload */
+    rdtex__late_free(t);
     uint32_t gen = t->gen;
     memset(t, 0, sizeof(*t));
     t->gen = gen;
@@ -2152,6 +2159,7 @@ void rd_shutdown(void)
             free(t->pixels);
             free(t->gsChain);
             rd__free_pending(t);
+            rdtex__late_free(t);
         }
     }
     rd__made_outside_shutdown(); /* the run's line of what play made outside the key cache */
@@ -2169,6 +2177,7 @@ void rd_shutdown(void)
     rd__pipeline_cache_clear();
     rd__mesh_shutdown();
     rd__vu_shutdown();
+    rd__tex_need_reset();
     free(g_rd.textures);
     free(g_rd.meshes);
     memset(&g_rd, 0, sizeof(g_rd));
@@ -3118,6 +3127,24 @@ void rd_set_paused_source(int (*fn)(void))
     s_pausedFn = fn;
 }
 
+/* The state f ends in, and the texture of each draw marked with its number
+ * on the way (rd_tex_need.h), as a replay of it applies them */
+static void markTextures(RdFrame *f, RdStateBlock *s)
+{
+    for (int l = rd__first_list((int)f->keep); l < RD_LIST_COUNT; l++) {
+        const RdCmdList *cl = &f->lists[l];
+        for (uint32_t i = 0; i < cl->count; i++) {
+            const RdCmd *c = &cl->cmds[i];
+            rd__apply_state(s, c);
+            if (!rd__cmd_is_state(c->type) && c->type != RDC_NOP &&
+                (s->ds.texEnabled || c->type == RDC_POST_STUB)) {
+                rd__tex_need_mark(s->tex, f->number);
+            }
+        }
+    }
+    f->texMark = f->keep ? 0u : f->number;
+}
+
 void rd_end_frame(int keep)
 {
     rd__texlock_wait();
@@ -3147,7 +3174,7 @@ void rd_end_frame(int keep)
     f->closed = 1;
     f->serial = ++s_closeSerial ? s_closeSerial : ++s_closeSerial; /* never 0 */
     RdStateBlock s = f->startState;
-    rd__walk(f, f->keep, &s, NULL, NULL);
+    markTextures(f, &s);
     f->endState = s;
     g_rd.persistent = s;
     g_rd.lastIndex = g_rd.recIndex;
@@ -3846,7 +3873,10 @@ int rd_texture_texels(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                       RdTexSrc *src)
 {
     rd__texlock_wait();
-    const RdTexRec *t = rd__tex_rec(tex.id);
+    RdTexRec *t = rd__tex_rec(tex.id);
+    if (t) {
+        rdtex__late_run(t); /* a decode kept back while no draw named it */
+    }
     if (!t || t->kind != RD_TEXKIND_IMAGE || t->replacement || t->format != RD_TEXEL_RGBA8 ||
         !t->pixels || !out || w == 0 || h == 0 || x >= t->w || y >= t->h || w > t->w - x ||
         h > t->h - y) {

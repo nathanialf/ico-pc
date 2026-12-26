@@ -1295,12 +1295,15 @@ rd_turn_all 0.01
 rd_turn_all_ab 137.30
 rd_turn_all_sabotage 31.68
 rd_turn_fold_ab 528.08
-rd_upload_count 0.95  # estimate: 0.95 s on a 20-thread PC (linux-x64, gcc)
-rd_upload_count_gl 1.7  # estimate: 1.7 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_count 2.7  # estimate: 2.7 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_count_gl 4.1  # estimate: 4.1 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_form_ab 13.2  # estimate: 13.2 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_form_storage_ab 9.6  # estimate: 9.6 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_grow 0.7  # estimate: 0.7 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_grow_gl 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_hidden_gles 4.4  # estimate: measured on a 20-thread PC (linux-x64, gcc)
+rd_upload_hidden_nomerge 4.9  # estimate: measured on a 20-thread PC (linux-x64, gcc)
+rd_upload_hidden_noprepass 4.9  # estimate: measured on a 20-thread PC (linux-x64, gcc)
 rd_upload_levels_ab 8.9  # estimate: 8.9 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_queue_checks_gles 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_queue_gl 1.5  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc)

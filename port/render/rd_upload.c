@@ -30,6 +30,8 @@
 #include "rd_mesh.h"
 #include "rd_stencil_selftest.h"
 #include "rd_tex.h"
+#include "rd_tex_decode.h"
+#include "rd_tex_need.h"   /* a changed texture no draw samples waits */
 #include "rd_tex_phases.h" /* a content the device holds already */
 #include "rd_hold.h"       /* a texture changed (the paused scene's hold) */
 #include "rd_upload_late.h"
@@ -197,6 +199,21 @@ static uint64_t replacementBytes(const RdTexRec *t)
     return total;
 }
 
+static uint32_t s_tableWalks;
+
+uint32_t rd__upload_table_walks(void)
+{
+    return s_tableWalks;
+}
+
+/* no texture is dirty but those that wait for a draw (rd_tex_need.h), and the
+ * filter option is the last walk's: the texture table is not walked */
+static bool nothingToUpload(void)
+{
+    return (g_rd.texDirtyCount == 0 || rd__tex_need_all_wait()) &&
+           g_rd.texLevelsFilter == (int)g_rd.filterUpgrade;
+}
+
 /* the ring bytes rd__upload_dirty_textures will take now, as it lays them
  * out (the changed rectangle of a texture uploaded in place, a whole one
  * with its levels, a small replacement), so the window the late uploads
@@ -209,13 +226,14 @@ static uint64_t textureBytes(bool wholeRects)
 {
     const uint64_t pitchA = rhi_limits()->copyRowPitchAlign ? rhi_limits()->copyRowPitchAlign : 1u;
     const uint64_t offA = rhi_limits()->copyOffsetAlign ? rhi_limits()->copyOffsetAlign : 1u;
-    if (g_rd.texDirtyCount == 0 && g_rd.texLevelsFilter == (int)g_rd.filterUpgrade) {
+    if (nothingToUpload()) {
         return 0;
     }
+    s_tableWalks++;
     uint64_t total = 0;
     for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
         const RdTexRec *t = &g_rd.textures[i];
-        if (!t->live || t->kind != RD_TEXKIND_IMAGE) {
+        if (!t->live || t->kind != RD_TEXKIND_IMAGE || rd__tex_need_waits(t)) {
             continue;
         }
         if (t->replacement) {
@@ -251,7 +269,7 @@ static uint64_t textureBytes(bool wholeRects)
     return total;
 }
 
-uint64_t rd__estimate_ring(const RdFrame *f, int keep)
+uint64_t rd__estimate_ring(const RdFrame *f, int keep, bool look)
 {
     const uint64_t align = rhi_limits()->uniformAlign;
     const uint64_t pitchA = rhi_limits()->copyRowPitchAlign;
@@ -269,6 +287,9 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
         const RdCmdList *cl = &f->lists[l];
         for (uint32_t i = 0; i < cl->count; i++) {
             const RdCmd *c = &cl->cmds[i];
+            if (look) {
+                rd__tex_need_cmd(c); /* a changed texture it samples (rd_tex_need.h) */
+            }
             total += 4 * align;
             if (c->type == RDC_SCREEN) {
                 total += (uint64_t)c->u[1] * 6 * sizeof(IcoSpriteVertex) + 16;
@@ -333,6 +354,7 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep)
             }
         }
     }
+    rd__tex_need_end();
     /* the skin check's probes and copies (rd_vu_skin_check.c rd__vu_skin_end) */
     return total + rd__texture_ring_bytes() + rd__vu_skin_ring_bytes() +
            rd__mblur_axis_ring_bytes(); /* the motion blur's table (rd_mblur_axis.c) */
@@ -344,7 +366,7 @@ uint64_t rd__texture_ring_bytes(void)
 {
     /* the decodes in flight into their textures first: their dirty
        rectangles are what the ring holds (rd_tex_decode.h) */
-    rdtex_settle();
+    rdtex__settle_jobs();
     takeKept();
     /* as rd__upload_dirty_textures lays them out, but a changed rectangle
        counted whole (a decode or a draw's mip use can widen it), and the
@@ -495,7 +517,7 @@ static bool takeKeptOne(uint32_t i, RdTexRec *t, uint8_t levels)
         return false;
     }
     texAlphaKeep(i, t, scanned ? &scan : NULL);
-    t->dirty = 0;
+    t->dirty = t->left = 0;
     t->dirtyX0 = t->dirtyY0 = t->dirtyX1 = t->dirtyY1 = 0;
     return true;
 }
@@ -663,13 +685,17 @@ static int uploadReplacement(RdTexRec *t)
 static void takeKept(void)
 {
     rd__tex_phases_replay();
-    uint32_t left = g_rd.texDirtyCount;
+    uint32_t left = rd__tex_need_all_wait() ? 0u : g_rd.texDirtyCount;
+    s_tableWalks += left != 0u;
     for (uint32_t i = 0; left != 0u && i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
         if (!t->live || t->kind != RD_TEXKIND_IMAGE || !t->dirty) {
             continue;
         }
         left--;
+        if (rd__tex_need_waits(t)) {
+            continue; /* no draw samples it: its content is not asked for */
+        }
         TexNext x;
         (void)texNext(t, &x);
         if (!x.remake && takeKeptOne(i, t, x.levels)) {
@@ -701,21 +727,26 @@ static void uploadDummy(void)
 
 void rd__upload_dirty_textures(void)
 {
-    rdtex_settle();                      /* no texture is uploaded before its decode is in it */
+    rdtex__settle_jobs();                /* no texture is uploaded before its decode is in it */
     rd_cpu_mark_begin(RD_CPU_UB_SETTLE); /* inside the begin only (rd_cpu_phase.h) */
     const uint32_t pitchA = rhi_limits()->copyRowPitchAlign;
     const uint32_t offA = rhi_limits()->copyOffsetAlign;
     uploadDummy();
     /* the table is walked only while a texture is dirty or the filter
      * option changed since the last walk */
-    if (g_rd.texDirtyCount == 0 && g_rd.texLevelsFilter == (int)g_rd.filterUpgrade) {
+    if (nothingToUpload()) {
         return;
     }
+    s_tableWalks++;
     g_rd.texLevelsFilter = (int)g_rd.filterUpgrade;
     uint32_t stillDirty = 0;
     for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
         if (!t->live || t->kind != RD_TEXKIND_IMAGE) {
+            continue;
+        }
+        if (rd__tex_need_waits(t)) {
+            stillDirty++; /* changed, and no draw of this replay samples it */
             continue;
         }
         if (t->replacement) {
@@ -840,7 +871,7 @@ void rd__upload_dirty_textures(void)
         texAlphaKeep(i, t, rgba8 && allLevels ? &scan : NULL);
         rd__transition(rd__replay_cl(), t->rhi, &t->state, RHI_STATE_SHADER_READ);
         rd__tex_phases_made(t, allLevels, rgba8 && allLevels ? &scan : NULL);
-        t->dirty = 0;
+        t->dirty = t->left = 0;
         t->dirtyX0 = t->dirtyY0 = t->dirtyX1 = t->dirtyY1 = 0;
         stillDirty--;
         rd__stats_here()->textureUploads++;
@@ -891,7 +922,7 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
     const uint64_t offA = lim->copyOffsetAlign ? lim->copyOffsetAlign : 1u;
     /* the dummy's 4 bytes and the fog's 256 texels, each at its alignment */
     const uint64_t lut = (256u * 4u + pitchA - 1u) / pitchA * pitchA;
-    rdtex_settle(); /* the decodes in flight into their textures first, as the uploads do */
+    rdtex__settle_jobs(); /* the decodes in flight into their textures first, as the uploads do */
     rd_cpu_mark_begin(RD_CPU_UB_SETTLE);
     s_lateBytes = textureBytes(false) + (4u + offA) + (lut + offA);
     const uint64_t win = rd__ring_alloc(s_lateBytes, 256);

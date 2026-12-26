@@ -17,6 +17,18 @@
  *   a texture stored under the TEX1 its draws use has its levels with the
  *     store's upload, none at its first draw
  *   levels that find no memory: none, not the ones before
+ *   a texture that changes while no draw samples it (hidden, also alone as
+ *     --hidden; rd_tex_need.h): its object left out by the draw filter or off
+ *     the picture's side, 0 uploads, and no decode where the filter left it
+ *     out; drawn again, one upload of the content of then; SCENE after every
+ *     picture byte for byte what it is with every change uploaded at once
+ *
+ *     The same with: ten changes in a row, no walk of the commands or of the
+ *     texture table made for them; a state kept, asked for only by the
+ *     picture that draws it again; pictures between two ticks, and one
+ *     shown again; the scene held while paused; the overlay as the only one
+ *     that draws it; a film's picture with an overlay, whose ring has room
+ *     for what waited
  *
  * --grow FILE: the pictures as a texture's levels grow from frame to frame
  * (test/rd_upload_grow.cmake).
@@ -27,8 +39,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../../fmv/rd_video.h"
+#include "rd_hold.h"
 #include "rd_internal.h"
 #include "rd_tex.h"
+#include "rd_tex_need.h"
+#include "rd_tex_phases.h"
+#include "rd_vis.h"
 #include "rhi.h"
 #include "rhi_checks.h"
 
@@ -260,6 +277,573 @@ static void noMemory(void)
     rd_destroy_texture(t);
 }
 
+/* ------------------------------------------ changed while not drawn */
+
+enum { DRAWN, FILTERED, AWAY };
+
+typedef struct Step {
+    uint8_t object;  /* where the object that wears the texture is */
+    uint8_t changes; /* stores before the picture, each another content */
+    uint8_t uploads; /* of the texture, wanted */
+    uint8_t decodes;
+} Step;
+
+static const Step kSteps[] = {
+    {DRAWN, 1, 1, 1}, /* made */
+    {DRAWN, 1, 1, 1},    {DRAWN, 0, 0, 0},
+    {FILTERED, 1, 0, 1}, /* decoded: the picture before drew it */
+    {FILTERED, 1, 0, 0}, {FILTERED, 5, 0, 0},
+    {FILTERED, 0, 0, 0}, {FILTERED, 1, 0, 0},
+    {DRAWN, 1, 1, 1}, /* back with another change */
+    {DRAWN, 1, 1, 1},    {FILTERED, 1, 0, 1},
+    {FILTERED, 1, 0, 0}, {DRAWN, 0, 1, 1}, /* back without one: the last store's content */
+    {DRAWN, 0, 0, 0},    {AWAY, 1, 0, 1},  /* named, and dropped by the visibility test */
+    {AWAY, 2, 0, 2},     {AWAY, 0, 0, 0},
+    {DRAWN, 0, 1, 0},    {FILTERED, 1, 0, 1},
+    {FILTERED, 1, 0, 0}, {AWAY, 0, 0, 1}, /* named again: its alpha is read, no draw */
+    {FILTERED, 0, 0, 0}, {DRAWN, 1, 1, 1},
+};
+
+#define STEPS (sizeof kSteps / sizeof kSteps[0])
+
+static RdMesh s_quad;
+static uint32_t s_wornGen, s_wornSeed;
+static const char kWorn, kOther;
+
+static RdMesh texturedQuad(void)
+{
+    float qw[1 + 4 * 3][4];
+    memset(qw, 0, sizeof(qw));
+    const uint32_t tag = 0x8000u | 4u; /* NLOOP, EOP */
+    memcpy(&qw[0][0], &tag, 4);
+    for (int k = 0; k < 4; k++) {
+        const float s = (float)(k & 1), t = (float)(k >> 1);
+        float *p = qw[1 + k * 3];
+        p[0] = 1900.0f + 150.0f * s;
+        p[1] = 1900.0f + 150.0f * t;
+        p[2] = 1000000.0f;
+        p[3] = 1.0f;
+        p[4] = s;
+        p[5] = t;
+        p[6] = 1.0f;                 /* Q */
+        p[7] = k == 0 ? 0.0f : 1.0f; /* the strip flag */
+        p[8] = p[9] = p[10] = 128.0f;
+        p[11] = 128.0f;
+    }
+    const RdVuBatchDesc bd = {0, 0, 0};
+    RdVuMeshDesc md;
+    memset(&md, 0, sizeof(md));
+    md.qw = (const float (*)[4])qw;
+    md.qwCount = 1 + 4 * 3;
+    md.qwPerVertex = RD_VU_QW_PRELIT;
+    md.batchCount = 1;
+    md.batches = &bd;
+    md.debugName = "worn";
+    return rd_create_vu_mesh(&md);
+}
+
+/* the texture's next content through the cache, as a palette scroll's */
+static RdTex wear(void)
+{
+    static uint8_t px[SIDE * SIDE * 4];
+    texels(px, SIDE, 1000u + s_wornSeed++);
+    RdTexImage im;
+    memset(&im, 0, sizeof(im));
+    im.w = im.h = SIDE;
+    im.psm = RDTEX_PSMCT32;
+    im.pixels = px;
+    const RdTex t = rdtex_store(90, ++s_wornGen, RDTEX_TEXA_REPLAY, &im, NULL, "worn");
+    memset(px, 0xEE, sizeof(px)); /* the game's bytes change behind a decode kept back */
+    return t;
+}
+
+static uint32_t decodesNow(void)
+{
+    return rdtex_stats()->decodes + rdtex_stats()->late;
+}
+
+/* one picture; its texture uploads */
+static uint32_t wornPicture(RdTex t, int object)
+{
+    static const uint8_t bg[4] = {16, 24, 32, 0x80};
+    const RdTarget scene = rd_target(RD_TARGET_SCENE);
+    const void *others[1] = {&kOther};
+    rd_set_draw_filter(object == FILTERED, others, 1);
+    rd_begin_frame();
+    rd_select_list(0);
+    rd_set_target(scene, scene, W, H, RD_TARGET_OFFSET);
+    rd_clear_target(scene, bg, 1, 0);
+    rd_z_write(1);
+    rd_test_gs(RD_TEST_Z_GEQUAL);
+    rd_blend(RD_BLEND_LERP_AS, 0x80, 0);
+    rd_abe(0);
+    rd_pabe(0);
+    rd_fba(0);
+    rd_gouraud(1);
+    rd_sampler_tex1(TEX1_PLAIN);
+    rd_texture(t, RD_TEXFN_MODULATE, RD_TCC_RGBA); /* bound whatever the filter does */
+    RdVuDraw d;
+    memset(&d, 0, sizeof(d));
+    d.prog = RD_PROG_PRELIT;
+    d.code = 34;
+    d.clip = RD_VU_CLIP_REGION;
+    for (int c = 0; c < 4; c++) {
+        d.vu.mem[16 + c][c] = 1.0f;
+    }
+    d.vu.mem[19][0] = object == AWAY ? 1500.0f : 0.0f;
+    d.vu.mem[23][3] = 1.0f;
+    d.vu.mem[22][2] = 1.0f / 1020000.0f;
+    rd_draw_vu_mesh(s_quad, &d, RD_KEY(&kWorn, 0, 0));
+    rd_texture(s_still[0], RD_TEXFN_MODULATE, RD_TCC_RGBA);
+    rd_test_gs(0x30000);
+    sprite(s_still[0], TEX1_PLAIN, 0);
+    rd_end_frame(0); /* replayed */
+    rd_set_draw_filter(false, NULL, 0);
+    rdtex_frame_tick();
+    return g_rdPerf.textureUploads;
+}
+
+static const uint8_t *sceneNow(void)
+{
+    static uint8_t px[W * H * 4];
+    uint32_t w = 0, h = 0;
+    CHECK(rd__read_target(rd_target(RD_TARGET_SCENE), px, sizeof(px), &w, &h) && w == W && h == H,
+          "SCENE not read");
+    return px;
+}
+
+/* the texture gone, and the frames that drew it */
+static void unwear(void)
+{
+    rdtex_drop(90);
+    for (int i = 0; i < 3; i++) {
+        (void)wornPicture((RdTex){0}, DRAWN);
+    }
+}
+
+/* content seed of entry id, side x side texels, through the cache */
+static RdTex wearAs(uint32_t id, uint32_t side, uint32_t seed)
+{
+    static uint8_t px[1024 * 1024 * 4];
+    texels(px, side, seed);
+    RdTexImage im;
+    memset(&im, 0, sizeof(im));
+    im.w = im.h = side;
+    im.psm = RDTEX_PSMCT32;
+    im.pixels = px;
+    const RdTex t = rdtex_store(id, ++s_wornGen, RDTEX_TEXA_REPLAY, &im, NULL, "worn as");
+    return t;
+}
+
+static void drop(uint32_t id)
+{
+    rdtex_drop(id);
+    unwear();
+}
+
+/* ten pictures with a change each, not drawn: no walk is made for them */
+static void standing(void)
+{
+    rd__tex_need_off(false);
+    for (int object = FILTERED; object <= AWAY; object++) {
+        RdTex t = wear();
+        (void)wornPicture(t, DRAWN);
+        (void)wornPicture(wear(), object);
+        const uint32_t looks = rd__tex_need_looks(), walks = rd__upload_table_walks();
+        uint32_t up = 0;
+        for (int i = 0; i < 10; i++) {
+            t = wear();
+            up += wornPicture(t, object);
+        }
+        const uint32_t dl = rd__tex_need_looks() - looks;
+        const uint32_t dw = rd__upload_table_walks() - walks;
+        printf("ten changes %s: %u uploads, %u looks at the commands, %u walks of the table\n",
+               object == AWAY ? "out of sight" : "behind the filter", up, dl, dw);
+        CHECK(up == 0 && dw == 0, "%u uploads, %u walks of the texture table, none wanted", up, dw);
+        CHECK(dl == (object == AWAY ? 10u : 0u), "%u looks at the commands", dl);
+        CHECK(wornPicture(t, DRAWN) == 1, "drawn again: not uploaded once");
+    }
+    unwear();
+}
+
+/* the changes the last pictures drew from a state kept */
+static unsigned fromKept(void)
+{
+    char line[768];
+    unsigned n = 0;
+    if (rd_tex_phases_block(line, sizeof(line)) > 0) {
+        const char *c = strstr(line, "changes: ");
+        CHECK(c && sscanf(c, "changes: %u", &n) == 1, "the kept states' line: %s", line);
+    }
+    return n;
+}
+
+/* three contents in turn, each kept after its first round */
+static void returning(void)
+{
+    static uint8_t want[3][W * H * 4];
+    RdTex t = {0};
+    for (uint32_t i = 0; i < 6; i++) {
+        t = wearAs(92, SIDE, 2000 + i % 3);
+        const uint32_t up = wornPicture(t, DRAWN);
+        CHECK(i < 3 || up == 0, "content %u drawn again: %u uploads", i % 3, up);
+        memcpy(want[i % 3], sceneNow(), sizeof(want[0]));
+    }
+    CHECK(memcmp(want[0], want[1], sizeof(want[0])) != 0, "the contents look the same");
+    CHECK(fromKept() >= 3, "no content drawn from a state kept");
+    for (uint32_t i = 0; i < 3; i++) {
+        /* the other texture changes too, back to its own at the third */
+        static uint8_t px[SIDE * SIDE * 4];
+        texels(px, SIDE, 100 + (i + 1) % 3);
+        rd_update_texture(s_still[0], px);
+        CHECK(wornPicture(wearAs(92, SIDE, 2000 + i), AWAY) == 1,
+              "out of sight: %u uploads, the other texture's wanted", g_rdPerf.textureUploads);
+    }
+    unsigned n = fromKept();
+    CHECK(n == 0, "out of sight: %u states asked for", n);
+    t = wearAs(92, SIDE, 2001);
+    const uint32_t up = wornPicture(t, DRAWN);
+    n = fromKept();
+    CHECK(up == 0 && n == 1, "back with a content kept: %u uploads, %u states", up, n);
+    CHECK(memcmp(want[1], sceneNow(), sizeof(want[1])) == 0, "back with a content kept: unlike");
+    drop(92);
+}
+
+/* the picture `part` of the way between the last two ticks */
+static uint32_t betweenPicture(float part, bool first)
+{
+    const RdFrame *f = rd__interp_frame(rd__prev_frame(), rd__last_frame(), part, first, NULL);
+    CHECK(f && rd__replay_frame(f, 0, false), "no picture between two ticks");
+    return g_rdPerf.textureUploads;
+}
+
+static void between(void)
+{
+    static const uint8_t object[] = {DRAWN, AWAY,  AWAY,     DRAWN,    DRAWN,
+                                     AWAY,  DRAWN, FILTERED, FILTERED, DRAWN};
+
+    enum { N = sizeof(object) };
+
+    static uint8_t want[N][W * H * 4];
+    for (int pass = 0; pass < 2; pass++) {
+        rd__tex_need_off(pass == 0);
+        uint32_t bad = 0;
+        for (uint32_t i = 0; i < N; i++) {
+            const RdTex t = wearAs(93, SIDE, 3000 + i);
+            const uint32_t up = wornPicture(t, object[i]);
+            CHECK(up == (pass == 0 || object[i] == DRAWN), "tick %u: %u uploads", i, up);
+            for (int k = 0; i && k < 2; k++) {
+                const uint32_t n = betweenPicture(k ? 0.7f : 0.3f, k == 0);
+                /* a picture on the way out may still draw it, once */
+                CHECK(n == 0 || (pass && object[i] != DRAWN && object[i - 1] == DRAWN && n == 1),
+                      "tick %u, between: %u uploads", i, n);
+            }
+            if (pass == 0) {
+                memcpy(want[i], sceneNow(), sizeof(want[i]));
+            } else {
+                bad += memcmp(want[i], sceneNow(), sizeof(want[i])) != 0;
+            }
+        }
+        CHECK(bad == 0, "between ticks: %u pictures unlike", bad);
+        if (pass) {
+            /* two equal ticks: the second picture of the last is shown again,
+               whatever waits */
+            const RdTex t = wearAs(93, SIDE, 3100);
+            (void)wornPicture(t, AWAY);
+            (void)wornPicture(t, AWAY);
+            const RdFrame *f = NULL;
+            uint32_t made = 0;
+            for (int k = 0; k < 3; k++) {
+                f = rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.25f * (float)(k + 1),
+                                     k == 0, NULL);
+                const uint32_t r = g_rd.replayCounter;
+                CHECK(f && rd__present_blended(f, k == 0, false), "not presented");
+                made += g_rd.replayCounter - r;
+            }
+            CHECK(g_rd.texDirtyCount == 1 && made < 3,
+                  "a still picture with a texture waiting: made %u times of 3", made);
+        }
+        drop(93);
+    }
+}
+
+static int s_pausedNow;
+
+static int pausedNow(void)
+{
+    return s_pausedNow;
+}
+
+static void pausedHidden(void)
+{
+    static uint8_t ref[W * H * 4];
+    rd_set_paused_source(pausedNow);
+    for (int pass = 0; pass < 2; pass++) {
+        rd__tex_need_off(pass == 0);
+        s_wornSeed = 0;
+        (void)wornPicture(wear(), DRAWN);
+        (void)wornPicture(wear(), FILTERED);
+        s_pausedNow = 1;
+        const RdTex last = wear();
+        (void)wornPicture(last, FILTERED);
+        uint32_t held = 0, up = 0;
+        for (int i = 0; i < 24; i++) {
+            up += wornPicture(last, FILTERED); /* the same picture, presented */
+            held += rd_hold_replay_kind(g_rd.replayCounter) == RD_HOLD_KIND_HELD;
+        }
+        printf("paused, %s: %u of 24 pictures from the held scene, %u uploads\n",
+               pass ? "a texture waiting" : "every change uploaded", held, up);
+        static uint32_t want;
+        want = pass ? want : held;
+        /* the hold is Vulkan's and OpenGL's (rd_hold.c deviceWhy) */
+        const bool holds = rhi_backend() == RHI_BACKEND_VULKAN || rhi_backend_is_gl(rhi_backend());
+        CHECK((held != 0) == holds && held >= want && up == 0,
+              "paused with a texture waiting: %u held, %u at least; %u up", held, want, up);
+        s_pausedNow = 0;
+        const RdTex t = wear();
+        CHECK(wornPicture(t, DRAWN) == 1, "after the pause: not uploaded once");
+        if (pass == 0) {
+            memcpy(ref, sceneNow(), sizeof(ref));
+        } else {
+            CHECK(memcmp(ref, sceneNow(), sizeof(ref)) == 0, "after the pause: unlike");
+        }
+        unwear();
+    }
+    rd_set_paused_source(NULL);
+}
+
+static RdTex s_popup;
+
+static void popup(const RdOverlayCtx *ctx, void *user)
+{
+    static const uint8_t grey[4] = {128, 128, 128, 128};
+    RdScreenVtx v[2];
+    (void)user;
+    memset(v, 0, sizeof(v));
+    for (int i = 0; i < 2; i++) {
+        v[i].x = (int32_t)(ctx->box.x + 20 + i * SIDE) * 16;
+        v[i].y = (int32_t)(ctx->box.y + 20 + i * SIDE) * 16;
+        v[i].s = v[i].t = (float)(i * SIDE * 16);
+        v[i].q = 1.0f;
+        memcpy(v[i].rgba, grey, 4);
+    }
+    rd_overlay_prims(RD_PRIM_SPRITES, v, 2, s_popup, RD_BLEND_LERP_AS);
+}
+
+static void overlayOnly(void)
+{
+    static uint8_t want[4][640 * 480 * 4], got[640 * 480 * 4];
+    rd_set_present_overlay(popup, NULL);
+    for (int pass = 0; pass < 2; pass++) {
+        rd__tex_need_off(pass == 0);
+        s_popup = (RdTex){0};
+        (void)wornPicture(wearAs(94, SIDE, 4000), DRAWN);
+        for (uint32_t i = 0; i < 4; i++) {
+            RdTex t = {0};
+            for (uint32_t k = 0; k < 3; k++) { /* two decodes at least wait */
+                t = wearAs(94, SIDE, 4001 + i * 3 + k);
+                (void)wornPicture(t, FILTERED);
+            }
+            s_popup = t;
+            uint32_t w = 0, h = 0;
+            const uint32_t up = wornPicture(t, FILTERED);
+            CHECK(up == (uint32_t)(pass != 0), "drawn by the overlay alone: %u uploads", up);
+            CHECK(rd__read_present(got, sizeof(got), &w, &h) && w == 640 && h == 480, "not read");
+            if (pass == 0) {
+                memcpy(want[i], got, sizeof(got));
+                CHECK(i == 0 || memcmp(want[i], want[i - 1], sizeof(got)) != 0,
+                      "the overlay's texture is not seen");
+            } else {
+                CHECK(memcmp(want[i], got, sizeof(got)) == 0, "the overlay's picture %u unlike", i);
+            }
+            s_popup = (RdTex){0};
+        }
+        drop(94);
+    }
+    rd_set_present_overlay(NULL, NULL);
+}
+
+/* uploaded outside a replay (the camera probe's own commands), and changed
+ * again: that change is owed to the next picture */
+static void elsewhere(void)
+{
+    RdCamera cam;
+    static const float at[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    float out[3][4];
+    memset(&cam, 0, sizeof(cam));
+    rd__tex_need_off(false);
+    RdTex t = wearAs(96, SIDE, 6000);
+    (void)wornPicture(t, DRAWN);
+    (void)wornPicture(wearAs(96, SIDE, 6001), FILTERED);
+    CHECK(!rd__tex_need_uploads_owed(), "behind the filter: owed");
+    CHECK(rd__camera_probe(&cam, at, out), "no camera probe");
+    const RdTexRec *r = rd__tex_rec(t.id);
+    CHECK(r && !r->dirty, "the probe's commands left it");
+    t = wearAs(96, SIDE, 6002);
+    rdtex_settle();
+    CHECK(rd__tex_need_uploads_owed(), "uploaded outside a replay, then changed: nothing owed");
+    CHECK(wornPicture(t, DRAWN) == 1, "drawn after it: not uploaded once");
+    drop(96);
+}
+
+/* a film's picture uploads what waited: its ring has room for it */
+static void film(void)
+{
+    static const uint8_t black[4] = {0, 0, 0, 0x80};
+
+    enum { BIG = 1024 }; /* 4 MB: the least ring's whole size */
+
+    rd__tex_need_off(false);
+    RdTex t = wearAs(95, BIG, 5000);
+    (void)wornPicture(t, DRAWN);
+    t = wearAs(95, BIG, 5001);
+    CHECK(wornPicture(t, FILTERED) == 0, "behind the filter: uploaded");
+    t = wearAs(95, BIG, 5002); /* its decode kept back */
+    CHECK(wornPicture(t, FILTERED) == 0, "behind the filter: uploaded");
+    uint32_t i = 0;
+    while (i < RHI_FRAMES_IN_FLIGHT &&
+           g_rd.ringCap[g_rd.replayCounter % RHI_FRAMES_IN_FLIGHT] > (4u << 20)) {
+        (void)wornPicture(t, FILTERED);
+        i++;
+    }
+    CHECK(i < RHI_FRAMES_IN_FLIGHT, "no frame slot with the least ring");
+    s_popup = s_still[0];
+    rd_set_present_overlay(popup, NULL);
+    CHECK(rd_video_clear(black) == 0, "the film's picture was not presented");
+    rd_set_present_overlay(NULL, NULL);
+    const RdTexRec *r = rd__tex_rec(t.id);
+    CHECK(r && !r->dirty && !r->late, "the film's ring had no room for a texture that waited");
+    CHECK(r && !r->left, "uploaded, and still said to wait");
+    t = wearAs(95, BIG, 5003);
+    CHECK(rd__tex_need_uploads_owed(), "changed after the film: nothing owed");
+    CHECK(wornPicture(t, DRAWN) == 1, "drawn after the film: not uploaded once");
+    drop(95);
+}
+
+static void hidden(void)
+{
+    static uint8_t want[STEPS][W * H * 4];
+    char line[512];
+    s_quad = texturedQuad();
+    settings(RD_PRESET_ORIGINAL, 4.0f / 3.0f);
+    (void)wornPicture((RdTex){0}, DRAWN); /* the still texture's first upload */
+    /* every change uploaded; when drawn; the same with the decode pool on */
+    for (int pass = 0; pass < 3; pass++) {
+        rd__tex_need_off(pass == 0);
+        rdtex_set_decode_threads(pass == 2 ? 2 : 0);
+        s_wornSeed = 0;
+        RdTex t = {0};
+        uint32_t bad = 0, total = 0, unlike = 0;
+        (void)rd_tex_need_block(line, sizeof(line));
+        for (uint32_t i = 0; i < STEPS; i++) {
+            const Step *s = &kSteps[i];
+            const uint32_t dec = decodesNow();
+            for (uint32_t k = 0; k < s->changes; k++) {
+                t = wear();
+            }
+            uint32_t states = rd__tex_phases_kept(NULL);
+            const uint32_t up = wornPicture(t, s->object);
+            const uint32_t n = decodesNow() - dec;
+            states = rd__tex_phases_kept(NULL) - states;
+            total += up;
+            const uint8_t *px = sceneNow();
+            if (pass == 0) {
+                CHECK(up == (s->changes != 0), "step %u, every change uploaded: %u uploads", i, up);
+                memcpy(want[i], px, sizeof(want[i]));
+                unlike += i && s->object == DRAWN && s->changes &&
+                          memcmp(want[i], want[i - 1], sizeof(want[i])) != 0;
+                continue;
+            }
+            bad += memcmp(want[i], px, sizeof(want[i])) != 0;
+            CHECK(up == s->uploads, "step %u: %u uploads, %u wanted", i, up, s->uploads);
+            CHECK(n == s->decodes, "step %u: %u decodes, %u wanted", i, n, s->decodes);
+            CHECK(up != 0 || states == 0, "step %u: %u states filed without an upload", i, states);
+            CHECK(!rd__tex_need_uploads_owed(), "step %u: a picture shown again would wait", i);
+            RdVisCounts vis;
+            rd__vis_counts(&vis);
+            CHECK((vis.skipped != 0) == (s->object == AWAY),
+                  "step %u: the visibility test dropped %u draws", i, vis.skipped);
+        }
+        if (pass == 0) {
+            CHECK(unlike == 4, "the changes are not seen: %u pictures of 4 changed", unlike);
+        } else {
+            CHECK(bad == 0,
+                  "changed while not drawn: %u of %u pictures unlike those with every "
+                  "change uploaded",
+                  bad, (unsigned)STEPS);
+            const int len = rd_tex_need_block(line, sizeof(line));
+            CHECK(len > 0 && strstr(line, "10 changes left without an upload in the 10 s, 5 of "
+                                          "them not decoded either; 0 textures wait") != NULL,
+                  "the 10 s line: %s", len > 0 ? line : "none");
+            CHECK(rd_tex_need_block(line, sizeof(line)) == 0, "a block without a change: %s", line);
+        }
+        printf("changed while not drawn, %s: %u uploads\n",
+               pass ? "uploaded when drawn" : "every change uploaded", total);
+        unwear();
+    }
+
+    rdtex_set_decode_threads(0);
+
+    /* the levels asked for while it waits, and its texels read */
+    static uint8_t ref[W * H * 4], got[SIDE * SIDE * 4], texel[SIDE * SIDE * 4];
+    for (int pass = 0; pass < 2; pass++) {
+        rd__tex_need_off(pass == 0);
+        s_wornSeed = 0;
+        settings(RD_PRESET_ORIGINAL, 4.0f / 3.0f);
+        (void)wornPicture(wear(), DRAWN);
+        for (int i = 0; i < 3; i++) {
+            (void)wornPicture(wear(), FILTERED);
+        }
+        RdSettings st = g_rd.settings;
+        st.preset = RD_PRESET_ENHANCED;
+        st.filterUpgrade = RD_FILTER_UPGRADE_ANISOTROPIC;
+        rd_set_settings(&st);
+        (void)wornPicture(wear(), FILTERED);
+        const RdTex t = wear();
+        CHECK(rd_texture_texels(t, 0, 0, SIDE, SIDE, got, NULL) == 1, "its texels not read");
+        texels(texel, SIDE, 1000u + s_wornSeed - 1u);
+        CHECK(memcmp(got, texel, sizeof(got)) == 0, "its texels read: an older content");
+        (void)wornPicture(t, FILTERED);
+        (void)wornPicture(t, DRAWN);
+        const RdTexRec *r = rd__tex_rec(t.id);
+        CHECK(r && r->mipLevels == 8 && !r->dirty, "drawn with the filter's chain: %u levels",
+              r ? r->mipLevels : 0);
+        const uint8_t *px = sceneNow();
+        if (pass == 0) {
+            memcpy(ref, px, sizeof(ref));
+        } else {
+            CHECK(memcmp(ref, px, sizeof(ref)) == 0, "the filter changed while it waited");
+        }
+        /* a decode kept back as the texture goes: freed (the leak check) */
+        (void)wornPicture(wear(), FILTERED);
+        (void)wornPicture(wear(), FILTERED);
+        unwear();
+    }
+
+    /* a picture of part of a frame names nothing: no wait begins there */
+    settings(RD_PRESET_ORIGINAL, 4.0f / 3.0f);
+    RdTex t = wear();
+    (void)wornPicture(t, DRAWN);
+    static RdFrame part;
+    memset(&part, 0, sizeof(part));
+    part.keep = 1;
+    part.gsW = W;
+    part.gsH = H;
+    t = wear();
+    CHECK(rd__replay_frame(&part, 1, false) && g_rdPerf.textureUploads == 1,
+          "part of a frame: %u uploads, 1 wanted", g_rdPerf.textureUploads);
+    unwear();
+    standing();
+    returning();
+    between();
+    pausedHidden();
+    overlayOnly();
+    elsewhere();
+    film();
+    CHECK(rd__tex_need_missed() == 0, "%u draws sampled a texture that waited",
+          rd__tex_need_missed());
+}
+
 /* --grow FILE: SCENE after each of these frames, one after the other, into
  * FILE (rd_upload_grow.cmake runs it with every chain whole and compares).
  * Each draws its textures small, at the level its TEX1 names: */
@@ -397,6 +981,14 @@ int main(int argc, char **argv)
     if (argc > 1 && strcmp(argv[1], "--queue-checks") == 0) {
         return queue(true);
     }
+    if (argc > 1 && strcmp(argv[1], "--hidden") == 0) {
+        texels(px, SIDE, 100);
+        s_still[0] = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "upload count");
+        hidden();
+        rd_shutdown();
+        printf("rd_upload_count_test --hidden: %d failure(s)\n", s_fail);
+        return s_fail ? 1 : 0;
+    }
     for (uint32_t i = 0; i < 256; i++) {
         s_lut[i * 4] = (uint8_t)i;
         s_lut[i * 4 + 3] = (uint8_t)(i / 2);
@@ -466,6 +1058,7 @@ int main(int argc, char **argv)
     authored();
     storedLevels();
     noMemory();
+    hidden();
 
     rd_shutdown();
     printf("rd_upload_count_test: %d failure(s)\n", s_fail);

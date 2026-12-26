@@ -28,6 +28,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_vuprepass_selftest.c` | the vertex and triangle pre-passes' start-up self-test |
 | `port/render/rd_vu_skin_check.h`, `rd_vu_skin_check.c`, `rd_vu_skin_judge.c`, `rd_vu_skin_selftest.c`, `rd_vu_skin_capture.c` | the skinned draws' bone-block check: a skinned draw probed beside the picture against the CPU, the twins of every skinned draw inside its pass (Turnip), the box check, the start-up probe, the capture on failure ([VU_SKIN_CHECK.md](VU_SKIN_CHECK.md)) |
 | `port/render/rd_upload.c`, `rd_upload_late.h` | the upload ring and what a replay uploads before its first pass: the meshes before the VU pre-pass, the textures and the fog's table after it, in a ring window reserved before it |
+| `port/render/rd_tex_need.h`, `rd_tex_need.c` | a changed texture uploaded when a draw samples it ("Changed, but not drawn" below) |
 | `port/render/rd_tex_phases.h`, `rd_tex_phases.c` | a texture whose content comes back (a palette scroll) uploaded once a state ("Contents that come back" below) |
 | `port/render/rd_upscale.h`, `rd_upscale.c`, `rd_upscale_hook.c` | the upscale point: the render/display scale split, the marker's replay (the edge guard, the hook's inputs, UPSCALED), the reduction's read of UPSCALED, the per-present jitter; the hook (FSR 3.1, `rd_fsr3.c`, or the test's bilinear stand-in) ([The upscale point](#the-upscale-point)) |
 | `port/render/rd_upscale_capture.h`, `rd_upscale_capture.c` | F12's upscaler pictures (SCENE, VELOCITY, the depth and the composite copied after a dispatch, written after the present) and the 10 s line of what the dispatched frames held ([DISPLAY.md](DISPLAY.md#fsr-31-upscaling), "The upscaler's pictures") |
@@ -723,6 +724,26 @@ least 60 s, and then only with a quarter more memory available than at the signa
 end the keeping for the run: what is kept is small beside the free memory and is given back in
 one replay. Only a texture past 512 states, and one the graphics card refused a texture for, are
 uploaded at every change until they are loaded again.
+
+**Changed, but not drawn** (`port/render/rd_tex_need.h`; ctest `rd_upload_count`, `rd_hold`). The
+game binds a draw's texture whether or not the draw is kept: photo mode's and the model viewer's
+draw filter leaves draws out behind it, and so does the visibility test. A changed texture that no
+draw of the replay samples stays dirty: no ring bytes, no upload, no state asked for or filed, until
+a replay draws it, which uploads the texels of that moment before its first pass. This holds for the
+textures the cache has rewritten in place and the device holds already; a texture's first upload
+keeps its place, so an area's textures do not go up one by one as the camera turns. What samples
+what costs no walk of its own: the frame's close marks the texture in force at each draw (and at a
+post pass), which settles it for a texture no draw names, and for one that is named the walk that
+sizes the ring looks at the commands left after the visibility test; the overlay's batches are
+looked at too. While every changed texture waits, the texture table is not walked either. One that
+no draw names is not decoded: the store keeps its job with a copy of the bytes, and only the last
+one, and it runs in the replay whose frame names the texture. One that is named and dropped by the
+visibility test is decoded, for that test reads its alpha. A replay of part of a frame (a picture
+shown again, the paused scene held) begins no wait, and a texture that waits holds neither of the
+two up. A film's picture with an overlay uploads all that waited, and sizes its ring for it. The
+10 s line counts the changes left without an upload, one a replay at most, as many as would have
+been uploaded; a texture is named at its 8th, and when it is drawn again. A draw that found its
+texture waiting would be named, and the waiting ends for the run.
 
 A state is made by the change that first draws it: an image, and on Vulkan a sixteenth of a memory
 allocation (`RHI_TEX_SHARED_MEMORY`, `port/rhi/vk/vk_resource.c`: 16 textures of a size share one, at
