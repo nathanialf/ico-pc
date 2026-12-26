@@ -9,6 +9,7 @@
 #include "rd_hold.h"
 #include "rd_ledger_live.h" /* the scene ledger: textures by name */
 #include "rd_tex_decode.h"
+#include "rd_tex_phases.h" /* rd__update_texture_phases */
 #include "shader_consts.h"
 #include "texpack.h"
 
@@ -771,7 +772,7 @@ void rdtex__job_finish(RdTexJob *j)
     const RdTex t = {j->texId};
     if (rd__tex_rec(t.id) != NULL) {
         if (j->update) {
-            rd_update_texture(t, j->px); /* same shape: re-expanded in place */
+            rd__update_texture_phases(t, j->px); /* same shape: re-expanded in place */
         } else if (rd__tex_take_pixels(t, j->px)) {
             j->px = NULL; /* the new texture's texels now */
         } else {

@@ -624,6 +624,16 @@ the start-up screen as the renderer draws it, and three entries the first page h
   change: those two alone; a texture stored under the TEX1 of its draws: nothing at its first draw;
   a texture bound before a mipmapped one keeps one level; levels that find no memory are none. No
   device: 77.
+- `rd_tex_phases_test.c` (`rd_tex_phases`, `rd_tex_phases_gl`, `rd_tex_phases_gles`;
+  `rd_upload.cmake`): a 128x128 texture whose palette goes round in 28 states, stored a state a
+  picture for two rounds: the first uploads each state once, the second nothing and
+  copy no more than a picture at rest, and SCENE after each of the 56 pictures is byte for byte
+  that with every change uploaded: the Original preset at 1x and 2x, the Enhanced filter's chain at
+  both, draws that reach level 3, the TIM2's own levels, one state a texture pack's, every third
+  state shown, the filter switched in the middle of a round. The bound: 1 MB free, under the floor,
+  the memory gone later (all given up), a content that never comes back (given up at 512). The
+  renderer made again and the texture dropped: no state left. The OpenGL ES run also wants the
+  log's lines. No device: 77.
 - `rd_upload_grow.cmake` (`rd_upload_grow`, `rd_upload_grow_gl`; `rd_upload.cmake`):
   `rd_upload_count_test --grow`, a texture drawn plain, then at MXL 1, at MXL 3, plain, at two MXL in
   one frame and rewritten, against the same with every chain made whole at once

@@ -18,6 +18,7 @@
 #include "rd_perf_split.h"   /* the pre-pass's stage stamp, the shadow levels, the stores */
 #include "rd_perf_tick.h"    /* a tick's first pictures and those between ticks apart */
 #include "rd_overlap.h"      /* the gap in numbers */
+#include "rd_tex_phases.h"   /* palette scrolls drawn from kept states */
 #include "rd.h"              /* rd_vu_prepass_on */
 #include "rd_ab.h"           /* rd_ab_scenery_of: the in-play judge's scenery */
 #include "rd_ab_run.h"       /* rd_ab_scenery: the in-play judge */
@@ -514,6 +515,10 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
        the time from such a write's submission to that reader's end, on the
        CPU's clock */
     if (rd_overlap_block_take(line, sizeof line) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
+    /* the textures whose content changes and comes back (rd_tex_phases.h) */
+    if (rd_tex_phases_block(line, sizeof line) > 0) {
         fprintf(stderr, "window: %s\n", line);
     }
     where_lines(&info, &v);

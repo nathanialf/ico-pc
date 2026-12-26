@@ -23,6 +23,7 @@
 #include "rd.h"
 #include "rd_early_plan.h"
 #include "rd_made_outside.h"
+#include "rd_tex_phases.h"
 #include "rd_vu_rec_early.h"
 #include "rhi.h"
 #include "set_size.h"
@@ -276,6 +277,7 @@ static int early_memory(long *availMb, long *floorMb, char *why, size_t size)
 void window_pipe_early(void)
 {
     rd_vu_record_prepare(early_memory);
+    rd_tex_phases_memory(early_memory); /* play's kept texture states ask it too */
 }
 
 /* the skin check's run counts for logs/last-run.txt and the report (issue

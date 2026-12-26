@@ -28,6 +28,7 @@ commands and [replays](ARCHITECTURE.md#terms) them on the [RHI](ARCHITECTURE.md#
 | `port/render/rd_vuprepass_selftest.c` | the vertex and triangle pre-passes' start-up self-test |
 | `port/render/rd_vu_skin_check.h`, `rd_vu_skin_check.c`, `rd_vu_skin_judge.c`, `rd_vu_skin_selftest.c`, `rd_vu_skin_capture.c` | the skinned draws' bone-block check: a skinned draw probed beside the picture against the CPU, the twins of every skinned draw inside its pass (Turnip), the box check, the start-up probe, the capture on failure ([VU_SKIN_CHECK.md](VU_SKIN_CHECK.md)) |
 | `port/render/rd_upload.c`, `rd_upload_late.h` | the upload ring and what a replay uploads before its first pass: the meshes before the VU pre-pass, the textures and the fog's table after it, in a ring window reserved before it |
+| `port/render/rd_tex_phases.h`, `rd_tex_phases.c` | a texture whose content comes back (a palette scroll) uploaded once a state ("Contents that come back" below) |
 | `port/render/rd_upscale.h`, `rd_upscale.c`, `rd_upscale_hook.c` | the upscale point: the render/display scale split, the marker's replay (the edge guard, the hook's inputs, UPSCALED), the reduction's read of UPSCALED, the per-present jitter; the hook (FSR 3.1, `rd_fsr3.c`, or the test's bilinear stand-in) ([The upscale point](#the-upscale-point)) |
 | `port/render/rd_upscale_capture.h`, `rd_upscale_capture.c` | F12's upscaler pictures (SCENE, VELOCITY, the depth and the composite copied after a dispatch, written after the present) and the 10 s line of what the dispatched frames held ([DISPLAY.md](DISPLAY.md#fsr-31-upscaling), "The upscaler's pictures") |
 | `port/render/rd_layer.h`, `rd_layer.c` | the display layer: under a temporal upscaler, lists 11-12 after their last scene-class command drawn into the display-scale COMPOSITE after the upscale, keep frames held 1:1, PRE_DISPLAY for the motion blur ([DISPLAY_LAYER.md](DISPLAY_LAYER.md)) |
@@ -695,6 +696,26 @@ end). Their GPU time is a stretch of
 its own (`RD_PERF_TS_LATE`, counted in `uploads`). What still holds the record behind the picture
 before: a copy out of a render target at that picture's end (the list's closing barrier orders it
 before the next list's copies); the hold counts name it ([RHI.md](RHI.md#buffer-barriers-scopes)).
+
+**Contents that come back** (`port/render/rd_tex_phases.h`; ctest `rd_tex_phases`, `rd_tex`). A
+palette scroll gives its texture new texels on nearly every game frame and goes round
+([TEXTURES.md](TEXTURES.md#palette-scrolls)). Each content the texture cache gives a texture in
+place is kept as an RHI texture of its own under the XXH3-64 of its texels and of the TIM2's own
+levels, and a change to a content held already takes that RHI texture, before the ring is sized: no
+upload, so a scroll costs one upload a state. `RdTexRec.rhi` changes where the upload would have
+rewritten it; the `RdTex`, the frames that name it and every byte drawn stay the same. The key is
+the content, so nothing depends on how the palette moves. A preset or filter that changes the
+levels, and draws that change the alpha coverage they keep, drop the states and begin again. The
+states of all textures together may take half of the memory free without them (above the free-memory
+floor where the system says, and of the adapter's video memory where it says), half of the memory
+objects the device has left (Vulkan: a texture is one) and a quarter of the renderer's texture slots;
+the memory is asked for again for every 4 MB and every 10 s. A texture at most 512 states: past
+that its content is taken for one that does not come back. A texture that meets the bound gives its
+states up and is uploaded at every change until it is loaded again. The log names each texture
+whose content first came back and each one given up with the reason; the 10 s block says how many
+changes were drawn from a kept state and how many were uploaded. A state a texture pack replaces is
+a texture of its own at each change (`rdtex_replace`), as before.
+
 The ring shrinks again ([WORK_BUFFERS.md](WORK_BUFFERS.md#the-upload-ring-shrinks)). Every
 `rd__ring_alloc` caller checks for `~0` (the ring is full) and skips its write and its draw or
 copy, the untextured draws' white texel included, which the next replay uploads
