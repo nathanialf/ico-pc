@@ -329,8 +329,8 @@ static double allowed(double gpuMs, double cpuMs, double frameMs, double stepsMs
     return c > 0.0 && g > 0.0 ? (c < g ? c : g) : c > 0.0 ? c : g;
 }
 
-static double expected(double gpuMs, double cpuMs, double inForceFps, double frameMs,
-                       double stepsMs)
+double pic_rate_expected(double gpuMs, double cpuMs, double inForceFps, double frameMs,
+                         double stepsMs)
 {
     const double a = allowed(gpuMs, cpuMs, frameMs, stepsMs);
 
@@ -340,7 +340,7 @@ static double expected(double gpuMs, double cpuMs, double inForceFps, double fra
 bool pic_rate_marked(double shownFps, double gpuMs, double cpuMs, double inForceFps, double frameMs,
                      double stepsMs)
 {
-    const double e = expected(gpuMs, cpuMs, inForceFps, frameMs, stepsMs);
+    const double e = pic_rate_expected(gpuMs, cpuMs, inForceFps, frameMs, stepsMs);
 
     /* under 0.9 of it: 10 x shown against 9 x expected (no 0.9 rounding) */
     return e > 0.0 && shownFps * 10.0 < e * 9.0;
@@ -351,7 +351,7 @@ size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inFor
 {
     Out o = {out, cap, 0, cap == 0};
     const double a = allowed(gpuMs, cpuMs, frameMs, stepsMs);
-    const double e = expected(gpuMs, cpuMs, inForceFps, frameMs, stepsMs);
+    const double e = pic_rate_expected(gpuMs, cpuMs, inForceFps, frameMs, stepsMs);
 
     if (cap != 0) {
         out[0] = '\0';

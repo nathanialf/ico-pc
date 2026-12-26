@@ -13,6 +13,7 @@
 #include "audio_host.h"
 #include "diag_host.h"
 #include "display_clock.h"
+#include "further_held.h"
 #include "host_loop.h"
 #include "rd.h"
 #include "rd_submit.h"
@@ -571,6 +572,8 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
     /* the presents handed over that failed there, known at this one's
        drain (rd_thread.h) */
     const uint32_t failed0 = rd_thread_failed_presents();
+    /* and this thread's waits for a picture's reads inside the hand-over */
+    const uint64_t readWait0 = rd_thread_read_wait_ns();
 
     /* under the vsync lock with the display's timing the lock reads the
        present's id right after it: those pictures wait for their present
@@ -637,6 +640,7 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
         s_pres.handCost = s_pres.cost > drain ? s_pres.cost - drain : 0;
     }
     if (!ok) {
+        s_pres.stepHeldNs += s_pres.cost;
         return 0;
     }
     /* how long it waited: the backend's own blocked time in it (Vulkan:
@@ -681,6 +685,13 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
         s_pres.displayWaitNs = s_pres.cost;
         s_pres.fenceWaitNs = 0;
     }
+    /* how long it held this thread, for the present allowance (pace_policy.h
+       PaceBudget.heldNs): handed over, its waits for the render thread, the
+       display, the GPU and a picture's reads (the rest of the call is this
+       thread's own time, its processor lost in it); made here, all of it */
+    s_pres.stepHeldNs += rd_submit_async()
+                             ? s_pres.lockWaitNs + (rd_thread_read_wait_ns() - readWait0)
+                             : s_pres.cost;
     if (s_pres.presentInfoPending) {
         /* the present that took F12's armed capture (photo_pump names it) */
         s_pres.presentInfoHave = rd_last_present_info(&s_pres.presentInfo);
@@ -762,7 +773,7 @@ static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, u
                                s_pres.fenceHoldsDisplay,
                                true,
                                window_disc_wait_ns()};
-    char t[400];
+    char t[512];
 
     if (b->drops != drops) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
@@ -1143,6 +1154,25 @@ static int pic_further_rule(bool guard, Uint64 now, PaceRtHold rtWhy)
     }
 }
 
+/* the block's steps with no picture, by the rule that held it, and its line
+   (further_held.h; window_perf_rank.c, with the rates it judged) */
+static FurtherHeld s_further;
+
+void window_further_line(double shownFps, double expectFps)
+{
+    char t[640];
+
+    if (further_held_text(&s_further, shownFps, expectFps, t, sizeof(t)) != 0) {
+        fprintf(stderr, "window: %s\n", t);
+    }
+    window_further_drop();
+}
+
+void window_further_drop(void)
+{
+    s_further = (FurtherHeld){0};
+}
+
 void window_present_pace(int hz)
 {
     /* PAL 50 Hz: 20 ms; NTSC 59.94 Hz: 16.683 ms (host_loop.c's simulated
@@ -1233,6 +1263,7 @@ void window_present_pace(int hz)
     rd_present_as_made(asMade); /* the alpha from the hand-over (rd_rebase.h) */
     s_pres.budget.presents = 0; /* the step's presents (pace_budget_step) */
     s_pres.budget.optional = 0;
+    s_pres.stepHeldNs = 0;
     /* paced by the GPU's time: vsync off or mailbox in use (pace_policy.h) */
     s_pres.budget.paced = pace_budget_paced_mode(s_pres.vsync, rhi_present_mailbox());
     s_pres.budget.wake = &s_pres.wake; /* the device's measured wake (pace_wake_ns) */
@@ -1444,6 +1475,10 @@ void window_present_pace(int hz)
                 picWhy =
                     st.why == PACE_TIMER_NEW_NOT_IDLE ? PIC_RULE_NEW_NOT_IDLE : PIC_RULE_NOT_IDLE;
                 picNew = st.why == PACE_TIMER_NEW_NOT_IDLE;
+                if (picShown == 0) {
+                    further_held_note(&s_further, FURTHER_NOT_IDLE,
+                                      now < s_deadline ? s_deadline - now : 0);
+                }
                 if (after < s_deadline) {
                     SDL_DelayPrecise(s_deadline - after);
                 }
@@ -1486,6 +1521,13 @@ void window_present_pace(int hz)
                 s_pres.budget.ruleHeld = !st.guard && st.rtWhy != PACE_RT_GO;
                 s_pres.budget.backedOff = s_pres.stepEst.backoff != 0;
                 picWhy = pic_further_rule(st.guard, now, st.rtWhy);
+                if (picShown == 0 && now < s_deadline) {
+                    further_held_note(&s_further,
+                                      st.guard                 ? FURTHER_GUARD
+                                      : st.rtWhy != PACE_RT_GO ? FURTHER_STEP
+                                                               : FURTHER_ALLOWANCE,
+                                      s_deadline - now);
+                }
                 break;
             case PACE_TIMER_GAP:
                 picWhy = PIC_RULE_GAP;
@@ -1552,9 +1594,12 @@ void window_present_pace(int hz)
             pace_wake_note(&s_pres.wake, now > s_deadline ? now - s_deadline : 0);
         }
         s_pres.budget.readsNs = s_pres.stepReadsNs;
+        s_pres.budget.heldNs = s_pres.stepHeldNs;
+        s_pres.budget.heldTimed = true;
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
                                refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
                                window_disc_wait_ns());
+        further_held_step(&s_further, period, !asMade && s_pres.budget.allow != PACE_ALLOW_NONE);
         if (!asMade) {
             /* as made the allowance holds nothing: its drop, climb and
                pace lines would say it did (its 10 s part says what it measured) */

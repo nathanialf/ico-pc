@@ -444,6 +444,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         s_spanN = 0;
         s_lastN = s_lastSubN = 0;
         SDL_UnlockSpinlock(&s_lock);
+        window_further_drop();
         {
             char none[8];
             (void)rd_overlap_block_take(none, sizeof none); /* the block's gap figures go too */
@@ -480,6 +481,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     }
 
     static char line[4096], ranked[2400];
+    double expectFps; /* what the block's times and the rate in force allow */
     {
         /* the rate clause (pic_log.h pic_rate_clause): the shown rate
            against what the pictures' times allow (with pictures between
@@ -493,6 +495,8 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
                                : in->paceHz == 50              ? 40.0
                                                                : 2.0 * 16.683333;
 
+        expectFps = pic_rate_expected(s_block.gpuN ? v.workMs : -1.0, v.ownMs,
+                                      window_slow_target_hz(), frameMs, info.stepCpuMs);
         if (at < sizeof line) {
             const size_t r = pic_rate_clause(info.presentedFps, s_block.gpuN ? v.workMs : -1.0,
                                              v.ownMs, window_slow_target_hz(), frameMs,
@@ -505,6 +509,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
         }
     }
     fprintf(stderr, "window: %s\n", line);
+    window_further_line(info.presentedFps, expectFps);
     s_block.tiler = info.tiler; /* before list 0 and list 0 as one there */
     (void)rd_perf_rank_classes_text(&s_block, rd_perf_pass_label, 6, line, sizeof line);
     fprintf(stderr, "window: %s\n", line);

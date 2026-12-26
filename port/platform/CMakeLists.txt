@@ -340,7 +340,11 @@ endif()
 # allowance), one, three and a load's run, G 8 to 26.6: 0.95 of the rate
 # without them from 3 s after the last; held at one a step with a hitch every
 # 5 s: back within 20 s; in-betweens that block 28 ms or run 0.05 to 0.3 ms a
-# step over: the late steps and the rate's changes bounded
+# step over: the late steps and the rate's changes bounded; two processors, the
+# game thread off its own 9 to 17 ms in 1 step in 200 and in 40, G 20.5 to 26.5:
+# 0.95 of the rate with none lost (32 to 35 a second where the times allow 38 to
+# 49 with those steps read as the presents'), and in-betweens that keep it off
+# its processor 28 ms each: the late steps and the rate's changes bounded
 # the phone in play at Frame rate 60 on 90 and 60 Hz (G 18.4 to 22.4): the
 # shown pictures' refreshes on screen and the content's speed on the glass;
 # at 90 Hz a mix of one and two refreshes and an uneven speed (the owner's
@@ -1710,6 +1714,8 @@ cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_gl_compile_hold_t
 
 # what slow pictures and steps are judged against (slow_judge.c, issue 179)
 include(slow_judge.cmake)
+# which rule kept play under the rate its times allow (further_held.c)
+include(further_held.cmake)
 # which cutscene the perf scene line was in
 include(window_cutscene.cmake)
 # what the renderer is told of each closed frame (paused, in play)
