@@ -206,6 +206,10 @@ int ico_gs_stage(void);
 /* the stage's name as the game prints it ("st09a (WINDMILL)"); "" if
    unknown.  The names are the game's stageData table, read at run time. */
 const char *ico_gs_stage_name(void);
+/* the name of stage stage, also in the step that changes stage_no, when the
+   view still holds the stage before (ico_gs_stage_name would give that
+   one's); "" if unknown */
+const char *ico_gs_stage_name_of(int stage);
 /* whether the stage was entered this tick (STAGE_ENTER, or stage_no changed) */
 int ico_gs_stage_entered(void);
 /* story flag n (0..399), as gflagChk(n) */

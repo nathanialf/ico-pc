@@ -62,8 +62,18 @@ static int s_lastBlock = -1;
 static int s_lastClear = -1;
 static int s_changes;
 
+static int s_shown = -1; /* the record asked about since ui_subtitle_shown's last call */
+
+int ui_subtitle_shown(void)
+{
+    const int block = s_shown;
+    s_shown = -1;
+    return block;
+}
+
 const char *ui_subtitle_words(int block, int gameClear)
 {
+    s_shown = block;
     const int lang = ui_settings_text_language();
     if (lang < 0) {
         return NULL;

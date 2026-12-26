@@ -4275,11 +4275,9 @@ static void present_blocked(const RdPerfRecord *r)
 }
 
 /* The slow-scene dump (docs/port/ANDROID_DIAGNOSTICS.md, issue 179): up to
-   three times a run (releases too), a frame the renderer holds and the
-   log, as logs/slow-<date>-<time>.zip. The rule (window_slow_scene_due:
-   a slow scene or play block, a later dump 1.5 times the work of the one
-   before or the first slow block of another stage) runs at the end of a
-   10 s block and ARMS the dump with the block's mean CPU-side vertex work
+   three times a run, a frame the renderer holds and the log, as
+   logs/slow-<date>-<time>.zip. The rule (window_slow_scene_due) runs at the
+   end of a 10 s block and ARMS the dump with the block's mean CPU-side vertex work
    a replay (window_scene_vu_invocations); the first replay after it at or
    above that mean whose frame is still held (rd_perf_last_replay_work,
    polled every vsync) is the frame; an arm still on at the next block's
@@ -4347,11 +4345,13 @@ static void slow_scene_check(void)
     b.spanSumMs = s_perf.gpu;
     b.waitSumMs = s_perf.gpuDisplayWait;
     b.presentSumMs = s_perf.gpuPresent;
+    b.uploadMs = window_perf_rank_upload_ms(s_perf.ph.n);
     b.boundMs = ico_config_get_float("dev.slow_scene_dump_ms", 40.0);
     b.stage = stage_no;
     b.lastStage = s_slowLastStage;
     b.playDone = s_slowPlayDone;
     s_slowArm.armed = 0; /* an arm lives to the next block's end */
+    window_perf_rank_slow_left(&b);
     if (!window_slow_scene_due(&b)) {
         return;
     }

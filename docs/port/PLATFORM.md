@@ -1027,7 +1027,7 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: the pause picture: the game before the pause menu, WxH from the WxH picture, written in <ms> ms (<path>; picture N)` (the first 8, then every 100th), `state: the pause picture could not be written (<path>)` | the pause menu opened from play |
 | `state: the pause picture: slot N's own, the game as loaded, WxH, copied in <ms> ms (<path>)`, `state: the pause picture: slot N's picture could not be copied (none, or unreadable): a save before going back to play takes the frame after it` | a load (the loaded slot's picture becomes the pause picture) |
 | `state: slot N was saved before K of the blocks registered here existed (<names>): they start from this run's values` | a load of another build's state without FRESH blocks this build registers ([The registry](#the-registry)) |
-| `rd: state picture: WxH from the WxH output (the box at X,Y), read back in <ms> ms`, `rd: state picture: not taken: the first present after the request showed frame F, later than frame G it asked for` or `...: no copy of the WxH output` (the first 8, then every 100th) | the renderer's side of the pause picture |
+| `rd: state picture: WxH from the WxH output (the box at X,Y), read at its slot's recycle N pictures later (...)` or `..., read by another thread in <ms> ms, this one drawing meanwhile (...)`, `rd: state picture: not taken: the first present after the request showed frame F, later than frame G it asked for` or `...: no copy of the WxH output` (the first 8, then every 100th) | the renderer's side of the pause picture |
 | `state: [dev] save at Main tick ..., load at ..., hash at ...` and `state: hash ...` | the [dev] keys |
 | `state: hash masked N pointer words, M host ids at tick T (H host blocks, region hashes arena .. gdata .. gbss ..)` | after each `state: hash` line: what the hash left out (the hash rule) |
 | `state: [dev] dump of arena+gdata+gbss at Main tick T`, `state: dumped arena+gdata+gbss at tick T to <dir> (hash .., masked N pointer words, M host ids)[: a file could not be written]` | `[dev] state_dump_at` |
@@ -1995,9 +1995,10 @@ Log lines (stderr, one per event):
   back`
 - after each window: `window: video driver ...` (`window_attach`) and
   `window: <w>x<h> pixels, <backend> on <adapter>, present mode <mode>`
-- the page's own: `settings: Graphics API back to <value|automatic> (reverted|not kept in 10 s)`
-  and, after a FAILED Apply, `settings: Graphics API back to <value|automatic> (<name> did not
-  start)`; for the card `settings: Graphics card back to <name|automatic> (...)` in the same two
+- the page's own: `settings: Graphics API back to <the renderer that ran> (reverted|not kept in
+  10 s[; the setting stays <value|automatic>])`
+  and, after a FAILED Apply, `settings: Graphics API back to <the renderer that ran> (<name> did not
+  start[; ...])`; for the card `settings: Graphics card back to <name|automatic> (...)` in the same two
   forms
 
 **The window build's switch test.** `[dev] backend_switch_test = "opengl,vulkan"` (ini
@@ -2337,7 +2338,8 @@ The choice and the config are never changed by any of it.
 on one end of a socket pair; the other end is the client's connection (`WAYLAND_SOCKET`). There is
 no socket file. The kernel ends the bridge when the game ends without collecting it
 (`PR_SET_PDEATHSIG`), its core limit is 0, its lines go to `logs/card-route-bridge.txt`
-(in play each new one is in the log's 10 s block too, four a block and forty a run at most:
+(in play each new one is in the log too, four in 10 s and forty a run at most, with the second it
+was read at, ten looks a second, and the replay finished last; the same time follows it in the file:
 `card_bridge_echo.h`). Before a
 client is given the connection the bridge is asked for an answer on it (`card_bridge_ready`: one
 `wl_display.sync`, whose two events leave the connection as new): a program that does not know

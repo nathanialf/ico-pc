@@ -532,6 +532,27 @@ int main(void)
         t.boundMs = 40.0;
         CHECK(window_slow_scene_work_ms(&t) > 47.999 && window_slow_scene_work_ms(&t) < 48.001);
         CHECK(window_slow_scene_due(&t));
+        /* a virtual graphics device's block: over the bound by its texture
+           uploads alone, which their own line names: no dump, a line at the
+           first and every 30th of a stage; still over without them: a dump */
+        t.uploadMs = 34.7;
+        t.stage = 3;
+        CHECK(!window_slow_scene_due(&t) && window_slow_scene_uploads(&t));
+        CHECK(window_slow_scene_left(b, sizeof(b), &t) == strlen(b));
+        CHECK(text_is(b, "slow scene: the block's GPU work 48.0 ms a replay (bound 40) is 34.7 ms "
+                         "of texture uploads, 13.3 ms without them: no frame written (0 of 3 "
+                         "used this run; 1 block left alone so far)"));
+        for (int i = 0; i < 29; i++) {
+            CHECK(window_slow_scene_left(b, sizeof(b), &t) == 0);
+        }
+        CHECK(window_slow_scene_left(b, sizeof(b), &t) > 0 && strstr(b, "31 blocks left alone"));
+        t.stage = 8;
+        CHECK(window_slow_scene_left(b, sizeof(b), &t) > 0 && strstr(b, "32 blocks left alone"));
+        t.uploadMs = 7.5;
+        CHECK(window_slow_scene_due(&t) && !window_slow_scene_uploads(&t));
+        CHECK(window_slow_scene_left(b, sizeof(b), &t) == 0);
+        t.stage = 0;
+        t.uploadMs = 0.0;
         /* a driver whose stamps run ahead of the wait (a Mali): the wait is in
            the present figure, and a display-bound block is not the dump's */
         t.waitSumMs = 2.0;

@@ -157,7 +157,7 @@ class, no tile-based GPU, no phone), whatever evaluation an earlier device left.
 | `SKIN_CHECK_DEFAULT`, `SKIN_AS_BEFORE` | `rd_vu_skin_check.c` (with a window; `ICO_RD_VU_SKIN_CHECK` stays there) |
 | `VU_FALLBACK_PLAIN` (Turnip) | `rd_pipeline.c` `rd__vu_set_choose` (the turnip row's words; the test is `rd__driver_is_turnip`) |
 | `MSAA_MAX4` | `rd_core.c` `rd_aa_supported_mask` |
-| `SCENE_CAP_4096`, `MSAA_BUDGET`, `SHOT_LATE` | `rd_present.c` |
+| `SCENE_CAP_4096`, `MSAA_BUDGET` | `rd_present.c` |
 | `UBER_AUTO` | `rd_uber.c` (`[dev] uber = auto`; no row sets it since v0.12.7: the `tiler` row set it from v0.10.0 to v0.12.6, and the first device log with it on, issue 253's Mali-G31, showed every lean entry refusing its keys: the file's header, "Auto") |
 | `FOG_ORDER_TILER` | `rd_fog_path.c` |
 | `PRESENT_FREE` | `rd_submit_thread.c` `rd__submit_thread_start` (the GPU's end first, `rd_submit_thread.h`: with the frame slots apart only; the tests force it with `rd__submit_test_gpu_first`) |
@@ -393,7 +393,6 @@ gate (`rd_release_mali_gate`) runs its arms with their words at 0, as the device
 | `MSAA_MAX4` | no | - |
 | `SCENE_CAP_4096` | no | - |
 | `MSAA_BUDGET` | no | - |
-| `SHOT_LATE` | no | - |
 | `LATE_PASS_TILER` | no | - |
 | `UBER_AUTO` | no | - |
 | `FOG_ORDER_TILER` | no | - |
@@ -460,7 +459,6 @@ Matches a tile-based GPU: a tile-based GPU (TILER) yes.
 | `MSAA_MAX4` | yes | MSAA up to 4 samples (a memory limit on what Options offer) | - | v0.6.0 | commit aaf47d91d | a queried memory budget in place of the class |
 | `SCENE_CAP_4096` | yes | the scene at most 4096 pixels a side (a memory limit: phones share memory with the system) | - | v0.5.1 | commit ab60630ce | a queried memory budget in place of the class |
 | `MSAA_BUDGET` | yes | the MSAA scene's scale halved to its memory budget (a limit) | - | v0.6.0 | commit 522a08a16 (RD_MSAA_TILER_BUDGET) | a queried memory budget in place of the class |
-| `SHOT_LATE` | yes | the state picture's late shot | issue 179 | v0.11.5 | commit 771a52f71 | a phone log whose state pictures cost nothing with the old path |
 | `LATE_PASS_TILER` | yes | list 11's late pass (RD_LATE_DEFAULT) under Vulkan | - | v0.11.5 | commit 7a78f02b4 | a tile-based phone's pass times without it |
 | `FOG_ORDER_TILER` | yes | the tile-based fog order | - | v0.5.2 | commit 336bc4e00 | never: a tile-based GPU's copy path first |
 | `CULL_FRUSTUM` | yes | cull frustum by default | issue 179 | v0.11.2 | commit fa98a57ba: the occlusion test cost a phone's CPU more than it saved | a phone log where the occlusion test saves time |

@@ -37,9 +37,12 @@ void rd__force_effects_depth(bool force);
  * (on by default) reads nothing without a program (never on Android). */
 bool rd__effects_depth_wanted(void);
 /* The photo capture's synchronous readback of an RHI texture (RGBA8 or BGRA8,
- * w x h, tightly packed), leaving it in COPY_SRC (*state follows) */
-bool rd__read_rhi_texture(RhiTexture t, RhiState *state, uint32_t w, uint32_t h, void *dst,
-                          size_t dstSize);
+ * w x h, tightly packed), leaving it in COPY_SRC (*state follows).  It waits
+ * for the GPU: not for a picture in play (rd_shot_late.h); one over 50 ms is
+ * logged with who asked */
+bool rd__read_rhi_texture_for(const char *who, RhiTexture t, RhiState *state, uint32_t w,
+                              uint32_t h, void *dst, size_t dstSize);
+#define rd__read_rhi_texture(...) rd__read_rhi_texture_for(__func__, __VA_ARGS__)
 /* Reads an image texture's level 0 back from the GPU as its
  * format holds it (tightly packed, w * h * rd__texel_bytes bytes); false
  * before its first upload. */

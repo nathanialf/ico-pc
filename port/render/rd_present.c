@@ -108,6 +108,7 @@
 #include "rd_upscale_capture.h"
 #include "rd_fsr3.h"
 #include "rd_icon_hold.h"
+#include "rd_present_parts.h"
 #include "rd_present_scene.h"
 #include "rd_turn_fold.h"
 #include "rd_turn_all.h"
@@ -2199,13 +2200,18 @@ static struct {
 } s_shot;
 
 /* rd_shot_late.h: the state picture copied into a readback buffer by the
- * present's list and read at its slot's recycle (Vulkan) */
+ * present's list and read at its slot's recycle, or on OpenGL into a texture
+ * another thread reads */
 static struct {
     RhiBuffer buf;
     uint64_t size;
+    uint32_t pitch;      /* the buffer's row, bytes */
+    RhiTexture tex;      /* OpenGL's (rhi.h rhi_read_later) */
+    int ask;             /* tex copied by this present's list: asked for after its submit */
+    double copyMs;       /* the copy into buf, this thread's time in its present */
     int pending;         /* copied, not yet read */
     uint32_t slot;       /* the frame slot of the present that copied it */
-    uint32_t w, h;       /* the box copied (rows w * 4 bytes apart) */
+    uint32_t w, h;       /* the box copied */
     RhiRect box;         /* in the output */
     uint32_t outW, outH; /* the output then */
     RhiFormat fmt;       /* the output's format */
@@ -2236,6 +2242,20 @@ static void shotHand(uint8_t *rgba, uint32_t w, uint32_t h)
     }
 }
 
+/* the late picture let go, its texture too; 1 when one was pending */
+static int shotLateForget(void)
+{
+    const int was = s_late.pending;
+    s_late.pending = 0;
+    s_late.ask = 0;
+    if (s_late.tex.id) {
+        rhi_read_later_drop();
+        rhi_destroy_texture(s_late.tex);
+        s_late.tex = (RhiTexture){0};
+    }
+    return was;
+}
+
 bool rd_capture_shot(RdShotFn fn, void *user)
 {
     if (!g_rd.hasDevice || !fn) {
@@ -2246,8 +2266,7 @@ bool rd_capture_shot(RdShotFn fn, void *user)
         s_shot.armed = 0;
         shotHand(NULL, 0, 0); /* replaced before a present took it */
     }
-    if (s_late.pending) {
-        s_late.pending = 0;
+    if (shotLateForget()) {
         shotHand(NULL, 0, 0); /* replaced before its slot came round (rd_shot_late.h) */
     }
     s_shot.fn = fn;
@@ -2309,9 +2328,9 @@ void rd_capture_shot_cancel(void)
 {
     (void)rd_thread_drain();
     shotDoneForget(); /* an answer not taken goes too */
-    if (s_shot.armed || s_late.pending) {
+    /* a copy not yet read is not read (rd_shot_late.h) */
+    if (shotLateForget() || s_shot.armed) {
         s_shot.armed = 0;
-        s_late.pending = 0; /* a copy not yet read is not read (rd_shot_late.h) */
         s_shot.fn = NULL;
         s_shot.user = NULL;
     }
@@ -2403,7 +2422,7 @@ bool rd__capture_pending(void)
 {
     /* the upscaler's pictures copied (rd_upscale_capture.h): their picture's
      * submit stays here, where rd__capture_finish writes them */
-    return s_cap.copied != 0 || s_shot.copied != 0 || s_shot.dropped != 0 ||
+    return s_cap.copied != 0 || s_shot.copied != 0 || s_shot.dropped != 0 || s_late.ask != 0 ||
            rd__upscale_capture_copied();
 }
 
@@ -2447,38 +2466,42 @@ static void shotTake(const RhiRect *box)
  * ended before the copy and a pass that loads the output is opened after
  * it, for the overlay to draw in.  box: the presentation box (the shot's
  * crop) */
-/* the state picture alone, on Vulkan, none pending: the box into the
- * readback buffer in this list, read at the slot's recycle (rd_shot_late.h);
- * false: the old path */
+/* the state picture alone, none pending: the box into the readback buffer or
+ * OpenGL's texture in this list, read later (rd_shot_late.h); false: the
+ * read with a wait */
 static bool shotLateOn(void)
 {
-    /* the tile-based GPUs (the device table's SHOT_LATE, the row tiler: the
-       phones, issue 179); ICO_RD_SHOT_LATE=1 or 0 forces it either way (the
-       tests) */
-    const char *env = getenv("ICO_RD_SHOT_LATE");
-    if (env != NULL && (env[0] == '0' || env[0] == '1')) {
-        return env[0] == '1';
-    }
-    return rd__device_value(RHI_DC_SHOT_LATE) != 0;
+    const char *env = getenv("ICO_RD_SHOT_LATE"); /* 0: the tests' reference */
+    return env == NULL || env[0] != '0';
 }
 
 static bool shotLateRecord(RhiCommandList cl, RhiTexture out, RhiState *outState, bool inPass)
 {
-    if (s_cap.armed || !s_shot.copied || s_late.pending || rhi_backend() != RHI_BACKEND_VULKAN ||
-        !shotLateOn() ||
+    if (s_cap.armed || !s_shot.copied || s_late.pending || !shotLateOn() ||
         (s_outFormat != RHI_FMT_RGBA8_UNORM && s_outFormat != RHI_FMT_BGRA8_UNORM)) {
         return false;
     }
     const RhiRect b = s_shot.box;
-    const uint64_t need = (uint64_t)b.w * b.h * 4u;
+    const uint32_t align =
+        rhi_limits()->copyRowPitchAlign > 1u ? rhi_limits()->copyRowPitchAlign : 1u;
+    const uint32_t pitch = (b.w * 4u + align - 1u) / align * align;
+    const uint64_t need = (uint64_t)pitch * b.h;
+    const bool later = rhi_read_later_ok();
     if (need == 0) {
         return false;
+    }
+    if (later) {
+        s_late.tex = rhi_create_texture(&(RhiTextureDesc){
+            b.w, b.h, 1, s_outFormat, RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST, "rd state picture", 0});
+        if (!s_late.tex.id) {
+            return false;
+        }
     }
     if (s_late.buf.id && s_late.size < need) {
         rhi_destroy_buffer(s_late.buf);
         s_late.buf = (RhiBuffer){0};
     }
-    if (!s_late.buf.id) {
+    if (!later && !s_late.buf.id) {
         s_late.buf = rhi_create_buffer(&(RhiBufferDesc){need, RHI_BUF_COPY_DST | RHI_BUF_READBACK,
                                                         RHI_MEM_READBACK, "rd state picture"});
         s_late.size = s_late.buf.id ? need : 0;
@@ -2490,7 +2513,21 @@ static bool shotLateRecord(RhiCommandList cl, RhiTexture out, RhiState *outState
         rhi_cmd_end_render_pass(cl);
     }
     rd__transition(cl, out, outState, RHI_STATE_COPY_SRC);
-    rhi_cmd_copy_texture_to_buffer(cl, out, RHI_ASPECT_COLOR, b, s_late.buf, 0, b.w * 4u);
+    if (later) {
+        RhiState ts = RHI_STATE_UNDEFINED;
+        rd__transition(cl, s_late.tex, &ts, RHI_STATE_COPY_DST);
+        rhi_cmd_copy_texture(cl, out, b, s_late.tex, 0, 0);
+    } else {
+        /* recorded on the other graphics APIs; OpenGL makes it here, and it
+           may wait there as a read does (rd_shot_late.h) */
+        const double c0 = rd__now_ms();
+        rhi_cmd_copy_texture_to_buffer(cl, out, RHI_ASPECT_COLOR, b, s_late.buf, 0, pitch);
+        if (rhi_backend_is_gl(rhi_backend())) {
+            rd__fake_read_hold();
+        }
+        s_late.copyMs = rd__now_ms() - c0;
+        rd__long_read(s_late.copyMs, "the state picture's copy into a buffer", b.w, b.h);
+    }
     rd__transition(cl, out, outState, RHI_STATE_RENDER_TARGET);
     if (inPass) {
         RhiRenderPassDesc p;
@@ -2504,6 +2541,8 @@ static bool shotLateRecord(RhiCommandList cl, RhiTexture out, RhiState *outState
     }
     s_shot.copied = 0;
     s_late.pending = 1;
+    s_late.ask = later;
+    s_late.pitch = pitch;
     s_late.slot = rhi_frame_slot();
     s_late.w = b.w;
     s_late.h = b.h;
@@ -2516,9 +2555,58 @@ static bool shotLateRecord(RhiCommandList cl, RhiTexture out, RhiState *outState
     return true;
 }
 
+/* the picture's bytes to its fn, opaque; what: how it was read */
+static void shotLateHand(uint8_t *crop, const char *what)
+{
+    if (!crop) {
+        rd__log("state picture: not taken: %s", what);
+    } else {
+        for (size_t i = 3; i < (size_t)s_late.w * s_late.h * 4u; i += 4) {
+            crop[i] = 255; /* as the read with a wait */
+        }
+        if (shotLogNow()) {
+            rd__log("state picture: %ux%u from the %ux%u output (the box at %d,%d), %s", s_late.w,
+                    s_late.h, s_late.outW, s_late.outH, s_late.box.x, s_late.box.y, what);
+        }
+    }
+    shotHand(crop, crop ? s_late.w : 0, crop ? s_late.h : 0);
+}
+
+/* OpenGL's: asked for after the present's submit, then looked for at every
+ * present and recycle; never waited for */
+static void shotLaterPoll(void)
+{
+    uint8_t *px = NULL;
+    double ms = 0.0;
+    char what[160];
+    if (s_late.ask) {
+        s_late.ask = 0;
+        if (!rhi_read_later(s_late.tex, s_late.w, s_late.h)) {
+            (void)shotLateForget();
+            shotLateHand(NULL, "its read could not be handed to the other thread");
+        }
+        return;
+    }
+    const int r = rhi_read_later_take(&px, &ms);
+    if (r == 0) {
+        return;
+    }
+    (void)shotLateForget();
+    snprintf(what, sizeof(what),
+             r > 0 ? "read by another thread in %.1f ms, this one drawing meanwhile (%.1f ms after "
+                     "its present)"
+                   : "its read on another thread failed",
+             ms, rd__now_ms() - s_late.t0);
+    shotLateHand(px, what);
+}
+
 void rd__shot_late_collect(uint32_t slot)
 {
     if (!s_late.pending) {
+        return;
+    }
+    if (s_late.tex.id) {
+        shotLaterPoll();
         return;
     }
     if (slot != s_late.slot) {
@@ -2526,20 +2614,22 @@ void rd__shot_late_collect(uint32_t slot)
         return;
     }
     s_late.pending = 0;
-    const size_t n = (size_t)s_late.w * s_late.h * 4u;
+    const size_t row = (size_t)s_late.w * 4u;
     const double c0 = rd__now_ms(); /* the copy out of the readback, on this thread */
     const uint8_t *src = s_late.buf.id ? rhi_map_buffer(s_late.buf) : NULL;
-    uint8_t *crop = src ? malloc(n) : NULL;
+    uint8_t *crop = src ? malloc(row * s_late.h) : NULL;
+    char what[240];
+    snprintf(what, sizeof(what), "its readback could not be read");
     if (crop) {
-        memcpy(crop, src, n);
-        const bool bgra = s_late.fmt == RHI_FMT_BGRA8_UNORM;
-        for (size_t i = 0; i < n; i += 4) {
-            if (bgra) {
+        for (uint32_t y = 0; y < s_late.h; y++) {
+            memcpy(crop + y * row, src + (size_t)y * s_late.pitch, row);
+        }
+        if (s_late.fmt == RHI_FMT_BGRA8_UNORM) {
+            for (size_t i = 0; i < row * s_late.h; i += 4) {
                 const uint8_t t = crop[i];
                 crop[i] = crop[i + 2];
                 crop[i + 2] = t;
             }
-            crop[i + 3] = 255; /* opaque, as the old crop */
         }
         /* the buffer serves one picture a pause: let go now (its destroy
            waits for the frames in flight, rhi.h), made again at the next
@@ -2548,19 +2638,14 @@ void rd__shot_late_collect(uint32_t slot)
         rhi_destroy_buffer(s_late.buf);
         s_late.buf = (RhiBuffer){0};
         s_late.size = 0;
-        if (shotLogNow()) {
-            rd__log("state picture: %ux%u from the %ux%u output (the box at %d,%d), read at its "
-                    "slot's recycle %u pictures later, no wait (%.1f ms after its present); the "
-                    "copy out of the readback %.1f ms on the replaying thread, its %llu KB buffer "
-                    "let go",
-                    s_late.w, s_late.h, s_late.outW, s_late.outH, s_late.box.x, s_late.box.y,
-                    s_late.recycles + 1u, rd__now_ms() - s_late.t0, rd__now_ms() - c0,
-                    (unsigned long long)kb);
-        }
-    } else {
-        rd__log("state picture: not taken: its readback could not be read");
+        snprintf(what, sizeof(what),
+                 "read at its slot's recycle %u pictures later (%.1f ms after its present); on "
+                 "the replaying thread the copy into the buffer %.1f ms and out of it %.1f ms, "
+                 "its %llu KB buffer let go",
+                 s_late.recycles + 1u, rd__now_ms() - s_late.t0, s_late.copyMs, rd__now_ms() - c0,
+                 (unsigned long long)kb);
     }
-    shotHand(crop, crop ? s_late.w : 0, crop ? s_late.h : 0);
+    shotLateHand(crop, what);
 }
 
 static void captureRecord(RhiCommandList cl, RhiTexture out, RhiState *outState, bool inPass,
@@ -2637,6 +2722,9 @@ void rd__capture_finish(void)
             }
         }
         shotHand(NULL, 0, 0);
+    }
+    if (s_late.pending && s_late.tex.id) {
+        shotLaterPoll();
     }
     if (!s_cap.copied) {
         return;
@@ -3149,6 +3237,7 @@ void rd__present_shutdown(void)
         rhi_destroy_texture(s_cap.tex); /* the capture's texture */
     }
     memset(&s_cap, 0, sizeof(s_cap));
+    (void)shotLateForget();
     if (s_late.buf.id) {
         rhi_destroy_buffer(s_late.buf); /* the state picture's readback (rd_shot_late.h) */
     }

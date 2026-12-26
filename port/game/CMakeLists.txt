@@ -1139,6 +1139,19 @@ if(ICO_RUN_TESTS)
     add_test(NAME state_host COMMAND state_host_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
 
+# state_shot: a save's picture and the pause picture (state_shot.inc) over a
+# renderer of the test's: a save while the pause picture is still asked for.
+# CPU only.
+add_executable(state_shot_test test/state_shot_test.c state_rules.c)
+target_include_directories(state_shot_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                   "${CMAKE_SOURCE_DIR}/port/render")
+target_compile_options(state_shot_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(state_shot_test PRIVATE ico_platform)
+if(ICO_RUN_TESTS)
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/state_shot")
+    add_test(NAME state_shot COMMAND state_shot_test "${CMAKE_CURRENT_BINARY_DIR}/state_shot")
+endif()
+
 # The view over a synthetic state, the signals, every achievement's condition
 # through crafted transitions (once, suspended, yorda_safe counting, a version 1 file), the file round
 # trip and the popup rate limit. CPU only.
@@ -1183,7 +1196,7 @@ if(TARGET ico_pc)
     # (charFileManager.c ico_char_file_image); title_icon.c: the application
     # icon's capture on the title (the letter I alone over black and white,
     # title_icon.h), stepped from title_logo.c
-    add_library(ico_model_viewer_live OBJECT model_viewer.c model_viewer_cam.c model_viewer_member.c model_viewer_motion.c model_viewer_table.c title_logo.c title_icon.c)
+    add_library(ico_model_viewer_live OBJECT model_viewer.c model_viewer_cam.c model_viewer_member.c model_viewer_motion.c model_viewer_table.c motion_name.c title_logo.c title_icon.c)
     ico_include_dirs(sugipon _ico_mv_game_incs)
     # port/data: df_pack.h (the June 2001 demo's DATA.DF asked for a stage's pack)
     # port/platform: app_icon.h (title_icon.c)

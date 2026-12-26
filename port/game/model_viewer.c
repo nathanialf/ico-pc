@@ -108,6 +108,7 @@
 #include "layout_ext.h"
 #include "model_viewer.h"
 #include "model_viewer_cam.h"
+#include "motion_name.h"
 #include "options.h"
 #include "stage_tool_keep.h" /* the Stage Setting tools' kept values */
 #include "settings.h"
@@ -237,10 +238,19 @@ static char s_ovName[96], s_ovAnim[128], s_ovFrame[64];
 
 /* --- the table rows the stage can show ------------------------------------- */
 
-/* a motion's name as the game's table spells it */
+/* a motion's name for the screen and the log (motion_name.h: the table's is
+   EUC-JP), each kept from its first asking on: the list holds the pointers */
 static const char *motionName(int id)
 {
-    return id >= 0 && id < MV_MOTION_KINDS ? motionKind[id].name : "";
+    static char s_names[MV_MOTION_TABLE_SIZE][40];
+
+    if (id < 0 || id >= MV_MOTION_KINDS) {
+        return "";
+    }
+    if (s_names[id][0] == '\0') {
+        (void)motion_name_ascii(s_names[id], sizeof s_names[id], motionKind[id].name);
+    }
+    return s_names[id];
 }
 
 static const char *modelName(int row)

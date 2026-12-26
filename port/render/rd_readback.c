@@ -10,12 +10,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_present_parts.h"
 #include "rd_present_scene.h"
 #include "rd_soft_fold.h"
 
 /* bpp: the format's bytes a texel (1 for the R8 coverage textures) */
 static bool readTextureBpp(RhiTexture t, RhiState *state, uint32_t w, uint32_t h, uint32_t bpp,
-                           void *dst, size_t dstSize)
+                           void *dst, size_t dstSize, const char *who)
 {
     if (!t.id || dstSize < (size_t)w * h * bpp) {
         return false;
@@ -32,7 +33,10 @@ static bool readTextureBpp(RhiTexture t, RhiState *state, uint32_t w, uint32_t h
     uint32_t pitch = 0;
     const double t0 = rd__now_ms();
     const bool ok = rhi_readback_texture(t, RHI_ASPECT_COLOR, dst, dstSize, &pitch);
-    rd__perf_readback_ms(rd__now_ms() - t0); /* dumps and screenshots only */
+    rd__fake_read_hold();
+    const double ms = rd__now_ms() - t0;
+    rd__perf_readback_ms(ms); /* dumps and screenshots only */
+    rd__long_read(ms, who, w, h);
     if (!ok) {
         return false;
     }
@@ -45,16 +49,10 @@ static bool readTextureBpp(RhiTexture t, RhiState *state, uint32_t w, uint32_t h
     return true;
 }
 
-static bool readTexture(RhiTexture t, RhiState *state, uint32_t w, uint32_t h, void *dst,
-                        size_t dstSize)
+bool rd__read_rhi_texture_for(const char *who, RhiTexture t, RhiState *state, uint32_t w,
+                              uint32_t h, void *dst, size_t dstSize)
 {
-    return readTextureBpp(t, state, w, h, 4, dst, dstSize);
-}
-
-bool rd__read_rhi_texture(RhiTexture t, RhiState *state, uint32_t w, uint32_t h, void *dst,
-                          size_t dstSize)
-{
-    return readTexture(t, state, w, h, dst, dstSize);
+    return readTextureBpp(t, state, w, h, 4, dst, dstSize, who);
 }
 
 bool rd__read_texture(RdTex tex, void *dst, size_t dstSize, uint32_t *w, uint32_t *h)
@@ -70,8 +68,8 @@ bool rd__read_texture(RdTex tex, void *dst, size_t dstSize, uint32_t *w, uint32_
     if (h) {
         *h = t->h;
     }
-    const bool ok =
-        readTextureBpp(t->rhi, &t->state, t->w, t->h, rd__texel_bytes(t->format), dst, dstSize);
+    const bool ok = readTextureBpp(t->rhi, &t->state, t->w, t->h, rd__texel_bytes(t->format), dst,
+                                   dstSize, "a texture");
     /* draws sample image textures only in SHADER_READ (resolveTexture) */
     if (t->state != RHI_STATE_SHADER_READ) {
         RhiCommandList cl = rhi_begin_commands();
@@ -100,7 +98,7 @@ bool rd__read_target(RdTarget target, void *dst, size_t dstSize, uint32_t *w, ui
     rd__glow_fold_readback(target.id);  /* WORK2 a fold left undrawn (rd_glow_fold.c) */
     rd__present_scene_readback(target.id);
     rd__soft_fold_readback(target.id); /* SCENE's owed softening (rd_soft_fold.c) */
-    return readTexture(t->color, &t->colorState, t->tw, t->th, dst, dstSize);
+    return rd__read_rhi_texture(t->color, &t->colorState, t->tw, t->th, dst, dstSize);
 }
 
 /* A target's depth buffer as floats (tests). */
@@ -145,6 +143,6 @@ bool rd__read_present(void *dst, size_t dstSize, uint32_t *w, uint32_t *h)
     if (h) {
         *h = g_rd.presentOutH;
     }
-    return readTexture(g_rd.presentOut, &g_rd.presentOutState, g_rd.presentOutW, g_rd.presentOutH,
-                       dst, dstSize);
+    return rd__read_rhi_texture(g_rd.presentOut, &g_rd.presentOutState, g_rd.presentOutW,
+                                g_rd.presentOutH, dst, dstSize);
 }

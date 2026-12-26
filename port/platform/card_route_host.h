@@ -44,6 +44,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 const char *card_route_begin(const char *backend, bool (*have)(const char *name));
 /* 1 when this start's window goes on the route, as far as is known before
@@ -59,8 +60,12 @@ int card_route_after_video(const char *driver);
 void card_route_x11_ended(char *out, size_t size);
 void card_route_renderer_up(const char *backend, const char *renderer);
 void card_route_start_over(void);
-/* the 10 s block: what the bridge program wrote since the last one
-   (card_bridge_echo.h); nothing off the route */
+/* every step: what the bridge program wrote since the last look, with the
+   time (now, the heartbeat's seconds) and the replay finished last
+   (card_bridge_echo.h; a look at the file's size every 0.1 s); nothing off
+   the route */
+void card_route_poll(double now, uint32_t replay);
+/* the 10 s block: how many of its lines were counted instead of written */
 void card_route_block(void);
 void card_route_start_lost(void);
 void card_route_pipeline_made(void);

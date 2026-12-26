@@ -81,6 +81,7 @@
 #include "gl_internal.h"
 #include "gl_cpu_clock.h"
 #include "gl_current.h"
+#include "gl_read_later.h"
 #include "../rhi_patience.h"
 #include "rhi_gl.h"
 #include <stdlib.h>
@@ -108,6 +109,7 @@ typedef struct GlJob {
        post (the slow line says it loads one), and the program came from it
        (no compile counted) */
     bool cached, hit;
+    GlReadJob *read; /* no compile: a texture read (gl_read_later.h) */
 } GlJob;
 
 /* a compile thread's block (g_gl.compiler, g_gl.later); an abandoned one
@@ -137,6 +139,7 @@ typedef struct GlCompiler {
     uint64_t leftNs;   /* when */
     /* the entry points gl_prog_begin and gl_prog_end call (gl_binprog.c) */
     GlProgFns prog;
+    GlReadFns read; /* and gl_read_run */
     /* OpenGL ES where SDL can make no second window (Android): a context
        made through EGL on SDL's display and config, current without a
        surface (EGL_KHR_surfaceless_context) or on a 1x1 pbuffer of its own
@@ -260,6 +263,19 @@ static void firstLine(const char *log, char *out, size_t size)
     }
     memcpy(out, log, n);
     out[n] = '\0';
+}
+
+/* a read's block with what it holds; the fence is the device's own to free
+   when the thread did not take it */
+static void freeRead(GlReadJob *r)
+{
+    if (r) {
+        if (r->fence && glf.DeleteSync) {
+            glf.DeleteSync(r->fence);
+        }
+        free(r->px);
+        free(r);
+    }
 }
 
 static void unlinkJob(GlCompiler *c, GlJob *j)
@@ -409,10 +425,16 @@ static int SDLCALL gl_compile_main(void *arg)
         const uint64_t cpu0 = threadCpu(&cpu);
         /* from the program cache, else compiled (gl_binprog.c) */
         GlProgBuild build;
-        gl_prog_begin(&c->prog, type, text, name, &build);
+        memset(&build, 0, sizeof(build));
         GLint linked = GL_FALSE;
-        char log[sizeof(j->log)];
-        const GLuint program = gl_prog_end(&c->prog, &build, &linked, log, sizeof(log));
+        char log[sizeof(j->log)] = "";
+        GLuint program = 0;
+        if (j->read) {
+            gl_read_run(&c->read, j->read);
+        } else {
+            gl_prog_begin(&c->prog, type, text, name, &build);
+            program = gl_prog_end(&c->prog, &build, &linked, log, sizeof(log));
+        }
         /* the program complete before another context of the group uses it */
         c->finish();
         free(text);
@@ -430,6 +452,7 @@ static int SDLCALL gl_compile_main(void *arg)
             const bool abandoned = c->abandoned;
             const uint64_t posted = j->postedNs;
             if (j->dropped) {
+                freeRead(j->read);
                 free(j);
             } else {
                 j->state = GL_JOB_FAILED;
@@ -603,6 +626,7 @@ static GlCompiler *gl_compile_thread_make(bool later, const char **why)
     c->finish = glf.Finish;
     c->getString = glf.GetString;
     gl_prog_fns(&c->prog);
+    gl_read_fns(&c->read);
     c->cond = SDL_CreateCondition();
     if (!c->cond) {
         *why = "no condition variable";
@@ -1054,6 +1078,20 @@ static void noteTime(const char *name, uint64_t ns, uint64_t cpuNs, bool haveCpu
     }
 }
 
+/* a read (rhi_gl_read_later) queued or running on c, a dropped one too: it
+   can take as long as the host's answer, so a shader wanted now is not
+   queued behind it but compiled by the calling thread */
+static bool readBusy(GlCompiler *c)
+{
+    SDL_LockMutex(s_lock);
+    bool busy = c->running && c->running->read;
+    for (const GlJob *k = c->head; k && !busy; k = k->next) {
+        busy = k->read != NULL;
+    }
+    SDL_UnlockMutex(s_lock);
+    return busy;
+}
+
 GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *linked, char *log,
                           size_t logSize, uint32_t planIndex)
 {
@@ -1071,7 +1109,7 @@ GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *link
     bool haveCpu = false;
     bool hit = false; /* from the program cache (gl_binprog.c): no compile to count */
     GLuint program;
-    if (g_gl.compiler) {
+    if (g_gl.compiler && !readBusy(g_gl.compiler)) {
         program = gl_compile_on_thread(g_gl.compiler, type, text, name, linked, log, logSize,
                                        &cpuNs, &hit);
         haveCpu = true;
@@ -1094,6 +1132,131 @@ GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *link
         noteTime(name, gl_now_ns() - t0, cpuNs, haveCpu, planIndex);
     }
     return program;
+}
+
+/* ------------------------------------------------ a read off the device's thread
+ * (rhi.h rhi_read_later): one at a time, on the start-up compile thread; a
+ * shader made meanwhile is compiled by the calling thread (readBusy) */
+static GlJob *s_read;
+/* ICO_GL_FAKE_READ_LATER=1 (the tests without a window, so without a compile
+ * thread): the read made on the calling thread, at the second look for it */
+static GlReadJob s_fakeRead;
+static int s_fakeLooks; /* 0: none asked for */
+
+static bool readFake(void)
+{
+    const char *v = getenv("ICO_GL_FAKE_READ_LATER");
+    return !g_gl.compiler && v && v[0] == '1';
+}
+
+bool rhi_gl_read_later_ok(void)
+{
+    if (readFake()) {
+        return s_fakeLooks == 0;
+    }
+    return g_gl.compiler && s_lock && !s_read && !g_gl.compileStalled;
+}
+
+bool rhi_gl_read_later(uint32_t texture, uint32_t w, uint32_t h)
+{
+    const GlTexture *t = gl_get_texture((RhiTexture){texture});
+    GlCompiler *c = g_gl.compiler;
+    if (!rhi_gl_read_later_ok() || !t || !t->name || !w || !h || w > t->width || h > t->height) {
+        return false;
+    }
+    if (readFake()) {
+        s_fakeRead = (GlReadJob){t->name, glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0), w, h, 0};
+        s_fakeLooks = 1;
+        return true;
+    }
+    GlReadJob *r = calloc(1, sizeof(*r));
+    GlJob *j = r ? newJob(c, 0, NULL, "the state picture's read") : NULL;
+    if (!j) {
+        free(r);
+        return false;
+    }
+    r->tex = t->name;
+    r->w = w;
+    r->h = h;
+    r->fence = glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!r->fence) {
+        free(r);
+        free(j);
+        return false;
+    }
+    glf.Flush(); /* another context waits for the fence: it must be on its way */
+    j->read = r;
+    SDL_LockMutex(s_lock);
+    postJob(c, j);
+    SDL_UnlockMutex(s_lock);
+    s_read = j;
+    return true;
+}
+
+int rhi_gl_read_later_take(uint8_t **rgba, double *ms)
+{
+    GlJob *j = s_read;
+    if (s_fakeLooks) {
+        if (s_fakeLooks++ == 1) {
+            return 0;
+        }
+        s_fakeLooks = 0;
+        GlReadFns f;
+        gl_read_fns(&f);
+        gl_read_run(&f, &s_fakeRead);
+        *rgba = s_fakeRead.px;
+        *ms = 0.0;
+        return *rgba ? 1 : -1;
+    }
+    if (!j) {
+        return -1;
+    }
+    SDL_LockMutex(s_lock);
+    if (j->state == GL_JOB_RUNNING && j->owner->abandoned) {
+        j->dropped = true; /* a compile's wait gave the thread up: it frees the job */
+        SDL_UnlockMutex(s_lock);
+        s_read = NULL;
+        return -1;
+    }
+    const int state = j->state;
+    SDL_UnlockMutex(s_lock);
+    if (state == GL_JOB_QUEUED || state == GL_JOB_RUNNING) {
+        return 0;
+    }
+    s_read = NULL;
+    *rgba = state == GL_JOB_DONE ? j->read->px : NULL;
+    *ms = (double)(j->endedNs - j->beganNs) / 1e6;
+    if (*rgba) {
+        j->read->px = NULL; /* the caller's */
+    }
+    freeRead(j->read);
+    free(j);
+    return *rgba ? 1 : -1;
+}
+
+void rhi_gl_read_later_drop(void)
+{
+    GlJob *j = s_read;
+    if (s_fakeLooks) {
+        s_fakeLooks = 0;
+        glf.DeleteSync(s_fakeRead.fence);
+    }
+    if (!j) {
+        return;
+    }
+    s_read = NULL;
+    SDL_LockMutex(s_lock);
+    if (j->state == GL_JOB_RUNNING) {
+        j->dropped = true; /* its thread frees it */
+        SDL_UnlockMutex(s_lock);
+        return;
+    }
+    if (j->state == GL_JOB_QUEUED) {
+        unlinkJob(j->owner, j);
+    }
+    SDL_UnlockMutex(s_lock);
+    freeRead(j->read);
+    free(j);
 }
 
 /* ------------------------------------------------------- after the start */
@@ -1287,6 +1450,7 @@ static void gl_compile_stop(GlCompiler *c)
 
 void gl_compile_shutdown(void)
 {
+    rhi_gl_read_later_drop();
     GlCompiler *c = g_gl.compiler;
     if (g_gl.compiles || g_gl.compileStalled) {
         char stalled[200] = "";
@@ -1490,7 +1654,15 @@ static bool gl_compile_later_held(GlCompiler *c)
 {
     static bool said;
     const GlCompiler *start = g_gl.compiler;
-    if (!c->later || !gl_profile_es() || !start || (!start->head && !start->running)) {
+    if (!c->later || !gl_profile_es() || !start) {
+        return false;
+    }
+    /* a compile there, not a read (rhi_gl_read_later) */
+    bool compiles = start->running && !start->running->read;
+    for (const GlJob *k = start->head; k && !compiles; k = k->next) {
+        compiles = k->read == NULL;
+    }
+    if (!compiles) {
         return false;
     }
     for (const GlJob *k = c->head; k; k = k->next) {

@@ -283,6 +283,10 @@ static void testHeld(void)
               "held: the pass frame's present shows the title's last picture (%zu differ)",
               differ(s_out, s_title10));
     }
+    /* read later than its present (rd_shot_late.h) */
+    for (int i = 0; i < RHI_FRAMES_IN_FLIGHT + 1 && s_shot.calls == 0; i++) {
+        frameOf(1, 0, 0);
+    }
     CHECK(s_shot.calls == 1 && s_shot.px, "held: the state picture taken (%d calls)", s_shot.calls);
     if (s_shot.px) {
         const size_t d = shotDiffer(s_pass);

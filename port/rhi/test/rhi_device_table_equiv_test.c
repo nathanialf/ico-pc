@@ -382,7 +382,6 @@ static void rendererReads(const RefIn *in, const RhiDeviceChoices *have, bool li
     SAME(in, "rd skin check default", ref_profile_adreno(in), RV(RHI_DC_SKIN_CHECK_DEFAULT) != 0);
     SAME(in, "rd skin as before", ref_tile_phone(in), RV(RHI_DC_SKIN_AS_BEFORE) != 0);
     SAME(in, "rd MSAA max 4", ref_lim_tiler(in), RV(RHI_DC_MSAA_MAX4) != 0);
-    SAME(in, "rd shot late", ref_lim_tiler(in), RV(RHI_DC_SHOT_LATE) != 0);
     /* the rule before the table was the tiler's; no row sets it since
        v0.12.7 (issue 253, rhi_device_table.c kTiler's comment) */
     SAME(in, "rd uber auto", false, RV(RHI_DC_UBER_AUTO) != 0);
@@ -553,7 +552,6 @@ static void compare(const RefIn *in, bool withRun)
     SAME(in, "MSAA_MAX4", tiler, v[RHI_DC_MSAA_MAX4]);
     SAME(in, "SCENE_CAP_4096", tiler, v[RHI_DC_SCENE_CAP_4096]);
     SAME(in, "MSAA_BUDGET", tiler, v[RHI_DC_MSAA_BUDGET]);
-    SAME(in, "SHOT_LATE", tiler, v[RHI_DC_SHOT_LATE]);
     SAME(in, "LATE_PASS_TILER", tiler && vulkan, v[RHI_DC_LATE_PASS_TILER]);
     SAME(in, "UBER_AUTO", 0, v[RHI_DC_UBER_AUTO]); /* no row since v0.12.7 (issue 253) */
     SAME(in, "FOG_ORDER_TILER", tiler, v[RHI_DC_FOG_ORDER_TILER]);

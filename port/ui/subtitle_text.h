@@ -58,6 +58,9 @@ const char *ui_subtitle_find(const IcoSubtitle *t, int n, int block, int gameCle
    ui_subtitle_find's NULL).  Logs the first record of each change (first 8,
    then every 100th). */
 const char *ui_subtitle_words(int block, int gameClear);
+/* the record shown since the last call, whichever way it is drawn; -1 none
+   (the log's cutscene, port/platform/window_cutscene.h) */
+int ui_subtitle_shown(void);
 
 /* Where ui_subtitle_draw puts words (tests): the lines (1 or 2), the em
    (UI_SUBTITLE_EM, or smaller so the widest line fits UI_SUBTITLE_ROOM), the

@@ -25,6 +25,12 @@ bool rhi_gl_debug_active(void);
  * dispatcher's rhi_release_leftovers (rhi.h) calls it for every backend;
  * the OpenGL backend at its own start and end. */
 void rhi_gl_release_leftovers(const char *when);
+
+/* rhi.h's rhi_read_later, _take and _drop (gl_compile.c, gl_read_later.h) */
+bool rhi_gl_read_later(uint32_t texture, uint32_t w, uint32_t h);
+bool rhi_gl_read_later_ok(void);
+int rhi_gl_read_later_take(uint8_t **rgba, double *ms);
+void rhi_gl_read_later_drop(void);
 /* The compile threads given up on that are still inside the driver (after
  * a release pass, on the window's thread): their count, and in
  * *holdsWindow (may be NULL) whether one has its context current on window

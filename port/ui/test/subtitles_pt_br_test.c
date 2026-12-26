@@ -129,6 +129,8 @@ static void testWords(int pal)
     useConfig("version = 1\n");
     NonLinearCameraMove = pal ? 2 : 0;
     CHECK(ui_subtitle_words(0, 0) == NULL, "no key: the picture");
+    CHECK(ui_subtitle_shown() == 0 && ui_subtitle_shown() == -1,
+          "the record shown as its picture, told once");
     useConfig("version = 1\n[game]\ntext_language = \"pt-br\"\n");
     NonLinearCameraMove = pal ? 2 : 0;
     const char *w = ui_subtitle_words(1, 0);

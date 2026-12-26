@@ -3,7 +3,8 @@
  * (a window, the wait hooks set, so the compiles go to the compile thread
  * on its own hidden window) without the game.
  *
- *   rhi_gl_compile_hold_test busy|blocked|later|others|order <log file>
+ *   rhi_gl_compile_hold_test busy|blocked|later|others|order|read|reades
+ *                            <log file>
  *
  * The OpenGL device starts on a 64x48 window with the wait hooks set (the
  * limit 3 s: the compile limit without progress) and
@@ -48,6 +49,13 @@
  *    compile at a time, so the start-up set waited behind the later VU
  *    modules on the Pixel 4 XL), with the held line; then a pipeline takes
  *    l.
+ *  - read: a texture's read by the compile thread's context (rhi.h
+ *    rhi_read_later), held asleep 1.5 s: the calling thread goes on at once
+ *    and is told "not done", then the bytes are the texture's; a second one
+ *    dropped while it runs, and the device shut down.  While the first is
+ *    held a shader wanted at once is made by the calling thread, not behind
+ *    it.  reades: the same on OpenGL ES, and a module queued after the start
+ *    meanwhile is not held behind it either (no "held while" line).
  * The backend's lines go to the log file (stderr redirected), which the
  * test reads back. Run under xvfb-run with SDL's x11 driver (GLX: the
  * compile thread's hidden window is a real one), else SDL's offscreen
@@ -226,6 +234,101 @@ static bool start(SDL_Window *win)
 {
     RhiDeviceDesc dd = {win, true, false, "rhi_gl_compile_hold_test", NULL};
     return rhi_create_backend(s_backend) && rhi_init(&dd);
+}
+
+#define READ_NAME "the state picture's read"
+
+enum { READ_W = 24, READ_H = 10 };
+
+/* a texture with a colour of its own in every texel */
+static RhiTexture readTexture(uint8_t *px)
+{
+    const uint32_t size = READ_W * READ_H * 4u;
+    for (uint32_t i = 0; i < size; i++) {
+        px[i] = (uint8_t)(i * 7u + 3u);
+    }
+    RhiTexture t = rhi_create_texture(&(RhiTextureDesc){READ_W, READ_H, 1, RHI_FMT_RGBA8_UNORM,
+                                                        RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST,
+                                                        "rhi_gl_read_later", 0});
+    RhiBuffer b = rhi_create_buffer(
+        &(RhiBufferDesc){size, RHI_BUF_COPY_SRC, RHI_MEM_UPLOAD, "rhi_gl_read_later"});
+    void *map = b.id ? rhi_map_buffer(b) : NULL;
+    if (!t.id || !map) {
+        return (RhiTexture){0};
+    }
+    memcpy(map, px, size);
+    rhi_unmap_buffer(b);
+    RhiCommandList cl = rhi_begin_commands();
+    rhi_cmd_copy_buffer_to_texture(cl, b, 0, READ_W * 4u, t, 0, (RhiRect){0, 0, READ_W, READ_H});
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    rhi_destroy_buffer(b);
+    return t;
+}
+
+static void modeRead(const char *logPath)
+{
+    uint8_t texels[READ_W * READ_H * 4], *got = NULL;
+    double ms = 0.0;
+    const RhiTexture t = readTexture(texels);
+    const uint64_t t0 = SDL_GetTicksNS();
+    const bool asked = t.id && rhi_read_later_ok() && rhi_read_later(t, READ_W, READ_H);
+    const int first = rhi_read_later_take(&got, &ms);
+    const double held = (double)(SDL_GetTicksNS() - t0) / 1e6;
+    RhiShader l = makeNamed("rhi_gl_hold_l", true);
+    const uint64_t s0 = SDL_GetTicksNS();
+    RhiShader vs = makeVs();
+    const double shaderMs = (double)(SDL_GetTicksNS() - s0) / 1e6;
+    int r = rhi_read_later_take(&got, &ms);
+    printf("a shader wanted meanwhile: %s in %.1f ms, the read %s\n", vs.id ? "made" : "not made",
+           shaderMs, r == 0 ? "still held" : "over");
+    if (!vs.id || shaderMs > 700.0 || r != 0 || !l.id) {
+        printf("FAIL: read: a shader waited behind it\n");
+        s_fail++;
+    }
+    for (int i = 0; i < 200 && r == 0; i++) {
+        SDL_Delay(50);
+        r = rhi_read_later_take(&got, &ms);
+    }
+    const double all = (double)(SDL_GetTicksNS() - t0) / 1e6;
+    printf("a read held 1500 ms: the calling thread %.1f ms, the answer after %.0f ms\n", held,
+           all);
+    if (!asked || first != 0 || held > 1000.0 || all < 1400.0) {
+        printf("FAIL: read: asked %d, first answer %d, %.1f ms held\n", asked, first, held);
+        s_fail++;
+    }
+    if (r != 1 || !got || memcmp(got, texels, sizeof(texels)) != 0) {
+        printf("FAIL: read: answer %d, the bytes %s\n", r, got ? "differ" : "missing");
+        s_fail++;
+    }
+    free(got);
+    char *log = readLog(logPath);
+    want(log, "rhi_gl: shaders after the start: a second compile thread", true);
+    want(log, "rhi_gl: shaders after the start: held while the start-up shaders compile", false);
+    free(log);
+    RhiPipeline pl = pipeWith(l, "rhi_gl_hold_read_l");
+    if (!pl.id) {
+        printf("FAIL: read: the module queued meanwhile was not made\n");
+        s_fail++;
+    } else {
+        rhi_destroy_pipeline(pl);
+    }
+    rhi_destroy_shader(l);
+    if (vs.id) {
+        rhi_destroy_shader(vs);
+    }
+    if (rhi_read_later_take(&got, &ms) != -1 || !rhi_read_later(t, READ_W, READ_H) ||
+        rhi_read_later_ok()) {
+        printf("FAIL: read: one answer, then one read at a time\n");
+        s_fail++;
+    }
+    SDL_Delay(200); /* the thread is inside it */
+    rhi_read_later_drop();
+    rhi_destroy_texture(t);
+    if (rhi_read_later_take(&got, &ms) != -1) {
+        printf("FAIL: read: a dropped one answered\n");
+        s_fail++;
+    }
 }
 
 static void modeLater(const char *logPath)
@@ -414,13 +517,15 @@ int main(int argc, char **argv)
     const bool later = strcmp(mode, "later") == 0;
     const bool others = strcmp(mode, "others") == 0;
     const bool order = strcmp(mode, "order") == 0;
-    if (!busy && !later && !others && !order && strcmp(mode, "blocked") != 0) {
-        fprintf(stderr,
-                "usage: rhi_gl_compile_hold_test busy|blocked|later|others|order <log file>\n");
+    const bool read = strcmp(mode, "read") == 0 || strcmp(mode, "reades") == 0;
+    if (!busy && !later && !others && !order && !read && strcmp(mode, "blocked") != 0) {
+        fprintf(
+            stderr,
+            "usage: rhi_gl_compile_hold_test busy|blocked|later|others|order|read|reades <log file>\n");
         return 2;
     }
     const char *logPath = argv[2];
-    if (order) {
+    if (order || strcmp(mode, "reades") == 0) {
         s_backend = "opengles";
     }
     if (!freopen(logPath, "w", stderr)) {
@@ -446,6 +551,7 @@ int main(int argc, char **argv)
     setHold(busy     ? HOLD_NAME ":busy:7000"
             : later  ? "rhi_gl_hold_b:blocked:7000"
             : others ? "rhi_gl_hold_l:busy:9000," HOLD_NAME ":blocked:8000"
+            : read   ? READ_NAME ":blocked:1500"
             : order  ? HOLD_NAME ":busy:2000,rhi_gl_hold_l:busy:500"
                      : HOLD_NAME ":blocked:8000");
     if (!start(win)) {
@@ -454,8 +560,11 @@ int main(int argc, char **argv)
         SDL_Quit();
         return 77;
     }
-    if (later || others || order) {
-        if (later) {
+    if (later || others || order || read) {
+        if (read) {
+            modeRead(logPath);
+            rhi_shutdown();
+        } else if (later) {
             modeLater(logPath);
         } else if (others) {
             modeOthers(logPath);

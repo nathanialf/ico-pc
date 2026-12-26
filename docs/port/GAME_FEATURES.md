@@ -33,6 +33,7 @@ them are [UI.md](UI.md)'s; the picture options are [DISPLAY.md](DISPLAY.md)'s.
 | `port/game/model_viewer_table.c` | the viewer's models and the motion-kind blocks |
 | `port/game/model_viewer_motion.c` | which motions of a block the loaded stage can play (`ico_mv_motion_playable`) |
 | `port/game/model_viewer_member.c` | the early show title art's model and texture registered from the logo pack's members and its object built on the host stage ([The model viewer and Characters](#the-model-viewer-and-characters)) |
+| `port/game/motion_name.h`, `motion_name.c` | a motion's name for the screen and the log: the game's table is EUC-JP, its full-width signs shown as their ASCII ones |
 | `port/game/model_viewer_cam.h`, `model_viewer_cam.c` | the viewer's camera step, a pure function |
 | `port/game/appearance.h`, `appearance.c` | the characters' colours: the parts, the palette, the recolour of the CLUTs |
 | `port/ui/gallery.h`, `gallery.c`, `gallery_play.c` | the music gallery's list and its engine |
