@@ -46,8 +46,8 @@ int gl_swap_note_text(const GlSwapNote *t, char *out, size_t size)
         out, size,
         "GL swaps, what they waited for: %u swaps, %u begun with the picture before unfinished on "
         "the GPU (%u not known); %u of 1 ms or more (%.2f ms on average, the longest %.2f ms): "
-        "%u begun with both pictures finished, so the window system's wait (%.1f ms in all), %u "
-        "until the picture before had finished (%.1f ms), %u until their own had (%.1f ms), %u "
+        "%u begun with both pictures' submitted work finished: the window system, or the window's "
+        "own blit (%.1f ms in all), %u until the picture before had finished (%.1f ms), %u until their own had (%.1f ms), %u "
         "with neither's end (%.1f ms)",
         t->n, t->beforeRunning, t->unknown, t->waited, (double)t->waitedNs / 1e6 / w,
         (double)t->worstNs / 1e6, t->idle, (double)t->idleNs / 1e6, t->before,

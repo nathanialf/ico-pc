@@ -5,7 +5,9 @@
  * the window system (the compositor's word that it took the picture before,
  * with a swap interval).  The call's time alone does not tell them apart.
  * The frame slots' fences read without a wait before and after it do: a swap
- * begun with both pictures finished waited for the window system; one that
+ * begun with both pictures' submitted work finished waited for the window
+ * system, or for the window's own blit: rhi_present draws it after the
+ * picture's last fence, so no fence here tells those two apart; one that
  * began with an earlier picture unfinished and came back with it finished
  * waited for the GPU, or for a window system that waits for the GPU itself.
  *

@@ -1760,7 +1760,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   thresholds at every (mtc, mta), 120000 answers over random images, boxes and sprites (REPEAT,
   CLAMP, minified, the sabotage's pad) the same, the kept tables found again only for the same
   bytes, the bound (eight tables and 16 MiB, the least recently used put out) and the free, the
-  table quicker on 64 minified sprites of a 256 x 256 puff, the kept live boxes the same answers
+  table quicker on 64 minified sprites of a 256 x 256 puff, the kept live boxes the same answers (60000 moving sprites)
   and no footprint read for a frame's second picture; `_sabotage`
   (`ICO_RD_ZC_FAST=sabotage`, every footprint's maxima halved): differences seen.
 - `rd_zc_fast_ab.cmake` (`rd_zc_fast_ab`, `rd_zc_fast_ab_sabotage`; `rd_zero_cut.cmake`): the

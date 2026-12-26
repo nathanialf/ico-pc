@@ -153,7 +153,7 @@ question it decides:
   the summary line repeats it (`VU pre-pass on (self-test: ok; record stores)`). In play: `rd: VU pre-pass: the
   record holds N slots (R rows, K KB a frame slot)` each time the record grows (the scene's
   memory for it, twice: one a frame slot), the 10 s `window: VU: ...` line's `(pre-pass: each
-  vertex once)` in place of `(pre-pass off: 9 a triangle on the reference path; ...)`, and the per-replay line's `VU pre-pass
+  vertex once)` in place of `(pre-pass off: ..., 9 a triangle on the reference path)`, and the per-replay line's `VU pre-pass
   N vertices in N draws (F draws the old way)`: F above 0 in a scene says commands left the record
   (past its 1,024 rows, a missing pipeline, a state mismatch; each logged once as `rd: VU pre-pass:
   ...`). Decides whether the record path draws the Mali's scenes, and at what cost (the VU line's

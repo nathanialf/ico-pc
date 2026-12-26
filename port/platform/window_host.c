@@ -288,6 +288,7 @@ static struct {
        drawn the old way (rd.h RdPerfRecord.vuPre*) */
     uint64_t vuPreVerts, vuPreDraws, vuPreFallbacks;
     uint64_t vuDraws, vuTris, vuLeftOut; /* the VU draws, their triangles, left out (rd.h) */
+    uint64_t vuInv;                      /* rd_perf_more_vu_invocations */
     uint64_t twinDraws, twinInv;         /* the skin check's twins' draws and invocations */
     /* the timed replays' (vertex invocations, GPU work ms) for the VU line's
        least-squares line (window_scene.h SceneVuFit, issue 179): vertex
@@ -4548,6 +4549,7 @@ static void perf_drain(void)
         s_perf.vuPreVerts += r.vuPreVertices;
         s_perf.vuDraws += r.vuDraws;
         s_perf.vuTris += r.vuTris;
+        s_perf.vuInv += rd_perf_more_vu_invocations(&r, rd_vu_prepass_of(&r));
         s_perf.vuLeftOut += r.vuTrisLeftOut;
         s_perf.twinDraws += r.skinTwinDraws;
         s_perf.twinInv += r.skinTwinInvocations;
@@ -4683,8 +4685,9 @@ static void perf_log(void)
         /* the VU work of a replay: where the vertex shader's time goes */
         char vu[256], fit[192], twins[96], sh[256], zc[RD_VU_ZERO_TEXT_MAX + 1280];
 
-        (void)window_scene_vu_text(vu, sizeof(vu), s_perf.vuDraws, s_perf.vuTris, s_perf.vuPreVerts,
-                                   b->n, rd_vu_prepass_on(), s_perf.vuLeftOut);
+        (void)window_scene_vu_text(vu, sizeof(vu), s_perf.vuDraws, s_perf.vuTris,
+                                   rd_vu_prepass_on() ? s_perf.vuPreVerts : s_perf.vuInv, b->n,
+                                   rd_vu_prepass_on(), s_perf.vuLeftOut);
         /* the skin check's own share (issue 123): its twins' draws */
         (void)window_scene_twins_text(twins, sizeof(twins), s_perf.twinDraws, s_perf.twinInv, b->n);
         (void)rd_vu_share_text(sh, sizeof(sh), b->n); /* the shared vertices (issue 179) */

@@ -376,7 +376,7 @@ static struct {
        whole by why; the self-test's */
     uint64_t meshes, cmds, sprites, cut, runsDrawn, boxed, kept[ZC_WHY_COUNT];
     uint64_t selfMeshes, selfSprites, selfBoxed;
-    uint32_t pictureAt;
+    uint32_t pictureAt, testedAt; /* the replays last counted (picture, cutTimed) */
     uint32_t footMade, footFound; /* the sprite test's tables over the run (rd_zc_fast.h) */
 } s_zc = {.env = -1, .force = -1, .test = -1};
 
@@ -384,6 +384,7 @@ static struct {
     uint64_t meshes, cmds, sprites, cut, runs, pictures, replays, kept[ZC_WHY_COUNT];
     /* the particle commands' own CPU (cutSprites), its longest command, the
        live boxes kept and worked out, the footprints read, the runs' areas */
+    uint64_t tested; /* the pictures with one */
     uint64_t ns, worstNs, boxFound, boxMade, read, areas;
 } s_blk;
 
@@ -803,6 +804,10 @@ static int cutTimed(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, co
     if (!s_zc.holding) {
         const uint64_t ns = ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u;
         rd__zc_box_work(&f1, &m1, &r1);
+        if (s_zc.testedAt != g_rd.replayCounter) {
+            s_zc.testedAt = g_rd.replayCounter;
+            blkAdd(&s_blk.tested, 1u);
+        }
         blkAdd(&s_blk.ns, ns);
         if (ns > __atomic_load_n(&s_blk.worstNs, __ATOMIC_RELAXED)) {
             __atomic_store_n(&s_blk.worstNs, ns, __ATOMIC_RELAXED);
@@ -932,6 +937,7 @@ void rd__zc_line(void)
     const uint64_t cut = __atomic_exchange_n(&s_blk.cut, 0, __ATOMIC_RELAXED);
     const uint64_t runs = __atomic_exchange_n(&s_blk.runs, 0, __ATOMIC_RELAXED);
     const uint64_t pics = __atomic_exchange_n(&s_blk.pictures, 0, __ATOMIC_RELAXED);
+    const uint64_t tested = __atomic_exchange_n(&s_blk.tested, 0, __ATOMIC_RELAXED);
     const uint64_t ns = __atomic_exchange_n(&s_blk.ns, 0, __ATOMIC_RELAXED);
     const uint64_t worst = __atomic_exchange_n(&s_blk.worstNs, 0, __ATOMIC_RELAXED);
     const uint64_t boxFound = __atomic_exchange_n(&s_blk.boxFound, 0, __ATOMIC_RELAXED);
@@ -952,21 +958,22 @@ void rd__zc_line(void)
     }
     char words[600];
     (void)keptWords(k, words, sizeof(words));
-    fprintf(stderr,
-            "window: zero cut: %llu pictures left out lists 4-6's zero work: %llu meshes at FIX 0 "
-            "and %llu particle commands not drawn, %llu sprites not drawn, %llu particle "
-            "commands cut into %llu runs under their live boxes' scissors | drawn whole "
-            "(commands): %s | footprint tables: %u made, %u found, %u put out by the bound; "
-            "%u kept now, %.1f MiB (at most %u and %u MiB) | the cut's own CPU: %.2f ms a picture, "
-            "the longest command %.2f ms; live boxes: %llu kept from an earlier sprite, %llu "
-            "worked out (%.1f k footprints read); %.1f k areas worked out for the runs\n",
-            (unsigned long long)pics, (unsigned long long)meshes, (unsigned long long)cmds,
-            (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words,
-            made, found, out, keptN, (double)keptB / (1024.0 * 1024.0), (unsigned)ZC_FOOT_KEPT,
-            (unsigned)(ZC_FOOT_KEPT_BYTES / (1024u * 1024u)),
-            pics != 0u ? (double)ns / 1e6 / (double)pics : 0.0, (double)worst / 1e6,
-            (unsigned long long)boxFound, (unsigned long long)boxMade, (double)rd / 1e3,
-            (double)areas / 1e3);
+    fprintf(
+        stderr,
+        "window: zero cut: %llu pictures left out lists 4-6's zero work: %llu meshes at FIX 0 "
+        "and %llu particle commands not drawn, %llu sprites not drawn, %llu particle "
+        "commands cut into %llu runs under their live boxes' scissors | drawn whole "
+        "(commands): %s | footprint tables: %u made, %u found, %u put out by the bound; "
+        "%u kept now, %.1f MiB (at most %u and %u MiB) | the cut's own CPU: %.2f ms a picture "
+        "over %llu that tested a particle command, the longest command %.2f ms; live boxes: %llu kept from an earlier sprite, %llu "
+        "worked out (%.1f k footprints read); %.1f k areas worked out for the runs\n",
+        (unsigned long long)pics, (unsigned long long)meshes, (unsigned long long)cmds,
+        (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words, made,
+        found, out, keptN, (double)keptB / (1024.0 * 1024.0), (unsigned)ZC_FOOT_KEPT,
+        (unsigned)(ZC_FOOT_KEPT_BYTES / (1024u * 1024u)),
+        tested != 0u ? (double)ns / 1e6 / (double)tested : 0.0, (unsigned long long)tested,
+        (double)worst / 1e6, (unsigned long long)boxFound, (unsigned long long)boxMade,
+        (double)rd / 1e3, (double)areas / 1e3);
 }
 
 int rd__zc_stats_text(char *out, size_t cap)
