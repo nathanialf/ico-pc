@@ -3,6 +3,8 @@
  * reads, rd_png.c), moved verbatim out of rd_internal.h, which includes
  * this file where they stood (rd_internal.h is at the 256 KiB cap,
  * tools/check_no_rom.sh).  Include rd_internal.h, never this file alone. */
+#include "rd_read_site.h"
+
 /* ------------------------------------------------------ tests and tools */
 /* Recording without a device: rd_* calls work, rd_end_frame closes frames
  * but replays nothing. */

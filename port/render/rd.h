@@ -77,7 +77,6 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "rd_perf_sub.h"
-#include "rd_read_site.h"
 #include "rd_state.h"
 
 #ifdef __cplusplus
@@ -2682,9 +2681,9 @@ void rd_loss_bisect_step(const char *path, uint32_t pass, uint32_t drawFirst, ui
 bool rd_dump_frame_size(const char *path, uint32_t *gsW, uint32_t *gsH, float *aspect);
 /* DISPLAY (the reduced frame; the output: rd_read_presented) read back,
  * tightly packed RGBA8.  dst NULL: *w and *h get the size dst must have room
- * for (a read may give less), nothing read. */
-bool rd_read_display_at(RdReadSite site, void *dst, uint32_t *w, uint32_t *h);
-#define rd_read_display(...) rd_read_display_at(RD_READ_SITE, __VA_ARGS__)
+ * for (a read may give less), nothing read.  The game's: the port's own calls
+ * are rd_read_display_here (rd_read_site.h). */
+bool rd_read_display(void *dst, uint32_t *w, uint32_t *h);
 
 /* --------------------------------------------------------- statistics */
 typedef struct RdStats {

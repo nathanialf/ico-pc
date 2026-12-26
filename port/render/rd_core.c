@@ -3833,6 +3833,11 @@ bool rd_read_display_at(RdReadSite site, void *dst, uint32_t *w, uint32_t *h)
     return readDisplayHere(site, dst, w, h);
 }
 
+bool rd_read_display(void *dst, uint32_t *w, uint32_t *h)
+{
+    return rd_read_display_at(RD_READ_SITE_OF("the game's Snap Shot"), dst, w, h);
+}
+
 const RdStats *rd_get_stats(void)
 {
     /* the game thread's view with the render thread on: the record's counts

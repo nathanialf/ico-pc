@@ -1440,7 +1440,7 @@ bool rd_dump_on_demand(const char *dumpPath, const char *pngPath)
         uint32_t w = 0, h = 0;
         uint8_t *px = t ? malloc((size_t)t->tw * t->th * 4) : NULL;
         const bool shot =
-            px && rd_read_display(px, &w, &h) && rd_write_png(pngPath, px, w, h, w * 4, 0);
+            px && rd_read_display_here(px, &w, &h) && rd_write_png(pngPath, px, w, h, w * 4, 0);
         if (!shot) {
             rd__log("dump: no screenshot %s", pngPath);
         }

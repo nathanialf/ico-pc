@@ -24,6 +24,7 @@
 #include "photo_mode.h"
 #include "photo_ui.h"
 #include "rd.h"
+#include "rd_read_site.h" /* rd_read_display_here */
 #include "settings_dumps.h"
 #include "state.h"
 #include "trace_host.h"
@@ -418,11 +419,11 @@ void state_thumb_pump(void)
     uint32_t w = 0, h = 0;
     uint8_t *px;
 
-    if (!ico_state_wants_thumbnail() || !rd_read_display(NULL, &w, &h) ||
+    if (!ico_state_wants_thumbnail() || !rd_read_display_here(NULL, &w, &h) ||
         (px = malloc((size_t)w * h * 4)) == NULL) {
         return;
     }
-    if (rd_read_display(px, &w, &h)) {
+    if (rd_read_display_here(px, &w, &h)) {
         ico_state_thumbnail(px, (int)w, (int)h);
     }
     free(px);

@@ -27,8 +27,9 @@
 #include "rd_lamps.h" /* the lamps' 4-sample pass (the carry held on) */
 #include "rd_vu_zero.h"
 #include "rd_passring.h"
-#include "rd_vis.h"     /* the occlusion test's mode */
-#include "rhi_native.h" /* the breadcrumbs */
+#include "rd_read_site.h" /* rd_read_display_here */
+#include "rd_vis.h"       /* the occlusion test's mode */
+#include "rhi_native.h"   /* the breadcrumbs */
 #endif
 
 #include <stdio.h>
@@ -553,7 +554,7 @@ static void emit(const RdBenchFrame *b, const RdBenchRunCfg *cfg, const RdBenchR
 static bool readPicture(uint32_t *w, uint32_t *h)
 {
     uint32_t tw = 0, th = 0;
-    if (!rd_read_display(NULL, &tw, &th) || tw == 0 || th == 0) {
+    if (!rd_read_display_here(NULL, &tw, &th) || tw == 0 || th == 0) {
         return false;
     }
     const size_t need = (size_t)tw * th * 4u;
@@ -571,7 +572,7 @@ static bool readPicture(uint32_t *w, uint32_t *h)
         }
         s_picCap = need;
     }
-    return rd_read_display(s_cur, w, h);
+    return rd_read_display_here(s_cur, w, h);
 }
 
 /* The picture check over the frame (bench_pic.h's head comment); 0 or the

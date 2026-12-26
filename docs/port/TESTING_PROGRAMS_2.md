@@ -125,7 +125,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   static of its name, one of two gone and both of two changed fail; one of two changed, a comment,
   one moved to another file, kept behind an attribute or settled in the records do not. A second
   function of a name a waiting thread's stack can hold a word inside (`source_namesakes`,
-  `frame_names`) fails too.
+  `frame_names`) fails too, and so does an unchanged game file's function that uses a port
+  function made a macro, gone or given another prototype, or a port macro or inline function
+  of another text (`source_port_calls`); not for a comment, a prototype moved to another header the
+  game includes, a header it does not include, or with the game's file changed too.
 - `state_legacy_sources` (`tools/state_legacy_table.py sources`, no build; the files only a release
   candidate compiles left out, `rc_sources`): the same rules on this
   tree against the newest Android release's sources from git, skipped where the clone lacks its

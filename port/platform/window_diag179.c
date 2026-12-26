@@ -20,6 +20,7 @@
 #include "attempt_ledger.h"
 #include "rd_overlap.h" /* the gap in numbers, per picture */
 #include "rd_passring.h"
+#include "rd_read_site.h"         /* rd_read_display_here */
 #include "rhi_native.h"           /* the breadcrumbs */
 #include "android/host_android.h" /* ico_android_share_files */
 #include "bench_plan.h"
@@ -1360,7 +1361,7 @@ static void run_bench_step(int step)
     s_bs.budget = budget;
     s_bs.whyLeft = whyLeft;
     (void)t0;
-    (void)rd_read_display(NULL, &s_bs.outW, &s_bs.outH);
+    (void)rd_read_display_here(NULL, &s_bs.outW, &s_bs.outH);
     ico_d179_dir_bench_begun(&s_dr, step);
 }
 
@@ -2423,10 +2424,10 @@ static void blank_check(double t)
     s_blankAskedAt = t;
     uint32_t w = 0, h = 0;
     uint8_t *px = NULL;
-    int ok = rd_read_display(NULL, &w, &h) && w > 0 && h > 0 && w <= 8192 && h <= 8192;
+    int ok = rd_read_display_here(NULL, &w, &h) && w > 0 && h > 0 && w <= 8192 && h <= 8192;
     if (ok) {
         px = malloc((size_t)w * h * 4u);
-        ok = px != NULL && rd_read_display(px, &w, &h);
+        ok = px != NULL && rd_read_display_here(px, &w, &h);
     }
     const int v = ico_d179_blank_step(&s_blank, ok, px, w, h, t);
     free(px);

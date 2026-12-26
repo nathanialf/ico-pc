@@ -62,7 +62,8 @@ proven in not_held.txt it is listed; a name two files of the release define whil
 held one is not judged; an object's source by its path under CMakeFiles. The sources alone
 (source_cases): a function gone, a second static of its name, one of two gone and both of two
 changed fail; one of two changed, a comment, a prototype, a call, a name proven in not_held.txt
-and a function kept behind an attribute do not. The load's own answer (inside_cases): a word
+and a function kept behind an attribute do not; an unchanged game file's function fails when a
+port header makes a function it calls a macro or changes its prototype, a macro or an inline body. The load's own answer (inside_cases): a word
 inside a function that a state's saved data alone holds and the load refuses fails
 state_carry_check.py legacy for a release and is listed for a release candidate; one on a
 waiting thread's stack, its function's code here, fails for a release whose table has frames.z,
@@ -870,6 +871,32 @@ def source_cases():
                                                     slt.source_functions({**old, **change}.items()))]
         if got != want:
             bad.append("source_namesakes, %s: %s, want %s" % (name, got, want))
+    # a port header's change that changes an unchanged game file's code
+    head = "/* reads */\nbool rd_read(void *dst,\n             int *w);\n#define WIDE(x) ((x) * 2)\n" \
+        "static inline int twice(int x)\n{\n    return x + x;\n}\n"
+    game = "#include \"game.h\"\n\nvoid shot(void)\n{\n    if (rd_read(0, 0)) {\n        use(WIDE(twice(1)));\n    }\n}\n\n" \
+        "void leaf(void)\n{\n    rd_read(0, 0);\n}\n"
+    tree_was = {"ico2/a.c": game, "ico2/game.h": "#include \"rd.h\"\n", "port/rd.h": head, "port/other.h": "int own(int x);\n"}
+    for name, change, settled, want in (
+            ("unchanged", {}, (), []),
+            ("a function made a macro", {"port/rd.h": head.replace(
+                "bool rd_read(void *dst,", "#define rd_read(...) rd_read_at(HERE, __VA_ARGS__)\nbool rd_read_at(P p, void *dst,")},
+             (), ["shot"]),
+            ("the same, recorded", {"port/rd.h": head.replace("bool rd_read(", "bool rd_read2(")}, ("shot",), []),
+            ("a macro over the prototype", {"port/rd.h": head + "#define rd_read(d, w) (rd_read)(d, w)\n"}, (), ["shot"]),
+            ("a parameter's type", {"port/rd.h": head.replace("int *w", "long *w")}, (), ["shot"]),
+            ("a macro's text", {"port/rd.h": head.replace("* 2", "* 3")}, (), ["shot"]),
+            ("an inline body", {"port/rd.h": head.replace("x + x", "2 * x")}, (), ["shot"]),
+            ("a function gone", {"port/rd.h": head.replace("rd_read", "rd_read2")}, (), ["shot"]),
+            ("comments, line ends and a new function", {"port/rd.h": head.replace("reads", "a read").replace(
+                "\n             int", " int") + "int more(void);\n"}, (), []),
+            ("the prototype in another header", {"port/rd.h": "#include \"reads.h\"\n", "port/reads.h": head}, (), []),
+            ("a header the game does not include", {"port/other.h": "#define use(x) other(x)\n"}, (), []),
+            ("the game's file changed too", {"port/rd.h": head.replace("* 2", "* 3"), "ico2/a.c": game + "int n;\n"},
+             (), [])):
+        got = [nm for nm, _ in slt.source_port_calls({"shot", "use"}, tree_was, {**tree_was, **change}, settled)]
+        if got != want:
+            bad.append("source_port_calls, %s: %s, want %s" % (name, got, want))
     # frames.z's bits by the symbol file's order
     with tempfile.TemporaryDirectory() as d:
         syms = "".join("%016x t f%d\n" % (0x1000 + 16 * i, i) for i in range(10)) + \
