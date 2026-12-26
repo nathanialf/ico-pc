@@ -15,3 +15,5 @@
 - Moving water, glows and other shimmering surfaces sent their pictures to the graphics card again and again. Once each picture of such a surface has been shown, it is not sent again, unless memory is short.
 - On a Chromebook that draws with its graphics chip, leaving full screen with the full screen key gave a window as large as the screen, and Windowed kept that size from then on. The window now gets its normal size. A window you snap to one side keeps the size ChromeOS gives it.
 - The check that skips invisible smoke, dust and spray does less work. The picture is the same.
+- Opening the pause menu no longer makes the game wait for the picture kept for a save state.
+- Extras > Models: some motion names showed a question mark in place of a bracket or a number.
