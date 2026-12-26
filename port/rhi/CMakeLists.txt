@@ -1473,8 +1473,13 @@ if(_ico_have_gl)
         add_test(NAME rhi_gles_compile_hold_order
                  COMMAND rhi_gl_compile_hold_test order
                          "${CMAKE_CURRENT_BINARY_DIR}/rhi_gles_compile_hold_order.log")
-        set_tests_properties(rhi_gles_compile_hold_order PROPERTIES ENVIRONMENT "${_ico_gl_test_env}"
-                             LABELS "rhi;gles" TIMEOUT 120 SKIP_RETURN_CODE 77)
+        # rhi_gles_compile_hold_read: the read mode there
+        add_test(NAME rhi_gles_compile_hold_read
+                 COMMAND rhi_gl_compile_hold_test reades
+                         "${CMAKE_CURRENT_BINARY_DIR}/rhi_gles_compile_hold_read.log")
+        set_tests_properties(rhi_gles_compile_hold_order rhi_gles_compile_hold_read PROPERTIES
+                             ENVIRONMENT "${_ico_gl_test_env}" LABELS "rhi;gles" TIMEOUT 120
+                             SKIP_RETURN_CODE 77)
         if(_ico_have_gles)
             # rhi_gles: the same program on the OpenGL ES profile
             # (ICO_RHI_BACKEND=opengles): every cell, the copies, the busy

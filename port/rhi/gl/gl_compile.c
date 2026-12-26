@@ -1078,6 +1078,20 @@ static void noteTime(const char *name, uint64_t ns, uint64_t cpuNs, bool haveCpu
     }
 }
 
+/* a read (rhi_gl_read_later) queued or running on c, a dropped one too: it
+   can take as long as the host's answer, so a shader wanted now is not
+   queued behind it but compiled by the calling thread */
+static bool readBusy(GlCompiler *c)
+{
+    SDL_LockMutex(s_lock);
+    bool busy = c->running && c->running->read;
+    for (const GlJob *k = c->head; k && !busy; k = k->next) {
+        busy = k->read != NULL;
+    }
+    SDL_UnlockMutex(s_lock);
+    return busy;
+}
+
 GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *linked, char *log,
                           size_t logSize, uint32_t planIndex)
 {
@@ -1095,7 +1109,7 @@ GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *link
     bool haveCpu = false;
     bool hit = false; /* from the program cache (gl_binprog.c): no compile to count */
     GLuint program;
-    if (g_gl.compiler) {
+    if (g_gl.compiler && !readBusy(g_gl.compiler)) {
         program = gl_compile_on_thread(g_gl.compiler, type, text, name, linked, log, logSize,
                                        &cpuNs, &hit);
         haveCpu = true;
@@ -1122,7 +1136,7 @@ GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *link
 
 /* ------------------------------------------------ a read off the device's thread
  * (rhi.h rhi_read_later): one at a time, on the start-up compile thread; a
- * shader made meanwhile is queued behind it */
+ * shader made meanwhile is compiled by the calling thread (readBusy) */
 static GlJob *s_read;
 /* ICO_GL_FAKE_READ_LATER=1 (the tests without a window, so without a compile
  * thread): the read made on the calling thread, at the second look for it */
@@ -1640,7 +1654,15 @@ static bool gl_compile_later_held(GlCompiler *c)
 {
     static bool said;
     const GlCompiler *start = g_gl.compiler;
-    if (!c->later || !gl_profile_es() || !start || (!start->head && !start->running)) {
+    if (!c->later || !gl_profile_es() || !start) {
+        return false;
+    }
+    /* a compile there, not a read (rhi_gl_read_later) */
+    bool compiles = start->running && !start->running->read;
+    for (const GlJob *k = start->head; k && !compiles; k = k->next) {
+        compiles = k->read == NULL;
+    }
+    if (!compiles) {
         return false;
     }
     for (const GlJob *k = c->head; k; k = k->next) {
