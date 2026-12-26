@@ -719,7 +719,7 @@ void rd__upload_dirty_textures(void)
         if (!t->rhi.id) {
             t->rhi = rhi_create_texture(&(RhiTextureDesc){dw, dh, levels, rd__tex_rhi_format(t),
                                                           RHI_TEX_SAMPLED | RHI_TEX_COPY_DST,
-                                                          "rd texture", 0});
+                                                          t->name[0] ? t->name : "rd texture", 0});
             t->state = RHI_STATE_UNDEFINED;
             t->mipLevels = levels;
             t->sheetBaked = baked;

@@ -644,7 +644,10 @@ the start-up screen as the renderer draws it, and three entries the first page h
   picture drawn before it, once: the start sees no wait and the log must say client memory was kept
   in play (the rule on the least call kept the buffer, at 0.005 against 0.004 ms). At 0 none waits
   and the buffer is kept. Every time is made up, the start's too (`ICO_GL_FAKE_UPLOAD_MS`), so a
-  busy machine's own waits decide nothing.
+  busy machine's own waits decide nothing. On OpenGL ES: `rd_upload_queue_gles` (without
+  `GL_EXT_buffer_storage`) and `rd_upload_queue_storage_gles` (with it) want client memory kept,
+  `rd_upload_queue_none_gles` the buffer; `rd_upload_queue_checks_gles` (`--queue-checks`) draws the
+  waiting pictures inside a start-up check and wants no trial decided.
 - `rd_pp_judge_test.c` (`rd_pp_judge`; `rd_pp_judge.cmake`, CPU): the VU pre-pass timed in play
   ([PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)) on made-up pictures: quicker with it by
   15 % it stays on, slower it goes off and stays off in the next stage, within 5 % the form in force

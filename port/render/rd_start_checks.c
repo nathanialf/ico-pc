@@ -13,7 +13,8 @@
 #include <string.h>
 
 #include "rd_internal.h"
-#include "rd_replay.h" /* rd__crack_swap_selftest */
+#include "rhi_checks.h" /* the backend's measures leave the checks out */
+#include "rd_replay.h"  /* rd__crack_swap_selftest */
 #include "rd_volume_fs.h"
 #include "rd_comp_spec.h"
 #include "rd_turn_fold.h"
@@ -661,6 +662,7 @@ void rd__checks_init(void)
     rd__plan_forget();
     s_c.last = -1;
     s_c.probe = -1;
+    rhi_checks_end(); /* none is open */
     s_c.watch = watchAsked();
     __atomic_store_n(&g_rdChecksOn, s_c.watch ? 1 : 0, __ATOMIC_RELEASE);
 }
@@ -755,7 +757,9 @@ void rd__check_begin(RdCheckId id)
     if (s_c.depth < DEPTH_MAX) {
         s_c.stack[s_c.depth] = (int)id;
     }
-    s_c.depth++;
+    if (s_c.depth++ == 0) {
+        rhi_checks_begin();
+    }
     s_c.mark = now;
     unlock();
     if (said[0] != '\0') {
@@ -780,7 +784,9 @@ void rd__check_end(RdCheckId id)
         if (top >= 0) {
             s_c.ms[top] += now - s_c.mark;
         }
-        s_c.depth--;
+        if (--s_c.depth == 0) {
+            rhi_checks_end();
+        }
     }
     s_c.ended[id] = true;
     s_c.mark = now;

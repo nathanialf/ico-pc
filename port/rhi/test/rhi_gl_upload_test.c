@@ -3,10 +3,12 @@
  * driver that waits at each call from the buffer (a virtual graphics
  * device's 6 to 68 ms), and drivers that do not, however quick client memory
  * is there; the start's rounds (an outlier in either form, a long first
- * round), and desktop OpenGL's watch in play: the project's replica of
- * ChromeOS's Linux as measured, quick drivers held up, waits that are no
- * form's; the 10 s line by form: its words, none for a period without an
- * upload, the period begun again. */
+ * round), and the watch in play: the project's replica of ChromeOS's Linux as
+ * measured, quick drivers held up, waits that are no form's, a verdict
+ * reached while the driver's queue was full and undone in play, what the
+ * trials cost a device that gains nothing; the 10 s line by form and by
+ * texture: its words, none for a period without an upload, the period begun
+ * again. */
 #include <stdio.h>
 
 #include "gl/gl_upload.h"
@@ -84,7 +86,7 @@ static void startRounds(void)
     }
 }
 
-/* Desktop OpenGL in play: a driver on made-up times and the game's pictures.
+/* In play: a driver on made-up times and the game's pictures.
  * An upload costs `call` in its form; the first one of a picture, and in a
  * burst every `every`th, also what its form waits for the queued work */
 typedef struct Driver {
@@ -241,33 +243,170 @@ static void inPlay(void)
     want("40 sizes a picture", r.w.kept == 1, &r);
 }
 
-/* the 10 s line by form (gl_upload_tally.h) */
+/* A trial made while the driver's queue was full, then the game's pictures,
+ * which cost something else: the verdict must not hold for the run.  The
+ * figures are a Chromebook's on OpenGL ES (14.121 against 16.990 ms a call in
+ * the start-up checks, and the title's two uploads from the buffer 27.9 ms a
+ * picture for 88 minutes; client memory 0.167 ms at its next start) */
+static void wrongVerdict(void)
+{
+    const Driver full = {{14121000, 16990000}, {0, 0}, 0};
+    const Driver play = {{13950000, 167000}, {0, 0}, 0};
+    Run r = {0};
+    while (!r.decided && r.picture < 100) {
+        picture(&r, &full, 2, 1, 0, 0);
+    }
+    want("a full queue: the upload buffer kept", !r.w.kept && r.decided == 1, &r);
+    uint64_t paid = 0;
+    while (!r.w.kept && r.picture < 100000) {
+        picture(&r, &play, 2, 1, 0, 0);
+        paid += r.spent;
+    }
+    want("the title after it: client memory within 5 s of uploads",
+         r.w.kept == 1 && paid < 5000 * MS, &r);
+
+    /* the queue full for five minutes of trials: the wait between them is
+       bounded, so the end of it is still found */
+    r = (Run){0};
+    for (uint64_t spent = 0; spent < 300000 * MS; spent += r.spent) {
+        picture(&r, &full, 2, 1, 0, 0);
+    }
+    want("five minutes of a full queue: no change", !r.w.kept && r.decided > 2, &r);
+    paid = 0;
+    while (!r.w.kept && r.picture < 100000) {
+        picture(&r, &play, 2, 1, 0, 0);
+        paid += r.spent;
+    }
+    want("play after them: client memory within 40 s of uploads",
+         r.w.kept == 1 && paid < 40000 * MS, &r);
+
+    /* the figures forgotten after the start-up checks, a trial of theirs
+       half made: the kept form's first two pictures begin a new one */
+    r = (Run){0};
+    for (uint32_t i = 0; i < 4; i++) {
+        picture(&r, &full, 2, 1, 0, 0);
+    }
+    want("four pictures: a trial begun", r.opened == 1 && !r.decided, &r);
+    gl_upload_forget(&r.w);
+    want("forgotten: no sample, no figure", !r.w.samples && !r.w.votes && !r.w.other && !r.w.old,
+         &r);
+    for (uint32_t i = 0; i < 9; i++) {
+        picture(&r, &play, 2, 1, 0, 0);
+    }
+    want("the checks' samples not in the verdict", r.w.kept == 1 && r.decided == 1, &r);
+}
+
+/* what the trials cost a device that gains nothing by them: pictures of n
+ * uploads, the whole run's uploads against the kept form's alone */
+static void price(const char *what, const Driver *d, uint32_t n, double most)
+{
+    Run r = {0};
+    uint64_t all = 0;
+    const uint32_t pictures = 36000; /* ten minutes at 60 a second */
+    for (uint32_t i = 0; i < pictures; i++) {
+        picture(&r, d, n, 1, 0, 0);
+        all += r.spent;
+    }
+    const double alone = (double)d->call[0] * n * pictures;
+    if (r.w.kept || (double)all > alone * most) {
+        printf("FAIL %s: kept %d, the uploads %.4f times the kept form's alone, %.4f at most (%u "
+               "trials)\n",
+               what, r.w.kept, (double)all / alone, most, r.opened);
+        failures++;
+    }
+}
+
+static void prices(void)
+{
+    const Driver same = {{100000, 100000}, {0, 0}, 0}; /* the Adreno 640's title, both forms */
+    const Driver slow = {{100000, 1000000}, {0, 0}, 0};
+    const Driver under = {{50000, 1000000}, {0, 0}, 0};
+    price("a phone whose forms cost the same", &same, 17, 1.0);
+    price("a phone whose mapping reads ten times slower", &slow, 17, 1.01);
+    price("a phone whose uploads cost under 1 ms a picture", &under, 17, 1.0);
+}
+
+/* OpenGL ES's first trial: whatever the uploads cost (the Adreno 640's, one
+ * upload a picture, at a load and in play) */
+static void firstTrial(void)
+{
+    const Driver load = {{450000, 90000}, {0, 0}, 0};
+    const Driver play = {{50000, 100000}, {0, 0}, 0};
+    Run r = {.w = {.trial = true, .first = true}};
+    for (uint32_t i = 0; i < 40; i++) {
+        picture(&r, &load, 1, 1, 0, 0);
+    }
+    want("a phone's first trial at a load: client memory", r.w.kept == 1 && r.decided == 1, &r);
+    r = (Run){.w = {.trial = true, .first = true}};
+    for (uint32_t i = 0; i < 4; i++) {
+        picture(&r, &load, 1, 1, 0, 0);
+    }
+    gl_upload_forget(&r.w);
+    for (uint32_t i = 0; i < 40; i++) {
+        picture(&r, &play, 1, 1, 0, 0);
+    }
+    want("a phone's first trial in play, begun again after a check: the upload buffer",
+         !r.w.kept && r.decided == 1, &r);
+}
+
+/* the 10 s line by form and by texture (gl_upload_tally.h) */
+static void tallyAdd(GlUploadTally *t, bool client, uint64_t ns, const char *name, uint32_t side,
+                     bool checks)
+{
+    gl_upload_tally_add(t, &(GlUploadCall){.client = client,
+                                           .checks = checks,
+                                           .ns = ns,
+                                           .bytes = (uint64_t)side * side * 4u,
+                                           .name = name,
+                                           .w = side,
+                                           .h = side});
+}
+
 static void tally(void)
 {
     static const char want_[] =
-        "3 in 2 of 11 pictures: from the upload buffer 2 calls, 31.0 ms, longest 21.0; from client "
-        "memory 1 calls, 0.5 ms, longest 0.5; the dearest picture 21.5 ms; client memory kept";
-    GlUploadTally t = {0};
-    char line[400] = "";
+        "4 in 2 of 11 pictures: from the upload buffer 3 calls, 132 KB, 38.0 ms, longest 21.0; "
+        "from client memory 1 calls, 64 KB, 0.5 ms, longest 0.5; the dearest picture 28.5 ms; 1 of "
+        "the calls and 7.0 ms in the start-up checks, not judged; the dearest textures: sea "
+        "128x128 2 calls, 128 KB, 31.0 ms; check 32x32 1 calls, 4 KB, 7.0 ms; sky 128x128 1 calls, "
+        "64 KB, 0.5 ms; client memory kept, 3 trials and 1 changes so far";
+    static GlUploadTally t;
+    char line[GL_UP_TALLY_TEXT] = "";
     int n = 0;
     for (uint32_t p = 0; p <= 10u; p++) {
         if (p == 2u) {
-            gl_upload_tally_add(&t, 0, 21 * MS);
-            gl_upload_tally_add(&t, 1, MS / 2u);
+            tallyAdd(&t, false, 7 * MS, "check", 32, true);
+            tallyAdd(&t, false, 21 * MS, "sea", 128, false);
+            tallyAdd(&t, true, MS / 2u, "sky", 128, false);
         } else if (p == 5u) {
-            gl_upload_tally_add(&t, 0, 10 * MS);
+            tallyAdd(&t, false, 10 * MS, "sea", 128, false);
         }
-        n += gl_upload_tally_picture(&t, 5000 * MS + p * 1000 * MS, 1, line, sizeof line);
+        n += gl_upload_tally_picture(&t, 5000 * MS + p * 1000 * MS, 1, 3, 1, line, sizeof line);
     }
     if (n != (int)strlen(want_) || strcmp(line, want_)) {
         printf("FAIL the 10 s line: %s\n", line);
         failures++;
     }
     for (uint32_t p = 1; p <= 30u; p++) {
-        if (gl_upload_tally_picture(&t, 15000 * MS + p * 1000 * MS, 1, line, sizeof line)) {
+        if (gl_upload_tally_picture(&t, 15000 * MS + p * 1000 * MS, 1, 3, 1, line, sizeof line)) {
             printf("FAIL a line without an upload: %s\n", line);
             failures++;
         }
+    }
+    /* more textures than the table tells apart, each with the longest name
+       and the largest figures: the line is whole, the dearest four named */
+    for (uint32_t i = 0; i < 400; i++) {
+        char name[32];
+        snprintf(name, sizeof name, "a_texture_name_of_31_signs__%03u", i);
+        tallyAdd(&t, i & 1u, (100000 + (i < GL_UP_TALLY_TEXTURES ? i : 0u)) * MS, name, 4096, true);
+    }
+    char last[64];
+    snprintf(last, sizeof last, "a_texture_name_of_31_signs__%03u 4096x4096",
+             GL_UP_TALLY_TEXTURES - 1u);
+    n = gl_upload_tally_picture(&t, 60000 * MS, 0, 4000000000u, 4000000000u, line, sizeof line);
+    if (n <= 0 || n >= (int)sizeof line || !strstr(line, last) || !strstr(line, "so far")) {
+        printf("FAIL a period of 400 textures: %d: %s\n", n, line);
+        failures++;
     }
 }
 
@@ -276,6 +415,9 @@ int main(void)
     startRounds();
     tally();
     inPlay();
+    wrongVerdict();
+    prices();
+    firstTrial();
     if (gl_upload_may_move(true, false) || !gl_upload_may_move(true, true) ||
         !gl_upload_may_move(false, false) || !gl_upload_may_move(false, true)) {
         printf("FAIL a block format or an odd row pitch: OpenGL ES keeps the unpack buffer\n");
@@ -291,7 +433,7 @@ int main(void)
     start("just under a wait", 0.999, 0.001, false);
     start("nothing timed", 0.0, 0.0, false);
     if (gl_upload_half(100, 50) || !gl_upload_half(101, 50) || gl_upload_half(0, 0)) {
-        printf("FAIL OpenGL ES's trial: under half, not half\n");
+        printf("FAIL client memory: under half, not half\n");
         failures++;
     }
     printf("rhi_gl_upload_test: %d failure(s)\n", failures);

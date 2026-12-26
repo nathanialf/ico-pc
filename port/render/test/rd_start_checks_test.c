@@ -40,6 +40,7 @@
 #include "rd_internal.h"
 #include "rd_start_checks.h"
 #include "rd_log_repeat.h"
+#include "rhi_checks.h"
 
 static int failures;
 #define CHECK(c)                                                                                   \
@@ -381,7 +382,9 @@ static void testQuiet(void)
 /* rd_set_check_progress_fn (issue 248, the switch's watch): each check's
    begin and end with its name, nested ones too, a picture begun inside a
    check with the innermost open one's name, none between checks or after
-   the round's end (play), none once cleared */
+   the round's end (play), none once cleared; and rhi_checks_state, what a
+   backend's measures ask: odd while a check is open, the nested one's end
+   not the outer's, another even number after each */
 static int s_prog[3];
 static char s_progName[64];
 
@@ -401,14 +404,19 @@ static void testProgress(void)
     memset(s_prog, 0, sizeof(s_prog));
     rd_set_check_progress_fn(progressFn);
     rd__checks_picture(); /* no round: play */
+    const uint32_t play = rhi_checks_state();
+    CHECK((play & 1u) == 0u);
     CHECK(s_prog[RD_CHECK_PROGRESS_PICTURE] == 0);
     rd__check_begin(RD_CHECK_BLEND);
+    CHECK((rhi_checks_state() & 1u) == 1u);
     CHECK(s_prog[RD_CHECK_PROGRESS_BEGIN] == 1 && strcmp(s_progName, "blend") == 0);
     rd__checks_picture();
     rd__checks_picture();
     CHECK(s_prog[RD_CHECK_PROGRESS_PICTURE] == 2 && strcmp(s_progName, "blend") == 0);
     rd__check_end(RD_CHECK_BLEND);
     CHECK(s_prog[RD_CHECK_PROGRESS_END] == 1 && strcmp(s_progName, "blend") == 0);
+    const uint32_t between = rhi_checks_state();
+    CHECK((between & 1u) == 0u && between != play);
     rd__checks_picture(); /* a round open, no check: the start screen's own */
     CHECK(s_prog[RD_CHECK_PROGRESS_PICTURE] == 2);
     rd__check_begin(RD_CHECK_LAMPS_AREA);
@@ -418,7 +426,9 @@ static void testProgress(void)
     rd__check_end(RD_CHECK_POST_LEAN);
     rd__checks_picture();
     CHECK(strcmp(s_progName, rd__check_name(RD_CHECK_LAMPS_AREA)) == 0);
+    CHECK((rhi_checks_state() & 1u) == 1u); /* the nested one's end: still inside */
     rd__check_end(RD_CHECK_LAMPS_AREA);
+    CHECK((rhi_checks_state() & 1u) == 0u && rhi_checks_state() != between);
     CHECK(s_prog[RD_CHECK_PROGRESS_BEGIN] == 3 && s_prog[RD_CHECK_PROGRESS_END] == 3 &&
           s_prog[RD_CHECK_PROGRESS_PICTURE] == 4);
     rd__checks_round_end("the start");

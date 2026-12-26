@@ -8,19 +8,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* OpenGL ES: a call that waited, far above one that only hands its bytes
- * over (0.036 ms on the Adreno 640, under 0.1 ms on llvmpipe) and under every
- * wait seen through a virtual graphics device (6 to 68 ms).  One such call
- * starts its trial (a driver's other work can hold one call up, so it decides
- * nothing by itself) */
-#define GL_UP_WAITED_NS 5000000u
-/* Desktop OpenGL: what the uploads of a picture must cost before their form
- * matters, and a call of the start's test before it is a wait.  Below it
- * nothing changes */
+/* What the uploads of a picture must cost before their form matters, and a
+ * call of the start's test before it is a wait.  Below it nothing changes */
 #define GL_UP_FLOOR_NS 1000000u
 
-/* OpenGL ES's trial in play: client memory where its mean is under half the
- * other's */
+/* client memory is worth taking: under half the other's */
 static inline bool gl_upload_half(uint64_t bufferNs, uint64_t clientNs)
 {
     return clientNs * 2u < bufferNs;
@@ -38,7 +30,7 @@ static inline bool gl_upload_start_client(uint64_t bufferNs, uint64_t clientNs)
 
 /* Whether an upload may leave the unpack buffer at all.  plain: one call of
  * whole texels (no block format, a row pitch of whole texels), what the
- * trials time.  OpenGL ES moves those alone, whatever its trial chose;
+ * trials time.  OpenGL ES moves those alone, whatever form is kept;
  * desktop OpenGL's choice holds for the others too */
 static inline bool gl_upload_may_move(bool es, bool plain)
 {
@@ -70,17 +62,37 @@ static inline void gl_upload_start_least(uint64_t ns[2][GL_UP_START_ROUNDS], uin
     }
 }
 
-/* ------------------------------------------------ desktop OpenGL in play
- * The uploads of the pictures the game draws, timed all through the run.
+/* ------------------------------------------------------------- in play
+ * The uploads of the pictures the game draws, timed all through the run, on
+ * OpenGL ES and on desktop OpenGL without buffer storage (gl_upload.c).
  *
  * One form is kept (the upload buffer at first) and costs nothing to watch.
- * When GL_UP_WAITING samples in a row of it cost a picture GL_UP_FLOOR_NS or
- * more, and a call more than what the other form was last seen to cost,
- * a trial begins: the forms take turns inside each picture, GL_UP_SAMPLES
+ * A trial begins when the kept form costs a picture GL_UP_FLOOR_NS or more,
+ * and
+ *   - the other form is not known yet, or a call costs over twice what the
+ *     other's did when last seen, GL_UP_WAITING samples in a row; or
+ *   - what the other form cost is old: since the last trial the kept form has
+ *     spent GL_UP_AGAIN times what that trial's uploads took.  A trial
+ *     whose pictures were not like the ones after it (a full queue, a driver
+ *     busy with something else: 14.1 against 17.0 ms a call on a Chromebook
+ *     whose uploads from client memory took 0.167 at the next start) says
+ *     nothing about them, and without this its figure would hold every
+ *     later trial off.  Each trial that changes nothing doubles the wait, up
+ *     to 2^GL_UP_AGAIN_MOST, so trials take a tenth of the uploads' time at
+ *     most and a 160th in the end; a change of form begins it again.
+ * In a trial the forms take turns inside each picture, GL_UP_SAMPLES
  * samples are taken, and the other form is kept where nearly all of them
  * (GL_UP_VOTES) say so: a picture's uploads from it under half, and the ones
  * from the kept form worth the floor.  Else the kept form stays, and the
  * watch goes on.
+ *
+ * OpenGL ES's first trial needs no reason and no floor (GlUploadWatch.first):
+ * it had one trial a run, whatever its uploads cost, and phones take client
+ * memory by it at a load (0.45 against 0.09 ms a call on the Adreno 640,
+ * under the floor in play).
+ *
+ * The renderer's start-up checks are left out (gl_upload_forget): the
+ * driver compiles and its queue is full there.
  *
  * A sample is the calls of one picture, or GL_UP_SAMPLE_CALLS of them where a
  * picture makes many (an area change's 60 to 120 textures are then enough to
@@ -100,11 +112,20 @@ static inline void gl_upload_start_least(uint64_t ns[2][GL_UP_START_ROUNDS], uin
 #define GL_UP_VOTES 6u
 #define GL_UP_WAITING 2u
 #define GL_UP_SIZES 16u
+#define GL_UP_AGAIN 10u
+#define GL_UP_AGAIN_MOST 4u
+
+/* why a trial began */
+typedef enum GlUploadWhy {
+    GL_UPLOAD_UNKNOWN, /* the other form was not timed yet */
+    GL_UPLOAD_DEAR,    /* over twice what the other form last cost */
+    GL_UPLOAD_OLD      /* what the other form cost is old */
+} GlUploadWhy;
 
 typedef struct GlUploadWatch {
-    int kept; /* the form in use outside a trial: 0 the unpack buffer, 1 client memory */
-    bool trial;
-    uint64_t other; /* what a call of the form not kept cost, ns; 0 not known */
+    int kept;          /* the form in use outside a trial: 0 the unpack buffer, 1 client memory */
+    bool trial, first; /* first: the trial in hand is OpenGL ES's first */
+    uint64_t other;    /* what a call of the form not kept cost, ns; 0 not known */
     /* the sample in hand */
     uint32_t n[2], pictures;
     uint64_t ns[2];
@@ -119,6 +140,12 @@ typedef struct GlUploadWatch {
 
     /* outside a trial: samples in a row that waited; in one: its samples */
     uint32_t waiting, samples, votes, count[2];
+    /* the kept form's time since the last trial, what it must reach before the
+       other form's figure is old (0: no trial yet), the doublings so far; the
+       trial's own time */
+    uint64_t spent, old, trialNs;
+    uint32_t again;
+    GlUploadWhy why;
     uint64_t call[2][GL_UP_SAMPLES];
 } GlUploadWatch;
 
@@ -158,26 +185,37 @@ static inline GlUploadNews gl_upload_sample(GlUploadWatch *w, uint64_t figures[2
     }
     const bool costs = gl_upload_picture(w, call[k]) >= GL_UP_FLOOR_NS;
     if (!w->trial) {
-        w->waiting = costs && call[k] > w->other ? w->waiting + 1u : 0u;
-        if (w->waiting >= GL_UP_WAITING) {
+        w->waiting = costs && gl_upload_half(call[k], w->other) ? w->waiting + 1u : 0u;
+        w->spent += costs ? w->ns[k] : 0u;
+        const bool old = costs && w->old && w->spent >= w->old;
+        if (w->waiting >= GL_UP_WAITING || old) {
+            w->why = w->waiting < GL_UP_WAITING ? GL_UPLOAD_OLD
+                     : w->other                 ? GL_UPLOAD_DEAR
+                                                : GL_UPLOAD_UNKNOWN;
             w->trial = true;
             w->waiting = w->samples = w->votes = w->count[0] = w->count[1] = 0;
+            w->trialNs = 0;
             figures[k] = call[k];
             figures[!k] = w->other;
             news = GL_UPLOAD_OPENED;
         }
     } else {
-        w->votes += costs && gl_upload_half(call[k], call[!k]);
+        w->votes += (costs || w->first) && gl_upload_half(call[k], call[!k]);
         for (int f = 0; f < 2; f++) {
             w->call[f][w->samples] = call[f];
             w->count[f] += w->n[f];
+            w->trialNs += w->ns[f];
         }
         if (++w->samples == GL_UP_SAMPLES) {
             figures[0] = gl_upload_median(w->call[0], GL_UP_SAMPLES);
             figures[1] = gl_upload_median(w->call[1], GL_UP_SAMPLES);
             w->kept = w->votes >= GL_UP_VOTES ? !k : k;
             w->other = figures[!w->kept];
-            w->trial = false;
+            w->again = w->kept != k ? 0u : w->again;
+            w->old = (w->trialNs * GL_UP_AGAIN) << w->again;
+            w->again += w->kept == k && w->again < GL_UP_AGAIN_MOST;
+            w->spent = 0;
+            w->trial = w->first = false;
             w->samples = 0;
             news = GL_UPLOAD_DECIDED;
         }
@@ -186,6 +224,15 @@ static inline GlUploadNews gl_upload_sample(GlUploadWatch *w, uint64_t figures[2
     w->ns[0] = w->ns[1] = 0;
     w->pictures = 0;
     return news;
+}
+
+/* the figures and the samples in hand forgotten, the kept form not: they were
+ * taken around the renderer's start-up checks (a trial in hand begins again) */
+static inline void gl_upload_forget(GlUploadWatch *w)
+{
+    const GlUploadWatch was = *w;
+    *w = (GlUploadWatch){.kept = was.kept, .trial = was.trial, .first = was.first};
+    w->begins = was.begins;
 }
 
 /* An upload of `bytes` in picture `picture` (any number that changes from one

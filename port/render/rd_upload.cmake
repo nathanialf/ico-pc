@@ -9,7 +9,9 @@
 #                        trial in play from the first upload in B
 #   rd_upload_queue_gl   desktop OpenGL's watch in play moves to client memory
 #                        where an upload waits for the queued work; _none_gl
-#                        stays where none does
+#                        stays where none does; _gles, _storage_gles and
+#                        _none_gles the same on OpenGL ES, _checks_gles inside
+#                        a start-up check, whose uploads decide nothing
 #   rd_upload_levels_ab, rd_upload_form_ab, rd_upload_form_storage_ab
 #                        test/rd_upload_ab.cmake: the same picture byte for
 #                        byte with the levels the draws reach and with every
@@ -83,6 +85,36 @@ if(ICO_RUN_TESTS)
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_upload_queue_none_gl PROPERTIES TIMEOUT 120 LABELS "gl;gl43"
                              ENVIRONMENT "${_up_env};${ICO_GL43_ENV};${_up_queue}=0")
+        # OpenGL ES's watch: without buffer storage (the buffers' copies in
+        # memory) and with it (their mapping); no change where nothing waits,
+        # no trial while a start-up check draws the same pictures
+        set(_up_es "ICO_RHI_BACKEND=opengles" "ICO_GL_EXPECT_CONTEXT=es3.2"
+                   "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=offscreen"
+                   "ICO_RD_CHECKS_ONLY=none")
+        set(_up_copies "ICO_GL_FAKE_NO_EXT=GL_EXT_buffer_storage")
+        function(ico_rd_upload_queue_es name word env)
+            add_test(NAME ${name}
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=${name}
+                             "-DCMD=$<TARGET_FILE:rd_upload_count_test>$<SEMICOLON>${word}" ${ARGN}
+                             -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "gl;gles"
+                                 ENVIRONMENT "${env}")
+        endfunction()
+        set(_up_moves "in play, from the upload buffer [^\n]*: client memory kept")
+        ico_rd_upload_queue_es(rd_upload_queue_gles --queue
+            "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=8"
+            "-DREGEX=OpenGL ES: the upload buffer kept at the start; watched in play .the buffers' copies$<SEMICOLON>${_up_moves}")
+        ico_rd_upload_queue_es(rd_upload_queue_storage_gles --queue
+            "${_up_es};ICO_GL_FAKE_UPLOAD_QUEUE_MS=8"
+            "-DREGEX=OpenGL ES: the upload buffer kept at the start; watched in play .the buffers' mapping$<SEMICOLON>${_up_moves}")
+        ico_rd_upload_queue_es(rd_upload_queue_none_gles --queue
+            "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=0"
+            "-DREGEX=OpenGL ES: the upload buffer kept at the start; watched in play"
+            "-DFORBID=client memory kept")
+        ico_rd_upload_queue_es(rd_upload_queue_checks_gles --queue-checks
+            "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=8"
+            "-DREGEX=OpenGL ES: the upload buffer kept at the start; watched in play"
+            "-DFORBID=in play, from the upload buffer$<SEMICOLON>client memory kept")
         set(_up_words "-DENV_A=ICO_GL_FAKE_UPLOAD_MS=0.1,0.1" "-DENV_B=ICO_GL_FAKE_UPLOAD_MS=10,0.1"
                       "-DREGEX_A=ICO_GL_FAKE_UPLOAD_MS\\): the upload buffer kept"
                       "-DREGEX_B=ICO_GL_FAKE_UPLOAD_MS\\): client memory kept")
