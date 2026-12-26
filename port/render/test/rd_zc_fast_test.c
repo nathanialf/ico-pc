@@ -14,6 +14,10 @@
  *   bound    ZC_FOOT_KEPT small images and one more: the least recently used
  *            put out, the one used last kept; 1024 x 1024 images: never past
  *            ZC_FOOT_KEPT_BYTES; rd__zc_foot_drop_all: nothing kept, 0 bytes
+ *   answers  rd_zc_sprite_cut_kept (also in "sprite", worked out and found):
+ *            the second picture of a frame reads no footprint, the first
+ *            under half of its cells'; another alpha, grey, rule or table is
+ *            not answered from a kept box
  *   speed    a 256 x 256 puff with generated levels, 64 minified sprites:
  *            the table's quickest repeat under the reference's quickest
  *   sabotage (argument "sabotage", ICO_RD_ZC_FAST=sabotage) every footprint's
@@ -152,6 +156,15 @@ static void boxAndSprites(int rounds)
                 (v1 != RD_ZC_DEAD && memcmp(b1, b2, sizeof(b1)) != 0)) {
                 s_diff++;
             }
+            /* the kept answer: worked out, then found */
+            for (int again = 0; again < 2; again++) {
+                int32_t r3[4] = {0}, b3[4] = {0};
+                const int v3 = rd_zc_sprite_cut_kept(&f, &r, &s, minified, ox, oy, pad, r3, b3);
+                if (v1 != v3 || memcmp(r1, r3, sizeof(r1)) != 0 ||
+                    (v1 != RD_ZC_DEAD && memcmp(b1, b3, sizeof(b1)) != 0)) {
+                    s_diff++;
+                }
+            }
         }
         rd_zc_foot_free(&f);
     }
@@ -257,6 +270,70 @@ static void boundCheck(void)
     rd__zc_foot_drop_all();
 }
 
+/* a particle command's sprites over one puff cell each, drawn for two
+   pictures of a frame from other places: the second reads no footprint, the
+   first fewer than the cells hold; another rule, alpha, box or table is not
+   answered from them */
+static void answersCheck(void)
+{
+    static uint8_t px[256 * 256 * 4];
+    for (int y = 0; y < 256; y++) {
+        for (int x = 0; x < 256; x++) {
+            const int dx = (x & 63) - 32, dy = (y & 63) - 32, d = dx * dx + dy * dy;
+            uint8_t *p = px + ((size_t)y * 256u + (size_t)x) * 4u;
+            p[0] = p[1] = p[2] = d < 900 ? 200u : 0u;
+            p[3] = d < 900 ? (uint8_t)((900 - d) / 8) : 0u;
+        }
+    }
+    const RdZcImage t = {px, 256, 256, RD_WRAP_REPEAT, RD_WRAP_REPEAT};
+    const RdZcRule r = {RD_BLEND_CS_AS_ADD_CD, 0, RD_TCC_RGBA};
+    RdZcFoot f, g;
+    CHECK(rd_zc_foot_build(&f, &t) && rd_zc_foot_build(&g, &t));
+    CHECK(f.serial != 0u && f.serial != g.serial);
+    uint64_t found[4], made[4], read[4];
+    int32_t rect[4], box[4], b0[4];
+    int lives = 0;
+    rd__zc_box_work(&found[0], &made[0], &read[0]);
+    for (int pic = 0; pic < 2; pic++) {
+        for (int k = 0; k < 50; k++) {
+            const int32_t x = (300 + k * 5 + pic * 3) * 16, y = (200 + k * 2) * 16;
+            const float s0 = 0.25f * (float)(k & 3), t0 = 0.25f * (float)((k >> 2) & 3);
+            const RdZcSprite s = {x,  y,          x + 1920,   y + 1920, s0,
+                                  t0, s0 + 0.25f, t0 + 0.25f, 128,      (uint8_t)(20 + k)};
+            const int v = rd_zc_sprite_cut_kept(&f, &r, &s, false, 0, 0, RD_ZC_PAD, rect, box);
+            lives += v != RD_ZC_DEAD;
+        }
+        rd__zc_box_work(&found[pic + 1], &made[pic + 1], &read[pic + 1]);
+    }
+    printf("answers: picture 1 %llu worked out, %llu footprints read of %u in the cells; picture "
+           "2 %llu found, %llu read\n",
+           (unsigned long long)(made[1] - made[0]), (unsigned long long)(read[1] - read[0]),
+           50u * 66u * 66u, (unsigned long long)(found[2] - found[1]),
+           (unsigned long long)(read[2] - read[1]));
+    CHECK(lives == 100);
+    CHECK(read[1] > read[0] && read[1] - read[0] < 50u * 66u * 66u / 2u);
+    CHECK(read[2] == read[1]);
+    CHECK(found[2] - found[1] >= 45u); /* two keys may share an entry */
+    /* each part of the key told apart */
+    RdZcSprite s = {1600, 1600, 3520, 3520, 0.0f, 0.0f, 0.25f, 0.25f, 128, 90};
+    CHECK(rd_zc_sprite_cut_kept(&f, &r, &s, false, 0, 0, RD_ZC_PAD, rect, b0) == RD_ZC_LIVE);
+    s.alpha = 3;
+    CHECK(rd_zc_sprite_cut_kept(&f, &r, &s, false, 0, 0, RD_ZC_PAD, rect, box) == RD_ZC_LIVE);
+    CHECK(memcmp(box, b0, sizeof(box)) != 0);
+    s.alpha = 90;
+    s.grey = 0;
+    CHECK(rd_zc_sprite_cut_kept(&f, &r, &s, false, 0, 0, RD_ZC_PAD, rect, box) == RD_ZC_DEAD);
+    s.grey = 128;
+    const RdZcRule fix0 = {RD_BLEND_CS_FIX_ADD_CD, 0, RD_TCC_RGBA};
+    CHECK(rd_zc_sprite_cut_kept(&f, &fix0, &s, false, 0, 0, RD_ZC_PAD, rect, box) == RD_ZC_DEAD);
+    rd__zc_box_work(&found[2], &made[2], &read[2]);
+    CHECK(rd_zc_sprite_cut_kept(&g, &r, &s, false, 0, 0, RD_ZC_PAD, rect, box) == RD_ZC_LIVE);
+    rd__zc_box_work(&found[3], &made[3], &read[3]);
+    CHECK(made[3] == made[2] + 1u && memcmp(box, b0, sizeof(box)) == 0);
+    rd_zc_foot_free(&f);
+    rd_zc_foot_free(&g);
+}
+
 static double nowMs(void)
 {
     struct timespec ts;
@@ -339,10 +416,11 @@ int main(int argc, char **argv)
     thrCheck();
     boxAndSprites(1500);
     printf("box and sprite: %u answers differed from the reference (of %u)\n", s_diff,
-           1500u * 40u * 2u);
+           1500u * 40u * 4u);
     CHECK(s_diff == 0u);
     keptCheck();
     boundCheck();
+    answersCheck();
     speedCheck();
     if (failures) {
         printf("rd_zc_fast_test: %d failures\n", failures);

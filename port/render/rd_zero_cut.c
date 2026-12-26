@@ -192,6 +192,14 @@ static int64_t meetArea(const int32_t *a, const int32_t *b)
     return x1 < x0 || y1 < y0 ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1);
 }
 
+/* the areas worked out since the start (rd__zc_runs_areas; the render thread's) */
+static uint64_t s_areas;
+
+uint64_t rd__zc_runs_areas(void)
+{
+    return s_areas;
+}
+
 uint32_t rd_zc_runs(const int32_t (*rect)[4], const int32_t (*box)[4], const uint8_t *live,
                     uint32_t n, uint32_t maxRuns, uint32_t runCost, RdZcRun *out)
 {
@@ -250,15 +258,24 @@ uint32_t rd_zc_runs(const int32_t (*rect)[4], const int32_t (*box)[4], const uin
     for (uint32_t a = 0; a < m; a++) {
         int32_t u[4];
         memcpy(u, box[idx[a]], sizeof(u));
+        /* the sprites idx[a] .. next - 1 are in cost under u: where the next
+           box lies inside u only the sprites after them are added, else the
+           sum is taken again under the grown u */
+        int64_t cost = (int64_t)runCost;
+        uint32_t next = idx[a];
         for (uint32_t b = a + 1; b <= m; b++) {
             const int32_t *bb = box[idx[b - 1]];
-            u[0] = bb[0] < u[0] ? bb[0] : u[0];
-            u[1] = bb[1] < u[1] ? bb[1] : u[1];
-            u[2] = bb[2] > u[2] ? bb[2] : u[2];
-            u[3] = bb[3] > u[3] ? bb[3] : u[3];
-            int64_t cost = (int64_t)runCost;
-            for (uint32_t k = idx[a]; k <= idx[b - 1]; k++) {
-                cost += meetArea(rect[k], u);
+            if (bb[0] < u[0] || bb[1] < u[1] || bb[2] > u[2] || bb[3] > u[3]) {
+                u[0] = bb[0] < u[0] ? bb[0] : u[0];
+                u[1] = bb[1] < u[1] ? bb[1] : u[1];
+                u[2] = bb[2] > u[2] ? bb[2] : u[2];
+                u[3] = bb[3] > u[3] ? bb[3] : u[3];
+                cost = (int64_t)runCost;
+                next = idx[a];
+            }
+            s_areas += idx[b - 1] + 1u - next;
+            for (; next <= idx[b - 1]; next++) {
+                cost += meetArea(rect[next], u);
             }
             for (uint32_t g = 1; g <= maxRuns; g++) {
                 if (best[g - 1][a] == INT64_MAX) {
@@ -365,6 +382,9 @@ static struct {
 
 static struct {
     uint64_t meshes, cmds, sprites, cut, runs, pictures, replays, kept[ZC_WHY_COUNT];
+    /* the particle commands' own CPU (cutSprites), its longest command, the
+       live boxes kept and worked out, the footprints read, the runs' areas */
+    uint64_t ns, worstNs, boxFound, boxMade, read, areas;
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -673,7 +693,7 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
     const int32_t ox = 2048 - (int32_t)(st->gsW >> 1), oy = 2048 - (int32_t)(st->gsH >> 1);
     const int32_t pad = s_zc.env == 2 ? RD_ZC_SABOTAGE_PAD : RD_ZC_PAD;
     /* the image's footprint table (rd_zc_fast.h; NULL: the reference at
-       every sprite) and the rule's thresholds at the last grey and alpha */
+       every sprite) */
     const RdZcFoot *foot = NULL;
     if (rd_zc_fast_env(NULL) != 0) {
         uint32_t m0 = 0, f0 = 0;
@@ -684,8 +704,6 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
         s_zc.footMade += m1 - m0;
         s_zc.footFound += f1 - f0;
     }
-    uint16_t thr[256];
-    int thrKey = -1;
     uint32_t live = 0, boxed = 0;
     for (uint32_t i = 0; i < n; i++) {
         float a[4], b[4];
@@ -735,11 +753,7 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
                      fabsf(k[2]) * (float)img.h > 0.5f * gh);
         int v;
         if (foot) {
-            if (thrKey != (s.grey << 8 | s.alpha)) {
-                thrKey = s.grey << 8 | s.alpha;
-                rd_zc_thresholds(&rule, s.grey, s.alpha, thr);
-            }
-            v = rd_zc_sprite_cut_fast(foot, thr, &s, minified, ox, oy, pad, s_spr.rect[i],
+            v = rd_zc_sprite_cut_kept(foot, &rule, &s, minified, ox, oy, pad, s_spr.rect[i],
                                       s_spr.box[i]);
         } else {
             v = rd_zc_sprite_cut(&img, &rule, &s, minified, ox, oy, pad, s_spr.rect[i],
@@ -775,6 +789,32 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
     return RD_ZC_LIVE;
 }
 
+/* cutSprites, its time and work in the 10 s line (two clock reads a particle
+   command) */
+static int cutTimed(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, const float (*mem)[4],
+                    const RdTargetRec *tc, int *why)
+{
+    uint64_t f0 = 0, m0 = 0, r0 = 0, f1 = 0, m1 = 0, r1 = 0;
+    rd__zc_box_work(&f0, &m0, &r0);
+    const uint64_t a0 = rd__zc_runs_areas();
+    const double t0 = rd__now_ms();
+    const int v = cutSprites(f, c, st, mem, tc, why);
+    const double ms = rd__now_ms() - t0;
+    if (!s_zc.holding) {
+        const uint64_t ns = ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u;
+        rd__zc_box_work(&f1, &m1, &r1);
+        blkAdd(&s_blk.ns, ns);
+        if (ns > __atomic_load_n(&s_blk.worstNs, __ATOMIC_RELAXED)) {
+            __atomic_store_n(&s_blk.worstNs, ns, __ATOMIC_RELAXED);
+        }
+        blkAdd(&s_blk.boxFound, f1 - f0);
+        blkAdd(&s_blk.boxMade, m1 - m0);
+        blkAdd(&s_blk.read, r1 - r0);
+        blkAdd(&s_blk.areas, rd__zc_runs_areas() - a0);
+    }
+    return v;
+}
+
 bool rd__zc_skip(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, const float (*mem)[4],
                  const RdTargetRec *tc)
 {
@@ -805,7 +845,7 @@ bool rd__zc_skip(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, const
         return false;
     }
     int whole = RD_ADROP_WHY_NONE;
-    const int v = cutSprites(f, c, st, mem, tc, &whole);
+    const int v = cutTimed(f, c, st, mem, tc, &whole);
     if (v == RD_ZC_WHOLE) {
         if (whole != RD_ADROP_WHY_NONE) {
             kept(whole);
@@ -892,6 +932,12 @@ void rd__zc_line(void)
     const uint64_t cut = __atomic_exchange_n(&s_blk.cut, 0, __ATOMIC_RELAXED);
     const uint64_t runs = __atomic_exchange_n(&s_blk.runs, 0, __ATOMIC_RELAXED);
     const uint64_t pics = __atomic_exchange_n(&s_blk.pictures, 0, __ATOMIC_RELAXED);
+    const uint64_t ns = __atomic_exchange_n(&s_blk.ns, 0, __ATOMIC_RELAXED);
+    const uint64_t worst = __atomic_exchange_n(&s_blk.worstNs, 0, __ATOMIC_RELAXED);
+    const uint64_t boxFound = __atomic_exchange_n(&s_blk.boxFound, 0, __ATOMIC_RELAXED);
+    const uint64_t boxMade = __atomic_exchange_n(&s_blk.boxMade, 0, __ATOMIC_RELAXED);
+    const uint64_t rd = __atomic_exchange_n(&s_blk.read, 0, __ATOMIC_RELAXED);
+    const uint64_t areas = __atomic_exchange_n(&s_blk.areas, 0, __ATOMIC_RELAXED);
     uint64_t keptAll = 0;
     for (int i = 0; i < ZC_WHY_COUNT; i++) {
         k[i] = __atomic_exchange_n(&s_blk.kept[i], 0, __ATOMIC_RELAXED);
@@ -911,11 +957,16 @@ void rd__zc_line(void)
             "and %llu particle commands not drawn, %llu sprites not drawn, %llu particle "
             "commands cut into %llu runs under their live boxes' scissors | drawn whole "
             "(commands): %s | footprint tables: %u made, %u found, %u put out by the bound; "
-            "%u kept now, %.1f MiB (at most %u and %u MiB)\n",
+            "%u kept now, %.1f MiB (at most %u and %u MiB) | the cut's own CPU: %.2f ms a picture, "
+            "the longest command %.2f ms; live boxes: %llu kept from an earlier sprite, %llu "
+            "worked out (%.1f k footprints read); %.1f k areas worked out for the runs\n",
             (unsigned long long)pics, (unsigned long long)meshes, (unsigned long long)cmds,
             (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words,
             made, found, out, keptN, (double)keptB / (1024.0 * 1024.0), (unsigned)ZC_FOOT_KEPT,
-            (unsigned)(ZC_FOOT_KEPT_BYTES / (1024u * 1024u)));
+            (unsigned)(ZC_FOOT_KEPT_BYTES / (1024u * 1024u)),
+            pics != 0u ? (double)ns / 1e6 / (double)pics : 0.0, (double)worst / 1e6,
+            (unsigned long long)boxFound, (unsigned long long)boxMade, (double)rd / 1e3,
+            (double)areas / 1e3);
 }
 
 int rd__zc_stats_text(char *out, size_t cap)

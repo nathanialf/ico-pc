@@ -266,6 +266,115 @@ static void sprite(void)
     CHECK(fb[0] == lb[0] && fb[2] == lb[2]);
 }
 
+static int64_t meet(const int32_t *a, const int32_t *b)
+{
+    const int64_t x0 = a[0] > b[0] ? a[0] : b[0], x1 = a[2] < b[2] ? a[2] : b[2];
+    const int64_t y0 = a[1] > b[1] ? a[1] : b[1], y1 = a[3] < b[3] ? a[3] : b[3];
+    return x1 < x0 || y1 < y0 ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1);
+}
+
+/* the runs by the rule itself: every pair of live sprites' cost summed whole
+   (rd_zc_runs adds only what changed); the least total, the fewest runs of
+   that total, the first start found; areas: the areas it worked out */
+static uint32_t runsRef(const int32_t (*rect)[4], const int32_t (*bx)[4], const uint8_t *live,
+                        uint32_t n, uint32_t maxRuns, uint32_t runCost, RdZcRun *out,
+                        uint64_t *areas)
+{
+    static int64_t best[RD_ZC_RUNS + 1][257];
+    static uint32_t from[RD_ZC_RUNS + 1][257], idx[256];
+    uint32_t m = 0;
+    for (uint32_t k = 0; k < n; k++) {
+        if (live[k]) {
+            idx[m++] = k;
+        }
+    }
+    for (uint32_t g = 0; g <= maxRuns; g++) {
+        for (uint32_t b = 0; b <= m; b++) {
+            best[g][b] = g == 0u && b == 0u ? 0 : INT64_MAX;
+        }
+    }
+    for (uint32_t a = 0; a < m; a++) {
+        for (uint32_t b = a + 1; b <= m; b++) {
+            int32_t u[4];
+            memcpy(u, bx[idx[a]], sizeof(u));
+            for (uint32_t k = a; k < b; k++) {
+                const int32_t *q = bx[idx[k]];
+                u[0] = q[0] < u[0] ? q[0] : u[0];
+                u[1] = q[1] < u[1] ? q[1] : u[1];
+                u[2] = q[2] > u[2] ? q[2] : u[2];
+                u[3] = q[3] > u[3] ? q[3] : u[3];
+            }
+            int64_t cost = runCost;
+            for (uint32_t k = idx[a]; k <= idx[b - 1]; k++) {
+                cost += meet(rect[k], u);
+                (*areas)++;
+            }
+            for (uint32_t g = 1; g <= maxRuns; g++) {
+                if (best[g - 1][a] != INT64_MAX && best[g - 1][a] + cost < best[g][b]) {
+                    best[g][b] = best[g - 1][a] + cost;
+                    from[g][b] = a;
+                }
+            }
+        }
+    }
+    uint32_t g = 1;
+    for (uint32_t k = 2; k <= maxRuns; k++) {
+        g = best[k][m] < best[g][m] ? k : g;
+    }
+    const uint32_t count = m ? g : 0u;
+    for (uint32_t b = m; m && g > 0; g--) {
+        const uint32_t a = from[g][b];
+        RdZcRun *o = &out[g - 1];
+        o->first = idx[a];
+        o->count = idx[b - 1] - idx[a] + 1u;
+        memcpy(o->box, bx[idx[a]], sizeof(o->box));
+        for (uint32_t k = a; k < b; k++) {
+            const int32_t *q = bx[idx[k]];
+            o->box[0] = q[0] < o->box[0] ? q[0] : o->box[0];
+            o->box[1] = q[1] < o->box[1] ? q[1] : o->box[1];
+            o->box[2] = q[2] > o->box[2] ? q[2] : o->box[2];
+            o->box[3] = q[3] > o->box[3] ? q[3] : o->box[3];
+        }
+        b = a;
+    }
+    return count;
+}
+
+/* the same runs as the rule's, from far fewer areas: 1 to 256 sprites spread,
+   clustered and equal (equal costs: the same choice among them) */
+static void runsSame(void)
+{
+    static int32_t rect[256][4], bx[256][4];
+    static uint8_t live[256];
+    uint64_t ref = 0;
+    const uint64_t a0 = rd__zc_runs_areas();
+    for (int round = 0; round < 220; round++) {
+        const uint32_t n = round < 200 ? 1u + rnd() % 60u : 200u + rnd() % 57u;
+        const uint32_t spread = round % 3 == 0 ? 700u : round % 3 == 1 ? 60u : 1u;
+        for (uint32_t k = 0; k < n; k++) {
+            const int32_t x = (int32_t)(rnd() % spread) + (int32_t)(k / 9u) * 11;
+            const int32_t y = (int32_t)(rnd() % spread);
+            const int32_t r[4] = {x, y, x + 60, y + 50}, b[4] = {x + 9, y + 7, x + 40, y + 31};
+            memcpy(rect[k], r, sizeof(r));
+            memcpy(bx[k], b, sizeof(b));
+            live[k] = (uint8_t)((rnd() % 5u) != 0u);
+        }
+        RdZcRun a[RD_ZC_RUNS], b[RD_ZC_RUNS];
+        memset(a, 0, sizeof(a));
+        memset(b, 0, sizeof(b));
+        const uint32_t cost = rnd() % 3000u;
+        const uint32_t na = rd_zc_runs((const int32_t (*)[4])rect, (const int32_t (*)[4])bx, live,
+                                       n, RD_ZC_RUNS, cost, a);
+        const uint32_t nb = runsRef((const int32_t (*)[4])rect, (const int32_t (*)[4])bx, live, n,
+                                    RD_ZC_RUNS, cost, b, &ref);
+        CHECK(na == nb && memcmp(a, b, na * sizeof(a[0])) == 0);
+    }
+    const uint64_t took = rd__zc_runs_areas() - a0;
+    printf("runs: the same as the rule's; %llu areas worked out against %llu\n",
+           (unsigned long long)took, (unsigned long long)ref);
+    CHECK(took * 4u < ref);
+}
+
 static void runs(void)
 {
     static int32_t rect[64][4], bx[64][4];
@@ -336,6 +445,7 @@ int main(void)
     box();
     sprite();
     runs();
+    runsSame();
     env();
     printf("rd_zero_cut_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;

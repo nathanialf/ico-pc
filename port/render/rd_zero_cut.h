@@ -152,6 +152,9 @@ typedef struct RdZcRun {
     int32_t box[4];        /* GS pixels from the window's origin, inclusive */
 } RdZcRun;
 
+/* the areas rd_zc_runs worked out since the start (its work: a sprite's rect
+   against a run's box) */
+uint64_t rd__zc_runs_areas(void);
 uint32_t rd_zc_runs(const int32_t (*rect)[4], const int32_t (*box)[4], const uint8_t *live,
                     uint32_t n, uint32_t maxRuns, uint32_t runCost, RdZcRun *out);
 

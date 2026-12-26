@@ -1744,7 +1744,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (random footprints, weights on a 1/16 grid, the four blends, TCC RGBA and RGB), the GS's
   arithmetic, an image's live box under REPEAT and CLAMP, a sprite's live box against a sweep of
   its pixel centres (dead, minified, flipped ST, the sabotage's smaller box), the runs (every live
-  sprite in one, every box held, in order, at most four), the switch's words. CPU only.
+  sprite in one, every box held, in order, at most four; the same runs as the rule summed whole,
+  from under a quarter of its areas), the switch's words. CPU only.
 - `rd_zero_cut_ab.cmake` (`rd_zero_cut_ab`, `rd_zero_cut_selftest`,
   `rd_zero_cut_selftest1x`, `rd_zero_cut_sabotage`;
   `rd_zero_cut.cmake`): the fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel
@@ -1759,7 +1760,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   thresholds at every (mtc, mta), 120000 answers over random images, boxes and sprites (REPEAT,
   CLAMP, minified, the sabotage's pad) the same, the kept tables found again only for the same
   bytes, the bound (eight tables and 16 MiB, the least recently used put out) and the free, the
-  table quicker on 64 minified sprites of a 256 x 256 puff; `_sabotage`
+  table quicker on 64 minified sprites of a 256 x 256 puff, the kept live boxes the same answers
+  and no footprint read for a frame's second picture; `_sabotage`
   (`ICO_RD_ZC_FAST=sabotage`, every footprint's maxima halved): differences seen.
 - `rd_zc_fast_ab.cmake` (`rd_zc_fast_ab`, `rd_zc_fast_ab_sabotage`; `rd_zero_cut.cmake`): the
   fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel 4 XL's setting, the zero
