@@ -16,6 +16,9 @@
  * start, the window's id the one whose entry ChromeOS knows; the player's
  * own files stay, and no other desktop sees any of it.  The picture's
  * outline by ChromeOS's circle test: the plate passes, a bare letter not.
+ * ChromeOS's picture is the letter in black on a clear background, not round,
+ * so that ChromeOS's white circle goes behind it; every other desktop's keeps
+ * the bytes it had, and the log names the entry and its picture's crc32.
  * The look that belongs to the present id is held here: a change of it must
  * raise the id.
  * argv[1]: a folder the test may write in.
@@ -28,7 +31,10 @@
 
 #include <fcntl.h>
 
+#include "miniz.h"
+
 #include "../render/rd_png.h"
+#include "../render/texpack.h"
 #include "app_icon.h"
 #include "desktop_entry.h"
 #include "desktop_icon.h"
@@ -94,6 +100,35 @@ static int same_file(const char *path, const void *data, size_t n)
     return slurp(path, buf, sizeof(buf), &got) == 0 && got == n && memcmp(buf, data, n) == 0;
 }
 
+/* what the game logs from here on goes to path, until log_end */
+static int log_begin(const char *path)
+{
+    const int was = dup(2), fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+
+    CHECK(was >= 0 && fd >= 0 && dup2(fd, 2) == 2);
+    close(fd);
+    return was;
+}
+
+/* 1: one line of it holds id, and the crc32 of the PNG after "crc32 " */
+static int log_end(int was, const char *path, const char *id, const uint8_t *png, size_t n)
+{
+    char log[4096], crc[32];
+    size_t got = 0;
+    int ok = 0;
+
+    dup2(was, 2);
+    close(was);
+    CHECK(slurp(path, log, sizeof(log) - 1, &got) == 0);
+    log[got] = '\0';
+    snprintf(crc, sizeof(crc), "crc32 %08x", (unsigned)mz_crc32(MZ_CRC32_INIT, png, n));
+    for (char *l = strtok(log, "\n"); l != NULL; l = strtok(NULL, "\n")) {
+        ok |= strstr(l, id) != NULL && strstr(l, crc) != NULL;
+    }
+    ico_remove(path);
+    return ok;
+}
+
 static int gone(const char *path)
 {
     return ico_path_kind(path, NULL, NULL) == -1;
@@ -110,33 +145,48 @@ static int gone(const char *path)
         }                                                                                          \
     } while (0)
 
-static int near(const uint8_t *p, int r, int g, int b)
+/* the look that goes with the present id: a cream letter 60 x 214 with a soft
+   edge, off the middle and not quite opaque (a captured one is 220 at most),
+   comes out black, opaque, whole and centred, everything else clear */
+static void look_case(const char *base)
 {
-    return p[3] >= 250 && abs(p[0] - r) <= 6 && abs(p[1] - g) <= 6 && abs(p[2] - b) <= 6;
-}
-
-/* the look that goes with the present id: the plate's size and colour, the
-   letter's place and size, of a white bar 60 x 214 */
-static void look_case(const uint8_t *letter)
-{
-    static uint8_t p[ICO_ICON_SIZE * ICO_ICON_SIZE * 4];
+    static uint8_t letter[ICO_ICON_SIZE * ICO_ICON_SIZE * 4];
     const int S = ICO_ICON_SIZE;
-    int wide = 0, tall = 0, bar = 0;
+    char path[1200];
+    uint8_t *png = NULL, *black = NULL;
+    size_t pngN = 0, blackN = 0;
+    IcoDesktopIconRound round = {0};
+    TexpackImage img = {0};
+    int coloured = 0, wrong = 0;
 
     LOOK(strcmp(ICO_DESKTOP_CHROMEOS_ID, "com.defnf.icopc.icon2") == 0);
-    CHECK(ico_icon_plate(letter, p) == 0);
-    for (int i = 0; i < S; i++) {
-        wide += p[(S / 2 * S + i) * 4 + 3] >= 128;
-        tall += p[(i * S + S / 2) * 4] >= 128;
-        bar += p[(S / 2 * S + i) * 4] >= 128;
+    for (int y = 30; y < 244; y++) {
+        for (int x = 60; x < 120; x++) {
+            uint8_t *p = letter + (y * S + x) * 4;
+            p[0] = 255, p[1] = 247, p[2] = 227, p[3] = x == 60 ? 100 : 220;
+        }
     }
-    LOOK(abs(wide - 232) <= 2);
-    LOOK(near(p + (S / 2 * S + 40) * 4, 0x2B, 0x26, 0x20));
-    LOOK(near(p + (S / 2 * S + 215) * 4, 0x2B, 0x26, 0x20));
-    LOOK(near(p + (20 * S + S / 2) * 4, 0x2B, 0x26, 0x20));
-    LOOK(near(p + (S / 2 * S + S / 2) * 4, 255, 255, 255));
-    LOOK(p[3] == 0);
-    LOOK(abs(tall - 177) <= 4 && abs(bar - 50) <= 4);
+    snprintf(path, sizeof(path), "%s/look.png", base);
+    CHECK(rd_write_png_mem(letter, S, S, S * 4, 1, &png, &pngN));
+    put(path, png, pngN);
+    CHECK(ico_desktop_icon_png(path, 1, &black, &blackN, &round) == 0);
+    CHECK(texpack_load_png(black, blackN, path, &img) == 0 && img.w == S && img.h == S);
+    for (int i = 0; img.w == S && i < S * S; i++) {
+        const uint8_t *p = img.lv[0].data + (size_t)i * 4;
+        const int x = i % S, y = i / S;
+        const int in = x >= 98 && x < 158 && y >= 21 && y < 235;
+
+        coloured += (p[0] | p[1] | p[2]) != 0;
+        wrong += p[3] != (!in ? 0 : x == 98 ? 116 : 255);
+    }
+    LOOK(coloured == 0); /* no light pixel, no dark circle's brown */
+    LOOK(wrong == 0);    /* nor its shape */
+    /* ChromeOS draws its white circle behind what is not round */
+    LOOK(!round.round && round.off > 0.02);
+    texpack_free_image(&img);
+    free(png);
+    free(black);
+    ico_remove(path);
 }
 
 /* the program an entry starts after the change of id and after a refresh:
@@ -259,16 +309,19 @@ static void own_exec_cases(const char *base, const char *data, const char *icon,
 /* the same over ChromeOS's rule (it keeps the first picture it read for an
    id): the entry of an earlier version goes on under the present id */
 static void chromeos_cases(const char *data, const char *icon, const uint8_t *raw, size_t rawN,
-                           const uint8_t *plated, size_t platedN)
+                           const uint8_t *plated, size_t platedN, const uint8_t *black,
+                           size_t blackN)
 {
     static const char kw[] = "Keywords=ICO;\n";
     static const char theirs[] = "\x89PNG\r\n\x1a\nthe player's own picture";
-    char old[600], want[700], e1[1200], p1[1200], e2[1200], p2[1200];
+    char old[600], want[700], e1[1200], p1[1200], e2[1200], p2[1200], log[1200];
+    int was;
 
     snprintf(e1, sizeof(e1), "%s/applications/com.defnf.icopc.desktop", data);
     snprintf(p1, sizeof(p1), "%s/icons/hicolor/256x256/apps/com.defnf.icopc.png", data);
     snprintf(e2, sizeof(e2), "%s/applications/com.defnf.icopc.icon2.desktop", data);
     snprintf(p2, sizeof(p2), "%s/icons/hicolor/256x256/apps/com.defnf.icopc.icon2.png", data);
+    snprintf(log, sizeof(log), "%s/log.txt", data);
     ico_remove(e2);
     ico_remove(p2);
     /* what v0.12.8 left: a program path with every quoted sign */
@@ -295,8 +348,10 @@ static void chromeos_cases(const char *data, const char *icon, const uint8_t *ra
     /* the letter is about to be made again: not yet */
     CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 1) == ICO_DESKTOP_WAITS && gone(e2));
     CHECK(gone(p2));
+    was = log_begin(log);
     CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 1);
-    CHECK(same_file(e2, want, strlen(want)) && same_file(p2, plated, platedN));
+    CHECK(log_end(was, log, ICO_DESKTOP_CHROMEOS_ID, black, blackN));
+    CHECK(same_file(e2, want, strlen(want)) && same_file(p2, black, blackN));
     CHECK(same_file(e1, old, strlen(old)) && same_file(p1, plated, platedN));
     CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 0); /* after a capture */
     CHECK(ico_desktop_icon_close(data, 1) == 1);
@@ -309,7 +364,7 @@ static void chromeos_cases(const char *data, const char *icon, const uint8_t *ra
     CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 0);
     put(p2, raw, rawN);
     CHECK(ico_desktop_icon_refresh(data, 1, "", icon, 0) == 1);
-    CHECK(same_file(p2, plated, platedN) && same_file(e2, want, strlen(want)) && gone(e1));
+    CHECK(same_file(p2, black, blackN) && same_file(e2, want, strlen(want)) && gone(e1));
 
     /* a first run that was killed: the next start ends it */
     put(e1, old, strlen(old));
@@ -355,8 +410,10 @@ static void chromeos_cases(const char *data, const char *icon, const uint8_t *ra
 
     /* a press in the first run: the present id at once, the old one (its
        picture the game's) at the close; the player's picture keeps it */
+    was = log_begin(log);
     CHECK(ico_desktop_icon_press(data, 1, "/games/ico_pc", icon) == 0);
-    CHECK(same_file(p2, plated, platedN) && !gone(e2) && !gone(e1));
+    CHECK(log_end(was, log, " as " ICO_DESKTOP_CHROMEOS_ID " ", black, blackN));
+    CHECK(same_file(p2, black, blackN) && !gone(e2) && !gone(e1));
     CHECK(ico_desktop_icon_close(data, 1) == 0 && !gone(e1));
     CHECK(same_file(p1, theirs, sizeof(theirs)));
     put(p1, raw, rawN);
@@ -385,8 +442,8 @@ static void refresh_cases(const char *base)
     static const char theirs[] = "\x89PNG\r\n\x1a\nthe player's own picture";
     static uint8_t letter[ICO_ICON_SIZE * ICO_ICON_SIZE * 4];
     char data[1100], entry[1200], pic[1200], icon[1200], now[600], d[1200];
-    uint8_t *raw = NULL, *plated = NULL, corner[4];
-    size_t rawN = 0, platedN = 0;
+    uint8_t *raw = NULL, *plated = NULL, *black = NULL, corner[4];
+    size_t rawN = 0, platedN = 0, blackN = 0;
     IcoDesktopIconRound round = {0};
 
     for (int y = 21; y < 235; y++) {
@@ -398,17 +455,21 @@ static void refresh_cases(const char *base)
     CHECK(
         rd_write_png_mem(letter, ICO_ICON_SIZE, ICO_ICON_SIZE, ICO_ICON_SIZE * 4, 1, &raw, &rawN));
     put(icon, raw, rawN);
-    CHECK(ico_desktop_icon_png(icon, &plated, &platedN, &round) == 0);
-    if (raw == NULL || plated == NULL) {
+    CHECK(ico_desktop_icon_png(icon, 1, &black, &blackN, NULL) == 0);
+    CHECK(ico_desktop_icon_png(icon, 0, &plated, &platedN, &round) == 0);
+    if (raw == NULL || plated == NULL || black == NULL) {
         return;
     }
     CHECK(ico_app_icon_png_flat(plated, platedN, corner) == 0 && corner[3] == 0);
-    /* ChromeOS puts a white circle behind what is not round: the plate is
-       (232 of 256 wide), the bare letter and a full square are not */
+    /* round by ChromeOS's test: the plate (232 of 256 wide); not the bare
+       letter, nor a full square */
     CHECK(round.round && round.width > 0.90 && round.width < 0.917 && round.off < 0.001);
     ico_desktop_icon_round(letter, ICO_ICON_SIZE, &round);
     CHECK(!round.round && round.off > 0.02);
-    look_case(letter);
+    look_case(base);
+    /* every other desktop's picture: the bytes v0.12.8 wrote */
+    CHECK(mz_crc32(MZ_CRC32_INIT, plated, platedN) == 0x8ad085bbu);
+    CHECK(blackN != platedN || memcmp(black, plated, blackN) != 0);
     memset(letter, 255, sizeof(letter));
     ico_desktop_icon_round(letter, ICO_ICON_SIZE, &round);
     CHECK(!round.round && round.width > 1.2);
@@ -476,11 +537,12 @@ static void refresh_cases(const char *base)
     CHECK(ico_desktop_icon_refresh(data, 0, "", icon, 0) == 0);
     CHECK(ico_path_kind(entry, NULL, NULL) == -1 && same_file(pic, raw, rawN));
     ico_remove(pic);
-    chromeos_cases(data, icon, raw, rawN, plated, platedN);
+    chromeos_cases(data, icon, raw, rawN, plated, platedN, black, blackN);
     program_cases(base, data, icon, plated, platedN);
     own_exec_cases(base, data, icon, raw, rawN, plated, platedN);
     free(raw);
     free(plated);
+    free(black);
 }
 
 int main(int argc, char **argv)

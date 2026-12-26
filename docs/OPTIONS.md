@@ -1379,7 +1379,8 @@ and Achievement pop-ups. The rows that change how the game plays are under
   one, so if you move or rename the game, press the row again from there
   (when the old program file is gone and the new one has the same name, the
   entry follows by itself at the next start).
-  The icon is the I from the title on a dark circle, once the game has
+  The icon is the I from the title on a dark circle (on a Chromebook a
+  black I, because ChromeOS puts a white circle behind it), once the game has
   made it; until then the entry is written without it, and the game adds
   it by itself at the next title screen. An entry or icon you changed
   yourself is left as it is. To remove the entry, delete those two files.
