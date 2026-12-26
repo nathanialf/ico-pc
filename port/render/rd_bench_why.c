@@ -13,6 +13,7 @@
 #include "rd_bench.h"
 #include "rd_overlap.h"
 #include "rd_passring.h"
+#include "rd_read_site.h" /* rd_read_display_here */
 #include "rd_thread.h"
 #include "rd_why_fake.h"
 
@@ -275,11 +276,11 @@ static int wholeDiffers(RdBenchFrame *b, const RdWhyRun *a, const RdWhyRun *bb, 
             return -2;
         }
         uint32_t nw = 0, nh = 0;
-        if (!rd_read_display(NULL, &nw, &nh) ||
+        if (!rd_read_display_here(NULL, &nw, &nh) ||
             !growTo(&s_pic[i], &s_picCap[i], (size_t)nw * nh * 4u)) {
             return -1;
         }
-        if (!rd_read_display(s_pic[i], &w[i], &h[i])) {
+        if (!rd_read_display_here(s_pic[i], &w[i], &h[i])) {
             return -1;
         }
     }

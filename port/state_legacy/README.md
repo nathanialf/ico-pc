@@ -323,8 +323,17 @@ code is here. The package's `state_carry_check.py legacy` finds the same in
 the linked library. Rename a new static;
 keep an old function under its name, out of line (`rd_core.c`'s
 `fogSceneRemade`). It is skipped where the clone lacks the release's commit.
-It compiles nothing, so a function whose code changed through a header or the
-compiler is still `objcheck`'s and the gate's to find.
+It also fails on a function of an unchanged `ico2/` file that a paused thread
+can sit in, when a name it uses is another in the port's headers the game
+includes: a function made a macro or given another prototype, a macro's text
+or an inline function's body. v0.12.9's second release candidate failed the
+gate so: `rd_read_display` had become a macro passing the caller's file and
+line, which the game's `debug_SnapShot` calls. The function was put back for
+the game, and the port's callers got `rd_read_display_here`
+(`port/render/rd_read_site.h`).
+It compiles nothing, so a function whose code changed through a header's
+types and constants or through the compiler is still `objcheck`'s and the
+gate's to find.
 
 **The checkout's path.** The read-only data held every source file's full
 path in its texts (an assert's or a log line's `__FILE__`), so the layout,

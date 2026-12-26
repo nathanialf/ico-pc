@@ -187,7 +187,7 @@ static bool quiet(RdBenchFrame *b, uint8_t *dst, uint32_t *w, uint32_t *h)
         return false;
     }
     rd_bench_settle();
-    return rd_read_display(dst, w, h);
+    return rd_read_display_here(dst, w, h);
 }
 
 /* the frame posted twice back to back (the second submitted while the
@@ -198,7 +198,7 @@ static bool behind(RdBenchFrame *b, uint8_t *dst, uint32_t *w, uint32_t *h)
         return false;
     }
     rd_bench_settle();
-    return rd_read_display(dst, w, h);
+    return rd_read_display_here(dst, w, h);
 }
 
 static bool isLive(const RdBenchLiveSample *s, const uint8_t *px, uint32_t w, uint32_t h)
@@ -617,7 +617,7 @@ static int liveOne(RdBenchFrame *b, int i, int n, const RdBenchLiveSample *s,
     memset(&d, 0, sizeof(d));
     memset(qw, 0, sizeof(qw));
     memset(qh, 0, sizeof(qh));
-    if (!rd_read_display(NULL, &w, &h) || w == 0 || h == 0 || !grow((size_t)w * h * 4u)) {
+    if (!rd_read_display_here(NULL, &w, &h) || w == 0 || h == 0 || !grow((size_t)w * h * 4u)) {
         verdict = ICO_LIVE_NOT_READ;
     }
     for (int q = 0; q < ICO_LIVE_REDRAWS && verdict == ICO_LIVE_SAME; q++) {

@@ -119,7 +119,9 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       state_legacy_sources, no Android build): of the functions whose start the newest release's
       states can hold (taken.z), one that the release's sources define and this tree's no longer
       do, or do fewer or more times (a new static of the name: the load may not tell them apart),
-      or a repeated name with more than one definition changed.  Exit 77 where the repository
+      or a repeated name with more than one definition changed.  And a function of an unchanged
+      game source that a paused thread can sit in, using a name of the port's headers whose macro,
+      prototype or inline body is another now (source_port_calls).  Exit 77 where the repository
       lacks the release's commit (a shallow clone).
 
   state_legacy_table.py gate --so LIB --syms SYMS.gz --map MAP (--git WT | --changed FILE)
@@ -3277,6 +3279,77 @@ def source_namesakes(sits, old, new):
             for nm in sorted(sits) if old.get(nm) and len(new.get(nm, [])) > len(old[nm])]
 
 
+C_WORDS = frozenset("if else for while do switch case default return sizeof goto break continue".split())
+
+
+def game_headers(files):
+    """the port's headers the game's sources include, directly or through another header (files:
+    {path: text}); a header is found by its file name, whichever folder it is in"""
+    by_name = {}
+    for p in files:
+        if p.endswith((".h", ".inc")):
+            by_name.setdefault(os.path.basename(p), []).append(p)
+    todo = [p for p in files if p.startswith("ico2/")]
+    seen = set(todo)
+    while todo:
+        for inc in re.findall(r"^[ \t]*#[ \t]*include[ \t]*[<\"]([^>\"\n]+)", files[todo.pop()], re.M):
+            for q in by_name.get(os.path.basename(inc), ()):
+                if q not in seen:
+                    seen.add(q)
+                    todo.append(q)
+    return sorted(p for p in seen if p.startswith("port/"))
+
+
+def header_items(text, names):
+    """{name: {what the header text gives the callers of it}} for those of names it declares: a
+    macro's text, a prototype, or an inline function with its body; comments out, white space folded"""
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", " ", text, flags=re.S).replace("\\\n", " ")
+    out = {}
+    for m in re.finditer(r"^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)([^\n]*)", text, re.M):
+        if m[1] in names:
+            out.setdefault(m[1], set()).add("macro " + " ".join(m[2].split()))
+    text = re.sub(r"^[ \t]*#[^\n]*", "", text, flags=re.M)
+    text = re.sub(r"__attribute__\s*\(\(.*?\)\)\s*", "", text)
+    for m in re.finditer(r"(?:^|(?<=[;{}]))([^;{}()=]*?\b([A-Za-z_]\w*)\s*\([^;{}]*\)\s*)([;{])", text):
+        head = m[1].split()
+        if m[2] not in names or len(head) < 2 or head[0] in C_WORDS or head[0] == "typedef":
+            continue
+        close = text.find("\n}", m.end()) if m[3] == "{" else m.end(1)
+        out.setdefault(m[2], set()).add(" ".join(text[m.start(1):close if close >= 0 else len(text)].split()))
+    return out
+
+
+def source_port_calls(sits, old, new, settled):
+    """the game functions whose code a port header changed though their file did not (old and new:
+    {path: text}, the release's and this tree's): a function of an ico2/ file that is the same in
+    both, which a paused thread can sit in (sits: frame_names), using a name whose macro, prototype
+    or inline body (header_items) in the port's headers is another now.  [(name, what is wrong)];
+    settled as in source_starts"""
+    users = {}
+    for p, text in old.items():
+        if p.startswith("ico2/") and p.endswith(".c") and new.get(p) == text:
+            for nm, body in text_functions(text):
+                if nm in sits and nm not in settled:
+                    for w in set(re.findall(r"[A-Za-z_]\w*", body)) - C_WORDS:
+                        users.setdefault(w, set()).add((nm, p))
+    items = []
+    for files in (old, new):
+        got = {}
+        for p in game_headers(files):
+            for nm, what in header_items(files[p], users).items():
+                got.setdefault(nm, set()).update(what)
+        items.append(got)
+    out = []
+    for w in sorted(items[0]):
+        was, now = items[0][w], items[1].get(w, set())
+        if was != now:
+            for nm, p in sorted(users[w]):
+                out.append((nm, "%s did not change, but %s, which it uses, did in the port's headers (%s; in the "
+                            "release %s): keep it as it was for the game, and give the port's own callers another "
+                            "name" % (p, w, " | ".join(sorted(now)) or "gone", " | ".join(sorted(was)))))
+    return out
+
+
 SOURCE_EXT = (".c", ".cc", ".cpp", ".h", ".inc")  # .inc: a part of a .c kept in a file of its own
 SOURCE_TOPS = ("port", "ico2", "ico")
 
@@ -3318,12 +3391,12 @@ def sources(a):
         return p.endswith(SOURCE_EXT) and "/test/" not in p and p not in rc_only
 
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
-        old = source_functions([(m.name, t.extractfile(m).read().decode(errors="replace"))
-                                for m in t if m.isfile() and wanted(m.name)])
+        old_text = {m.name: t.extractfile(m).read().decode(errors="replace")
+                    for m in t if m.isfile() and wanted(m.name)}
     paths = [os.path.relpath(os.path.join(dp, f), a.tree).replace(os.sep, "/")
              for top in SOURCE_TOPS for dp, _, fs in os.walk(os.path.join(a.tree, top)) for f in fs]
-    new = source_functions([(p, open(os.path.join(a.tree, p), errors="replace").read())
-                            for p in sorted(paths) if wanted(p)])
+    new_text = {p: open(os.path.join(a.tree, p), errors="replace").read() for p in sorted(paths) if wanted(p)}
+    old, new = source_functions(old_text.items()), source_functions(new_text.items())
     taken = {nm for _, _, _, nm in taken_unpack(open(os.path.join(root, name, TAKEN), "rb").read())}
     settled = {k.split("#")[0] for k in not_held(root)}
     for line in open(os.path.join(root, CHANGES)):
@@ -3339,9 +3412,16 @@ def sources(a):
     for nm, why in more:
         print("state_legacy_table: sources: FAIL %s: %s" % (nm, why))
     bad += more
+    calls = source_port_calls(sits, old_text, new_text, settled)
+    heads = game_headers(new_text)
+    for nm, why in calls:
+        print("state_legacy_table: sources: FAIL %s: %s" % (nm, why))
+    bad += calls
     print("state_legacy_table: sources against %s: %d functions whose start its states can hold, %d of them in "
-          "its sources, %d names a waiting thread can sit in, %d failures%s" %
-          (name, len(taken), sum(nm in old for nm in taken), len(sits), len(bad),
+          "its sources, %d names a waiting thread can sit in, %d of the port's headers read by the game, "
+          "%d failures%s" %
+          (name, len(taken), sum(nm in old for nm in taken), len(sits), len(heads),
+           len(bad),
            " (port/state_legacy/README.md, \"Before a merge\")" if bad else ""))
     sys.exit(1 if bad else 0)
 

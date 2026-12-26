@@ -723,10 +723,10 @@ static const char *blankWords(int v)
 static int readDisplay(uint8_t **px, uint32_t *w, uint32_t *h)
 {
     *px = NULL;
-    int ok = rd_read_display(NULL, w, h) && *w > 0 && *h > 0;
+    int ok = rd_read_display_here(NULL, w, h) && *w > 0 && *h > 0;
     if (ok) {
         *px = malloc((size_t)*w * *h * 4u);
-        ok = *px != NULL && rd_read_display(*px, w, h);
+        ok = *px != NULL && rd_read_display_here(*px, w, h);
     }
     return ok;
 }
