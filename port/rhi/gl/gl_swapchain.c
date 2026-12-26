@@ -262,12 +262,14 @@ void rhi_present(void)
         gl_blit_backbuffer(t, ww, wh);
         gl_swap_peek(ww, wh); /* a release candidate's switch: what goes to the swap */
     }
+    gl_swap_note_begin();
     const uint64_t swap0 = gl_now_ns();
     s_swapBeforeNs = swap0 - t0;
     const bool swapped = SDL_GL_SwapWindow(g_gl.window);
     {
         const uint64_t now = gl_now_ns();
         s_swapCallNs = now - swap0;
+        gl_swap_note_end(s_swapCallNs);
         s_swapCalled = true;
         rhi_patience_picture(now - g_gl.presentAtNs); /* the first: a long one */
         g_gl.presentAtNs = now;

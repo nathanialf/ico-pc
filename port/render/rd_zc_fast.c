@@ -53,6 +53,9 @@ bool rd_zc_foot_build(RdZcFoot *f, const RdZcImage *t)
     if (!f->ff) {
         return false;
     }
+    /* its number, never given twice in 2^32 tables: a kept answer is this table's alone */
+    static uint32_t s_serial;
+    f->serial = ++s_serial != 0u ? s_serial : ++s_serial;
     f->w = t->w;
     f->h = t->h;
     f->wrapS = t->wrapS;
@@ -125,48 +128,125 @@ static bool wholeLive(const RdZcFoot *f, const uint16_t thr[256])
     return false;
 }
 
+/* the footprints read since the start (rd__zc_box_work; the render thread's) */
+static uint64_t s_read;
+
+static bool liveAt(const uint8_t *row, uint32_t c, const uint16_t thr[256])
+{
+    return row[2u * c + 1u] >= thr[row[2u * c]];
+}
+
+/* the first live origin of a row in a .. b, b + 1 where none is */
+static int32_t firstLive(const RdZcFoot *f, const uint16_t thr[256], const uint8_t *row, int32_t a,
+                         int32_t b)
+{
+    const bool rep = f->wrapS != RD_WRAP_CLAMP;
+    int32_t i = a;
+    if (a <= b) {
+        uint32_t c = classOf(a, f->w, f->wrapS);
+        while (i <= b && !liveAt(row, c, thr)) {
+            i++;
+            c = !rep ? classOf(i, f->w, f->wrapS) : c == f->w ? 1u : c + 1u;
+        }
+        s_read += (uint64_t)((int64_t)i - a) + (i <= b ? 1u : 0u);
+    }
+    return i;
+}
+
+/* the last live origin of a row in a .. b, a - 1 where none is */
+static int32_t lastLive(const RdZcFoot *f, const uint16_t thr[256], const uint8_t *row, int32_t a,
+                        int32_t b)
+{
+    const bool rep = f->wrapS != RD_WRAP_CLAMP;
+    int32_t i = b;
+    if (a <= b) {
+        uint32_t c = classOf(b, f->w, f->wrapS);
+        while (i >= a && !liveAt(row, c, thr)) {
+            i--;
+            c = !rep ? classOf(i, f->w, f->wrapS) : c == 1u ? f->w : c - 1u;
+        }
+        s_read += (uint64_t)((int64_t)b - i) + (i >= a ? 1u : 0u);
+    }
+    return i;
+}
+
 bool rd_zc_live_box_fast(const RdZcFoot *f, const uint16_t thr[256], int32_t i0, int32_t j0,
                          int32_t i1, int32_t j1, int32_t out[4])
 {
-    const uint32_t W = f->w + 1u;
-    bool any = false;
-    for (int32_t j = j0; j <= j1; j++) {
-        const uint8_t *row = f->ff + (size_t)classOf(j, f->h, f->wrapT) * W * 2u;
-        /* the row's leftmost and rightmost live origins */
-        int32_t lo = 0, hi = 0;
-        bool rowAny = false;
-        uint32_t ci = classOf(i0, f->w, f->wrapS);
-        const bool rep = f->wrapS != RD_WRAP_CLAMP;
-        for (int32_t i = i0; i <= i1; i++) {
-            if (!rep) {
-                ci = i < 0 ? 0u : (uint32_t)i >= f->w - 1u ? f->w : (uint32_t)i + 1u;
-            }
-            if (row[2u * ci + 1u] >= thr[row[2u * ci]]) {
-                if (!rowAny) {
-                    lo = i;
-                    rowAny = true;
-                }
-                hi = i;
-            }
-            if (rep && ++ci > f->w) {
-                ci = 1u;
-            }
-        }
-        if (!rowAny) {
-            continue;
-        }
-        if (!any) {
-            out[0] = lo;
-            out[2] = hi;
-            out[1] = out[3] = j;
-            any = true;
-        } else {
-            out[0] = lo < out[0] ? lo : out[0];
-            out[2] = hi > out[2] ? hi : out[2];
-            out[3] = j;
+    /* from the edges inward: the rows above the first live one and under the
+       last whole, of the rows between only what lies outside the columns
+       already in the box */
+    const size_t W = ((size_t)f->w + 1u) * 2u;
+    int32_t top = j0, lo = 0, hi = 0;
+    for (; top <= j1; top++) {
+        const uint8_t *row = f->ff + classOf(top, f->h, f->wrapT) * W;
+        lo = firstLive(f, thr, row, i0, i1);
+        if (lo <= i1) {
+            hi = lastLive(f, thr, row, lo, i1);
+            break;
         }
     }
-    return any;
+    if (top > j1) {
+        return false;
+    }
+    int32_t bottom = j1;
+    for (; bottom > top; bottom--) {
+        const uint8_t *row = f->ff + classOf(bottom, f->h, f->wrapT) * W;
+        const int32_t a = firstLive(f, thr, row, i0, i1);
+        if (a <= i1) {
+            const int32_t b = lastLive(f, thr, row, a, i1);
+            lo = a < lo ? a : lo;
+            hi = b > hi ? b : hi;
+            break;
+        }
+    }
+    for (int32_t j = top + 1; j < bottom && (lo > i0 || hi < i1); j++) {
+        const uint8_t *row = f->ff + classOf(j, f->h, f->wrapT) * W;
+        lo = firstLive(f, thr, row, i0, lo - 1);
+        hi = lastLive(f, thr, row, hi + 1, i1);
+    }
+    out[0] = lo;
+    out[1] = top;
+    out[2] = hi;
+    out[3] = bottom;
+    return true;
+}
+
+/* ------------------------------------------------------ the kept answers */
+
+/* the live boxes last worked out (rd_zc_fast.h): direct-mapped, a fixed
+   44 KB; an entry answers only for the whole key it was made from */
+typedef struct ZcAnswer {
+    uint32_t serial; /* RdZcFoot.serial; 0: empty */
+    int32_t in[4];   /* i0, j0, i1, j1; the whole image: all 0 with whole set */
+    uint8_t rule[5]; /* blend, fix, tcc, grey, alpha */
+    uint8_t whole, live;
+    int32_t box[4];
+} ZcAnswer;
+
+#define ZC_ANSWERS 1024u
+
+static ZcAnswer s_ans[ZC_ANSWERS];
+static uint64_t s_ansFound, s_ansMade;
+
+static uint32_t answerAt(const ZcAnswer *k)
+{
+    uint32_t h = k->serial * 0x9E3779B1u + k->whole;
+    for (int n = 0; n < 4; n++) {
+        h = (h ^ (uint32_t)k->in[n]) * 0x85EBCA6Bu;
+        h ^= h >> 15;
+    }
+    for (int n = 0; n < 5; n++) {
+        h = (h ^ k->rule[n]) * 0x01000193u;
+    }
+    return (h ^ (h >> 16)) & (ZC_ANSWERS - 1u);
+}
+
+void rd__zc_box_work(uint64_t *found, uint64_t *made, uint64_t *read)
+{
+    *found = s_ansFound;
+    *made = s_ansMade;
+    *read = s_read;
 }
 
 /* rd_zero_cut.c's, the same arithmetic */
@@ -202,9 +282,54 @@ static void axisCut(int32_t a, int32_t b, float sa, float sb, uint32_t n, int32_
     }
 }
 
-int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZcSprite *s,
-                          bool minified, int32_t ox, int32_t oy, int32_t pad, int32_t rect[4],
-                          int32_t box[4])
+/* what a sprite's footprints are asked with: the thresholds at hand (thr),
+   or its rule, the thresholds worked out only where no answer is kept */
+typedef struct ZcAsk {
+    const uint16_t *thr;
+    const RdZcRule *rule;
+    uint8_t grey, alpha;
+} ZcAsk;
+
+/* whether a footprint of the box (whole: of the image) is live, and the live
+   ones' box (whole: not set) */
+static bool ask(const RdZcFoot *f, const ZcAsk *a, bool whole, const int32_t in[4], int32_t out[4])
+{
+    if (a->thr) {
+        return whole ? wholeLive(f, a->thr)
+                     : rd_zc_live_box_fast(f, a->thr, in[0], in[1], in[2], in[3], out);
+    }
+    ZcAnswer k;
+    memset(&k, 0, sizeof(k));
+    k.serial = f->serial;
+    k.whole = whole;
+    if (!whole) {
+        memcpy(k.in, in, sizeof(k.in));
+    }
+    k.rule[0] = a->rule->blend;
+    k.rule[1] = a->rule->fix;
+    k.rule[2] = a->rule->tcc;
+    k.rule[3] = a->grey;
+    k.rule[4] = a->alpha;
+    ZcAnswer *e = &s_ans[answerAt(&k)];
+    if (e->serial == k.serial && e->whole == k.whole && memcmp(e->in, k.in, sizeof(k.in)) == 0 &&
+        memcmp(e->rule, k.rule, sizeof(k.rule)) == 0) {
+        s_ansFound++;
+    } else {
+        uint16_t thr[256];
+        rd_zc_thresholds(a->rule, a->grey, a->alpha, thr);
+        k.live = whole ? wholeLive(f, thr)
+                       : rd_zc_live_box_fast(f, thr, in[0], in[1], in[2], in[3], k.box);
+        *e = k;
+        s_ansMade++;
+    }
+    if (e->live && !whole) {
+        memcpy(out, e->box, sizeof(e->box));
+    }
+    return e->live != 0u;
+}
+
+static int spriteCut(const RdZcFoot *f, const ZcAsk *a, const RdZcSprite *s, bool minified,
+                     int32_t ox, int32_t oy, int32_t pad, int32_t rect[4], int32_t box[4])
 {
     const int32_t lx = s->c0x < s->c1x ? s->c0x : s->c1x, hx = s->c0x < s->c1x ? s->c1x : s->c0x;
     const int32_t ly = s->c0y < s->c1y ? s->c0y : s->c1y, hy = s->c0y < s->c1y ? s->c1y : s->c0y;
@@ -222,14 +347,14 @@ int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZc
     if (minified || !isfinite(fi0) || !isfinite(fi1) || !isfinite(fj0) || !isfinite(fj1) ||
         fi1 - fi0 > 4.0 * f->w || fj1 - fj0 > 4.0 * f->h) {
         /* the whole image: only whether any footprint is live */
-        if (!wholeLive(f, thr)) {
+        if (!ask(f, a, true, NULL, NULL)) {
             return RD_ZC_DEAD;
         }
         memcpy(box, rect, 4 * sizeof(int32_t));
         return RD_ZC_WHOLE;
     }
-    if (!rd_zc_live_box_fast(f, thr, (int32_t)fi0, (int32_t)fj0, (int32_t)fi1, (int32_t)fj1,
-                             live)) {
+    const int32_t in[4] = {(int32_t)fi0, (int32_t)fj0, (int32_t)fi1, (int32_t)fj1};
+    if (!ask(f, a, false, in, live)) {
         return RD_ZC_DEAD;
     }
     axisCut(s->c0x, s->c1x, s->s0, s->s1, f->w, live[0], live[2], ox, pad, rect[0], rect[2],
@@ -242,6 +367,21 @@ int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZc
         box[2] -= 1;
     }
     return memcmp(box, rect, 4 * sizeof(int32_t)) == 0 ? RD_ZC_WHOLE : RD_ZC_LIVE;
+}
+
+int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZcSprite *s,
+                          bool minified, int32_t ox, int32_t oy, int32_t pad, int32_t rect[4],
+                          int32_t box[4])
+{
+    const ZcAsk a = {thr, NULL, 0, 0};
+    return spriteCut(f, &a, s, minified, ox, oy, pad, rect, box);
+}
+
+int rd_zc_sprite_cut_kept(const RdZcFoot *f, const RdZcRule *r, const RdZcSprite *s, bool minified,
+                          int32_t ox, int32_t oy, int32_t pad, int32_t rect[4], int32_t box[4])
+{
+    const ZcAsk a = {NULL, r, s->grey, s->alpha};
+    return spriteCut(f, &a, s, minified, ox, oy, pad, rect, box);
 }
 
 /* ------------------------------------------------------ the kept tables */

@@ -1975,7 +1975,7 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   sequence of steps (`layout: play 6.2 s, scene 3.1 s, pause 0.7 s, other 0.0 s`, the empty block,
   a kind out of range ignored, a reset, a cut buffer), the slow step's game threads part (`game
   threads 199.3 in 39 switches (longest Main 171.2 ms; on core 2)`, the core or the longest switch
-  left out, no name) and the VU line (pre-pass off 9 a triangle, on the recorded vertices with the draws' own
+  left out, no name) and the VU line (pre-pass off the count given, on the recorded vertices with the draws' own
   vu_main_vs three a triangle beside them, never summed, the k and
   M words, no replays, a cut buffer), its skin check twins' part (`; twins 42 draws, 76k vertex
   invocations a picture`, no replays, none drawn: nothing, a cut buffer), the GPU work line (the invocations 9 a triangle off and the recorded vertices on, the work less the display wait and the present, never negative, the fit word for word), the acquire line (none asked: nothing) and the images in use, word for word, and

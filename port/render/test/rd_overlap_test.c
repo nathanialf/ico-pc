@@ -88,6 +88,33 @@ static void reset(RdOverlap *o)
     s_now = 0.0;
 }
 
+/* a backend that numbers no submission (OpenGL, Direct3D: rhi_last_submitted
+   0): nothing is known of the picture before, and the line says so rather
+   than "unfinished" at every picture */
+static void noNumbers(void)
+{
+    static RdOverlap o;
+    reset(&o);
+    for (int k = 0; k < 6; k++) {
+        const double t = 10.0 * k + 1.0;
+        at(t);
+        const uint8_t b = rd_overlap_before(&o, t, false, readEnd, NULL);
+        CHECK(b == (k == 0 ? RD_OV_BEFORE_NONE : RD_OV_BEFORE_UNKNOWN));
+        RdOverlapNote n = note(b, (uint8_t)(k & 1), 1, 0);
+        n.writes[RD_OV_MESH] = 1;
+        n.bytes[RD_OV_MESH] = 1024;
+        handAt(&o, &n, t + 5.0, 0, 0.0);
+        CHECK(rd_overlap_newest(&o)->reader[RD_OV_MESH] == 0);
+    }
+    CHECK(s_reads == 0u); /* no number: no read */
+    CHECK(o.b.subRunning == 0u && o.b.recRunning == 0u && o.b.subUnknown == 4u);
+    /* the newest is counted at the next one's hand-over */
+    textIs(&o.b,
+           "the gap in numbers: not known (5 pictures; the backend cannot read a submission's end "
+           "without waiting for it)",
+           __LINE__);
+}
+
 /* two pictures in flight (the PowerVR phone's queue) */
 static void twoInFlight(void)
 {
@@ -254,6 +281,7 @@ static void samplesAndPushOut(void)
 
 int main(void)
 {
+    noNumbers();
     twoInFlight();
     recordSameSlot();
     notKnown();

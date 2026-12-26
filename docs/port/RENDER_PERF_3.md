@@ -423,6 +423,29 @@ logs: `CPU walk ms per replay by list` (list 6) and the `window: zero cut:` line
 MiB)` (a table made where an image's bytes changed or it was put out; found, a command that used a
 kept one; put out, a table the count or the bytes bound removed).
 
+**Less work for the same answers.** On an Intel Chromebook under OpenGL ES the list 6 walk grew
+with the particle commands the unit cut or left out: a straight line through 280 blocks of 10 s,
+those with a `zero cut:` line, gives about 0.6 ms a command; through 378 blocks it gives 0.5 with a
+looser fit. That time also holds the commands' own drawing, and no run had the unit off, so its
+share was inferred and not measured. Three changes, each with the same answers:
+
+- the live box is found from the edges inward (`rd_zc_live_box_fast`): the first and last live rows
+  whole, then of the rows between only the columns outside the box found so far;
+- a live box is kept (`rd_zc_sprite_cut_kept`): 1024 entries of 44 bytes, direct-mapped, each
+  answering only for the same table (by its build's number), footprint box, grey, alpha and rule. A
+  game frame drawn as several pictures asks the same boxes again (at fewer pictures than game
+  frames a second that rarely happens), and the thresholds are worked out
+  only where no answer is kept;
+- the runs (`rd_zc_runs`) sum a run's cost again only where its union box grew, and otherwise add
+  the new sprites' areas.
+
+`rd_zc_fast` holds the kept answers to the reference and counts the footprints (none read for a
+frame's second picture), `rd_zero_cut` holds the runs to the rule summed whole. The `window: zero
+cut:` line ends with the unit's price: `the cut's own CPU: M ms a picture over P that tested a
+particle command, the longest command L ms;
+live boxes: K kept from an earlier sprite, W worked out (F k footprints read); A k areas worked out
+for the runs`. What these changes save on that Chromebook is not measured.
+
 What is left in list 6 on the host (1.85 ms): the live boxes still scanned footprint by footprint
 (`rd_zc_live_box_fast` 0.49 ms a replay in the profile) and the runs' choice (`rd_zc_runs`, cubic
 in a command's live sprites in the worst case).
