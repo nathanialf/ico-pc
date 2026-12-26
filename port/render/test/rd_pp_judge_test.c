@@ -1,22 +1,27 @@
 /* rd_pp_judge_test.c: the VU pre-pass timed in play (port/render/rd_pp_judge.h),
  * pure: made-up streams of pictures, their costs back two pictures later.
- *   - with it the quicker by 15 %: it stays on; the slower: off, in the stage
- *     and in every later one until its own answer; within 5 %: the form in
- *     force stays, on and off alike; pictures 15 % either way at random turn
- *     it off in at most 1 run of 100; a picture ten times as long now and then
+ *   - it starts without the pre-pass: with it the slower by 15 %: it stays off;
+ *     the quicker: on, in the stage and in every later one until its own answer;
+ *     within 5 %: the form in force stays, on and off alike; pictures 15 %
+ *     either way at random turn it on in at most 1 run of 100; a picture ten times as long now and then
  *     changes nothing; the render thread's cost decides where it is the larger;
+ *   - far apart (five times, as an Intel chip behind virgl has it): answered
+ *     after 24 pictures with it at most, and no other stage timed on that renderer;
  *   - the lines' text, whole;
- *   - no trial outside the scenery (a movie, the title, a menu), none right
+ *   - the title's scene is scenery, the menus over it are not;
+ *   - no trial outside the scenery (a movie, a menu), none right
  *     after a save state was loaded, one ended by either with no answer and
  *     taken again, none before RD_PP_START_MS;
  *   - no trial where the device is not a virtual one, nor with a pipeline
  *     missing, nor while another attempt is on trial, and the other way round
  *     (rd_ab_hold);
  *   - once a stage, a stage visited again its own answer, RD_PP_GAP_MS
- *     between, RD_PP_TRIALS a run;
- *   - a picture without the pre-pass only inside a trial while it is on, the
+ *     between, RD_PP_TRIALS a renderer;
+ *   - a picture with the pre-pass only inside a trial while it is off, the
  *     trial's at most half of RD_PP_GIVE_UP;
- *   - the renderer made again forgets, a device loss ends every trial;
+ *   - the renderer made again forgets and is timed anew, also after the GPU's own
+ *     sign of a hang; a device loss ends every trial of the run;
+ *   - what the player is told (rd_pp_way);
  *   - the 10 s line;
  *   - rd_held_make.h: none made in play nor in a hold's first half second,
  *     then at most a quarter of the hold spent making them. */
@@ -76,7 +81,7 @@ typedef struct Stream {
 } Stream;
 
 static uint32_t s_rng = 4321u;
-static uint32_t s_without; /* pictures drawn without it */
+static uint32_t s_with; /* pictures drawn with it */
 
 static double rnd(void)
 {
@@ -95,7 +100,7 @@ static double run(const Stream *s, double t, int pictures)
             n = 1;
         }
         const RdPpTag tag = rd_pp_begin(&s_j, s->stage, t, false, !s->notReady);
-        s_without += tag.off;
+        s_with += !tag.off;
         double k = 1.0 + s->noise * (2.0 * rnd() - 1.0);
         if (s->longEvery && i % s->longEvery == 0) {
             k *= 10.0;
@@ -110,33 +115,36 @@ static double run(const Stream *s, double t, int pictures)
 
 static void start(void)
 {
-    rd_pp_init(&s_j);
+    rd_pp_init(&s_j, true);
     rd_pp_scenery(&s_j, true, 0.0);
     s_last[0] = '\0';
     s_nLines = 0;
-    s_without = 0;
+    s_with = 0;
 }
 
 static void testAnswers(void)
 {
     const Stream cheaper = {85, 100, 20, 20, 0.02, 0, 10, false, false};
     const Stream dearer = {115, 100, 20, 20, 0.02, 0, 10, false, false};
-    printf("quicker with it:\n");
-    start();
-    run(&cheaper, 0.0, 400);
-    CHECK(!s_j.off && s_j.answered && strstr(s_last, "0 left out: it stays on"), "%s", s_last);
-    CHECK(s_without > 0 && s_without <= 40, "%u pictures without it", (unsigned)s_without);
     printf("slower with it:\n");
     start();
-    double t = run(&dearer, 0.0, 400);
-    CHECK(s_j.off && strstr(s_last, ": off from here (it was on)"), "%s", s_last);
-    const uint32_t before = s_without;
-    Stream later = dearer;
+    CHECK(s_j.off && rd_pp_way(&s_j) == RD_PP_WAY_OFF_UNTIMED, "the start draws with it");
+    run(&dearer, 0.0, 400);
+    CHECK(s_j.off && s_j.answered && strstr(s_last, "0 left out: it stays off"), "%s", s_last);
+    CHECK(s_with > 0 && s_with <= 40, "%u pictures with it", (unsigned)s_with);
+    CHECK(rd_pp_way(&s_j) == RD_PP_WAY_OFF_MEASURED, "way %d", (int)rd_pp_way(&s_j));
+    printf("quicker with it:\n");
+    start();
+    double t = run(&cheaper, 0.0, 400);
+    CHECK(!s_j.off && strstr(s_last, ": on from here (it was off)"), "%s", s_last);
+    CHECK(rd_pp_way(&s_j) == RD_PP_WAY_ON_MEASURED, "way %d", (int)rd_pp_way(&s_j));
+    const uint32_t before = s_with;
+    Stream later = cheaper;
     later.stage = 11;
     later.notReady = true;
     run(&later, t, 50);
-    CHECK(s_without == before + 50u, "the next stage's pictures keep the answer: %u",
-          (unsigned)(s_without - before));
+    CHECK(s_with == before + 50u, "the next stage's pictures keep the answer: %u",
+          (unsigned)(s_with - before));
     printf("exact text:\n");
     start();
     const Stream flat = {31.25, 25, 20, 19, 0, 0, 10, false, false};
@@ -145,28 +153,29 @@ static void testAnswers(void)
                  "VU pre-pass timed in play, stage 10: 8 pairs (all one way: the early answer), a "
                  "picture with it 31.2 ms (GPU 31.2, render thread 20.0), without it 25.0 ms (GPU "
                  "25.0, render thread 19.0); the median pair 25.0 % dearer with it, 8 of 8 dearer, "
-                 "0 left out: off from here (it was on)") == 0,
+                 "0 left out: it stays off") == 0,
           "%s", s_last);
     CHECK(s_nLines == 1, "%d lines, not one an answer", s_nLines);
-    printf("within the margin, on:\n");
-    start();
-    const Stream near = {103, 100, 20, 20, 0.02, 0, 10, false, false};
-    run(&near, 0.0, 400);
-    CHECK(!s_j.off && strstr(s_last, ": 16 pairs, ") &&
-              strstr(s_last, "no clear difference (5 % and 13 of 16 one way are asked): it stays "
-                             "on"),
-          "%s", s_last);
     printf("within the margin, off:\n");
     start();
-    s_j.off = true;
-    const Stream near2 = {97, 100, 20, 20, 0.02, 0, 10, false, false};
-    run(&near2, 0.0, 400);
-    CHECK(s_j.off && strstr(s_last, "it stays off"), "%s", s_last);
-    printf("off, then quicker with it:\n");
+    const Stream near = {97, 100, 20, 20, 0.02, 0, 10, false, false};
+    run(&near, 0.0, 400);
+    CHECK(s_j.off && strstr(s_last, ": 16 pairs, ") &&
+              strstr(s_last, "no clear difference (5 % and 13 of 16 one way are asked): it stays "
+                             "off"),
+          "%s", s_last);
+    CHECK(rd_pp_way(&s_j) == RD_PP_WAY_OFF_SAME, "way %d", (int)rd_pp_way(&s_j));
+    printf("within the margin, on:\n");
     start();
-    s_j.off = true;
-    run(&cheaper, 0.0, 400);
-    CHECK(!s_j.off && strstr(s_last, ": on from here (it was off)"), "%s", s_last);
+    s_j.off = false;
+    const Stream near2 = {103, 100, 20, 20, 0.02, 0, 10, false, false};
+    run(&near2, 0.0, 400);
+    CHECK(!s_j.off && strstr(s_last, "it stays on"), "%s", s_last);
+    printf("on, then slower with it:\n");
+    start();
+    s_j.off = false;
+    run(&dearer, 0.0, 400);
+    CHECK(s_j.off && strstr(s_last, ": off from here (it was on)"), "%s", s_last);
     printf("wide noise, no difference:\n");
     s_quiet = true;
     int turned = 0;
@@ -174,22 +183,52 @@ static void testAnswers(void)
         const Stream wide = {100, 100, 20, 20, 0.15, 0, 10, false, false};
         start();
         run(&wide, 0.0, 400);
-        turned += s_j.off;
+        turned += !s_j.off;
     }
     s_quiet = false;
-    printf("  turned off in %d of 1000 runs\n", turned);
-    CHECK(turned <= 10, "pictures 15 %% either way alone turned it off %d times of 1000", turned);
+    printf("  turned on in %d of 1000 runs\n", turned);
+    CHECK(turned <= 10, "pictures 15 %% either way alone turned it on %d times of 1000", turned);
     printf("a long picture now and then:\n");
     start();
-    Stream longs = dearer;
+    Stream longs = cheaper;
     longs.longEvery = 9;
     run(&longs, 0.0, 400);
-    CHECK(s_j.off, "the long pictures hid it: %s", s_last);
+    CHECK(!s_j.off, "the long pictures hid it: %s", s_last);
     printf("the render thread's the larger:\n");
     start();
-    const Stream cpu = {20, 30, 120, 100, 0.01, 0, 10, false, false};
+    const Stream cpu = {30, 20, 100, 120, 0.01, 0, 10, false, false};
     run(&cpu, 0.0, 400);
-    CHECK(s_j.off, "the render thread's cost: %s", s_last);
+    CHECK(!s_j.off, "the render thread's cost: %s", s_last);
+}
+
+/* what a trial costs the player where the forms are far apart: the 99.8 of a
+   picture's 118.0 ms that the pre-pass took behind virgl */
+static void testClear(void)
+{
+    printf("far apart, slower with it:\n");
+    start();
+    Stream s = {118, 21, 20, 20, 0.05, 0, 10, false, false};
+    double t = run(&s, 0.0, 400);
+    CHECK(s_j.off && s_j.settled && s_with <= 24u, "%u pictures with it", (unsigned)s_with);
+    CHECK(strstr(s_last, ": 4 pairs (each at least 1.5 times apart: the clear answer), ") &&
+              strstr(s_last, "it stays off; no other stage is timed"),
+          "%s", s_last);
+    CHECK(rd_pp_way(&s_j) == RD_PP_WAY_OFF_MEASURED && !rd_pp_may_on(&s_j) && !rd_pp_may_time(&s_j),
+          "its pipelines still asked for");
+    const uint32_t w = s_with;
+    for (int k = 0; k < 6; k++) {
+        s.stage = 20 + k;
+        t = run(&s, t, 1500);
+    }
+    CHECK(s_with == w && s_j.trials == 1u, "%u trials, %u more pictures with it",
+          (unsigned)s_j.trials, (unsigned)(s_with - w));
+    const char *none = rd_pp_why_none(&s_j, t, true);
+    CHECK(strcmp(none, "answered clearly: no other stage is timed") == 0, "%s", none);
+    printf("far apart, quicker with it:\n");
+    start();
+    const Stream q = {21, 118, 20, 20, 0.05, 0, 10, false, false};
+    run(&q, 0.0, 400);
+    CHECK(!s_j.off && s_j.settled && rd_pp_may_on(&s_j), "%s", s_last);
 }
 
 static void testWhere(void)
@@ -198,14 +237,18 @@ static void testWhere(void)
     CHECK(!rd_pp_wanted(true, false, false), "a phone's or a PC's own driver is never timed");
     CHECK(!rd_pp_wanted(false, true, false), "off already");
     CHECK(!rd_pp_wanted(true, true, true), "asked for by name");
-    const Stream s = {115, 100, 20, 20, 0.01, 0, 10, false, false};
-    printf("a movie, the title, a menu:\n");
-    rd_pp_init(&s_j);
-    s_without = 0;
+    CHECK(rd_pp_title_scene(false, 0, 0), "the title's scene");
+    CHECK(!rd_pp_title_scene(true, 0, 0) && !rd_pp_title_scene(false, 4, 0) &&
+              !rd_pp_title_scene(false, -1, 0) && !rd_pp_title_scene(false, -1, -1),
+          "a menu over it, another stage, none yet");
+    const Stream s = {85, 100, 20, 20, 0.01, 0, 10, false, false};
+    printf("a movie, a menu:\n");
+    rd_pp_init(&s_j, true);
+    s_with = 0;
     s_nLines = 0;
     double t = run(&s, 0.0, 200);
-    CHECK(s_without == 0 && s_nLines == 0 && s_j.serial == 0, "timed outside the scenery");
-    CHECK(!rd_pp_may_time(&s_j) && rd_pp_may_off(&s_j), "a later stage's trial may still come");
+    CHECK(s_with == 0 && s_nLines == 0 && s_j.serial == 0, "timed outside the scenery");
+    CHECK(!rd_pp_may_time(&s_j) && rd_pp_may_on(&s_j), "a later stage's trial may still come");
     printf("the start's wait:\n");
     start();
     run(&s, 0.0, 40); /* 2000 ms: the 41st picture's */
@@ -217,77 +260,102 @@ static void testWhere(void)
     rd_pp_scenery(&s_j, false, t);
     lines();
     CHECK(strcmp(s_last, "VU pre-pass timed in play, stage 10: no answer (the scenery ended, 2 "
-                         "pairs, 0 left out): it stays on") == 0,
+                         "pairs, 0 left out): it stays off") == 0,
           "%s", s_last);
-    const uint32_t w = s_without;
+    const uint32_t w = s_with;
     t = run(&s, t, 100);
-    CHECK(s_without == w && !s_j.off && s_j.trials == 0, "timed in a movie");
+    CHECK(s_with == w && s_j.off && s_j.trials == 0, "timed in a movie");
     rd_pp_scenery(&s_j, true, t);
     t = run(&s, t, 30);
-    CHECK(s_without == w, "right after the movie");
+    CHECK(s_with == w, "right after the movie");
     run(&s, t, 200);
-    CHECK(s_j.off, "not timed again after the movie: %s", s_last);
+    CHECK(!s_j.off, "not timed again after the movie: %s", s_last);
     printf("a save state loaded in it:\n");
     start();
     t = run(&s, 0.0, 60);
-    const uint32_t w2 = s_without;
+    const uint32_t w2 = s_with;
     rd_pp_break(&s_j, "a save state was loaded", t);
     lines();
     CHECK(strstr(s_last, "no answer (a save state was loaded, "), "%s", s_last);
     t = run(&s, t, 39);
-    CHECK(s_without == w2, "timed right after the load");
+    CHECK(s_with == w2, "timed right after the load");
     run(&s, t, 200);
-    CHECK(s_j.off, "not timed again after the load: %s", s_last);
+    CHECK(!s_j.off, "not timed again after the load: %s", s_last);
     printf("a pipeline missing:\n");
     start();
     Stream nr = s;
     nr.notReady = true;
     run(&nr, 0.0, 300);
-    CHECK(s_without == 0 && s_j.serial == 0, "a trial with a pipeline missing");
+    CHECK(s_with == 0 && s_j.serial == 0, "a trial with a pipeline missing");
     printf("no picture to compare:\n");
     start();
     Stream un = s;
     un.uncounted = true;
     run(&un, 0.0, 1000);
-    CHECK(!s_j.off && s_nLines == 1 && strstr(s_last, "too few pictures could be compared") &&
-              s_without <= RD_PP_GIVE_UP / 2u,
-          "%u without it: %s", (unsigned)s_without, s_last);
+    CHECK(s_j.off && s_nLines == 1 && strstr(s_last, "too few pictures could be compared") &&
+              s_with <= RD_PP_GIVE_UP / 2u,
+          "%u with it: %s", (unsigned)s_with, s_last);
 }
 
 static void testStages(void)
 {
     printf("stages:\n");
     start();
-    Stream a = {115, 100, 20, 20, 0.01, 0, 10, false, false};
-    Stream b = {85, 100, 20, 20, 0.01, 0, 11, false, false};
+    Stream a = {85, 100, 20, 20, 0.01, 0, 10, false, false};
+    Stream b = {115, 100, 20, 20, 0.01, 0, 11, false, false};
     double t = run(&a, 0.0, 300);
-    CHECK(s_j.off && s_j.trials == 1, "stage 10");
+    CHECK(!s_j.off && s_j.trials == 1, "stage 10");
     t = run(&b, t, 200); /* 10 s: under RD_PP_GAP_MS */
-    CHECK(s_j.off && s_j.trials == 1, "a trial too soon after the last");
+    CHECK(!s_j.off && s_j.trials == 1, "a trial too soon after the last");
     t = run(&b, t, 1400);
-    CHECK(!s_j.off && s_j.trials == 2, "stage 11: %s", s_last);
-    const uint32_t w = s_without;
+    CHECK(s_j.off && s_j.trials == 2, "stage 11: %s", s_last);
+    const uint32_t w = s_with;
     t = run(&a, t, 100);
-    CHECK(s_j.off && s_j.trials == 2 && s_without == w + 100u, "stage 10 again: its own answer");
+    CHECK(!s_j.off && s_j.trials == 2 && s_with == w + 100u, "stage 10 again: its own answer");
     t = run(&b, t, 1500);
-    CHECK(!s_j.off && s_j.trials == 2, "stage 11 again");
+    CHECK(s_j.off && s_j.trials == 2, "stage 11 again");
     for (int k = 0; k < 12; k++) {
         a.stage = 20 + k;
         t = run(&a, t, 1500);
     }
-    CHECK(s_j.trials == RD_PP_TRIALS && s_j.off, "%u trials", (unsigned)s_j.trials);
-    printf("a renderer made again, a loss:\n");
-    rd_pp_forget(&s_j);
-    CHECK(!s_j.off && s_j.nMem == 0 && s_j.trials == RD_PP_TRIALS, "forgotten");
+    CHECK(s_j.trials == RD_PP_TRIALS && !s_j.off, "%u trials", (unsigned)s_j.trials);
+    printf("a renderer made again:\n");
+    rd_pp_forget(&s_j, true);
+    CHECK(s_j.off && s_j.nMem == 0 && s_j.trials == 0, "forgotten");
+    rd_pp_scenery(&s_j, true, t);
+    t = run(&a, t, 400);
+    CHECK(!s_j.off && s_j.answered, "not timed on the new renderer: %s", s_last);
+    printf("the GPU's own sign of a hang, then a renderer made again:\n");
     start();
     t = run(&a, 0.0, 60);
     CHECK(s_j.t.active, "no trial");
-    rd_pp_stop(&s_j);
+    rd_pp_stop(&s_j, "the GPU's own sign of a hang", false);
     lines();
-    const uint32_t w2 = s_without;
-    run(&a, t, 500);
-    CHECK(s_without == w2 && !s_j.off && strstr(s_last, "the graphics device was lost"), "%s",
-          s_last);
+    uint32_t w2 = s_with;
+    t = run(&a, t, 500);
+    CHECK(s_with == w2 && s_j.off && strstr(s_last, "no answer (the GPU's own sign of a hang, "),
+          "%s", s_last);
+    const char *none = rd_pp_why_none(&s_j, t, true);
+    CHECK(strcmp(none, "no more on this renderer: the GPU's own sign of a hang") == 0, "%s", none);
+    rd_pp_forget(&s_j, true);
+    rd_pp_scenery(&s_j, true, t);
+    t = run(&a, t, 400);
+    CHECK(!s_j.off && s_j.answered, "the stop outlived its renderer: %s", s_last);
+    printf("a device loss, then a renderer made again:\n");
+    start();
+    t = run(&a, 0.0, 60);
+    CHECK(s_j.t.active, "no trial");
+    rd_pp_stop(&s_j, "the graphics device was lost", true);
+    lines();
+    w2 = s_with;
+    t = run(&a, t, 500);
+    CHECK(s_with == w2 && s_j.off && strstr(s_last, "the graphics device was lost"), "%s", s_last);
+    rd_pp_forget(&s_j, true);
+    rd_pp_scenery(&s_j, true, t);
+    t = run(&a, t, 500);
+    CHECK(s_with == w2 && s_j.off, "timed after a device loss");
+    none = rd_pp_why_none(&s_j, t, true);
+    CHECK(strcmp(none, "no more on this start: the graphics device was lost") == 0, "%s", none);
 }
 
 static RdAb s_ab;
@@ -325,7 +393,7 @@ static void testLog(void)
     s_nBegun = 0;
     double t = 0.0;
     const char *none = rd_pp_why_none(&s_j, 0.0, true);
-    CHECK(strcmp(none, "no play or cutscene now") == 0, "%s", none); /* no stage yet */
+    CHECK(strcmp(none, "no play, cutscene or title scene now") == 0, "%s", none); /* no stage yet */
     for (int i = 0; i < 400; i++) {
         const RdPpTag tag = rd_pp_begin(&s_j, 10, t, false, t >= 12000.0);
         if (i == 5) {
@@ -334,7 +402,7 @@ static void testLog(void)
         } else if (i == 30) {
             none = rd_pp_why_none(&s_j, t, false);
             CHECK(strstr(none, "every pipeline made") != NULL, "%s", none);
-        } else if (i == 65) {
+        } else if (i == 80) {
             none = rd_pp_why_none(&s_j, t, true);
             CHECK(strcmp(none, "being timed") == 0, "%s", none);
         }
@@ -362,7 +430,7 @@ static void testBlock(void)
     rd_pp_block_add(&b, false, 210, 32, 92, 2600, 10200, 32000);
     rd_pp_block_add(&b, true, 120, 28, 0, 0, 10100, 32000);
     (void)rd_pp_block_text(&b, &s_j, l, sizeof(l));
-    CHECK(strcmp(l, "VU pre-pass in play: on (no answer yet); pictures with it: 2, GPU 205.0 ms, "
+    CHECK(strcmp(l, "VU pre-pass in play: off (no answer yet); pictures with it: 2, GPU 205.0 ms, "
                     "of it the pre-pass 91.0 (2.5k vertices, 10.1k triangle slots), render thread "
                     "31.0 ms, 32.0k triangles; without it: 1, GPU 120.0 ms, render thread 28.0 ms, "
                     "32.0k triangles") == 0,
@@ -424,6 +492,7 @@ int main(void)
 {
     testHeld();
     testAnswers();
+    testClear();
     testWhere();
     testStages();
     testHold();

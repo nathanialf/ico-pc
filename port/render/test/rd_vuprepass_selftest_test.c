@@ -272,6 +272,48 @@ static void checkLossRung(RhiLimits *lim)
           "without the rung the pre-pass is off by the loss ladder: %s", g_rd.vuPrepassWhy);
 }
 
+/* 6d. a virtual graphics device (RhiLimits.firstDrawCompiles, issue 243): the
+ * pre-pass on and self-tested, the scenes drawn without it until it is timed the
+ * quicker; the same limits on a device's own driver, a phone's OpenGL ES row and
+ * that row on a virtual device: as before, never timed */
+static void checkVirtual(RhiLimits *lim)
+{
+    const char *had = getenv("ICO_RD_VU_PREPASS");
+    char saved[64] = "";
+    if (had) {
+        snprintf(saved, sizeof(saved), "%s", had);
+    }
+    const bool was = lim->firstDrawCompiles;
+    lim->vuPrepassOff = NULL;
+    lim->colorBytesPerPixel = 0u;
+
+    static const struct {
+        bool virt, row;
+        const char *env;
+        bool prepass, draws; /* the pre-pass on; the scenes drawn with it */
+        int way;             /* rd_scene_way: 0 not timed */
+    } cases[] = {
+        {false, false, NULL, true, true, 0},  {true, false, NULL, true, false, 1},
+        {true, false, "on", true, true, 0},   {true, false, "0", false, false, 0},
+        {false, true, NULL, false, false, 0}, {true, true, NULL, false, false, 0},
+    };
+
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        lim->firstDrawCompiles = cases[i].virt;
+        lim->vuPrepassOff = cases[i].row ? "a test row, OpenGL ES's" : NULL;
+        putEnv("ICO_RD_VU_PREPASS", cases[i].env);
+        rd__vu_prepass_init(lim);
+        CHECK(g_rd.vuPrepass == cases[i].prepass && rd_vu_prepass_on() == cases[i].draws &&
+                  rd_scene_way() == cases[i].way,
+              "case %zu: the pre-pass %d, drawn with %d, way %d", i, g_rd.vuPrepass,
+              rd_vu_prepass_on(), rd_scene_way());
+    }
+    putEnv("ICO_RD_VU_PREPASS", had ? saved : NULL);
+    lim->vuPrepassOff = NULL;
+    lim->firstDrawCompiles = was;
+    rd__vu_prepass_init(lim);
+}
+
 /* an attempt's mark file's first line (its environment variable: the
    zero-area cull's ICO_VU_ZERO_MARK, the discard-free twins'
    ICO_NODISCARD_MARK), on stderr for the script */
@@ -548,6 +590,7 @@ int main(int argc, char **argv)
         lim.vertexStores = stores;
         checkTable(&lim);
         checkLossRung(&lim);
+        checkVirtual(&lim);
     }
     rd_shutdown();
     if (failures) {

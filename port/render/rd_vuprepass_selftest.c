@@ -124,6 +124,7 @@
 #include "rd_vu_record.h"
 #include "rd_plain_ab.h" /* the record words' classes */
 #include "rd_vu_skin_check.h"
+#include "rd_pp_judge_run.h" /* rd__ppj_decide */
 #include "rd_fastps.h"
 #include "rd_native.h" /* the native draw's own check */
 #include "rd_nodiscard.h"
@@ -1078,6 +1079,7 @@ bool rd_vuprepass_selftest(void)
     if (!v.on) {
         g_rd.vuPrepass = false;
         snprintf(g_rd.vuPrepassWhy, sizeof g_rd.vuPrepassWhy, "by its self-test");
+        rd__ppj_decide(rhi_limits()); /* not timed in play then, and why */
         /* on Direct3D 11 (the record copied by the backend's compute
            shader since v0.10.0, d3d11_cmd.c): the state of the test's last
            draw (RhiStats.lastDrawText, NULL on the other backends), as the

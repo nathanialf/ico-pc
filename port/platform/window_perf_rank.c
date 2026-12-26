@@ -21,6 +21,7 @@
 #include "rd.h"              /* rd_vu_prepass_on */
 #include "rd_ab.h"           /* rd_ab_scenery_of: the in-play judge's scenery */
 #include "rd_ab_run.h"       /* rd_ab_scenery: the in-play judge */
+#include "rd_pp_judge.h"     /* rd_pp_title_scene: the pre-pass's timing */
 #include "rd_occ_pay.h"      /* rd_occ_pay_play: the occlusion test's measure in play */
 #include "../core/region.h"  /* stage_title: the boot logo and title's stage */
 #include "../game/capsule.h" /* ico_capsule_cost_line: the anchors in the block */
@@ -152,6 +153,11 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
        the judge's 2 s) */
     rd_ab_scenery(rd_ab_scenery_of(kind == SCENE_PLAY || kind == SCENE_SCENE, stage,
                                    ico_region_cur()->stage_title));
+    /* the pre-pass's timing (a virtual graphics device alone) takes the
+       title's scene too (rd_pp_judge.h) */
+    rd_ab_title_scene(rd_pp_title_scene(kind != SCENE_TITLE && kind != SCENE_OTHER &&
+                                            kind != SCENE_SCENE && kind != SCENE_PLAY,
+                                        stage, ico_region_cur()->stage_title));
     /* the occlusion test is measured in play alone (rd_occ_pay.h: a window
        of the 10 s block counts when every replay in it began in play) */
     rd_occ_pay_play(kind == SCENE_PLAY);

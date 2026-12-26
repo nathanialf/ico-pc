@@ -19,6 +19,7 @@
  *                again): no gap, measured from it after.
  */
 #include <stdio.h>
+#include <string.h>
 #include "rd_perf_gap.h"
 
 static int failures;
@@ -92,6 +93,23 @@ int main(void)
         CHECK(gp == -23 * (int64_t)MS && back == 0 && h.restarts == 1);
         /* the wrapper reports a restart as no gap */
         CHECK(!rd_perf_gap_step(&h, 788, 10 * MS, 40 * MS, &gp, &sk) && h.restarts == 2);
+    }
+    /* the line: what the numbers can say.  A 19.2 MHz counter whose upper half
+       is turned to nanoseconds without its remainder steps 357.9 ms back each
+       223.7 s, the time near 110 s before and after it; a counter begun again
+       stands near 0 after it */
+    {
+        char l[512];
+        (void)rd_perf_gap_back_text(6321, 1, 110330 * MS, 109999800000ull, 0.0, l, sizeof(l));
+        CHECK(strcmp(l, "GPU timestamps: the clock went back 330.2 ms at replay 6321, from 110.330 "
+                        "s to 110.000 s (1 of the run): a small step in the time the driver "
+                        "counts, which runs on from there: by itself no sign of a hang; not an "
+                        "overlap of replays") == 0);
+        (void)rd_perf_gap_back_text(12000, 2, 335000 * MS, 334650 * MS, 224.7, l, sizeof(l));
+        CHECK(strstr(l, "(2 of the run, 224.7 s after the one before): a small step") != NULL);
+        (void)rd_perf_gap_back_text(785, 1, 20699 * MS, 400 * MS, 0.0, l, sizeof(l));
+        CHECK(strstr(l, "went back 20299.0 ms") != NULL &&
+              strstr(l, "the counter began again near 0") != NULL && strstr(l, "hang") == NULL);
     }
     printf("rd_perf_gap_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;

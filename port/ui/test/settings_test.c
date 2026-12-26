@@ -34,6 +34,7 @@
 #include "ui_lang.h"             /* ui_settings_text_language */
 #include "settings_difficulty.h" /* the New Game draft */
 #include "settings_remap.h"      /* the remap items */
+#include "settings_journey.h"    /* ui_settings_set_scene_way_query */
 
 static void testBuild(void)
 {
@@ -1544,6 +1545,13 @@ static int statsShown(int *placed)
     return n;
 }
 
+static int s_way;
+
+static int wayNow(void)
+{
+    return s_way;
+}
+
 static void testPauseStats(void)
 {
     useConfig("version = 1\n");
@@ -1754,6 +1762,40 @@ static void testPauseStats(void)
         }
     }
     NonLinearCameraMove = 2;
+    /* how the 3D scenes are drawn: a line of its own under the counts, only
+       where the game times its two ways; every form of it clear of its label in
+       every language, and inside the block */
+    CHECK(statValue(UI_STR_STATS_WAY) == NULL, "no word of it without a query");
+    ui_settings_set_scene_way_query(wayNow);
+    frame(0);
+    CHECK(statValue(UI_STR_STATS_WAY) == NULL && statsShown(&placed) == 2 * 7,
+          "a device whose ways are not timed: seven lines");
+    static const int kWays[4] = {UI_STR_STATS_WAY_UNTIMED, UI_STR_STATS_WAY_DIRECT,
+                                 UI_STR_STATS_WAY_STEPS, UI_STR_STATS_WAY_DIRECT};
+    for (s_way = 1; s_way <= 4; s_way++) {
+        for (int g = 2; g <= 6; g++) {
+            NonLinearCameraMove = g;
+            frame(0);
+            v = statValue(UI_STR_STATS_WAY);
+            CHECK(v && strcmp(v, ui_str((UiStrId)kWays[s_way - 1])) == 0, "way %d: \"%s\"", s_way,
+                  v ? v : "(hidden)");
+            const int r = statLabel(ui_str(UI_STR_STATS_WAY));
+            const int en = statLabel(ui_str(UI_STR_STATS_ENEMIES));
+            const LtProperty *l = lt_ext_prop(r), *b = lt_ext_prop(r + 1);
+            CHECK(r >= 0 && en >= 0 && l->dispY > lt_ext_prop(en)->dispY + 12 && b->dispX >= 300 &&
+                      b->dispX + b->dispW == 594,
+                  "way %d, language %d: its place (x %d, y %d)", s_way, g, b->dispX, l->dispY);
+            const float lw = ui_measure_menu_text(lt_ext_row_size(r), lt_ext_row_text(r));
+            const float vw = ui_measure_menu_text(lt_ext_row_size(r + 1), lt_ext_row_text(r + 1));
+            CHECK(lw <= (float)l->dispW && lw + vw + 13.0f <= (float)b->dispW,
+                  "way %d, language %d: %.0f in %d and %.0f in %d", s_way, g, (double)lw, l->dispW,
+                  (double)vw, b->dispW);
+            CHECK(statsShown(&placed) == 2 * 8 && placed, "way %d: eight lines, in place", s_way);
+        }
+    }
+    NonLinearCameraMove = 2;
+    s_way = 0;
+    ui_settings_set_scene_way_query(NULL);
     ico_opt_set_developer_mode(0);
     ico_opt_set_stick_fix(0);
     ico_opt_set_mirror(0);

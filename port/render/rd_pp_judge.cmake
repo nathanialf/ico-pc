@@ -34,7 +34,7 @@ endif()
 #                     the two without it recording no pass
 #   rd_pp_judge_keys  every pipeline the frames draw with in the start-up set, the
 #                     game's own start-up tests run first or not, and what the
-#                     form without it asks for in the second set
+#                     form with it asks for in the second set
 #   rd_held_make      what neither set holds and the second set made while the
 #                     picture is held, none between two pictures of play, also for
 #                     a command left out so far and for another mesh
@@ -56,20 +56,20 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET ico_rhi_opengl
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pp_judge_${_m}")
         set(_pj_out "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pp_judge_${_m}")
         set(_pj_a "ICO_RD_AB=on")
-        set(_pj_ra "stats: VU pre-pass timed in play .on.: [1-9][0-9]* replays with it, 0 without")
+        set(_pj_ra "stats: VU pre-pass timed in play .off.: [1-9][0-9]* replays with it, 0 without")
         set(_pj_more -DFX_A=prepass_vertices)
         if(_m STREQUAL "ab")
             set(_pj_b "ICO_RD_AB=off")
-            set(_pj_rb "stats: VU pre-pass on: 0 passes.*timed in play .on.: 0 replays with it, [1-9][0-9]* without[^\n]*recorded: 0 with it, 0 without")
+            set(_pj_rb "stats: VU pre-pass on: 0 passes.*timed in play .off.: 0 replays with it, [1-9][0-9]* without[^\n]*recorded: 0 with it, 0 without")
         elseif(_m STREQUAL "alt")
             set(_pj_b "ICO_RD_AB=alt")
-            set(_pj_rb "stats: VU pre-pass timed in play .on.: 2 replays with it, 2 without[^\n]*recorded: [1-9][0-9]* with it, 0 without")
+            set(_pj_rb "stats: VU pre-pass timed in play .off.: 2 replays with it, 2 without[^\n]*recorded: [1-9][0-9]* with it, 0 without")
             list(APPEND _pj_more "-DARGS=--repeat|4")
         else()
             set(_pj_b "ICO_RD_AB=off")
             set(_pj_ra "stats: VU pre-pass on: [1-9][0-9]* passes")
             set(_pj_rb "${_pj_ra}")
-            list(APPEND _pj_more -DFX_B=prepass_vertices "-DFORBID_B=timed in play .on.:")
+            list(APPEND _pj_more -DFX_B=prepass_vertices "-DFORBID_B=timed in play")
         endif()
         if(_m STREQUAL "keys")
             add_test(NAME rd_pp_judge_keys

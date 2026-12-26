@@ -4,11 +4,12 @@
 # the game is played: rd_replay_tool --keys over every frame of LIST with the
 # pre-pass (ICO_RD_AB=on) and without it (off), at Original 4:3 1x and Enhanced
 # 4:3 2x, and at the first again after the game's own start-up tests
-# (--game-selftests: the paths only they turn on): exit 0, none missing.  With
-# it the start-up set alone holds what the frames draw with ("later" only the
-# lean, premultiplied and early entries of the VU passes, which a stand-in
-# draws meanwhile); without it the programs' own entries are "later" too, the
-# second set's (rd__vu_second_keys), and some are.  No device: SKIP (77).
+# (--game-selftests: the paths only they turn on): exit 0, none missing.  Without
+# it, the start's form there, the start-up set alone holds what the frames draw
+# with ("later" only the lean, premultiplied and early entries of the VU passes,
+# which a stand-in draws meanwhile); with it the record's stages and the two
+# main shaders are "later" too, the second set's (rd__vu_second_keys), and some
+# are.  No device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DOUT=<a folder the test may write> -DLIST=<list>
 # -DFIXTURE_TOOL=... -DFIXTURES=... -DFIXTURE_HELPERS=...
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
@@ -35,12 +36,13 @@ foreach(dump IN LISTS vuDumps)
         message(SEND_ERROR "${dump} ${s} ICO_RD_AB=${form}: exit ${rc}: ${missing}\n${err}")
         math(EXPR failures "${failures} + 1")
       endif()
-      # a program's own entry (vertex shader 4 to 13) is the second set's: asked
-      # for without the pre-pass, never with it (the start-up tests made the
-      # few of these frames before)
-      string(REGEX MATCH "key: LATER[^\n]* vs ([4-9]|1[0-3]) fs [^\n]*" own "${out}")
-      if((form STREQUAL "on" AND own) OR (form STREQUAL "off" AND NOT own AND NOT s STREQUAL "game"))
-        message(SEND_ERROR "${dump} ${s} ICO_RD_AB=${form}: a program's own entry: \"${own}\"")
+      # a drawing key of the pre-pass (vertex shader
+      # 35, 36: vu_merge_main_vs, vu_particle_main_vs) is
+      # the second set's: asked for with it, never without (the start-up tests
+      # made the few of these frames before)
+      string(REGEX MATCH "key: LATER[^\n]* vs (3[56]) fs [^\n]*" own "${out}")
+      if((form STREQUAL "off" AND own) OR (form STREQUAL "on" AND NOT own AND NOT s STREQUAL "game"))
+        message(SEND_ERROR "${dump} ${s} ICO_RD_AB=${form}: a drawing key of the pre-pass: \"${own}\"")
         math(EXPR failures "${failures} + 1")
       endif()
       string(REGEX MATCH "keys: [0-9]+ asked[^\n]*" line "${out}")

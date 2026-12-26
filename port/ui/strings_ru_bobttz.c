@@ -1110,4 +1110,9 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     /* ---- new since v0.12.7: English until translated ---- */
     /* "Watch the ending credits again. Start leaves them and comes back here." */
     [UI_STR_EXTRAS_CREDITS_NOTE] = NULL,
+    /* ---- new since v0.12.8: English until translated ---- */
+    [UI_STR_STATS_WAY] = NULL,         /* "3D scenes" */
+    [UI_STR_STATS_WAY_UNTIMED] = NULL, /* "direct, not timed yet" */
+    [UI_STR_STATS_WAY_DIRECT] = NULL,  /* "direct, timed" */
+    [UI_STR_STATS_WAY_STEPS] = NULL,   /* "two steps, timed" */
 };

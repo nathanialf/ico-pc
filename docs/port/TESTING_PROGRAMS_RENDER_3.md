@@ -646,32 +646,36 @@ the start-up screen as the renderer draws it, and three entries the first page h
   and the buffer is kept. Every time is made up, the start's too (`ICO_GL_FAKE_UPLOAD_MS`), so a
   busy machine's own waits decide nothing.
 - `rd_pp_judge_test.c` (`rd_pp_judge`; `rd_pp_judge.cmake`, CPU): the VU pre-pass timed in play
-  ([PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)) on made-up pictures: quicker with it by
-  15 % it stays on, slower it goes off and stays off in the next stage, within 5 % the form in force
-  stays, long pictures now and then change nothing; pictures 15 % either way at random turn it off in
-  at most 10 of 1000 runs; the lines whole; no trial in a movie or a menu, within 2 s of a loaded
-  save state, on a device's own driver, with a pipeline missing or beside another attempt's; once a
-  stage, eight a run; a renderer made again, a device loss; the 10 s line;
+  ([PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)) on made-up pictures: it starts
+  off; slower with it by 15 % it stays off, quicker it goes on and stays on in the next stage, within
+  5 % the form in force stays, long pictures now and then change nothing; pictures 15 % either way at
+  random turn it on in at most 10 of 1000 runs; five times slower is answered after 24 pictures with it
+  at most and no other stage is timed; the lines whole; the title's scene is timed, a movie or a menu
+  is not, nor anything within 2 s of a loaded save state, on a device's own driver, with a pipeline
+  missing or beside another attempt's; once a stage, eight a renderer; a renderer made again is timed
+  anew, also after a hang's sign, and not after a device loss; what the pause menu says; the 10 s line;
   a stage given up has no answer of its own; the trial's beginning, the pictures a second in it by form and after the answer; `rd_held_make.h`: none
   in play nor in a hold's first half second, then a quarter of the hold at most.
 - `rd_held_make_test.c` (`rd_held_make`): on llvmpipe's OpenGL as a virtual graphics device, the
-  start-up set holds no pipeline of the draws without the VU pre-pass and has the native forms of each
-  VU draw it holds; 200 pictures of play and the start-up screen make none though three were asked
-  for; a load makes the three one a picture, those of the draws without the pre-pass first, and no
-  other; after an answer for off a picture with a new command, or one whose pipeline is missing, is
-  drawn with the pre-pass and makes none; one eight pictures did not ask for is not waited for; a
+  scenes start without the VU pre-pass: the start-up set holds none of its pipelines, the second set all
+  15 stages of the record and the drawing ones, and each VU draw of the start-up set has its native
+  forms there; 200 pictures of play and the start-up screen make none though three were asked
+  for; a load makes the three one a picture, those of the draws with the pre-pass first, and no
+  other; after an answer for on a picture with a new command, or one whose pipeline is missing, is
+  drawn without the pre-pass and makes none; one eight pictures did not ask for is not waited for; a
   command left out of every picture has its planned pipeline made in a load before a picture goes
-  without the pre-pass, and does not hold it on after that; another mesh in the same record whose
+  with the pre-pass, and does not hold it off after that; another mesh in the same record whose
   alpha plans another pipeline is a new command, one that plans the same is not; no trial without GPU
-  times; a save state loaded in a trial ends it with no answer; a start-up check's replay is drawn
-  with the pre-pass and not judged. No device: SKIP.
+  times nor of pictures with nothing for the pre-pass; a save state loaded in a trial ends it with no answer; a start-up check's replay is drawn
+  with the pre-pass and not judged; a renderer made again after a hang's sign starts without it and is
+  timed again. No device: SKIP.
 - `rd_vu_env_ab.cmake` as `rd_pp_judge_ab`, `rd_pp_judge_alt` and `rd_pp_judge_same`, and
   `rd_pp_judge_keys.cmake` (`rd_pp_judge_keys`): the fixtures of `test/fixtures/lists/pp_judge.txt`
   on llvmpipe's OpenGL as a virtual graphics device (`ICO_GL_FAKE_LATE_COMPILE_MS`): every target the
   same bytes with the pre-pass and without it, and after replays with, without, without and with it;
   no pass recorded in the replays without it. `_keys`, the game's own start-up tests run first or not:
   every pipeline the frames draw with in the start-up set, but the entries a stand-in draws
-  meanwhile and, without the pre-pass, the programs' own. `_same` leaves the fake out: the switch
+  meanwhile and, with the pre-pass, its own. `_same` leaves the fake out: the switch
   changes nothing, the pre-pass draws. No device: SKIP.
 - `rd_shot_draws_test.c`: a capture's character draws in words on made-up frames: the bones' largest
   value, ones not finite, the move since the tick before, a payload that does not hold them, the

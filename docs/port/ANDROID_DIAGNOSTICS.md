@@ -1230,8 +1230,11 @@ causes in it, each on its own lines. The lines to read, in the log's order:
   restarted at the stall, and the figure was how long it had run since its last restart. The gap is
   now not measured in that case (`rd_perf_gap_step_ex`): the stall line reads `the GPU's timestamp
   clock went back 20699.4 ms since the replay before (a counter restart: no gap to measure)` and the
-  log gets `rd: GPU timestamps: the clock went back 20699.4 ms at replay 785 (restart 1 of the run;
-  ...)` (first 8, then every 100th). A restart at every stall is more evidence for a power-state
+  log gets `rd: GPU timestamps: the clock went back 20299.0 ms at replay 785, from 20.699 s to 0.400 s
+  (1 of the run): the counter began again near 0 ...` (first 8, then every 100th). A step that leaves
+  the time far from 0 reads `a small step in the time the driver counts, which runs on from there: by
+  itself no sign of a hang`: Mesa's Intel driver makes one of up to 357.9 ms every 223.7 s
+  ([PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)). A restart at every stall is more evidence for a power-state
   change of the GPU at the stall (a hypothesis; the kernel nodes are unreadable there).
 
 ## The opening's frames in a release candidate

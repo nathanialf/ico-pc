@@ -3966,10 +3966,12 @@ static void vuPrepassRun(const RdFrame *f, int keep)
             if (!e->frame.group.id) {
                 e->count = 0; /* no FrameCB for its target: the old way */
             }
-            if (e->count) {
-                e->ppSig =
-                    rd__ppj_command(f, c, &st, e->src.p.prog, e->src.vs,
-                                    e->src.p.clip == RD_VU_CLIP_SCISSOR, e->src.m, &e->src.vcb);
+            if (e->count && rd__ppj_asks()) {
+                RdPipeKeyInt stages[5];
+                const uint32_t ns = vuPreKeys(e, stages);
+                e->ppSig = rd__ppj_command(f, c, &st, e->src.p.prog, e->src.vs,
+                                           e->src.p.clip == RD_VU_CLIP_SCISSOR, e->src.m,
+                                           &e->src.vcb, stages, ns);
             }
             s_preN++;
         }
@@ -4015,12 +4017,12 @@ static void vuPrepassRun(const RdFrame *f, int keep)
     if (rd__vu_record_skip(nv + nt)) {
         return; /* [dev] vu_prepass_min: every entry keeps rec 0, the old way */
     }
-    bool known = true; /* no command would make a pipeline without the record */
+    bool known = true; /* no command would make a pipeline with the record */
     for (uint32_t i = 0; i < s_preN && known; i++) {
         known = !s_pre[i].count || rd__ppj_cmd_known(s_pre[i].ppSig);
     }
     if (rd__ppj_skip(vel, known)) {
-        return; /* left out while it is timed or once it was the slower (rd_pp_judge.h) */
+        return; /* left out until it is timed the quicker (rd_pp_judge.h) */
     }
     const uint32_t rowsV = vuRows(nv), rowsT = vuRows(nt);
     uint32_t rows = s_recRows > RD_VU_REC_ROWS_MIN ? s_recRows : RD_VU_REC_ROWS_MIN;
@@ -4847,6 +4849,7 @@ void rd__vu_prepass_init(const RhiLimits *lim)
                 "triangle's own vertex shader",
                 g_rd.vuPrepassWhy);
     }
+    rd__ppj_decide(lim); /* a virtual graphics device: timed in play, or why not */
 }
 
 void rd__set_vu_prepass(bool on)
@@ -5050,7 +5053,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         return;
     }
     if (pre && pre->count) {
-        rd__ppj_cmd_begin(pre->ppSig); /* its pipelines without the pre-pass (rd_pp_judge_run.h) */
+        rd__ppj_cmd_begin(pre->ppSig); /* its pipelines with the pre-pass (rd_pp_judge_run.h) */
     }
     /* lists 4-6's zero work (rd_zero_cut.h): a FIX 0 mesh or a particle
        command none of whose sprites adds a level not drawn, where SCENE's

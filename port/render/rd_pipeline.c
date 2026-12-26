@@ -3878,7 +3878,7 @@ static void twinBegin(uint32_t most, bool drawOnce)
            limit, port/platform/gpu_hang.c ico_pipe_note_creating) */
         int w = snprintf(s_batchNote, sizeof(s_batchNote),
                          "creating %u pipelines of the %s in the background: %s", nb,
-                         rd__ppj_own_has(&s_twin.bk[0])        ? "set without the VU pre-pass"
+                         rd__ppj_own_has(&s_twin.bk[0])        ? "set with the VU pre-pass"
                          : rd__vl_key_is_lean(s_twin.bk[0].fs) ? "lean pixel entries"
                          : rd__vpm_key_is_pm(s_twin.bk[0].fs) || rd__vez_key_is(s_twin.bk[0].fs)
                              ? "premultiplied lean entries"
@@ -3920,7 +3920,7 @@ static bool twinUsers(void)
     return rd__nd_on() || rd__fps_on() || rd__op_on() || rd__vl_on() || rd__vpm_on();
 }
 
-/* a virtual graphics device: the queue (the draws without the VU pre-pass that
+/* a virtual graphics device: the queue (the draws with the VU pre-pass that
    pictures asked for first: the choice of the form waits for them, the others
    have stand-ins), one pipeline after a picture while a stage load of the game
    holds the picture (not the start-up screen's pictures) and drawn with once
@@ -3933,7 +3933,7 @@ void rd__held_picture_note(bool keep)
     RdHeldMake e;
     if (rd_held_picture(&s_held, keep && rd__ab_in_game(), rd__now_ms(), &e)) {
         rd__log("pipelines: %u made while a load held the picture for %.1f s: %.0f ms in all, the "
-                "longest %.0f ms; still to make, at the next load: %u of those without the VU "
+                "longest %.0f ms; still to make, at the next load: %u of those with the VU "
                 "pre-pass, %u in all",
                 e.made, (rd__now_ms() - e.sinceMs) / 1000.0, e.spentMs, e.longestMs,
                 rd__ppj_own_left(), s_twin.n);
@@ -5404,8 +5404,8 @@ static uint32_t enumerateAll(RdPipeKeyInt *out, uint32_t max)
  * shader data (rd_uber.c) a key the attachment read draws is its image
  * alone and DATE's stencil keys are gone (rd_dst_read.c
  * rd__enumerate_uber). */
-/* second: the draws without the VU pre-pass on a device that draws with it
- * (rd_pp_judge_run.h), alone */
+/* second: the draws the other way than the start-up set's on a device with the
+ * VU pre-pass (rd_mesh.c enumerateVuDraws), alone */
 static uint32_t enumerateReach(RdPipeKeyInt *out, uint32_t max, bool second)
 {
     const bool dyn = g_rd.dynDepth || g_rd.dynBlend;

@@ -3523,9 +3523,16 @@ static uint32_t addVuPlan(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint64_t 
     return n;
 }
 
+static uint32_t lampsMsKeys(RdPipeKeyInt *out, uint32_t max, uint32_t n, bool with);
+
 /* The lamps' 4-sample keys (rd_bench_pipes.h): in the start-up set
    (enumerateVuDraws), and the keys the rc bench's LAMPS4 makes again */
 uint32_t rd__lamps_ms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
+{
+    return lampsMsKeys(out, max, n, rd__ppj_base_with());
+}
+
+static uint32_t lampsMsKeys(RdPipeKeyInt *out, uint32_t max, uint32_t n, bool with)
 {
     /* the lamps' meshes in their 4-sample pass (rd_lamps.h LOWRESMS, list 7
        on WORK2; a key there is the same key at 4 samples, rd_pipeline.c
@@ -3547,7 +3554,7 @@ uint32_t rd__lamps_ms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
             for (int i = 0; i < np; i++) {
                 RdPipeKeyInt k = dp[i].key;
                 k.gs.program = RD_PROG_PRELIT;
-                k.vs = g_rd.vuPrepass ? RD_VS_VU_MAIN : RD_VS_VU_PRELIT;
+                k.vs = with ? RD_VS_VU_MAIN : RD_VS_VU_PRELIT;
                 k.fs = RD_FS_VU;
                 k.gs.msaa = 4;
                 n = rd__add_pipe_key(out, max, n, &k);
@@ -3571,8 +3578,9 @@ uint32_t rd__lamps_ms_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
  * field (the dumps' materials take 0x01, 0x30, 0x40, 0x46 and 0x5A) */
 #define VU_TEST_AT_GT64_RGBONLY 0x5340Dull
 
-/* second: the keys of the draws without the pre-pass on a device that draws
-   with it (rd__vu_second_raw), not the start-up set's */
+/* second: the keys of the draws the other way than the start-up set's, on a
+   device with the pre-pass (rd__vu_second_raw): with it where it is timed in
+   play (rd_pp_judge_run.h: the set draws without it), else without it */
 static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n, bool second)
 {
     static const uint64_t kTests[] = {RD_TEST_Z_GEQUAL, RD_TEST_AT_GT64_FBONLY,
@@ -3581,7 +3589,8 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n, bo
                                   RD_BLEND_CD_SUB_CS_AS};
     uint8_t vsList[RD_VS_VU_PARTICLE - RD_VS_VU_PRELIT + 1], progList[sizeof(vsList)];
     uint32_t nv = 0;
-    if (g_rd.vuPrepass && !second) {
+    const bool with = g_rd.vuPrepass && rd__ppj_base_with() != second;
+    if (with) {
         vsList[nv] = RD_VS_VU_MAIN;
         progList[nv++] = RD_PROG_PRELIT;
         vsList[nv] = RD_VS_VU_PARTICLE_MAIN;
@@ -3599,7 +3608,7 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n, bo
         }
     }
     const uint32_t vuFirst = n; /* the VU keys from here (the native draw's derive) */
-    /* Z ALWAYS (the last test) for the record path's two shaders only */
+    /* Z ALWAYS (the last test) not without the pre-pass on the device */
     const size_t nt = sizeof(kTests) / sizeof(kTests[0]) - (g_rd.vuPrepass ? 0u : 1u);
     for (uint32_t v = 0; v < nv; v++) {
         for (size_t t = 0; t < nt; t++) {
@@ -3676,12 +3685,11 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n, bo
     }
     /* the lamps' meshes in their 4-sample pass (rd__lamps_ms_keys) */
     const uint32_t lamps = n < max ? n : max;
-    n = rd__lamps_ms_keys(out, max, n);
+    n = lampsMsKeys(out, max, n, with);
     if (second) {
         uint32_t kept = lamps;
         for (uint32_t i = lamps; i < n && i < max; i++) {
-            if (out[i].vs == RD_VS_VU_MAIN) {
-                out[i].vs = RD_VS_VU_PRELIT;
+            if (out[i].vs == (with ? RD_VS_VU_MAIN : RD_VS_VU_PRELIT)) {
                 out[kept++] = out[i]; /* the native draw's are the start-up set's */
             }
         }
@@ -3690,9 +3698,13 @@ static uint32_t enumerateVuDraws(RdPipeKeyInt *out, uint32_t max, uint32_t n, bo
     return n;
 }
 
+static uint32_t preStageKeys(RdPipeKeyInt *out, uint32_t max, uint32_t n);
+
 uint32_t rd__vu_second_raw(RdPipeKeyInt *out, uint32_t max)
 {
-    return enumerateVuDraws(out, max, 0u, true);
+    /* where it is timed, the record's stages are not the start-up set's either */
+    const uint32_t n = rd__ppj_wanted() ? preStageKeys(out, max, 0u) : 0u;
+    return enumerateVuDraws(out, max, n, true);
 }
 
 /* With the pre-pass the pre-pass's ten entries (rd__vu_pre_key) and the
@@ -3700,25 +3712,32 @@ uint32_t rd__vu_second_raw(RdPipeKeyInt *out, uint32_t max)
  * camera test under R and under G, the colour planes, the particles'
  * stage), then the drawing keys (enumerateVuDraws).  One module set on
  * every device and in every state: no variant to choose. */
-uint32_t rd__enumerate_reachable_vu(RdPipeKeyInt *out, uint32_t max, uint32_t n)
+static uint32_t preStageKeys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
 {
-    for (uint8_t v = RD_VS_VU_PRE_FIRST; g_rd.vuPrepass && v <= RD_VS_VU_PRE_LAST; v++) {
+    for (uint8_t v = RD_VS_VU_PRE_FIRST; v <= RD_VS_VU_PRE_LAST; v++) {
         const RdPipeKeyInt k = rd__vu_pre_key(v);
         n = rd__add_pipe_key(out, max, n, &k);
     }
-    if (g_rd.vuPrepass) {
-        static const struct {
-            uint8_t vs, mask;
-        } kStages[] = {{RD_VS_VU_TRI_RULE_PRE, 0xF},
-                       {RD_VS_VU_TRI_TICK_PRE, 0x1},
-                       {RD_VS_VU_TRI_TICK_PRE, 0x2},
-                       {RD_VS_VU_TRI_PLANES_PRE, 0xF},
-                       {RD_VS_VU_PARTICLE_PRE, 0xF}};
 
-        for (size_t i = 0; i < sizeof(kStages) / sizeof(kStages[0]); i++) {
-            const RdPipeKeyInt k = rd__vu_stage_key(kStages[i].vs, kStages[i].mask);
-            n = rd__add_pipe_key(out, max, n, &k);
-        }
+    static const struct {
+        uint8_t vs, mask;
+    } kStages[] = {{RD_VS_VU_TRI_RULE_PRE, 0xF},
+                   {RD_VS_VU_TRI_TICK_PRE, 0x1},
+                   {RD_VS_VU_TRI_TICK_PRE, 0x2},
+                   {RD_VS_VU_TRI_PLANES_PRE, 0xF},
+                   {RD_VS_VU_PARTICLE_PRE, 0xF}};
+
+    for (size_t i = 0; i < sizeof(kStages) / sizeof(kStages[0]); i++) {
+        const RdPipeKeyInt k = rd__vu_stage_key(kStages[i].vs, kStages[i].mask);
+        n = rd__add_pipe_key(out, max, n, &k);
+    }
+    return n;
+}
+
+uint32_t rd__enumerate_reachable_vu(RdPipeKeyInt *out, uint32_t max, uint32_t n)
+{
+    if (rd__ppj_base_with()) {
+        n = preStageKeys(out, max, n);
     }
     rd__ppj_set_changed(); /* the keys may be others: what the draws ask for learnt again */
     return enumerateVuDraws(out, max, n, false);

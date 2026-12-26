@@ -2040,8 +2040,8 @@ static bool timeReplays(const char *dump, const RdFrame *pf, const RdFrame *f, c
 /* a key the picture does without until it is made: a VU pass's lean,
  * premultiplied or early entry, drawn by its stand-in and made in the
  * background (rd__pipeline_twin; on a virtual graphics device while a load
- * holds the picture), or one of the set for the draws without the VU
- * pre-pass where it is timed in play (rd_pp_judge_run.h) */
+ * holds the picture), or one of the set for the draws with the VU pre-pass
+ * where it is timed in play (rd_pp_judge_run.h) */
 static bool keyLater(const RdPipeKeyInt *k)
 {
     static RdPipeKeyInt second[256];

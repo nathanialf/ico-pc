@@ -1,4 +1,4 @@
-/* rd_pp_ahead.c: the pipelines a VU command would ask for without the
+/* rd_pp_ahead.c: the pipelines a VU command would ask for with the
  * pre-pass, planned before any draw of the picture (rd_pp_judge_run.h
  * rd__ppj_command).  A command is known by them and by its state: another
  * mesh, texture or fade that changes the plan makes it another command, one
@@ -12,7 +12,7 @@
 #include "rd_replay.h"
 #include "rd_zfirst.h"
 
-#define AHEAD_KEYS 16u
+#define AHEAD_KEYS 24u
 
 typedef struct Ahead {
     RdPipeKeyInt k[AHEAD_KEYS];
@@ -20,23 +20,28 @@ typedef struct Ahead {
 } Ahead;
 
 static void plan(Ahead *a, const Replay *r, const RdStateBlock *s, const DrawSetup *ds,
-                 uint8_t prog, uint8_t progVs, bool plane, RdAlphaRange as)
+                 uint8_t prog, uint8_t vs, bool plane, RdAlphaRange as)
 {
     RdDrawPass dp[8];
-    const int n = rd__cmdskip_plan_compute(r, s, ds, prog, progVs, plane, as, dp);
+    const int n = rd__cmdskip_plan_compute(r, s, ds, prog, vs, plane, as, dp);
     for (int i = 0; i < n; i++) {
         a->n = rd__add_pipe_key(a->k, AHEAD_KEYS, a->n, &dp[i].key);
     }
 }
 
 uint64_t rd__ppj_command(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, uint8_t prog,
-                         uint8_t progVs, bool cuts, const RdMeshRec *m, const IcoVuCB *vcb)
+                         uint8_t progVs, bool cuts, const RdMeshRec *m, const IcoVuCB *vcb,
+                         const RdPipeKeyInt *pre, uint32_t npre)
 {
     if (!rd__ppj_asks()) {
         return 0u;
     }
     Ahead a;
     memset(&a, 0, sizeof(a));
+    const uint8_t vs = rd__ppj_with_vs(progVs);
+    for (uint32_t i = 0; i < npre; i++) {
+        a.n = rd__add_pipe_key(a.k, AHEAD_KEYS, a.n, &pre[i]); /* the record's stages */
+    }
     DrawSetup ds;
     memset(&ds, 0, sizeof(ds));
     ds.tc = rd__target_rec(st->color);
@@ -73,9 +78,9 @@ uint64_t rd__ppj_command(const RdFrame *f, const RdCmd *c, const RdStateBlock *s
         for (int i = 0; i < dates * reads; i++) {
             r.dateStNow = i % dates;
             r.passOpen = r.passReadable = i / dates;
-            plan(&a, &r, st, &ds, prog, progVs, plane, as);
+            plan(&a, &r, st, &ds, prog, vs, plane, as);
             if (cuts && !st->ds.abe) {
-                plan(&a, &r, &fan, &ds, prog, progVs, plane, as);
+                plan(&a, &r, &fan, &ds, prog, vs, plane, as);
             }
         }
         g_rdPerf.alphaOnePass = onePass;

@@ -323,6 +323,18 @@ static void testSigns(void)
     CHECK(rd_perf_reset_counted(RD_RESET_HANG) && rd_perf_reset_counted(RD_RESET_TWICE) &&
           rd_perf_reset_counted(RD_RESET_RESTART));
     CHECK(!rd_perf_reset_counted(RD_RESET_IDLE) && !rd_perf_reset_counted(RD_RESET_NONE));
+    /* a hang is work lost or run again: stamps of finished work unwritten, or
+       a picture's first list run twice.  The clock's step alone is none, on
+       any device: 330.2 ms back with every stamp there (Mesa's Intel driver
+       counting a 19.2 MHz counter, behind virgl) */
+    CHECK(rd_perf_reset_hang(rd_perf_reset_sign(20, false, 330200000ull, 0)));
+    CHECK(rd_perf_reset_hang(rd_perf_reset_sign(0, true, 0, 0)));
+    CHECK(!rd_perf_reset_hang(rd_perf_reset_sign(0, false, 330200000ull, 0)));
+    CHECK(!rd_perf_reset_hang(RD_RESET_IDLE) && !rd_perf_reset_hang(RD_RESET_NONE));
+    /* OpenGL and Direct3D, which have no slot clock: the step is no sign at all */
+    CHECK(rd_perf_reset_sign_clockless(330200000ull, false) == RD_RESET_NONE);
+    CHECK(rd_perf_reset_sign_clockless(330200000ull, true) == RD_RESET_IDLE);
+    CHECK(rd_perf_reset_sign_clockless(0, true) == RD_RESET_NONE);
 
     double ms = 99.0;
     /* the stall at :1106: replay 2075 submitted 19.5 ms after 2074, whose

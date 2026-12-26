@@ -817,10 +817,12 @@ void rd__ckr_vu_inputs(char *out, size_t cap)
 {
     char tg[160];
     rd__ckr_targets(tg, sizeof tg);
+    /* the pre-pass as the checks draw: with it where it is on, whatever play
+       draws with just then (rd_pp_judge_run.h) */
     snprintf(out, cap,
              "%s, VU pre-pass %s (%s), zero-area cull %s, discard-free twins %s, fast pixel build "
              "%s, one-pass blend %s, destination read %u, depth first %s, native draw %s",
-             tg, rd_vu_prepass_on() ? "on" : "off", rd__vu_record_name(),
+             tg, g_rd.vuPrepass ? "on" : "off", rd__vu_record_name(),
              rd__vu_zero_on() ? "on" : "off", rd__nd_on() ? "on" : "off",
              rd__fps_on() ? "on" : "off", rd__op_on() ? "on" : "off", (unsigned)g_rd.dstMode,
              rd__zf_on() ? "on" : "off",

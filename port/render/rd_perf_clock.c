@@ -284,6 +284,16 @@ bool rd_perf_reset_counted(int sign)
     return sign == RD_RESET_HANG || sign == RD_RESET_TWICE || sign == RD_RESET_RESTART;
 }
 
+bool rd_perf_reset_hang(int sign)
+{
+    return sign == RD_RESET_HANG || sign == RD_RESET_TWICE;
+}
+
+int rd_perf_reset_sign_clockless(uint64_t backNs, bool noted)
+{
+    return backNs != 0 && noted ? RD_RESET_IDLE : RD_RESET_NONE;
+}
+
 int rd_perf_idle(const RdPerfIdleIn *in, double *idleMs)
 {
     *idleMs = 0.0;

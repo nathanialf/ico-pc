@@ -1397,6 +1397,8 @@ static void gpuGap(RdPerfRecord *r, uint64_t t0, uint64_t last)
 
     uint64_t back;
     static uint32_t s_backLogged;
+    static double s_backMs; /* the last one's, on the CPU's clock */
+    const uint64_t lastWas = s_gap.lastNs;
 
     if (rd_perf_gap_step_ex(&s_gap, r->replay, t0, last, &gap, &skipped, &back)) {
         r->gpuGapNs = gap;
@@ -1405,11 +1407,14 @@ static void gpuGap(RdPerfRecord *r, uint64_t t0, uint64_t last)
     } else if (back != 0) {
         r->gpuGapBackNs = back;
         const uint32_t n = ++s_backLogged;
+        const double now = rd__now_ms();
         if (n <= 8u || n % 100u == 0u) {
-            rd__log("GPU timestamps: the clock went back %.1f ms at replay %u (restart %u of the "
-                    "run; the time a restarted counter had run, not an overlap of replays)",
-                    (double)back / 1e6, r->replay, n);
+            char line[512];
+            rd_perf_gap_back_text(r->replay, n, lastWas, t0, n > 1u ? (now - s_backMs) / 1000.0 : 0,
+                                  line, sizeof(line));
+            rd__log("%s", line);
         }
+        s_backMs = now;
     }
 }
 
@@ -1752,11 +1757,11 @@ void rd__perf_collect_gpu(void)
             endMs = (double)(r->gpuDoneValid == 1 ? clk.waitEndNs : clk.waitBeginNs) / 1e6;
         }
     } else if (r->gpuGapBackNs != 0) {
-        /* no slot clock (OpenGL, Direct3D): a counter restart judged by the
-           notes alone */
-        const int idle = __atomic_load_n(&s_idleNotes, __ATOMIC_ACQUIRE) != s_pendingNotes[slot];
-        r->gpuResetSign = (uint8_t)rd_perf_reset_sign(0, false, r->gpuGapBackNs, idle);
-        r->gpuIdleMs = idle ? -1.0 : 0.0;
+        /* no slot clock (OpenGL, Direct3D): the clock's step alone is no
+           sign of a reset */
+        const bool noted = __atomic_load_n(&s_idleNotes, __ATOMIC_ACQUIRE) != s_pendingNotes[slot];
+        r->gpuResetSign = (uint8_t)rd_perf_reset_sign_clockless(r->gpuGapBackNs, noted);
+        r->gpuIdleMs = noted ? -1.0 : 0.0;
     }
     /* the picture-health report (rd_health.h, issue 179): counts and a
        compare a record, nothing switched */

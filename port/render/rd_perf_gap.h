@@ -22,6 +22,7 @@
 #define RD_PERF_GAP_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #define RD_PERF_GAP_MAX_NS 60000000000ll /* 60 s */
@@ -53,5 +54,14 @@ bool rd_perf_gap_step(RdPerfGap *g, uint32_t replay, uint64_t firstNs, uint64_t 
    result. */
 bool rd_perf_gap_step_ex(RdPerfGap *g, uint32_t replay, uint64_t firstNs, uint64_t lastNs,
                          int64_t *gapNs, uint32_t *skipped, uint64_t *backNs);
+
+/* The clock went back at a replay: its line (without "rd: ") into out.
+   nth: of the run; wasNs the last stamp before it, nowNs the first after;
+   sinceS after the one before, 0 the first.  What the numbers can say: near
+   0 after it, the counter began again (restarted, or come round); else the
+   time stepped back a little and ran on, how the driver counts it and
+   nothing of the GPU's work */
+int rd_perf_gap_back_text(uint32_t replay, uint32_t nth, uint64_t wasNs, uint64_t nowNs,
+                          double sinceS, char *out, size_t cap);
 
 #endif /* RD_PERF_GAP_H */

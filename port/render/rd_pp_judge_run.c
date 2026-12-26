@@ -33,7 +33,7 @@ static uint32_t s_with, s_without, s_missing;
 static uint32_t s_passes[2]; /* the record's render passes, by form (--stats) */
 static uint32_t s_jump;      /* __atomic: a save state was loaded */
 /* the commands the pre-pass would take, as the draws without it saw them last
-   (rd__ppj_cmd_sig): whether every pipeline their own entries ask for is made */
+   (rd__ppj_cmd_sig): whether every pipeline the pre-pass asks for them is made */
 #define PPJ_CMDS 2048u /* a power of two; emptied at three quarters */
 
 typedef struct CmdSeen {
@@ -48,9 +48,9 @@ static uint32_t s_cmdN;
 static uint64_t s_cmdSig; /* the command being drawn, 0 none */
 static uint32_t s_cmdAsked, s_cmdMissing;
 #define PPJ_OWN 128u
-static RdPipeKeyInt s_own[PPJ_OWN]; /* the pipelines without it that pictures asked for */
+static RdPipeKeyInt s_own[PPJ_OWN]; /* the pipelines with it that pictures asked for */
 static uint32_t s_ownN, s_inPlay,
-    s_forced;          /* made between pictures; drawn with it for a new command */
+    s_forced;          /* made between pictures; drawn without it for a new command */
 static double s_ownMs; /* the first asked for */
 static bool s_readySaid, s_failed;
 #define PPJ_UNTIMED 120u /* pictures in a row without a GPU time: the device gives none */
@@ -59,21 +59,31 @@ static uint32_t s_untimed;
 static bool s_untimedSaid;
 static bool s_auto;        /* the judge decides (not ICO_RD_AB's fixed forms) */
 static uint32_t s_inForce; /* __atomic: play draws without the pre-pass (rd_vu_prepass_on) */
+static uint32_t s_way;     /* __atomic: RdPpWay (rd_scene_way) */
+static bool s_virtual;     /* this start's device compiles behind a virtual one */
 
 static void made(void)
 {
     if (!s_made) {
         s_made = true;
-        rd_pp_init(&s_j);
+        rd_pp_init(&s_j, true);
     }
 }
 
 bool rd__ppj_wanted(void)
 {
     const char *env = getenv("ICO_RD_VU_PREPASS");
-    const RhiLimits *l = g_rd.hasDevice ? rhi_limits() : NULL;
-    return rd_pp_wanted(g_rd.vuPrepass, l != NULL && l->firstDrawCompiles,
-                        env != NULL && strcmp(env, "on") == 0);
+    return rd_pp_wanted(g_rd.vuPrepass, s_virtual, env != NULL && strcmp(env, "on") == 0);
+}
+
+bool rd__ppj_base_with(void)
+{
+    return g_rd.vuPrepass && !rd__ppj_wanted();
+}
+
+int rd_scene_way(void)
+{
+    return rd__ppj_wanted() ? (int)__atomic_load_n(&s_way, __ATOMIC_RELAXED) : RD_PP_WAY_NONE;
 }
 
 bool rd_vu_prepass_on(void)
@@ -88,7 +98,8 @@ bool rd_vu_prepass_of(const RdPerfRecord *r)
 
 static void inForce(void)
 {
-    __atomic_store_n(&s_inForce, s_j.off ? 1u : 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_inForce, rd__ppj_wanted() && s_j.off ? 1u : 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_way, (uint32_t)rd_pp_way(&s_j), __ATOMIC_RELAXED);
 }
 
 static void drain(void)
@@ -129,7 +140,7 @@ void rd__ppj_begin(RdPerfRecord *r, int32_t stage, bool scenery, int mode, bool 
         r->ppStage = tag.stage;
         r->ppEpoch = tag.epoch;
         s_off = tag.off != 0u;
-        s_ask = rd_pp_may_off(&s_j);
+        s_ask = rd_pp_may_on(&s_j);
     } else {
         /* the tests' switch, as the attempts' (rd_ab.h) */
         const uint32_t k = s_alt++ % 4u;
@@ -164,13 +175,13 @@ void rd__ppj_end(void)
             }
             s_ownN = n;
             if (s_ownN != 0u) { /* none asked for: nothing to say */
-                rd__log("VU pre-pass timed in play: ready: the %u pipelines without it that the "
+                rd__log("VU pre-pass timed in play: ready: the %u pipelines with it that the "
                         "pictures ask for are made, %.1f s after the first was asked for",
                         s_ownN, (rd__now_ms() - s_ownMs) / 1000.0);
             }
         }
-    } else if (g_rdPerf.ppUnmade) {
-        s_ready = 0;
+    } else {
+        s_ready = 0; /* nothing of it to draw either: a logo's or a movie's begins no trial */
     }
 }
 
@@ -222,13 +233,14 @@ void rd__ppj_collect(const RdPerfRecord *r)
             const uint32_t left = rd__ppj_own_left();
             char more[160] = "";
             if (s_forced != 0u || s_inPlay != 0u) {
-                snprintf(more, sizeof(more),
-                         "; drawn with it for a draw not seen before: %u; pipelines made between "
-                         "pictures of play: %u (the run)",
-                         s_forced, s_inPlay);
+                snprintf(
+                    more, sizeof(more),
+                    "; drawn without it for a draw not seen before: %u; pipelines made between "
+                    "pictures of play: %u (the run)",
+                    s_forced, s_inPlay);
             }
             if (left != 0u && !s_j.t.active) {
-                rd__log("%s; now: %u of the %u pipelines without it that pictures asked for still "
+                rd__log("%s; now: %u of the %u pipelines with it that pictures asked for still "
                         "to make, while a load holds the picture%s",
                         l, left, s_ownN, more);
             } else {
@@ -248,16 +260,43 @@ void rd__ppj_renderer(void)
     s_ownN = 0;
     s_readySaid = s_failed = s_timed = false;
     s_untimed = 0;
-    rd_pp_forget(&s_j);
+    rd_pp_forget(&s_j, true);
     memset(&s_block, 0, sizeof(s_block));
     inForce();
 }
 
-void rd__ppj_lost(void)
+void rd__ppj_decide(const RhiLimits *l)
 {
     made();
-    rd_pp_stop(&s_j);
-    drain();
+    s_virtual = l != NULL && l->firstDrawCompiles;
+    inForce();
+    if (!s_virtual) {
+        return; /* the device's own driver: never timed, and not a word of it */
+    }
+    if (!g_rd.vuPrepass) {
+        rd__log("VU pre-pass timed in play: does not run here: the pre-pass is off %s, so there is "
+                "no second way to time",
+                g_rd.vuPrepassWhy);
+    } else if (!rd__ppj_wanted()) {
+        rd__log("VU pre-pass timed in play: does not run here: the settings ask for the pre-pass "
+                "by name");
+    } else {
+        rd__log("VU pre-pass timed in play: this is a virtual graphics device, where what the "
+                "pre-pass costs is not known before it is timed: the 3D scenes start without it, "
+                "and it is kept only where it is timed the quicker (play, cutscenes and the "
+                "title's scene; first the pipelines it draws with are made, while loads hold the "
+                "picture)%s%s",
+                s_j.stopped ? "; no trial: " : "", s_j.stopped ? s_j.stopWhy : "");
+    }
+}
+
+void rd__ppj_stop(const char *why, bool lost)
+{
+    made();
+    rd_pp_stop(&s_j, why, lost);
+    if (rd__ppj_wanted()) {
+        drain();
+    }
 }
 
 bool rd__ppj_busy(void)
@@ -285,7 +324,7 @@ static uint32_t cmdAt(uint64_t sig)
     return i;
 }
 
-/* a pipeline without the pre-pass that is not made, among those asked for */
+/* a pipeline with the pre-pass that is not made, among those asked for */
 static void ownAsk(const RdPipeKeyInt *norm)
 {
     if (!rd__ppj_own_has(norm) && s_ownN < PPJ_OWN) {
@@ -301,6 +340,11 @@ static uint64_t fnv(uint64_t h, const void *p, size_t n)
         h = (h ^ ((const uint8_t *)p)[i]) * 1099511628211ull;
     }
     return h;
+}
+
+uint8_t rd__ppj_with_vs(uint8_t progVs)
+{
+    return progVs == RD_VS_VU_PARTICLE ? RD_VS_VU_PARTICLE_MAIN : RD_VS_VU_MAIN;
 }
 
 uint64_t rd__ppj_cmd_sig(const RdDrawState *ds, uint32_t color, uint32_t depth, uint8_t type,
@@ -359,8 +403,8 @@ uint64_t rd__ppj_cmd_sig(const RdDrawState *ds, uint32_t color, uint32_t depth, 
 
 bool rd__ppj_cmd_known(uint64_t sig)
 {
-    if (!s_off || sig == 0u) {
-        return true;
+    if (s_off || sig == 0u) {
+        return true; /* without it every draw's pipeline is the start-up set's */
     }
     const CmdSeen *e = &s_cmd[cmdAt(sig)];
     return e->sig == sig && !e->missing && !e->lacks;
@@ -396,15 +440,20 @@ bool rd__ppj_skip(bool velocity, bool known)
     if (!s_open) {
         return false;
     }
-    if (s_off && !velocity && !known) {
-        s_forced++;
-    }
-    if (velocity || (s_off && !known)) {
+    if (velocity) {
         g_rdPerf.ppUsed = 0; /* the record is needed: drawn with it, not one to time */
         g_rdPerf.ppOff = 0;
         g_rdPerf.ppUnmade = 1;
         s_off = false;
         return false;
+    }
+    if (!s_off && !known) {
+        s_forced++;
+        g_rdPerf.ppUsed = 0; /* it would make a pipeline: drawn without it, not one to time */
+        g_rdPerf.ppOff = 1;
+        g_rdPerf.ppUnmade = 1;
+        s_off = true;
+        return true;
     }
     g_rdPerf.ppUsed = 1;
     s_off ? s_without++ : s_with++;
@@ -421,14 +470,15 @@ void rd__ppj_unmade(void)
 void rd__ppj_pipeline(const RdPipeKeyInt *k, bool recorded, uint8_t progVs, uint8_t prog)
 {
     /* asked while a trial is still to come or runs, and on the pictures
-       drawn without the record; a look-up, nothing is made here */
-    if (!s_open || !(recorded || s_off) || !s_ask) {
+       drawn with the record; of a picture without it, for a command the
+       pre-pass would take; a look-up, nothing is made here */
+    if (!s_open || !s_ask || !(recorded || (s_off && s_cmdSig != 0u))) {
         return;
     }
     RdPipeKeyInt own = *k, norm;
-    if (recorded) {
-        own.vs = progVs;
-        own.gs.program = prog;
+    if (!recorded) {
+        own.vs = rd__ppj_with_vs(progVs);
+        own.gs.program = own.vs == RD_VS_VU_MAIN ? RD_PROG_PRELIT : prog;
     }
     s_cmdAsked++;
     if (rd__pipeline_cached(&own, &norm).id != 0u) {
@@ -441,16 +491,16 @@ void rd__ppj_pipeline(const RdPipeKeyInt *k, bool recorded, uint8_t progVs, uint
         return;
     }
     ownAsk(&norm);
-    if (recorded) {
+    if (!recorded) {
         rd__pipeline_twin_front(&own); /* made at the next load, before the others */
         return;
     }
-    /* a draw of a picture without it whose command asked for another key
+    /* a draw of a picture with it whose command asked for another key
        before: made now, by this draw */
     if (s_inPlay++ < 8u) {
         char t[256];
         rd__pipe_key_text(&own, t, sizeof(t));
-        rd__log("VU pre-pass timed in play: a pipeline without it made between two pictures of "
+        rd__log("VU pre-pass timed in play: a pipeline with it made between two pictures of "
                 "play: its draw asked for another one until now (%s)",
                 t);
     }

@@ -123,7 +123,8 @@ int rd_perf_clock_text(const RdPerfClockIn *in, const RdPerfClockVerdict *v, cha
  *   TWICE    its first list ran a second time (the polled wait's fall);
  *   RESTART  the timestamp counter went back with the GPU kept busy
  *            before it (the replay queued before the one before ended, or
- *            nothing says it was idle);
+ *            nothing says it was idle), every stamp written: something for
+ *            the stall lines to name, not a hang (rd_perf_reset_hang);
  *   IDLE     the counter went back after a span with no GPU work submitted
  *            (idle 1: rd_perf_idle): an idle GPU's counter restarts on this
  *            driver (seven of them at issue 123's start-up, and its
@@ -134,6 +135,21 @@ enum { RD_RESET_NONE = 0, RD_RESET_HANG, RD_RESET_TWICE, RD_RESET_RESTART, RD_RE
 int rd_perf_reset_sign(unsigned missing, bool ranTwice, uint64_t backNs, int idle);
 /* HANG, TWICE and RESTART: the signs counted */
 bool rd_perf_reset_counted(int sign);
+/* HANG and TWICE: work of the GPU's was lost or run again.  What the timings
+   in play stop at (rd_ab_run.c).  A clock that went back with every stamp
+   there is no such sign on any device: Mesa's Intel drivers of 24.0 count
+   the time from the counter's two halves and drop a fraction of the upper
+   one (intel_device_info_timebase_scale), so on a chip whose counter runs at
+   19.2 MHz the time steps back 357.9 ms each 223.7 s, with nothing wrong
+   (measured behind virgl: 16 steps in three runs, 223.7 s apart, each 300 to
+   355 ms back, the pictures' own time between them) */
+bool rd_perf_reset_hang(int sign);
+/* The sign where the backend has no slot clock (rhi_read_timestamp_clock:
+   OpenGL, Direct3D), which could tell a missing stamp from one not come yet:
+   a clock that went back says nothing of the GPU's work there, and the API
+   reports a reset by itself (rhi_device_lost).  noted: a span the game was
+   not presenting before it */
+int rd_perf_reset_sign_clockless(uint64_t backNs, bool noted);
 
 /* Whether the GPU had no work before a replay (rd_perf_reset_sign's idle):
  * firstSubmitMs this replay's first submit; prevEndMs the replay before's
