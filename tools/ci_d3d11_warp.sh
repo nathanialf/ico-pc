@@ -48,6 +48,7 @@ PROGRAMS=(
     port/render/rd_crt_test.exe
     port/render/rd_mirror_test.exe
     port/render/rd_tex_phases_test.exe
+    port/render/rd_upload_count_test.exe
     port/fmv/rd_video_test.exe
     port/platform/fiber_test.exe
 )
@@ -243,6 +244,9 @@ run() {
     # a palette's round drawn from kept textures against every change
     # uploaded, SCENE byte for byte (ctest's rd_tex_phases)
     run_test rd_tex_phases "$DIR/rd_tex_phases_test.exe"
+    # a texture that changes while no draw samples it, against every change
+    # uploaded, SCENE byte for byte (ctest's rd_upload_count, its last part)
+    run_test rd_upload_hidden "$DIR/rd_upload_count_test.exe" --hidden
     # rd_pixel writes the dump rd_replay_tool replays (ctest's fixture rd_dump)
     run_test rd_pixel "$DIR/rd_pixel_test.exe" "$(winpath "$WORK")"
     if [ -f "$WORK/rd_pixel_frame.rddump" ]; then

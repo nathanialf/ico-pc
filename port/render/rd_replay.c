@@ -5431,8 +5431,8 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
          * ring's size), and the deferred text first (sets g_rd.deferText) */
         rd__overlay_collect(f, keep);
     }
-    rd__tex_need(asked, f, keep, whole); /* the changed textures it draws (rd_tex_need.h) */
-    if (!rd__ensure_ring(rd__estimate_ring(f, keep) + rd__overlay_ring_bytes())) {
+    const bool look = rd__tex_need_begin(asked, f, whole); /* the changed textures it draws */
+    if (!rd__ensure_ring(rd__estimate_ring(f, keep, look) + rd__overlay_ring_bytes())) {
         rd__log("could not allocate the upload ring");
         return false;
     }

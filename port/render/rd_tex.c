@@ -824,10 +824,10 @@ static void lateKeep(RdTexRec *t, RdTexJob *j)
 {
     if (t->late) {
         rdtex__late_free(t);
-        rd__tex_need_undecoded(t);
     }
     t->late = j;
     s_late++;
+    rd__tex_need_changed(t);
 }
 
 void rdtex__late_run(RdTexRec *t)
@@ -840,8 +840,10 @@ void rdtex__late_run(RdTexRec *t)
     t->unnamed = 0;
     s_late--;
     s_tc.stats.late++;
+    const uint8_t fresh = t->fresh; /* the change was counted at its store */
     rdtex__job_run(j);
     rdtex__job_finish(j);
+    t->fresh = fresh;
 }
 
 void rdtex__late_all(void)

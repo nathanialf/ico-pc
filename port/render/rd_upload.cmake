@@ -3,7 +3,9 @@
 #   rd_upload_count      rd_upload_count_test.c: the uploads a picture and a
 #                        settings change make, and none for a texture no draw
 #                        samples; _gl on OpenGL, where each is a call of the
-#                        driver; rd_upload_hidden_gles the last on OpenGL ES
+#                        driver; rd_upload_hidden_gles the last on OpenGL ES, _noprepass
+#                        and _nomerge without the vertex pre-pass and without
+#                        the draw merge
 #   rd_upload_grow       test/rd_upload_grow.cmake: a texture whose levels grow
 #                        from frame to frame; _gl on OpenGL
 #   rd_upload_trial_ab   rd_upload_form_ab's comparison with desktop OpenGL's
@@ -55,6 +57,14 @@ endfunction()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_upload_count COMMAND rd_upload_count_test)
     set_tests_properties(rd_upload_count PROPERTIES SKIP_RETURN_CODE 77)
+    # the changes while no draw samples the texture, without the vertex
+    # pre-pass and without the draw merge
+    foreach(_h prepass merge)
+        string(TOUPPER "ICO_RD_VU_${_h}=0" _env)
+        add_test(NAME rd_upload_hidden_no${_h} COMMAND rd_upload_count_test --hidden)
+        set_tests_properties(rd_upload_hidden_no${_h} PROPERTIES SKIP_RETURN_CODE 77
+                             ENVIRONMENT "${_env}")
+    endforeach()
     add_test(NAME rd_tex_phases COMMAND rd_tex_phases_test)
     # one lavapipe thread: small pictures, each waited for, cost 20 threads
     # more in hand-overs than they save (16.7 s against 9.6)
@@ -140,7 +150,7 @@ if(ICO_RUN_TESTS)
         # a texture that changes while no draw samples it, on OpenGL ES, and the
         # log's lines (rd_tex_need.h)
         ico_rd_upload_queue_es(rd_upload_hidden_gles --hidden "${_up_es};${_up_copies}"
-            "-DREGEX=texture .worn. .128x128.: its content changes, but no draw of the picture samples it$<SEMICOLON>texture .worn. .128x128.: drawn again: its content of now taken, after 8 changes left"
+            "-DREGEX=texture .worn. .128x128.: its content changes, but no draw of the picture samples it$<SEMICOLON>texture .worn. .128x128.: drawn again: its content of now taken, after 11 changes left"
             "-DFORBID=drawn while its change waited")
         # the texture states on OpenGL ES without buffer storage (a Chromebook's
         # kind), and the log's lines: kept, and given up for the memory and

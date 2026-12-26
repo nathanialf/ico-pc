@@ -727,19 +727,23 @@ uploaded at every change until they are loaded again.
 
 **Changed, but not drawn** (`port/render/rd_tex_need.h`; ctest `rd_upload_count`, `rd_hold`). The
 game binds a draw's texture whether or not the draw is kept: photo mode's and the model viewer's
-draw filter leaves draws out behind it, and so does the visibility test. After the overlay's
-collect and before the ring is sized a replay marks the textures its draws sample (the one in force
-at each command that draws, and the overlay's). A changed texture not among them stays dirty: no
-ring bytes, no upload, no state asked for or filed, until a replay draws it, which uploads the
-texels of that moment before its first pass. This holds for the textures the cache has rewritten in
-place and the device holds already; a texture's first upload keeps its place, so an area's textures
-do not go up one by one as the camera turns. One that no draw of the recorded frame names is not
-decoded either: the store keeps its job with a copy of the bytes, and only the last one, and it runs
-in the replay whose frame names the texture. One that is named and dropped by the visibility test
-is decoded, for that test reads its alpha. A replay of part of a frame (a picture shown again, the
-paused scene held) begins no wait, and a texture that waits holds neither of the two up. The 10 s
-line counts the changes left without an upload; a texture is named at its 8th, and when it is drawn
-again. A draw that found its texture waiting would be named, and the waiting ends for the run.
+draw filter leaves draws out behind it, and so does the visibility test. A changed texture that no
+draw of the replay samples stays dirty: no ring bytes, no upload, no state asked for or filed, until
+a replay draws it, which uploads the texels of that moment before its first pass. This holds for the
+textures the cache has rewritten in place and the device holds already; a texture's first upload
+keeps its place, so an area's textures do not go up one by one as the camera turns. What samples
+what costs no walk of its own: the frame's close marks the texture in force at each draw (and at a
+post pass), which settles it for a texture no draw names, and for one that is named the walk that
+sizes the ring looks at the commands left after the visibility test; the overlay's batches are
+looked at too. While every changed texture waits, the texture table is not walked either. One that
+no draw names is not decoded: the store keeps its job with a copy of the bytes, and only the last
+one, and it runs in the replay whose frame names the texture. One that is named and dropped by the
+visibility test is decoded, for that test reads its alpha. A replay of part of a frame (a picture
+shown again, the paused scene held) begins no wait, and a texture that waits holds neither of the
+two up. A film's picture with an overlay uploads all that waited, and sizes its ring for it. The
+10 s line counts the changes left without an upload, one a replay at most, as many as would have
+been uploaded; a texture is named at its 8th, and when it is drawn again. A draw that found its
+texture waiting would be named, and the waiting ends for the run.
 
 A state is made by the change that first draws it: an image, and on Vulkan a sixteenth of a memory
 allocation (`RHI_TEX_SHARED_MEMORY`, `port/rhi/vk/vk_resource.c`: 16 textures of a size share one, at

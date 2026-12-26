@@ -843,6 +843,7 @@ static void testWaitsForDraw(void)
     g_rd.texDirtyCount = 1;
     rd__hold_upload_facts(f, &in);
     CHECK(in.texWaiting && rd__tex_need_uploads_owed(), "changed: does not wait");
+    rd__tex_need_changed(t); /* as the cache's change is listed */
     t->left = 1;
     rd__hold_upload_facts(f, &in);
     CHECK(!in.texWaiting && !rd__tex_need_uploads_owed(),
