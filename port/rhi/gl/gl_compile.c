@@ -1124,9 +1124,22 @@ GLuint gl_compile_program(GLenum type, char *text, const char *name, GLint *link
  * (rhi.h rhi_read_later): one at a time, on the start-up compile thread; a
  * shader made meanwhile is queued behind it */
 static GlJob *s_read;
+/* ICO_GL_FAKE_READ_LATER=1 (the tests without a window, so without a compile
+ * thread): the read made on the calling thread, at the second look for it */
+static GlReadJob s_fakeRead;
+static int s_fakeLooks; /* 0: none asked for */
+
+static bool readFake(void)
+{
+    const char *v = getenv("ICO_GL_FAKE_READ_LATER");
+    return !g_gl.compiler && v && v[0] == '1';
+}
 
 bool rhi_gl_read_later_ok(void)
 {
+    if (readFake()) {
+        return s_fakeLooks == 0;
+    }
     return g_gl.compiler && s_lock && !s_read && !g_gl.compileStalled;
 }
 
@@ -1136,6 +1149,11 @@ bool rhi_gl_read_later(uint32_t texture, uint32_t w, uint32_t h)
     GlCompiler *c = g_gl.compiler;
     if (!rhi_gl_read_later_ok() || !t || !t->name || !w || !h || w > t->width || h > t->height) {
         return false;
+    }
+    if (readFake()) {
+        s_fakeRead = (GlReadJob){t->name, glf.FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0), w, h, 0};
+        s_fakeLooks = 1;
+        return true;
     }
     GlReadJob *r = calloc(1, sizeof(*r));
     GlJob *j = r ? newJob(c, 0, NULL, "the state picture's read") : NULL;
@@ -1164,6 +1182,18 @@ bool rhi_gl_read_later(uint32_t texture, uint32_t w, uint32_t h)
 int rhi_gl_read_later_take(uint8_t **rgba, double *ms)
 {
     GlJob *j = s_read;
+    if (s_fakeLooks) {
+        if (s_fakeLooks++ == 1) {
+            return 0;
+        }
+        s_fakeLooks = 0;
+        GlReadFns f;
+        gl_read_fns(&f);
+        gl_read_run(&f, &s_fakeRead);
+        *rgba = s_fakeRead.px;
+        *ms = 0.0;
+        return *rgba ? 1 : -1;
+    }
     if (!j) {
         return -1;
     }
@@ -1193,6 +1223,10 @@ int rhi_gl_read_later_take(uint8_t **rgba, double *ms)
 void rhi_gl_read_later_drop(void)
 {
     GlJob *j = s_read;
+    if (s_fakeLooks) {
+        s_fakeLooks = 0;
+        glf.DeleteSync(s_fakeRead.fence);
+    }
     if (!j) {
         return;
     }

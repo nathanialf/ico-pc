@@ -4782,18 +4782,24 @@ typedef struct ShotSeen {
 
 static ShotSeen s_shotA, s_shotB, s_shotC;
 
-/* ICO_RD_SHOT_LATE (rd_shot_late.h): v NULL removes it */
-static void setLate(const char *v)
+/* a variable of the environment; v NULL removes it */
+static void setVar(const char *name, const char *v)
 {
 #ifdef _WIN32
-    _putenv_s("ICO_RD_SHOT_LATE", v ? v : "");
+    _putenv_s(name, v ? v : "");
 #else
     if (v) {
-        setenv("ICO_RD_SHOT_LATE", v, 1);
+        setenv(name, v, 1);
     } else {
-        unsetenv("ICO_RD_SHOT_LATE");
+        unsetenv(name);
     }
 #endif
+}
+
+/* ICO_RD_SHOT_LATE (rd_shot_late.h) */
+static void setLate(const char *v)
+{
+    setVar("ICO_RD_SHOT_LATE", v);
 }
 
 static void shotFn(uint8_t *rgba, uint32_t w, uint32_t h, void *user)
@@ -4936,9 +4942,14 @@ static void checkShotAt(const char *dir, int crt)
     /* the state picture as the game takes it, read at its slot's recycle
        (rd_shot_late.h) on every graphics API: no answer at its own present,
        one within the frames in flight, byte for byte the read's with a
-       wait */
-    if (s_shotA.px) {
+       wait; on OpenGL also as another thread reads it (rhi.h
+       rhi_read_later; ICO_GL_FAKE_READ_LATER: no thread here, the same read) */
+    const int ways = rhi_backend_is_gl(rhi_backend()) ? 2 : 1;
+    for (int way = 0; way < ways && s_shotA.px; way++) {
         setLate(NULL);
+        setVar("ICO_GL_FAKE_READ_LATER", way ? "1" : NULL);
+        CHECK(rhi_read_later_ok() == (way == 1), "shot (crt %d): way %d is the one asked for", crt,
+              way);
         shotForget(&s_shotB);
         s_afterBegin = armShotB;
         recordRichFrame(t, 1);
@@ -4952,9 +4963,9 @@ static void checkShotAt(const char *dir, int crt)
         CHECK(atOwn == 0 && s_shotB.calls == 1 && s_shotB.px && s_shotB.w == s_shotA.w &&
                   s_shotB.h == s_shotA.h &&
                   memcmp(s_shotB.px, s_shotA.px, (size_t)s_shotA.w * s_shotA.h * 4) == 0,
-              "shot (crt %d): read at the slot's recycle: %d at its present, %d calls after %d "
+              "shot (crt %d, way %d): read later: %d at its present, %d calls after %d "
               "frames, %ux%u, the same bytes as the read with a wait",
-              crt, atOwn, s_shotB.calls, frames, s_shotB.w, s_shotB.h);
+              crt, way, atOwn, s_shotB.calls, frames, s_shotB.w, s_shotB.h);
         /* replaced while pending: the pending one told NULL */
         shotForget(&s_shotB);
         s_afterBegin = armShotB;
@@ -4967,6 +4978,7 @@ static void checkShotAt(const char *dir, int crt)
         shotForget(&s_shotB);
         shotForget(&s_shotC);
         setLate("0");
+        setVar("ICO_GL_FAKE_READ_LATER", NULL);
     }
 
     /* armed before the frame began: the later frame's present drops it */
@@ -5011,6 +5023,7 @@ static void checkShot(const char *dir)
 {
     checkShotAt(dir, 0);
     checkShotAt(dir, 1);
+    setLate(NULL);
 }
 
 /* ------------------------------------------- the present's render passes */
