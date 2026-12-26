@@ -11,6 +11,11 @@
  * entry an earlier version wrote gets the plated icon and the keywords line,
  * its program path kept, and a second start writes nothing; no entry, an
  * entry somebody changed and a picture of the player's own: nothing written.
+ * On ChromeOS the same entry goes on under the present id: written again in
+ * the first run, the old one removed when the window is gone or at the next
+ * start, the window's id the one whose entry ChromeOS knows; the player's
+ * own files stay, and no other desktop sees any of it.  The picture's
+ * outline by ChromeOS's circle test: the plate passes, a bare letter not.
  * argv[1]: a folder the test may write in.
  */
 #include <stdio.h>
@@ -22,6 +27,8 @@
 #include "desktop_entry.h"
 #include "desktop_icon.h"
 #include "host_fs.h"
+
+#define ID ICO_DESKTOP_APP_ID
 
 static int fails;
 
@@ -42,13 +49,13 @@ static void exec_case(const char *exe, const char *execLine)
              "[Desktop Entry]\nType=Application\nName=ICO\n%s\nIcon=com.defnf.icopc\n"
              "Categories=Game;\nTerminal=false\nStartupWMClass=com.defnf.icopc\n",
              execLine);
-    CHECK(ico_desktop_entry_text(got, sizeof(got), exe, 0) == 0);
+    CHECK(ico_desktop_entry_text(got, sizeof(got), ID, exe, 0) == 0);
     if (strcmp(got, want) != 0) {
         printf("FAIL exec for [%s]:\n--- got\n%s--- want\n%s", exe, got, want);
         fails++;
     }
     strcat(want, "Keywords=ICO;\n"); /* with its icon */
-    CHECK(ico_desktop_entry_text(got, sizeof(got), exe, 1) == 0 && strcmp(got, want) == 0);
+    CHECK(ico_desktop_entry_text(got, sizeof(got), ID, exe, 1) == 0 && strcmp(got, want) == 0);
 }
 
 static int slurp(const char *path, char *buf, size_t cap, size_t *n)
@@ -81,6 +88,103 @@ static int same_file(const char *path, const void *data, size_t n)
     return slurp(path, buf, sizeof(buf), &got) == 0 && got == n && memcmp(buf, data, n) == 0;
 }
 
+static int gone(const char *path)
+{
+    return ico_path_kind(path, NULL, NULL) == -1;
+}
+
+/* the same over ChromeOS's rule (it keeps the first picture it read for an
+   id): the entry of an earlier version goes on under the present id */
+static void chromeos_cases(const char *data, const char *icon, const uint8_t *raw, size_t rawN,
+                           const uint8_t *plated, size_t platedN)
+{
+    static const char kw[] = "Keywords=ICO;\n";
+    static const char theirs[] = "\x89PNG\r\n\x1a\nthe player's own picture";
+    char old[600], want[700], e1[1200], p1[1200], e2[1200], p2[1200];
+
+    snprintf(e1, sizeof(e1), "%s/applications/com.defnf.icopc.desktop", data);
+    snprintf(p1, sizeof(p1), "%s/icons/hicolor/256x256/apps/com.defnf.icopc.png", data);
+    snprintf(e2, sizeof(e2), "%s/applications/com.defnf.icopc.icon2.desktop", data);
+    snprintf(p2, sizeof(p2), "%s/icons/hicolor/256x256/apps/com.defnf.icopc.icon2.png", data);
+    ico_remove(e2);
+    ico_remove(p2);
+    /* what v0.12.8 left: a program path with every quoted sign */
+    snprintf(old, sizeof(old),
+             "[Desktop Entry]\nType=Application\nName=ICO\nExec=\"/g/a b\\\\$%%%%\"\n"
+             "Icon=com.defnf.icopc\nCategories=Game;\nTerminal=false\n"
+             "StartupWMClass=com.defnf.icopc\n%s",
+             kw);
+    snprintf(want, sizeof(want),
+             "[Desktop Entry]\nType=Application\nName=ICO\nExec=\"/g/a b\\\\$%%%%\"\n"
+             "Icon=com.defnf.icopc.icon2\nCategories=Game;\nTerminal=false\n"
+             "StartupWMClass=com.defnf.icopc.icon2\n%s",
+             kw);
+
+    /* no entry: nothing written; the window already has the present id */
+    CHECK(strcmp(ico_desktop_icon_id(data, 1), "com.defnf.icopc.icon2") == 0);
+    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0 && gone(e1) && gone(e2) && gone(p2));
+
+    /* the first run: the window keeps the id ChromeOS knows, the entry is
+       there twice until the window is gone, then once */
+    put(e1, old, strlen(old));
+    put(p1, plated, platedN);
+    CHECK(strcmp(ico_desktop_icon_id(data, 1), ID) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 1);
+    CHECK(same_file(e2, want, strlen(want)) && same_file(p2, plated, platedN));
+    CHECK(same_file(e1, old, strlen(old)) && same_file(p1, plated, platedN));
+    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0); /* after a capture */
+    CHECK(ico_desktop_icon_close(data, 1) == 1);
+    CHECK(gone(e1) && gone(p1) && same_file(e2, want, strlen(want)));
+    CHECK(ico_desktop_icon_close(data, 1) == 0);
+
+    /* the next run: the present id, nothing written; another letter stays
+       under it */
+    CHECK(strcmp(ico_desktop_icon_id(data, 1), "com.defnf.icopc.icon2") == 0);
+    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0);
+    put(p2, raw, rawN);
+    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 1);
+    CHECK(same_file(p2, plated, platedN) && same_file(e2, want, strlen(want)) && gone(e1));
+
+    /* a first run that was killed: the next start ends it */
+    put(e1, old, strlen(old));
+    CHECK(strcmp(ico_desktop_icon_id(data, 1), "com.defnf.icopc.icon2") == 0);
+    CHECK(gone(e1) && same_file(e2, want, strlen(want)));
+
+    /* the player's changes: an entry of theirs under the old id is neither
+       carried nor removed, nor one with their picture */
+    ico_remove(e2);
+    ico_remove(p2);
+    snprintf(want, sizeof(want), "%sComment=mine\n", old);
+    put(e1, want, strlen(want));
+    CHECK(strcmp(ico_desktop_icon_id(data, 1), ID) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0 && gone(e2) && gone(p2));
+    CHECK(ico_desktop_icon_close(data, 1) == 0 && same_file(e1, want, strlen(want)));
+    put(e1, old, strlen(old));
+    put(p1, theirs, sizeof(theirs));
+    CHECK(ico_desktop_icon_refresh(data, 1, icon) == 0 && gone(e2) && gone(p2));
+
+    /* a press in the first run: the present id at once, the old one (its
+       picture the game's) at the close; the player's picture keeps it */
+    CHECK(ico_desktop_icon_press(data, 1, "/games/ico_pc", icon) == 0);
+    CHECK(same_file(p2, plated, platedN) && !gone(e2) && !gone(e1));
+    CHECK(ico_desktop_icon_close(data, 1) == 0 && !gone(e1));
+    CHECK(same_file(p1, theirs, sizeof(theirs)));
+    put(p1, raw, rawN);
+    CHECK(ico_desktop_icon_close(data, 1) == 1 && gone(e1) && gone(p1) && !gone(e2));
+    ico_remove(e2);
+    ico_remove(p2);
+
+    /* every other Linux desktop: the one id, whatever is pressed or closed */
+    put(e1, old, strlen(old));
+    put(p1, plated, platedN);
+    CHECK(strcmp(ico_desktop_icon_id(data, 0), ID) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
+    CHECK(ico_desktop_icon_press(data, 0, "/games/ico_pc", icon) == 0);
+    CHECK(ico_desktop_icon_close(data, 0) == 0 && !gone(e1) && !gone(p1) && gone(e2) && gone(p2));
+    ico_remove(e1);
+    ico_remove(p1);
+}
+
 /* the start's refresh, over base (made, empty) */
 static void refresh_cases(const char *base)
 {
@@ -93,6 +197,7 @@ static void refresh_cases(const char *base)
     char data[1100], entry[1200], pic[1200], icon[1200], now[600], d[1200];
     uint8_t *raw = NULL, *plated = NULL, corner[4];
     size_t rawN = 0, platedN = 0;
+    IcoDesktopIconRound round = {0};
 
     for (int y = 21; y < 235; y++) {
         for (int x = 98; x < 158; x++) {
@@ -103,11 +208,22 @@ static void refresh_cases(const char *base)
     CHECK(
         rd_write_png_mem(letter, ICO_ICON_SIZE, ICO_ICON_SIZE, ICO_ICON_SIZE * 4, 1, &raw, &rawN));
     put(icon, raw, rawN);
-    CHECK(ico_desktop_icon_png(icon, &plated, &platedN) == 0);
+    CHECK(ico_desktop_icon_png(icon, &plated, &platedN, &round) == 0);
     if (raw == NULL || plated == NULL) {
         return;
     }
     CHECK(ico_app_icon_png_flat(plated, platedN, corner) == 0 && corner[3] == 0);
+    /* ChromeOS puts a white circle behind what is not round: the plate is
+       (232 of 256 wide), the bare letter and a full square are not */
+    CHECK(round.round && round.width > 0.90 && round.width < 0.917 && round.off < 0.001);
+    ico_desktop_icon_round(letter, ICO_ICON_SIZE, &round);
+    CHECK(!round.round && round.off > 0.02);
+    memset(letter, 255, sizeof(letter));
+    ico_desktop_icon_round(letter, ICO_ICON_SIZE, &round);
+    CHECK(!round.round && round.width > 1.2);
+    memset(letter, 0, sizeof(letter));
+    ico_desktop_icon_round(letter, ICO_ICON_SIZE, &round);
+    CHECK(!round.round);
     CHECK(platedN != rawN || memcmp(plated, raw, rawN) != 0);
 
     snprintf(data, sizeof(data), "%s/refresh", base);
@@ -128,47 +244,48 @@ static void refresh_cases(const char *base)
     ico_rmdir(data);
 
     /* the row never pressed: not even a folder */
-    CHECK(ico_desktop_icon_refresh(data, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
     CHECK(ico_path_kind(data, NULL, NULL) == -1);
 
     /* the entry and the bare letter of an earlier version */
-    CHECK(ico_desktop_entry_install(data, "/games/my dir/ico_pc", raw, rawN) == 0);
+    CHECK(ico_desktop_entry_install(data, ID, "/games/my dir/ico_pc", raw, rawN) == 0);
     put(entry, old, sizeof(old) - 1);
-    CHECK(ico_desktop_icon_refresh(data, icon) == 1);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 1);
     snprintf(now, sizeof(now), "%sKeywords=ICO;\n", old);
     CHECK(same_file(pic, plated, platedN));
     CHECK(same_file(entry, now, strlen(now)));
-    CHECK(ico_desktop_icon_refresh(data, icon) == 0); /* the next start */
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0); /* the next start */
 
     /* an entry written before the game had made its icon */
     put(entry, old, sizeof(old) - 1);
     ico_remove(pic);
-    CHECK(ico_desktop_icon_refresh(data, icon) == 1);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 1);
     CHECK(same_file(pic, plated, platedN) && same_file(entry, now, strlen(now)));
 
     /* the player's own picture: it and the entry stay */
     put(entry, old, sizeof(old) - 1);
     put(pic, theirs, sizeof(theirs));
-    CHECK(ico_desktop_icon_refresh(data, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
     CHECK(same_file(pic, theirs, sizeof(theirs)) && same_file(entry, old, sizeof(old) - 1));
 
     /* entries that are not the game's own words: another name, a line more */
     put(pic, raw, rawN);
     snprintf(now, sizeof(now), "%sComment=mine\n", old);
     put(entry, now, strlen(now));
-    CHECK(ico_desktop_icon_refresh(data, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
     CHECK(same_file(entry, now, strlen(now)) && same_file(pic, raw, rawN));
     snprintf(now, sizeof(now), "%s", old);
     memcpy(strstr(now, "ICO"), "Ico", 3);
     put(entry, now, strlen(now));
-    CHECK(ico_desktop_icon_refresh(data, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
     CHECK(same_file(entry, now, strlen(now)) && same_file(pic, raw, rawN));
 
     /* the entry removed, its icon left: nothing comes back */
     ico_remove(entry);
-    CHECK(ico_desktop_icon_refresh(data, icon) == 0);
+    CHECK(ico_desktop_icon_refresh(data, 0, icon) == 0);
     CHECK(ico_path_kind(entry, NULL, NULL) == -1 && same_file(pic, raw, rawN));
     ico_remove(pic);
+    chromeos_cases(data, icon, raw, rawN, plated, platedN);
     free(raw);
     free(plated);
 }
@@ -201,12 +318,13 @@ int main(int argc, char **argv)
 
     /* refusals: empty, NULL, a line break, no room (out left empty) */
     strcpy(got, "x");
-    CHECK(ico_desktop_entry_text(got, sizeof(got), "", 0) == -1 && got[0] == '\0');
-    CHECK(ico_desktop_entry_text(got, sizeof(got), NULL, 0) == -1);
-    CHECK(ico_desktop_entry_text(got, sizeof(got), "/a\nExec=/bin/sh", 0) == -1 && got[0] == '\0');
-    CHECK(ico_desktop_entry_text(got, sizeof(got), "/a\rb", 0) == -1);
-    CHECK(ico_desktop_entry_text(got, 20, "/games/ico_pc", 0) == -1 && got[0] == '\0');
-    CHECK(ico_desktop_entry_text(got, 0, "/games/ico_pc", 0) == -1);
+    CHECK(ico_desktop_entry_text(got, sizeof(got), ID, "", 0) == -1 && got[0] == '\0');
+    CHECK(ico_desktop_entry_text(got, sizeof(got), ID, NULL, 0) == -1);
+    CHECK(ico_desktop_entry_text(got, sizeof(got), ID, "/a\nExec=/bin/sh", 0) == -1 &&
+          got[0] == '\0');
+    CHECK(ico_desktop_entry_text(got, sizeof(got), ID, "/a\rb", 0) == -1);
+    CHECK(ico_desktop_entry_text(got, 20, ID, "/games/ico_pc", 0) == -1 && got[0] == '\0');
+    CHECK(ico_desktop_entry_text(got, 0, ID, "/games/ico_pc", 0) == -1);
 
     /* the data folder rule */
     CHECK(setenv("XDG_DATA_HOME", "/xdg/data", 1) == 0 && setenv("HOME", "/home/p", 1) == 0);
@@ -233,7 +351,7 @@ int main(int argc, char **argv)
         snprintf(entry, sizeof(entry), "%s/applications/com.defnf.icopc.desktop", data);
         snprintf(pic, sizeof(pic), "%s/icons/hicolor/256x256/apps/com.defnf.icopc.png", data);
 
-        CHECK(ico_desktop_entry_install(data, "/games/my dir/ico_pc", pngB, sizeof(png)) == 0);
+        CHECK(ico_desktop_entry_install(data, ID, "/games/my dir/ico_pc", pngB, sizeof(png)) == 0);
         CHECK(slurp(entry, got, sizeof(got) - 1, &n) == 0);
         got[n] = '\0';
         CHECK(strstr(got, "Exec=\"/games/my dir/ico_pc\"\n") != NULL);
@@ -246,23 +364,23 @@ int main(int argc, char **argv)
         CHECK(ico_path_kind(p, NULL, NULL) == -1);
 
         /* a second install replaces the first */
-        CHECK(ico_desktop_entry_install(data, "/other/ico_pc", pngB, sizeof(png)) == 0);
+        CHECK(ico_desktop_entry_install(data, ID, "/other/ico_pc", pngB, sizeof(png)) == 0);
         CHECK(slurp(entry, got, sizeof(got) - 1, &n) == 0);
         got[n] = '\0';
         CHECK(strstr(got, "Exec=\"/other/ico_pc\"\n") != NULL && strstr(got, "my dir") == NULL);
 
         /* no picture named: the entry alone */
         ico_remove(pic);
-        CHECK(ico_desktop_entry_install(data, "/third/ico_pc", NULL, 0) == 0);
+        CHECK(ico_desktop_entry_install(data, ID, "/third/ico_pc", NULL, 0) == 0);
         CHECK(ico_path_kind(pic, NULL, NULL) == -1);
         CHECK(slurp(entry, got, sizeof(got) - 1, &n) == 0);
         got[n] = '\0';
         CHECK(strstr(got, "Exec=\"/third/ico_pc\"\n") != NULL);
 
         /* refusals */
-        CHECK(ico_desktop_entry_install(NULL, "/x", pngB, sizeof(png)) == -1);
-        CHECK(ico_desktop_entry_install("", "/x", pngB, sizeof(png)) == -1);
-        CHECK(ico_desktop_entry_install(data, "", pngB, sizeof(png)) == -1);
+        CHECK(ico_desktop_entry_install(NULL, ID, "/x", pngB, sizeof(png)) == -1);
+        CHECK(ico_desktop_entry_install("", ID, "/x", pngB, sizeof(png)) == -1);
+        CHECK(ico_desktop_entry_install(data, ID, "", pngB, sizeof(png)) == -1);
 
         ico_remove(entry);
         ico_remove(pic);

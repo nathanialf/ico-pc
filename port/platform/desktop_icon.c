@@ -3,8 +3,11 @@
  */
 #include "desktop_icon.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+#include "miniz.h"
 
 #include "../render/rd_png.h"
 #include "../render/texpack.h"
@@ -15,7 +18,52 @@
 /* a stored icon is about 260 KB (uncompressed) */
 #define ICON_FILE_MAX ((size_t)1 << 20)
 
-int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n)
+/* the ids the game's entries had on ChromeOS before the present one, the
+   latest first */
+static const char *const s_earlier[] = {ICO_DESKTOP_APP_ID};
+#define EARLIER (sizeof(s_earlier) / sizeof(s_earlier[0]))
+
+static const char *present_id(int chromeos)
+{
+    return chromeos ? ICO_DESKTOP_CHROMEOS_ID : ICO_DESKTOP_APP_ID;
+}
+
+/* how much of a pixel at distance d from the centre a filled circle covers */
+static double disc(double d, double r)
+{
+    const double c = r - d + 0.5;
+    return c < 0 ? 0 : c > 1 ? 1 : c;
+}
+
+void ico_desktop_icon_round(const uint8_t *rgba, int size, IcoDesktopIconRound *out)
+{
+    const double mid = (size - 1) / 2.0;
+    const double c = size / 2; /* whole, as the original's */
+    double far = -1;
+    int off = 0;
+
+    for (int i = 0; i < size * size; i++) {
+        if (rgba[i * 4 + 3] != 0) {
+            const double d = hypot(i % size - mid, i / size - mid);
+            far = d > far ? d : far;
+        }
+    }
+    out->width = far < 0 ? 0 : far * 2 / size;
+    for (int i = 0; far >= 0 && i < size * size; i++) {
+        const double d = hypot(i % size + 0.5 - c, i / size + 0.5 - c);
+        const double in = disc(d, far);
+        /* the band: a tenth of the circle's width, its middle a quarter of
+           that inside the edge */
+        const double band = disc(fabs(d - (far - far * 0.05)), far * 0.1);
+        const double left = (rgba[i * 4 + 3] != 0 ? 1 - in : in) * (1 - band);
+
+        off += left * 255 >= 40;
+    }
+    out->off = (double)off / ((double)size * size);
+    out->round = out->width >= 0.625 && out->width <= 1.2 && out->off < 0.02;
+}
+
+int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n, IcoDesktopIconRound *round)
 {
     uint8_t *file = malloc(ICON_FILE_MAX);
     uint8_t *plated = malloc((size_t)ICO_ICON_SIZE * ICO_ICON_SIZE * 4);
@@ -36,6 +84,9 @@ int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n)
              img.lv[0].size == (size_t)ICO_ICON_SIZE * ICO_ICON_SIZE * 4 &&
              ico_icon_plate(img.lv[0].data, plated) == 0 &&
              rd_write_png_mem(plated, ICO_ICON_SIZE, ICO_ICON_SIZE, ICO_ICON_SIZE * 4, 1, out, n);
+        if (ok && round != NULL) {
+            ico_desktop_icon_round(plated, ICO_ICON_SIZE, round);
+        }
         texpack_free_image(&img);
     }
     free(plated);
@@ -47,20 +98,145 @@ int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n)
     return 0;
 }
 
-int ico_desktop_icon_refresh(const char *dataHome, const char *iconPath)
+static const char *kind_name(IcoDesktopEntryKind k)
 {
+    return k == ICO_DESKTOP_ENTRY_OURS      ? "the game's"
+           : k == ICO_DESKTOP_ENTRY_CHANGED ? "changed by somebody (left alone)"
+                                            : "none";
+}
+
+static const char *round_text(const IcoDesktopIconRound *rd, char *out, size_t size)
+{
+    snprintf(out, size, "%s (%.3f of the width, %.2f %% off a circle)",
+             rd->round ? "round" : "not round", rd->width, rd->off * 100);
+    return out;
+}
+
+/* "picture crc32 0123abcd (before: none), round (...)" */
+static const char *picture_text(const IcoDesktopEntryChange *ch, const IcoDesktopIconRound *rd,
+                                char *out, size_t size)
+{
+    char before[32] = "none", round[96];
+
+    if (ch->hadPicture) {
+        snprintf(before, sizeof(before), "%08x", (unsigned)ch->oldCrc);
+    }
+    snprintf(out, size, "picture crc32 %08x (before: %s), %s", (unsigned)ch->newCrc, before,
+             round_text(rd, round, sizeof(round)));
+    return out;
+}
+
+const char *ico_desktop_icon_id(const char *dataHome, int chromeos)
+{
+    const char *id = present_id(chromeos);
+    IcoDesktopEntryKind now, before = ICO_DESKTOP_ENTRY_NONE;
+
+    if (!chromeos) {
+        return id;
+    }
+    ico_desktop_icon_close(dataHome, chromeos);
+    now = ico_desktop_entry_kind(dataHome, id);
+    for (size_t i = 0; i < EARLIER && before == ICO_DESKTOP_ENTRY_NONE; i++) {
+        before = ico_desktop_entry_kind(dataHome, s_earlier[i]);
+        if (before != ICO_DESKTOP_ENTRY_NONE && now == ICO_DESKTOP_ENTRY_NONE) {
+            id = s_earlier[i];
+        }
+    }
+    fprintf(stderr,
+            "ico_pc: applications menu: ChromeOS: the window is named %s; the entry %s: %s, an "
+            "earlier one: %s\n",
+            id, present_id(chromeos), kind_name(now), kind_name(before));
+    return id;
+}
+
+int ico_desktop_icon_press(const char *dataHome, int chromeos, const char *exe,
+                           const char *iconPath)
+{
+    const char *id = present_id(chromeos);
+    const IcoDesktopEntryKind before = ico_desktop_entry_kind(dataHome, id);
+    IcoDesktopIconRound rd = {0};
+    char round[96], text[160] = "no icon made yet";
+    uint8_t *png = NULL;
+    size_t n = 0;
+    int r;
+
+    if (iconPath[0] != '\0') {
+        (void)ico_desktop_icon_png(iconPath, &png, &n, &rd);
+    }
+    if (png != NULL) {
+        snprintf(text, sizeof(text), "with the icon, crc32 %08x, %s",
+                 (unsigned)mz_crc32(MZ_CRC32_INIT, png, n), round_text(&rd, round, sizeof(round)));
+    }
+    r = ico_desktop_entry_install(dataHome, id, exe, png, n);
+    fprintf(stderr, "ico_pc: applications menu: %s in %s as %s (%s; entry before: %s): %s\n", exe,
+            dataHome, id, text, kind_name(before), r == 0 ? "written" : "failed");
+    free(png);
+    return r;
+}
+
+int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *iconPath)
+{
+    const char *id = present_id(chromeos);
+    const char *from = id;
+    IcoDesktopEntryChange ch;
+    IcoDesktopIconRound rd = {0};
+    char entry[4096] = "", text[160];
     uint8_t *png;
     size_t n;
     int r;
 
-    if (!ico_desktop_entry_ours(dataHome) || ico_desktop_icon_png(iconPath, &png, &n) != 0) {
+    if (chromeos && ico_desktop_entry_kind(dataHome, id) == ICO_DESKTOP_ENTRY_NONE) {
+        for (size_t i = 0; i < EARLIER; i++) {
+            if (ico_desktop_entry_kind(dataHome, s_earlier[i]) != ICO_DESKTOP_ENTRY_NONE) {
+                from = s_earlier[i];
+                break;
+            }
+        }
+    }
+    if (ico_desktop_entry_kind(dataHome, from) != ICO_DESKTOP_ENTRY_OURS ||
+        ico_desktop_icon_png(iconPath, &png, &n, &rd) != 0) {
         return 0;
     }
-    r = ico_desktop_entry_refresh(dataHome, png, n);
+    r = from == id ? ico_desktop_entry_refresh(dataHome, id, png, n, &ch)
+                   : ico_desktop_entry_carry(dataHome, from, id, png, n, &ch);
     free(png);
-    if (r != 0) {
-        fprintf(stderr, "ico_pc: applications menu: the icon of the entry in %s %s\n", dataHome,
-                r > 0 ? "refreshed" : "could not be refreshed");
+    if (r == 0) {
+        return 0;
+    }
+    (void)ico_desktop_entry_path(entry, sizeof(entry), dataHome, id);
+    picture_text(&ch, &rd, text, sizeof(text));
+    if (r < 0) {
+        fprintf(stderr, "ico_pc: applications menu: the entry %s could not be brought up to date\n",
+                entry);
+    } else if (from == id) {
+        fprintf(stderr, "ico_pc: applications menu: the entry %s brought up to date:%s%s; %s\n",
+                entry, ch.picture ? " picture" : "", ch.keywords ? " keywords line" : "", text);
+    } else {
+        fprintf(stderr,
+                "ico_pc: applications menu: ChromeOS keeps the first icon it read for an entry's "
+                "name: the entry %s written again as %s (the program's path kept); %s; the "
+                "old one goes when the game closes\n",
+                from, entry, text);
     }
     return r;
+}
+
+int ico_desktop_icon_close(const char *dataHome, int chromeos)
+{
+    int gone = 0;
+
+    if (!chromeos ||
+        ico_desktop_entry_kind(dataHome, present_id(chromeos)) == ICO_DESKTOP_ENTRY_NONE) {
+        return 0;
+    }
+    for (size_t i = 0; i < EARLIER; i++) {
+        const int r = ico_desktop_entry_remove(dataHome, s_earlier[i]);
+
+        if (r != 0) {
+            fprintf(stderr, "ico_pc: applications menu: the earlier entry %s in %s %s\n",
+                    s_earlier[i], dataHome, r > 0 ? "removed" : "could not be removed");
+        }
+        gone += r > 0;
+    }
+    return gone;
 }
