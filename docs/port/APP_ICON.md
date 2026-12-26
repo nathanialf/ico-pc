@@ -333,29 +333,48 @@ Both files are named after the application id the window carries (`SDL.app.metad
 window's `app_id`), and X11 matches `StartupWMClass` to the window class; X11 also gets the icon from
 the window itself. `Exec` is the program Add to Steam records (`ico_steam_self_exe`): the AppImage
 file when run from one, else the running program. The handler makes the menu's picture from the
-current icon (`ico_app_icon_current_path`, [below](#the-round-plate)); before the capture has made
+current icon (`ico_app_icon_current_path`, [below](#the-round-plate), black [on ChromeOS](#the-black-letter-on-chromeos)); before the capture has made
 one, the entry is written without a picture and the press logs `no icon made yet`; the refresh adds
 it once it is made. The press (`ico_desktop_icon_press`) logs `ico_pc: applications menu: <exe> in <data
 folder> as <id> (with the icon, its crc32 and outline / no icon made yet; entry before: ...): written |
 failed`, and the popup says `Added to the menu` or `Could not add to the
 menu`. The AppImage's own `com.defnf.icopc.desktop` and `.svg` (`tools/appimage/`) carry the same
-name, with the placeholder art on the same round plate and `Icon=com.defnf.icopc`, so integrations
+name, with the placeholder art on the same round plate (it has no black form) and `Icon=com.defnf.icopc`, so integrations
 that read the AppImage's entry match the app id; the placeholder is not the I. What only a desktop
 proves: the entry showing in a KDE or GNOME menu, and a Wayland window matching it.
 
 ### The round plate
 
-The menu's picture is not the stored PNG but the letter on an opaque dark circle
+On every Linux desktop but ChromeOS the menu's picture is not the stored PNG but the letter on an opaque dark circle
 (`ico_icon_plate`, `app_icon_image.c`: `#2B2620`, the Android launcher icon's background, 232 of the
 256 texels wide, the corners clear, the letter centred by its box and shrunk so the box's corners
-stay 92 texels from the centre). ChromeOS gives the icons of Linux apps the effect
-`kCrOsStandardIcon` (Chromium's `guest_os_apps.cc`), which is `CreateStandardAppIconImage` in
-`ui/gfx/image/icon_standardizer.cc`: an icon whose visible pixels form a circle (they differ from
-the circle through the farthest visible one in less than 2 % of the image, the edge's band left out)
-is kept, and scaled down only above 176/192 of the width; any other, a square included, is drawn on a
-white circle, where the pale letter cannot be read. A pale letter alone is as hard to see on a light
-GNOME or KDE menu, so every Linux desktop gets the plate. The window, the `.ico`, Steam and Android
-keep the clear background.
+stay 92 texels from the centre): a pale letter alone is hard to see on a light GNOME or KDE menu. The
+window, the `.ico`, Steam and Android keep the pale letter on the clear background.
+
+### The black letter on ChromeOS
+
+ChromeOS draws the circle itself, so in its Linux environment the picture is the letter alone in black
+(`black_letter`, `desktop_icon.c`): every colour 0, the letter's box moved to
+the middle at its own size, everything else clear, and the stored icon's alpha stretched so that the
+letter's body is opaque (the captured letter lets some of the background through, 220 of 255 on a European
+disc, which would leave a grey letter on white). What Chromium's source does with it (`d9d082a9`,
+read, not run on a Chromebook):
+
+- `guest_os_apps.cc` (`CreateApp`) gives every Linux app's icon the effect `kCrOsStandardIcon`;
+  `app_icon_loader.cc` (`ApplyEffects`) turns that into `CreateStandardAppIconImage`,
+  `ui/gfx/image/icon_standardizer.cc`.
+- There, an icon whose visible pixels form a circle (`IsIconRepCircleShaped`: they differ from the
+  circle through the farthest visible one in less than 2 % of the image, the edge's band left out) is
+  kept, and scaled down only above 176/192 of the width. Any other, a square included, is drawn on a
+  circle 176/192 of the width in `SK_ColorWHITE`, shrunk to 0.85 of that circle. The colour is a
+  constant: the function is given no theme, so the circle is white in the light and in the dark one.
+- The shelf (`app_service_app_icon_loader.cc`), the launcher (`app_service_app_item.cc`) and its search
+  (`app_result.cc`) all ask for `IconType::kStandard`, which has the effect. Only `kUncompressed`
+  leaves it out (`app_icon_reader.cc`, `OnUncompressedIconRead`); none of these ask for that.
+
+So a black letter always has white behind it, and a pale one could not be read there. The letter must
+not be round by that test, or it would get no circle: `desktop_entry_test` checks it with the test done
+again here (`ico_desktop_icon_round`), and the log says `black letter, not round (...)`.
 
 ### The refresh at the start
 

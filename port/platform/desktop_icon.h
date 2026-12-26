@@ -1,10 +1,12 @@
 /*
  * port/platform/desktop_icon.h
  *
- * The picture of the applications-menu entry (desktop_entry.h): the title's
- * letter on its dark circle (app_icon_image.h ico_icon_plate), made from the
- * icon the game keeps in the user folder.  The window, the .ico, Steam and
- * Android keep the letter on a clear background.
+ * The picture of the applications-menu entry (desktop_entry.h), made from the
+ * icon the game keeps in the user folder: the title's letter on its dark
+ * circle (app_icon_image.h ico_icon_plate); on ChromeOS the letter in black
+ * on a clear background, because ChromeOS itself draws a white circle behind
+ * it, the same in its light and its dark theme.  The window, the .ico, Steam
+ * and Android keep the letter as it is on a clear background.
  *
  * And the id the entry and the window carry.  ChromeOS keeps the first
  * picture it read for an entry's id and reads it again only when the entry
@@ -31,7 +33,8 @@
    here): the width of the circle through the farthest visible pixel, as a
    part of the image's, and the part of the image's pixels that differ from
    that circle, its edge's band left out.  round: 0.625 to 1.2 wide and under
-   2 % off, so no white circle is put behind it. */
+   2 % off, so no white circle is put behind it.  The dark circle is meant to
+   be round; the black letter is not, and needs the white one. */
 typedef struct IcoDesktopIconRound {
     double width;
     double off;
@@ -40,10 +43,11 @@ typedef struct IcoDesktopIconRound {
 
 void ico_desktop_icon_round(const uint8_t *rgba, int size, IcoDesktopIconRound *out);
 
-/* The menu's PNG file from the stored icon at iconPath, as one malloc'd blob
+/* The menu's PNG file from the stored icon at iconPath, the letter in black
+   (chromeos) or on its dark circle, as one malloc'd blob
    (*out, *n; free() it).  round (NULL: not wanted): its outline.  0, or -1
    with one log line and *out NULL. */
-int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n,
+int ico_desktop_icon_png(const char *iconPath, int chromeos, uint8_t **out, size_t *n,
                          IcoDesktopIconRound *round);
 
 /* The id the window carries in this run, asked once at the start before the
