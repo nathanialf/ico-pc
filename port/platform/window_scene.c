@@ -216,7 +216,9 @@ size_t window_scene_vu_text(char *out, size_t cap, uint64_t draws, uint64_t tris
         }
     } else {
         w = snprintf(out, cap, "VU: %.0f draws, %s triangles, %s vertex invocations (%s)",
-                     (double)draws / d, t, v, "pre-pass off: 9 a triangle");
+                     (double)draws / d, t, v,
+                     "pre-pass off: 9 a triangle on the reference path; the native draw's, fewer, "
+                     "in the compare line");
     }
     if (w < 0) {
         return 0;

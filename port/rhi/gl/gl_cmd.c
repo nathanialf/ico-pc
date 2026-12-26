@@ -20,6 +20,7 @@
  * and texture reads itself; only a texture leaving or entering
  * RHI_STATE_STORAGE (image loads and stores) takes a glMemoryBarrier. */
 #include "gl_internal.h"
+#include "gl_swap_note.h"
 #include "../rhi_patience.h"
 #include "gl_price.h" /* a release candidate's depth-stencil store price */
 #include "../rhi_bind_cache.h"
@@ -1170,7 +1171,9 @@ void rhi_submit(RhiCommandList cl)
     }
     c->submitted = true;
     g_gl.counts.submits++;
+    const uint64_t t = gl_calls_begin();
     gl_frame_fence(); /* glFenceSync, then glFlush */
+    gl_calls_end(GL_CALL_SUBMIT, t);
 }
 
 /* ---------------------------------------------------------------- barriers
@@ -1248,7 +1251,7 @@ static void gl_pass_area_check(uint32_t *w, uint32_t *h, GlTexture *const *colou
     *h = mh;
 }
 
-void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
+static void gl_begin_render_pass_body(RhiCommandList cl, const RhiRenderPassDesc *pass)
 {
     /* pass->area (rhi.h RhiRenderPassDesc) is ignored: OpenGL has no render area; the
      * pass covers its whole size, and the caller's draws lie inside the
@@ -1451,7 +1454,14 @@ void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
                      c->readOnlyDepth); /* the draw clock's pass start */
 }
 
-void rhi_cmd_end_render_pass(RhiCommandList cl)
+void rhi_cmd_begin_render_pass(RhiCommandList cl, const RhiRenderPassDesc *pass)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_begin_render_pass_body(cl, pass);
+    gl_calls_end(GL_CALL_PASS, t);
+}
+
+static void gl_end_render_pass_body(RhiCommandList cl)
 {
     gl_passes_end();
     GlCmdList *c = gl_cmd(cl);
@@ -1489,6 +1499,13 @@ void rhi_cmd_end_render_pass(RhiCommandList cl)
             s.discard = false;
         }
     }
+}
+
+void rhi_cmd_end_render_pass(RhiCommandList cl)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_end_render_pass_body(cl);
+    gl_calls_end(GL_CALL_PASS, t);
 }
 
 /* The renderer's clip space is OpenGL's under clip control (gl_internal.h):
@@ -2178,8 +2195,8 @@ static int gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uint
     return form;
 }
 
-void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, RhiTexture dst,
-                          int32_t dstX, int32_t dstY)
+static void gl_copy_texture_body(RhiCommandList cl, RhiTexture src, RhiRect srcRegion,
+                                 RhiTexture dst, int32_t dstX, int32_t dstY)
 {
     static const char what[] = "rhi_cmd_copy_texture";
     GlCmdList *c = gl_cmd(cl);
@@ -2211,6 +2228,14 @@ void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, 
         gl_warm_call_end(NULL, wt);
     }
     g_gl.counts.copies++;
+}
+
+void rhi_cmd_copy_texture(RhiCommandList cl, RhiTexture src, RhiRect srcRegion, RhiTexture dst,
+                          int32_t dstX, int32_t dstY)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_copy_texture_body(cl, src, srcRegion, dst, dstX, dstY);
+    gl_calls_end(GL_CALL_COPY, t);
 }
 
 /* Through the texture's cached framebuffer (its colour at attachment 0 and
@@ -2297,7 +2322,7 @@ static void gl_copy_texture_to_buffer_body(RhiCommandList cl, RhiTexture src, Rh
  * glBlitFramebuffer from the source's cached framebuffer to the
  * destination's (gl_fbo_get), the scissor test off for it (each pixel the
  * mean of its samples). */
-void rhi_cmd_resolve_color(RhiCommandList cl, RhiTexture src, RhiTexture dst)
+static void gl_resolve_color_body(RhiCommandList cl, RhiTexture src, RhiTexture dst)
 {
     GlCmdList *c = gl_cmd(cl);
     GlTexture *st = gl_get_texture(src);
@@ -2334,6 +2359,13 @@ void rhi_cmd_resolve_color(RhiCommandList cl, RhiTexture src, RhiTexture dst)
         gl_copy_refused(what, "a texture cannot be used through a framebuffer");
     }
     glf.BindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void rhi_cmd_resolve_color(RhiCommandList cl, RhiTexture src, RhiTexture dst)
+{
+    const uint64_t t = gl_calls_begin();
+    gl_resolve_color_body(cl, src, dst);
+    gl_calls_end(GL_CALL_COPY, t);
 }
 
 /* rhi.h rhi_cmd_buffer_store_begin / _end: where the vertex shaders store
@@ -2854,7 +2886,49 @@ static struct {
     uint32_t worstW, worstH;
     int worstKind;
     char worstName[32];
+    GlSwapNote swap; /* what the swaps' time was waited for (gl_swap_note.h) */
 } s_calls;
+
+/* a frame slot's picture on the GPU: 1 finished, 0 not, -1 not known (no
+   fence, or a read that failed); nothing is waited for or flushed */
+static int gl_slot_done(uint64_t frame)
+{
+    const GlFrame *f = &g_gl.frames[frame % RHI_FRAMES_IN_FLIGHT];
+    if (g_gl.lost || !f->fence) {
+        return -1;
+    }
+    const GLenum r = glf.ClientWaitSync(f->fence, 0, 0);
+    return r == GL_ALREADY_SIGNALED || r == GL_CONDITION_SATISFIED ? 1
+           : r == GL_TIMEOUT_EXPIRED                               ? 0
+                                                                   : -1;
+}
+
+/* the picture before's slot: its fence stays until the slot is taken again,
+   after this present */
+static int gl_before_done(void)
+{
+    return g_gl.frameIndex != 0u ? gl_slot_done(g_gl.frameIndex - 1u) : -1;
+}
+
+static int s_swapBefore = -1, s_swapOwn = -1;
+
+void gl_swap_note_begin(void)
+{
+    if (gl_profile_es()) {
+        s_swapBefore = gl_before_done();
+        s_swapOwn = gl_slot_done(g_gl.frameIndex);
+    }
+}
+
+void gl_swap_note_end(uint64_t swapNs)
+{
+    if (!gl_profile_es()) {
+        return;
+    }
+    const bool waited = swapNs >= GL_SWAP_NOTE_NS;
+    gl_swap_note(&s_calls.swap, swapNs, s_swapBefore, s_swapOwn, waited ? gl_before_done() : -1,
+                 waited ? gl_slot_done(g_gl.frameIndex) : -1);
+}
 
 /* an upload's share of the 10 s line (OpenGL ES) */
 static void gl_calls_upload(int kind, uint64_t t0, uint64_t bytes, uint32_t w, uint32_t h)
@@ -2925,13 +2999,21 @@ void gl_calls_picture(void)
     GL_LOG(
         "GL calls on the render thread, a picture's mean over %llu pictures in %.1f s: draws %s, "
         "binds %s, uploads %s, read-backs %s, queries %s, fence waits %.1f (%.2f ms), swap "
-        "%.1f (%.2f ms); the rest of a picture's walk is the renderer's own CPU",
+        "%.1f (%.2f ms), pass begins and ends %s, copies %s, submits %s; the rest of a picture's "
+        "walk is the renderer's own CPU",
         (unsigned long long)s_calls.pictures, (double)(now - s_calls.since) / 1e9,
         part[GL_CALL_DRAW], part[GL_CALL_BIND], part[GL_CALL_UPLOAD], part[GL_CALL_READ],
         part[GL_CALL_QUERY], (double)(g_gl.fenceWaits - s_calls.waits0) / pics,
         (double)(g_gl.fenceWaitNs - s_calls.waitNs0) / 1e6 / pics,
         (double)(g_gl.presents - s_calls.swaps0) / pics,
-        (double)(g_gl.presentNs - s_calls.swapNs0) / 1e6 / pics);
+        (double)(g_gl.presentNs - s_calls.swapNs0) / 1e6 / pics, part[GL_CALL_PASS],
+        part[GL_CALL_COPY], part[GL_CALL_SUBMIT]);
+    {
+        char swap[640];
+        if (gl_swap_note_text(&s_calls.swap, swap, sizeof swap) > 0) {
+            GL_LOG("%s", swap);
+        }
+    }
     GL_LOG("GL calls' uploads apart, a picture's mean: buffer to buffer %.1f (%.1f KB, %.2f ms), "
            "buffer to texture %.1f (%.1f KB, %.2f ms); the slowest in the 10 s %.2f ms, %s of "
            "%.1f KB (%ux%u%s%s)",

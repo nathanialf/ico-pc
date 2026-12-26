@@ -203,6 +203,16 @@ if(ICO_RUN_TESTS)
     add_test(NAME rhi_gl_sync_wait COMMAND rhi_gl_sync_wait_test)
 endif()
 
+# --- What an OpenGL ES window's swaps waited for (CPU only, every target)
+# gl/gl_swap_note.c: the swaps' waits told apart by the frame slots' fences
+# (rhi_gl_swap_note_test.c).
+add_executable(rhi_gl_swap_note_test test/rhi_gl_swap_note_test.c gl/gl_swap_note.c)
+target_include_directories(rhi_gl_swap_note_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_swap_note_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_swap_note COMMAND rhi_gl_swap_note_test)
+endif()
+
 # --- How an OpenGL compile thread's context goes current (CPU only, every target)
 # gl/gl_current.c: without a surface only for an EGL context whose display
 # and OpenGL allow it, decided from the context's own kind and never from
@@ -686,6 +696,7 @@ if(_ico_have_gl_lib)
         gl/gl_resource.c
         gl/gl_start_screen.c
         gl/gl_swapchain.c
+        gl/gl_swap_note.c
         gl/gl_sync_wait.c
         gl/gl_warm.c
         gl/gl_upload.c
@@ -1620,6 +1631,16 @@ if(_ico_have_gl)
                              "-DFORBID=(fence waits|swap) [0-9][0-9][0-9][0-9][0-9]"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
             set_tests_properties(rhi_gles_gl_calls PROPERTIES ENVIRONMENT
+                                 "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_CALLS_MS=0"
+                                 LABELS "rhi;gles")
+            # rhi_gles_gl_swaps: the swaps' line beside it (gl_swap_note.h), every swap's
+            # fences read, and the passes, copies and submits timed in the calls' line
+            add_test(NAME rhi_gles_gl_swaps
+                     COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_gl_swaps
+                             "-DCMD=$<TARGET_FILE:rhi_gl_test>"
+                             "-DREGEX=pass begins and ends [1-9][0-9.]* \\([0-9.]+ ms\\), copies [0-9.]+ \\([0-9.]+ ms\\), submits [1-9].*GL swaps, what they waited for: [1-9][0-9]* swaps, [0-9]+ begun with the picture before unfinished on the GPU \\(0 not known\\)"
+                             -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
+            set_tests_properties(rhi_gles_gl_swaps PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_CALLS_MS=0"
                                  LABELS "rhi;gles")
             # rhi_gles_gl_binds: the draws' binds line beside it (gl_cmd.c gl_binds_line), and

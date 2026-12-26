@@ -122,8 +122,9 @@ typedef struct RdOverlapNote {
 
 typedef struct RdOverlapPic {
     RdOverlapNote n;
-    uint64_t seq;   /* 1, 2, ...: its hand-over's number (0: an empty place) */
-    uint64_t value; /* its last submission's number (0: not yet kept) */
+    uint64_t seq;    /* 1, 2, ...: its hand-over's number (0: an empty place) */
+    uint64_t value;  /* its last submission's number (0: not yet kept, or none) */
+    bool unnumbered; /* kept with 0: the backend numbers no submission (OpenGL, Direct3D) */
     double submitMs;
     double endMs; /* as seen, 0 not yet */
     uint8_t endHow;

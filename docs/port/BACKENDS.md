@@ -549,7 +549,13 @@ instead of `RHI_BACKEND_OPENGL`.
     now`.
 - The GL calls' lines (`gl_cmd.c` `gl_calls_picture`), every 10 s, each a picture's mean:
   - `rhi_gl: GL calls on the render thread, ...`: the draws, binds, uploads, read-backs, queries,
-    fence waits and the swap, with their CPU times.
+    fence waits and the swap, the render passes' begins and ends, the copies and resolves between
+    textures and the submits (a list's fence and flush), with their CPU times.
+  - `rhi_gl: GL swaps, what they waited for: ...` (`gl_swap_note.h`): the frame slots' fences read
+    without a wait before each swap, and again after one of 1 ms or more. A long swap begun with
+    both pictures finished on the GPU waited for the window system. One that began with the picture
+    before unfinished and came back with it finished waited for the GPU, or for a window system
+    that does. The swap's time alone does not tell these apart.
   - `rhi_gl: GL calls' uploads apart, ...`: the uploads split into buffer-to-buffer and
     buffer-to-texture, and the slowest single upload.
     The slowest names its texture; each texture's uploads are in [the uploads'

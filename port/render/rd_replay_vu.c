@@ -1723,6 +1723,8 @@ static bool vuNativeTake(Replay *r, int np, RdPipeKeyInt *keys, RhiPipeline *pip
         }
     }
     rd__native_drawn(g_rdVun.joined, tris, count, inv, (uint32_t)sizeof(IcoVuCB));
+    g_rdPerf.vuNativeTris += tris;
+    g_rdPerf.vuNativeInv += inv;
     if (g_rdVun.shareNew) {
         rd__native_share_drawn(g_rdVun.kind == RD_NATIVE_KIND_SKIN, tris, count, inv);
     }

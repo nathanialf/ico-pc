@@ -3507,6 +3507,10 @@ typedef struct RdPerfRecord {
      * vertex shader does where the pre-pass is off (9 invocations a
      * triangle; window_scene.h) */
     uint32_t vuDraws, vuTris;
+    /* of vuTris, those the native draw drew from the meshes' own streams
+     * (rd_native.h) and its vertex invocations at most: one a shared vertex or
+     * three a triangle, not nine */
+    uint32_t vuNativeTris, vuNativeInv;
     /* of vuTris, the triangles the index compaction left out as drawing
      * nothing (rd_vu_compact.h: written as a filler, one vertex invocation
      * where the GPU reuses an index within a triangle), as the counters
