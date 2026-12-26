@@ -11,8 +11,12 @@
  *     vsync off), with the log's line;
  *   - after vsync off and on, the surface released and made again, and a
  *     second device in the process.
+ * Before that a device whose first swap fails (the context current on another
+ * window): the first present that succeeds has its line, and the check keeps
+ * to its period.
  * A driver that takes no swap interval of 1 (Mesa's software GLX in Xvfb): one
- * line in the log, not one a check.
+ * line in the log after three tries; and a second compile thread's context
+ * refused there is named by its own error, not the swap interval's.
  * rhi_gl_swap_interval_test <opengl|opengles> <log file>, on SDL's offscreen
  * driver (EGL) or an X server of its own (GLX, or EGL for OpenGL ES).
  * Exits 0 passed, 1 failed, 77 skipped (no OpenGL window). */
@@ -159,9 +163,61 @@ static void readByTheThread(void)
     rhi_destroy_texture(t);
 }
 
+#define FIRST_LINE "the interval read back at the first present:"
+
+/* the process's first device, the check at its own period */
+static void failedFirstSwap(bool takesOne)
+{
+    SDL_Window *other = SDL_CreateWindow("rhi_gl_swap_interval_other", 64, 48, SDL_WINDOW_OPENGL);
+    const SDL_GLContext ctx = SDL_GL_GetCurrentContext();
+    if (!other || !SDL_GL_MakeCurrent(other, ctx)) {
+        printf("FAIL: no other window to be current on (%s)\n", SDL_GetError());
+        s_fail++;
+        return;
+    }
+    present();
+    wantLog("SDL_GL_SwapWindow failed", 1);
+    wantLog(FIRST_LINE, 0);
+    (void)SDL_GL_MakeCurrent(s_win, ctx);
+    SDL_DestroyWindow(other);
+    present();
+    wantLog(FIRST_LINE, 1);
+    if (takesOne) {
+        (void)SDL_GL_SetSwapInterval(0);
+        present();
+        wantInterval(0, "undone from outside, the first swap failed, before the check's period");
+    }
+}
+
+/* the second compile thread's context refused where the driver refuses the
+   swap interval too: the line names the context's own error */
+static void refusedContext(void)
+{
+    static const char kVs[] = "#version 430\nvoid main() { gl_Position = vec4(0.0); }\n";
+    static const char kVsEs[] = "#version 310 es\nvoid main() { gl_Position = vec4(0.0); }\n";
+    const bool es = strcmp(s_backend, "opengles") == 0;
+    int major = 0;
+    (void)SDL_GL_GetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, &major);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 9); /* no driver has it */
+    RhiShaderDesc d;
+    memset(&d, 0, sizeof(d));
+    d.stage = RHI_STAGE_VERTEX;
+    d.bytecode = es ? kVsEs : kVs;
+    d.bytecodeSize = es ? sizeof(kVsEs) - 1 : sizeof(kVs) - 1;
+    d.debugName = "rhi_gl_swap_interval_refused";
+    d.later = true;
+    const RhiShader s = rhi_create_shader(&d);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, major);
+    wantLog("shaders after the start: no thread of their own", 1);
+    wantLog("shaders after the start: no thread of their own (That operation is not supported)", 0);
+    if (s.id) {
+        rhi_destroy_shader(s);
+    }
+}
+
 static void firstDevice(void)
 {
-    wantLog("shaders: compiled on a thread of their own", 1);
+    wantLog("shaders: compiled on a thread of their own", 2);
     wantInterval(1, "after the start, vsync on");
     secondThread();
     readByTheThread();
@@ -231,7 +287,7 @@ int main(int argc, char **argv)
     }
     const RhiWaitHooks hooks = {pump, NULL, made, NULL, 30000000000ull, made};
     rhi_set_wait_hooks(&hooks);
-    setPeriod("0"); /* the check in play at every present */
+    setPeriod("10000");
     if (!start(true)) {
         printf("skipped (no %s device; the log: %s)\n", s_backend, s_logPath);
         SDL_DestroyWindow(s_win);
@@ -242,12 +298,22 @@ int main(int argc, char **argv)
            SDL_EGL_GetCurrentDisplay() ? "through EGL" : "not through EGL");
     int atStart = -2;
     (void)SDL_GL_GetSwapInterval(&atStart);
-    if (!driverTakesOne()) {
-        printf("the driver takes no swap interval of 1 (%s)\n", SDL_GetError());
-        for (int i = 0; i < 3; i++) {
+    const bool takesOne = driverTakesOne();
+    (void)SDL_GL_SetSwapInterval(atStart); /* as the start left it */
+    failedFirstSwap(takesOne);
+    rhi_shutdown();
+    setPeriod("0"); /* the check in play at every present */
+    if (!start(true)) {
+        printf("FAIL: no device after the first\n");
+        return 1;
+    }
+    if (!takesOne) {
+        printf("the driver takes no swap interval of 1\n");
+        for (int i = 0; i < 8; i++) {
             present();
         }
-        wantLog("the driver keeps it", 1);
+        wantLog("the driver keeps its own swap interval: 1 asked, 0 reported after 3 tries", 1);
+        refusedContext();
         rhi_shutdown();
         rhi_set_wait_hooks(NULL);
         SDL_DestroyWindow(s_win);
@@ -256,7 +322,6 @@ int main(int argc, char **argv)
                s_fail ? "FAILED" : "ok", s_logPath);
         return s_fail ? 1 : 0;
     }
-    (void)SDL_GL_SetSwapInterval(atStart); /* as the start left it */
     firstDevice();
     rhi_shutdown();
 
@@ -269,7 +334,7 @@ int main(int argc, char **argv)
     } else {
         wantInterval(1, "a second device, vsync on");
         present();
-        wantLog("the interval read back at the first present: 1 with 1 asked", 2);
+        wantLog("the interval read back at the first present: 1 with 1 asked", 3);
         (void)SDL_GL_SetSwapInterval(0);
         present();
         wantInterval(0, "undone from outside, before the check's period");

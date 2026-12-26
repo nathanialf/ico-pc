@@ -204,6 +204,15 @@ if(ICO_RUN_TESTS)
 endif()
 
 # --- What an OpenGL ES window's swaps waited for (CPU only, every target)
+# gl/gl_swap_watch.c: the swap interval's check in play
+# (rhi_gl_swap_watch_test.c).
+add_executable(rhi_gl_swap_watch_test test/rhi_gl_swap_watch_test.c gl/gl_swap_watch.c)
+target_include_directories(rhi_gl_swap_watch_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rhi_gl_swap_watch_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(ICO_RUN_TESTS)
+    add_test(NAME rhi_gl_swap_watch COMMAND rhi_gl_swap_watch_test)
+endif()
+
 # gl/gl_swap_note.c: the swaps' waits told apart by the frame slots' fences
 # (rhi_gl_swap_note_test.c).
 add_executable(rhi_gl_swap_note_test test/rhi_gl_swap_note_test.c gl/gl_swap_note.c)
@@ -698,6 +707,7 @@ if(_ico_have_gl_lib)
         gl/gl_start_screen.c
         gl/gl_swapchain.c
         gl/gl_swap_note.c
+        gl/gl_swap_watch.c
         gl/gl_sync_wait.c
         gl/gl_warm.c
         gl/gl_upload.c

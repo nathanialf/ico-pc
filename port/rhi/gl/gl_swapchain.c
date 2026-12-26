@@ -8,6 +8,7 @@
  * device is headless. */
 #include "gl_internal.h"
 #include "../rhi_patience.h"
+#include "gl_swap_watch.h"
 #include "gl_price.h" /* a release candidate's swap interval 0 with vsync on */
 #include <stdlib.h>
 #include <string.h>
@@ -17,6 +18,7 @@ static void gl_swap_peek(int ww, int wh);
 static void gl_swap_peek_end(void);
 static void gl_swap_interval_note(int asked, bool took, bool always);
 static void gl_swap_interval_watch(uint64_t now); /* at the file's end */
+static void gl_swap_watch_begin(void);            /* at the file's end */
 
 static void gl_swap_price_note(bool vsync, int asked); /* at the file's end */
 static int gl_swap_asked(bool vsync);                  /* at the file's end */
@@ -55,6 +57,9 @@ bool gl_swapchain_create(uint32_t w, uint32_t h, bool vsync)
     g_gl.hadSurface = true;
     g_gl.acquired = false;
     g_gl.swapchains++;
+    if (g_gl.swapchains == 1u) {
+        gl_swap_watch_begin();
+    }
     gl_swap_interval(vsync);
     if (gl_log_rate(&s_resizeLines)) {
         /* the interval asked, not the vsync setting: under the price's switch
@@ -144,9 +149,9 @@ bool rhi_present_split(RhiPresentSplit *out)
     return s_swapCalled;
 }
 
-/* rhi.h: the acquire does not wait (the swap returns at once; FIFO's full
- * queue is waited for in the next frame slot's fence, gl_device.c
- * gl_wait_sync) */
+/* rhi.h: the acquire does not wait (FIFO's full queue is waited for in the
+ * swap, as SDL does on Wayland, or in the next frame slot's fence, gl_device.c
+ * gl_wait_sync, by the driver) */
 bool rhi_wait_present_room(void)
 {
     return false;
@@ -704,8 +709,6 @@ static void gl_swap_peek_end(void)
    where it cannot say (SDL's -1 is adaptive vsync).  GLX and WGL ask the
    driver; EGL has no such question and SDL answers with the last interval
    set, its own 0 at every context it makes included */
-#define GL_SWAP_UNREAD (-2)
-
 static int gl_swap_interval_read(void)
 {
     int now = 0;
@@ -771,52 +774,32 @@ void gl_swap_interval_again(const char *after)
            asked, after, was, took ? "taken" : "not taken", now);
 }
 
-/* on the thread that presents, after a swap: the interval read at a device's
-   first present and every 10 s from it (the tests' ICO_GL_FAKE_CALLS_MS, as
-   the GL calls' line), and set again where it is not the one asked, so a
-   driver's or SDL's change nobody asked for lasts 10 s at most.  A line at
-   the first and at each difference (the first 8, then every 100th); one
-   line a device where the driver keeps another one all the same (no swap
-   control, or vsync set in the driver's own settings) */
-#define GL_SWAP_WATCH_NS 10000000000ull
+/* on the thread that presents, after a swap that succeeded: the interval's
+   check in play (gl_swap_watch.h).  The period: 10 s, or the tests'
+   ICO_GL_FAKE_CALLS_MS, as the GL calls' line */
+static GlSwapWatch s_swapWatch;
+
+static bool gl_swap_watch_set(int interval)
+{
+    return SDL_GL_SetSwapInterval(interval);
+}
 
 static void gl_swap_interval_watch(uint64_t now)
 {
-    static uint64_t s_at, s_every;
-    static uint32_t s_differed;
-    static bool s_kept; /* the driver keeps its own: said */
-    const bool first = g_gl.presents == 1u;
-    if (first) {
-        const char *e = getenv("ICO_GL_FAKE_CALLS_MS");
-        s_every = e && e[0] && atoi(e) >= 0 ? (uint64_t)atoi(e) * 1000000ull : GL_SWAP_WATCH_NS;
-        s_kept = false;
-    } else if (now - s_at < s_every) {
-        return;
+    static const GlSwapWatchOps kOps = {gl_swap_interval_read, gl_swap_watch_set};
+    char line[256];
+    if (gl_swap_watch(&s_swapWatch, now, gl_swap_asked(g_gl.vsync), &kOps, line, sizeof(line))) {
+        GL_LOG("%s", line);
     }
-    s_at = now;
-    const int asked = gl_swap_asked(g_gl.vsync);
-    const int read = gl_swap_interval_read();
-    char words[160];
-    if (first) {
-        GL_LOG("the interval read back at the first present: %s with %d asked (read again every "
-               "%.0f s)",
-               gl_swap_interval_words(read, words, sizeof(words)), asked, (double)s_every / 1e9);
-    }
-    if (read == asked || read == GL_SWAP_UNREAD) {
-        return;
-    }
-    const bool took = SDL_GL_SetSwapInterval(asked);
-    const int after = gl_swap_interval_read();
-    const bool kept = after != asked;
-    if (kept ? !s_kept : gl_log_rate(&s_differed)) {
-        GL_LOG("swap interval read %d in play with %d asked: set again: %s; the interval in force "
-               "%s%s",
-               read, asked, took ? "taken" : "not taken",
-               gl_swap_interval_words(after, words, sizeof(words)),
-               kept ? " (the driver keeps it; asked again every time it is read, no further line)"
-                    : "");
-    }
-    s_kept = kept;
+}
+
+/* a device's first swapchain: its check in play starts over */
+static void gl_swap_watch_begin(void)
+{
+    const char *e = getenv("ICO_GL_FAKE_CALLS_MS");
+    memset(&s_swapWatch, 0, sizeof(s_swapWatch));
+    s_swapWatch.everyNs =
+        e && e[0] && atoi(e) >= 0 ? (uint64_t)atoi(e) * 1000000ull : GL_SWAP_WATCH_NS;
 }
 
 /* ICO_RHI_GL_SWAP=0 (gl_price.h): once, with the interval the driver took

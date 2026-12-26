@@ -40,8 +40,10 @@ alpha stays the grid's.
   wait in the step, the period kept; made in the acquire instead, about 4.2 ms of every step's
   time is the display's as read waits). A backend whose fence waits
   hold the display's wait sets `RhiStats.fenceWaitsHoldDisplay` and the whole wait is the
-  display's (`pace_display_wait`): OpenGL, whose swap returns at once while the driver waits for
-  FIFO's queue inside the next `glClientWaitSync` (issue 126: a GTX 750 Ti under the n = 1 lock
+  display's (`pace_display_wait`): OpenGL. Its swap may return at once while the driver waits for
+  FIFO's queue inside the next `glClientWaitSync`, or wait itself: on Wayland SDL waits in the swap
+  for the compositor's word that it took the picture before, up to a twentieth of a second, and that
+  time is the present's, the display's as well (issue 126: a GTX 750 Ti under the n = 1 lock
   logged `waited 8.3 ms for the GPU and 0.1 ms for the display` with 3.6 ms of GPU a replay; the
   GPU's wait alone would have held it to the game's 30 on those cheap scenes). Only with vsync on:
   with it off the fence waits are the GPU's alone. Vulkan, D3D12 and D3D11 keep the

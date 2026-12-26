@@ -2232,15 +2232,21 @@ interval asked (the swapchain made, vsync changed) `SDL_GL_GetSwapInterval` is r
 logged at a device's first swapchain and when the interval asked, SDL's answer or the interval read
 differs from the last line's: `rhi_gl: swap interval 1 asked: taken; the interval in force 1`.
 SDL 3.4 sets the interval to 0 with every context it makes through EGL (`SDL_egl.c`,
-`SDL_EGL_CreateContext`: every OpenGL context on Wayland, OpenGL ES on X11 and Android) and keeps
+`SDL_EGL_CreateContext`: every OpenGL and OpenGL ES context on Wayland and KMSDRM, OpenGL ES on X11;
+on Android only where the compile thread's context could not be made through EGL directly) and keeps
 one number for all of them, so the interval is asked for again after each compile thread's context
 (`gl_swap_interval_again`): `rhi_gl: swap interval 1 asked again after the compile thread's context
 (it read 0): taken; the interval in force 1`. Without that, vsync on ran above the display's rate on
-Wayland until a resize made the swapchain again. In play the presenting thread reads it at a
-device's first present (`rhi_gl: the interval read back at the first present: 1 with 1 asked (read
+Wayland until a resize made the swapchain again; on KMSDRM (in the arm64 Linux builds' SDL) a 0 lets
+SDL ask for flips that do not wait where the display driver has them and SDL does not use atomic mode
+setting. SDL's GLX and WGL code sets none with a context. In play the presenting thread reads it at a
+device's first present that succeeds (`rhi_gl: the interval read back at the first present: 1 with 1 asked (read
 again every 10 s)`) and every 10 s, and sets it again where it differs (`rhi_gl: swap interval read
-0 in play with 1 asked: set again: taken; the interval in force 1`; a driver that keeps its own is
-said once a device). Through EGL the number is SDL's own record, since EGL has no question for it;
+0 in play with 1 asked: set again: taken; the interval in force 1`). A driver that keeps
+its own is asked three times in a row (`GL_SWAP_WATCH_TRIES`: at the first present and the two checks
+after it, past any start), then left: `rhi_gl: the driver keeps its own swap interval: 1 asked, 0
+reported after 3 tries; not asked again, still read`, and a later change of what it reports has a line
+(`port/rhi/gl/gl_swap_watch.h`). Through EGL the number is SDL's own record, since EGL has no question for it;
 through GLX and WGL it is the driver's.
 
 **Limits**: dual-source blending where `GL_MAX_DUAL_SOURCE_DRAW_BUFFERS` is at least 1;

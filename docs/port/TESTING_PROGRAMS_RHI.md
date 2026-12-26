@@ -265,8 +265,13 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   driver; `rhi_gl_swap_interval_x11`, `rhi_gles_swap_interval_x11` in an X server of their own): the
   swap interval vsync asks for read back as in force after both compile threads' contexts, a texture
   read by the compile thread, vsync off and on, the surface made again and a second device; set again
-  at the next check in play once something else changed it. GLX in Xvfb takes no interval on Mesa's
-  software driver: one line says so, not one a check.
+  at the next check in play once something else changed it. A first swap that fails (the context
+  current on another window) leaves the check at its period and the first present's line to the next.
+  GLX in Xvfb takes no interval on Mesa's software driver: one line says so after three tries, and a
+  second compile thread's context refused there is named by its own error.
+- `rhi_gl_swap_watch_test.c` (`rhi_gl_swap_watch`): the swap interval's check in play
+  (`port/rhi/gl/gl_swap_watch.c`) on a stand-in for the driver: a driver that keeps its own is asked
+  three times in an hour of play, with one line, and a later change of its number has one more.
 - `rhi_gl_first_draw_test.c`: a pipeline's first draw made when the pipeline is
   (`port/rhi/gl/gl_warm.c`) on llvmpipe, headless, each first draw held past the GPU hang limit
   (`ICO_GL_FAKE_LATE_COMPILE_MS`): no loss, the batch's wait function after each pipeline, the window's
