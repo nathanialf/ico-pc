@@ -40,6 +40,10 @@ FmMode ico_render_thread_mode(void);
 /* Returns once everything handed over has finished; the ns it waited
    (0: it was idle, or no thread) */
 uint64_t ico_render_thread_drain(void);
+/* The calling thread's waits so far inside its own renderer calls (the RHI
+   guard): for the render and the submit thread, and OpenGL's context taken
+   from them; ico_render_thread_drain called as such is not in it */
+uint64_t ico_render_thread_guard_ns(void);
 /* Park: what is queued finishes, then the thread holds until unpark;
    meanwhile pictures are submitted on the calling thread as without it */
 void ico_render_thread_park(void);

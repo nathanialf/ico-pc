@@ -574,6 +574,9 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
     const uint32_t failed0 = rd_thread_failed_presents();
     /* and this thread's waits for a picture's reads inside the hand-over */
     const uint64_t readWait0 = rd_thread_read_wait_ns();
+    /* and its renderer calls' waits for the render thread there (the UI's
+       layers collected before the hand-over) */
+    const uint64_t guardWait0 = ico_render_thread_guard_ns();
 
     /* under the vsync lock with the display's timing the lock reads the
        present's id right after it: those pictures wait for their present
@@ -639,6 +642,7 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
 
         s_pres.handCost = s_pres.cost > drain ? s_pres.cost - drain : 0;
     }
+    s_pres.stepCallNs += s_pres.cost;
     if (!ok) {
         s_pres.stepHeldNs += s_pres.cost;
         return 0;
@@ -686,12 +690,10 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
         s_pres.fenceWaitNs = 0;
     }
     /* how long it held this thread, for the present allowance (pace_policy.h
-       PaceBudget.heldNs): handed over, its waits for the render thread, the
-       display, the GPU and a picture's reads (the rest of the call is this
-       thread's own time, its processor lost in it); made here, all of it */
-    s_pres.stepHeldNs += rd_submit_async()
-                             ? s_pres.lockWaitNs + (rd_thread_read_wait_ns() - readWait0)
-                             : s_pres.cost;
+       PaceBudget.heldNs, pace_present_held_ns) */
+    s_pres.stepHeldNs += pace_present_held_ns(rd_submit_async(), s_pres.cost, s_pres.lockWaitNs,
+                                              rd_thread_read_wait_ns() - readWait0,
+                                              ico_render_thread_guard_ns() - guardWait0);
     if (s_pres.presentInfoPending) {
         /* the present that took F12's armed capture (photo_pump names it) */
         s_pres.presentInfoHave = rd_last_present_info(&s_pres.presentInfo);
@@ -1263,7 +1265,7 @@ void window_present_pace(int hz)
     rd_present_as_made(asMade); /* the alpha from the hand-over (rd_rebase.h) */
     s_pres.budget.presents = 0; /* the step's presents (pace_budget_step) */
     s_pres.budget.optional = 0;
-    s_pres.stepHeldNs = 0;
+    s_pres.stepHeldNs = s_pres.stepCallNs = 0;
     /* paced by the GPU's time: vsync off or mailbox in use (pace_policy.h) */
     s_pres.budget.paced = pace_budget_paced_mode(s_pres.vsync, rhi_present_mailbox());
     s_pres.budget.wake = &s_pres.wake; /* the device's measured wake (pace_wake_ns) */
@@ -1595,7 +1597,9 @@ void window_present_pace(int hz)
         }
         s_pres.budget.readsNs = s_pres.stepReadsNs;
         s_pres.budget.heldNs = s_pres.stepHeldNs;
+        s_pres.budget.callNs = s_pres.stepCallNs;
         s_pres.budget.heldTimed = true;
+        s_pres.budget.resyncNs = RESYNC_NS;
         (void)pace_budget_step(&s_pres.budget, now > s_deadline ? now - s_deadline : 0, period,
                                refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
                                window_disc_wait_ns());

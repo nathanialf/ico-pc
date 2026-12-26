@@ -171,6 +171,7 @@ typedef struct WindowPres {
     Uint64 stepReadsNs;     /* stepNs's waits for a picture's reads (step_note) */
     Uint64 stepHeldNs;      /* the pace's presents: how long they held this thread
                                (PaceBudget.heldNs, present_once) */
+    Uint64 stepCallNs;      /* and how long their calls took whole (PaceBudget.callNs) */
     bool fenceHoldsDisplay; /* RhiStats.fenceWaitsHoldDisplay (OpenGL), vsync on */
     /* a numeric cap above the refresh in mailbox mode held to one present
        a refresh (pace_cap_above_refresh): the refresh at this pace (0: not

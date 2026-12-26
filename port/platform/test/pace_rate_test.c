@@ -422,10 +422,14 @@ static const More *s_more;
    processor for lo to hi ms, in turn at its wake from the pace's sleep and
    right after it handed a picture over; no wait of the presents holds it.
    unseen: Load.blockMs in no wait the window measures (the thread kept off
-   its processor by the render thread) */
+   its processor by the render thread).  stallShare of the in-betweens, drawn
+   at random, hold it stallMs so.  untold: the allowance not told what the
+   presents held (PaceBudget.heldTimed false: every late step the presents') */
 typedef struct Cores {
     double share, lo, hi;
     bool unseen;
+    double stallShare, stallMs;
+    bool untold;
 } Cores;
 
 static const Cores *s_cores;
@@ -463,6 +467,16 @@ static uint64_t lost_ns(void)
         return 0;
     }
     return (uint64_t)((s_cores->lo + (s_cores->hi - s_cores->lo) * lost_rand()) * 1e6);
+}
+
+/* An in-between's hand-over that holds the thread in no wait the window
+   measures, now and then (Cores.stallShare, stallMs) */
+static uint64_t stall_ns(void)
+{
+    if (s_cores == NULL || s_cores->stallShare <= 0.0 || lost_rand() >= s_cores->stallShare) {
+        return 0;
+    }
+    return (uint64_t)(s_cores->stallMs * 1e6);
 }
 
 /* pace_timer_next's reads on the model (window_present.c's timer_plan,
@@ -747,8 +761,9 @@ static Run run_timer(const Load *L)
             pace_budget_paced_mode(!L->asMade, !L->gl || (s_more != NULL && s_more->mailbox));
         bud.wake = wake;
         bud.presents = 0;
-        bool slept = false; /* the pace ended asleep to the deadline */
-        uint64_t held = 0;  /* the presents' waits (window_present.c stepHeldNs) */
+        bool slept = false;  /* the pace ended asleep to the deadline */
+        uint64_t held = 0;   /* the presents' waits (window_present.c stepHeldNs) */
+        uint64_t called = 0; /* and their whole calls (stepCallNs) */
         const uint64_t lost = lost_ns();
         bool lostWake = lost != 0 && lostN % 2 == 0, lostHand = lost != 0 && !lostWake;
 
@@ -892,13 +907,15 @@ static Run run_timer(const Load *L)
             held += drained;
             t += hand;
             if (!newFrame) {
+                const uint64_t stall = stall_ns();
                 const uint64_t block = (uint64_t)(L->blockMs * 1e6) +
                                        (blocks ? (uint64_t)(L->hitchPresentMs * 1e6) : 0u);
 
-                t += block;
+                t += block + stall;
                 held += s_cores != NULL && s_cores->unseen ? 0u : block;
                 blocks = false;
             }
+            called += t - at;
             Pic *p = &s_pic[made % NPIC];
             memset(p, 0, sizeof *p);
             p->post = t;
@@ -1096,7 +1113,9 @@ static Run run_timer(const Load *L)
             const unsigned h0 = bud.halved;
             bud.readsNs = waited;
             bud.heldNs = held;
-            bud.heldTimed = true;
+            bud.callNs = called;
+            bud.heldTimed = s_cores == NULL || !s_cores->untold;
+            bud.resyncNs = 100 * MS;
             (void)pace_budget_step(&bud, t > deadline ? t - deadline : 0, P, refresh, 0, gpuNsMed,
                                    own + waited, 0);
             r.halved += counting && bud.halved > h0 ? 1u : 0u;
@@ -3801,7 +3820,7 @@ static void testFewCores(void)
 
             L = cores_load(c[i][0], c[i][1], c[i][2]);
             {
-                const Cores few = {share[j], 9.0, 17.0, false};
+                const Cores few = {.share = share[j], .lo = 9.0, .hi = 17.0};
 
                 s_cores = &few;
                 r = run_timer(&L);
@@ -3827,13 +3846,16 @@ static void testFewCores(void)
    processor, in no wait the window measures: every one of them 28 ms.  The
    hold still comes, at a quarter of the last 32 steps with one: under 1 step in 30
    half a period late over ten minutes (without the allowance over 1 in 5),
-   the rate's changes bounded, the game's rate kept. */
+   the rate's changes bounded, the game's rate kept.  testFifoOverload has the
+   same 28 ms as a wait the window measures and allows 1 step in 100: that
+   bound fails here, by choice, because a drop takes PACE_OWN_LATE_MOST late
+   steps and one more where a measured wait takes two. */
 static void testFewCoresOverload(void)
 {
     static const double gs[] = {4.0, 20.0};
 
     for (unsigned i = 0; i < sizeof gs / sizeof gs[0]; i++) {
-        static const Cores unseen = {0.0, 0.0, 0.0, true};
+        static const Cores unseen = {.unseen = true};
         Load L = cores_load(gs[i], 9.0, 6.5);
         char name[160];
         Run r, b;
@@ -3860,6 +3882,48 @@ static void testFewCoresOverload(void)
         cell(r.fps > 29.97 * 0.98, "the new frames presented", name);
         cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
         cell(r.resyncs == 0, "no lag dropped", name);
+    }
+}
+
+/* The game's speed is a requirement as the pictures' rate is.  Lateness past
+   the pace's resync limit is dropped from the game's time, so a late step
+   that long costs speed whoever made it, and is never excused: a share of
+   the in-betweens, 1 in 50 to 1 in 5, each holding the thread 120 ms in no
+   wait the window measures, over ten minutes; the game no slower than with
+   nothing excused, and 0.98 of its speed.  Stalls under the limit (90 ms)
+   the same. */
+static void testStallsGameSpeed(void)
+{
+    static const double share[] = {1.0 / 50.0, 1.0 / 20.0, 1.0 / 10.0, 1.0 / 5.0};
+    static const double ms[] = {90.0, 120.0};
+
+    for (unsigned j = 0; j < sizeof ms / sizeof ms[0]; j++) {
+        for (unsigned i = 0; i < sizeof share / sizeof share[0]; i++) {
+            Run r[2];
+            char name[160];
+
+            for (unsigned untold = 0; untold < 2; untold++) {
+                const Cores stalls = {
+                    .stallShare = share[i], .stallMs = ms[j], .untold = untold != 0};
+                Load L = cores_load(4.0, 9.0, 6.5);
+
+                L.seconds = 610.0;
+                s_cores = &stalls;
+                r[untold] = run_timer(&L);
+                s_cores = NULL;
+            }
+            snprintf(name, sizeof name,
+                     "two processors, 1 in-between in %.0f holding the thread %.0f ms unseen",
+                     1.0 / share[i], ms[j]);
+            printf("%s: the game %.2f (nothing excused %.2f), %.1f a second (%.1f), %u resyncs "
+                   "(%u), %u of %u steps half a period late (%u), %u drops (%u)\n",
+                   name, r[0].gameFps, r[1].gameFps, r[0].fps, r[1].fps, r[0].resyncs, r[1].resyncs,
+                   r[0].halfLate, r[0].steps, r[1].halfLate, r[0].drops, r[1].drops);
+            cell(r[0].halfLate + r[0].resyncs > 0, "steps late (the case)", name);
+            cell(r[0].gameFps >= 0.995 * r[1].gameFps, "the game no slower than nothing excused",
+                 name);
+            cell(r[0].gameFps > 29.97 * 0.98, "the game's speed", name);
+        }
     }
 }
 
@@ -4130,6 +4194,7 @@ int main(void)
     testFifoOverload();
     testFewCores();
     testFewCoresOverload();
+    testStallsGameSpeed();
     testFifoOverloadLong();
     testFifoLoadForever();
     testFifoHeldHitches();

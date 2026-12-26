@@ -1839,13 +1839,14 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     const bool behindOne = whole && late && b->optional == 0 && b->presents > 0 &&
                            lateNs >= bare + periodNs / 2 && b->sinceOptional <= PACE_ALLOW_HOLD &&
                            (b->allow == PACE_ALLOW_NONE || b->optPresents - 1 < b->allow);
-    /* there the step's lateness past what its presents held the game thread
-       is the thread's own (it woke late, or lost its processor): not the
-       in-betweens' while it is rare (PACE_OWN_LATE_MOST).  Lateness the
-       presents built up over steps counts: it passes half a period by less
-       than their holds */
+    /* there a step half a period late past what its presents are measured to
+       have held the game thread, with no wait of theirs in that: not held
+       against the in-betweens while it is rare (PACE_OWN_LATE_MOST).
+       Lateness the presents built up over steps counts: it passes half a
+       period by less than their holds.  So does lateness the pace drops from
+       the game's time (resyncNs): the game's speed is lost with it */
     const bool ownLate = whole && late && (b->optional > 0 || behindOne) && b->heldTimed &&
-                         lateNs >= b->heldNs + periodNs / 2;
+                         lateNs >= b->heldNs + periodNs / 2 && lateNs < b->resyncNs;
     if (b->optional > 0 || behindOne) {
         b->ownLateBits = b->ownLateBits << 1 | (ownLate ? 1u : 0u);
     }
@@ -1867,7 +1868,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
            allowance, its hold and a probe's watch stay as they are */
         b->lateMaxNs = lateNs > b->lateMaxNs ? lateNs : b->lateMaxNs;
         b->prevLateNs = lateNs;
-        b->readsNs = b->heldNs = 0;
+        b->readsNs = b->heldNs = b->callNs = 0;
         b->heldTimed = false;
         b->presents = b->optional = 0;
         b->ruleHeld = b->backedOff = false;
@@ -1884,7 +1885,11 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     }
     if (rare) {
         b->ownLate++;
-        b->ownLateMaxNs = lateNs > b->ownLateMaxNs ? lateNs : b->ownLateMaxNs;
+        b->ownLateCalls += b->callNs >= periodNs / 2 ? 1u : 0u;
+        if (lateNs > b->ownLateMaxNs) {
+            b->ownLateMaxNs = lateNs;
+            b->ownLateCallNs = b->callNs;
+        }
     }
     if (b->sinceDrop < UINT_MAX) {
         b->sinceDrop++;
@@ -2074,7 +2079,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         b->sinceOptional++;
     }
     b->prevLateNs = lateNs;
-    b->readsNs = b->heldNs = 0;
+    b->readsNs = b->heldNs = b->callNs = 0;
     b->heldTimed = false;
     b->presents = 0;
     b->optional = 0;
@@ -2116,7 +2121,8 @@ void pace_budget_block(PaceBudget *b)
     b->wakeMaxNs = 0;
     b->probesHeld = b->probesFailed = 0;
     b->ownLate = 0;
-    b->ownLateMaxNs = 0;
+    b->ownLateMaxNs = b->ownLateCallNs = 0;
+    b->ownLateCalls = 0;
 }
 
 static double ms_of(uint64_t ns)
@@ -2255,12 +2261,12 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                  ms_of(b->ceilNs) / 1e3, b->ceilSteps, ms_of(b->ceilRuleNs) / 1e3,
                  ms_of(b->ceilBackNs) / 1e3);
     } else if (b->ownLate != 0) {
-        /* the timer path's whole-number allowance: late steps read as the
-           game thread's own (pace_budget_step) */
+        /* the timer path's whole-number allowance: late steps with no wait of
+           their presents to show for it (pace_budget_step) */
         snprintf(wake, sizeof(wake),
-                 "; %u steps half a period late past their presents' own waits (at most %.1f ms) "
-                 "not counted",
-                 b->ownLate, ms_of(b->ownLateMaxNs));
+                 "; %u steps half a period late past their presents' own waits (at most %.1f ms, "
+                 "its presents' calls %.1f ms; %u with calls of half a period or more) not counted",
+                 b->ownLate, ms_of(b->ownLateMaxNs), ms_of(b->ownLateCallNs), b->ownLateCalls);
     } else {
         wake[0] = '\0';
     }
@@ -2314,6 +2320,14 @@ uint64_t pace_display_wait(uint64_t dispNs, uint64_t fenceNs, uint64_t costNs,
     const uint64_t w = fenceHoldsDisplay ? dispNs + fenceNs : dispNs;
 
     return w < costNs ? w : costNs;
+}
+
+uint64_t pace_present_held_ns(bool handed, uint64_t costNs, uint64_t waitNs, uint64_t readsNs,
+                              uint64_t guardNs)
+{
+    const uint64_t w = waitNs + readsNs + guardNs;
+
+    return handed && w < costNs ? w : costNs;
 }
 
 /* resolution "auto": the cost samples */

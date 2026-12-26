@@ -188,12 +188,16 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  * An isolated late step while held only pauses the count to the probe; a
  * drop starts it again.
  *
- * On the timer path a late step is the in-betweens' only as far as its
- * presents held the game thread (heldNs, the caller's measure): one half a
- * period late past that is the thread's own (it woke late, or lost its
- * processor in a hand-over that waited for nothing), neither against the
- * presents nor on time, unless a quarter of the last steps with an in-between
- * were such (PACE_OWN_LATE_MOST).  Read as the presents', two such
+ * On the timer path's whole-number allowance a step half a period late past
+ * what its presents are measured to have held the game thread (heldNs, the
+ * caller's) has no wait of theirs to show for it.  What made it late is not
+ * known (a late wake, or the processor lost in a hand-over that waited for
+ * nothing, read the same), so it counts neither against the presents nor as
+ * on time while it is rare: until a quarter of the last steps with an
+ * in-between were such (PACE_OWN_LATE_MOST).  Never at the pace's resync
+ * limit or past it (resyncNs): that lateness is dropped from the game's
+ * time, and the game's speed is a requirement as the pictures' rate is.
+ * Read as the presents', two such
  * steps within a second every 5 to 15 s on a machine with two processors
  * failed one probe after another, and play stood at the game's own 30 for up
  * to 16 s at a time where its times allowed 38 to 49.
@@ -286,15 +290,17 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
    late step fails it */
 #define PACE_PROBE_FIRST 4u
 #define PACE_PROBE_EXCUSES 8u
-/* the timer path's whole-number allowance: a step's lateness past what its
-   presents held the game thread (PaceBudget.heldNs) by half a period or more
-   is the thread's own: it woke late, or lost its processor in a hand-over
-   that waited for nothing.  Such steps count against the in-betweens only
-   from a quarter (PACE_OWN_LATE_MOST) of the last PACE_OWN_LATE_OF steps
-   with one on: in-betweens that truly keep the thread off its processor
-   make nearly each of their steps late (pace_rate_test
+/* the timer path's whole-number allowance: the steps late by half a period or
+   more past what their presents are measured to have held the game thread
+   (PaceBudget.heldNs), and under the resync limit, count against the
+   in-betweens only from a quarter (PACE_OWN_LATE_MOST) of the last
+   PACE_OWN_LATE_OF steps with one on: in-betweens that truly keep the thread
+   off its processor make nearly each of their steps late (pace_rate_test
    testFewCoresOverload), a processor lost now and then one in tens
-   (testFewCores) */
+   (testFewCores).  Between the two, 1 late in 5 to 10, the share alone
+   cannot tell them apart: it errs toward the pictures, since such steps cost
+   evenness and no game time.  The price: a drop takes nine such steps where
+   two measured waits take it (one after a failed probe) */
 #define PACE_OWN_LATE_OF 32u
 #define PACE_OWN_LATE_MOST (PACE_OWN_LATE_OF / 4u)
 #define PACE_PACED_HIGH (10u * PACE_ALLOW_MAX) /* pacedTenths: the budget binds nothing */
@@ -340,17 +346,22 @@ typedef struct PaceBudget {
     uint64_t readsNs; /* the caller's, set before pace_budget_step, which clears it: the
                               step's waits for a picture's reads, in its stepNs */
     /* the caller's, set before pace_budget_step, which clears them: how long
-       the step's presents held the game thread (their waits for the picture
-       before, the GPU, the display and a picture's reads; all of a present
-       made on the game thread), and whether that was measured (false: every
-       late step is read as the presents') */
-    uint64_t heldNs;
+       the step's presents held the game thread (pace_present_held_ns, over
+       the step), how long their calls took whole, and whether that was
+       measured (false: every late step is read as the presents') */
+    uint64_t heldNs, callNs;
     bool heldTimed;
+    uint64_t resyncNs;    /* the caller's, standing: the lateness from which its pace drops
+                          game time; a step that late is never excused (0: not known,
+                          none is) */
     uint32_t ownLateBits; /* the last PACE_OWN_LATE_OF steps with an in-between (or late behind
-                             one), the newest in bit 0: late by the thread's own time; a drop
-                             clears it */
+                             one), the newest in bit 0: late past what its presents
+                             held; a drop clears it */
     unsigned ownLate;     /* such steps not counted against the presents, since the block's start */
-    uint64_t ownLateMaxNs; /* the latest of them */
+    uint64_t ownLateMaxNs; /* the latest of them, and its presents' calls */
+    uint64_t ownLateCallNs;
+    unsigned ownLateCalls; /* of them, those whose presents' calls took half a period or more
+                              (a long hand-over; the rest woke late or stepped long) */
     uint64_t dropHeldNs;   /* the last drop: how long its step's presents held the thread */
     bool dropHeldTimed;    /* and whether that was measured */
     unsigned probesHeld, probesFailed; /* since the block's start (pace_budget_block) */
@@ -520,7 +531,7 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
 /* The 10 s line's allowance part: "; presents held to A a step|presents
  * paced to N.N a step|presents not held (lowest L|not held, R refused, D
  * drops, C climbs, probes held H, failed F[; N steps half a period late past
- * their presents' own waits (at most M ms) not counted][; the balance halved by H steps late,
+ * their presents' own waits (at most M ms, its presents' calls C ms; K with calls of half a period or more) not counted][; the balance halved by H steps late,
  * W steps past their due time by the wake alone (at most M ms), the wake allowance A ms
  * (pace_wake_text)]); GPU span|busy G ms a timed
  * replay|noGpu" with the block's counts (the totals less the given ones at
@@ -545,6 +556,18 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
  * more than the present's whole time costNs. */
 uint64_t pace_display_wait(uint64_t dispNs, uint64_t fenceNs, uint64_t costNs,
                            bool fenceHoldsDisplay);
+
+/* How long one present held the game thread (PaceBudget.heldNs, summed over
+ * the step).  Made there, or waited for whole (handed false: the thread off,
+ * a picture whose result is read right after it, as a capture's): all of
+ * its time costNs.  Handed over: the waits measured inside the call, never
+ * more than it: for the picture before, the display and the GPU (waitNs), a
+ * picture's reads (readsNs), and the renderer's calls that waited for the
+ * render thread or took OpenGL's context from it (guardNs).  Not seen, so
+ * read as no wait: OpenGL's context let go before the hand-over, and the
+ * locks held for a moment; a processor lost in the call reads the same. */
+uint64_t pace_present_held_ns(bool handed, uint64_t costNs, uint64_t waitNs, uint64_t readsNs,
+                              uint64_t guardNs);
 
 /* The least time between two presents while the window presents between
  * game frames.  cap > 0: a frame rate limit, one present per 1/cap s.

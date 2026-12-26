@@ -60,8 +60,9 @@ time would read `GPU busy` (`pace_budget_block_text`'s `gpuIsSpan`), and OpenGL'
 only in the replays line's pass-timed replays (the replays line's `GPU` is the mean over the block's replays: issue 130's log had this
 field at 14.1 ms, then named `a presented replay`, beside a block mean of 1.44 ms), or `no
 GPU timestamps` where the backend has none, or `GPU not timed yet`;
-[The present allowance](DISPLAY_ALLOWANCE.md#the-rule); on the timer path without a mailbox
-`; N steps half a period late past their presents' own waits (at most M ms) not counted` inside the
+[The present allowance](DISPLAY_ALLOWANCE.md#the-rule); on the timer path without a mailbox,
+or while the GPU's time is not known, `; N steps half a period late past their presents' own waits
+(at most M ms, its presents' calls C ms; K with calls of half a period or more) not counted` inside the
 brackets after `failed F` when there were any; a block shown under 0.9 of what its times allow, or
 with the allowance dropped in it, has a line of its own after the perf scene line, `held under the
 times: 30.0 a second shown where the times allow 48.5 (18.5 under) over 10.0 s; the present
