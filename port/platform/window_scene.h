@@ -115,6 +115,9 @@ typedef struct SlowSceneBlock {
     double waitSumMs;    /* and their display waits */
     double presentSumMs; /* and their present passes: on a driver whose stamps do
                             not wait (a Mali) the display wait lands here */
+    double uploadMs;     /* the CPU's time in texture upload calls a replay (rhi.h
+                            textureUploadNs), which the span covers on a driver
+                            that waits in them */
     double boundMs;
     int stage;     /* the game's stage_no at the block's end */
     int lastStage; /* the stage of the last dump's block (unused with count 0) */
@@ -144,8 +147,18 @@ double window_slow_scene_work_ms(const SlowSceneBlock *b);
    first block whose dominant kind is play (SCENE_PLAY: the play layout,
    the player in control; window_scene_kind) with its work over the bound,
    under the same window, movie, uptime and timed-replay rules, takes the
-   one kept.  The total and each dump's size are unchanged */
+   one kept.  The total and each dump's size are unchanged.
+   A block whose work is over the bound only by its texture uploads (the work
+   less uploadMs at or under the bound) takes no dump: the uploads' own 10 s
+   line names them (gl_upload_tally.h), a frame's draws do not */
 bool window_slow_scene_due(const SlowSceneBlock *b);
+/* the block that would have been due but for its uploads (then not due) */
+bool window_slow_scene_uploads(const SlowSceneBlock *b);
+/* its line, at the first such block in a row of one stage and every 30th
+   after: "slow scene: the block's GPU work 49.5 ms a replay (bound 40) is
+   34.7 ms of texture uploads, 14.8 ms without them: no frame written (0 of
+   3 used this run; 1 block left alone so far)"; 0 when not due a line */
+size_t window_slow_scene_left(char *out, size_t cap, const SlowSceneBlock *b);
 /* the dumps scene blocks may take: SLOW_SCENE_DUMPS - 1 until a play block's
    dump is made (playDone), then SLOW_SCENE_DUMPS */
 int window_slow_scene_scene_cap(const SlowSceneBlock *b);

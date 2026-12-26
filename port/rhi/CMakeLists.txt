@@ -678,6 +678,7 @@ if(_ico_have_gl_lib)
         gl/gl_cache_note.c
         gl/gl_cmd.c
         gl/gl_compile.c
+        gl/gl_read_later.c
         gl/gl_cpu_clock.c
         gl/gl_current.c
         gl/gl_device.c
@@ -1450,7 +1451,9 @@ if(_ico_have_gl)
         # GLX, the hidden window a real one) where xvfb-run is found, else on
         # SDL's offscreen driver (EGL).
         find_program(ICO_XVFB_RUN xvfb-run)
-        foreach(_mode busy blocked later others)
+        # rhi_gl_compile_hold_read: a texture read by the compile thread's
+        # context (rhi.h rhi_read_later), held asleep: the caller goes on
+        foreach(_mode busy blocked later others read)
             set(_log "${CMAKE_CURRENT_BINARY_DIR}/rhi_gl_compile_hold_${_mode}.log")
             if(ICO_XVFB_RUN)
                 add_test(NAME rhi_gl_compile_hold_${_mode}
@@ -1481,8 +1484,13 @@ if(_ico_have_gl)
         add_test(NAME rhi_gles_compile_hold_order
                  COMMAND rhi_gl_compile_hold_test order
                          "${CMAKE_CURRENT_BINARY_DIR}/rhi_gles_compile_hold_order.log")
-        set_tests_properties(rhi_gles_compile_hold_order PROPERTIES ENVIRONMENT "${_ico_gl_test_env}"
-                             LABELS "rhi;gles" TIMEOUT 120 SKIP_RETURN_CODE 77)
+        # rhi_gles_compile_hold_read: the read mode there
+        add_test(NAME rhi_gles_compile_hold_read
+                 COMMAND rhi_gl_compile_hold_test reades
+                         "${CMAKE_CURRENT_BINARY_DIR}/rhi_gles_compile_hold_read.log")
+        set_tests_properties(rhi_gles_compile_hold_order rhi_gles_compile_hold_read PROPERTIES
+                             ENVIRONMENT "${_ico_gl_test_env}" LABELS "rhi;gles" TIMEOUT 120
+                             SKIP_RETURN_CODE 77)
         if(_ico_have_gles)
             # rhi_gles: the same program on the OpenGL ES profile
             # (ICO_RHI_BACKEND=opengles): every cell, the copies, the busy

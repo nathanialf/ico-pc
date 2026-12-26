@@ -1079,43 +1079,77 @@ static void echo_file(const char *path, const char *mode, const char *text)
     }
 }
 
+/* what a look at the file gives (now, replay the caller's), and the block's
+   end */
+static unsigned echo_look(CardBridgeEcho *e, const char *path, double now, unsigned replay)
+{
+    s_echo[0] = '\0';
+    return card_bridge_echo(e, path, now, replay, echo_take);
+}
+
+static int echo_block_is(CardBridgeEcho *e, const char *want)
+{
+    s_echo[0] = '\0';
+    card_bridge_echo_block(e, echo_take);
+    return strcmp(s_echo, want) == 0;
+}
+
 static void test_echo(const char *dir)
 {
     CardBridgeEcho e;
-    char path[600];
+    char path[600], all[1024];
+    FILE *f;
 
     memset(&e, 0, sizeof e);
     snprintf(path, sizeof path, "%s/crt-echo.txt", dir);
     (void)remove(path);
-    s_echo[0] = '\0';
-    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && s_echo[0] == '\0', "no file: no line");
+    CHECK(echo_look(&e, path, 1.0, 1) == 0 && s_echo[0] == '\0', "no file: no line");
     echo_file(path, "wb", "ScopeTimer x 3 ms\n\nfence timeout\nhalf");
-    CHECK(card_bridge_echo(&e, path, echo_take) == 1 && strcmp(s_echo, "fence timeout|") == 0,
-          "the whole line alone (%s)", s_echo);
-    s_echo[0] = '\0';
-    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && s_echo[0] == '\0', "nothing new (%s)",
-          s_echo);
+    CHECK(echo_look(&e, path, 64.25, 1498) == 1 &&
+              strcmp(s_echo, "fence timeout (read at 64.2 s, after replay 1498)|") == 0,
+          "the whole line alone, with its time and replay (%s)", s_echo);
+    CHECK(echo_look(&e, path, 64.4, 1500) == 0 && s_echo[0] == '\0', "nothing new (%s)", s_echo);
     echo_file(path, "ab", " done\n");
-    CHECK(card_bridge_echo(&e, path, echo_take) == 1 && strcmp(s_echo, "half done|") == 0,
+    CHECK(echo_look(&e, path, 64.5, 1501) == 1 &&
+              strcmp(s_echo, "half done (read at 64.5 s, after replay 1501)|") == 0,
           "the line once it is whole (%s)", s_echo);
-    s_echo[0] = '\0';
+    /* the program's file has the time too, after a whole line only, and our
+       own line is not echoed */
+    all[0] = '\0';
+    f = fopen(path, "rb");
+    if (f != NULL) {
+        all[fread(all, 1, sizeof all - 1, f)] = '\0';
+        fclose(f);
+    }
+    CHECK(
+        strstr(all, "half done\n[ico_pc: the 1 line above read at 64.5 s, after replay 1501]\n") !=
+            NULL,
+        "the time in the program's file (%s)", all);
+    CHECK(echo_look(&e, path, 64.6, 1502) == 0 && s_echo[0] == '\0',
+          "our own line is not echoed (%s)", s_echo);
+    CHECK(echo_block_is(&e, ""), "nothing counted (%s)", s_echo);
     echo_file(path, "ab", "a\na\nb\nc\nd\ne\n");
-    CHECK(card_bridge_echo(&e, path, echo_take) == CARD_BRIDGE_ECHO_BLOCK &&
-              strcmp(s_echo, "a|b|c|d|(2 more in these 10 s, 2 in all: its file has them)|") == 0,
-          "a repeat and the fifth line counted (%s)", s_echo);
-    s_echo[0] = '\0';
+    CHECK(echo_look(&e, path, 70.0, 1600) == CARD_BRIDGE_ECHO_BLOCK, "the block's four (%s)",
+          s_echo);
+    echo_file(path, "ab", "f\n");
+    CHECK(echo_look(&e, path, 71.5, 1622) == 0, "the block's count is over its looks (%s)", s_echo);
+    CHECK(echo_block_is(&e,
+                        "(3 more in these 10 s, 3 in all: its file has them; 2 at 70.0 s, after "
+                        "replay 1600; 1 at 71.5 s, after replay 1622)|"),
+          "a repeat and those past the fourth counted, with their times (%s)", s_echo);
     echo_file(path, "wb", "again\n");
-    CHECK(card_bridge_echo(&e, path, echo_take) == 1 && strcmp(s_echo, "again|") == 0,
+    CHECK(echo_look(&e, path, 80.0, 1700) == 1 && strncmp(s_echo, "again (", 7) == 0,
           "a file begun again (%s)", s_echo);
     e.written = CARD_BRIDGE_ECHO_RUN;
-    s_echo[0] = '\0';
     echo_file(path, "ab", "late\n");
-    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && s_echo[0] == '\0',
+    CHECK(echo_look(&e, path, 81.0, 1701) == 0 && s_echo[0] == '\0' && echo_block_is(&e, ""),
           "past the run's count: nothing (%s)", s_echo);
     e.skipped = 99;
     echo_file(path, "ab", "later\n");
-    CHECK(card_bridge_echo(&e, path, echo_take) == 0 && strstr(s_echo, "(1 more") == s_echo,
-          "and at the hundredth the number (%s)", s_echo);
+    CHECK(echo_look(&e, path, 82.0, 1702) == 0, "nor here (%s)", s_echo);
+    s_echo[0] = '\0';
+    card_bridge_echo_block(&e, echo_take);
+    CHECK(strstr(s_echo, "(1 more") == s_echo, "and at the hundredth the number (%s)", s_echo);
 }
 
 int main(int argc, char **argv)

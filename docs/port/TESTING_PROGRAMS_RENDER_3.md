@@ -5,7 +5,8 @@ The renderer's test programs, one entry each, continued from
 KiB): the pacing tests and the fixture runs from `rd_even_test.c` to `rd_glow_light_ab.cmake`, the
 untextured screen draws' own entry (`rd_flat_hw.c`) with its bench row and its failed
 self-test's probe, the OpenGL back end's second-source guard, the replay tool's layers word,
-the start-up screen as the renderer draws it, and three entries the first page has no room for
+the start-up screen as the renderer draws it, the state picture read by OpenGL's compile thread
+(`rd_shot_thread_test.c`), and three entries the first page has no room for
 (`rd_draw_pattern.cmake`, `rd_diag_notes_test.c`, `rd_ledger_test.c`). The entries read as [TESTING_PROGRAMS.md](TESTING_PROGRAMS.md)'s do
 ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 
@@ -730,3 +731,12 @@ the start-up screen as the renderer draws it, and three entries the first page h
   texture's hit, a target's view and the sweep of stale meshes return with its reads open under
   Original and ended at 60, a pack's texture and mesh and a state load with them ended at both; with
   the registry full at 60, a mesh the render thread evicts while the game rewrites it answers false.
+- `rd_shot_thread_test.c` (`rd_shot_thread_gl` in an X server of its own, `rd_shot_thread_gles` on
+  SDL's offscreen driver): the state picture read by OpenGL's compile thread while the renderer
+  draws on a window with the wait hooks set (`rd_shot_late.h`), each read held 300 ms
+  (`ICO_GL_COMPILE_TEST_HOLD`): the presents go on, none as long as the hold, and the bytes are the
+  read's with a wait; cancelled while held, never told; replaced, the first told none and the second
+  has the picture; the renderer ended while held, told none. Then the lines of a present and a read
+  over 50 ms (`rd_present_parts.h`): the text on made-up figures, a read of 60 ms
+  (`ICO_RD_FAKE_READ_MS`) naming itself and its present, and without a compile thread the copy into
+  the buffer naming itself, the same bytes through it.

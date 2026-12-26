@@ -169,6 +169,9 @@ int ui__menu_font_log_line(double seconds, char *out, size_t size);
 /* the pieces of counters (UI_COUNTER) rasterised since the start, whether or
    not a page was written; 0 without rd */
 int ui__menu_font_piece_rasters(void);
+/* Tests: a counter's pieces found by the low bits of their hashes alone (0:
+   every one the same hash; 64 back to all of them); the known ones forgotten */
+void ui__menu_font_piece_hash_bits(int bits);
 /* The letters' extra weight, texels across and down (menu_font.c embolden):
    the sheets' strokes are heavier than Arimo Regular's at the same size
    (the fill's amount 0.8 of the sheets' without it); ctest menu_look's fit

@@ -159,7 +159,6 @@ typedef enum RhiDeviceChoice {
     RHI_DC_MSAA_MAX4,          /* bool: MSAA above 4 samples not offered (a limit) */
     RHI_DC_SCENE_CAP_4096,     /* bool: the scene at most 4096 a side (a limit) */
     RHI_DC_MSAA_BUDGET,        /* bool: the MSAA scene halved to its budget (a limit) */
-    RHI_DC_SHOT_LATE,          /* bool: the state picture's late shot */
     RHI_DC_LATE_PASS_TILER,    /* bool: RD_LATE_DEFAULT under Vulkan, else the join */
     RHI_DC_UBER_AUTO,          /* bool: the uber shader on under auto */
     RHI_DC_FOG_ORDER_TILER,    /* bool: the tile-based fog order */

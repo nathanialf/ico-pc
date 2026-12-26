@@ -32,6 +32,12 @@ void window_perf_rank_pieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_
 /* a step's layout kind and stage (the block in progress's scene key) */
 void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns);
 
+/* the texture upload calls' CPU time a replay since the last call (rhi.h
+   textureUploadNs), for the slow scene's rule; the block's end alone */
+double window_perf_rank_upload_ms(unsigned replays);
+/* window_slow_scene_left's line, when due */
+void window_perf_rank_slow_left(const SlowSceneBlock *b);
+
 /* The block's end (window_pace_log, before perf_log): the lines, the
    block into the run's profile, the block emptied; NULL empties it alone
    (the records before the first block) */

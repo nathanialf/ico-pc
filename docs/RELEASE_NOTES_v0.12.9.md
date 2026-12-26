@@ -2,7 +2,7 @@
 
 ## New
 
-- On a Chromebook that draws with its graphics chip, the pause menu says which way the 3D scenes are drawn and whether the game has timed it.
+- On a Chromebook that draws with its graphics chip through OpenGL, the pause menu says which way the 3D scenes are drawn and whether the game has timed it.
 
 ## Fixed
 
@@ -10,8 +10,10 @@
 - On some Chromebooks the game could settle on a slow way of sending textures to the graphics chip while it was starting, and stay slow until it was closed. It now keeps checking while you play and changes over when the other way is quicker.
 - In the model viewer, animated models such as Yorda, the guards and the shadows ran slower than still ones, most of all on Chromebooks: the frame number on screen made the game send new text to the graphics chip on every step. Numbers that change all the time, here and in the frame rate counter, play time and progress notes, no longer do that.
 - On a Chromebook that draws with its graphics chip through OpenGL, the 3D scenes could stay at about 7 pictures a second: the game mistook a small step in the graphics chip's clock for a hang and stopped comparing its two ways of drawing. It now starts with the way that was quick there and changes only when it has measured the other as quicker.
-- The v0.12.8 notes said the game measures while you play which of two ways of drawing the 3D scenes is quicker on a Chromebook's graphics chip. That only happens with OpenGL; with OpenGL ES the game keeps the direct way, and the pause menu now says so.
+- The v0.12.8 notes said the game measures while you play which of two ways of drawing the 3D scenes is quicker on a Chromebook's graphics chip. That only happens with OpenGL; with OpenGL ES the game keeps the direct way, and the log says so at the start.
 - On a Chromebook, the game's icon could stay white after the last update. If you added the game to the applications menu, it now makes a new entry with the dark icon. You may see ICO twice until you close the game, and a shelf pin has to be set again.
 - Moving water, glows and other shimmering surfaces sent their pictures to the graphics card again and again. Once each picture of such a surface has been shown, it is not sent again, unless memory is short.
 - On a Chromebook that draws with its graphics chip, leaving full screen with the full screen key gave a window as large as the screen, and Windowed kept that size from then on. The window now gets its normal size. A window you snap to one side keeps the size ChromeOS gives it.
 - The check that skips invisible smoke, dust and spray does less work. The picture is the same.
+- Opening the pause menu no longer makes the game wait for the picture kept for a save state.
+- Extras > Models: some motion names showed a question mark in place of a bracket or a number.

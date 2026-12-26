@@ -1811,7 +1811,7 @@ table in capitals, a capability of the device, a self-test, or nothing: the same
 | the one DATE set-up for the shadow composites (`ICO_RD_DATE_ONE`, tests only; [RENDER_POST.md](RENDER_POST.md#one-date-set-up-for-the-shadow-composites)) | on, every device |
 | the empty composites skipped (`ICO_RD_EMPTY_SKIP`, tests only; needs the shadow box, which needs the one-draw count) | on; off on Direct3D 12 (no box: the seven-draw count) |
 | the culler's default (`rd_vis.c` `rd__vis_profile_default`, `RdProfile.tiler`: the table's `TILER`) | frustum alone with `TILER`, else frustum and occlusion (Apple silicon is a tile-based vendor's; an Intel or AMD Mac is not) |
-| the late pass's fill hold and deferred paste (`rd_late_pass.c`, `RdProfile.tiler` under Vulkan), shot late (`rd_present.c`, `SHOT_LATE`) | on with `TILER` (the row `tiler`), else off |
+| the late pass's fill hold and deferred paste (`rd_late_pass.c`, `RdProfile.tiler` under Vulkan) | on with `TILER` (the row `tiler`), else off |
 | the VU record by compute in place of the vertex stores (`rd_vu_class.c`; [RENDER_POST.md](RENDER_POST.md#the-vu-record-by-compute-on-the-powervr-d-series-dxt)) | `VU_COMPUTE_CLASS`: on on the measured device (the row `powervr-dxt-48-1536`; `RD_VU_COMPUTE_CLASS_DEFAULT` 1, the device it ran on); off by default on the rest of the PowerVR class (the row `powervr`: Imagination's vendor id, not the other tile-based); off elsewhere (a Mali without vertex stores is on auto's compute already) |
 | the subpass read (DATE's set-up inside the scene's pass on `VkRenderPass` objects without local read; [The subpass read's probe](#the-subpass-reads-probe)) | `SUBPASS_CLASS`: the Intel driver row's devices by the probe at their first start; off by default this release, no probe, on Qualcomm's own driver (`RHI_SUBPASS_PROBE_QCOM_DEFAULT` 0: a driver that lost the device before; one pass a picture) and on Arm's Vulkan 1.1 drivers (issue 179's r32p1; `RHI_SUBPASS_PROBE_ARM_DEFAULT` 0); off on a PowerVR B-Series (Vulkan 1.1: no GPU timestamps to time the probe); not this route where the device has local read or dynamic rendering (the desktop cards, Turnip, a Mali r38p1, the PowerVR D-Series, MoltenVK); none on Direct3D 12 |
 | the turn in the present's blit (`rd_turn_fold.c`; [RENDER_POST.md](RENDER_POST.md#the-turn-in-the-presents-blit-off-by-default-until-a-phone-rc)) | off on a turned swapchain (`RD_TURN_FOLD_DEFAULT` 0 until a phone rc); no turned swapchain on a desktop or a Mac |
@@ -1825,8 +1825,8 @@ table in capitals, a capability of the device, a self-test, or nothing: the same
 Two meanings of "tile-based" meet in this list. The flags from `auraBox` to `sheetBake2x` follow
 the profile's class (the table's `TILE_COLUMNS`: every class but desktop Vulkan, D3D12, OpenGL and
 Direct3D 11, so an Intel or AMD Mac under MoltenVK is in the Apple class and takes them); the
-culler's and the late pass's rows follow the table's `TILER` fact, and shot late its `SHOT_LATE`
-(the row `tiler`), which are false on such a Mac (the device table's `tile-vendors` row names the
+culler's and the late pass's rows follow the table's `TILER` fact
+(the row `tiler`), which is false on such a Mac (the device table's `tile-vendors` row names the
 vendors, [DEVICE_TABLE.md](DEVICE_TABLE.md)).
 
 The blend row is `rd_dst_read.c`'s ([Destination reads and blend

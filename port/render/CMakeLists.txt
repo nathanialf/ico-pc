@@ -240,6 +240,7 @@ add_library(ico_render STATIC
     rd_present.c
     rd_prerotate.c # the present turned into a swapchain made in the surface's own turn
     rd_present_info.c # rd_last_present_info's record: what the last present drew
+    rd_present_parts.c # what the thread that draws waited in, in a present or a read over 50 ms
     rd_icon_hold.c # the title's last picture held on screen while the icon capture's frames are drawn
     rd_replay.c
     rd_gpu_init.c # the device start and end (moved from rd_replay.c for the file cap)
@@ -3711,6 +3712,7 @@ include(rd_subpass_probe.cmake) # the subpass read's first-start probe
 include(rd_ratecard.cmake) # the rate card: the device's unit costs at start-up (issue 179)
 include(rd_bench.cmake) # the rc-only bench: kept frames measured part by part
 include(rd_shadowres.cmake) # the shadow's levels at the scene's scale above 1x
+include(rd_shot_thread.cmake) # the state picture read by the compile thread
 include(rd_hold.cmake) # the paused scene held under the menu (issue 123)
 include(rd_dump_reads.cmake) # the game thread's dumps wait for the reads alone (issue 179)
 include(rd_drv_share.cmake) # the driver's recording time on the render thread

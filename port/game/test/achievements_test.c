@@ -251,6 +251,10 @@ static void test_view(void)
     CHECK(ico_gs_stage() == ST_OTHER);
     CHECK(strcmp(ico_gs_stage_name(), "st09a (WINDMILL)") == 0);
     CHECK(ico_gs_stage_entered());
+    CHECK(strcmp(ico_gs_stage_name_of(ST_OTHER), "st09a (WINDMILL)") == 0);
+    /* the stage changed since the view's tick: the log's place line named the
+       new stage with the one before's name */
+    CHECK(strcmp(ico_gs_stage_name_of(ST_OTHER + 1), "") == 0);
     CHECK(ico_gs_flag(100) && ico_gs_flag_rose(100) && !ico_gs_flag(101));
     CHECK(ico_gs_flag(-1) == 0 && ico_gs_flag(400) == 0);
     CHECK(ico_gs_game_clear() == 1);

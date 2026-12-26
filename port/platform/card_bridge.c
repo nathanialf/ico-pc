@@ -144,7 +144,7 @@ int card_bridge_spawn(const char *program, char *const argv[], const char *const
         if (fd >= 0) {
             (void)dup2(fd, 0);
         }
-        fd = logPath != NULL ? open(logPath, O_WRONLY | O_CREAT | O_TRUNC, 0600)
+        fd = logPath != NULL ? open(logPath, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND, 0600)
                              : open("/dev/null", O_WRONLY);
         if (fd >= 0) {
             (void)dup2(fd, 1);

@@ -1195,14 +1195,29 @@ static void echo_line(const char *text)
     ico_diag_log("window: route: the bridge program's line: %s", text);
 }
 
+static CardBridgeEcho s_echo;
+
+void card_route_poll(double now, uint32_t replay)
+{
+    static double s_next;
+    static off_t s_size;
+    char path[ICO_PATH_MAX + 40];
+    struct stat st;
+    if (!s.onRoute || s.logs[0] == '\0' || now < s_next) {
+        return;
+    }
+    s_next = now + CARD_BRIDGE_ECHO_POLL_S;
+    snprintf(path, sizeof path, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
+    if (stat(path, &st) != 0 || st.st_size == s_size) {
+        return; /* nothing new: the size alone is asked for */
+    }
+    (void)card_bridge_echo(&s_echo, path, now, replay, echo_line);
+    s_size = st.st_size; /* our own line after it is read past at the next look */
+}
+
 void card_route_block(void)
 {
-    static CardBridgeEcho e;
-    char path[ICO_PATH_MAX + 40];
-    if (s.onRoute && s.logs[0] != '\0') {
-        snprintf(path, sizeof path, "%s/" CARD_ROUTE_BRIDGE_LOG, s.logs);
-        (void)card_bridge_echo(&e, path, echo_line);
-    }
+    card_bridge_echo_block(&s_echo, echo_line);
 }
 
 const char *card_route_words(char *buf, size_t n)
@@ -1300,6 +1315,12 @@ void card_route_x11_ended(char *out, size_t size)
 void card_route_start_over(void) {}
 
 void card_route_block(void) {}
+
+void card_route_poll(double now, uint32_t replay)
+{
+    (void)now;
+    (void)replay;
+}
 
 void card_route_start_lost(void) {}
 

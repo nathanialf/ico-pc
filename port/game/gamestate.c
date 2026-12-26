@@ -64,6 +64,12 @@ unsigned char ACTGame_FLAG_TETSUNAGI(void); /* fumi/src/act-game.c */
 #define STAGE_COUNT (ico_region_cur()->stage_count) /* stageData[106], 104 on the Japanese disc */
 #define ENEMY_KIND 4 /* GObj.kind of an enemy (isEnemyActive, enemy_act.c) */
 
+/* the game's own table; NULL past it */
+static const char *table_stage_name(int stage)
+{
+    return stage >= 0 && stage < STAGE_COUNT ? stageData[stage].name : (const char *)0;
+}
+
 void ico_gs_sample_live(IcoGsSnapshot *s)
 {
     int i, nflags;
@@ -98,8 +104,7 @@ void ico_gs_sample_live(IcoGsSnapshot *s)
             s->gflags[i >> 3] |= (unsigned char)(1u << (i & 7));
         }
     }
-    s->stage_name =
-        (stage_no >= 0 && stage_no < STAGE_COUNT) ? stageData[stage_no].name : (const char *)0;
+    s->stage_name = table_stage_name(stage_no);
     s->boy_control_off = scpBoyControlReadDisable != 0;
     s->weapon_kind = 0;
     /* The objects are followed only while no stage is being torn down or
@@ -781,6 +786,20 @@ int ico_gs_stage(void)
 const char *ico_gs_stage_name(void)
 {
     return s_snap.stage_name != NULL ? s_snap.stage_name : "";
+}
+
+const char *ico_gs_stage_name_of(int stage)
+{
+    const char *name = NULL;
+
+    if (s_snap.valid && s_snap.stage_no == stage) {
+        name = s_snap.stage_name;
+    } else {
+#ifdef ICO_GS_LIVE
+        name = table_stage_name(stage);
+#endif
+    }
+    return name != NULL ? name : "";
 }
 
 int ico_gs_stage_entered(void)

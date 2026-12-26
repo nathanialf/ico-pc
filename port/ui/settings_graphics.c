@@ -385,6 +385,21 @@ static const char *adapterLabel(const char *name)
     return s_adapterAuto[0] != '\0' ? s_adapterAuto : ui_str(UI_STR_VAL_GRAPHICS_AUTOMATIC);
 }
 
+/* what the switch goes back to: the renderer or card that ran before Apply
+   (the setting can name another: a start that fell back, or automatic), and
+   the setting where it is not that one */
+static void backLine(const char *what, const char *ran, const char *setting, const char *how)
+{
+    const char *value = setting[0] != '\0' ? setting : "automatic";
+    if (ran[0] == '\0' || strcmp(ran, setting) == 0) {
+        ran = value;
+        fprintf(stderr, "settings: Graphics %s back to %s (%s)\n", what, ran, how);
+    } else {
+        fprintf(stderr, "settings: Graphics %s back to %s (%s; the setting stays %s)\n", what, ran,
+                how, value);
+    }
+}
+
 /* what came of a switch the page asked for */
 static void gfxResult(int r)
 {
@@ -417,13 +432,12 @@ static void gfxResult(int r)
            Apply), so the file names a renderer that starts, as after
            Revert */
         if (applying && s_gfx.backendChanged) {
-            fprintf(stderr, "settings: Graphics API back to %s (%s did not start)\n",
-                    s_gfx.entry[0] ? s_gfx.entry : "automatic", s_gfx.want);
+            snprintf(body, sizeof(body), "%s did not start", s_gfx.want);
+            backLine("API", s_gfx.prev, s_gfx.entry, body);
         }
         if (applying && s_gfx.adapterChanged) {
-            fprintf(stderr, "settings: Graphics card back to %s (%s did not start)\n",
-                    s_gfx.entryAdapter[0] ? s_gfx.entryAdapter : "automatic",
-                    adapterLabel(s_gfx.wantAdapter));
+            snprintf(body, sizeof(body), "%s did not start", adapterLabel(s_gfx.wantAdapter));
+            backLine("card", s_gfx.prevAdapter, s_gfx.entryAdapter, body);
         }
         if (s_gfx.backendChanged) {
             const char *bad = applying ? s_gfx.want : s_gfx.prev;
@@ -494,12 +508,10 @@ void ui__gfx_revert(int why)
     ico_config_set_string("video.adapter", s_gfx.entryAdapter);
     const char *how = why == UI_GFX_WHY_TIMEOUT ? "not kept in 10 s" : "reverted";
     if (s_gfx.backendChanged) {
-        fprintf(stderr, "settings: Graphics API back to %s (%s)\n",
-                s_gfx.entry[0] ? s_gfx.entry : "automatic", how);
+        backLine("API", s_gfx.prev, s_gfx.entry, how);
     }
     if (s_gfx.adapterChanged) {
-        fprintf(stderr, "settings: Graphics card back to %s (%s)\n",
-                s_gfx.entryAdapter[0] ? s_gfx.entryAdapter : "automatic", how);
+        backLine("card", s_gfx.prevAdapter, s_gfx.entryAdapter, how);
     }
     gfxBegin(s_gfx.prev, s_gfx.prevAdapter, why, UI__GFX_REVERTING);
 }

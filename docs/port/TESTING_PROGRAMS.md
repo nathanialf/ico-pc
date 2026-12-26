@@ -523,6 +523,9 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   the disc's every-tick reset rule; the first update, a forgotten table and the session's end
   (`eye_trail`, `eye_trail_<disc>`).
 - `torch_work_test.c`: the torch record every torch starts from on each disc, played through the game's own torch code: a torch lit at its layout stays lit for 600 frames and runs the four flame effects of the default type, putting it out deletes exactly those and no other effect, an unlit torch stays out; one argument selects the disc (`torch_work`, `torch_work_<disc>`).
+- `state_shot_test.c` (`state_shot`): a save's picture and the pause picture over a renderer of the test's:
+  a save while the pause picture is still asked for goes on, its slot gets the next frame, and the
+  picture that comes later is the pause picture alone; none came; back in play before it came.
 - `state_host_test.c`: save states' decisions without the game (`port/game/state_rules.h`,
   [PLATFORM.md](PLATFORM.md#saving-and-loading)): every refusal of the conditions reachable and
   their order, a load without the pause, the pause menu and a port page over it; the log texts;
@@ -598,6 +601,7 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
   in tick 1, the 90-tick wait, step 5's wait for stage 1's load and the end two ticks after, with
   and without Skip the opening.
 - `model_viewer_cam_test.c`: the viewer's camera step without the game (`model_viewer_cam`).
+- `motion_name_test.c`: the viewer's motion names from the table's EUC-JP, as ASCII (`motion_name`).
 - `model_viewer_test.c`: the viewer's table against its motion-kind blocks and the game's table
   sizes, its names in five languages (`model_viewer`); its three member rows (the early show
   title art) over a fake of each disc's logo pack directory, read from the ISOs
@@ -1733,6 +1737,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   file is refused (the state letter from a stat line, a command with its own parenthesis; the words
   with the errnos, the wait channel given, `0`, not read); the line word for word,
   without a sampler or a name, and cut short safely (CPU only).
+- `window_cutscene_test.c` (ctest `window_cutscene`): which cutscene of a stage a
+  block was in, with a pause in it, its subtitles and the next stage.
 - `slow_judge_test.c` (ctest `slow_judge`; `port/platform/slow_judge.cmake`): what slow pictures
   and steps are judged against (`port/platform/slow_judge.h`, issue 179): a table of pacing states
   (the PAL disc at Frame rate Original on 60 Hz: 40 ms, the step bound 8 x 40 / 16.666667; 60 a

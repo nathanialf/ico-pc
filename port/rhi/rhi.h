@@ -1262,6 +1262,22 @@ void rhi_plan_end(void);
  * window_switch.c ico_window_switch_pump), and by rhi_init and rhi_shutdown
  * themselves, before the backend's. */
 void rhi_release_leftovers(void);
+
+/* A texture's top left w x h texels read without a wait on the caller's
+ * thread, where a copy into a readback buffer is not enough: OpenGL's reads
+ * wait whatever they read into (gl/gl_read_later.h), so its compile thread
+ * makes this one.  Called after the submission that wrote t, which must live
+ * until the answer; one at a time.  false: not here (another graphics API,
+ * no compile thread): copy it into a buffer (rhi_cmd_copy_texture_to_buffer)
+ * and map that at its frame slot's recycle.
+ * rhi_read_later_take: 0 not done, 1 done (*rgba the caller's to free, R G B
+ * A, w * 4 bytes a row; *ms the read's time on its thread), -1 failed or
+ * none asked for.  rhi_read_later_drop forgets it. */
+bool rhi_read_later(RhiTexture t, uint32_t w, uint32_t h);
+int rhi_read_later_take(uint8_t **rgba, double *ms);
+/* rhi_read_later would take one now */
+bool rhi_read_later_ok(void);
+void rhi_read_later_drop(void);
 /* The threads a backend left inside the driver that are still there
  * (OpenGL's compile threads given up on, after a release pass; 0 for every
  * other backend), on the window's thread.  *holdsWindow (may be NULL): one
@@ -1405,11 +1421,11 @@ bool rhi_present_shown(void);
  * on that thread).  called: the driver's call was made; without it (no
  * present slot, the present-signal submit failed) lockNs is still the
  * lock's wait and callNs, pollNs are 0.  OpenGL: callNs is
- * SDL_GL_SwapWindow, lockNs and pollNs 0, the rest of the present the blit
- * before it.  False, *out zeroed: the backend does not time them apart
+ * SDL_GL_SwapWindow, beforeNs the blit before it (0 elsewhere), lockNs and
+ * pollNs 0.  False, *out zeroed: the backend does not time them apart
  * (Direct3D 11 and 12), or the calling thread has not presented. */
 typedef struct RhiPresentSplit {
-    uint64_t lockNs, callNs, pollNs;
+    uint64_t lockNs, callNs, pollNs, beforeNs;
     bool called;
     bool logOnly; /* OpenGL: for the log's lines; the pacing's checks keep the whole present */
 } RhiPresentSplit;
@@ -1955,6 +1971,11 @@ typedef struct RhiStats {
      * the other backends (window_scene_acquire_text prints nothing) */
     uint64_t acquireReadyAtSubmit, acquireNotReady;
     uint64_t createNs;
+    /* OpenGL and OpenGL ES: the CPU's time in the texture uploads' calls (a
+     * driver over a virtual graphics device answers each only once the host
+     * has the bytes, and the GPU's span covers that wait); 0 on the others,
+     * whose uploads are commands */
+    uint64_t textureUploadNs;
     /* swapchains made (rhi_resize_swapchain, a surface made again, a
      * rebuild a present found necessary): the first present on a new one
      * carries its warm-up (window_host.c, pace_first_present_pause) */
