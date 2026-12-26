@@ -326,6 +326,12 @@ size_t window_scene_prepass_gpu_text(char *out, size_t cap, int on, double msPer
    value at the block before: now less that, or now itself when now is below
    it (the backend was made again and its counters started from 0) */
 uint64_t window_scene_counter_delta(uint64_t now, uint64_t snapshot);
+/* The texture uploads' CPU ms a replay in a 10 s block, for SlowSceneBlock's
+   uploadMs: now is the upload calls' time since the start (rhi.h
+   textureUploadNs), seen the caller's own, 0 before the first call.  The
+   first call only stores: the time until then is the start-up's, not a
+   slow scene's.  0 with no replay */
+double window_slow_scene_upload_ms(uint64_t *seen, uint64_t now, unsigned replays);
 
 /* " (images: 10, in use 1)": the swapchain's images and those acquired and
    not yet handed back to the presentation engine; "" with no image count

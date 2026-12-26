@@ -477,6 +477,22 @@ int main(void)
     CHECK(window_scene_counter_delta(7, 41) == 7);
     CHECK(window_scene_counter_delta(0, 41) == 0);
     CHECK(window_scene_counter_delta(UINT64_MAX, 0) == UINT64_MAX);
+    /* the uploads' time a replay: the first block's call only stores what the
+       start-up uploaded, then each block its own; a counter begun again (a
+       backend switch) counts whole; no replay, nothing, and it is stored */
+    {
+        uint64_t seen = 0;
+
+        CHECK(window_slow_scene_upload_ms(&seen, 9000000000ull, 100) == 0.0);
+        CHECK(window_slow_scene_upload_ms(&seen, 9500000000ull, 100) == 5.0);
+        CHECK(window_slow_scene_upload_ms(&seen, 9500000000ull, 100) == 0.0);
+        CHECK(window_slow_scene_upload_ms(&seen, 200000000ull, 100) == 2.0);
+        CHECK(window_slow_scene_upload_ms(&seen, 300000000ull, 0) == 0.0);
+        CHECK(window_slow_scene_upload_ms(&seen, 400000000ull, 10) == 10.0);
+        seen = 0; /* a start with no upload yet is a first call too */
+        CHECK(window_slow_scene_upload_ms(&seen, 0, 100) == 0.0);
+        CHECK(window_slow_scene_upload_ms(&seen, 100000000ull, 100) == 1.0);
+    }
     /* the slow-scene dump's trigger (issue 179): a scene-dominant block on a
        window, no movie, 30 s up, 8 timed replays, the work (span less the
        display wait, a replay's mean) over the bound, and up to three dumps a run,
