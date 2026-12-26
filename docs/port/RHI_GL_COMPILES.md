@@ -150,10 +150,11 @@ the window's [wait hooks](RHI.md#wait-hooks) the compiles move to a thread of th
   same pump and limit (the program deleted past it; no thread clock to judge, so the limit is the
   wall time); a driver that compiles inside `glCreateShaderProgramv` anyway still holds the thread.
   Without either the compile blocks.
-- **The tests' hold**: `ICO_GL_COMPILE_TEST_HOLD=<shader>:busy|blocked:<ms>[,...]` (up to four)
+- **The tests' hold**: `ICO_GL_COMPILE_TEST_HOLD=<shader>:busy|blocked|file:<ms>[,...]` (up to four)
   makes a compile thread hold that shader's compile for the time before the driver's, spinning on
-  the CPU (busy: a slow compiler) or asleep (blocked: a driver that does not answer), with a line
-  for each. The window build's `gl_compile_hold_busy` and `gl_compile_hold_blocked` tests and the
+  the CPU (busy: a slow compiler) or asleep (blocked: a driver that does not answer), or asleep while
+  the file `ICO_GL_COMPILE_TEST_HOLD_FILE` names is there (file: the test ends the hold, so the
+  machine's load decides nothing), with a line for each. The window build's `gl_compile_hold_busy` and `gl_compile_hold_blocked` tests and the
   headless `rhi_gl_compile_hold_busy`, `_blocked`, `_later` (the after-the-start queue's take and
   abandon paths, the module left inside the driver, `rhi_left_in_driver`, a pipeline's wait while
   another thread holds a core) and `_others` (a start-up compile held asleep while the other
