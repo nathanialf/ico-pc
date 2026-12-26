@@ -47,6 +47,7 @@ PROGRAMS=(
     port/render/rd_msaa_test.exe
     port/render/rd_crt_test.exe
     port/render/rd_mirror_test.exe
+    port/render/rd_tex_phases_test.exe
     port/fmv/rd_video_test.exe
     port/platform/fiber_test.exe
 )
@@ -239,6 +240,9 @@ run() {
             "FAILED (no cmake)")
         FAILED=1
     fi
+    # a palette's round drawn from kept textures against every change
+    # uploaded, SCENE byte for byte (ctest's rd_tex_phases)
+    run_test rd_tex_phases "$DIR/rd_tex_phases_test.exe"
     # rd_pixel writes the dump rd_replay_tool replays (ctest's fixture rd_dump)
     run_test rd_pixel "$DIR/rd_pixel_test.exe" "$(winpath "$WORK")"
     if [ -f "$WORK/rd_pixel_frame.rddump" ]; then

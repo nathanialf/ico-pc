@@ -274,10 +274,24 @@ static int early_memory(long *availMb, long *floorMb, char *why, size_t size)
 #endif
 }
 
+/* rd_tex_phases.h: MemAvailable alone.  Not early_memory: its floor keeps
+   the driver's pipeline compilers from running out (issue 161), and its
+   low-memory signal counts for the whole run */
+static bool available_memory(uint64_t *bytes)
+{
+    long avail_kb, total_kb;
+    if (ico_diag_device_memory(&avail_kb, &total_kb) != 0 || avail_kb < 0) {
+        return false;
+    }
+    *bytes = (uint64_t)avail_kb * 1024u;
+    return true;
+}
+
 void window_pipe_early(void)
 {
     rd_vu_record_prepare(early_memory);
-    rd_tex_phases_memory(early_memory); /* play's kept texture states ask it too */
+    /* play's kept texture states */
+    rd_tex_phases_memory(available_memory, ico_diag_low_memory_shortages);
 }
 
 /* the skin check's run counts for logs/last-run.txt and the report (issue

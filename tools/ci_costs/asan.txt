@@ -1272,9 +1272,9 @@ rd_tex 116.82
 rd_tex_gl 5.98
 rd_tex_gles 5.98
 rd_tex_mali 116.37
-rd_tex_phases 29.9  # estimate: measured on a 20-thread PC (asan, gcc)
-rd_tex_phases_gl 25.8  # estimate: measured on a 20-thread PC (asan, gcc)
-rd_tex_phases_gles 27.0  # estimate: measured on a 20-thread PC (asan, gcc)
+rd_tex_phases 9.0  # estimate: measured on a 20-thread PC (asan, gcc)
+rd_tex_phases_gl 9.7  # estimate: measured on a 20-thread PC (asan, gcc)
+rd_tex_phases_gles 10.5  # estimate: measured on a 20-thread PC (asan, gcc)
 rd_tex_pool 1.15
 rd_thread_ab 975.68
 rd_traffic_ledger 11.84

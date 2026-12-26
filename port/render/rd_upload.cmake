@@ -55,7 +55,10 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_upload_count COMMAND rd_upload_count_test)
     set_tests_properties(rd_upload_count PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME rd_tex_phases COMMAND rd_tex_phases_test)
-    set_tests_properties(rd_tex_phases PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+    # one lavapipe thread: small pictures, each waited for, cost 20 threads
+    # more in hand-overs than they save (16.7 s against 9.6)
+    set_tests_properties(rd_tex_phases PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
+                         ENVIRONMENT "LP_NUM_THREADS=1")
     add_test(NAME rd_upload_grow
              COMMAND "${CMAKE_COMMAND}" -DTEST=$<TARGET_FILE:rd_upload_count_test>
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/upload/grow"
@@ -139,10 +142,10 @@ if(ICO_RUN_TESTS)
         add_test(NAME rd_tex_phases_gles
                  COMMAND "${CMAKE_COMMAND}" -DNAME=rd_tex_phases_gles
                          "-DCMD=$<TARGET_FILE:rd_tex_phases_test>"
-                         "-DREGEX=texture .round. .128x128.: its content came back: 28 states kept .1792 KB.$<SEMICOLON>its 15 states .960 KB. are not kept any more .half of the memory free$<SEMICOLON>its 512 states .512 KB. are not kept any more .none came back"
+                         "-DREGEX=texture .round. .128x128.: its content came back: 28 states kept .1792 KB.$<SEMICOLON>cut to 8 .512 KB.: the free memory fell below$<SEMICOLON>its 40 states .40 KB. are not kept any more .the most states"
                          -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
         set_tests_properties(rd_tex_phases_gles PROPERTIES TIMEOUT 300 LABELS "gl;gles"
-                             ENVIRONMENT "${_up_es};${_up_copies}")
+                             ENVIRONMENT "${_up_es};${_up_copies};LP_NUM_THREADS=1")
         set(_up_words "-DENV_A=ICO_GL_FAKE_UPLOAD_MS=0.1,0.1" "-DENV_B=ICO_GL_FAKE_UPLOAD_MS=10,0.1"
                       "-DREGEX_A=ICO_GL_FAKE_UPLOAD_MS\\): the upload buffer kept"
                       "-DREGEX_B=ICO_GL_FAKE_UPLOAD_MS\\): client memory kept")

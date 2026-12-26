@@ -687,6 +687,11 @@ void ico_diag_startup_activity_background(int background);
    count above 0), also ask the set to stop (ico_diag_low_memory_stop);
    the flag is set before the line is logged, from any thread. */
 void ico_diag_note_low_memory(int level);
+/* The signals of this run that say memory is short ("running low", "running
+   critical", "complete", a signal without a level), counted: nothing here
+   is held for the run, the reader decides how long a signal counts
+   (port/render/rd_tex_phases.c).  Any thread. */
+unsigned int ico_diag_low_memory_shortages(void);
 /* The start-up set's loop (rd.h rd_set_low_memory_fn): between two
    batches, and under the careful policy (one thread, the cache written
    each batch) before each pipeline: 1 when a low-memory signal asked the set to stop

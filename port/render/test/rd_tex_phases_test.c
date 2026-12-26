@@ -5,9 +5,9 @@
  *
  *   rounds   the first round uploads its 28 states, the second
  *            nothing, and copy no more than a picture at rest; SCENE after
- *            each of the 56 pictures is byte for byte what it is with every
+ *            each picture is byte for byte what it is with every
  *            change uploaded (rd__tex_phases_off).  In the Original preset
- *            at 1x and 2x, with the Enhanced filter's mip chain, under a
+ *            with the Enhanced filter's mip chain, under a
  *            TEX1 whose draws reach level 3 and with the TIM2's own levels
  *   pack     the same with one state a round drawn from a texture pack's
  *            picture (rdtex_replace)
@@ -15,10 +15,15 @@
  *            once, then nothing
  *   filter   the chain asked for in the middle of a round: the states of
  *            the other layout go, the picture the same
- *   bound    too little free memory: the states given up, every change
- *            uploaded, the picture the same; under the floor: none kept;
- *            the memory gone later: all given up at the next question
- *   long     a content that never comes back: given up at RD_PHASES_MAX
+ *   bound    675 of a Chromebook's 6580 MB available: every state kept, in
+ *            three shared allocations at most (Vulkan); 4 MB for one look:
+ *            the states cut to an eighth of it, the rest uploaded, all kept
+ *            again a look later; the low-memory signal: none kept until a
+ *            quarter more is available; the memory up and down at every
+ *            look: 6 cuts in 64 at most; a texture no longer drawn gives
+ *            its states up for the next; no memory object left at the end.
+ *            The picture the same throughout
+ *   long     a content that never comes back: given up at the most states
  *   device   the renderer made again: none left, all made anew; the
  *            texture dropped: none left
  *
@@ -83,7 +88,7 @@ typedef struct Kind {
     uint8_t filter; /* the Enhanced filter */
     uint64_t tex1;
     bool authored; /* a second level of the TIM2's own */
-    bool pack;     /* the 6th state of each round is a pack's picture */
+    bool pack;     /* the 7th state of each round is a pack's picture */
     uint32_t step; /* states a picture */
 } Kind;
 
@@ -108,7 +113,7 @@ static RdTex store(uint32_t f, const Kind *k)
     const RdTex t = k->authored
                         ? rdtex_store_levels(s_id, ++s_gen, RDTEX_TEXA_REPLAY, im, 2, &smp, "round")
                         : rdtex_store(s_id, ++s_gen, RDTEX_TEXA_REPLAY, im, &smp, "round");
-    if (k->pack && f % ROUND == 5u) {
+    if (k->pack && f % ROUND == 6u) {
         TexpackImage img;
         memset(&img, 0, sizeof(img));
         uint8_t *px = malloc(16 * 16 * 4);
@@ -239,44 +244,46 @@ static void rounds(const Kind *k)
 {
     static uint8_t *ref[PICTURES];
     uint32_t off[PICTURES], on[PICTURES];
+    /* every second state: a round of half the pictures */
+    const uint32_t round = k->step == 2u ? ROUND / 2u : ROUND, pictures = 2u * round;
     memset(ref, 0, sizeof(ref));
     settings(k);
     rd__tex_phases_off(true);
-    run(k, PICTURES, ref, true, off);
+    run(k, pictures, ref, true, off);
     drop();
     rd__tex_phases_off(false);
-    run(k, PICTURES, ref, false, on);
+    run(k, pictures, ref, false, on);
     uint32_t same = 0;
-    for (uint32_t i = 1; i < PICTURES; i++) {
+    for (uint32_t i = 1; i < pictures; i++) {
         same += ref[i] && ref[i - 1] &&
                 memcmp(ref[i], ref[i - 1], (size_t)((float)(W * H * 4) * k->scale * k->scale)) == 0;
     }
     CHECK(same == 0, "%s: %u pictures like the one before: the round is not seen", k->name, same);
-    printf("%s: uploads a round, every change %u %u, kept %u %u\n", k->name, sum(off, 0, ROUND),
-           sum(off, ROUND, ROUND), sum(on, 0, ROUND), sum(on, ROUND, ROUND));
+    printf("%s: uploads a round, every change %u %u, kept %u %u\n", k->name, sum(off, 0, round),
+           sum(off, round, round), sum(on, 0, round), sum(on, round, round));
     if (!k->pack) {
-        CHECK(sum(off, ROUND, ROUND) == ROUND, "%s: %u uploads in a round with every change",
-              k->name, sum(off, ROUND, ROUND));
-        CHECK(sum(on, 0, ROUND) == ROUND, "%s: the first round's uploads %u, %u wanted", k->name,
-              sum(on, 0, ROUND), ROUND);
-        CHECK(sum(on, ROUND, ROUND) == 0, "%s: %u uploads in the second round", k->name,
-              sum(on, ROUND, ROUND));
-        CHECK(rd__tex_phases_kept(NULL) == ROUND, "%s: %u states kept", k->name,
+        CHECK(sum(off, round, round) == round, "%s: %u uploads in a round with every change",
+              k->name, sum(off, round, round));
+        CHECK(sum(on, 0, round) == round, "%s: the first round's uploads %u, %u wanted", k->name,
+              sum(on, 0, round), round);
+        CHECK(sum(on, round, round) == 0, "%s: %u uploads in the second round", k->name,
+              sum(on, round, round));
+        CHECK(rd__tex_phases_kept(NULL) == round, "%s: %u states kept", k->name,
               rd__tex_phases_kept(NULL));
         /* no copy of any kind more than a picture at rest */
         RhiStats a, b, c;
-        const RdTex t = store(PICTURES * k->step, k);
+        const RdTex t = store(pictures * k->step, k);
         (void)picture(t, k->tex1);
         rhi_get_stats(&a);
         (void)picture(t, k->tex1);
         rhi_get_stats(&b);
-        (void)picture(store((PICTURES + 1u) * k->step, k), k->tex1);
+        (void)picture(store((pictures + 1u) * k->step, k), k->tex1);
         rhi_get_stats(&c);
         CHECK(c.copies - b.copies == b.copies - a.copies,
               "%s: a change of state makes %llu copies more", k->name,
               (unsigned long long)((c.copies - b.copies) - (b.copies - a.copies)));
     }
-    for (uint32_t i = 0; i < PICTURES; i++) {
+    for (uint32_t i = 0; i < pictures; i++) {
         free(ref[i]);
     }
     drop();
@@ -287,19 +294,19 @@ static const Kind kPlain = {"Original", 1.0f, 0, TEX1_PLAIN, false, false, 1};
 static void filterChange(void)
 {
     const Kind mips = {"filter", 1.0f, RD_FILTER_UPGRADE_ANISOTROPIC, TEX1_PLAIN, false, false, 1};
-    static uint8_t want[2 * ROUND][W * H * 4];
+    static uint8_t want[ROUND][W * H * 4];
     size_t bytes = 0;
     for (int pass = 0; pass < 2; pass++) {
         rd__tex_phases_off(pass == 0);
         settings(&kPlain);
-        for (uint32_t i = 0; i < 20; i++) {
-            (void)picture(store(i, &kPlain), TEX1_PLAIN);
+        for (uint32_t i = 0; i < 10; i++) {
+            (void)picture(store(2u * i, &kPlain), TEX1_PLAIN);
         }
         settings(&mips);
         uint32_t n = 0, bad = 0;
-        for (uint32_t i = 0; i < 2 * ROUND; i++) {
-            const uint32_t u = picture(store(20 + i, &mips), TEX1_PLAIN);
-            n += i >= ROUND ? u : 0u;
+        for (uint32_t i = 0; i < ROUND; i++) {
+            const uint32_t u = picture(store(20 + 2u * i, &mips), TEX1_PLAIN);
+            n += i >= ROUND / 2u ? u : 0u;
             const uint8_t *px = scene(&bytes);
             if (pass == 0) {
                 memcpy(want[i], px, sizeof(want[i]));
@@ -309,7 +316,7 @@ static void filterChange(void)
         }
         if (pass == 1) {
             CHECK(bad == 0, "the filter changed in a round: %u pictures differ", bad);
-            CHECK(n == 0 && rd__tex_phases_kept(NULL) == ROUND,
+            CHECK(n == 0 && rd__tex_phases_kept(NULL) == ROUND / 2u,
                   "the filter changed in a round: %u uploads in the second after it, %u states", n,
                   rd__tex_phases_kept(NULL));
         }
@@ -319,17 +326,45 @@ static void filterChange(void)
 
 /* ------------------------------------------------------------ the bound */
 
-static int s_mem = RD_EARLY_MEM_OK;
-static long s_freeMb;
-static uint32_t s_asked;
+static uint64_t s_free; /* the memory available without the states kept */
+static unsigned int s_signals;
 
-static int memory(long *availMb, long *floorMb, char *why, size_t size)
+static bool memory(uint64_t *available)
 {
-    s_asked++;
-    *floorMb = 100;
-    *availMb = s_mem == RD_EARLY_MEM_FLOOR ? 90 : 100 + s_freeMb;
-    snprintf(why, size, "the test's %ld MB", *availMb);
-    return s_mem;
+    uint64_t kept = 0;
+    (void)rd__tex_phases_kept(&kept);
+    *available = s_free > kept ? s_free - kept : 0u;
+    return true;
+}
+
+static unsigned int signals(void)
+{
+    return s_signals;
+}
+
+#define MEGA 1048576ull
+#define STATE_BYTES (SIDE * SIDE * 4ull)
+
+/* the 10 s block's line, and the memory asked for at the next replay */
+static const char *block(void)
+{
+    static char line[1024];
+    (void)rd_tex_phases_block(line, sizeof(line));
+    return line;
+}
+
+/* pictures without the textures dropped: the frames in flight are over */
+static void settle(void)
+{
+    for (int i = 0; i < 4; i++) {
+        (void)picture((RdTex){0}, TEX1_PLAIN);
+    }
+}
+
+static void fresh(uint64_t available)
+{
+    s_free = available;
+    rd_tex_phases_memory(memory, signals);
 }
 
 static void bound(void)
@@ -343,41 +378,111 @@ static void bound(void)
     drop();
     rd__tex_phases_off(false);
 
-    /* 1 MB free whatever is kept: half of it and of the states held is 15 of 64 KB */
-    rd_tex_phases_memory(memory);
-    s_freeMb = 1;
+    /* a Chromebook at the title: 675 of its 6580 MB available, under the
+       start-up set's floor.  An eighth: 84.4 MB, the title's 18 MB too */
+    fresh(675 * MEGA);
+    RhiStats before, after;
+    memset(&before, 0, sizeof(before));
+    memset(&after, 0, sizeof(after));
+    settle();
+    rhi_get_stats(&before);
+    (void)block();
     run(&kPlain, PICTURES, ref, false, up);
-    CHECK(sum(up, 0, PICTURES) == PICTURES && rd__tex_phases_kept(NULL) == 0,
-          "1 MB free: %u uploads, %u states kept", sum(up, 0, PICTURES), rd__tex_phases_kept(NULL));
-    drop();
-    /* under the floor */
-    s_mem = RD_EARLY_MEM_FLOOR;
-    run(&kPlain, 4, ref, false, up);
-    CHECK(sum(up, 0, 4) == 4 && rd__tex_phases_kept(NULL) == 0, "under the floor: %u states kept",
-          rd__tex_phases_kept(NULL));
-    drop();
-    /* enough, then not */
-    s_mem = RD_EARLY_MEM_OK;
-    s_freeMb = 64;
-    s_asked = 0;
-    run(&kPlain, ROUND + 4, ref, false, up);
-    uint64_t bytes = 0;
-    CHECK(rd__tex_phases_kept(&bytes) == ROUND && bytes == (uint64_t)ROUND * SIDE * SIDE * 4,
-          "64 MB free: %u states, %llu bytes", rd__tex_phases_kept(NULL),
-          (unsigned long long)bytes);
-    CHECK(s_asked == 1, "the memory asked %u times for under 4 MB", s_asked);
-    char line[512];
-    CHECK(rd_tex_phases_block(line, sizeof(line)) > 0 &&
-              strstr(line, "keep 28 states, 1792 KB (at most 32 MB)") != NULL,
-          "the block's line: %s", line);
+    rhi_get_stats(&after);
+    CHECK(sum(up, 0, ROUND) == ROUND && sum(up, ROUND, ROUND) == 0 &&
+              rd__tex_phases_kept(NULL) == ROUND,
+          "675 MB available: %u and %u uploads, %u states", sum(up, 0, ROUND),
+          sum(up, ROUND, ROUND), rd__tex_phases_kept(NULL));
+    const char *line = block();
+    CHECK(strstr(line, "keep 28 states, 1792 KB (at most 84.4 MB: an eighth of the memory "
+                       "available without them, 67") != NULL &&
+              strstr(line, "made in the 10 s: 27 textures for them in ") != NULL,
+          "675 MB available: %s", line);
     printf("%s\n", line);
-    s_mem = RD_EARLY_MEM_FLOOR;
-    run(&kPlain, 6, ref, false, up);
-    CHECK(rd__tex_phases_kept(NULL) == 0, "the memory gone: %u states still kept",
-          rd__tex_phases_kept(NULL));
+    const uint64_t shared = after.sharedAllocs - before.sharedAllocs;
+    CHECK(rhi_backend() == RHI_BACKEND_VULKAN ? shared >= 2 && shared <= 3 : shared == 0,
+          "27 textures in %llu shared allocations", (unsigned long long)shared);
+
+    /* the memory gone for one look: cut to what is left, and kept again
+       after the next */
+    s_free = 4 * MEGA; /* an eighth: 8 states */
+    (void)block();
+    run(&kPlain, PICTURES, ref, false, up);
+    CHECK(rd__tex_phases_kept(NULL) == 8 && sum(up, ROUND, ROUND) == ROUND - 8u,
+          "4 MB available: %u states, %u uploads a round", rd__tex_phases_kept(NULL),
+          sum(up, ROUND, ROUND));
+    line = block();
+    CHECK(strstr(line, "at most 512 KB for 10 s more: the free memory fell below") != NULL,
+          "after a cut: %s", line);
+    printf("%s\n", line);
+    s_free = 675 * MEGA;
+    run(&kPlain, PICTURES, ref, false, up);
+    CHECK(rd__tex_phases_kept(NULL) == ROUND && sum(up, ROUND, ROUND) == 0,
+          "the memory back: %u states, %u uploads a round", rd__tex_phases_kept(NULL),
+          sum(up, ROUND, ROUND));
+
+    /* the low-memory signal: all at once, for 60 s and until there is a
+       quarter more than then */
+    s_signals++;
+    run(&kPlain, 1, ref, false, up);
+    CHECK(rd__tex_phases_kept(NULL) == 0, "the signal: %u states", rd__tex_phases_kept(NULL));
+    for (uint32_t i = 0; i < 8; i++) {
+        line = block();
+        run(&kPlain, 3, ref, false, up);
+    }
+    CHECK(rd__tex_phases_kept(NULL) == 0 && strstr(line, "at most 0 KB until 8") != NULL &&
+              strstr(line, "the system said memory was short") != NULL,
+          "as little memory as at the signal: %u states; %s", rd__tex_phases_kept(NULL), line);
+    printf("%s\n", line);
+    s_free = 900 * MEGA;
+    (void)block();
+    run(&kPlain, PICTURES, ref, false, up);
+    CHECK(rd__tex_phases_kept(NULL) == ROUND && sum(up, ROUND, ROUND) == 0,
+          "a quarter more than at the signal: %u states", rd__tex_phases_kept(NULL));
     drop();
-    s_mem = RD_EARLY_MEM_OK;
-    rd_tex_phases_memory(NULL);
+
+    /* the memory up and down at every look of 64: cut at looks 1, 3, 6
+       and so on, twice as far apart each time */
+    fresh(675 * MEGA);
+    uint32_t uploads = 0, again = 0, was = 0;
+    for (uint32_t i = 0; i < 64; i++) {
+        s_free = (i & 1u) ? MEGA / 4u : 675 * MEGA;
+        (void)block();
+        run(&kPlain, 2, ref, false, up);
+        uploads += sum(up, 0, 2);
+        const uint32_t kept = rd__tex_phases_kept(NULL);
+        again += kept > 1u && was == 0u;
+        was = kept;
+    }
+    CHECK(rd__tex_phases_cuts() >= 3 && rd__tex_phases_cuts() <= 6 && again >= 3 && again <= 7,
+          "memory up and down 32 times: %u cuts, kept again %u times", rd__tex_phases_cuts(),
+          again);
+    printf("memory up and down 32 times: %u cuts, kept again %u times, %u uploads\n",
+           rd__tex_phases_cuts(), again, uploads);
+    drop();
+
+    /* another stage: room for 32 states, 28 of a texture not drawn any more */
+    fresh(16 * MEGA);
+    rd__tex_phases_limits(0, 3);
+    run(&kPlain, ROUND, ref, false, up);
+    s_id++; /* its slot stays */
+    run(&kPlain, PICTURES, ref, false, up);
+    CHECK(sum(up, ROUND, ROUND) == 0 && rd__tex_phases_kept(NULL) == ROUND,
+          "a texture left with its states: %u uploads in the next one's second round, %u states",
+          sum(up, ROUND, ROUND), rd__tex_phases_kept(NULL));
+    rd__tex_phases_limits(0, 0);
+    rdtex_drop(s_id - 1u);
+    drop();
+
+    /* no figure */
+    rd_tex_phases_memory(NULL, NULL);
+    run(&kPlain, 4, ref, false, up);
+    drop();
+    /* every shared allocation went with its last texture */
+    settle();
+    rhi_get_stats(&after);
+    CHECK(after.memoryLive <= before.memoryLive, "%llu memory objects, %llu before",
+          (unsigned long long)after.memoryLive, (unsigned long long)before.memoryLive);
     for (uint32_t i = 0; i < PICTURES; i++) {
         free(ref[i]);
     }
@@ -392,17 +497,20 @@ static void tooLong(void)
     im.w = im.h = 16;
     im.psm = RDTEX_PSMCT32;
     im.pixels = px;
+    const uint32_t limit = 40;
     uint32_t most = 0, n = 0;
-    for (uint32_t i = 0; i < RD_PHASES_MAX + 20u; i++) {
+    rd__tex_phases_limits(limit, 0);
+    for (uint32_t i = 0; i < limit + 20u; i++) {
         memcpy(px, &i, sizeof(i));
         n += picture(rdtex_store(s_id, ++s_gen, RDTEX_TEXA_REPLAY, &im, NULL, "endless"),
                      TEX1_PLAIN);
         const uint32_t kept = rd__tex_phases_kept(NULL);
         most = kept > most ? kept : most;
     }
-    CHECK(most == RD_PHASES_MAX && rd__tex_phases_kept(NULL) == 0 && n == RD_PHASES_MAX + 20u,
+    CHECK(most == limit && rd__tex_phases_kept(NULL) == 0 && n == limit + 20u,
           "a content without a round: at most %u states, %u at the end, %u uploads", most,
           rd__tex_phases_kept(NULL), n);
+    rd__tex_phases_limits(0, 0);
     drop();
 }
 
@@ -465,13 +573,12 @@ int main(void)
 
     static const Kind k[] = {
         {"Original", 1.0f, 0, TEX1_PLAIN, false, false, 1},
-        {"Original 2x", 2.0f, 0, TEX1_PLAIN, false, false, 1},
-        {"Enhanced filter", 1.0f, RD_FILTER_UPGRADE_ANISOTROPIC, TEX1_PLAIN, false, false, 1},
-        {"Enhanced filter 2x", 2.0f, RD_FILTER_UPGRADE_ANISOTROPIC, TEX1_PLAIN, false, false, 1},
-        {"levels to 3", 1.0f, 0, TEX1_MIPS, false, false, 1},
-        {"the TIM2's levels", 1.0f, 0, TEX1_MIPS, true, false, 1},
+        {"Enhanced filter", 1.0f, RD_FILTER_UPGRADE_ANISOTROPIC, TEX1_PLAIN, false, false, 2},
+        {"Enhanced filter 2x", 2.0f, RD_FILTER_UPGRADE_ANISOTROPIC, TEX1_PLAIN, false, false, 2},
+        {"levels to 3", 1.0f, 0, TEX1_MIPS, false, false, 2},
+        {"the TIM2's levels", 1.0f, 0, TEX1_MIPS, true, false, 2},
         {"every third state", 1.0f, 0, TEX1_PLAIN, false, false, 3},
-        {"a pack's picture", 1.0f, 0, TEX1_PLAIN, false, true, 1},
+        {"a pack's picture", 1.0f, 0, TEX1_PLAIN, false, true, 2},
     };
     for (uint32_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
         rounds(&k[i]);

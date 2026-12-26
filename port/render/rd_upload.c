@@ -761,9 +761,12 @@ void rd__upload_dirty_textures(void)
         /* written in place: an image earlier pictures sample (rd_overlap.h) */
         bool inPlace = t->rhi.id != 0;
         if (!inPlace) {
-            t->rhi = rhi_create_texture(&(RhiTextureDesc){dw, dh, levels, rd__tex_rhi_format(t),
-                                                          RHI_TEX_SAMPLED | RHI_TEX_COPY_DST,
-                                                          t->name[0] ? t->name : "rd texture", 0});
+            const double from = rd__now_ms();
+            t->rhi = rhi_create_texture(
+                &(RhiTextureDesc){dw, dh, levels, rd__tex_rhi_format(t),
+                                  RHI_TEX_SAMPLED | RHI_TEX_COPY_DST | rd__tex_phases_usage(t),
+                                  t->name[0] ? t->name : "rd texture", 0});
+            rd__tex_phases_created(t, rd__now_ms() - from);
             t->state = RHI_STATE_UNDEFINED;
             t->mipLevels = levels;
             t->sheetBaked = baked;
