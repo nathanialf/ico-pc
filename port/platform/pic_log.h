@@ -214,6 +214,10 @@ size_t pic_log_text(const PicLog *L, char *out, size_t cap);
    both unknown or 0 */
 bool pic_rate_marked(double shownFps, double gpuMs, double cpuMs, double inForceFps, double frameMs,
                      double stepsMs);
+/* What that compares the shown rate to: the lower of what the pictures'
+   times allow and the rate in force (0: no times) */
+double pic_rate_expected(double gpuMs, double cpuMs, double inForceFps, double frameMs,
+                         double stepsMs);
 size_t pic_rate_clause(double shownFps, double gpuMs, double cpuMs, double inForceFps,
                        double frameMs, double stepsMs, char *out, size_t cap);
 

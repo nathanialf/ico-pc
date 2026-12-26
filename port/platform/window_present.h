@@ -169,6 +169,9 @@ typedef struct WindowPres {
     PaceHist gpuHist;
     Uint64 gpuNs, displayWaitNs, fenceWaitNs, stepNs;
     Uint64 stepReadsNs;     /* stepNs's waits for a picture's reads (step_note) */
+    Uint64 stepHeldNs;      /* the pace's presents: how long they held this thread
+                               (PaceBudget.heldNs, present_once) */
+    Uint64 stepCallNs;      /* and how long their calls took whole (PaceBudget.callNs) */
     bool fenceHoldsDisplay; /* RhiStats.fenceWaitsHoldDisplay (OpenGL), vsync on */
     /* a numeric cap above the refresh in mailbox mode held to one present
        a refresh (pace_cap_above_refresh): the refresh at this pace (0: not
@@ -234,6 +237,12 @@ double window_slow_replay_ms(void);
 double window_slow_step_ms(void);
 /* The pictures a second the presents aim at now (0 not known) */
 double window_slow_target_hz(void);
+/* The 10 s line of the rule that held play under what its times allow
+   (further_held.h), the block's shown rate and that rate given; the block's
+   counts start again */
+void window_further_line(double shownFps, double expectFps);
+/* A block with no line (no pictures): the counts alone start again */
+void window_further_drop(void);
 /* The block's game frames a second over its own frame intervals (once a
    block, at its end: the block's last close is kept for the next) */
 double window_block_game_fps(double sec);

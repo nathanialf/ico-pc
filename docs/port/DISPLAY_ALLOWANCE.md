@@ -95,6 +95,65 @@ alpha stays the grid's.
   game thread, 0.2 to 11 % of the steps half a period late against 44 to 50 without the
   allowance). Then they arm and confirm as the in-between's own would. Else they are the game's
   long step or what an earlier step left: they count neither against the presents nor as on time.
+- **A late step with no wait of its presents in it is not held against them while it is rare, on
+  the timer path's whole-number allowance**: `present_once` adds up what the step's presents are
+  measured to have held the game thread (`PaceBudget.heldNs`, `pace_present_held_ns`): handed over,
+  the call's waits for the picture before, the display, the GPU and a picture's reads, and its
+  renderer calls' waits for the render thread (`ico_render_thread_guard_ns`: the UI's layers
+  collected before the hand-over); made on the game thread, or waited for whole as a captured
+  picture is, all of the present. What made a step half a period or more late past that is not
+  known: a late wake from the pace's sleep and a processor lost in a hand-over that waited for
+  nothing read the same, and so would the two waits not measured (OpenGL's context let go before
+  the hand-over, locks held for a moment). It counts neither against the presents nor as on time,
+  with two bounds:
+  - never at 100 ms late or more, the pace's resync limit (`RESYNC_NS`, given in as
+    `PaceBudget.resyncNs`): that lateness is dropped from the game's time, and the game's speed is
+    a requirement as the pictures' rate is (`pace_rate_test` `testStallsGameSpeed`: 1 in-between
+    in 10 holding the thread 120 ms unseen, the game at 29.6 a second, 22.7 without the bound);
+  - not once a quarter of the last 32 steps with an in-between (`PACE_OWN_LATE_MOST` of
+    `PACE_OWN_LATE_OF`) were such: then the in-betweens' own work keeps the thread off its
+    processor, and the arm, the drop and the probe go as above.
+
+  Lateness that presents a little too slow build up over steps passes half a period by less than
+  their holds, so it counts as before.
+
+  The price is a known choice: a drop takes nine such steps where two measured waits take it (one,
+  in the first steps after a failed probe), so a machine whose in-betweens make 1 step in 50 to 1
+  in 10 late unseen keeps them, and the late steps with them. In-betweens of which 1 in 20 holds the
+  thread 90 ms unseen: 5677 of 35964 steps half a period late in ten minutes where 542 were, 52.7
+  pictures a second shown where 32.2 were, the game at its speed either way. Such steps cost
+  evenness and no game time, and their count alone cannot tell them from a processor lost now and
+  then.
+
+  A two-processor Chromebook (OpenGL ES on a virtual graphics device) showed why: every drop its logs named, 43 in three runs,
+  ended 8.4 to 53 ms late after one present that had waited 0.0 ms for the GPU and 0.0 ms for the
+  display; the call took 0.0 to 3 ms in 17 of them, and up to 17.6 ms with nothing waited for in
+  the rest. Two such steps within a second failed one probe
+  after another, the wait went to 16 s, and play stood at the game's own 30.0 a second for whole
+  10 s blocks whose pictures' times (20.6 ms of GPU, 8.8 ms of the render thread, 6.4 ms of game
+  steps a frame) allowed 48.5. A swap interval of 1 or 0 made no difference. The model
+  (`pace_rate_test` `testFewCores`: the thread off its processor 9 to 17 ms in 1 step in 40):
+
+  | GPU, render thread, game steps a frame (ms) | allows | read as the presents' | now |
+  |---|---|---|---|
+  | 20.5, 9.0, 6.5 | 48.8 | 33.8 | 48.7 |
+  | 20.5, 10.0, 7.0 | 48.8 | 33.0 | 48.6 |
+  | 22.0, 16.5, 6.0 | 45.5 | 34.6 | 45.1 |
+  | 23.0, 17.5, 8.5 | 42.6 | 32.2 | 41.1 |
+  | 26.5, 15.0, 9.0 | 37.7 | 32.9 | 37.7 |
+  | 24.0, 19.5, 7.5 | 39.8 | 31.9 | 38.8 |
+
+  In-betweens that each keep the thread off its processor 28 ms are still held
+  (`testFewCoresOverload`: 679 of 35964 steps half a period late in ten minutes, 12600 to 13400
+  without the allowance, the rate's changes once every 16 s at most after the first waits). It
+  holds for every display queue without a mailbox (OpenGL and OpenGL ES, Direct3D, Vulkan and Metal
+  with vertical sync on), and on the other paths while the GPU's time is not known. The lock, and
+  the allowance paced by the GPU's time once that is known, judge late steps as before. The 10 s line
+  counts the steps not counted (`N steps half a period late past their presents' own waits`), the
+  latest one's lateness and its presents' calls, and how many had calls of half a period or more (a
+  long hand-over; the rest woke late or stepped long); a drop's line
+  says what its step's presents held, and `held under the times` names the rule that kept a block
+  under its times ([DISPLAY_STATS.md](DISPLAY_STATS.md)).
 - **A load on the timer path**: a probe that fails with a step of the game's own of a period or
   more (its time less its waits for a picture's reads) within 60 steps of its late steps, and three
   or more in-betweens on time between the two, is made again after the same wait, and the GPU

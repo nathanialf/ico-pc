@@ -1945,6 +1945,129 @@ static bool textIs(const char *got, const char *want)
     return true;
 }
 
+/* one step of the timer path's allowance with n in-betweens, late by lateNs,
+   its presents holding the game thread heldNs of it (measured) */
+static bool ownStep(PaceBudget *b, unsigned n, uint64_t lateNs, uint64_t heldNs)
+{
+    for (unsigned i = 0; i < n; i++) {
+        pace_budget_present(b, false);
+    }
+    b->heldNs = heldNs;
+    b->callNs = heldNs + 1 * MS;
+    b->heldTimed = true;
+    b->resyncNs = 100 * MS;
+    return pace_budget_step(b, lateNs, PERIOD, REFRESH, 0, 20 * MS, 3 * MS, 0);
+}
+
+/* A late step with no wait of its presents in it (a late wake and a processor
+   lost read the same): not held against them while rare, theirs from a quarter of the last
+   32 steps with an in-between; the holds measured but short of the lateness
+   by under half a period (lateness built up over steps) count as before, and
+   so does every step with nothing measured. */
+static void testBudgetOwnLate(void)
+{
+    const uint64_t half = PERIOD / 2;
+    PaceBudget b;
+    char t[512];
+
+    /* two within a second, over and over: nothing armed, nothing dropped */
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    for (unsigned k = 0; k < 6000; k++) {
+        (void)ownStep(&b, 1, k % 40 < 2 ? 12 * MS : 0, 0);
+    }
+    CHECK(b.drops == 0 && b.arms == 0 && b.ownLate == 300 && b.ownLateMaxNs == 12 * MS);
+    pace_budget_block_text(&b, 0, 0, 0, 0, true, "GPU not timed yet", t, sizeof(t));
+    CHECK(textIs(t, "; presents not held (lowest not held, 0 refused, 0 drops, 0 climbs, probes "
+                    "held 0, failed 0; 300 steps half a period late past their presents' own waits "
+                    "(at most 12.0 ms, its presents' calls 1.0 ms; 0 with calls of half a period "
+                    "or more) not counted); GPU not timed yet"));
+    pace_budget_block(&b);
+    CHECK(b.ownLate == 0 && b.ownLateMaxNs == 0 && b.ownLateCallNs == 0 && b.ownLateCalls == 0);
+    /* a long hand-over told from a late wake by the calls' length: the
+       latest step's, and how many were half a period or more */
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    for (unsigned k = 0; k < 3; k++) {
+        static const uint64_t late[3] = {15 * MS, 30 * MS, 20 * MS};
+        static const uint64_t held[3] = {8 * MS, 0, 11 * MS}; /* and 1 ms more of call */
+
+        (void)ownStep(&b, 1, late[k] + (k != 1 ? half : 0), held[k]);
+    }
+    CHECK(b.ownLate == 3 && b.ownLateMaxNs == 30 * MS && b.ownLateCallNs == 1 * MS &&
+          b.ownLateCalls == 2);
+    /* the pace's resync limit: that late the game's time is dropped, so two
+       such steps drop the allowance, a nanosecond less neither */
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    CHECK(!ownStep(&b, 1, 100 * MS - 1, 0) && !ownStep(&b, 1, 100 * MS - 1, 0) && b.arms == 0);
+    CHECK(!ownStep(&b, 1, 100 * MS, 0) && b.arms == 1);
+    CHECK(ownStep(&b, 1, 100 * MS, 0) && b.allow == 0);
+    /* no limit given: nothing excused */
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    for (unsigned k = 0; k < 2; k++) {
+        pace_budget_present(&b, false);
+        b.heldTimed = true;
+        (void)pace_budget_step(&b, 12 * MS, PERIOD, REFRESH, 0, 20 * MS, 3 * MS, 0);
+    }
+    CHECK(b.allow == 0);
+    /* what a present held (pace_present_held_ns): made here or waited for
+       whole, all of it; handed over, its measured waits, at most the call */
+    CHECK(pace_present_held_ns(false, 45 * MS, 1 * MS, 0, 0) == 45 * MS);
+    CHECK(pace_present_held_ns(true, 45 * MS, 1 * MS, 2 * MS, 0) == 3 * MS);
+    CHECK(pace_present_held_ns(true, 45 * MS, 1 * MS, 2 * MS, 40 * MS) == 43 * MS);
+    CHECK(pace_present_held_ns(true, 45 * MS, 1 * MS, 2 * MS, 50 * MS) == 45 * MS);
+    /* a 3040x1440 output read back inside the present (a phone's figures:
+       the step's lateness, the call, the display's wait in it): the call
+       waited for whole counts, two such steps drop the allowance as before.
+       So does the same time spent waiting for the render thread in a call
+       handed over */
+    for (unsigned k = 0; k < 6; k++) {
+        static const uint64_t us[3][3] = {
+            {31700, 45200, 600}, {32300, 42600, 500}, {22900, 36300, 700}};
+        const uint64_t *const c = us[k % 3];
+        const uint64_t held =
+            k < 3 ? pace_present_held_ns(false, c[1] * 1000, c[2] * 1000, 0, 0)
+                  : pace_present_held_ns(true, c[1] * 1000, c[2] * 1000, 0, (c[1] - 5000) * 1000);
+
+        pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+        CHECK(!ownStep(&b, 1, c[0] * 1000, held) && b.arms == 1);
+        CHECK(ownStep(&b, 1, c[0] * 1000, held) && b.allow == 0 && b.ownLate == 0);
+    }
+    /* the edge: half a period past the holds is not held against them, a
+       nanosecond less is */
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    (void)ownStep(&b, 1, 3 * MS + half, 3 * MS);
+    CHECK(b.arms == 0 && b.ownLate == 1);
+    (void)ownStep(&b, 1, 3 * MS + half - 1, 3 * MS);
+    CHECK(b.arms == 1);
+    CHECK(ownStep(&b, 1, 12 * MS, 11 * MS) && b.allow == 0 && b.dropHeldNs == 11 * MS);
+    {
+        const PaceBudgetWaits w = {11 * MS, 0, 0, 20 * MS, 3 * MS, PERIOD, false, true, 0};
+
+        pace_budget_event_text(&b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
+        CHECK(strstr(t, "GPU span 20.0 ms a replay; the step's presents held the game thread 11.0 "
+                        "ms); back to not held after 120 steps on time: a probe") != NULL);
+    }
+    /* every in-between's step: the eighth of the last 32 arms, the ninth
+       drops; the count starts again with the probe */
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    for (unsigned k = 0; k < PACE_OWN_LATE_MOST; k++) {
+        CHECK(!ownStep(&b, 1, 12 * MS, 0) && b.drops == 0);
+    }
+    CHECK(b.arms == 1 && ownStep(&b, 1, 12 * MS, 0) && b.allow == 0 && b.ownLateBits == 0);
+    /* nothing measured: two late steps drop it */
+    pace_budget_reset_unbound(&b, PACE_ALLOW_MAX);
+    pace_budget_present(&b, false);
+    (void)pace_budget_step(&b, 12 * MS, PERIOD, REFRESH, 0, 20 * MS, 3 * MS, 0);
+    pace_budget_present(&b, false);
+    CHECK(pace_budget_step(&b, 12 * MS, PERIOD, REFRESH, 0, 20 * MS, 3 * MS, 0) && b.allow == 0);
+    /* the lock's and the paced allowance judge late steps as before */
+    pace_budget_reset(&b, 1);
+    (void)ownStep(&b, 1, 12 * MS, 0);
+    CHECK(ownStep(&b, 1, 12 * MS, 0) && b.allow == 0);
+    pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+    (void)ownStep(&b, 1, 12 * MS, 0);
+    CHECK(ownStep(&b, 1, 12 * MS, 0) && b.allow == 0);
+}
+
 static void testBudgetLines(void)
 {
     const uint64_t lockPeriod = 16667ull * 1000, wait = 100000ull;
@@ -4673,6 +4796,7 @@ int main(void)
     testStepTyp();
     testRtTyp();
     testBudgetDiscWait126();
+    testBudgetOwnLate();
     testBudgetRule();
     testBudgetUnbound();
     testBudgetHitch130();

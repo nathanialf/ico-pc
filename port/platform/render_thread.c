@@ -1514,6 +1514,14 @@ static void gl_take(void)
     }
 }
 
+/* the calling thread's waits in rt_wait (ico_render_thread_guard_ns) */
+static _Thread_local uint64_t t_guardNs;
+
+uint64_t ico_render_thread_guard_ns(void)
+{
+    return t_guardNs;
+}
+
 static void rt_wait(void *u)
 {
     (void)u;
@@ -1521,10 +1529,13 @@ static void rt_wait(void *u)
         (void)rd_thread_submit_drain(); /* its list kept for the submit thread first */
         return;
     }
+    const Uint64 t0 = SDL_GetTicksNS();
+
     (void)ico_render_thread_drain();
     if (s_gl.on && gl_owner() != GL_GAME) {
         gl_take();
     }
+    t_guardNs += SDL_GetTicksNS() - t0;
 }
 
 bool ico_render_thread_post(void (*fn)(void *arg), void *arg, FmJobKind kind, bool wait)

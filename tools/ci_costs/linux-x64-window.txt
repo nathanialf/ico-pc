@@ -187,6 +187,7 @@ font_subset_zh 0.06
 fpenv 0.00
 fps_counter 0.00
 frame_mailbox 0.00
+further_held 0.00  # estimate: CPU only, one line of text
 gallery 0.00
 gallery_cn 0.00
 gallery_jpn 0.00

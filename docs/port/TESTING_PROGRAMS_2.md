@@ -928,7 +928,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the game's own too, `testFifoOverloadLong`;
   `testFifoSlowOverrun`: 0.05 to 0.3 ms too slow a step, the rate changing once in 16 s at most)
   and let go again (`testFifoHeldHitches`: held at one a step, a hitch every 5 s;
-  `testLockHitches`: the lock at two a step, too slow and light, with hitches). No submit thread on a
+  `testLockHitches`: the lock at two a step, too slow and light, with hitches). Two processors
+  (`testFewCores`: the game thread off its own for 9 to 17 ms in 1 step in 200 and in 40, in no wait
+  of its presents, G 20.5 to 26.5: 0.95 of the rate with none lost and 0.9 of the most;
+  `testFewCoresOverload`: in-betweens that keep it off 28 ms each, under 1 step in 30 half a period
+  late; `testStallsGameSpeed`: 1 in-between in 50 to 1 in 5 holding it 90 or 120 ms, the game no
+  slower than with no late step excused and at 0.98 of its speed). No submit thread on a
   backend not OpenGL ES (`testOtherBackends`: desktop OpenGL, Direct3D 11 with its wait for room in
   the present queue, Vulkan with the submit thread off and a mailbox; 48 cells, each with the pipe
   carried 50 s ahead and not): the newer GPU end within two of the GPU's longest pictures lately and
