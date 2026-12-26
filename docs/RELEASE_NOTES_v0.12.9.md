@@ -17,3 +17,4 @@
 - The check that skips invisible smoke, dust and spray does less work. The picture is the same.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
 - Extras > Models: some motion names showed a question mark in place of a bracket or a number.
+- Surfaces with moving textures, such as water, no longer send each new picture to the graphics card while they are out of view, in play, in photo mode and in the model viewer.
