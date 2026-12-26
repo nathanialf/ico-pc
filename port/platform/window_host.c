@@ -145,8 +145,8 @@
 #endif
 
 /* The window's first client size: 4:3, three times 320 x 240. */
-#define WINDOW_W 960
-#define WINDOW_H 720
+#define WINDOW_W ICO_WINDOWVIDEO_W
+#define WINDOW_H ICO_WINDOWVIDEO_H
 /* Slow-step lines a stats block logs at most (the rest are
    counted in its first line) */
 #define SLOW_STEP_LINES 5

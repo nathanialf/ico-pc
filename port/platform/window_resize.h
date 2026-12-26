@@ -7,7 +7,7 @@
 
 #include <SDL3/SDL.h>
 
-/* a renderer about to be made at w x h: nothing waits */
+/* a renderer about to be made at w x h on a new window: nothing waits */
 void window_resize_made(int w, int h);
 /* the size the scene is made for; w x h with none noted yet */
 void window_resize_in_use(int w, int h, int *useW, int *useH);

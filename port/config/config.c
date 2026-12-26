@@ -151,6 +151,15 @@ static const char *ini_value(const char *path)
     return v != NULL && v[0] != '\0' ? v : NULL;
 }
 
+const char *ico_config_source(const char *path)
+{
+    ensure();
+    if (ini_value(path) != NULL) {
+        return "ico-pc.ini";
+    }
+    return ico_toml_has(toml, path) ? "config.toml" : NULL;
+}
+
 const char *ico_config_get_string(const char *path, const char *def)
 {
     const char *v;

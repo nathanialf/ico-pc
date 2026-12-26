@@ -553,6 +553,21 @@ static void test_ini_layer(void)
     }
 }
 
+/* where a setting's value comes from (the window mode's line at the start) */
+static void test_source(void)
+{
+    char toml[ICO_PATH_MAX], ini[ICO_PATH_MAX];
+
+    path_in(toml, "source.toml");
+    path_in(ini, "source.ini");
+    write_file(toml, "[video]\nwindow_mode = \"fullscreen\"\n");
+    write_file(ini, "audio = 0\n");
+    ico_config_reset(toml, ini);
+    CHECK_STR(ico_config_source("video.window_mode"), "config.toml");
+    CHECK(ico_config_source("video.fullscreen") == NULL);
+    CHECK_STR(ico_config_source("audio.enabled"), "ico-pc.ini");
+}
+
 /* the first run: config.toml appears once, with the defaults, and is never
    replaced */
 static void test_first_run(void)
@@ -1144,6 +1159,7 @@ int main(int argc, char **argv)
     test_save();
     test_precedence();
     test_ini_layer();
+    test_source();
     test_first_run();
     test_gpu_driver_keys();
     test_dump_interp();
