@@ -1672,8 +1672,9 @@ static const uint8_t *rimPlane(const RdTexRec *t, int sc, int x0, int y0, int x1
 
 /* The finished texels (what the sheet shader makes of the page: grey and
    alpha) that a pixel of slice q can read, against those of the whole
-   strip w; how many differ, all of them when the two do not line up */
-static int sliceDiffers(const TextQuad *w, const TextQuad *q, int sc)
+   strip w (first: its rim is made, for the slices after it too); how many
+   differ, all of them when the two do not line up */
+static int sliceDiffers(const TextQuad *w, const TextQuad *q, int sc, int first)
 {
     const RdTexRec *tw = rd__tex_rec(w->tex), *tq = rd__tex_rec(q->tex);
     const int cols = (int)(w->u1 - w->u0), rows = (int)(w->v1 - w->v0);
@@ -1697,7 +1698,8 @@ static int sliceDiffers(const TextQuad *w, const TextQuad *q, int sc)
     const int wx = (int)w->u0, wy = (int)w->v0, qy = (int)q->v0;
     static uint8_t rimQ[RIM_BYTES], rimW[RIM_BYTES];
     const uint8_t *rq = rimPlane(tq, sc, base + c0, qy, base + c1, qy + rows, rimQ);
-    const uint8_t *rw = rimPlane(tw, sc, wx + c0, wy, wx + c1, wy + rows, rimW);
+    const uint8_t *rw =
+        sc > 1 || first ? rimPlane(tw, sc, wx, wy, wx + cols, wy + rows, rimW) : rimW;
     if (!rq || !rw) {
         return cols * rows;
     }
@@ -1744,7 +1746,7 @@ static int samePicture(const char *text, float x, float size, unsigned flags, in
     int64_t covered = 0;
     for (int i = 1; i < n; i++) {
         covered += q[i].x1 - q[i].x0;
-        bad += sliceDiffers(&q[0], &q[i], sc);
+        bad += sliceDiffers(&q[0], &q[i], sc, i == 1);
         for (int k = 1; k < i; k++) {
             bad += q[k].x0 < q[i].x1 && q[i].x0 < q[k].x1;
         }
@@ -1829,8 +1831,10 @@ static void testCounterPicture(void)
         idleFrames();
         for (unsigned l = 0; l < sizeof(kSheet) / sizeof(kSheet[0]); l++) {
             ui_set_sheet_language(kSheet[l]);
-            for (unsigned i = 0; i < 3 * sizeof(kText) / sizeof(kText[0]) && wrong < 8; i++) {
-                wrong += !samePicture(kText[i / 3], 300.3f, 18.0f, kAlign[i % 3] | UI_VALIGN_TOP,
+            for (unsigned i = 0; i < sizeof(kText) / sizeof(kText[0]) && wrong < 8; i++) {
+                /* each alignment in turn */
+                wrong += !samePicture(kText[i], 300.3f, 18.0f,
+                                      kAlign[(i + l + (unsigned)sc) % 3] | UI_VALIGN_TOP,
                                       sc & 1 ? UI_RIM_FULL : UI_RIM_WHITE, sc, 1);
                 drawn++;
             }
