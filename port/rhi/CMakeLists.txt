@@ -1334,6 +1334,12 @@ if(_ico_have_gl)
                                                           ${ICO_PORT_WARNINGS})
     target_link_libraries(rhi_gl_first_draw_test PRIVATE ico_rhi SDL3::SDL3)
     ico_copy_sdl3_dll(rhi_gl_first_draw_test)
+    # the swap interval in force on the window (rhi_gl_swap_interval* below)
+    add_executable(rhi_gl_swap_interval_test test/rhi_gl_swap_interval_test.c)
+    target_compile_options(rhi_gl_swap_interval_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                             ${ICO_PORT_WARNINGS})
+    target_link_libraries(rhi_gl_swap_interval_test PRIVATE ico_rhi SDL3::SDL3)
+    ico_copy_sdl3_dll(rhi_gl_swap_interval_test)
     # the program cache's run test (rhi_gl_bincache_run, rhi_gles_bincache_run below)
     add_executable(rhi_gl_bincache_run_test test/rhi_gl_bincache_run_test.c)
     target_compile_options(rhi_gl_bincache_run_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
@@ -1474,6 +1480,35 @@ if(_ico_have_gl)
                 # an X server of its own runs it; without one no OpenGL window
                 # is a skip
                 set_tests_properties(rhi_gl_compile_hold_${_mode} PROPERTIES SKIP_RETURN_CODE 77)
+            endif()
+        endforeach()
+        # rhi_gl_swap_interval, rhi_gles_swap_interval (issue 243,
+        # test/rhi_gl_swap_interval_test.c): the interval vsync asks for in
+        # force after every context made beside the window's and after
+        # something else changed it, on SDL's offscreen driver (EGL, where
+        # SDL sets 0 with every context); ..._x11: in an X server of its own
+        # (GLX; OpenGL ES through EGL)
+        foreach(_api gl gles)
+            set(_name opengl)
+            if(_api STREQUAL "gles")
+                set(_name opengles)
+            endif()
+            add_test(NAME rhi_${_api}_swap_interval
+                     COMMAND rhi_gl_swap_interval_test ${_name}
+                             "${CMAKE_CURRENT_BINARY_DIR}/rhi_${_api}_swap_interval.log")
+            set_tests_properties(rhi_${_api}_swap_interval PROPERTIES SKIP_RETURN_CODE 77
+                                 ENVIRONMENT "${_ico_gl_test_env}" LABELS "rhi;${_api}" TIMEOUT 120)
+            if(ICO_XVFB_RUN)
+                add_test(NAME rhi_${_api}_swap_interval_x11
+                         COMMAND "${ICO_XVFB_RUN}" -a -s "-screen 0 640x480x24"
+                                 $<TARGET_FILE:rhi_gl_swap_interval_test> ${_name}
+                                 "${CMAKE_CURRENT_BINARY_DIR}/rhi_${_api}_swap_interval_x11.log")
+                set(_env "LIBGL_ALWAYS_SOFTWARE=1" "SDL_VIDEO_DRIVER=x11")
+                if(ICO_SANITIZE MATCHES "address")
+                    list(APPEND _env "ASAN_OPTIONS=detect_leaks=0")
+                endif()
+                set_tests_properties(rhi_${_api}_swap_interval_x11 PROPERTIES SKIP_RETURN_CODE 77
+                                     ENVIRONMENT "${_env}" LABELS "rhi;${_api}" TIMEOUT 120)
             endif()
         endforeach()
         # rhi_gles_compile_hold_order: OpenGL ES's after-the-start queue held

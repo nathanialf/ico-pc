@@ -696,9 +696,12 @@ static GlCompiler *gl_compile_thread_make(bool later, const char **why)
     }
     if (!c->ctx) {
         *why = SDL_GetError();
+        gl_swap_interval_again("a compile thread's context was refused");
         gl_compile_free(c);
         return NULL;
     }
+    gl_swap_interval_again(later ? "the second compile thread's context"
+                                 : "the compile thread's context");
 made:
     c->thread = SDL_CreateThread(gl_compile_main, later ? "ico_gl_later" : "ico_gl_compile", c);
     if (!c->thread) {

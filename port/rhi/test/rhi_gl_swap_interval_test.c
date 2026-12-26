@@ -1,0 +1,284 @@
+/* rhi_gl_swap_interval_test.c: the swap interval the settings ask for is the
+ * one in force on the window (gl/gl_swapchain.c), read back with
+ * SDL_GL_GetSwapInterval on a window, with the wait hooks the game sets (so
+ * the compile threads' contexts are made):
+ *   - after the start with vsync on, the compile thread's context made after
+ *     the swapchain: 1 (SDL's EGL code sets 0 at every context it makes,
+ *     SDL_egl.c SDL_EGL_CreateContext);
+ *   - after the second compile thread's context and after a texture read by
+ *     the compile thread's;
+ *   - after a present once something else set it (0 under vsync on, 1 under
+ *     vsync off), with the log's line;
+ *   - after vsync off and on, the surface released and made again, and a
+ *     second device in the process.
+ * A driver that takes no swap interval of 1 (Mesa's software GLX in Xvfb): one
+ * line in the log, not one a check.
+ * rhi_gl_swap_interval_test <opengl|opengles> <log file>, on SDL's offscreen
+ * driver (EGL) or an X server of its own (GLX, or EGL for OpenGL ES).
+ * Exits 0 passed, 1 failed, 77 skipped (no OpenGL window). */
+#include "rhi.h"
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static const char *s_backend;
+static const char *s_logPath;
+static SDL_Window *s_win;
+static int s_fail;
+
+static void pump(void *ctx, const char *what, uint64_t heldNs)
+{
+    (void)ctx;
+    (void)what;
+    (void)heldNs;
+}
+
+static void made(void *ctx)
+{
+    (void)ctx;
+}
+
+static void setPeriod(const char *ms)
+{
+#if defined(_WIN32)
+    _putenv_s("ICO_GL_FAKE_CALLS_MS", ms);
+#else
+    setenv("ICO_GL_FAKE_CALLS_MS", ms, 1);
+#endif
+}
+
+static void wantInterval(int want, const char *when)
+{
+    int got = -2;
+    if (!SDL_GL_GetSwapInterval(&got)) {
+        got = -2;
+    }
+    printf("%s: swap interval %d\n", when, got);
+    if (got != want) {
+        printf("FAIL: %s: swap interval %d, want %d\n", when, got, want);
+        s_fail++;
+    }
+}
+
+static int logCount(const char *line)
+{
+    static char text[1 << 18];
+    fflush(stderr);
+    FILE *f = fopen(s_logPath, "rb");
+    if (!f) {
+        return 0;
+    }
+    text[fread(text, 1, sizeof(text) - 1, f)] = '\0';
+    fclose(f);
+    int n = 0;
+    for (const char *p = strstr(text, line); p; p = strstr(p + 1, line)) {
+        n++;
+    }
+    return n;
+}
+
+static void wantLog(const char *line, int want)
+{
+    const int n = logCount(line);
+    if (n != want) {
+        printf("FAIL: %d \"%s\" lines in the log, want %d\n", n, line, want);
+        s_fail++;
+    }
+}
+
+static bool start(bool vsync)
+{
+    RhiDeviceDesc dd = {s_win, vsync, false, "rhi_gl_swap_interval_test", NULL};
+    return rhi_create_backend(s_backend) && rhi_init(&dd);
+}
+
+static void present(void)
+{
+    rhi_wait_frame();
+    const RhiTexture bb = rhi_acquire_backbuffer();
+    RhiCommandList cl = rhi_begin_commands();
+    const RhiTextureBarrier toPresent = {bb, RHI_STATE_UNDEFINED, RHI_STATE_PRESENT};
+    rhi_cmd_barrier(cl, &toPresent, 1);
+    rhi_end_commands(cl);
+    rhi_submit(cl);
+    rhi_present();
+}
+
+/* the driver takes and reports an interval of 1 on this window */
+static bool driverTakesOne(void)
+{
+    int got = 0;
+    return SDL_GL_SetSwapInterval(1) && SDL_GL_GetSwapInterval(&got) && got == 1;
+}
+
+static void secondThread(void)
+{
+    static const char kVs[] = "#version 430\n"
+                              "layout(location = 0) in vec4 pos;\n"
+                              "void main() { gl_Position = pos; }\n";
+    static const char kVsEs[] = "#version 310 es\n"
+                                "layout(location = 0) in vec4 pos;\n"
+                                "void main() { gl_Position = pos; }\n";
+    const bool es = strcmp(s_backend, "opengles") == 0;
+    RhiShaderDesc d;
+    memset(&d, 0, sizeof(d));
+    d.stage = RHI_STAGE_VERTEX;
+    d.bytecode = es ? kVsEs : kVs;
+    d.bytecodeSize = es ? sizeof(kVsEs) - 1 : sizeof(kVs) - 1;
+    d.debugName = "rhi_gl_swap_interval_vs";
+    d.later = true;
+    const RhiShader s = rhi_create_shader(&d);
+    wantLog("shaders after the start: a second compile thread", 1);
+    wantInterval(1, "after the second compile thread's context");
+    if (s.id) {
+        rhi_destroy_shader(s);
+    }
+}
+
+static void readByTheThread(void)
+{
+    const RhiTexture t = rhi_create_texture(&(RhiTextureDesc){
+        8, 4, 1, RHI_FMT_RGBA8_UNORM, RHI_TEX_RENDER_TARGET | RHI_TEX_COPY_SRC | RHI_TEX_COPY_DST,
+        "rhi_gl_swap_interval", 0});
+    uint8_t *px = NULL;
+    double ms = 0.0;
+    int r = t.id && rhi_read_later_ok() && rhi_read_later(t, 8, 4) ? 0 : -1;
+    for (int i = 0; i < 3000 && r == 0; i++) {
+        r = rhi_read_later_take(&px, &ms);
+        if (r == 0) {
+            SDL_Delay(2);
+        }
+    }
+    if (r != 1) {
+        printf("FAIL: the texture was not read by the compile thread (%d)\n", r);
+        s_fail++;
+    }
+    free(px);
+    wantInterval(1, "after a texture read by the compile thread");
+    rhi_destroy_texture(t);
+}
+
+static void firstDevice(void)
+{
+    wantLog("shaders: compiled on a thread of their own", 1);
+    wantInterval(1, "after the start, vsync on");
+    secondThread();
+    readByTheThread();
+    present();
+    wantInterval(1, "after the first present");
+    /* something that is not the backend changes it */
+    (void)SDL_GL_SetSwapInterval(0);
+    wantInterval(0, "undone from outside");
+    present();
+    wantInterval(1, "after the next present");
+    wantLog("swap interval read 0 in play with 1 asked", 1);
+    present();
+    wantLog("swap interval read 0 in play with 1 asked", 1);
+    uint32_t w = 0, h = 0;
+    if (!rhi_swapchain_size(&w, &h) || !rhi_resize_swapchain(w, h, false)) {
+        printf("FAIL: vsync not turned off\n");
+        s_fail++;
+    }
+    wantInterval(0, "vsync off");
+    present();
+    wantInterval(0, "vsync off, after a present");
+    (void)SDL_GL_SetSwapInterval(1);
+    present();
+    wantInterval(0, "vsync off, a 1 from outside, after a present");
+    (void)rhi_resize_swapchain(w, h, true);
+    wantInterval(1, "vsync on again");
+    rhi_release_surface();
+    (void)SDL_GL_SetSwapInterval(0);
+    if (!rhi_recreate_surface(s_win)) {
+        printf("FAIL: the surface not made again\n");
+        s_fail++;
+    }
+    wantInterval(1, "the surface made again");
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 3 || (strcmp(argv[1], "opengl") != 0 && strcmp(argv[1], "opengles") != 0)) {
+        fprintf(stderr, "usage: rhi_gl_swap_interval_test opengl|opengles <log file>\n");
+        return 2;
+    }
+    s_backend = argv[1];
+    s_logPath = argv[2];
+    if (!freopen(s_logPath, "w", stderr)) {
+        printf("FAIL: cannot write %s\n", s_logPath);
+        return 1;
+    }
+    setvbuf(stderr, NULL, _IONBF, 0);
+    if (strcmp(s_backend, "opengles") == 0) {
+        SDL_SetHint(SDL_HINT_OPENGL_ES_DRIVER, "1"); /* EGL on X11 too, as the game's window */
+    }
+    if (!SDL_Init(SDL_INIT_VIDEO)) {
+        printf("skipped (SDL_Init: %s)\n", SDL_GetError());
+        return 77;
+    }
+    if (strcmp(s_backend, "opengles") == 0) {
+        /* after SDL_Init, which sets the defaults */
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
+    }
+    s_win = SDL_CreateWindow("rhi_gl_swap_interval_test", 64, 48, SDL_WINDOW_OPENGL);
+    if (!s_win) {
+        printf("skipped (no OpenGL window: %s)\n", SDL_GetError());
+        SDL_Quit();
+        return 77;
+    }
+    const RhiWaitHooks hooks = {pump, NULL, made, NULL, 30000000000ull, made};
+    rhi_set_wait_hooks(&hooks);
+    setPeriod("0"); /* the check in play at every present */
+    if (!start(true)) {
+        printf("skipped (no %s device; the log: %s)\n", s_backend, s_logPath);
+        SDL_DestroyWindow(s_win);
+        SDL_Quit();
+        return 77;
+    }
+    printf("%s on SDL's %s driver, the context %s\n", s_backend, SDL_GetCurrentVideoDriver(),
+           SDL_EGL_GetCurrentDisplay() ? "through EGL" : "not through EGL");
+    int atStart = -2;
+    (void)SDL_GL_GetSwapInterval(&atStart);
+    if (!driverTakesOne()) {
+        printf("the driver takes no swap interval of 1 (%s)\n", SDL_GetError());
+        for (int i = 0; i < 3; i++) {
+            present();
+        }
+        wantLog("the driver keeps it", 1);
+        rhi_shutdown();
+        rhi_set_wait_hooks(NULL);
+        SDL_DestroyWindow(s_win);
+        SDL_Quit();
+        printf("rhi_gl_swap_interval_test %s: %s (the log: %s)\n", s_backend,
+               s_fail ? "FAILED" : "ok", s_logPath);
+        return s_fail ? 1 : 0;
+    }
+    (void)SDL_GL_SetSwapInterval(atStart); /* as the start left it */
+    firstDevice();
+    rhi_shutdown();
+
+    /* a second device: the start's lines again, the check in play at its own
+       period (10 s), not at every present */
+    setPeriod("10000");
+    if (!start(true)) {
+        printf("FAIL: no second device\n");
+        s_fail++;
+    } else {
+        wantInterval(1, "a second device, vsync on");
+        present();
+        wantLog("the interval read back at the first present: 1 with 1 asked", 2);
+        (void)SDL_GL_SetSwapInterval(0);
+        present();
+        wantInterval(0, "undone from outside, before the check's period");
+        rhi_shutdown();
+    }
+    rhi_set_wait_hooks(NULL);
+    SDL_DestroyWindow(s_win);
+    SDL_Quit();
+    printf("rhi_gl_swap_interval_test %s: %s (the log: %s)\n", s_backend, s_fail ? "FAILED" : "ok",
+           s_logPath);
+    return s_fail ? 1 : 0;
+}

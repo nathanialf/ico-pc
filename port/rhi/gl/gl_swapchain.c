@@ -15,7 +15,8 @@
 static uint32_t s_resizeLines;
 static void gl_swap_peek(int ww, int wh);
 static void gl_swap_peek_end(void);
-static void gl_swap_interval_note(int asked, bool took);
+static void gl_swap_interval_note(int asked, bool took, bool always);
+static void gl_swap_interval_watch(uint64_t now); /* at the file's end */
 
 static void gl_swap_price_note(bool vsync, int asked); /* at the file's end */
 static int gl_swap_asked(bool vsync);                  /* at the file's end */
@@ -32,7 +33,7 @@ static void gl_swap_interval(bool vsync)
             GL_LOG("swap interval %d not taken (%s)", asked, SDL_GetError());
         }
     }
-    gl_swap_interval_note(asked, took);
+    gl_swap_interval_note(asked, took, g_gl.swapchains <= 1u); /* a device's first: said */
     gl_swap_price_note(vsync, asked);
 }
 
@@ -282,7 +283,9 @@ void rhi_present(void)
         gl_es_storage_read_test((uint32_t)g_gl.presents); /* gl_es_read.c */
         gl_es_record_copy_test((uint32_t)g_gl.presents);
     }
-    if (!swapped) {
+    if (swapped) {
+        gl_swap_interval_watch(g_gl.presentAtNs);
+    } else {
         static uint32_t s_failed;
         if (gl_log_rate(&s_failed)) {
             GL_LOG("SDL_GL_SwapWindow failed (%s; %u so far)", SDL_GetError(), s_failed);
@@ -697,24 +700,44 @@ static void gl_swap_peek_end(void)
     }
 }
 
+/* the interval SDL reports for the current context's window, GL_SWAP_UNREAD
+   where it cannot say (SDL's -1 is adaptive vsync).  GLX and WGL ask the
+   driver; EGL has no such question and SDL answers with the last interval
+   set, its own 0 at every context it makes included */
+#define GL_SWAP_UNREAD (-2)
+
+static int gl_swap_interval_read(void)
+{
+    int now = 0;
+    return SDL_GL_GetSwapInterval(&now) ? now : GL_SWAP_UNREAD;
+}
+
+/* an interval read, for a line */
+static const char *gl_swap_interval_words(int read, char *out, size_t size)
+{
+    if (read == GL_SWAP_UNREAD) {
+        snprintf(out, size, "not read (%s)", SDL_GetError());
+    } else {
+        snprintf(out, size, "%d", read);
+    }
+    return out;
+}
+
 /* The swap interval in force after each change asked (SDL_GL_GetSwapInterval
-   after SDL_GL_SetSwapInterval): a line when the interval asked, SDL's
-   answer or the interval read differ from the last line's, so a swapchain
-   made again at the same interval says nothing more (the EGL config's range
-   is the window's start line, window_gles.c) */
+   after SDL_GL_SetSwapInterval): a line at a device's first swapchain
+   (always), then when the interval asked, SDL's answer or the interval read
+   differ from the last line's, so a swapchain made again at the same
+   interval says nothing more (the EGL config's range is the window's start
+   line, window_gles.c) */
 static struct {
     bool logged, took;
     int asked, inForce;
 } s_swapNote;
 
-static void gl_swap_interval_note(int asked, bool took)
+static void gl_swap_interval_note(int asked, bool took, bool always)
 {
-    int now = 0;
-    const bool read = SDL_GL_GetSwapInterval(&now);
-    if (!read) {
-        now = -2; /* SDL's -1 is adaptive vsync */
-    }
-    if (s_swapNote.logged && s_swapNote.asked == asked && s_swapNote.took == took &&
+    const int now = gl_swap_interval_read();
+    if (!always && s_swapNote.logged && s_swapNote.asked == asked && s_swapNote.took == took &&
         s_swapNote.inForce == now) {
         return;
     }
@@ -722,13 +745,78 @@ static void gl_swap_interval_note(int asked, bool took)
     s_swapNote.asked = asked;
     s_swapNote.took = took;
     s_swapNote.inForce = now;
-    if (read) {
-        GL_LOG("swap interval %d asked: %s; the interval in force %d", asked,
-               took ? "taken" : "not taken", now);
-    } else {
-        GL_LOG("swap interval %d asked: %s; the interval in force not read (%s)", asked,
-               took ? "taken" : "not taken", SDL_GetError());
+    char words[160];
+    GL_LOG("swap interval %d asked: %s; the interval in force %s", asked,
+           took ? "taken" : "not taken", gl_swap_interval_words(now, words, sizeof(words)));
+}
+
+/* gl_internal.h: PC port, issue 243: vsync was on and the game ran above the
+   display's rate.  SDL 3.4 sets the swap interval to 0 with every context it
+   makes through EGL (SDL_egl.c SDL_EGL_CreateContext), one interval for all
+   its contexts and windows, and the compile thread's context comes after the
+   swapchain; on Wayland SDL waits for the display itself by that number.
+   SDL's GLX and WGL code sets none with a context: the same one is asked
+   for again there */
+void gl_swap_interval_again(const char *after)
+{
+    if (!g_gl.surface || SDL_GL_GetCurrentContext() != g_gl.context) {
+        return; /* no swapchain yet: its creation asks */
     }
+    const int asked = gl_swap_asked(g_gl.vsync);
+    char was[160], now[160];
+    gl_swap_interval_words(gl_swap_interval_read(), was, sizeof(was));
+    const bool took = SDL_GL_SetSwapInterval(asked);
+    gl_swap_interval_words(gl_swap_interval_read(), now, sizeof(now));
+    GL_LOG("swap interval %d asked again after %s (it read %s): %s; the interval in force %s",
+           asked, after, was, took ? "taken" : "not taken", now);
+}
+
+/* on the thread that presents, after a swap: the interval read at a device's
+   first present and every 10 s from it (the tests' ICO_GL_FAKE_CALLS_MS, as
+   the GL calls' line), and set again where it is not the one asked, so a
+   driver's or SDL's change nobody asked for lasts 10 s at most.  A line at
+   the first and at each difference (the first 8, then every 100th); one
+   line a device where the driver keeps another one all the same (no swap
+   control, or vsync set in the driver's own settings) */
+#define GL_SWAP_WATCH_NS 10000000000ull
+
+static void gl_swap_interval_watch(uint64_t now)
+{
+    static uint64_t s_at, s_every;
+    static uint32_t s_differed;
+    static bool s_kept; /* the driver keeps its own: said */
+    const bool first = g_gl.presents == 1u;
+    if (first) {
+        const char *e = getenv("ICO_GL_FAKE_CALLS_MS");
+        s_every = e && e[0] && atoi(e) >= 0 ? (uint64_t)atoi(e) * 1000000ull : GL_SWAP_WATCH_NS;
+        s_kept = false;
+    } else if (now - s_at < s_every) {
+        return;
+    }
+    s_at = now;
+    const int asked = gl_swap_asked(g_gl.vsync);
+    const int read = gl_swap_interval_read();
+    char words[160];
+    if (first) {
+        GL_LOG("the interval read back at the first present: %s with %d asked (read again every "
+               "%.0f s)",
+               gl_swap_interval_words(read, words, sizeof(words)), asked, (double)s_every / 1e9);
+    }
+    if (read == asked || read == GL_SWAP_UNREAD) {
+        return;
+    }
+    const bool took = SDL_GL_SetSwapInterval(asked);
+    const int after = gl_swap_interval_read();
+    const bool kept = after != asked;
+    if (kept ? !s_kept : gl_log_rate(&s_differed)) {
+        GL_LOG("swap interval read %d in play with %d asked: set again: %s; the interval in force "
+               "%s%s",
+               read, asked, took ? "taken" : "not taken",
+               gl_swap_interval_words(after, words, sizeof(words)),
+               kept ? " (the driver keeps it; asked again every time it is read, no further line)"
+                    : "");
+    }
+    s_kept = kept;
 }
 
 /* ICO_RHI_GL_SWAP=0 (gl_price.h): once, with the interval the driver took
