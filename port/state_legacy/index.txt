@@ -19,3 +19,4 @@ android-arm64 release v0.12.4-android v0.12.3-80-g9c8a8461a8
 android-arm64 release v0.12.5-android v0.12.4-122-g0a361dc7f6
 android-arm64 release v0.12.6-android v0.12.5-64-g2601abb634
 android-arm64 release v0.12.7-android v0.12.5-273-g9eb6a3864a
+android-arm64 release v0.12.8-android v0.12.7-262-gfb9a4ba28e

@@ -1,0 +1,21 @@
+# tools/state_legacy_table.py build --record 3 from ico-pc-v0.12.8-android.apk
+commit v0.12.7-262-gfb9a4ba28e
+platform android-arm64
+kind release
+record 3
+apk ico-pc-v0.12.8-android.apk
+apk_sha256 814b5b97f8e67c4eb717d639a130acfbb9d8f7947f1f6e5de2c14746980f3271
+hash_rules 3
+hash_verify_rules 2
+hashes 20317
+strings 21d7e0 1552d0
+file carry.z 20444 079f6b39dfddfdd5c615ba2ea46e1af5a06f1dda10d829c8a0d0718681b9b0ff
+file frames.z 2112 f3fada9b1b9f8c1728ae4e63c39e9f7e5affceb122a5a4d87a8da5c874e70384
+file hashes.z 222190 ace20542ec317c3f21d4e010ca7779549cc63aa636b7ad49b15fb3d7acbad2d8
+file homes.z 2160 86f66c2e4fb8e44cf50820ecd977a8650c4716f0eadf35b003032f9729054f39
+file locals.z 14271 8d39ea4bc596233d846f98833e4782dfeae0bcc2657f28211aec71acad7ce260
+file ro.z 55267 a82035975891d5202b83e5b01dab4ce687837718cc3f963afc1c0636d5779e9a
+file rohold.z 62771 ec36e0cd35b1938f1b165de2c5c8dd0a9cebc04c0bbc92b1ccb63600bbe8906b
+file syms.gzip 250000 e088fe4108c472641babde85dbccfbccd9555a1945947ccd680efcfd1bad59bd
+file syms.gzip.1 149627 3e054dcccb8d24d7f10d12f88068e2582106b507ae8f925e5ed5bfaa1a1d229a
+file taken.z 31188 27dc821fe3b31bba39e1ecd9992ba337d8d870360542f5ded58cfb28ec854772

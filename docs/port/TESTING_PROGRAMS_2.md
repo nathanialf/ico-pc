@@ -495,11 +495,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   when its manifest says why (`hash_rules_kept`); the format 3 records' tables load with their
   code hashes alone (rules 2 and 3, address order, a few apart, no texts), and their symbol file
   cuts every function they hash. The compiler-private objects (`ico_legacy_locals`): the newest
-  table's `locals.z` gives 561 in address order, `pac_MakePacket`'s two switch tables at
-  0x41cad0 and 0x41cae8 and `file_LoadFile`'s jump tables at 0x41c4cc among them; the table
+  table's `locals.z` gives 563 in address order, `pac_MakePacket`'s two switch tables at
+  0x42d5d0 and 0x42d5e8 and `file_LoadFile`'s jump tables at 0x42cfcc among them; the table
   before it, which keeps none, gives none and loads; a `jumps.z` row the test adds beside it is
   merged in address order; either file cut short is refused, naming it. `frames.z`
-  (`check_frames`): the newest table's names the yield and both `thStart` and none of 479 `snprintf`
+  (`check_frames`): the newest table's names the yield and both `thStart` and none of 504 `snprintf`
   copies; the table before it has the file too, a table without it gives none.
 - `state_leftover_test.c` (`state_leftover`): a word inside a function that differs here
   (`ICO_XB_STALE_RULE`, `ICO_XB_NUMBER_RULE`), builds A (it saved) and B (it loads) with statics

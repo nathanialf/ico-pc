@@ -84,6 +84,7 @@ folder and the commit text that the version's states carry.
 | `v0.12.5-android` | release, record 3 | `ico-pc-v0.12.5-android.apk` | `57b3331355872a0311655c27a76c4a119ef72097a1236ac70b31427910f57a56` | `v0.12.4-122-g0a361dc7f6` |
 | `v0.12.6-android` | release, record 3 | `ico-pc-v0.12.6-android.apk` | `b0e0d446da8b21d3f35df2eeee2a69567817085d7c879ecfdb0efb4a0861b8ec` | `v0.12.5-64-g2601abb634` |
 | `v0.12.7-android` | release, record 3 | `ico-pc-v0.12.7-android.apk` | `5002027b7307d10a4265fba4128e2d6f651d9e964b8fb52e91b11659ba54919a` | `v0.12.5-273-g9eb6a3864a` |
+| `v0.12.8-android` | release, record 3 | `ico-pc-v0.12.8-android.apk` | `814b5b97f8e67c4eb717d639a130acfbb9d8f7947f1f6e5de2c14746980f3271` | `v0.12.7-262-gfb9a4ba28e` |
 
 Every table holds code hashes of rules 3. The release APKs of v0.11.7 to
 v0.11.13 came from the project's GitHub release pages (v0.11.7's and v0.11.8's
@@ -95,7 +96,7 @@ candidate APKs only.
 The newest release's table keeps the release's symbol file for the package
 gate and for the load's namesake rule (below), which reads the release's
 functions from it. A symbol file over the repository's size cap for one file
-is kept in two parts, `syms.gzip` and `syms.gzip.1` (v0.12.7's is 391,966
+is kept in two parts, `syms.gzip` and `syms.gzip.1` (v0.12.8's is 399,627
 bytes): the bytes of the two together are the release's file, and both the
 tools and the load (`state_legacy.c ico_legacy_load`, when the manifest lists
 the file) read them as one. Until v0.12.7-rc4 the load read no symbol file
@@ -105,7 +106,7 @@ itself, passed: the phone's v0.12.6 state that holds `group_select`'s start
 took its checkpoint.
 
 An earlier release's table keeps no symbol file but its namesakes file,
-`namesakes.gzip` (about 4 to 6 KB): the lines of the release's symbol file
+`namesakes.gzip` (about 4 to 7 KB): the lines of the release's symbol file
 the namesake rule reads, which the load reads in its place
 (`ico_legacy_load`, `IcoLegacyTable.namesakes_only`): the section lines, the
 `ico_diag_init` line (the anchor) and every symbol at an address where a
@@ -129,7 +130,7 @@ states can hold, made from the released APK's own library without its link map
 map-built ones). Only the package's check of every table reads it (below):
 nothing on the device does (the judge is the package tool's, not linked into
 the game). The files are in the APK's assets all the same, with the rest of
-each table's folder: 18 of them, 510,335 bytes together with v0.12.7's, about
+each table's folder: 19 of them, 541,523 bytes together with v0.12.8's, about
 30 KB more with every release.
 The rc table `v0.11.15-rc6-android` has neither: its APK is not kept.
 
@@ -137,7 +138,7 @@ The rc table `v0.11.15-rc6-android` has neither: its APK is not kept.
 
 A version gets a table only when its game data layout hash equals this
 version's (`0x7e3463baa76b43a8`): v0.11.7 and every later release qualify
-(each release package from v0.11.9 to v0.12.7 passed the layout gate under
+(each release package from v0.11.9 to v0.12.8 passed the layout gate under
 that hash).
 Versions up to v0.11.6 have another layout, so their states are refused for
 that reason whether or not a table exists.
@@ -197,8 +198,10 @@ Its `frames.z` stays (`build` writes it).
 Its `ro.z`, `rohold.z`, `locals.z`, `jumps.z` and `homes.z` go too, so from then on a load
 finds its states' words in compiler-private objects by their windows alone
 (against v0.12.7's library, one of v0.12.6's 2,155 held windows is lost that
-way: the `"D"` of `pac_MakePacket`'s switch table, below);
-each table adds about 200 KB to the APK (namesakes.gzip about 5 KB, taken.z
+way: the `"D"` of `pac_MakePacket`'s switch table, below; against v0.12.8's
+library, 11 of v0.12.7's 2,187, each in such an object whose window's bytes
+that library holds in more than one place; with its `locals.z` none is);
+each table adds about 200 KB to the APK (namesakes.gzip about 5 to 7 KB, taken.z
 about 30 KB).
 
 Keep the package's `dist/stage/android/` (the unstripped library and its
