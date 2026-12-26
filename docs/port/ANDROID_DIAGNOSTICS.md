@@ -331,7 +331,11 @@ question it decides:
   less the display wait and less the present pass, so the wait for the screen's image does not
   trigger it even on a driver whose stamps run ahead of that wait and put it in the present
   figure, as the Mali's do) is over `[dev] slow_scene_dump_ms` (default 40, the Original rate's
-  period; 0 is off) and the run is 30 s old. The first block over the bound arms the first dump;
+  period; 0 is off) and the run is 30 s old. On OpenGL and OpenGL ES a block over the bound only by
+  the time in its texture upload calls takes no dump (`window_slow_scene_uploads`: over a virtual
+  graphics device the span covers the wait in them, and `texture uploads on OpenGL` names them); a
+  line gives the figures at the first such block of a stage and every 30th after, with how many of
+  the three are used. The first block over the bound arms the first dump;
   a later block arms another when its work is at least 1.5 times the work of the block of
   the last dump, or when it is the first block over the bound in a stage other than the last
   dump's block's (the line then reads `in a scene layout (the first slow block of stage 40): frame

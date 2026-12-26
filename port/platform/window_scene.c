@@ -557,7 +557,7 @@ int window_slow_scene_scene_cap(const SlowSceneBlock *b)
     return b->playDone ? SLOW_SCENE_DUMPS : SLOW_SCENE_DUMPS - 1;
 }
 
-bool window_slow_scene_due(const SlowSceneBlock *b)
+static bool slow_scene_over(const SlowSceneBlock *b)
 {
     if (!(b->boundMs > 0.0 && b->window && !b->movie &&
           (b->dominant == SCENE_SCENE || b->dominant == SCENE_PLAY) &&
@@ -578,6 +578,48 @@ bool window_slow_scene_due(const SlowSceneBlock *b)
     /* the scene dumps made: the count less the play block's */
     return b->count - (b->playDone ? 1 : 0) == 0 || window_slow_scene_new_stage(b) ||
            work >= SLOW_SCENE_STEP * b->lastWorkMs;
+}
+
+/* the work over the bound is the texture uploads' */
+static bool uploads_explain(const SlowSceneBlock *b)
+{
+    return !(window_slow_scene_work_ms(b) - b->uploadMs > b->boundMs);
+}
+
+bool window_slow_scene_due(const SlowSceneBlock *b)
+{
+    return slow_scene_over(b) && !uploads_explain(b);
+}
+
+bool window_slow_scene_uploads(const SlowSceneBlock *b)
+{
+    return slow_scene_over(b) && uploads_explain(b);
+}
+
+size_t window_slow_scene_left(char *out, size_t cap, const SlowSceneBlock *b)
+{
+    static unsigned s_left, s_row;
+    static int s_stage;
+
+    if (cap == 0 || !window_slow_scene_uploads(b)) {
+        return 0;
+    }
+    s_row = s_left != 0 && b->stage == s_stage ? s_row + 1u : 0u;
+    s_stage = b->stage;
+    s_left++;
+    if (s_row % 30u != 0) {
+        return 0;
+    }
+    const double work = window_slow_scene_work_ms(b);
+    const int c =
+        snprintf(out, cap,
+                 "slow scene: the block's GPU work %.1f ms a replay (bound %.0f) is "
+                 "%.1f ms of texture uploads, %.1f ms without them: no frame written "
+                 "(%d of %d used this run; %u block%s left alone so far)",
+                 work, b->boundMs, b->uploadMs, work > b->uploadMs ? work - b->uploadMs : 0.0,
+                 b->count, SLOW_SCENE_DUMPS, s_left, s_left == 1 ? "" : "s");
+
+    return c < 0 ? 0 : ((size_t)c < cap ? (size_t)c : cap - 1);
 }
 
 bool window_slow_scene_new_stage(const SlowSceneBlock *b)

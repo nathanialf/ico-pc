@@ -185,6 +185,27 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
 static void sceneName(SceneKind kind, int stage, const char *stageName, char *buf, size_t n)
 {
     const bool keep = s_block.n && 2u * s_block.keep > s_block.n;
+    double window_perf_rank_upload_ms(unsigned replays)
+    {
+        static uint64_t s_last;
+        RhiStats st;
+
+        rhi_get_stats(&st);
+        /* another graphics API begins its counters again */
+        const uint64_t ns = st.textureUploadNs - (st.textureUploadNs >= s_last ? s_last : 0u);
+        s_last = st.textureUploadNs;
+        return replays != 0 ? (double)ns / 1e6 / (double)replays : 0.0;
+    }
+
+    void window_perf_rank_slow_left(const SlowSceneBlock *b)
+    {
+        char line[320];
+
+        if (window_slow_scene_left(line, sizeof line, b) > 0) {
+            fprintf(stderr, "window: %s\n", line);
+        }
+    }
+
     (void)window_scene_key(buf, n, kind, stage, stageName, keep);
 }
 

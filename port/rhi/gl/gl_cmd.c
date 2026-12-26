@@ -2973,7 +2973,9 @@ void rhi_cmd_copy_buffer_to_texture(RhiCommandList cl, RhiBuffer src, uint64_t s
     if (form != GL_UPLOAD_NONE) {
         const GlTexture *tex = gl_get_texture(dst);
         const GlFormat *fm = gl_format(tex->format);
-        gl_upload_tally(form, gl_now_ns() - tw,
+        const uint64_t took = gl_now_ns() - tw;
+        g_gl.counts.textureUploadNs += took;
+        gl_upload_tally(form, took,
                         (uint64_t)rowPitch * (fm->block ? (region.h + 3u) / 4u : region.h), tex);
     }
     gl_calls_upload(1, t, (uint64_t)rowPitch * region.h, region.w, region.h);
