@@ -39,8 +39,8 @@
  * A picture made outside a replay (a film's, a self-test's) uploads every
  * changed texture, as it always has.
  *
- * On the thread that has the textures but rd__tex_need_mark (the recorder's)
- * and rd_tex_need_block. */
+ * On the thread that has the textures but rd__tex_need_mark, _marked and
+ * _marks (the recorder's) and rd_tex_need_block. */
 #ifndef PORT_RENDER_RD_TEX_NEED_H
 #define PORT_RENDER_RD_TEX_NEED_H
 
@@ -57,6 +57,10 @@ int rd_tex_need_block(char *out, size_t size);
 
 /* a draw of the frame of this number samples the texture (its close) */
 void rd__tex_need_mark(uint32_t id, uint32_t frame);
+/* that close made n marks (draws in a row with one texture make one); the
+   marks since the start, the recorder's thread alone (the tests') */
+void rd__tex_need_marked(uint32_t n);
+uint32_t rd__tex_need_marks(void);
 /* a replay's start, before anything reads a texture: the decodes kept back
    of the textures f names are run */
 void rd__tex_need_named(const struct RdFrame *f);

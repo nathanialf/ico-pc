@@ -632,6 +632,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   of the commands behind the filter), counted; a content kept, asked for only when it is drawn again;
   pictures between ticks and one shown again; the scene held while paused; the overlay as the only
   one that draws it; the camera probe's own commands; a film's picture, whose ring has room for it.
+  The marks a frame's close makes (`rd__tex_need_marks`): one for 24 draws in a row with one texture,
+  three for three runs, one a draw for two in turn, anew each frame, and a texture that only the last
+  draw samples still goes up when it changes.
   `rd_upload_hidden_gles` is that part on OpenGL ES with the log's lines, `rd_upload_hidden_noprepass`
   and `rd_upload_hidden_nomerge` without the vertex pre-pass and without the draw merge.
   No device: 77.

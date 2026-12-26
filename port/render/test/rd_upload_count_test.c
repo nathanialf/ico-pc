@@ -958,6 +958,57 @@ static int queue(bool checks)
     return s_fail ? 1 : 0;
 }
 
+/* a frame of n sprites, each its own draw, the two textures taking turns every
+   so many of them; the marks its close made */
+static uint32_t marksOf(RdTex a, RdTex b, int n, int every)
+{
+    static const uint8_t bg[4] = {16, 24, 32, 0x80};
+    const RdTarget scene = rd_target(RD_TARGET_SCENE);
+    const uint32_t before = rd__tex_need_marks();
+    rd_begin_frame();
+    rd_select_list(0);
+    rd_texture_off(); /* the frame before's is in force still, for the clear too */
+    rd_set_target(scene, scene, W, H, RD_TARGET_OFFSET);
+    rd_clear_target(scene, bg, 1, 0);
+    rd_test_gs(0x30000);
+    for (int i = 0; i < n; i++) {
+        rd_abe(i & 1); /* a state between them: no two are one draw */
+        sprite(i / every % 2 ? b : a, TEX1_PLAIN, i);
+    }
+    rd_abe(0);
+    rd_end_frame(0);
+    return rd__tex_need_marks() - before;
+}
+
+/* the frame's close marks a texture once for draws in a row with it, each frame
+   anew, and every texture the frame draws: one changed in place goes up with
+   the next picture whatever its place in a run */
+static void marks(void)
+{
+    static uint8_t px[SIDE * SIDE * 4];
+    RdTex t[2];
+    for (uint32_t i = 0; i < 2; i++) {
+        texels(px, SIDE, 7000 + i);
+        t[i] = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "marks");
+    }
+    for (int k = 0; k < 2; k++) {
+        const uint32_t n = marksOf(t[0], t[1], 24, 24);
+        CHECK(n == 1, "24 draws with one texture: %u marks, 1 wanted", n);
+    }
+    uint32_t n = marksOf(t[0], t[1], 24, 8);
+    CHECK(n == 3, "three runs of eight: %u marks, 3 wanted", n);
+    n = marksOf(t[0], t[1], 24, 1);
+    CHECK(n == 24, "two textures in turn: %u marks, 24 wanted", n);
+    for (uint32_t i = 0; i < 2; i++) {
+        texels(px, SIDE, 7100 + i);
+        rd_update_texture(t[i], px);
+        (void)marksOf(t[0], t[1], 24, 23); /* the second in the last draw alone */
+        CHECK(g_rdPerf.textureUploads == 1, "texture %u changed: %u uploads, 1 wanted", i,
+              g_rdPerf.textureUploads);
+    }
+    CHECK(rd__tex_need_missed() == 0, "a draw sampled a texture that waited");
+}
+
 int main(int argc, char **argv)
 {
     static uint8_t px[SIDE * SIDE * 4];
@@ -985,6 +1036,7 @@ int main(int argc, char **argv)
         texels(px, SIDE, 100);
         s_still[0] = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "upload count");
         hidden();
+        marks();
         rd_shutdown();
         printf("rd_upload_count_test --hidden: %d failure(s)\n", s_fail);
         return s_fail ? 1 : 0;
@@ -1059,6 +1111,7 @@ int main(int argc, char **argv)
     storedLevels();
     noMemory();
     hidden();
+    marks();
 
     rd_shutdown();
     printf("rd_upload_count_test: %d failure(s)\n", s_fail);
