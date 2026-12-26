@@ -987,6 +987,35 @@ the plain font)`), each at its first, tenth, hundredth and every further power o
 once-a-run `ui: the menu text pages are full` (`ui_menu_font_fallbacks`,
 `ui_menu_font_shelf_reclaims`; ctest `menu_text` draws the counter for 600 frames at 3x and 1x).
 
+A caller that knows its text counts says so, and the text is drawn from kept pieces instead of a new
+strip and an upload for every number: `UI_COUNTER` in the flags of `ui_draw_menu_text`
+(`port/ui/font.h`), or `lt_ext_set_counter` for a layout row (`port/ui/layout_ext.h`). The text is
+laid out as ever, then its strip is cut into columns down the middle of each digit's cell (at its
+sides where the cell is under 5.5 texels wide), and of the letters beside a number that stand clear
+of it (`port/ui/menu_font.c` (`counterPieces`, `cutAt`)). Each piece is copied out of the whole line's
+raster, on its dither cells, so its finished texels are the whole strip's. A piece is found by the
+letters whose ink and outline can reach its columns, and by its texels: other letters often make the
+same picture, and those share one piece (`findPiece`), so what the pages hold is bounded at any size
+and on every sheet, the Korean sheet's narrow digits too. The pieces lie side by side in blocks, each
+block one strip of a page, and are drawn as columns of the one quad (`port/ui/font.c`
+(`ui__draw_tex_slices`)). Once a counter's numbers have come round nothing is made or uploaded. Room
+for a block is looked for first on the shelves of idle words, then on a new page (three of a style at
+most), then on the shelf of pieces drawn longest ago (`allocCell`). ctest `menu_text` compares the finished
+texels for every three digits in a row and the pixels on a device, where the GPU's own interpolation
+of a texel position may round a blended pixel by 1 in 255 (as it does for one strip at two places on
+a page). A text without a digit, or of more than one line, is drawn whole. ctest `menu_text_warm_<sheet>` counts to 120 and to 1000 at the callers' sizes down to the smallest a
+row is shrunk to and at every scale, and wants no write in the second round. The counting rows are the
+Models viewer's frame line, the Frame rate counter, the pause menu's play time, the music gallery's
+times, the settings countdown, the texture export's and the backups' progress, and photo mode's
+panel (its field of view). A new text that changes by itself while it shows needs the same.
+
+Every 10 s in which a strip was written into a page's texture the log says how many and which text
+made the most, each number as one `#`: `ui: menu text: 294 new strips in 10.0 s, 294 written to the
+text pages (640 KB); the most by "Frame # / #": 290` (`ui_menu_font_log_tick`); no line means none.
+Only a counter's words are printed: every other text, a player's account name among them, is `words
+that do not count`. Each page opened is a line too: `ui: menu text: page 1 of the light style opened
+at 3x: 3072 x 768 texels, 4608 KB (2 in use)`.
+
 The inks (`UiMenuTextInk`): light letters with the dark rim (the menu rows; the port's text has
 the full rim, except a port row lettered as a game row: `lt_ext_set_rim_of` gives it that row's
 rim on the running disc's sheet in the sheet language, in both passes, as the pause menu's rows take

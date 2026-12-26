@@ -8,6 +8,7 @@
  */
 #include "font.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1414,12 +1415,12 @@ float ui__sheet_line_width(float emRows, float wx, float track, const char *utf8
     return pen;
 }
 
-void ui__sheet_raster_line(uint8_t *cov, int w, int h, int stride, float emRows, float wx,
-                           float track, float penX, float baseY, const char *utf8, size_t len,
-                           int scale)
+int ui__sheet_line_glyphs(uint8_t *cov, int w, int h, int stride, float emRows, float wx,
+                          float track, float penX, float baseY, const char *utf8, size_t len,
+                          int scale, int from, int to, UiSheetGlyph *out, int max)
 {
-    if (!cov || !utf8 || w <= 0 || h <= 0 || scale < 1 || !ui_font_init()) {
-        return;
+    if (!utf8 || w <= 0 || h <= 0 || scale < 1 || !ui_font_init()) {
+        return 0;
     }
     float sx, sy;
     sheetScales(emRows, wx, &sx, &sy);
@@ -1438,7 +1439,12 @@ void ui__sheet_raster_line(uint8_t *cov, int w, int h, int stride, float emRows,
     const float by = floorf(baseY), fy = baseY - by;
     uint8_t *tmp = NULL;
     size_t tmpSize = 0;
-    while (s < end && (cp = ui_utf8_next(&s)) != 0) {
+    int n = 0;
+    for (; s < end; n++) {
+        const char *const at = s;
+        if ((cp = ui_utf8_next(&s)) == 0) {
+            break;
+        }
         const FontGlyph f = fontGlyph(cp);
         if (prev) {
             penX += kernUnits(prev, cp) * sx + track;
@@ -1454,7 +1460,10 @@ void ui__sheet_raster_line(uint8_t *cov, int w, int h, int stride, float emRows,
         stbtt_GetGlyphBitmapBoxSubpixel(f.info, f.g, sx * f.k, sy * f.k, fx, fy, &x0, &y0, &x1,
                                         &y1);
         const int gw = x1 - x0, gh = y1 - y0;
-        if (gw > 0 && gh > 0) {
+        if (out && n < max) {
+            out[n] = (UiSheetGlyph){cp, (int)(at - utf8), penX, adv, (int)bx + x0, (int)bx + x1};
+        }
+        if (cov && gw > 0 && gh > 0 && n >= from && n < to) {
             const size_t need = (size_t)gw * (size_t)gh;
             if (need > tmpSize) {
                 uint8_t *t = realloc(tmp, need);
@@ -1488,6 +1497,17 @@ void ui__sheet_raster_line(uint8_t *cov, int w, int h, int stride, float emRows,
         penX += adv;
     }
     free(tmp);
+    return n;
+}
+
+void ui__sheet_raster_line(uint8_t *cov, int w, int h, int stride, float emRows, float wx,
+                           float track, float penX, float baseY, const char *utf8, size_t len,
+                           int scale)
+{
+    if (cov) {
+        (void)ui__sheet_line_glyphs(cov, w, h, stride, emRows, wx, track, penX, baseY, utf8, len,
+                                    scale, 0, INT_MAX, NULL, 0);
+    }
 }
 
 uint64_t ui__text_key(const char *utf8, unsigned flags, int page)
@@ -1503,6 +1523,21 @@ uint64_t ui__text_key(const char *utf8, unsigned flags, int page)
 }
 
 #ifdef ICO_RD
+/* n sprites of texture tex: on the output in overlay mode, else into the
+   current list */
+static void emitTexSprites(uint32_t tex, const RdScreenVtx *v, int n, unsigned flags, uint64_t key)
+{
+    if (s_ov.active) {
+        ovEmit(v, (uint32_t)(2 * n), tex, flags);
+    } else {
+        setState(flags);
+        rd_sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
+        rd_texture((RdTex){tex}, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+        rd_screen_prims(RD_PRIM_SPRITES, v, (uint32_t)(2 * n), RD_SPACE_UI, RD_UV_FIXED_CONTINUOUS,
+                        key);
+    }
+}
+
 void ui__draw_tex_quads(uint32_t tex, const UiTexQuad *q, int n, const uint8_t rgba[4],
                         unsigned flags, const UiXform *xf, uint64_t key)
 {
@@ -1544,14 +1579,80 @@ void ui__draw_tex_quads(uint32_t tex, const UiTexQuad *q, int n, const uint8_t r
         memcpy(a->rgba, rgba, 4);
         memcpy(b->rgba, rgba, 4);
     }
+    emitTexSprites(tex, v, n, flags, key);
+    free(v);
+}
+#endif
+
+#ifdef ICO_RD
+void ui__draw_tex_slices(uint32_t tex, const UiTexSlice *sl, int n, const UiTexQuad *whole,
+                         const uint8_t rgba[4], unsigned flags, const UiXform *xf, uint64_t key)
+{
+    const float cols = whole ? whole->u1 - whole->u0 : 0.0f;
+    if (!tex || !sl || n <= 0 || !(cols > 0.0f)) {
+        return;
+    }
+    RdScreenVtx *v = calloc(2 * (size_t)n, sizeof(*v));
+    if (!v) {
+        return;
+    }
+    /* the whole quad's corners as ui__draw_tex_quads puts them */
+    float ax = whole->x0, ay = whole->y0, bx = whole->x1, by = whole->y1;
+    mapXf(xf, &ax, &ay);
+    mapXf(xf, &bx, &by);
+    int32_t x0, y0, x1, y1;
     if (s_ov.active) {
-        ovEmit(v, (uint32_t)(2 * n), tex, flags);
+        float ax16, ay16, bx16, by16;
+        ui_overlay_map(ax, ay, &ax16, &ay16);
+        ui_overlay_map(bx, by, &bx16, &by16);
+        x0 = (int32_t)lrintf(ax16);
+        y0 = (int32_t)lrintf(ay16);
+        x1 = (int32_t)lrintf(bx16);
+        y1 = (int32_t)lrintf(by16);
     } else {
-        setState(flags);
-        rd_sampler(RD_FILTER_LINEAR, RD_FILTER_LINEAR, RD_WRAP_CLAMP, RD_WRAP_CLAMP);
-        rd_texture((RdTex){tex}, RD_TEXFN_MODULATE, RD_TCC_RGBA);
-        rd_screen_prims(RD_PRIM_SPRITES, v, (uint32_t)(2 * n), RD_SPACE_UI, RD_UV_FIXED_CONTINUOUS,
-                        key);
+        x0 = gsX(ax);
+        y0 = gsY(ay);
+        x1 = gsX(bx);
+        y1 = gsY(by);
+    }
+    int m = 0;
+    for (int i = 0; i < n; i++) {
+        /* a cut on the sixteenth of a pixel nearest its column, and the
+           column at that sixteenth: the texels a pixel reads are the
+           whole quad's */
+        int32_t x[2];
+        float u[2];
+        for (int e = 0; e < 2; e++) {
+            const double c = e ? sl[i].c1 : sl[i].c0;
+            x[e] = c <= 0.0            ? x0
+                   : c >= (double)cols ? x1
+                                       : x0 + (int32_t)lrint((double)(x1 - x0) * c / (double)cols);
+            u[e] = x1 != x0 ? (float)((double)(x[e] - x0) * (double)cols / (double)(x1 - x0) +
+                                      (double)(sl[i].u - sl[i].c0))
+                            : (float)sl[i].u;
+        }
+        if (x[0] == x[1]) {
+            continue;
+        }
+        RdScreenVtx *a = &v[2 * m], *b = &v[2 * m + 1];
+        a->x = x[0];
+        a->y = y0;
+        b->x = x[1];
+        b->y = y1;
+        if (!s_ov.active) {
+            a->z = b->z = s_font.frame.z;
+        }
+        a->s = u[0] * 16.0f;
+        a->t = (float)sl[i].v * 16.0f;
+        b->s = u[1] * 16.0f;
+        b->t = ((float)sl[i].v + (whole->v1 - whole->v0)) * 16.0f;
+        a->q = b->q = 1.0f;
+        memcpy(a->rgba, rgba, 4);
+        memcpy(b->rgba, rgba, 4);
+        m++;
+    }
+    if (m > 0) {
+        emitTexSprites(tex, v, m, flags, key);
     }
     free(v);
 }

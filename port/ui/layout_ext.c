@@ -912,6 +912,7 @@ void lt_ext_draw_row(const LtProperty *e, const int box[4], const unsigned char 
     const float y = by + bh * 0.5f - ROW_CAPS_ABOVE_CENTRE;
     float x;
     unsigned flags = UI_KEEP_STATE | UI_VALIGN_MIDDLE;
+    flags |= lt_ext_row_counter(lt_ext_prop_index(e)) > 0 ? UI_COUNTER : 0u;
     switch (r->text.align) {
     case UI_ALIGN_CENTER:
         x = bx + bw * 0.5f;
@@ -1070,12 +1071,14 @@ static int s_rimLogged = -1; /* the halo last logged for such a row */
 
 /* lt_ext_set_rim's table (at the file's end) */
 static void rimSetReset(void);
+static void counterReset(void);
 static int rimSetOf(int i);
 
 static void rimOfReset(void)
 {
     memset(s_rimOf, 0, sizeof(s_rimOf));
     rimSetReset();
+    counterReset();
 }
 
 int lt_ext_set_rim_of(int index, int gameRow)
@@ -1153,4 +1156,28 @@ int lt_ext_row_rim(int index)
 {
     const int i = index - LT_GAME_PROPERTY_COUNT;
     return i >= 0 && i < s_propCount ? rowRim(&s_props[i]) : -1;
+}
+
+/* per port row: its label counts (lt_ext_set_counter) */
+static unsigned char s_counter[LT_EXT_MAX_PROPERTIES];
+
+static void counterReset(void)
+{
+    memset(s_counter, 0, sizeof(s_counter));
+}
+
+int lt_ext_set_counter(int index, int on)
+{
+    const int i = index - LT_GAME_PROPERTY_COUNT;
+    if (i < 0 || i >= s_propCount) {
+        return -1;
+    }
+    s_counter[i] = on != 0;
+    return 0;
+}
+
+int lt_ext_row_counter(int index)
+{
+    const int i = index - LT_GAME_PROPERTY_COUNT;
+    return i >= 0 && i < s_propCount ? s_counter[i] : -1;
 }

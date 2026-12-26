@@ -843,7 +843,7 @@ target_include_directories(menu_text_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
 target_compile_definitions(menu_text_test PRIVATE ICO_HOST=1 ICO_RD=1)
 target_compile_options(menu_text_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
                        ${ICO_GAME_WARNINGS})
-target_link_libraries(menu_text_test PRIVATE ico_render ico_math ico_region)
+target_link_libraries(menu_text_test PRIVATE ico_render ico_math ico_sheet_ref ico_region)
 # font_coverage_test: every character of the
 # text the port draws (the languages' tables, the community translations'
 # subtitles, the port's roll lines and the corpus, test/font_corpus) has a glyph in one of the embedded subsets
@@ -1025,6 +1025,13 @@ if(ICO_RUN_TESTS)
     add_test(NAME menu_text COMMAND menu_text_test "${ICO_DISC_IMAGE}"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(menu_text PROPERTIES SKIP_RETURN_CODE 77)
+    # a counter once its numbers have come round, a sheet's geometry a test
+    set(_n 0)
+    foreach(_sheet european japanese japanese_title korean chinese)
+        add_test(NAME menu_text_warm_${_sheet} COMMAND menu_text_test --warm ${_n}
+                 WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+        math(EXPR _n "${_n} + 1")
+    endforeach()
     add_test(NAME font_edge COMMAND font_edge_test "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(font_edge PROPERTIES SKIP_RETURN_CODE 77)
     set(_ico_vvl "${ICO_DEPS_DIR}/vulkan-validation")

@@ -75,7 +75,12 @@ enum {
     /* record only the texture, the sampler and the sprites: the blend, the
        tests and Z write stay as the caller left them (the layout hook, whose
        packet already holds the game's state) */
-    UI_KEEP_STATE = 32
+    UI_KEEP_STATE = 32,
+    /* the menus' text only (menu_font.h ui_draw_menu_text): the string's
+       numbers change while it shows (a frame number, a clock), so it is
+       drawn from kept pieces, the same picture without a new strip for
+       every number; no other text reads it */
+    UI_COUNTER = 64
 };
 
 /* Where the GS window is: the game's ScreenWidth, ScreenHeight, center_X,

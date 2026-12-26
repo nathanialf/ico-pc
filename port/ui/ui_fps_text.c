@@ -52,8 +52,8 @@ void ui_fps_text_draw(float x, float y, float size, const char *text, int outlin
     static const uint8_t kMenu[4] = {0x80, 0x80, 0x80, 0x80};
 
     if (outlined) {
-        ui_draw_menu_text(x, y, size, kMenu, text, UI_ALIGN_LEFT | UI_VALIGN_TOP, UI_INK_LIGHT,
-                          NULL);
+        ui_draw_menu_text(x, y, size, kMenu, text, UI_ALIGN_LEFT | UI_VALIGN_TOP | UI_COUNTER,
+                          UI_INK_LIGHT, NULL);
     } else {
         ui_draw_text(x, y, size, kPlain, text, UI_ALIGN_LEFT | UI_VALIGN_TOP);
     }

@@ -128,7 +128,12 @@ int ui_menu_text_span(float size, const char *utf8, unsigned flags, float *capTo
    the output.  The strip is rasterised at the scene's scale (the output's
    between ui_begin_overlay and ui_end_overlay; menu_font.c mfScale), so the
    letters are crisp at every resolution while the quad and the look stay
-   the 1x strip's.  Without ICO_RD nothing is drawn. */
+   the 1x strip's.  Without ICO_RD nothing is drawn.
+   A text whose numbers change while it shows (a frame number, a clock, a
+   progress count) is given UI_COUNTER: the same picture, put together from
+   kept pieces, so that once its digits have been seen no draw makes a strip
+   or writes to a page (menu_font.c counterPieces); without a digit, or in
+   more than one line, it is drawn as any other text. */
 void ui_draw_menu_text(float x, float y, float size, const uint8_t rgba[4], const char *utf8,
                        unsigned flags, int ink, const UiXform *xf);
 /* ui_draw_menu_text with the light ink's rim rim (UI_RIM_*) instead of the
@@ -186,6 +191,15 @@ int ui_menu_font_strip_count(void);
    still draws), since the start; 0 without rd */
 int ui_menu_font_fallbacks(void);
 int ui_menu_font_shelf_reclaims(void);
+/* the strips written into a page that had its texture (each an upload of
+   the page's changed rectangle), since the start; 0 without rd */
+int ui_menu_font_uploads(void);
+/* called often with a monotonic clock (ui_fps_tick); every 10 s in which
+   such a write was made one line: "ui: menu text: N new strips in 10.0 s, U
+   written to the text pages (K KB); the most by "Frame # / #": n".  Only
+   the words of a counter (font.h UI_COUNTER) are printed, never another
+   text's */
+void ui_menu_font_log_tick(uint64_t nowNs);
 /* the white lettering's pages in use now (UI_RIM_WHITE: the start-up
    screen's); they are freed by the first draw of another style once no
    frame can still name them; 0 without rd */

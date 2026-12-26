@@ -279,13 +279,18 @@ memory_floor 0.01
 menu_look_cn 0.04
 menu_look_jpn 0.03
 menu_look_kor 0.03
-menu_text 3.86
+menu_text 20.08  # estimate: 15.81 s local (asan, 2026-12-26) x 1.27
 menu_text_aug6 0.07  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_cn 0.03
 menu_text_jpn 0.07
 menu_text_jun26 0.07  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_kor 0.04
 menu_text_ntsc 0.07  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
+menu_text_warm_chinese 21.92  # estimate: 17.26 s local (asan, 2026-12-26) x 1.27
+menu_text_warm_european 23.80  # estimate: 18.74 s local (asan, 2026-12-26) x 1.27
+menu_text_warm_japanese 26.56  # estimate: 20.91 s local (asan, 2026-12-26) x 1.27
+menu_text_warm_japanese_title 16.78  # estimate: 13.21 s local (asan, 2026-12-26) x 1.27
+menu_text_warm_korean 23.14  # estimate: 18.22 s local (asan, 2026-12-26) x 1.27
 mix_gain 0.02
 model_viewer 0.01
 model_viewer_cam 0.01

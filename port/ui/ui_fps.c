@@ -19,6 +19,7 @@
 
 #ifdef ICO_RD
 #include "font.h"
+#include "menu_font.h" /* ui_menu_font_log_tick */
 #include "rd.h"
 
 static FpsCounter s_fps;
@@ -44,6 +45,7 @@ void ui_fps_tick(uint64_t now_ns)
     const unsigned before = fps_restarts(&s_fps);
     const double limitS = ico_diag_gpu_hang_limit(); /* 0: off, the counter's shortest */
 
+    ui_menu_font_log_tick(now_ns); /* the text pages' 10 s line */
     s_fps.gapNs = limitS > 0.0 ? (uint64_t)(limitS * 1e9) : 0;
     (void)rd_replay_time_max(0, &replays); /* the 10 s line zeroes it */
     fps_tick(&s_fps, now_ns, rd_interpolation_active(), replays);
