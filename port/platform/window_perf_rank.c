@@ -128,7 +128,7 @@ void window_perf_rank_pieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_
 
 void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
 {
-    const char *name = ico_gs_stage_name();
+    const char *name = ico_gs_stage_name_of(stage);
     static int s_placeStage = -1; /* this function's thread alone */
     if (stage != s_placeStage) {
         s_placeStage = stage;

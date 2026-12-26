@@ -33,7 +33,7 @@ void window_shot_note(const char *dump, const char *zip)
                            ? (double)(now - g_windowPres.statAt) / 1e9
                            : 0.0;
     char path[ICO_PATH_MAX + 16];
-    const char *name = ico_gs_stage_name();
+    const char *name = ico_gs_stage_name_of(ico_host_stage_no());
     RdPresentInfo pi;
     ShotNote s;
     char *text = malloc(NOTE_BYTES);
