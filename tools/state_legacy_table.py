@@ -3253,6 +3253,30 @@ def source_starts(taken, old, new, settled):
     return out
 
 
+def frame_names(d, syms_text):
+    """the names of the functions a paused thread can sit in (frames.z) of the table in d, whose
+    symbol file syms_text is; none without frames.z"""
+    p = os.path.join(d, FRAMES)
+    if not os.path.isfile(p):
+        return set()
+    lo, hi = code_range([l for l in syms_text.splitlines() if l.startswith("section ")])
+    units = unit_starts(syms_text, lo, hi)
+    bits = inflate(open(p, "rb").read())
+    if len(bits) != (len(units) + 7) // 8:
+        sys.exit("state_legacy_table: %s is not of its table's symbol file (%d functions)" % (p, len(units)))
+    return {nm for i, (_, _, nm) in enumerate(units) if bits[i // 8] >> (i % 8) & 1}
+
+
+def source_namesakes(sits, old, new):
+    """a new function of a name that a waiting thread's stack can hold a word inside (sits:
+    frame_names), in source_starts' form.  The load finds the function by its name and number, so
+    one more of the name leaves it unknown though its code is here (state_carry_check.py legacy's
+    'stack refused', which needs the linked library).  A source Android does not build counts too"""
+    return [(nm, "defined %d times, %d in the release (%s), and a waiting thread's stack can hold a word inside "
+                 "it: rename the new one" % (len(new[nm]), len(old[nm]), ", ".join(sorted(p for p, _ in new[nm]))))
+            for nm in sorted(sits) if old.get(nm) and len(new.get(nm, [])) > len(old[nm])]
+
+
 SOURCE_EXT = (".c", ".cc", ".cpp", ".h", ".inc")  # .inc: a part of a .c kept in a file of its own
 SOURCE_TOPS = ("port", "ico2", "ico")
 
@@ -3273,7 +3297,7 @@ def rc_sources(tree):
 
 
 def sources(a):
-    """source_starts of this tree against the newest release's sources (git archive of its commit)"""
+    """source_starts and source_namesakes of this tree against the newest release's sources (git archive of its commit)"""
     root = os.path.join(a.tree, "port/state_legacy")
     name = a.against or newest_release(root)
     commit = [l.split()[3] for l in open(os.path.join(root, "index.txt"))
@@ -3309,9 +3333,15 @@ def sources(a):
     bad = source_starts(taken, old, new, settled)
     for nm, why in bad:
         print("state_legacy_table: sources: FAIL %s's states can hold the start of %s: %s" % (name, nm, why))
+    d = os.path.join(root, name)
+    sits = frame_names(d, gzip.decompress(read_syms(d)).decode())
+    more = source_namesakes(sits - {nm for nm, _ in bad}, old, new)
+    for nm, why in more:
+        print("state_legacy_table: sources: FAIL %s: %s" % (nm, why))
+    bad += more
     print("state_legacy_table: sources against %s: %d functions whose start its states can hold, %d of them in "
-          "its sources, %d failures%s" %
-          (name, len(taken), sum(nm in old for nm in taken), len(bad),
+          "its sources, %d names a waiting thread can sit in, %d failures%s" %
+          (name, len(taken), sum(nm in old for nm in taken), len(sits), len(bad),
            " (port/state_legacy/README.md, \"Before a merge\")" if bad else ""))
     sys.exit(1 if bad else 0)
 

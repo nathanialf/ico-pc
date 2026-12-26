@@ -309,7 +309,7 @@ static void cut(uint64_t bytes, bool signal)
     }
 }
 
-static void giveUp(RdTexRec *t, const char *why)
+static void phasesGiveUp(RdTexRec *t, const char *why)
 {
     RdTexPhases *p = t->phases;
     const uint32_t n = p->n;
@@ -519,7 +519,8 @@ void rd__tex_phases_aside(RdTexRec *t)
         return; /* rewritten in place */
     }
     if (p->n >= (s_ph.max ? s_ph.max : RD_PHASES_MAX)) {
-        giveUp(t, "the most states kept of one texture, its content taken for one without end");
+        phasesGiveUp(t,
+                     "the most states kept of one texture, its content taken for one without end");
         return;
     }
     p->keep = p->n == 0u || (room(p, p->n > 1u ? 1u : 2u) && grow(p));
@@ -563,7 +564,7 @@ bool rd__tex_phases_refused(RdTexRec *t)
         return false;
     }
     rd__tex_phases_undo(t);
-    giveUp(t, "the graphics card refused one more texture");
+    phasesGiveUp(t, "the graphics card refused one more texture");
     return true;
 }
 
