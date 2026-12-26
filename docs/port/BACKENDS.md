@@ -955,14 +955,22 @@ an area change of 85 textures 460 and 60 ms; with nothing queued the two forms c
   picture's uploads cost 1 ms or more, a trial begins for one of two reasons:
   - two samples in a row whose call costs over twice what the other form's last did, or with the other
     form not timed yet;
-  - the other form's figure is old: since the last trial the kept form's uploads have taken 10 times
-    what that trial's took. Each trial that changes nothing doubles this wait, up to 16 times, and a
-    change of form begins it again, so trials take a tenth of the uploads' time at most.
+  - the other form's figure is old. Each trial in a row that changes nothing doubles this wait, up to
+    16 times. A change of form begins it again, from the third change on doubled once more each time.
+
+  Neither begins one before the kept form's uploads have taken 10 times what the last trial's took, so
+  all trials but the last take a tenth of the uploads' time at most.
 
   In a trial the forms take turns inside each picture, size by size, and which one begins alternates
-  from picture to picture. After 7 samples the other form is kept if 6 of them say so: a picture's
-  uploads worth 1 ms or more in the kept form, and under half of that in the other. Else the kept form
-  stays and the watch goes on.
+  from picture to picture. After 7 samples the other form is kept if all its samples together cost
+  under half of the kept form's without its dearest one, and those are worth 1 ms a picture or more.
+  Else the kept form stays and the watch goes on.
+  - What a form costs decides, not its usual call. With the buffer at a steady 0.6 ms a call and client
+    memory at 0.1 but 17 ms more in 30 % of the pictures, a vote of the samples (6 of 7) chose client
+    memory again and again: 22 % of the pictures over 8 ms and 3.6 times the buffer's time in ten
+    minutes of made-up pictures. Now a wait seen once keeps the form out and one seen twice makes the
+    watch leave it: 0.14 % and 1.02 times at most (`rhi_gl_upload` holds the rates for waits in 0 to
+    100 % of the pictures). One call held up by something else moves nothing, whichever form it hits.
   - Why old figures are not believed: on a Chromebook on OpenGL ES (virgl) a trial of 64 uploads made
     while the start-up checks drew said 14.121 against 16.990 ms a call. That was the run's only
     trial, and the title's 2 uploads a picture then took 28 ms for 88 minutes; the next start's trial
@@ -971,18 +979,20 @@ an area change of 85 textures 460 and 60 ms; with nothing queued the two forms c
   - The renderer's start-up checks are left out (`port/rhi/rhi_checks.h`, said by
     `rd_start_checks.c` around the outermost check, at the start and after a display change): the
     driver compiles there and its queue is full. Their uploads take the form kept, and what was
-    measured before a check is forgotten at the first upload after it.
+    measured before a check is forgotten at the first upload after it, but not desktop's figure
+    from the device's start.
   - The mean, not the least or the middle call: the first call of a picture pays for the ones after
-    it. A call held up by something else spoils one sample, one vote of seven.
+    it. A form's time is the whole upload's: where the buffer keeps a copy in memory, sending the
+    bytes to it counts too.
   - A wait the first upload of a picture has in either form (a texture still in use) falls on each
-    form in turn, so at most about half the samples speak for one.
+    form in turn, and nothing moves.
   - A driver whose pictures upload for under 1 ms begins no trial in play, and an area change of 60 to
     120 textures is enough to decide by itself.
   - The lines, for the first 32 trials and every 100th, and for every change of form (the first 32,
     then every 100th): `rhi_gl: texture uploads on OpenGL ES: a picture's uploads from F cost M ms a
     call at present P, WHY: the two forms are measured` and `...: in play, from the upload buffer M
-    ms, from client memory N ms a call (the middle of 7 samples, J and K calls, V samples for a
-    change, presents P to Q, trial T; the samples B/C B/C ...): ... kept`, B and C each sample's mean
+    ms, from client memory N ms a call (the mean of 7 samples, J and K calls,
+    presents P to Q, trial T; the samples B/C B/C ...): ... kept`, B and C each sample's mean
     call in ms from the buffer and from client memory.
   - Every 10 s with an upload in them, on both APIs (`gl_upload_tally.h`): `rhi_gl: texture uploads on
     OpenGL ES: 214 in 11 of 412 pictures: from the upload buffer 34 calls, 2176 KB, 310.2 ms, longest
@@ -1014,7 +1024,8 @@ an area change of 85 textures 460 and 60 ms; with nothing queued the two forms c
   `rd_upload_queue_gles` and `rd_upload_queue_storage_gles` (a buffer upload
   made to wait for what was drawn before it: the watch moves to client memory) and
   `rd_upload_queue_none_gl` and `rd_upload_queue_none_gles` (no wait: no change),
-  `rd_upload_queue_checks_gles` (the waits in a start-up check: no trial). In the replica the game chose for itself: the start showed no wait and the
+  `rd_upload_queue_checks_gles` (the waits in a start-up check: no trial until it is over),
+  `rd_upload_queue_send_gles` (only the sending takes long: it counts). In the replica the game chose for itself: the start showed no wait and the
   trials in the start's checks changed nothing, the first pictures of play did (3.358 against 0.020
   ms a call, 7 of 7 samples, by present 117), and from there the title's uploads took 2.2 ms a
   picture and the 122 textures after a movie 37 ms. It has not run on a Chromebook.

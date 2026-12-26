@@ -11,7 +11,9 @@
 #                        where an upload waits for the queued work; _none_gl
 #                        stays where none does; _gles, _storage_gles and
 #                        _none_gles the same on OpenGL ES, _checks_gles inside
-#                        a start-up check, whose uploads decide nothing
+#                        a start-up check, whose uploads decide nothing, and
+#                        after it; _send_gles where only sending the bytes to
+#                        the buffer takes long
 #   rd_upload_levels_ab, rd_upload_form_ab, rd_upload_form_storage_ab
 #                        test/rd_upload_ab.cmake: the same picture byte for
 #                        byte with the levels the draws reach and with every
@@ -113,8 +115,12 @@ if(ICO_RUN_TESTS)
             "-DFORBID=client memory kept")
         ico_rd_upload_queue_es(rd_upload_queue_checks_gles --queue-checks
             "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=8"
-            "-DREGEX=OpenGL ES: the upload buffer kept at the start; watched in play"
-            "-DFORBID=in play, from the upload buffer$<SEMICOLON>client memory kept")
+            "-DREGEX=queue: the check is over.*${_up_moves}"
+            "-DFORBID=in play, from the upload buffer.*queue: the check is over")
+        # nothing waits, but the buffer's bytes take 8 ms to send: counted
+        ico_rd_upload_queue_es(rd_upload_queue_send_gles --queue
+            "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=0;ICO_GL_FAKE_UPLOAD_SEND_MS=8"
+            "-DREGEX=${_up_moves}")
         set(_up_words "-DENV_A=ICO_GL_FAKE_UPLOAD_MS=0.1,0.1" "-DENV_B=ICO_GL_FAKE_UPLOAD_MS=10,0.1"
                       "-DREGEX_A=ICO_GL_FAKE_UPLOAD_MS\\): the upload buffer kept"
                       "-DREGEX_B=ICO_GL_FAKE_UPLOAD_MS\\): client memory kept")

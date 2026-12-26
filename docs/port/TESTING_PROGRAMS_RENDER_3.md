@@ -647,7 +647,9 @@ the start-up screen as the renderer draws it, and three entries the first page h
   busy machine's own waits decide nothing. On OpenGL ES: `rd_upload_queue_gles` (without
   `GL_EXT_buffer_storage`) and `rd_upload_queue_storage_gles` (with it) want client memory kept,
   `rd_upload_queue_none_gles` the buffer; `rd_upload_queue_checks_gles` (`--queue-checks`) draws the
-  waiting pictures inside a start-up check and wants no trial decided.
+  waiting pictures inside a start-up check, ends it, draws 40 more and wants client memory kept only
+  after the end; `rd_upload_queue_send_gles` (`ICO_GL_FAKE_UPLOAD_SEND_MS=8`, no wait) wants it kept
+  because sending the bytes to the buffer takes long.
 - `rd_pp_judge_test.c` (`rd_pp_judge`; `rd_pp_judge.cmake`, CPU): the VU pre-pass timed in play
   ([PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)) on made-up pictures: quicker with it by
   15 % it stays on, slower it goes off and stays off in the next stage, within 5 % the form in force

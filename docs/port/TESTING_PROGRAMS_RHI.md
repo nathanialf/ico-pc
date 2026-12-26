@@ -239,7 +239,10 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   calls held up, a wait that is the first upload's whatever its form, one upload a picture, a kept
   form that begins to wait, a run that uploads almost nothing, more sizes than its table holds;
   a trial made while the queue was full (14.121 against 16.990 ms), undone in play within 5 s of
-  uploads, and within 40 s after five minutes of such trials; the figures forgotten after a check;
+  uploads, and within 40 s after five minutes of such trials; the figures forgotten after a check,
+  desktop's from the start not; client memory that waits 17 ms in 0 to 100 % of the pictures, from
+  either form over ten minutes: the uploads within 1.1 times the cheaper form's time, at most 0.5 %
+  of the pictures over 8 ms and the trials within a tenth of the uploads' time;
   the trials' price for a device that gains nothing (1 % at most over ten minutes); OpenGL ES's first
   trial; the 10 s line's words by form and texture, and with more textures than its table;
   OpenGL ES's block formats kept on the unpack buffer (`rhi_gl_upload`).

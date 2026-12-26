@@ -288,8 +288,7 @@ static void wrongVerdict(void)
     }
     want("four pictures: a trial begun", r.opened == 1 && !r.decided, &r);
     gl_upload_forget(&r.w);
-    want("forgotten: no sample, no figure", !r.w.samples && !r.w.votes && !r.w.other && !r.w.old,
-         &r);
+    want("forgotten: no sample, no figure", !r.w.samples && !r.w.other && !r.w.trialNs, &r);
     for (uint32_t i = 0; i < 9; i++) {
         picture(&r, &play, 2, 1, 0, 0);
     }
@@ -324,6 +323,73 @@ static void prices(void)
     price("a phone whose forms cost the same", &same, 17, 1.0);
     price("a phone whose mapping reads ten times slower", &slow, 17, 1.01);
     price("a phone whose uploads cost under 1 ms a picture", &under, 17, 1.0);
+}
+
+/* a number in [0, 1) from a fixed sequence */
+static double next01(uint32_t *seed)
+{
+    *seed = *seed * 1664525u + 1013904223u;
+    return (double)(*seed >> 8) / 16777216.0;
+}
+
+/* The upload buffer 0.6 ms a call; client memory 0.1, but 17 ms more in a
+ * share of the pictures, two uploads each.  Ten minutes, from either form:
+ * what is wanted is a rate, the uploads' time against the cheaper form's and
+ * the pictures over 8 ms against all, and the trials within a tenth of the
+ * uploads' time */
+static void tails(void)
+{
+    const double shares[] = {0.0, 0.2, 0.3, 0.4, 0.6, 1.0};
+    for (size_t i = 0; i < sizeof shares / sizeof shares[0]; i++) {
+        for (int kept = 0; kept < 2; kept++) {
+            Run r = {.w = {.kept = kept}};
+            uint32_t seed = 7, late = 0;
+            uint64_t all = 0, tried = 0;
+            const uint32_t pictures = 36000;
+            for (uint32_t p = 0; p < pictures; p++) {
+                const bool waits = next01(&seed) < shares[i];
+                const Driver d = {{600000, 100000}, {0, waits ? 17 * MS : 0}, 0};
+                const bool trial = r.w.trial;
+                picture(&r, &d, 2, 1, 0, 0);
+                all += r.spent;
+                tried += trial ? r.spent : 0u;
+                late += r.spent > 8 * MS;
+            }
+            const double client = 0.2 + 17.0 * shares[i], best = client < 1.2 ? client : 1.2;
+            const double times = (double)all / 1e6 / pictures / best;
+            const double lateShare = (double)late / pictures;
+            if (times > 1.1 || lateShare > 0.005 || tried * 10u > all) {
+                printf("FAIL client memory waits in %.0f %% of the pictures, from %s: the uploads "
+                       "%.3f times the cheaper form's, %.2f %% of the pictures late, %u trials "
+                       "of %.1f %% of the time\n",
+                       shares[i] * 100.0, kept ? "it" : "the buffer", times, lateShare * 100.0,
+                       r.opened, 100.0 * (double)tried / (double)all);
+                failures++;
+            }
+        }
+    }
+}
+
+/* Desktop OpenGL whose start found that the buffer waits (12 ms): the figure
+ * outlives a start-up check, so pictures from client memory that cost over
+ * 1 ms begin no trial of the form known to wait; it goes with its form */
+static void startFigure(void)
+{
+    const Driver d = {{12 * MS, 1150000}, {0, 0}, 0};
+    Run r = {.w = {.kept = 1, .other = 12 * MS, .start = 12 * MS}};
+    for (uint32_t c = 0; c < 5; c++) {
+        gl_upload_forget(&r.w);
+        for (uint32_t i = 0; i < 600; i++) {
+            picture(&r, &d, 2, 1, 0, 0);
+        }
+    }
+    want("the start's figure after the checks: no trial", r.w.kept == 1 && !r.opened, &r);
+    const Driver turned = {{30000, 30 * MS}, {0, 0}, 0};
+    for (uint32_t i = 0; i < 40; i++) {
+        picture(&r, &turned, 2, 1, 0, 0);
+    }
+    gl_upload_forget(&r.w);
+    want("client memory left: the start's figure gone", !r.w.kept && !r.w.other, &r);
 }
 
 /* OpenGL ES's first trial: whatever the uploads cost (the Adreno 640's, one
@@ -418,6 +484,8 @@ int main(void)
     wrongVerdict();
     prices();
     firstTrial();
+    tails();
+    startFigure();
     if (gl_upload_may_move(true, false) || !gl_upload_may_move(true, true) ||
         !gl_upload_may_move(false, false) || !gl_upload_may_move(false, true)) {
         printf("FAIL a block format or an odd row pitch: OpenGL ES keeps the unpack buffer\n");

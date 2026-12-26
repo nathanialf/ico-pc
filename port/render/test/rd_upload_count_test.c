@@ -336,7 +336,8 @@ static int grow(const char *path)
  * title does, on OpenGL with ICO_GL_FAKE_UPLOAD_QUEUE_MS: an upload from the
  * unpack buffer waits for the picture drawn before it, once.  The log says
  * which form was kept (rd_upload_queue_gl).  checks: --queue-checks, the
- * same pictures inside a start-up check, whose uploads are not judged */
+ * same pictures inside a start-up check, whose uploads are not judged, then 40
+ * after it, which are */
 static int queue(bool checks)
 {
     static uint8_t px[SIDE * SIDE * 4];
@@ -347,9 +348,12 @@ static int queue(bool checks)
         texels(px, SIDE, i);
         t[i] = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "queue");
     }
-    for (uint32_t f = 1; f <= 40; f++) {
-        if (checks) {
+    for (uint32_t f = 1; f <= (checks ? 80u : 40u); f++) {
+        if (checks && f <= 40u) {
             rhi_checks_begin();
+        } else if (checks && f == 41u) {
+            rhi_checks_end();
+            fprintf(stderr, "queue: the check is over\n");
         }
         for (uint32_t i = 0; i < 6; i++) {
             texels(px, SIDE, f * 6u + i);

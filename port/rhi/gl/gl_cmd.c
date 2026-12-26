@@ -2140,7 +2140,6 @@ static int gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uint
         gl_es_fall_read(c, sb, srcOffset, srcOffset + (uint64_t)rowPitch * (rows - 1u) + rowBytes);
     }
     const uintptr_t from = (client ? (uintptr_t)sb->mapped : 0u) + (uintptr_t)srcOffset;
-    const uint64_t t0 = gl_now_ns();
     glf.BindBuffer(GL_PIXEL_UNPACK_BUFFER, client ? 0u : sb->name);
     glf.ActiveTexture(GL_TEXTURE0); /* the scratch unit */
     glf.BindTexture(GL_TEXTURE_2D, t->name);
@@ -2165,7 +2164,7 @@ static int gl_copy_buffer_to_texture_body(RhiCommandList cl, RhiBuffer src, uint
         glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y, (GLsizei)region.w,
                           (GLsizei)region.h, fm->format, fm->type, (const void *)from);
         glf.PixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-        gl_upload_done(form, gl_now_ns() - t0);
+        gl_upload_done(form);
     } else {
         for (uint32_t r = 0; r < region.h; r++) {
             glf.TexSubImage2D(GL_TEXTURE_2D, (GLint)mip, region.x, region.y + (GLint)r,
