@@ -280,13 +280,18 @@ memory_floor 0.00
 menu_look_cn 0.00
 menu_look_jpn 0.00
 menu_look_kor 0.00
-menu_text 1.30
+menu_text 6.12  # estimate: 4.82 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
 menu_text_aug6 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_cn 0.00
 menu_text_jpn 0.00
 menu_text_jun26 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
 menu_text_kor 0.00
 menu_text_ntsc 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
+menu_text_warm_chinese 4.80  # estimate: 3.78 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_european 7.16  # estimate: 5.64 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_japanese 8.05  # estimate: 6.34 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_japanese_title 4.34  # estimate: 3.42 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
+menu_text_warm_korean 5.04  # estimate: 3.97 s local (linux-x64, 2026-12-26) x 1.27, not this suite's own
 mix_gain 0.01
 model_viewer 0.00
 model_viewer_cam 0.00
