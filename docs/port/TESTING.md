@@ -1835,7 +1835,8 @@ sequence:
    (`tools/state_legacy_table.py build --record 3` from the package's staged library and link
    map), and the table that was the newest until then is built again with `build --hashes-only`
    (it drops its symbol file for its namesakes file) and keeps its `taken.z` (`taken --apk` from
-   its APK when the rebuild dropped it). The `state_legacy_tables` ctest
-   (`state_legacy_table.py check`) fails while the second half is forgotten: only the newest
-   release's table may hold a symbol file. The whole procedure:
+   its APK when the rebuild dropped it); it also keeps its `locals.z`, which the table before it
+   now drops (`build --hashes-only` for that one too). The `state_legacy_tables` ctest
+   (`state_legacy_table.py check`) fails while any of this is forgotten: only the newest
+   release's table may hold a symbol file, only the two newest a `locals.z`. The whole procedure:
    [`port/state_legacy/README.md`](../../port/state_legacy/README.md).

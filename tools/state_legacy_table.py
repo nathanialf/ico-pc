@@ -38,7 +38,8 @@ states an earlier Android version saved (format 2: port/platform/state_legacy.h)
       manifest alone ("record 3", "hash_verify_rules 2"), and carry.z; with --hashes-only no symbol file (the
       loader reads the code hashes alone; the gate reads the newest release table's symbol file,
       so only that one keeps it, which check enforces) but its namesakes file (namesakes.gzip:
-      the lines of it the load's namesake rule reads, namesakes_text).  With the symbol file, when it has pool
+      the lines of it the load's namesake rule reads, namesakes_text), and, for the newest
+      release and the one before it, the locals.z the table had (keeps_locals).  With the symbol file, when it has pool
       lines, also ro.z: every named .rodata symbol's and every merged constant pool piece's
       address, size and contents hash (the gate's read-only check; the tables before v0.12.2
       have none).
@@ -514,6 +515,16 @@ def build(a):
         strings = manifest_strings(open(os.path.join(out, "manifest.txt")).read())
     else:
         strings = []
+    # its compiler-private objects, when it is one of the two newest releases': as the table being
+    # rebuilt recorded them
+    kept = {}
+    if a.record == 3 and a.hashes_only and os.path.isfile(os.path.join(out, "manifest.txt")) and \
+            os.path.isfile(os.path.join(a.out, "index.txt")) and keeps_locals(a.out, a.name):
+        om = manifest(out)
+        if om.get("apk_sha256") == sha(apk):
+            for f in ("locals.z", JUMPS):
+                if f in om["files"]:
+                    kept[f] = open(os.path.join(out, f), "rb").read()
     for f in os.listdir(out):
         os.remove(os.path.join(out, f))
     hz = deflate(b"".join(struct.pack("<IQQ", a0, h1, h) for a0, h1, h in hashes))
@@ -547,6 +558,10 @@ def build(a):
         if a.hashes_only:
             # the part of its symbol file the load's namesake rule reads
             files[NAMESAKES] = namesakes_gzip(gzip.decompress(syms).decode())
+            files.update(kept)
+            if kept:
+                print("state_legacy_table: %s: keeps its %s (the newest release's table or the one before it)" %
+                      (a.name, " and ".join(sorted(kept))))
         else:
             files["syms.gzip"] = syms[:CAP]
             if len(syms) > CAP:
@@ -699,6 +714,16 @@ def check(a):
                         bad.append("%s: %s names an address no code hash has" % (d, HOMES))
                 elif newest:
                     bad.append("%s: no %s (the sources of its repeated names: the homes subcommand)" % (d, HOMES))
+                if not newest and m["kind"] == "release" and keeps_locals(root, d):
+                    # the release before the newest: its objects too (keeps_locals)
+                    want.append("locals.z")
+                    if "locals.z" in m["files"]:
+                        lr = locals_unpack(open(os.path.join(p, "locals.z"), "rb").read())
+                        if JUMPS in m["files"]:
+                            want.append(JUMPS)
+                            lr = sorted(lr + locals_unpack(open(os.path.join(p, JUMPS), "rb").read()))
+                        if any(x[0] + x[1] > y[0] for x, y in zip(lr, lr[1:])):
+                            bad.append("%s: its locals.z rows overlap or are out of order" % d)
                 if newest and "ro.z" in m["files"]:
                     want.insert(2, "ro.z")  # its read-only contents (tables built from v0.12.2 on)
                 if newest and "rohold.z" in m["files"]:
@@ -726,7 +751,8 @@ def check(a):
                 if sorted(f for f in m["files"] if f != "syms.gzip.1" or not newest) != sorted(want):
                     bad.append("%s: a record 3 table holds %s, not %s (the newest release's keeps its "
                                "symbol file for the gate, the others keep its namesakes file in its place: "
-                               "build --hashes-only, or namesakes)" %
+                               "build --hashes-only, or namesakes; the release before the newest keeps its "
+                               "locals.z, the older ones drop it)" %
                                (d, ", ".join(want), sorted(m["files"])))
                 continue
             nruns, nbytes = map(int, m["texts"].split())
@@ -1647,15 +1673,26 @@ def recorded_changes(root, table):
     return out
 
 
-def newest_release(root):
-    best = None
+def release_order(root):
+    """the android-arm64 release tables the index names, the newest first"""
+    rows = []
     for line in open(os.path.join(root, "index.txt")):
         t = line.split()
         if len(t) == 4 and not line.startswith("#") and t[1] == "release" and t[0] == "android-arm64":
-            v = tuple(int(x) for x in re.findall(r"\d+", t[2].split("-")[0]))
-            if best is None or v > best[0]:
-                best = (v, t[2])
-    return best[1] if best else None
+            rows.append((tuple(int(x) for x in re.findall(r"\d+", t[2].split("-")[0])), t[2]))
+    return [name for _, name in sorted(rows, reverse=True)]
+
+
+def newest_release(root):
+    return next(iter(release_order(root)), None)
+
+
+def keeps_locals(root, name):
+    """whether the table keeps its compiler-private objects (locals.z, and jumps.z where it has
+    one): the newest release's and the one before it, whose states a player updating by one
+    release brings along.  Without them the load knows a word inside such an object by the bytes
+    around it alone, which a later library can hold in more than one place.  Older ones drop them"""
+    return name in release_order(root)[:2]
 
 
 DATA_TYPES = "DdBbRrVv"
