@@ -55,13 +55,24 @@ bool rd_perf_gap_step(RdPerfGap *g, uint32_t replay, uint64_t firstNs, uint64_t 
 bool rd_perf_gap_step_ex(RdPerfGap *g, uint32_t replay, uint64_t firstNs, uint64_t lastNs,
                          int64_t *gapNs, uint32_t *skipped, uint64_t *backNs);
 
+/* Whether the GPU's clock jumped ahead inside a span: the span is over
+   RD_PERF_JUMP_MS longer than the time on the CPU's clock that it lay within.
+   A picture's stamps lie between its replay's start and their being read, and
+   the gap before it between the start of the timed replay before and the same
+   moment.  Asked on a virtual device alone (rd_perf.c): a counter whose halves
+   are scaled apart (rd_perf_clock.h rd_perf_reset_sign_clockless) steps 3.94 s
+   ahead every twelfth time, which one picture would bring into a 10 s
+   mean.  Such a picture counts as one without stamps, such a gap as none */
+#define RD_PERF_JUMP_MS 1000.0
+bool rd_perf_gap_jumped(double spanMs, double wallMs);
+
 /* The clock went back at a replay: its line (without "rd: ") into out.
-   nth: of the run; wasNs the last stamp before it, nowNs the first after;
-   sinceS after the one before, 0 the first.  What the numbers can say: near
-   0 after it, the counter began again (restarted, or come round); else the
-   time stepped back a little and ran on, how the driver counts it and
-   nothing of the GPU's work */
-int rd_perf_gap_back_text(uint32_t replay, uint32_t nth, uint64_t wasNs, uint64_t nowNs,
-                          double sinceS, char *out, size_t cap);
+   nth: of the run.  virtualDevice: with wasNs, the last stamp before it, nowNs,
+   the first after, sinceS after the one before (0 the first), and whether the
+   time then stands near 0 (the counter begun again or come round) or ran on
+   from a little earlier, and that it is not taken as a reset there.  On a
+   device's own driver the three are not used */
+int rd_perf_gap_back_text(bool virtualDevice, uint64_t backNs, uint32_t replay, uint32_t nth,
+                          uint64_t wasNs, uint64_t nowNs, double sinceS, char *out, size_t cap);
 
 #endif /* RD_PERF_GAP_H */

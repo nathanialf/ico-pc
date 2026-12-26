@@ -109,9 +109,10 @@ static void capCheck(RdPpJudge *j)
     }
 }
 
-/* the trial ends with no answer; counted: one of the run's RD_PP_TRIALS;
-   timed: the stage is not timed again */
-static void endUnanswered(RdPpJudge *j, const char *why, bool counted, bool timed)
+/* the trial ends with no answer, one of the renderer's RD_PP_TRIALS all the
+   same: its pictures in the dearer form were drawn.  timed: the stage is not
+   timed again */
+static void endUnanswered(RdPpJudge *j, const char *why, bool timed)
 {
     if (!j->t.active) {
         return;
@@ -120,9 +121,6 @@ static void endUnanswered(RdPpJudge *j, const char *why, bool counted, bool time
          "VU pre-pass timed in play, stage %ld: no answer (%s, %u pairs, %u left out): it stays %s",
          (long)j->t.stage, why, (unsigned)j->t.pairs, (unsigned)j->t.dropped, word(j->off));
     j->t.active = false;
-    if (!counted) {
-        j->trials--;
-    }
     if (timed) {
         memPut(j, j->t.stage, false);
     }
@@ -272,7 +270,7 @@ RdPpWay rd_pp_way(const RdPpJudge *j)
 RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool ready)
 {
     if (stage != j->stage) {
-        endUnanswered(j, "the stage ended", false, false);
+        endUnanswered(j, "the stage ended", false);
         j->stage = stage;
         j->stageMs = nowMs;
         j->rate.after = false;
@@ -287,7 +285,7 @@ RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool r
         answer(j, nowMs);
     }
     if (j->t.active && j->t.seq >= RD_PP_GIVE_UP) {
-        endUnanswered(j, "too few pictures could be compared", true, true);
+        endUnanswered(j, "too few pictures could be compared", true);
     }
     if (!j->t.active && !j->stopped && !j->settled && j->scenery && ready && stage >= 0 &&
         j->trials < RD_PP_TRIALS && memFind(j, stage) < 0 && nowMs - j->stageMs >= RD_PP_START_MS &&
@@ -390,7 +388,7 @@ void rd_pp_collect(RdPpJudge *j, const RdPpIn *in)
 
 void rd_pp_break(RdPpJudge *j, const char *why, double nowMs)
 {
-    endUnanswered(j, why, false, false);
+    endUnanswered(j, why, false);
     j->stageMs = nowMs;
     j->rate.after = false;
 }
@@ -424,7 +422,7 @@ void rd_pp_stop(RdPpJudge *j, const char *why, bool lost)
     if (j->stopped && (j->lost || !lost)) {
         return; /* the first reason stands, a loss over a hang */
     }
-    endUnanswered(j, why, true, false);
+    endUnanswered(j, why, false);
     j->stopped = true;
     j->lost = lost;
     snprintf(j->stopWhy, sizeof(j->stopWhy), "no more on this %s: %s", lost ? "start" : "renderer",

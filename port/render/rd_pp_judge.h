@@ -24,7 +24,10 @@
  *     or the title's scene; not a menu, a movie, nor right after a save state
  *     was loaded: rd_pp_scenery, rd_pp_break), once in a stage, a further one
  *     at least RD_PP_GAP_MS after the last answer, at most RD_PP_TRIALS a
- *     renderer;
+ *     renderer.  A trial cut short is one of them, so a dearer form cannot
+ *     come back at every change of scene: at most half of RD_PP_GIVE_UP
+ *     pictures a trial have it, and 24 before the clear answer where the
+ *     triangles hold steady;
  *   - its pictures go in spans of RD_PP_SPAN: with it, without, without, with
  *     (a drift of the content cancels).  A span's first picture is not
  *     counted: it waits for the picture of the other form before it.  A span's cost is the
@@ -68,18 +71,17 @@
 
 #define RD_PP_START_MS 2000.0 /* a trial's start into a stage's scenery (as RD_AB_START_MS) */
 #define RD_PP_GAP_MS 60000.0  /* from an answer to the next trial, in another stage */
-#define RD_PP_TRIALS                                                                               \
-    8u /* trials a renderer at most (one the scenery ended or a load broke not counted) */
-#define RD_PP_SPAN 4u        /* pictures a span, the first not counted */
-#define RD_PP_SPAN_LEAST 2u  /* counted pictures a span must have */
-#define RD_PP_WORK_TOL 0.10  /* a pair's triangles within 10 % of the larger */
-#define RD_PP_GAIN 0.05      /* the least gain that changes the form (ln: about 5 %) */
-#define RD_PP_CLEAR_PAIRS 4u /* the clear answer's pairs: a whole turn of the spans, twice */
-#define RD_PP_CLEAR 0.405    /* each of them at least this far apart (ln 1.5) */
-#define RD_PP_EARLY 8u       /* the early answer's pairs (all one way) */
-#define RD_PP_PAIRS 16u      /* the answer's pairs */
-#define RD_PP_FAVOUR 13u     /* of RD_PP_PAIRS, those that must agree */
-#define RD_PP_GIVE_UP 320u   /* a trial's pictures at most */
+#define RD_PP_TRIALS 8u       /* trials a renderer at most, those cut short too */
+#define RD_PP_SPAN 4u         /* pictures a span, the first not counted */
+#define RD_PP_SPAN_LEAST 2u   /* counted pictures a span must have */
+#define RD_PP_WORK_TOL 0.10   /* a pair's triangles within 10 % of the larger */
+#define RD_PP_GAIN 0.05       /* the least gain that changes the form (ln: about 5 %) */
+#define RD_PP_CLEAR_PAIRS 4u  /* the clear answer's pairs: a whole turn of the spans, twice */
+#define RD_PP_CLEAR 0.405     /* each of them at least this far apart (ln 1.5) */
+#define RD_PP_EARLY 8u        /* the early answer's pairs (all one way) */
+#define RD_PP_PAIRS 16u       /* the answer's pairs */
+#define RD_PP_FAVOUR 13u      /* of RD_PP_PAIRS, those that must agree */
+#define RD_PP_GIVE_UP 320u    /* a trial's pictures at most */
 
 #define RD_PP_RATE_AFTER_MS 30000.0 /* the pictures a second after an answer, in its scenery */
 

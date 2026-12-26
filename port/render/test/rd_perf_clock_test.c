@@ -323,18 +323,36 @@ static void testSigns(void)
     CHECK(rd_perf_reset_counted(RD_RESET_HANG) && rd_perf_reset_counted(RD_RESET_TWICE) &&
           rd_perf_reset_counted(RD_RESET_RESTART));
     CHECK(!rd_perf_reset_counted(RD_RESET_IDLE) && !rd_perf_reset_counted(RD_RESET_NONE));
-    /* a hang is work lost or run again: stamps of finished work unwritten, or
-       a picture's first list run twice.  The clock's step alone is none, on
-       any device: 330.2 ms back with every stamp there (Mesa's Intel driver
-       counting a 19.2 MHz counter, behind virgl) */
-    CHECK(rd_perf_reset_hang(rd_perf_reset_sign(20, false, 330200000ull, 0)));
-    CHECK(rd_perf_reset_hang(rd_perf_reset_sign(0, true, 0, 0)));
-    CHECK(!rd_perf_reset_hang(rd_perf_reset_sign(0, false, 330200000ull, 0)));
-    CHECK(!rd_perf_reset_hang(RD_RESET_IDLE) && !rd_perf_reset_hang(RD_RESET_NONE));
-    /* OpenGL and Direct3D, which have no slot clock: the step is no sign at all */
-    CHECK(rd_perf_reset_sign_clockless(330200000ull, false) == RD_RESET_NONE);
-    CHECK(rd_perf_reset_sign_clockless(330200000ull, true) == RD_RESET_IDLE);
-    CHECK(rd_perf_reset_sign_clockless(0, true) == RD_RESET_NONE);
+    /* what ends the timings in play (rd_perf_reset_why): exactly the counted
+       signs, whatever made them.  Vulkan's sign (a slot clock) over every
+       input, a lone restart among them: issue 123's stalls had every stamp
+       written */
+    for (int k = 0; k < 24; k++) {
+        const unsigned missing = (k & 1) ? 20u : 0u;
+        const bool twice = (k & 2) != 0;
+        const uint64_t back = (k & 4) ? 14936700000ull : 0u;
+        const int idle = k / 8; /* 0 busy, 1 idle, 2 anything else: busy */
+        const int sign = rd_perf_reset_sign(missing, twice, back, idle);
+        const bool stops = missing || twice || (back && idle != 1);
+        CHECK((rd_perf_reset_why(sign) != NULL) == stops && rd_perf_reset_counted(sign) == stops);
+    }
+    const char *restart = rd_perf_reset_why(RD_RESET_RESTART);
+    CHECK(restart != NULL && strstr(restart, "its clock began again") != NULL);
+    /* OpenGL and Direct3D, which have no slot clock.  A driver of the device's
+       own: the step and the notes as Vulkan's, a small step (330.2 ms) and a
+       counter begun again alike */
+    static const uint64_t kBack[3] = {0, 330200000ull, 20699400000ull};
+    for (int k = 0; k < 6; k++) {
+        const uint64_t back = kBack[k / 2];
+        const bool noted = (k & 1) != 0;
+        const int want = back == 0 ? RD_RESET_NONE : noted ? RD_RESET_IDLE : RD_RESET_RESTART;
+        CHECK(rd_perf_reset_sign_clockless(back, noted, false) == want);
+        CHECK(rd_perf_reset_sign(0, false, back, noted) == want);
+        /* a virtual device: the clock is another machine's, no sign */
+        CHECK(rd_perf_reset_sign_clockless(back, noted, true) ==
+              (back != 0 && noted ? RD_RESET_IDLE : RD_RESET_NONE));
+        CHECK(rd_perf_reset_why(rd_perf_reset_sign_clockless(back, noted, true)) == NULL);
+    }
 
     double ms = 99.0;
     /* the stall at :1106: replay 2075 submitted 19.5 ms after 2074, whose

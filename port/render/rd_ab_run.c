@@ -210,12 +210,10 @@ void rd__ab_end(void)
 void rd__ab_collect(const RdPerfRecord *r)
 {
     made();
-    if (rd_perf_reset_hang(r->gpuResetSign)) {
+    const char *why = rd_perf_reset_why(r->gpuResetSign);
+    if (why != NULL) {
         /* the GPU's own sign of a reset (rd_perf_clock.h: a hang the driver
-           came back from); its clock going back alone is none */
-        const char *why = r->gpuResetSign == RD_RESET_HANG
-                              ? "the GPU's own sign of a hang (stamps of finished work unwritten)"
-                              : "the GPU's own sign of a hang (a picture's first list run twice)";
+           came back from) */
         rd_ab_stop(&s_ab, why);
         rd__ppj_stop(why, false);
         rd__occ_pay_forget("the GPU reset after a hang");

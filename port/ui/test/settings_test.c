@@ -1764,7 +1764,7 @@ static void testPauseStats(void)
     NonLinearCameraMove = 2;
     /* how the 3D scenes are drawn: a line of its own under the counts, only
        where the game times its two ways; every form of it clear of its label in
-       every language, and inside the block */
+       every language's table and community translation, and inside the block */
     CHECK(statValue(UI_STR_STATS_WAY) == NULL, "no word of it without a query");
     ui_settings_set_scene_way_query(wayNow);
     frame(0);
@@ -1773,9 +1773,10 @@ static void testPauseStats(void)
     static const int kWays[4] = {UI_STR_STATS_WAY_UNTIMED, UI_STR_STATS_WAY_DIRECT,
                                  UI_STR_STATS_WAY_STEPS, UI_STR_STATS_WAY_DIRECT};
     for (s_way = 1; s_way <= 4; s_way++) {
-        for (int g = 2; g <= 6; g++) {
-            NonLinearCameraMove = g;
+        for (int g = 0; g < UI_LANG_TABLES; g++) {
+            ico_opt_set_ui_language(g);
             frame(0);
+            CHECK(ui_get_language() == (UiLang)g, "language %d not in force", g);
             v = statValue(UI_STR_STATS_WAY);
             CHECK(v && strcmp(v, ui_str((UiStrId)kWays[s_way - 1])) == 0, "way %d: \"%s\"", s_way,
                   v ? v : "(hidden)");
@@ -1793,7 +1794,7 @@ static void testPauseStats(void)
             CHECK(statsShown(&placed) == 2 * 8 && placed, "way %d: eight lines, in place", s_way);
         }
     }
-    NonLinearCameraMove = 2;
+    ico_opt_set_ui_language(-1);
     s_way = 0;
     ui_settings_set_scene_way_query(NULL);
     ico_opt_set_developer_mode(0);

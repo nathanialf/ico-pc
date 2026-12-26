@@ -15,6 +15,9 @@
  *   - no trial where the device is not a virtual one, nor with a pipeline
  *     missing, nor while another attempt is on trial, and the other way round
  *     (rd_ab_hold);
+ *   - trials cut short count too: scenes that all end in one draw no more than
+ *     RD_PP_TRIALS trials' pictures with the dearer form, then none;
+ *   - a clock's step of 3.94 s in any one picture of a trial changes no answer;
  *   - once a stage, a stage visited again its own answer, RD_PP_GAP_MS
  *     between, RD_PP_TRIALS a renderer;
  *   - a picture with the pre-pass only inside a trial while it is off, the
@@ -76,6 +79,7 @@ typedef struct Stream {
     double cpuOn, cpuOff; /* the render thread's */
     double noise;         /* +- share */
     int longEvery;        /* every such picture ten times as long */
+    int stepAt;           /* that picture 3.94 s longer (0 none) */
     int32_t stage;
     bool notReady, uncounted;
 } Stream;
@@ -105,7 +109,8 @@ static double run(const Stream *s, double t, int pictures)
         if (s->longEvery && i % s->longEvery == 0) {
             k *= 10.0;
         }
-        q[n++] = (RdPpIn){tag, !s->uncounted, (tag.off ? s->off : s->on) * k,
+        const double step = s->stepAt != 0 && i == s->stepAt ? 3937.0 : 0.0;
+        q[n++] = (RdPpIn){tag, !s->uncounted, (tag.off ? s->off : s->on) * k + step,
                           (tag.off ? s->cpuOff : s->cpuOn) * k, 10000.0};
         t += 50.0;
         lines();
@@ -124,8 +129,8 @@ static void start(void)
 
 static void testAnswers(void)
 {
-    const Stream cheaper = {85, 100, 20, 20, 0.02, 0, 10, false, false};
-    const Stream dearer = {115, 100, 20, 20, 0.02, 0, 10, false, false};
+    const Stream cheaper = {85, 100, 20, 20, 0.02, 0, 0, 10, false, false};
+    const Stream dearer = {115, 100, 20, 20, 0.02, 0, 0, 10, false, false};
     printf("slower with it:\n");
     start();
     CHECK(s_j.off && rd_pp_way(&s_j) == RD_PP_WAY_OFF_UNTIMED, "the start draws with it");
@@ -147,7 +152,7 @@ static void testAnswers(void)
           (unsigned)(s_with - before));
     printf("exact text:\n");
     start();
-    const Stream flat = {31.25, 25, 20, 19, 0, 0, 10, false, false};
+    const Stream flat = {31.25, 25, 20, 19, 0, 0, 0, 10, false, false};
     run(&flat, 0.0, 400);
     CHECK(strcmp(s_last,
                  "VU pre-pass timed in play, stage 10: 8 pairs (all one way: the early answer), a "
@@ -158,7 +163,7 @@ static void testAnswers(void)
     CHECK(s_nLines == 1, "%d lines, not one an answer", s_nLines);
     printf("within the margin, off:\n");
     start();
-    const Stream near = {97, 100, 20, 20, 0.02, 0, 10, false, false};
+    const Stream near = {97, 100, 20, 20, 0.02, 0, 0, 10, false, false};
     run(&near, 0.0, 400);
     CHECK(s_j.off && strstr(s_last, ": 16 pairs, ") &&
               strstr(s_last, "no clear difference (5 % and 13 of 16 one way are asked): it stays "
@@ -168,7 +173,7 @@ static void testAnswers(void)
     printf("within the margin, on:\n");
     start();
     s_j.off = false;
-    const Stream near2 = {103, 100, 20, 20, 0.02, 0, 10, false, false};
+    const Stream near2 = {103, 100, 20, 20, 0.02, 0, 0, 10, false, false};
     run(&near2, 0.0, 400);
     CHECK(!s_j.off && strstr(s_last, "it stays on"), "%s", s_last);
     printf("on, then slower with it:\n");
@@ -180,7 +185,7 @@ static void testAnswers(void)
     s_quiet = true;
     int turned = 0;
     for (int k = 0; k < 1000; k++) {
-        const Stream wide = {100, 100, 20, 20, 0.15, 0, 10, false, false};
+        const Stream wide = {100, 100, 20, 20, 0.15, 0, 0, 10, false, false};
         start();
         run(&wide, 0.0, 400);
         turned += !s_j.off;
@@ -196,7 +201,7 @@ static void testAnswers(void)
     CHECK(!s_j.off, "the long pictures hid it: %s", s_last);
     printf("the render thread's the larger:\n");
     start();
-    const Stream cpu = {30, 20, 100, 120, 0.01, 0, 10, false, false};
+    const Stream cpu = {30, 20, 100, 120, 0.01, 0, 0, 10, false, false};
     run(&cpu, 0.0, 400);
     CHECK(!s_j.off, "the render thread's cost: %s", s_last);
 }
@@ -207,7 +212,7 @@ static void testClear(void)
 {
     printf("far apart, slower with it:\n");
     start();
-    Stream s = {118, 21, 20, 20, 0.05, 0, 10, false, false};
+    Stream s = {118, 21, 20, 20, 0.05, 0, 0, 10, false, false};
     double t = run(&s, 0.0, 400);
     CHECK(s_j.off && s_j.settled && s_with <= 24u, "%u pictures with it", (unsigned)s_with);
     CHECK(strstr(s_last, ": 4 pairs (each at least 1.5 times apart: the clear answer), ") &&
@@ -226,7 +231,7 @@ static void testClear(void)
     CHECK(strcmp(none, "answered clearly: no other stage is timed") == 0, "%s", none);
     printf("far apart, quicker with it:\n");
     start();
-    const Stream q = {21, 118, 20, 20, 0.05, 0, 10, false, false};
+    const Stream q = {21, 118, 20, 20, 0.05, 0, 0, 10, false, false};
     run(&q, 0.0, 400);
     CHECK(!s_j.off && s_j.settled && rd_pp_may_on(&s_j), "%s", s_last);
 }
@@ -241,7 +246,7 @@ static void testWhere(void)
     CHECK(!rd_pp_title_scene(true, 0, 0) && !rd_pp_title_scene(false, 4, 0) &&
               !rd_pp_title_scene(false, -1, 0) && !rd_pp_title_scene(false, -1, -1),
           "a menu over it, another stage, none yet");
-    const Stream s = {85, 100, 20, 20, 0.01, 0, 10, false, false};
+    const Stream s = {85, 100, 20, 20, 0.01, 0, 0, 10, false, false};
     printf("a movie, a menu:\n");
     rd_pp_init(&s_j, true);
     s_with = 0;
@@ -264,12 +269,12 @@ static void testWhere(void)
           "%s", s_last);
     const uint32_t w = s_with;
     t = run(&s, t, 100);
-    CHECK(s_with == w && s_j.off && s_j.trials == 0, "timed in a movie");
+    CHECK(s_with == w && s_j.off && s_j.trials == 1, "timed in a movie, or not counted");
     rd_pp_scenery(&s_j, true, t);
     t = run(&s, t, 30);
     CHECK(s_with == w, "right after the movie");
     run(&s, t, 200);
-    CHECK(!s_j.off, "not timed again after the movie: %s", s_last);
+    CHECK(!s_j.off && s_j.trials == 2, "not timed again after the movie: %s", s_last);
     printf("a save state loaded in it:\n");
     start();
     t = run(&s, 0.0, 60);
@@ -297,12 +302,64 @@ static void testWhere(void)
           "%u with it: %s", (unsigned)s_with, s_last);
 }
 
+/* scenes too short for an answer, the pre-pass the dearer: every trial is cut
+   short, by the scenery's end, a loaded state and a stage's end in turn */
+static void testCutShort(void)
+{
+    printf("every scene cuts its trial short:\n");
+    start();
+    Stream s = {118, 21, 20, 20, 0.05, 0, 0, 10, false, false};
+    double t = 0.0;
+    uint32_t atCap = 0;
+    s_quiet = true;
+    for (int k = 0; k < 60; k++) {
+        t = run(&s, t, 60); /* 2 s of start, then 20 pictures: two pairs */
+        if (k % 3 == 0) {
+            rd_pp_scenery(&s_j, false, t);
+            rd_pp_scenery(&s_j, true, t);
+        } else if (k % 3 == 1) {
+            rd_pp_break(&s_j, "a save state was loaded", t);
+        } else {
+            s.stage++;
+        }
+        if (k == 7) {
+            atCap = s_with;
+        }
+    }
+    s_quiet = false;
+    CHECK(s_j.serial == RD_PP_TRIALS && s_j.off && !s_j.answered, "%u trials",
+          (unsigned)s_j.serial);
+    CHECK(s_with == atCap && s_with <= RD_PP_TRIALS * 12u, "%u pictures with it, %u at the cap",
+          (unsigned)s_with, (unsigned)atCap);
+    CHECK(!rd_pp_may_on(&s_j) && !rd_pp_may_time(&s_j), "its pipelines still asked for");
+    CHECK(strcmp(rd_pp_why_none(&s_j, t, true), "this renderer's trials are used up") == 0,
+          "the reason");
+}
+
+/* the clock's step ahead in one picture, wherever in the trial: medians */
+static void testStep(void)
+{
+    s_quiet = true;
+    int wrong = 0;
+    for (int at = 1; at < 200; at++) {
+        for (int dearer = 0; dearer < 2; dearer++) {
+            Stream s = {dearer ? 115 : 85, 100, 20, 20, 0.02, 0, 0, 10, false, false};
+            s.stepAt = at;
+            start();
+            run(&s, 0.0, 400);
+            wrong += !s_j.answered || s_j.off != (dearer != 0);
+        }
+    }
+    s_quiet = false;
+    CHECK(wrong == 0, "a step of 3.94 s in one picture changed %d of 398 answers", wrong);
+}
+
 static void testStages(void)
 {
     printf("stages:\n");
     start();
-    Stream a = {85, 100, 20, 20, 0.01, 0, 10, false, false};
-    Stream b = {115, 100, 20, 20, 0.01, 0, 11, false, false};
+    Stream a = {85, 100, 20, 20, 0.01, 0, 0, 10, false, false};
+    Stream b = {115, 100, 20, 20, 0.01, 0, 0, 11, false, false};
     double t = run(&a, 0.0, 300);
     CHECK(!s_j.off && s_j.trials == 1, "stage 10");
     t = run(&b, t, 200); /* 10 s: under RD_PP_GAP_MS */
@@ -494,6 +551,8 @@ int main(void)
     testAnswers();
     testClear();
     testWhere();
+    testCutShort();
+    testStep();
     testStages();
     testHold();
     testLog();

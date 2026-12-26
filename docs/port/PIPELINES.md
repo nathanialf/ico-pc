@@ -2250,12 +2250,15 @@ in spans of four: with it, without, without, with. The first of a span is left o
 other form's picture), the median of the rest is the span's cost: the larger of the GPU's work and
 the render thread's own time. Two spans are a pair, left out where their triangles differ by over
 10 %. Four pairs, each at least 1.5 times apart the same way, are a clear answer: the trial ends
-there, after at most 24 pictures with the pre-pass, and no other stage is timed on that renderer.
+there, and no other stage is timed on that renderer. Where the triangles hold steady that is after at
+most 24 pictures with the pre-pass; pairs left out make it longer, up to 320 pictures, half of them
+with the pre-pass.
 Else eight pairs all one way with the median pair at least 5 % settle it; else sixteen pairs, the
 median at least 5 % and thirteen of them one way; else the form in force stays. The answer holds
 until another stage's: at most one trial a stage, 60 s from one answer to the next trial, eight a
-renderer. A scenery that ends or a save state loaded ends a trial without an answer, and it is taken
-again later. No other attempt is timed in play meanwhile
+renderer. A scenery that ends or a save state loaded ends a trial without an answer. It is taken again
+later, but it is one of the eight, so scenes that each cut a trial short cannot bring the dearer form
+back for good. No other attempt is timed in play meanwhile
 ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-zero-area-cull-timed-in-play)), and no twin pipeline is
 asked for.
 
@@ -2263,14 +2266,30 @@ asked for.
 while a stage load holds the picture, and none has. Whoever stays there is covered by the start's
 form. A title come back to from the game is timed like a stage.
 
-**What ends the trials.** The GPU's own sign of a hang (`rd_perf_reset_hang`: stamps of finished work
-unwritten, or a picture's first list run twice) stops them on that renderer, a device loss for the
-run. A renderer made again (an API switched) forgets the answers and a hang's stop, and is timed
-anew. The timestamp clock going back alone is no sign of a hang: Mesa's Intel drivers of 24.0 turn
-the counter's two 32-bit halves into nanoseconds apart and drop a fraction of the upper one, so with
-a 19.2 MHz counter the time steps back up to 357.9 ms every 223.7 s with nothing wrong. OpenGL and
-Direct3D have no clock beside it that could show a missing stamp, so there the step counts as nothing
-(`rd_perf_reset_sign_clockless`) and a reset is what the API reports (`rhi_device_lost`).
+**What ends the trials.** The GPU's own sign of a reset (`rd_perf_reset_why`: stamps of finished work
+unwritten, a picture's first list run twice, or a clock that began again while the GPU had work)
+stops them on that renderer, a device loss for the run. A renderer made again (an API switched)
+forgets the answers and a reset's stop, and is timed anew.
+
+On a virtual device the clock's step alone is not taken as a reset
+(`rd_perf_reset_sign_clockless`). The evidence is the device's own: its driver says that it hands the
+work to another machine's, so the time it gives is made there, from a counter the game knows nothing
+of. The steps measured behind virgl, 17 in the logs at hand, went back 300.5 to 355.2 ms, 222 to 225 s
+apart, with the pictures' times the same before and after. That fits a 19.2 MHz counter whose halves
+are scaled apart, as Mesa's `intel_device_info_timebase_scale` (`src/intel/dev/intel_device_info.h`)
+does: 357.9 ms every 223.7 s. The host's driver version is not known, and one step of 3,578 s, a
+36-bit counter come round, is not what every version of that driver would give. On a device's own
+driver the step stops the trials of every attempt, on Vulkan, Direct3D, OpenGL and OpenGL ES alike:
+issue 123's stalls on an Adreno came with just that
+([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)). What this leaves out: a hang on the host that ends
+without the device being lost has no sign on a virtual device. OpenGL's reset status is not asked for,
+and a loss is known there by a wait that never ends or a context that fails.
+
+By the same arithmetic every twelfth step goes 3.94 s ahead. On a virtual device a picture whose
+stamps lie over a second further apart than the time from its start to their being read counts as one
+without stamps, and a gap between two pictures by the same measure as none (`rd_perf_gap_jumped`), so
+the step is in no 10 s mean and no trial. A step back inside a picture leaves out the stamps after it
+and shortens that one picture; the trials compare medians, which one picture does not move.
 
 **The picture is the same.** On virgl over llvmpipe two recorded scenes came out the same to
 the byte in every target with either form in the Original preset, and one of them at Enhanced 2x; the pre-pass's
@@ -2333,7 +2352,7 @@ each form's pictures apart:
 
 The figures are means a picture. After `now:` stands why no trial runs (or `being timed`): the
 pipelines still to make, no play, cutscene or title scene, the stage timed already or a clear answer
-before it, too soon after the last answer, the renderer's trials used up, a hang's sign or the device
+before it, too soon after the last answer, the renderer's trials used up, a reset's sign or the device
 lost. Where there were any it adds the pictures drawn without it for a draw not seen before and the pipelines made between pictures of play. The pre-pass's part is what it costs; the slots are the triangles
 it took over, whose corners the draws evaluate three times each without it.
 
