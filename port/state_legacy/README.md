@@ -195,13 +195,21 @@ rules change again. The previous newest release's table then drops its symbol
 file for its namesakes file (`build --hashes-only` again, which writes it) and
 keeps its `taken.z` (`taken --apk` from its APK when the rebuild dropped it).
 Its `frames.z` stays (`build` writes it).
-Its `ro.z`, `rohold.z`, `locals.z`, `jumps.z` and `homes.z` go too, so from then on a load
-finds its states' words in compiler-private objects by their windows alone
+Its `ro.z`, `rohold.z` and `homes.z` go too.
+
+**The release before the newest keeps its `locals.z`** (and `jumps.z`, where
+it has one): most states a new version meets are the last version's. Without
+the file a load finds a word inside a compiler-private object by its window
+alone, which a later library can hold in more than one place: against
+v0.12.8's library that refuses 11 of v0.12.7's 2,187 held windows, and none
+with the file (14 KB). `build --hashes-only` keeps the files the table has
+while it is one of the two newest releases'. The table two releases back drops
+them: run `build --hashes-only` for it as well, after the new table is added
 (against v0.12.7's library, one of v0.12.6's 2,155 held windows is lost that
-way: the `"D"` of `pac_MakePacket`'s switch table, below; against v0.12.8's
-library, 11 of v0.12.7's 2,187, each in such an object whose window's bytes
-that library holds in more than one place; with its `locals.z` none is);
-each table adds about 200 KB to the APK (namesakes.gzip about 5 to 7 KB, taken.z
+way: the `"D"` of `pac_MakePacket`'s switch table, below). `check` fails while
+the first lacks the file or the second still has it.
+
+Each table adds about 200 KB to the APK (namesakes.gzip about 5 to 7 KB, taken.z
 about 30 KB).
 
 Keep the package's `dist/stage/android/` (the unstripped library and its

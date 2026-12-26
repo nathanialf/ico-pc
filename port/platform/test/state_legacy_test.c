@@ -321,6 +321,49 @@ static void check_frames(const Dir *d)
     ico_legacy_free(o);
 }
 
+/* 11 words v0.12.7's states can hold (their offsets from its image's start),
+   each inside a compiler-private object: the bytes around them occur more
+   than once in v0.12.8's read-only data, so only v0.12.7's own locals.z lets
+   the load find them there.  Each lies in an object that v0.12.8's table
+   (now) has with the same name, number, size and contents, which is what the
+   load's object rule asks (state_xbuild.c ico_xb_local_find) */
+static void check_held_objects(const Dir *d, const IcoLegacyLocals *now)
+{
+    static const uint32_t word[] = {0x41bf0cu, 0x41c7e4u, 0x41e2bau, 0x41e322u,
+                                    0x41e390u, 0x4208ecu, 0x42091cu, 0x420934u,
+                                    0x4209f4u, 0x420a00u, 0x420a30u};
+    const size_t n_word = sizeof word / sizeof word[0];
+    IcoLegacyLocals was;
+    char why[200] = "";
+    const long n = ico_legacy_locals(dir_read, (void *)d, "v0.12.7-android", &was, why, sizeof why);
+    size_t i, j, k, refused = 0;
+
+    CHECK(n == 494 + 67, "v0.12.7-android: keeps its 494 objects and 67 jump tables (%ld: %s)", n,
+          n < 0 ? why : "");
+    for (i = 0; i < n_word; i++) {
+        int found = 0;
+
+        for (j = 0; j < was.n; j++) {
+            const IcoLegacyLocal *o = &was.row[j];
+
+            if (word[i] < o->off || word[i] >= o->off + o->size) {
+                continue;
+            }
+            for (k = 0; k < now->n; k++) {
+                const IcoLegacyLocal *w = &now->row[k];
+
+                found |= w->size == o->size && w->hash == o->hash && w->ordinal == o->ordinal &&
+                         strcmp(w->key, o->key) == 0;
+            }
+        }
+        refused += !found;
+    }
+    CHECK(refused == 0,
+          "v0.12.7's held words inside an object, against v0.12.8: %zu of %zu refused", refused,
+          n_word);
+    ico_legacy_locals_free(&was);
+}
+
 static void check_table3(const Dir *d, const char *name, const char *commit)
 {
     char why[200], found[64];
@@ -521,8 +564,8 @@ int main(int argc, char **argv)
     }
     /* the compiler-private objects (the load's object rule): v0.12.8's table records its
        496 .rodata..L objects, pac_MakePacket's two switch tables among them, and its 67
-       functions' jump tables, file_LoadFile's among them, in address order; v0.12.7's, no
-       longer the newest, none: it still loads (above) */
+       functions' jump tables, file_LoadFile's among them, in address order; v0.12.6's,
+       two releases back, none: it still loads (above) */
     {
         IcoLegacyLocals l;
         char why[200];
@@ -546,10 +589,11 @@ int main(int argc, char **argv)
               "pac_MakePacket's two at 0x42d5d0 and 0x42d5e8, file_LoadFile's at 0x42cfcc (%ld, "
               "%zu, %zu: %s)",
               n, pac, jt, n < 0 ? why : "");
+        check_held_objects(&d, &l);
         ico_legacy_locals_free(&l);
-        CHECK(ico_legacy_locals(dir_read, &d, "v0.12.7-android", &l, why, sizeof why) == 0 &&
+        CHECK(ico_legacy_locals(dir_read, &d, "v0.12.6-android", &l, why, sizeof why) == 0 &&
                   l.n == 0,
-              "v0.12.7-android: no locals.z (an earlier release's table keeps none)");
+              "v0.12.6-android: no locals.z (a table two releases back keeps none)");
     }
     {
         /* a locals.z cut short: refused, named */
