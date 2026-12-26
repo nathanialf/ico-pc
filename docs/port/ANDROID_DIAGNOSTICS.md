@@ -1231,7 +1231,9 @@ causes in it, each on its own lines. The lines to read, in the log's order:
   now not measured in that case (`rd_perf_gap_step_ex`): the stall line reads `the GPU's timestamp
   clock went back 20699.4 ms since the replay before (a counter restart: no gap to measure)` and the
   log gets `rd: GPU timestamps: the clock went back 20699.4 ms at replay 785 (restart 1 of the run;
-  ...)` (first 8, then every 100th). A restart at every stall is more evidence for a power-state
+  ...)` (first 8, then every 100th). On a virtual graphics device the line says from where to where
+  the time went and that it is not taken as a reset there
+  ([PIPELINES.md](PIPELINES.md#the-pre-pass-timed-in-play)). A restart at every stall is more evidence for a power-state
   change of the GPU at the stall (a hypothesis; the kernel nodes are unreadable there).
 
 ## The opening's frames in a release candidate

@@ -1610,11 +1610,14 @@ if(_ico_have_gl)
             # rhi_gles_gl_calls: every cell with the GL calls' line at
             # every picture (ICO_GL_FAKE_CALLS_MS=0, 10 s in a run): the
             # swapchain cell's presents write it (gl_cmd.c gl_calls_picture,
-            # the render thread's GL time by class on OpenGL ES)
+            # the render thread's GL time by class on OpenGL ES).  A second
+            # device's counts begin at 0: none less the first's (a count of
+            # 5 digits a picture)
             add_test(NAME rhi_gles_gl_calls
                      COMMAND "${CMAKE_COMMAND}" -DNAME=rhi_gles_gl_calls
                              "-DCMD=$<TARGET_FILE:rhi_gl_test>"
                              "-DREGEX=GL calls on the render thread, a picture's mean over [1-9][0-9]* pictures in [0-9.]+ s: draws [0-9.]+ \\([0-9.]+ ms\\), binds .* read-backs [1-9]"
+                             "-DFORBID=(fence waits|swap) [0-9][0-9][0-9][0-9][0-9]"
                              -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rhi_gles_fall_run.cmake")
             set_tests_properties(rhi_gles_gl_calls PROPERTIES ENVIRONMENT
                                  "${_ico_gles_env};ICO_GL_EXPECT_CONTEXT=es3.2;ICO_GL_FAKE_CALLS_MS=0"

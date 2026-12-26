@@ -174,8 +174,9 @@ ledger row, whether it may be tried) and its value in `rd_ab_run.h`.
 - **The ways back**: the cull's own self-test, and in play its one fault (a culling
   entry's draw in a multisampled pass, `rd__vu_zero_fault_msaa`; nothing is read back in play),
   still decide whether it is used at all, and a cull that is held or off is never put on trial. A device lost
-  at a replay's start, or a record with the GPU's own sign of a reset (`rd_perf_clock.h`: a hang
-  the driver came back from), stops every trial and leaves every subject at its off arm for the
+  at a replay's start, or a record with the GPU's own sign of a reset (`rd_perf_clock.h`
+  `rd_perf_reset_why`: stamps of finished work unwritten, a picture's first list run twice, or its
+  clock begun again while it had work, but on a virtual graphics device), stops every trial and leaves every subject at its off arm for the
   run, logged once. A hang or watchdog end ends the run; the next start's loss ladder and the
   mark take it from there.
 - **A renderer made again** (a Graphics API switch, the one path that makes it again: `rd_resume`

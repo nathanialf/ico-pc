@@ -31,9 +31,10 @@ bool rd_pp_take_line(RdPpJudge *j, char *out, size_t cap)
     return true;
 }
 
-void rd_pp_init(RdPpJudge *j)
+void rd_pp_init(RdPpJudge *j, bool startOff)
 {
     memset(j, 0, sizeof(*j));
+    j->off = j->startOff = startOff;
     j->stage = j->from = -1;
 }
 
@@ -45,6 +46,11 @@ double rd_pp_cost(double gpuMs, double cpuMs)
 bool rd_pp_wanted(bool prepassOn, bool virtualDevice, bool forced)
 {
     return prepassOn && virtualDevice && !forced;
+}
+
+bool rd_pp_title_scene(bool menu, int stage, int titleStage)
+{
+    return !menu && stage >= 0 && stage == titleStage;
 }
 
 /* a span's form by its place: with, without, without, with */
@@ -95,16 +101,25 @@ static void capCheck(RdPpJudge *j)
 {
     if (j->trials >= RD_PP_TRIALS && !j->capSaid) {
         j->capSaid = true;
-        line(j,
-             "VU pre-pass timed in play: %u times, the most a run: a stage not timed keeps the "
-             "last answer (%s)",
-             (unsigned)RD_PP_TRIALS, word(j->off));
+        line(
+            j,
+            "VU pre-pass timed in play: %u times, the most a renderer: a stage not timed keeps the "
+            "last answer (%s)",
+            (unsigned)RD_PP_TRIALS, word(j->off));
     }
 }
 
-/* the trial ends with no answer; counted: one of the run's RD_PP_TRIALS;
-   timed: the stage is not timed again */
-static void endUnanswered(RdPpJudge *j, const char *why, bool counted, bool timed)
+/* a trial may still begin in the stage: not timed yet, nor cut short too often */
+static bool stageLeft(const RdPpJudge *j, int32_t stage)
+{
+    return stage >= 0 && stage < RD_PP_STAGE_IDS && j->cut[stage] < RD_PP_CUTS &&
+           memFind(j, stage) < 0;
+}
+
+/* the trial ends with no answer.  cut: something outside it ended it, so it is
+   one of its stage's RD_PP_CUTS and not of the renderer's RD_PP_TRIALS; timed:
+   the stage is not timed again */
+static void endUnanswered(RdPpJudge *j, const char *why, bool cut, bool timed)
 {
     if (!j->t.active) {
         return;
@@ -113,8 +128,9 @@ static void endUnanswered(RdPpJudge *j, const char *why, bool counted, bool time
          "VU pre-pass timed in play, stage %ld: no answer (%s, %u pairs, %u left out): it stays %s",
          (long)j->t.stage, why, (unsigned)j->t.pairs, (unsigned)j->t.dropped, word(j->off));
     j->t.active = false;
-    if (!counted) {
+    if (cut) {
         j->trials--;
+        j->cut[j->t.stage]++;
     }
     if (timed) {
         memPut(j, j->t.stage, false);
@@ -152,32 +168,46 @@ static void ratePicture(RdPpJudge *j, double nowMs, const RdPpTag *tag, bool kee
          j->rate.afterN * 1000.0 / (nowMs - j->rate.afterMs), word(j->off));
 }
 
+/* how far apart the pairs must be, and how many of them, at n pairs */
+static void askedOf(uint32_t n, double *gain, uint32_t *need)
+{
+    *gain = n == RD_PP_CLEAR_PAIRS ? RD_PP_CLEAR : RD_PP_GAIN;
+    *need = n == RD_PP_PAIRS ? RD_PP_FAVOUR : n;
+}
+
 static void answer(RdPpJudge *j, double nowMs)
 {
     const uint32_t n = j->t.pairs;
+    const bool clear = n == RD_PP_CLEAR_PAIRS;
+    const double least = clear ? RD_PP_CLEAR : 0.0; /* a clear answer asks it of each pair */
     uint32_t dearer = 0, cheaper = 0;
     for (uint32_t i = 0; i < n; i++) {
-        dearer += j->t.r[i] > 0.0;
-        cheaper += j->t.r[i] < 0.0;
+        dearer += j->t.r[i] > least;
+        cheaper += j->t.r[i] < -least;
     }
     const double med = medianOf(j->t.r, n);
-    const uint32_t need = n == RD_PP_EARLY ? RD_PP_EARLY : RD_PP_FAVOUR;
-    const bool off = med >= RD_PP_GAIN && dearer >= need;
-    const bool on = med <= -RD_PP_GAIN && cheaper >= need;
-    if (n == RD_PP_EARLY && !on && !off) {
-        return; /* no early answer: the trial goes on */
+    double gain;
+    uint32_t need;
+    askedOf(n, &gain, &need);
+    const bool off = med >= gain && dearer >= need;
+    const bool on = med <= -gain && cheaper >= need;
+    if (n != RD_PP_PAIRS && !on && !off) {
+        return; /* no clear or early answer: the trial goes on */
     }
     char end[128];
     const bool was = j->off;
     if (on || off) {
         j->off = off;
         j->from = j->t.stage;
+        j->tied = false;
+        j->settled = clear;
         if (off == was) {
             snprintf(end, sizeof(end), "it stays %s", word(off));
         } else {
             snprintf(end, sizeof(end), "%s from here (it was %s)", word(off), word(was));
         }
     } else {
+        j->tied = j->from < 0;
         snprintf(end, sizeof(end),
                  "no clear difference (%.0f %% and %u of %u one way are asked): it stays %s",
                  RD_PP_GAIN * 100.0, (unsigned)RD_PP_FAVOUR, (unsigned)RD_PP_PAIRS, word(was));
@@ -191,11 +221,15 @@ static void answer(RdPpJudge *j, double nowMs)
     line(j,
          "VU pre-pass timed in play, stage %ld: %u pairs%s, a picture with it %.1f ms (GPU %.1f, "
          "render thread %.1f), without it %.1f ms (GPU %.1f, render thread %.1f); the median pair "
-         "%.1f %% %s with it, %u of %u %s, %u left out: %s",
-         (long)j->t.stage, (unsigned)n, n == RD_PP_EARLY ? " (all one way: the early answer)" : "",
+         "%.1f %% %s with it, %u of %u %s, %u left out: %s%s",
+         (long)j->t.stage, (unsigned)n,
+         clear              ? " (each at least 1.5 times apart: the clear answer)"
+         : n == RD_PP_EARLY ? " (all one way: the early answer)"
+                            : "",
          m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], fabs(exp(med) - 1.0) * 100.0,
          med > 0.0 ? "dearer" : "cheaper", (unsigned)(med > 0.0 ? dearer : cheaper), (unsigned)n,
-         med > 0.0 ? "dearer" : "cheaper", (unsigned)j->t.dropped, end);
+         med > 0.0 ? "dearer" : "cheaper", (unsigned)j->t.dropped, end,
+         clear ? "; no other stage is timed" : "");
     j->t.active = false;
     j->answered = true;
     j->answerMs = nowMs;
@@ -210,10 +244,12 @@ static void answer(RdPpJudge *j, double nowMs)
 const char *rd_pp_why_none(const RdPpJudge *j, double nowMs, bool ready)
 {
     return j->t.active                   ? "being timed"
-           : j->stopped                  ? "no more on this start: the graphics device was lost"
-           : j->trials >= RD_PP_TRIALS   ? "the run's trials are used up"
-           : !j->scenery || j->stage < 0 ? "no play or cutscene now"
+           : j->stopped                  ? j->stopWhy
+           : j->settled                  ? "answered clearly: no other stage is timed"
+           : j->trials >= RD_PP_TRIALS   ? "this renderer's trials are used up"
+           : !j->scenery || j->stage < 0 ? "no play, cutscene or title scene now"
            : memFind(j, j->stage) >= 0   ? "this stage was timed"
+           : !stageLeft(j, j->stage) ? "this stage's trials were cut short: the next stage's turn"
            : j->answered && nowMs - j->answerMs < RD_PP_GAP_MS ? "too soon after the last answer"
            : nowMs - j->stageMs < RD_PP_START_MS               ? "the scenery has just begun"
            : !ready ? "too few pictures in a row had work for it and every pipeline made"
@@ -222,23 +258,32 @@ const char *rd_pp_why_none(const RdPpJudge *j, double nowMs, bool ready)
 
 bool rd_pp_may_time(const RdPpJudge *j)
 {
-    return j->t.active || (!j->stopped && j->scenery && j->stage >= 0 && j->trials < RD_PP_TRIALS &&
-                           memFind(j, j->stage) < 0);
+    return j->t.active || (!j->stopped && !j->settled && j->scenery && j->trials < RD_PP_TRIALS &&
+                           stageLeft(j, j->stage));
 }
 
-bool rd_pp_may_off(const RdPpJudge *j)
+bool rd_pp_may_on(const RdPpJudge *j)
 {
-    bool off = j->off;
+    bool on = !j->off;
     for (int i = 0; i < j->nMem; i++) {
-        off = off || j->mem[i].off;
+        on = on || (j->mem[i].answered && !j->mem[i].off);
     }
-    return off || j->t.active || (!j->stopped && j->trials < RD_PP_TRIALS);
+    return on || j->t.active || (!j->stopped && !j->settled && j->trials < RD_PP_TRIALS);
+}
+
+RdPpWay rd_pp_way(const RdPpJudge *j)
+{
+    return !j->off        ? RD_PP_WAY_ON_MEASURED /* nothing else turns it on */
+           : j->from >= 0 ? RD_PP_WAY_OFF_MEASURED
+           : j->tied      ? RD_PP_WAY_OFF_SAME
+           : !j->t.active && (j->stopped || j->trials >= RD_PP_TRIALS) ? RD_PP_WAY_OFF_NEVER
+                                                                       : RD_PP_WAY_OFF_UNTIMED;
 }
 
 RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool ready)
 {
     if (stage != j->stage) {
-        endUnanswered(j, "the stage ended", false, false);
+        endUnanswered(j, "the stage ended", true, false);
         j->stage = stage;
         j->stageMs = nowMs;
         j->rate.after = false;
@@ -248,14 +293,15 @@ RdPpTag rd_pp_begin(RdPpJudge *j, int32_t stage, double nowMs, bool keep, bool r
             j->from = stage;
         }
     }
-    if (j->t.active && (j->t.pairs == RD_PP_EARLY || j->t.pairs == RD_PP_PAIRS)) {
+    if (j->t.active && (j->t.pairs == RD_PP_CLEAR_PAIRS || j->t.pairs == RD_PP_EARLY ||
+                        j->t.pairs == RD_PP_PAIRS)) {
         answer(j, nowMs);
     }
     if (j->t.active && j->t.seq >= RD_PP_GIVE_UP) {
-        endUnanswered(j, "too few pictures could be compared", true, true);
+        endUnanswered(j, "too few pictures could be compared", false, true);
     }
-    if (!j->t.active && !j->stopped && j->scenery && ready && stage >= 0 &&
-        j->trials < RD_PP_TRIALS && memFind(j, stage) < 0 && nowMs - j->stageMs >= RD_PP_START_MS &&
+    if (!j->t.active && !j->stopped && !j->settled && j->scenery && ready &&
+        j->trials < RD_PP_TRIALS && stageLeft(j, stage) && nowMs - j->stageMs >= RD_PP_START_MS &&
         (!j->answered || nowMs - j->answerMs >= RD_PP_GAP_MS)) {
         memset(&j->t, 0, sizeof(j->t));
         j->t.active = true;
@@ -355,7 +401,7 @@ void rd_pp_collect(RdPpJudge *j, const RdPpIn *in)
 
 void rd_pp_break(RdPpJudge *j, const char *why, double nowMs)
 {
-    endUnanswered(j, why, false, false);
+    endUnanswered(j, why, true, false);
     j->stageMs = nowMs;
     j->rate.after = false;
 }
@@ -368,22 +414,32 @@ void rd_pp_scenery(RdPpJudge *j, bool scenery, double nowMs)
     j->scenery = scenery;
 }
 
-void rd_pp_forget(RdPpJudge *j)
+void rd_pp_forget(RdPpJudge *j, bool startOff)
 {
-    const uint32_t serial = j->serial, trials = j->trials;
+    const uint32_t serial = j->serial;
     const uint16_t epoch = (uint16_t)(j->epoch + 1u);
-    const bool stopped = j->stopped;
-    rd_pp_init(j);
+    const bool lost = j->lost;
+    char why[RD_PP_WHY];
+    memcpy(why, j->stopWhy, sizeof(why));
+    rd_pp_init(j, startOff);
     j->serial = serial;
-    j->trials = trials;
     j->epoch = epoch;
-    j->stopped = stopped;
+    if (lost) {
+        j->lost = j->stopped = true;
+        memcpy(j->stopWhy, why, sizeof(why));
+    }
 }
 
-void rd_pp_stop(RdPpJudge *j)
+void rd_pp_stop(RdPpJudge *j, const char *why, bool lost)
 {
-    endUnanswered(j, "the graphics device was lost", true, false);
+    if (j->stopped && (j->lost || !lost)) {
+        return; /* the first reason stands, a loss over a hang */
+    }
+    endUnanswered(j, why, false, false);
     j->stopped = true;
+    j->lost = lost;
+    snprintf(j->stopWhy, sizeof(j->stopWhy), "no more on this %s: %s", lost ? "start" : "renderer",
+             why);
 }
 
 void rd_pp_block_add(RdPpBlock *b, bool off, double gpuMs, double cpuMs, double preMs,
@@ -408,7 +464,7 @@ size_t rd_pp_block_text(const RdPpBlock *b, const RdPpJudge *j, char *out, size_
     if (j->from >= 0) {
         snprintf(why, sizeof(why), "stage %ld's answer", (long)j->from);
     } else {
-        snprintf(why, sizeof(why), "no answer yet");
+        snprintf(why, sizeof(why), "%s", j->tied ? "no clear difference" : "no answer yet");
     }
     if (b->n[0]) {
         const double n = b->n[0];

@@ -1185,6 +1185,15 @@ uint32_t rd_perf_passes_of(uint32_t replay, const RdPerfPass **out)
 /* the last timed record's last timestamp and its replay, for the next
    one's gpuGapNs (rd_perf_gap.h; a new device's clock starts again) */
 static RdPerfGap s_gap;
+static double s_gapStartMs; /* that replay's start on the CPU's clock */
+
+/* the driver itself says that another machine draws (rhi.h): its clock is that
+   machine's (rd_perf_clock.h rd_perf_reset_sign_clockless) */
+static bool virtualDevice(void)
+{
+    const RhiLimits *l = rhi_limits();
+    return l != NULL && l->firstDrawCompiles;
+}
 
 void rd__perf_reset(void)
 {
@@ -1397,8 +1406,15 @@ static void gpuGap(RdPerfRecord *r, uint64_t t0, uint64_t last)
 
     uint64_t back;
     static uint32_t s_backLogged;
+    static double s_backMs; /* the last one's, on the CPU's clock */
+    const double now = rd__now_ms(), wallMs = now - s_gapStartMs;
+    const uint64_t lastWas = s_gap.lastNs;
 
+    s_gapStartMs = r->startMs;
     if (rd_perf_gap_step_ex(&s_gap, r->replay, t0, last, &gap, &skipped, &back)) {
+        if (virtualDevice() && rd_perf_gap_jumped((double)gap / 1e6, wallMs)) {
+            return; /* the clock jumped ahead between the two: no gap */
+        }
         r->gpuGapNs = gap;
         r->gpuGapSkipped = skipped;
         r->gpuGapValid = 1;
@@ -1406,10 +1422,12 @@ static void gpuGap(RdPerfRecord *r, uint64_t t0, uint64_t last)
         r->gpuGapBackNs = back;
         const uint32_t n = ++s_backLogged;
         if (n <= 8u || n % 100u == 0u) {
-            rd__log("GPU timestamps: the clock went back %.1f ms at replay %u (restart %u of the "
-                    "run; the time a restarted counter had run, not an overlap of replays)",
-                    (double)back / 1e6, r->replay, n);
+            char line[512];
+            rd_perf_gap_back_text(virtualDevice(), back, r->replay, n, lastWas, t0,
+                                  n > 1u ? (now - s_backMs) / 1000.0 : 0, line, sizeof(line));
+            rd__log("%s", line);
         }
+        s_backMs = now;
     }
 }
 
@@ -1655,7 +1673,17 @@ void rd__perf_collect_gpu(void)
     const PerfStamps *ps = &s_pendingStamps[slot];
     s_pendingValid[slot] = false;
     uint64_t ts[RHI_MAX_TIMESTAMPS];
-    const uint32_t n = g_rd.hasDevice ? rhi_read_timestamps(ts, RHI_MAX_TIMESTAMPS) : 0;
+    uint32_t n = g_rd.hasDevice ? rhi_read_timestamps(ts, RHI_MAX_TIMESTAMPS) : 0;
+    if (n > RD_PERF_TS_BEGIN && ts[RD_PERF_TS_BEGIN] != 0 && virtualDevice()) {
+        uint64_t most = ts[RD_PERF_TS_BEGIN];
+        for (uint32_t k = 0; k < ps->count; k++) {
+            most = ps->order[k] < n && ts[ps->order[k]] > most ? ts[ps->order[k]] : most;
+        }
+        if (rd_perf_gap_jumped((double)(most - ts[RD_PERF_TS_BEGIN]) / 1e6,
+                               rd__now_ms() - r->startMs)) {
+            n = 0; /* the clock jumped ahead in this picture: as one without stamps */
+        }
+    }
     /* the busy clock (OpenGL): the same stamps without the GPU's waits for
        the CPU */
     uint64_t busy[RHI_MAX_TIMESTAMPS];
@@ -1753,10 +1781,11 @@ void rd__perf_collect_gpu(void)
         }
     } else if (r->gpuGapBackNs != 0) {
         /* no slot clock (OpenGL, Direct3D): a counter restart judged by the
-           notes alone */
-        const int idle = __atomic_load_n(&s_idleNotes, __ATOMIC_ACQUIRE) != s_pendingNotes[slot];
-        r->gpuResetSign = (uint8_t)rd_perf_reset_sign(0, false, r->gpuGapBackNs, idle);
-        r->gpuIdleMs = idle ? -1.0 : 0.0;
+           notes alone, and on a virtual device by what its clock is */
+        const bool noted = __atomic_load_n(&s_idleNotes, __ATOMIC_ACQUIRE) != s_pendingNotes[slot];
+        r->gpuResetSign =
+            (uint8_t)rd_perf_reset_sign_clockless(r->gpuGapBackNs, noted, virtualDevice());
+        r->gpuIdleMs = noted ? -1.0 : 0.0;
     }
     /* the picture-health report (rd_health.h, issue 179): counts and a
        compare a record, nothing switched */

@@ -47,6 +47,9 @@ enum {
 static int s_statsBuilt;
 static int s_statBack = -1;
 static int s_statLabel[STAT_LINES], s_statValue[STAT_LINES];
+/* the line under them: how the 3D scenes are drawn (ui_settings_set_scene_way_query) */
+static int s_wayLabel = -1, s_wayValue = -1;
+static int (*s_wayQuery)(void);
 
 /* The pause menu's right side: a block that ends at x STATS_RIGHT, the
    menu's own left margin mirrored (the pause rows' letters start
@@ -77,31 +80,61 @@ static const int kStatLabel[STAT_LINES] = {
     UI_STR_STATS_PLAY_TIME, UI_STR_STATS_DEATHS, UI_STR_STATS_CAPTURES, UI_STR_STATS_SAVES,
     UI_STR_STATS_ENEMIES,   UI_STR_DIFF_LINE,    UI_STR_STATS_AREA};
 
+/* the way's words, 0 where there is none to tell */
+static int wayStr(void)
+{
+    switch (s_wayQuery != NULL ? s_wayQuery() : 0) {
+    case 1:
+        return UI_STR_STATS_WAY_UNTIMED;
+    case 2: /* the quicker */
+    case 4: /* no clear difference */
+        return UI_STR_STATS_WAY_DIRECT;
+    case 3:
+        return UI_STR_STATS_WAY_STEPS;
+    case 5:
+        return UI_STR_STATS_WAY_NEVER;
+    default:
+        return 0;
+    }
+}
+
+void ui_settings_set_scene_way_query(int (*fn)(void))
+{
+    s_wayQuery = fn;
+}
+
+static int addLine(int y, int label, int *l, int *v)
+{
+    *l = ui_settings_add_row(STATS_X, y, STATS_W, 2 * STATS_PITCH, 0, -1, label, label ? NULL : " ",
+                             UI__NOTE_SIZE, UI_ALIGN_LEFT);
+    *v = ui_settings_add_row(STATS_X, y, STATS_W, 2 * STATS_PITCH, 0, -1, 0, " ", UI__NOTE_SIZE,
+                             UI_ALIGN_RIGHT);
+    if (*l < 0 || *v < 0) {
+        return 0;
+    }
+    P(*l)->defaultMask = P(*v)->defaultMask = 1;
+    /* the menus' lettering with its outline (nothing behind the lines
+       sets them off); the label in the dim tone */
+    lt_ext_set_dim(*l, 1);
+    return 1;
+}
+
 /* each line's label and value; returns the last row */
 int ui__journey_build(void)
 {
-    int last = -1;
     s_statBack = -1;  /* no panel behind the lines */
     (void)s_statBack; /* kept: a state's layout names it */
     for (int i = 0; i < STAT_LINES; i++) {
-        const int y = STATS_Y + i * STATS_PITCH;
-        s_statLabel[i] =
-            ui_settings_add_row(STATS_X, y, STATS_W, 2 * STATS_PITCH, 0, -1, kStatLabel[i],
-                                kStatLabel[i] ? NULL : " ", UI__NOTE_SIZE, UI_ALIGN_LEFT);
-        s_statValue[i] = ui_settings_add_row(STATS_X, y, STATS_W, 2 * STATS_PITCH, 0, -1, 0, " ",
-                                             UI__NOTE_SIZE, UI_ALIGN_RIGHT);
-        if (s_statLabel[i] < 0 || s_statValue[i] < 0) {
+        if (!addLine(STATS_Y + i * STATS_PITCH, kStatLabel[i], &s_statLabel[i], &s_statValue[i])) {
             return -1;
         }
-        P(s_statLabel[i])->defaultMask = P(s_statValue[i])->defaultMask = 1;
         lt_ext_set_counter(s_statValue[i], i == STAT_PLAY_TIME);
-        /* the menus' lettering with its outline (nothing behind the lines
-           sets them off); the label in the dim tone */
-        lt_ext_set_dim(s_statLabel[i], 1);
-        last = s_statValue[i];
+    }
+    if (!addLine(STATS_Y + STAT_LINES * STATS_PITCH, UI_STR_STATS_WAY, &s_wayLabel, &s_wayValue)) {
+        return -1;
     }
     s_statsBuilt = 1;
-    return last;
+    return s_wayValue;
 }
 
 /* The play time as the save screen shows it: layout_action.c playTime's
@@ -151,6 +184,33 @@ const char *ui__settings_area_name(int stage)
         }
     }
     return NULL;
+}
+
+/* a line at y in the block (bx, bw), or hidden (vis 0) */
+static void placeLine(int label, int value, int str, const char *text, int vis, int y, int bx,
+                      int bw)
+{
+    LtProperty *l = P(label), *v = P(value);
+    l->defaultMask = v->defaultMask = vis ? 0 : 1;
+    lt_mask_property(label, vis ? 0 : 1);
+    lt_mask_property(value, vis ? 0 : 1);
+    if (!vis) {
+        return;
+    }
+    /* the value at the right, whole; the label's box ends STATS_GAP
+       before it, so a long label in another language is set smaller
+       (layout_ext.c's fit) instead of running into the value */
+    const float vw = text[0] ? ui_measure_menu_text(UI__NOTE_SIZE, text) : 0.0f;
+    int lw = bw - (int)(vw + 0.999f) - (text[0] ? STATS_GAP : 0);
+    lw = lw < bw / 3 ? bw / 3 : lw;
+    l->dispY = v->dispY = y;
+    l->dispX = v->dispX = bx;
+    l->dispW = lw;
+    v->dispW = bw;
+    lt_ext_set_text(value, text[0] ? text : " ");
+    if (str) {
+        lt_ext_set_str(label, str);
+    }
 }
 
 /* Shows the lines (show) or hides them, each pause frame: the layout code
@@ -204,6 +264,13 @@ void ui__journey_show(int show)
         const float w = lw + vw + (val[0] ? STATS_GAP : 0);
         wide = w > wide ? w : wide;
     }
+    const int wayId = show ? wayStr() : 0;
+    const char *way = wayId ? ui_str((UiStrId)wayId) : "";
+    if (wayId) {
+        const float w = ui_measure_menu_text(UI__NOTE_SIZE, ui_str(UI_STR_STATS_WAY)) +
+                        ui_measure_menu_text(UI__NOTE_SIZE, way) + STATS_GAP;
+        wide = w > wide ? w : wide;
+    }
     const int bw = wide >= (float)STATS_W ? STATS_W : (int)(wide + 0.999f);
     const int bx = STATS_RIGHT - bw;
     /* the first line centred on Options' word, wherever the disc's data
@@ -217,31 +284,12 @@ void ui__journey_show(int show)
     int shown = 0;
     for (int k = 0; k < STAT_LINES; k++) {
         const int i = kOrder[k];
-        const int vis = on[i];
-        LtProperty *l = P(s_statLabel[i]), *v = P(s_statValue[i]);
-        l->defaultMask = v->defaultMask = vis ? 0 : 1;
-        lt_mask_property(s_statLabel[i], vis ? 0 : 1);
-        lt_mask_property(s_statValue[i], vis ? 0 : 1);
-        if (!vis) {
-            continue;
-        }
-        /* the value at the right, whole; the label's box ends STATS_GAP
-           before it, so a long label in another language is set smaller
-           (layout_ext.c's fit) instead of running into the value */
-        const int y = top + shown * STATS_PITCH + (k >= 3 ? STATS_GROUP_GAP : 0);
-        const float vw = text[i][0] ? ui_measure_menu_text(UI__NOTE_SIZE, text[i]) : 0.0f;
-        int lw = bw - (int)(vw + 0.999f) - (text[i][0] ? STATS_GAP : 0);
-        lw = lw < bw / 3 ? bw / 3 : lw;
-        l->dispY = v->dispY = y;
-        l->dispX = v->dispX = bx;
-        l->dispW = lw;
-        v->dispW = bw;
-        lt_ext_set_text(s_statValue[i], text[i][0] ? text[i] : " ");
-        if (kStatLabel[i]) {
-            lt_ext_set_str(s_statLabel[i], kStatLabel[i]);
-        }
-        shown++;
+        placeLine(s_statLabel[i], s_statValue[i], kStatLabel[i], text[i], on[i],
+                  top + shown * STATS_PITCH + (k >= 3 ? STATS_GROUP_GAP : 0), bx, bw);
+        shown += on[i];
     }
+    placeLine(s_wayLabel, s_wayValue, UI_STR_STATS_WAY, way, wayId != 0,
+              top + shown * STATS_PITCH + 2 * STATS_GROUP_GAP, bx, bw);
 }
 
 void ui__journey_reset(void)
@@ -251,4 +299,5 @@ void ui__journey_reset(void)
     for (int i = 0; i < STAT_LINES; i++) {
         s_statLabel[i] = s_statValue[i] = -1;
     }
+    s_wayLabel = s_wayValue = -1;
 }

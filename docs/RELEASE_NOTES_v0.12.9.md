@@ -1,7 +1,13 @@
 # ICO PC v0.12.9
 
+## New
+
+- On a Chromebook that draws with its graphics chip, the pause menu says which way the 3D scenes are drawn and whether the game has timed it.
+
 ## Fixed
 
 - Android save states made with v0.12.8 resume where they were saved. Until version 1.0 a state from another version may still go back to its last checkpoint.
 - On some Chromebooks the game could settle on a slow way of sending textures to the graphics chip while it was starting, and stay slow until it was closed. It now keeps checking while you play and changes over when the other way is quicker.
 - In the model viewer, animated models such as Yorda, the guards and the shadows ran slower than still ones, most of all on Chromebooks: the frame number on screen made the game send new text to the graphics chip on every step. Numbers that change all the time, here and in the frame rate counter, play time and progress notes, no longer do that.
+- On a Chromebook that draws with its graphics chip through OpenGL, the 3D scenes could stay at about 7 pictures a second: the game mistook a small step in the graphics chip's clock for a hang and stopped comparing its two ways of drawing. It now starts with the way that was quick there and changes only when it has measured the other as quicker.
+- The v0.12.8 notes said the game measures while you play which of two ways of drawing the 3D scenes is quicker on a Chromebook's graphics chip. That only happens with OpenGL; with OpenGL ES the game keeps the direct way, and the pause menu now says so.

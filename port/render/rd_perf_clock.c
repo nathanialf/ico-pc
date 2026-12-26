@@ -284,6 +284,23 @@ bool rd_perf_reset_counted(int sign)
     return sign == RD_RESET_HANG || sign == RD_RESET_TWICE || sign == RD_RESET_RESTART;
 }
 
+const char *rd_perf_reset_why(int sign)
+{
+    return sign == RD_RESET_HANG
+               ? "the GPU's own sign of a hang (stamps of finished work unwritten)"
+           : sign == RD_RESET_TWICE
+               ? "the GPU's own sign of a hang (a picture's first list run twice)"
+           : sign == RD_RESET_RESTART
+               ? "the GPU's own sign of a reset (its clock began again while it had work)"
+               : NULL;
+}
+
+int rd_perf_reset_sign_clockless(uint64_t backNs, bool noted, bool virtualDevice)
+{
+    const int sign = rd_perf_reset_sign(0, false, backNs, noted);
+    return virtualDevice && sign == RD_RESET_RESTART ? RD_RESET_NONE : sign;
+}
+
 int rd_perf_idle(const RdPerfIdleIn *in, double *idleMs)
 {
     *idleMs = 0.0;

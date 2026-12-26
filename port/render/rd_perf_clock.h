@@ -134,6 +134,27 @@ enum { RD_RESET_NONE = 0, RD_RESET_HANG, RD_RESET_TWICE, RD_RESET_RESTART, RD_RE
 int rd_perf_reset_sign(unsigned missing, bool ranTwice, uint64_t backNs, int idle);
 /* HANG, TWICE and RESTART: the signs counted */
 bool rd_perf_reset_counted(int sign);
+/* A counted sign in words for the log (a literal), NULL for the others: what
+   ends the timings in play (rd_ab_run.c).  A lone RESTART is one: issue 123's
+   stalls on an Adreno came with the counter begun again and every stamp
+   written, and a hang the driver came back from fits them best */
+const char *rd_perf_reset_why(int sign);
+/* The sign where the backend has no slot clock (rhi_read_timestamp_clock:
+   OpenGL, Direct3D), so that a missing stamp or a second run cannot be seen:
+   the counter's step and the notes alone (noted: a span the game was not
+   presenting before it).  On a device with a driver of its own as above:
+   RESTART, or IDLE when noted.
+   virtualDevice: the driver itself says that it hands the work to another
+   machine's (RhiLimits.firstDrawCompiles).  The time read there is made by
+   that machine's driver from its own counter, and a step is taken as how it
+   counts, NONE: the steps seen there, 300 to 355 ms back every 222 to 225 s
+   with the pictures' times as before, fit a 19.2 MHz counter whose two halves
+   are scaled apart, as Mesa's intel_device_info_timebase_scale
+   (src/intel/dev/intel_device_info.h) does (357.9 ms every 223.7 s); the
+   host's driver and its version are not known.  A hang of the host that ends
+   without the device being lost leaves no sign there: OpenGL's reset status
+   is not asked for (port/rhi/gl) */
+int rd_perf_reset_sign_clockless(uint64_t backNs, bool noted, bool virtualDevice);
 
 /* Whether the GPU had no work before a replay (rd_perf_reset_sign's idle):
  * firstSubmitMs this replay's first submit; prevEndMs the replay before's

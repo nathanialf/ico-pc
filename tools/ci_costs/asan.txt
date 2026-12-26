@@ -481,6 +481,7 @@ rd_check_apart 0.02  # estimate: a run on a build PC (linux-x64, gcc)
 rd_check_diag 0.10
 rd_check_record 0.01
 rd_check_record_runs 15.42
+rd_clock_step 76.50  # estimate: 25.5 s on the build PC (linux-x64, gcc) times 3
 rd_cmd_skip 1.00
 rd_cmd_skip_ab 3055.05
 rd_comp_spec 0.03
@@ -813,7 +814,7 @@ rd_gsbase_gl 13.32
 rd_gsbase_mali 6.64
 rd_hash 0.01
 rd_health 0.01
-rd_held_make 15.90  # estimate: 5.3 s on the build PC (linux-x64, gcc) times 3
+rd_held_make 57.00  # estimate: 19.0 s on the build PC (linux-x64, gcc) times 3
 rd_hold 0.00
 rd_hold_ab 50.87
 rd_hold_ab_late 30.77

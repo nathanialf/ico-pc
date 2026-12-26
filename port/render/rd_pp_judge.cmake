@@ -34,7 +34,7 @@ endif()
 #                     the two without it recording no pass
 #   rd_pp_judge_keys  every pipeline the frames draw with in the start-up set, the
 #                     game's own start-up tests run first or not, and what the
-#                     form without it asks for in the second set
+#                     form with it asks for in the second set
 #   rd_held_make      what neither set holds and the second set made while the
 #                     picture is held, none between two pictures of play, also for
 #                     a command left out so far and for another mesh
@@ -56,20 +56,20 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET ico_rhi_opengl
         file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/pp_judge_${_m}")
         set(_pj_out "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/pp_judge_${_m}")
         set(_pj_a "ICO_RD_AB=on")
-        set(_pj_ra "stats: VU pre-pass timed in play .on.: [1-9][0-9]* replays with it, 0 without")
+        set(_pj_ra "stats: VU pre-pass timed in play .off.: [1-9][0-9]* replays with it, 0 without")
         set(_pj_more -DFX_A=prepass_vertices)
         if(_m STREQUAL "ab")
             set(_pj_b "ICO_RD_AB=off")
-            set(_pj_rb "stats: VU pre-pass on: 0 passes.*timed in play .on.: 0 replays with it, [1-9][0-9]* without[^\n]*recorded: 0 with it, 0 without")
+            set(_pj_rb "stats: VU pre-pass on: 0 passes.*timed in play .off.: 0 replays with it, [1-9][0-9]* without[^\n]*recorded: 0 with it, 0 without")
         elseif(_m STREQUAL "alt")
             set(_pj_b "ICO_RD_AB=alt")
-            set(_pj_rb "stats: VU pre-pass timed in play .on.: 2 replays with it, 2 without[^\n]*recorded: [1-9][0-9]* with it, 0 without")
+            set(_pj_rb "stats: VU pre-pass timed in play .off.: 2 replays with it, 2 without[^\n]*recorded: [1-9][0-9]* with it, 0 without")
             list(APPEND _pj_more "-DARGS=--repeat|4")
         else()
             set(_pj_b "ICO_RD_AB=off")
             set(_pj_ra "stats: VU pre-pass on: [1-9][0-9]* passes")
             set(_pj_rb "${_pj_ra}")
-            list(APPEND _pj_more -DFX_B=prepass_vertices "-DFORBID_B=timed in play .on.:")
+            list(APPEND _pj_more -DFX_B=prepass_vertices "-DFORBID_B=timed in play")
         endif()
         if(_m STREQUAL "keys")
             add_test(NAME rd_pp_judge_keys
@@ -89,6 +89,16 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool AND TARGET ico_rhi_opengl
         set_tests_properties(rd_pp_judge_${_m} PROPERTIES LABELS "gl;gl43" TIMEOUT 900
             SKIP_REGULAR_EXPRESSION "SKIP:" ENVIRONMENT "${_pj_env}")
     endforeach()
+    # rd_clock_step: the driver's clock steps back or ahead between pictures, on a
+    # virtual device and on one with a driver of its own
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/clock_step")
+    list(REMOVE_ITEM _pj_in "-DLIST=${ICO_FIXTURE_DIR}/lists/pp_judge.txt")
+    add_test(NAME rd_clock_step
+             COMMAND "${CMAKE_COMMAND}" ${_pj_in} "-DLIST=${ICO_FIXTURE_DIR}/lists/clock_step.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/clock_step"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_clock_step.cmake")
+    set_tests_properties(rd_clock_step PROPERTIES LABELS "gl;gl43" TIMEOUT 300
+        SKIP_REGULAR_EXPRESSION "SKIP:" ENVIRONMENT "${_pj_gl}")
     add_test(NAME rd_held_make COMMAND rd_held_make_test)
     set_tests_properties(rd_held_make PROPERTIES LABELS "gl;gl43" TIMEOUT 300 SKIP_RETURN_CODE 77
         ENVIRONMENT "${_pj_gl};ICO_GL_FAKE_LATE_COMPILE_MS=1")

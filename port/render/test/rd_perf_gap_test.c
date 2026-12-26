@@ -19,6 +19,7 @@
  *                again): no gap, measured from it after.
  */
 #include <stdio.h>
+#include <string.h>
 #include "rd_perf_gap.h"
 
 static int failures;
@@ -32,6 +33,60 @@ static int failures;
     } while (0)
 
 #define MS 1000000ull
+
+/* A 19.2 MHz counter turned to ns with its two 32-bit halves scaled apart, each
+   without its remainder */
+static uint64_t scaledHalves(double wallMs)
+{
+    const uint64_t c = (uint64_t)(wallMs * 19200.0);
+    const uint64_t high = (c >> 32) * 1000000000ull / 19200000ull;
+    const uint64_t low = (c & 0xffffffffull) * 1000000000ull / 19200000ull;
+    return (high << 32) + low;
+}
+
+/* 50 minutes of 118 ms pictures 2 ms apart on that clock: of 13 steps twelve go
+   back 357.9 ms and the twelfth 3.94 s ahead.  What is measured of a picture or
+   a gap (rd_perf.c on a virtual device) never holds the step ahead */
+static void testScaledHalves(void)
+{
+    RdPerfGap g = {0, 0, 0, 0};
+    uint32_t back = 0, ahead = 0, cut = 0, kept = 0, replay = 0;
+    double most = 0.0, mostGap = 0.0, before = 0.0;
+    for (double t = 1000.0; t < 13.5 * 223696.2; t += 120.0) {
+        const uint64_t a = scaledHalves(t), z = scaledHalves(t + 118.0);
+        /* recorded 5 ms before the GPU began, read 60 ms after it ended */
+        const double start = t - 5.0, read = t + 178.0;
+        int64_t gap;
+        uint32_t skipped;
+        uint64_t backNs;
+        const double ms = z > a ? (double)(z - a) / 1e6 : 0.0;
+        replay++;
+        if (rd_perf_gap_jumped(ms, read - start)) {
+            ahead++; /* as a picture without stamps */
+            CHECK(ms > 4000.0 && ms < 4060.0);
+            continue;
+        }
+        cut += z < a; /* a step back inside it: the stamps after it left out */
+        kept++;
+        most = ms > most ? ms : most;
+        const bool ok = rd_perf_gap_step_ex(&g, replay, a, z > a ? z : a, &gap, &skipped, &backNs);
+        if (ok && rd_perf_gap_jumped((double)gap / 1e6, read - before)) {
+            ahead++;
+        } else if (ok && (double)gap / 1e6 > mostGap) {
+            mostGap = (double)gap / 1e6;
+        }
+        back += backNs != 0;
+        before = start;
+    }
+    printf("  %u pictures kept, %u steps back between two, %u inside one, %u ahead; the longest "
+           "picture %.1f ms, gap %.1f ms\n",
+           (unsigned)kept, (unsigned)back, (unsigned)cut, (unsigned)ahead, most, mostGap);
+    CHECK(back + cut >= 12 && back + cut <= 24 && ahead >= 1 && ahead <= 2);
+    CHECK(most < 118.1 && mostGap < 125.0);
+    /* the bound itself: a long picture that took its time is no jump */
+    CHECK(!rd_perf_gap_jumped(9000.0, 9001.0) && !rd_perf_gap_jumped(1100.0, 100.0));
+    CHECK(rd_perf_gap_jumped(1100.1, 100.0) && !rd_perf_gap_jumped(-357.9, 2.0));
+}
 
 int main(void)
 {
@@ -93,6 +148,28 @@ int main(void)
         /* the wrapper reports a restart as no gap */
         CHECK(!rd_perf_gap_step(&h, 788, 10 * MS, 40 * MS, &gp, &sk) && h.restarts == 2);
     }
+    /* the line.  A device's own driver: what the counter had run */
+    {
+        char l[512];
+        (void)rd_perf_gap_back_text(false, 20699400000ull, 785, 1, 1, 2, 9.0, l, sizeof(l));
+        CHECK(strcmp(l, "GPU timestamps: the clock went back 20699.4 ms at replay 785 (restart 1 "
+                        "of the run; the time a restarted counter had run, not an overlap of "
+                        "replays)") == 0);
+        /* a virtual device: a small step that runs on, or a counter near 0 */
+        (void)rd_perf_gap_back_text(true, 330200000ull, 6321, 1, 110330 * MS, 109999800000ull, 0.0,
+                                    l, sizeof(l));
+        CHECK(strcmp(l, "GPU timestamps: the clock went back 330.2 ms at replay 6321, from 110.330 "
+                        "s to 110.000 s (1 of the run): a small step, and the time runs on from "
+                        "there; on a virtual graphics device not taken as a reset") == 0);
+        (void)rd_perf_gap_back_text(true, 350 * MS, 12000, 2, 335000 * MS, 334650 * MS, 224.7, l,
+                                    sizeof(l));
+        CHECK(strstr(l, "(2 of the run, 224.7 s after the one before): a small step") != NULL);
+        (void)rd_perf_gap_back_text(true, 3578000 * MS, 785, 1, 3578400 * MS, 400 * MS, 0.0, l,
+                                    sizeof(l));
+        CHECK(strstr(l, "went back 3578000.0 ms") != NULL &&
+              strstr(l, "the counter began again near 0") != NULL);
+    }
+    testScaledHalves();
     printf("rd_perf_gap_test: %s\n", failures ? "FAILED" : "ok");
     return failures ? 1 : 0;
 }

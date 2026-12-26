@@ -54,6 +54,7 @@
 #include "rhi_start_note.h" /* the failed-start box's reasons */
 #include "sched.h"
 #include "settings.h"
+#include "settings_journey.h"
 #include "shortcuts.h"        /* the shortcuts' presses: shortcut_dispatch */
 #include "start_music_host.h" /* the start-up screen's music */
 #include "startup_retry.h"
@@ -2841,6 +2842,7 @@ open_window:
     }
     /* Main > Disc, shown with two or more discs' game data */
     ui_settings_set_disc_handler(ico_host_disc_archive_present);
+    ui_settings_set_scene_way_query(rd_scene_way); /* the pause menu's line */
     /* Main > Save a picture for a bug report (above Developer mode, always shown) */
     ui_settings_set_frame_dump_handler(report_picture_arm);
     dumps_folder_tell(); /* the folder its texts and F12's notice name */

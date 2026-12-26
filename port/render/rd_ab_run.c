@@ -59,6 +59,7 @@ static uint32_t s_ledOn[RD_AB_SUBJECTS], s_ledOff[RD_AB_SUBJECTS], s_ledTrials[R
 static long s_fakeLoss;    /* ICO_RD_AB_FAKE_LOSS: the replay N */
 static uint32_t s_replays; /* begun this run */
 static int s_scenery;      /* __atomic: the game shows scenery now (rd_ab_scenery) */
+static int s_title;        /* __atomic: the title's scene (rd_ab_title_scene) */
 static bool s_tainted;     /* the replay being made drew a build for an unmade pipeline */
 
 #if ICO_DIAG179
@@ -166,7 +167,7 @@ void rd__ab_begin(RdPerfRecord *r)
                            : NULL;
     if (lost) {
         rd_ab_stop(&s_ab, lost);
-        rd__ppj_lost();
+        rd__ppj_stop(lost, true);
         /* the occlusion test's verdicts too (rd_occ_pay.h) */
         rd__occ_pay_forget("the graphics device was lost");
     }
@@ -177,8 +178,10 @@ void rd__ab_begin(RdPerfRecord *r)
     allow();
     /* the pre-pass first: the other attempts draw through it, and begin no
        trial while it is timed */
-    rd__ppj_begin(r, s_stage, __atomic_load_n(&s_scenery, __ATOMIC_ACQUIRE) != 0, s_ab.mode,
-                  s_ab.t.active);
+    rd__ppj_begin(r, s_stage,
+                  __atomic_load_n(&s_scenery, __ATOMIC_ACQUIRE) != 0 ||
+                      __atomic_load_n(&s_title, __ATOMIC_ACQUIRE) != 0,
+                  s_ab.mode, s_ab.t.active);
     rd_ab_hold(&s_ab, rd__ppj_busy());
     const RdAbTag tag = rd_ab_begin(&s_ab, s_stage, rd__now_ms(), r->keep != 0);
     s_off = tag.off & s_allowed;
@@ -207,11 +210,12 @@ void rd__ab_end(void)
 void rd__ab_collect(const RdPerfRecord *r)
 {
     made();
-    if (rd_perf_reset_counted(r->gpuResetSign)) {
+    const char *why = rd_perf_reset_why(r->gpuResetSign);
+    if (why != NULL) {
         /* the GPU's own sign of a reset (rd_perf_clock.h: a hang the driver
            came back from) */
-        rd_ab_stop(&s_ab, "the GPU's own sign of a reset: a hang");
-        rd__ppj_lost();
+        rd_ab_stop(&s_ab, why);
+        rd__ppj_stop(why, false);
         rd__occ_pay_forget("the GPU reset after a hang");
     }
     rd__ppj_collect(r);
@@ -248,6 +252,11 @@ void rd__ab_renderer(void)
 void rd_ab_scenery(int scenery)
 {
     __atomic_store_n(&s_scenery, scenery != 0, __ATOMIC_RELEASE);
+}
+
+void rd_ab_title_scene(int title)
+{
+    __atomic_store_n(&s_title, title != 0, __ATOMIC_RELEASE);
 }
 
 bool rd__ab_off(int subject)
