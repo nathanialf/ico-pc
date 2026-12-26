@@ -92,6 +92,9 @@ static RdScreenVtx vtx(int32_t x, int32_t y, const uint8_t c[4])
     return v;
 }
 
+/* the last frame's parts, ms: the events, rd_begin_frame, its draws, rd_end_frame */
+static double s_part[4];
+
 /* one frame, presented: shapes with no symmetry; the picture asked for in it
    into s.  Its time, ms */
 static double frame(Seen *s)
@@ -99,9 +102,11 @@ static double frame(Seen *s)
     static const uint8_t grey[4] = {0x50, 0x48, 0x40, 0x80};
     static const uint8_t c[3][4] = {{220, 30, 10, 0x80}, {10, 40, 230, 0x80}, {20, 200, 60, 0x80}};
     static const int box[3][4] = {{20, 30, 120, 90}, {300, 100, 380, 180}, {150, 200, 420, 240}};
+    const uint64_t e0 = SDL_GetTicksNS();
     SDL_PumpEvents();
     const uint64_t t0 = SDL_GetTicksNS();
     rd_begin_frame();
+    const uint64_t t1 = SDL_GetTicksNS();
     if (s) {
         CHECK(rd_capture_shot(shotFn, s), "the picture asked for in the open frame");
     }
@@ -118,8 +123,14 @@ static double frame(Seen *s)
         RdScreenVtx v[2] = {vtx(box[i][0], box[i][1], c[i]), vtx(box[i][2], box[i][3], c[i])};
         rd_screen_prims(RD_PRIM_SPRITES, v, 2, RD_SPACE_WORLD, 1, 0);
     }
+    const uint64_t t2 = SDL_GetTicksNS();
     rd_end_frame(0);
-    return (double)(SDL_GetTicksNS() - t0) / 1e6;
+    const uint64_t t3 = SDL_GetTicksNS();
+    s_part[0] = (double)(t0 - e0) / 1e6;
+    s_part[1] = (double)(t1 - t0) / 1e6;
+    s_part[2] = (double)(t2 - t1) / 1e6;
+    s_part[3] = (double)(t3 - t2) / 1e6;
+    return (double)(t3 - t0) / 1e6;
 }
 
 /* frames until s is told, 5 s at most: how many, and the longest */
@@ -218,17 +229,27 @@ static void testHeld(void)
     setVar("ICO_RD_SHOT_LATE", NULL);
     CHECK(rhi_read_later_ok(), "a compile thread that reads");
 
-    const uint64_t t0 = SDL_GetTicksNS();
-    longest = frame(&s_a);
-    CHECK(s_a.calls == 0, "not told at its own present");
-    const int n = framesUntil(&s_a, &longest);
-    const double all = (double)(SDL_GetTicksNS() - t0) / 1e6;
-    printf("held %d ms: told after %d frames, %.0f ms; the longest frame %.1f ms\n", HOLD_MS, n,
-           all, longest);
-    CHECK(s_a.calls == 1 && same(&s_a), "the same bytes as the read with a wait (%d calls, %ux%u)",
-          s_a.calls, s_a.w, s_a.h);
-    CHECK(n >= 3 && all >= HOLD_MS && longest < HOLD_MS - 50,
-          "the presents go on: %d in %.0f ms, the longest %.1f", n, all, longest);
+    /* a present that waits for the read does in every try; a stall of the
+       machine's own (one of 1.5 s before the asking frame's present, on a busy
+       PC) does not */
+    bool on = false;
+    for (int t = 0; t < 3 && !on; t++) {
+        forget(&s_a);
+        const uint64_t t0 = SDL_GetTicksNS();
+        longest = frame(&s_a);
+        printf("the frame that asks: events %.1f, begin %.1f, draws %.1f, end %.1f ms\n", s_part[0],
+               s_part[1], s_part[2], s_part[3]);
+        CHECK(s_a.calls == 0, "not told at its own present");
+        const int n = framesUntil(&s_a, &longest);
+        const double all = (double)(SDL_GetTicksNS() - t0) / 1e6;
+        printf("held %d ms: told after %d frames, %.0f ms; the longest frame %.1f ms\n", HOLD_MS, n,
+               all, longest);
+        CHECK(s_a.calls == 1 && same(&s_a),
+              "the same bytes as the read with a wait (%d calls, %ux%u)", s_a.calls, s_a.w, s_a.h);
+        CHECK(all >= HOLD_MS, "told before the hold's end: %.0f ms", all);
+        on = n >= 3 && longest < HOLD_MS - 50;
+    }
+    CHECK(on, "the presents go on meanwhile, none as long as the hold");
 
     /* cancelled while held */
     forget(&s_a);
