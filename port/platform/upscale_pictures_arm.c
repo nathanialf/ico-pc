@@ -3,8 +3,11 @@
  * (upscale_pictures.c) needs no renderer, for its test */
 #include "upscale_pictures.h"
 
+#include <stdlib.h>
+
 #include "rd.h"
 #include "host_config.h" /* ICO_PATH_MAX */
+#include "shot_work.h"
 
 void ico_upscale_pictures_arm(const char *present_png, int for_report)
 {
@@ -18,7 +21,7 @@ void ico_upscale_pictures_arm(const char *present_png, int for_report)
 }
 
 /* the renderer's outcome in the window's words (the same values) */
-static int outcome(void)
+int ico_upscale_pictures_outcome(void)
 {
     switch (rd_upscale_capture_state()) {
     case RD_UPSCALE_CAPTURE_PENDING:
@@ -36,14 +39,28 @@ static int outcome(void)
     }
 }
 
-void ico_upscale_pictures_after_present(const char *present_png, const char *zip)
+static void upscale_step_run(void *job)
 {
-    (void)ico_upscale_pictures_after(present_png, zip, outcome());
+    const int came = *(const int *)job;
+
+    free(job);
+    (void)ico_upscale_pictures_step(came);
 }
 
 void ico_upscale_pictures_pump(void)
 {
-    if (ico_upscale_pictures_waiting()) {
-        (void)ico_upscale_pictures_step(outcome());
+    int *job;
+
+    /* what waits is the worker's to change: read while it has nothing to do */
+    if (shot_work_busy() || !ico_upscale_pictures_waiting()) {
+        return;
     }
+    const int now = ico_upscale_pictures_outcome();
+
+    if (now == ICO_UPSCALE_OUTCOME_PENDING || (job = malloc(sizeof(*job))) == NULL) {
+        (void)ico_upscale_pictures_step(ICO_UPSCALE_OUTCOME_PENDING); /* the pumps counted */
+        return;
+    }
+    *job = now;
+    shot_work_post(upscale_step_run, job, sizeof(*job));
 }

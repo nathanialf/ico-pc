@@ -24,8 +24,12 @@
 #include "photo_mode.h"
 #include "photo_ui.h"
 #include "rd.h"
+#include "rd_png.h"       /* rd_png_prepare */
 #include "rd_read_site.h" /* rd_read_display_here */
+#include "rd_thread.h"    /* rd_thread_drain */
 #include "settings_dumps.h"
+#include "shot_work.h"
+#include "shot_write.h"
 #include "state.h"
 #include "trace_host.h"
 #include "ui_fps.h"
@@ -44,16 +48,13 @@
 /* the presentation loop's state, window_present.c's (window_present.h) */
 #define s_pres g_windowPres
 
-/* F12's dump (port/render/rd_dump.c; rd.h does not declare it) */
-bool rd_dump_on_demand(const char *dumpPath, const char *pngPath);
-
 /* picture limit for the bug-report capture: the presented picture goes in
    the zip at most this wide (rd_capture_presented_max box-downscales it): a
    1920 x 1080 PNG is ~6.2 MB stored, less in the zip */
 #define REPORT_PICTURE_MAX_W 1920u
 
-/* F12's files are written and its presented picture is not yet: the notice
-   that names the folder waits for it, so it is not in that picture */
+/* F12's files are on their way: the notice that names the folder waits for
+   them and for the presented picture, so it is not in that picture */
 static int s_savedNotice;
 
 void dumps_folder_tell(void)
@@ -74,17 +75,70 @@ void dumps_folder_tell(void)
     ui_settings_set_dumps_folder(dir, hidden);
 }
 
+/* what a press's parts held the game, ms */
+typedef struct ShotHeld {
+    double drain, frame, before, read;
+} ShotHeld;
+
+static double shot_ms_since(Uint64 *t)
+{
+    const Uint64 now = SDL_GetTicksNS();
+    const double ms = (double)(now - *t) / 1e6;
+
+    *t = now;
+    return ms;
+}
+
+/* What only this thread may read, into w: the frame's bytes and the tick
+   before's (rd_dump.h: the bytes rd_dump_frame writes to a file; that file
+   itself where the copy is refused, past its bound or with no memory), and
+   the DISPLAY frame's pixels.  The tick before taken: 1 */
+static int shot_press_take(ShotWrite *w, ShotHeld *held)
+{
+    Uint64 t = SDL_GetTicksNS();
+    uint32_t tw = 0, th = 0;
+
+    rd_dump_on_demand_log();
+    (void)rd_thread_drain();
+    held->drain = shot_ms_since(&t);
+    if (!rd_dump_frame_mem(&w->frame, &w->frameLen)) {
+        w->frame = NULL;
+        w->frameLen = 0;
+        w->frameFile = rd_dump_frame(w->dump);
+    }
+    held->frame = shot_ms_since(&t);
+    if (w->frame != NULL && !rd_dump_prev_frame_mem(&w->before, &w->beforeLen)) {
+        w->before = NULL;
+        w->beforeLen = 0;
+    } else if (w->frameFile) {
+        w->beforeFile = rd_dump_prev_frame(w->prev);
+    }
+    held->before = shot_ms_since(&t);
+    if (rd_read_display_here(NULL, &tw, &th) && (w->px = malloc((size_t)tw * th * 4)) != NULL &&
+        !rd_read_display_here(w->px, &w->w, &w->h)) {
+        free(w->px);
+        w->px = NULL;
+        w->w = w->h = 0;
+    }
+    held->read = shot_ms_since(&t);
+    return w->before != NULL || w->beforeFile;
+}
+
 /* F12, the frame on the screen for a bug report, in <pref>/dumps: a PNG
    and a zip of the rd dump, the tick before's (rd_dump_prev_frame:
    rd_replay_tool --interp rebuilds the pictures between) and the log
-   (GitHub takes a .zip, not an .rddump; the PNGs stay loose). The loose
-   .rddump is deleted once the zip is written, kept when it fails. With
-   --console there is no log file. forReport: Settings' bug-report row
-   (the pictures go into the zip too); 2 an rc build's capture (window_capture.h), no bundle */
+   (GitHub takes a .zip, not an .rddump; the PNGs stay loose). The press
+   copies what only this thread may read and hands it to a worker, which
+   writes the files (shot_write.h, shot_work.h: the zip alone held the game
+   2.7 s on a slow machine); a loose .rddump is left only when the zip
+   fails. With --console there is no log file. forReport: Settings' bug-report row
+   (the pictures go into the zip too); 2 an rc build's capture (window_capture.h), no bundle,
+   its files written before it returns */
 void frame_dump(int forReport)
 {
+    const Uint64 t0 = SDL_GetTicksNS();
     char pref[ICO_PATH_MAX], dir[ICO_PATH_MAX], dump[ICO_PATH_MAX], png[ICO_PATH_MAX],
-        zip[ICO_PATH_MAX], prev[ICO_PATH_MAX + 8], why[160];
+        zip[ICO_PATH_MAX];
     char stamp[32];
     const time_t now = time(NULL);
     const struct tm *tm = localtime(&now);
@@ -107,12 +161,23 @@ void frame_dump(int forReport)
     if (forReport != 2) {
         ico_state_anchor_write(forReport ? "a picture for a bug report" : "F12's frame dump");
     }
-    const int ok = rd_dump_on_demand(dump, png);
+    ShotWrite *w = calloc(1, sizeof(*w));
+
+    if (w == NULL) {
+        fprintf(stderr, "window: F12: no memory\n");
+        return;
+    }
+    w->forReport = forReport;
+    snprintf(w->png, sizeof(w->png), "%s", png);
+    snprintf(w->zip, sizeof(w->zip), "%s", zip);
+    snprintf(w->dump, sizeof(w->dump), "%s", dump);
     /* the tick before, <name>-prev.rddump (none when it is not the tick
        right before, or not closed) */
     const size_t stem = strlen(dump) > 7 ? strlen(dump) - 7 : 0;
-    snprintf(prev, sizeof(prev), "%.*s-prev.rddump", (int)stem, dump);
-    const int havePrev = ok && rd_dump_prev_frame(prev);
+    snprintf(w->prev, sizeof(w->prev), "%.*s-prev.rddump", (int)stem, dump);
+    ShotHeld held = {0};
+    const int havePrev = shot_press_take(w, &held);
+    const int ok = (w->frame != NULL || w->frameFile) && w->px != NULL;
     /* the picture as presented, frame-<stamp>-present.png, at the next
        present (the .png above is the whole DISPLAY frame, which at 16:9 is
        wider than the window's picture; tools/native_frame_check.py reads
@@ -131,60 +196,46 @@ void frame_dump(int forReport)
     s_pres.presentDumpPrev = 0;
     /* the recording up to this moment, for the same report */
     ico_input_record_flush();
-    /* the zip is made after the dump is closed; with --console the log
-       "path" is not a file, so the zip holds the dump alone */
-    int zr = -1;
+    const char *log = ico_diag_log_path(); /* with --console no file: the dump alone */
 
-    snprintf(why, sizeof(why), "no dump");
-    if (ok) {
-        ico_host_log_flush();
-        zr = ico_frame_dump_zip(zip, dump, havePrev ? prev : NULL, ico_diag_log_path(), why,
-                                sizeof(why));
-    }
-    s_pres.presentDumpPrev = havePrev && zr >= 0;
-    if (zr >= 0) {
-        window_shot_note(dump, zip); /* scene.txt: the zoom, the rates, the characters */
-    }
-    if (forReport == 1 && zr >= 0) {
-        /* the run's automatic zips still on disk, so one attachment brings
-           them (the slow-scene and skin-check zips stay on a phone) */
-        char bl[320];
-
-        (void)ico_dump_auto_bundle(zip, bl, sizeof(bl));
-        fprintf(stderr, "window: bug report: %s\n", bl);
-    }
-    if (forReport && zr >= 0 && s_pres.presentPng[0] != '\0') {
+    snprintf(w->log, sizeof(w->log), "%s", log != NULL ? log : "");
+    ico_host_log_flush();
+    s_pres.presentDumpPrev = havePrev;
+    w->scene = window_shot_note_take(&w->sceneLen); /* scene.txt */
+    if (forReport && s_pres.presentPng[0] != '\0') {
         snprintf(s_pres.reportZip, sizeof(s_pres.reportZip), "%s", zip);
-    }
-    if (zr < 0) {
-        fprintf(stderr, "window: dump: zip not written: %s%s\n", why,
-                ok ? "; the .rddump is kept" : "");
     }
     /* the next present's own frame when drawn between the ticks (issue
        163), the zip's third .rddump (rd_replay_tool takes the first two) */
-    const int blended = window_blended_arm(dump, zr >= 0 && s_pres.presentDumpPrev ? zip : NULL);
-    fprintf(stderr, "window: F12 at vsync %u, Main tick %u, frame %u: %s %s%s%s (%s%s)\n",
-            ico_host_vsync_count(), ico_host_main_ticks(), (unsigned)rd_frame_number(),
-            ok ? "wrote" : "could not write all of", png, zr >= 0 ? " and " : "",
-            zr >= 0 ? zip : "",
-            havePrev ? "with the tick before: rd_replay_tool --interp rebuilds the pictures between"
-                     : "without the tick before",
-            blended ? "; the next present's frame if between the ticks" : "");
-    ui_fps_gap(); /* the time it held the window */
-    if (forReport == 0 && ok) {
-        /* on the screen after the presented picture (photo_pump), at once
-           when none was armed */
-        s_savedNotice = s_pres.presentPng[0] != '\0';
-        if (!s_savedNotice) {
-            ui_settings_dumps_saved();
-        }
+    const int blended = window_blended_arm(dump, havePrev ? zip : NULL);
+    snprintf(w->head, sizeof(w->head), "F12 at vsync %u, Main tick %u, frame %u",
+             ico_host_vsync_count(), ico_host_main_ticks(), (unsigned)rd_frame_number());
+    snprintf(w->tail, sizeof(w->tail), "%s",
+             blended ? "; the next present's frame if between the ticks" : "");
+    rd_png_prepare(); /* its table, before another thread writes one */
+    shot_work_post(shot_write_run, w,
+                   w->frameLen + w->beforeLen + (size_t)w->w * w->h * 4 + w->sceneLen);
+    if (forReport == 2) {
+        shot_work_wait(); /* window_capture_taken looks for the zip */
     }
+    {
+        const double all = (double)(SDL_GetTicksNS() - t0) / 1e6;
+
+        fprintf(stderr,
+                "window: F12: the press held the game %.1f ms (the render thread's work in flight "
+                "%.1f, the frame %.1f, the tick before %.1f, the picture read back %.1f, the rest "
+                "%.1f); a worker writes the files\n",
+                all, held.drain, held.frame, held.before, held.read,
+                all - held.drain - held.frame - held.before - held.read);
+    }
+    ui_fps_gap();                         /* the time it held the window */
+    s_savedNotice = forReport == 0 && ok; /* photo_pump */
     if (forReport) {
         fprintf(stderr, "window: bug report: %s\n",
                 s_pres.reportZip[0] != '\0'
                     ? "the presented picture goes into the zip when it is written (at most 1920 "
                       "px wide)"
-                    : "the zip or the picture was not made, the zip has no picture");
+                    : "the picture could not be asked for, the zip has none");
     }
 }
 
@@ -246,8 +297,9 @@ void share_report_pump(void)
     if (!s_shareArmed) {
         return;
     }
-    if (ico_state_anchor_busy() && SDL_GetTicksNS() - s_shareAt < 10000000000ull) {
-        return; /* the capsule's state still being written */
+    if ((ico_state_anchor_busy() || shot_work_busy()) &&
+        SDL_GetTicksNS() - s_shareAt < 10000000000ull) {
+        return; /* the capsule's state or a picture's zip still being written */
     }
     s_shareArmed = 0;
     if (ico_host_logs_dir(logs, sizeof(logs)) != 0) {
@@ -329,6 +381,14 @@ void photo_pump(void)
     }
     window_blended_pump();       /* F12's blended present's frame into its zip */
     ico_upscale_pictures_pump(); /* the upscaler's pictures that came later */
+    if (s_savedNotice && s_pres.presentPng[0] == '\0' && !shot_work_busy()) {
+        /* on the screen once the files are there and after the presented
+           picture, so it is not in that picture */
+        s_savedNotice = 0;
+        if (shot_write_ok()) {
+            ui_settings_dumps_saved();
+        }
+    }
     {
         char path[ICO_PATH_MAX];
         const int r = rd_capture_result(path, sizeof(path));
@@ -378,34 +438,20 @@ void photo_pump(void)
                 }
                 fprintf(stderr, "window: F12: %s %s%s\n", r > 0 ? "wrote" : "could not write", path,
                         what);
-                ico_upscale_pictures_after_present(path, s_pres.reportZip);
-                if (s_pres.reportZip[0] != '\0') {
-                    char why[160], entry[ICO_PATH_MAX];
-                    size_t bytes = 0;
-                    const char *b = strrchr(path, '/');
-#ifdef _WIN32
-                    const char *b2 = strrchr(path, '\\');
+                /* its upscaler pictures, and with a report both into the
+                   zip, after the zip on the same worker */
+                ShotPresent *p = malloc(sizeof(*p));
 
-                    b = b2 != NULL && (b == NULL || b2 > b) ? b2 : b;
-#endif
-                    snprintf(entry, sizeof(entry), "%s", b != NULL ? b + 1 : path);
-                    why[0] = '\0';
-                    if (r > 0 && ico_zip_add_file(s_pres.reportZip, path, entry, why, sizeof(why),
-                                                  &bytes) == 0) {
-                        fprintf(stderr, "window: bug report: %s (%zu bytes) added to %s\n", entry,
-                                bytes, s_pres.reportZip);
-                    } else {
-                        fprintf(stderr, "window: bug report: the picture is not in %s: %s\n",
-                                s_pres.reportZip, r > 0 ? why : "it could not be written");
-                    }
-                    s_pres.reportZip[0] = '\0';
+                if (p != NULL) {
+                    snprintf(p->png, sizeof(p->png), "%s", path);
+                    snprintf(p->zip, sizeof(p->zip), "%s", s_pres.reportZip);
+                    p->result = r;
+                    p->outcome = ico_upscale_pictures_outcome();
+                    shot_work_post(shot_present_run, p, sizeof(*p));
                 }
+                s_pres.reportZip[0] = '\0';
                 s_pres.presentPng[0] = '\0';
                 s_pres.presentInfoPending = s_pres.presentInfoHave = 0;
-                if (s_savedNotice) {
-                    s_savedNotice = 0;
-                    ui_settings_dumps_saved();
-                }
             } else {
                 ui_photo_capture_done(r > 0, base != NULL ? base + 1 : path);
             }

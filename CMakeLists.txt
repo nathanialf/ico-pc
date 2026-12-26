@@ -859,6 +859,7 @@ add_subdirectory(port/ra)
 # Linux only (port/diagnose/CMakeLists.txt; docs/port/DIAGNOSE.md)
 add_subdirectory(port/diagnose)
 include(port/platform/window_events.cmake) # the window system's events' lines
+include(port/platform/window_pictures.cmake) # F12's files on a worker
 
 # --- The window build: ico_pc on port/render --------------------------------
 if(TARGET ico_pc AND NOT ICO_HEADLESS)
@@ -888,6 +889,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_gfx_restart.c
                                   port/platform/window_gles_probe.c
                                   port/platform/window_pictures.c port/platform/window_pump.c
+                                  port/platform/shot_work.c port/platform/shot_write.c
                                   port/platform/window_resize.c port/platform/window_made.c
                                   port/platform/window_text.c
                                   port/platform/window_video.c port/platform/window_lines.c

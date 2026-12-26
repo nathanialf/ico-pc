@@ -1936,3 +1936,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   languages (`place_line`).
 - `window_pause_test.c`: what the renderer is told of each closed frame, paused and in play, over every
   menu screen with and without a movie (`window_pause`).
+- `window_pictures_test.c`: F12 and Settings' picture for a bug report through the real window, zip and PNG
+  code with a made-up frame: the press returns while another thread makes the zip, the entries, their order
+  and bytes, one dump a press, what comes later added after it, the notice after both, a frame too large to
+  copy, a zip that cannot be written (`window_pictures`; the window build).

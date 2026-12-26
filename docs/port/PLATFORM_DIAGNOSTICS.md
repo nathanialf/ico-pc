@@ -1775,8 +1775,8 @@ and gives it to `ui_settings_set_dumps_folder`; the folder itself is neither mad
 Three texts carry it through their one `%s`, on lines of its own, broken after a separator (or
 inside a name wider than the line): the row's note, the popup after its press, and the notice after
 F12's save (`ui_settings_dumps_saved`: `UI_STR_REPORT_PICTURE_SAVED` and its body, held
-`UI_DUMPS_SAVED_SECONDS`, 8 s, not queued twice). The notice waits until F12's `-present.png` is
-written (`photo_pump`), so it is not in that picture; an F12 pressed while it is still up has it in
+`UI_DUMPS_SAVED_SECONDS`, 8 s, not queued twice). The notice waits until F12's files are written, its
+`-present.png` too (`photo_pump`), so it is not in that picture; an F12 pressed while it is still up has it in
 the `-present.png`, not in the frame's own `.png` or the zip. Main's rows fill the window, so the
 note has the room from the window's end to the screen's: it is set at the notes' 19 when it fits
 there and smaller, down to 14, when not (three lines come out at 15 to 18, by the disc's page font). A text too long for its

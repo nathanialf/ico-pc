@@ -22,6 +22,7 @@
 #include "rd.h"
 #include "rd_dump_mem.h" /* the slow-scene dump's two steps */
 #include "rd_thread.h"   /* rd_thread_drain, rd_thread_reads_wait */
+#include "shot_work.h"   /* shot_work_stop */
 #include "trace_host.h"
 #include "window_lines.h" /* window_log_cost_job */
 #include "window_present.h"
@@ -467,6 +468,7 @@ void window_dump_auto_report(void)
 
 void window_dump_auto_stop(void)
 {
+    shot_work_stop(); /* F12's files written whole before the window goes */
     if (s_slow.on) {
         ico_dump_auto_unprepare(s_slow.block); /* a slow-scene dump not copied yet */
         s_slow.block = NULL;
