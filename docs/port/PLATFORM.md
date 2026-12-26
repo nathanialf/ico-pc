@@ -1995,9 +1995,10 @@ Log lines (stderr, one per event):
   back`
 - after each window: `window: video driver ...` (`window_attach`) and
   `window: <w>x<h> pixels, <backend> on <adapter>, present mode <mode>`
-- the page's own: `settings: Graphics API back to <value|automatic> (reverted|not kept in 10 s)`
-  and, after a FAILED Apply, `settings: Graphics API back to <value|automatic> (<name> did not
-  start)`; for the card `settings: Graphics card back to <name|automatic> (...)` in the same two
+- the page's own: `settings: Graphics API back to <the renderer that ran> (reverted|not kept in
+  10 s[; the setting stays <value|automatic>])`
+  and, after a FAILED Apply, `settings: Graphics API back to <the renderer that ran> (<name> did not
+  start[; ...])`; for the card `settings: Graphics card back to <name|automatic> (...)` in the same two
   forms
 
 **The window build's switch test.** `[dev] backend_switch_test = "opengl,vulkan"` (ini

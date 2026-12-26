@@ -497,6 +497,71 @@ static void testKeepWaitTap(void)
     ui_popup_reset();
 }
 
+static int s_errSaved;
+
+static void errCapture(void)
+{
+    char p[1100];
+    path(p, sizeof(p), "settings_test_stderr.txt");
+    fflush(stderr);
+    s_errSaved = dup(2);
+    FILE *f = freopen(p, "wb", stderr);
+    (void)f;
+}
+
+static void errRelease(char *out, size_t n)
+{
+    char p[1100];
+    path(p, sizeof(p), "settings_test_stderr.txt");
+    fflush(stderr);
+    dup2(s_errSaved, 2);
+    close(s_errSaved);
+    clearerr(stderr);
+    out[0] = '\0';
+    FILE *f = fopen(p, "rb");
+    if (f) {
+        out[fread(out, 1, n - 1, f)] = '\0';
+        fclose(f);
+    }
+}
+
+/* The log's line of a Revert names the renderer that comes back: here the
+   setting says opengl while OpenGL ES runs (a start that fell back), so the
+   switch goes to opengles, not to the setting's */
+static void testRevertLine(void)
+{
+    static const char *const kThree[] = {"vulkan", "opengl", "opengles"};
+    char why[160], log[2048];
+
+    s_answer = UI_GFX_SWITCH_DONE;
+    s_begins = s_kepts = 0;
+    s_fakeRun = "opengles";
+    ui_popup_reset();
+    ui_popup_set_vsync_hz(60);
+    ui_settings_set_backend_names(kThree, 3);
+    ui_settings_set_adapter_names(NULL, 0, NULL, NULL);
+    ui_settings_set_graphics_host(&kHostTimed);
+    useConfig("version = 1\n[video]\nbackend = \"opengl\"\n");
+    const int mainL = enterMainKeep(1);
+    frame(0);
+    (void)openPage(mainL, -1, UI_PAGE_GRAPHICS);
+    CHECK(ui_settings_graphics_remote("vulkan", why, sizeof why) == 0 && s_begins == 1,
+          "vulkan applied: %s", why);
+    errCapture();
+    const int r = ui_settings_graphics_remote("revert", why, sizeof why);
+    errRelease(log, sizeof log);
+    CHECK(r == 0 && s_begins == 2 && strcmp(s_askedName[1], "opengles") == 0,
+          "Revert asks for the renderer that ran (%d, %s): %s", s_begins, s_askedName[1], why);
+    CHECK(strstr(log, "settings: Graphics API back to opengles (reverted; the setting stays "
+                      "opengl)\n") != NULL,
+          "Revert's line names it: %s", log);
+    s_fakeRun = "vulkan";
+    ui_settings_set_graphics_host(NULL);
+    ui_settings_set_backend_names(NULL, 0);
+    ui_popup_set_vsync_hz(0);
+    ui_popup_reset();
+}
+
 /* Android with OpenGL ES (the android-arm64 build's two renderers): the
    Graphics API row goes Automatic, Vulkan, OpenGL ES; Automatic is Vulkan
    (no Apply on Vulkan); and an rc build's remote (settings.h
@@ -1328,6 +1393,7 @@ int main(int argc, char **argv)
     testApply();
     testKeepWait();
     testKeepWaitTap();
+    testRevertLine();
     testAndroidRow();
     testSoftware();
     testDriverLossNote();
