@@ -222,25 +222,63 @@ static void testText(void)
     CHECK(n == 200 && lines == 10, "the first 8, then every 100th: %d of %u", lines, n);
 }
 
-/* One stage's reads leave the next its lines, and one place's leave
-   another's its own.  No device needed. */
+static void drainPresents(void)
+{
+    for (int i = 0; i < 40; i++) {
+        rd__present_parts(60.0, 0.0, 0.0);
+    }
+}
+
+/* One stage's reads leave the next its lines, one place's leave another's
+   its own, and a renderer's leave those of the renderer started after it
+   theirs; the number in a line is the run's.  No device needed. */
 static void testReadsKept(const char *log)
 {
     static const char kRead[] = "a read of the GPU's memory held the thread that draws 91";
-    for (uint32_t stage = RD_WAIT_START; stage < RD_WAIT_STAGES; stage++) {
-        rd__wait_stage(stage);
-        for (int i = 0; i < 40; i++) {
-            rd__long_read(i ? 60.0 : 911.0, RD_READ_SITE_OF("a shared place"), 256, 1);
+    for (int start = 0; start < 2; start++) {
+        for (uint32_t stage = RD_WAIT_START; stage < RD_WAIT_STAGES; stage++) {
+            rd__wait_stage(stage);
+            for (int i = 0; i < 40; i++) {
+                rd__long_read(i ? 60.0 : 911.0, RD_READ_SITE_OF("a shared place"), 256, 1);
+            }
+            const int want = start * RD_WAIT_STAGES + (int)stage + 1;
+            CHECK(inLog(log, kRead) == want,
+                  "start %d, stage %u: its first read has a line (%d lines)", start, stage,
+                  inLog(log, kRead));
         }
-        CHECK(inLog(log, kRead) == (int)stage + 1, "stage %u: its first read has a line (%d lines)",
-              stage, inLog(log, kRead));
+        rd__wait_stage_start(); /* the renderer shut down */
+    }
+    CHECK(inLog(log, "256x1 (number 121 this run)") == 1, "the number goes on over a restart");
+    CHECK(inLog(log, "a shared place (") == 2 * 8 * RD_WAIT_STAGES, "a place's first 8 a stage: %d",
+          inLog(log, "a shared place ("));
+    rd__wait_stage(RD_WAIT_PLAY);
+    for (int i = 0; i < 40; i++) {
+        rd__long_read(60.0, RD_READ_SITE_OF("another place"), 256, 1);
     }
     rd__wait_stage(RD_WAIT_SHOWN); /* a frame closed in a menu over play */
     rd__long_read(912.0, RD_READ_SITE_OF("the pause menu's read"), 640, 448);
     CHECK(inLog(log, "the pause menu's read (rd_shot_thread_test.c:") == 1,
           "a place's first read after 40 of another's");
-    CHECK(inLog(log, "a shared place (") == 8 * RD_WAIT_STAGES, "a place's first 8 a stage: %d",
-          inLog(log, "a shared place ("));
+    rd__wait_stage_start();
+}
+
+/* The same of the presents */
+static void testPresentsRestart(const char *log)
+{
+    static const char kMade[] = "a present held the thread that draws 94";
+    for (uint32_t stage = RD_WAIT_START; stage < RD_WAIT_STAGES; stage++) {
+        rd__wait_stage(stage);
+        drainPresents();
+    }
+    rd__wait_stage_start();
+    for (uint32_t stage = RD_WAIT_START; stage < RD_WAIT_STAGES; stage++) {
+        rd__wait_stage(stage);
+        rd__present_parts(941.0, 0.0, 0.0);
+        CHECK(inLog(log, kMade) == (int)stage + 1,
+              "stage %u: the first present after a restart has a line (%d lines)", stage,
+              inLog(log, kMade));
+    }
+    CHECK(inLog(log, "941.0 ms (number 121 this run)") == 1, "the number goes on over a restart");
     rd__wait_stage_start();
 }
 
@@ -263,16 +301,9 @@ static int longPresent(const char *log)
     return inLog(log, kPresent) - before;
 }
 
-static void drainPresents(void)
-{
-    for (int i = 0; i < 40; i++) {
-        rd__present_parts(60.0, 0.0, 0.0);
-    }
-}
-
 /* The stage goes on with a frame of its kind, that frame's own present
    already in it: at Frame rate Original it is made inside rd_end_frame.
-   The first renderer of the run: no present counted yet. */
+   No present counted yet since the last start. */
 static void testStageFrames(const char *log)
 {
     static const char kMade[] = "a present held the thread that draws 93";
@@ -411,6 +442,7 @@ int main(int argc, char **argv)
     setvbuf(stderr, NULL, _IONBF, 0);
     testText();
     testReadsKept(argv[2]);
+    testPresentsRestart(argv[2]);
     SDL_Window *win = SDL_Init(SDL_INIT_VIDEO)
                           ? SDL_CreateWindow("rd_shot_thread_test", OUT_W, OUT_H, SDL_WINDOW_OPENGL)
                           : NULL;

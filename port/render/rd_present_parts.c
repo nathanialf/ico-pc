@@ -18,6 +18,7 @@ typedef struct ReadPlace {
 #define READ_PLACES 256
 
 static ReadPlace s_places[READ_PLACES];
+static unsigned s_presents[RD_WAIT_STAGES]; /* the long presents of each stage */
 static double s_readMs;
 static uint32_t s_stage = RD_WAIT_START;
 
@@ -31,6 +32,8 @@ void rd__wait_stage(uint32_t stage)
 void rd__wait_stage_start(void)
 {
     s_stage = RD_WAIT_START;
+    memset(s_places, 0, sizeof(s_places));
+    memset(s_presents, 0, sizeof(s_presents));
 }
 
 static unsigned *readCount(const char *at)
@@ -77,7 +80,7 @@ int rd_present_parts_text(const RdPresentParts *p, unsigned n, char *buf, size_t
 
 void rd__long_read(double ms, RdReadSite site, uint32_t w, uint32_t h)
 {
-    static unsigned s_n; /* every place's, for the line */
+    static unsigned s_n; /* the run's, for the line: every place's, no restart clears it */
     s_readMs += ms;
     s_n += ms > RD_LONG_WAIT_MS;
     if (rd_long_wait_due(ms, readCount(site.at))) {
@@ -95,8 +98,9 @@ double rd__read_ms_total(void)
 
 void rd__present_parts(double finishMs, double keptMs, double readMs)
 {
-    static unsigned s_n[RD_WAIT_STAGES];
-    if (!rd_long_wait_due(finishMs + keptMs, &s_n[s_stage])) {
+    static unsigned s_n; /* the run's, as in rd__long_read */
+    s_n += finishMs + keptMs > RD_LONG_WAIT_MS;
+    if (!rd_long_wait_due(finishMs + keptMs, &s_presents[s_stage])) {
         return;
     }
     RhiPresentSplit sp;
@@ -106,8 +110,7 @@ void rd__present_parts(double finishMs, double keptMs, double readMs)
         finishMs, split, (double)(sp.beforeNs + sp.lockNs) / 1e6, (double)sp.callNs / 1e6,
         keptMs,   readMs};
     char text[400];
-    (void)rd_present_parts_text(&p, s_n[RD_WAIT_START] + s_n[RD_WAIT_SHOWN] + s_n[RD_WAIT_PLAY],
-                                text, sizeof(text));
+    (void)rd_present_parts_text(&p, s_n, text, sizeof(text));
     rd__log("%s", text);
 }
 

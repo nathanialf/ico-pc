@@ -9,7 +9,8 @@
  *     pictures kept or written after it 899.5, 880.0 of them reads of the
  *     GPU's memory
  *   rd: a read of the GPU's memory held the thread that draws 880.0 ms:
- *     rd__capture_finish (rd_present.c:2743), 1600x900 (number 1 this run)
+ *     rd__capture_finish (rd_present.c:2700), 1600x900 (number 1 this run)
+ *   (examples: the figures and the source line are made up)
  *
  * The first 8, then every 100th, counted apart at each stage of the run
  * (RdWaitStage), so that what the start-up checks wait in, and the title and
@@ -17,7 +18,9 @@
  * place too, each call of a read one (rd_read_site.h; 71 calls in the
  * renderer and the window, room for 255), so that one that is often long
  * hides no other.
- * The number in a line counts all of its kind in the run.  The presents made on
+ * A renderer started again (another graphics API, a lost device) starts the
+ * stages and their counts again; the number in a line counts all of its
+ * kind in the run, restarts included.  The presents made on
  * this thread alone: one handed to the submit thread is in the window's
  * "a present blocked" line.  One thread (the one that draws). */
 #ifndef RD_PRESENT_PARTS_H
@@ -47,7 +50,8 @@ typedef enum RdWaitStage { RD_WAIT_START, RD_WAIT_SHOWN, RD_WAIT_PLAY, RD_WAIT_S
 void rd_set_play_source(int (*fn)(void));
 /* a present of a frame of this stage begins (the thread that draws) */
 void rd__wait_stage(uint32_t stage);
-/* the renderer is shut down: back to RD_WAIT_START */
+/* the renderer is shut down: back to RD_WAIT_START, every stage's and
+   place's count at 0 (the run's totals go on) */
 void rd__wait_stage_start(void);
 
 typedef struct RdPresentParts {
