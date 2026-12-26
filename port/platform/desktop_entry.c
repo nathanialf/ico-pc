@@ -15,15 +15,16 @@
 
 #define PATH_MAX_ICO 4096
 
-/* the entry's text around the quoted program path */
+/* the entry's text around its Exec line, whose value the game writes as one
+   quoted program path (exec_line) */
 #define ENTRY_HEAD                                                                                 \
     "[Desktop Entry]\n"                                                                            \
     "Type=Application\n"                                                                           \
     "Name=ICO\n"                                                                                   \
-    "Exec=\""
+    "Exec="
 /* %s: the entry's id, twice */
 #define ENTRY_TAIL                                                                                 \
-    "\"\n"                                                                                         \
+    "\n"                                                                                           \
     "Icon=%s\n"                                                                                    \
     "Categories=Game;\n"                                                                           \
     "Terminal=false\n"                                                                             \
@@ -31,18 +32,15 @@
 /* the last line of an entry whose icon is in place (desktop_entry.h) */
 #define ENTRY_KEYWORDS "Keywords=ICO;\n"
 
-int ico_desktop_entry_text(char *out, size_t size, const char *id, const char *exe, int icon)
+/* the Exec line's value for the program at exe into q: 0, or -1 */
+static int exec_line(char *q, size_t size, const char *exe)
 {
-    char q[PATH_MAX_ICO * 4 + 8];
     size_t n = 0;
-    int w;
 
-    if (size > 0) {
-        out[0] = '\0';
-    }
-    if (exe == NULL || exe[0] == '\0' || size == 0) {
+    if (exe == NULL || exe[0] == '\0' || size < 8) {
         return -1;
     }
+    q[n++] = '"';
     /* two levels, in the order the specification reads them back in
        reverse: the Exec quoting first (inside the double quotes a
        backslash, double quote, backtick or dollar takes a backslash, a
@@ -53,7 +51,7 @@ int ico_desktop_entry_text(char *out, size_t size, const char *id, const char *e
     for (const unsigned char *p = (const unsigned char *)exe; *p != '\0'; p++) {
         const int escape = *p == '\\' || *p == '"' || *p == '`' || *p == '$';
 
-        if (*p < 0x20 || *p == 0x7f || n + 5 >= sizeof(q)) {
+        if (*p < 0x20 || *p == 0x7f || n + 6 >= size) {
             return -1;
         }
         if (escape) {
@@ -67,7 +65,22 @@ int ico_desktop_entry_text(char *out, size_t size, const char *id, const char *e
         }
         q[n++] = (char)*p;
     }
+    q[n++] = '"';
     q[n] = '\0';
+    return 0;
+}
+
+int ico_desktop_entry_text(char *out, size_t size, const char *id, const char *exe, int icon)
+{
+    char q[PATH_MAX_ICO * 4 + 8];
+    int w;
+
+    if (size > 0) {
+        out[0] = '\0';
+    }
+    if (size == 0 || exec_line(q, sizeof(q), exe) != 0) {
+        return -1;
+    }
     w = snprintf(out, size, ENTRY_HEAD "%s" ENTRY_TAIL "%s", q, id, id, icon ? ENTRY_KEYWORDS : "");
     if (w < 0 || (size_t)w >= size) {
         out[0] = '\0';
@@ -231,41 +244,8 @@ int ico_desktop_entry_install(const char *dataHome, const char *id, const char *
     return make_dirs(appDir) == 0 ? write_atomic(file, text, strlen(text)) : -1;
 }
 
-/* the entry's bytes when it is one this game wrote, else NULL; *exe and
-   *exeN: the program's path as it is quoted there, *keywords: its last line
-   is the keywords' */
-static unsigned char *own_entry(const char *dataHome, const char *id, size_t *n, size_t *exe,
-                                size_t *exeN, int *keywords)
-{
-    const size_t head = strlen(ENTRY_HEAD), kw = strlen(ENTRY_KEYWORDS);
-    char file[PATH_MAX_ICO], tailText[512];
-    const int tw = snprintf(tailText, sizeof(tailText), ENTRY_TAIL, id, id);
-    unsigned char *t;
-    size_t end, tail;
-
-    if (dataHome == NULL || dataHome[0] == '\0' || tw < 0 || (size_t)tw >= sizeof(tailText) ||
-        ico_desktop_entry_path(file, sizeof(file), dataHome, id) != 0 ||
-        (t = slurp(file, n)) == NULL) {
-        return NULL;
-    }
-    tail = (size_t)tw;
-    end = *n;
-    *keywords = end > kw && memcmp(t + end - kw, ENTRY_KEYWORDS, kw) == 0;
-    end -= *keywords ? kw : 0;
-    /* one line of a path between the two: more lines are somebody's change */
-    if (end <= head + tail || memcmp(t, ENTRY_HEAD, head) != 0 ||
-        memcmp(t + end - tail, tailText, tail) != 0 ||
-        memchr(t + head, '\n', end - tail - head) != NULL) {
-        free(t);
-        return NULL;
-    }
-    *exe = head;
-    *exeN = end - tail - head;
-    return t;
-}
-
-/* the path the entry's quoted text q[0..n) names (ico_desktop_entry_text's
-   two levels read back) into out: 0, or -1 for text the game does not write */
+/* q[0..n), the inside of a quoted Exec value, read back into out: 0, or -1
+   for an escape the game does not write (plain_program checks the rest) */
 static int unquote(const unsigned char *q, size_t n, char *out, size_t size)
 {
     size_t i = 0, o = 0;
@@ -297,6 +277,58 @@ static int unquote(const unsigned char *q, size_t n, char *out, size_t size)
     return i == n ? 0 : -1;
 }
 
+/* the program's path when the Exec line's value v[0..n) is one the game wrote
+   (exec_line) into out: 0.  -1 for any other: a wrapper before the program,
+   arguments or field codes after it, a program without a folder, a sign the
+   game would have escaped.  Such a line is the player's: it is copied or
+   left as it is, never read further. */
+static int plain_program(const unsigned char *v, size_t n, char *out, size_t size)
+{
+    char again[PATH_MAX_ICO * 4 + 8];
+
+    if (n < 3 || v[0] != '"' || v[n - 1] != '"' || unquote(v + 1, n - 2, out, size) != 0 ||
+        out[0] != '/' || exec_line(again, sizeof(again), out) != 0 || strlen(again) != n ||
+        memcmp(again, v, n) != 0) {
+        out[0] = '\0';
+        return -1;
+    }
+    return 0;
+}
+
+/* the entry's bytes when it is one this game wrote but, it may be, for the
+   Exec line, else NULL; *at and *atN: that line's value, *keywords: its last
+   line is the keywords' */
+static unsigned char *own_entry(const char *dataHome, const char *id, size_t *n, size_t *at,
+                                size_t *atN, int *keywords)
+{
+    const size_t head = strlen(ENTRY_HEAD), kw = strlen(ENTRY_KEYWORDS);
+    char file[PATH_MAX_ICO], tailText[512];
+    const int tw = snprintf(tailText, sizeof(tailText), ENTRY_TAIL, id, id);
+    unsigned char *t;
+    size_t end, tail;
+
+    if (dataHome == NULL || dataHome[0] == '\0' || tw < 0 || (size_t)tw >= sizeof(tailText) ||
+        ico_desktop_entry_path(file, sizeof(file), dataHome, id) != 0 ||
+        (t = slurp(file, n)) == NULL) {
+        return NULL;
+    }
+    tail = (size_t)tw;
+    end = *n;
+    *keywords = end > kw && memcmp(t + end - kw, ENTRY_KEYWORDS, kw) == 0;
+    end -= *keywords ? kw : 0;
+    /* one line between the two: more lines are somebody's change */
+    if (end <= head + tail || memcmp(t, ENTRY_HEAD, head) != 0 ||
+        memcmp(t + end - tail, tailText, tail) != 0 ||
+        memchr(t + head, '\n', end - tail - head) != NULL ||
+        memchr(t + head, '\0', end - tail - head) != NULL) {
+        free(t);
+        return NULL;
+    }
+    *at = head;
+    *atN = end - tail - head;
+    return t;
+}
+
 static const char *base_name(const char *path)
 {
     const char *s = strrchr(path, '/');
@@ -318,26 +350,25 @@ int ico_desktop_entry_same_program(const char *was, const char *now)
            strcspn(b, "0123456789") == head && strncmp(a, b, head) == 0;
 }
 
-/* whether the running program exe takes the place of the quoted path q[0..n):
-   carry 1 for the change of id, 0 for an entry that stays; ch->was filled */
-static int takes_over(const unsigned char *q, size_t n, const char *exe, int carry,
-                      IcoDesktopEntryChange *ch)
+/* whether the running program exe takes the place of the program was, a path
+   of the game's writing (plain_program): carry 1 for the change of id, 0 for an
+   entry that stays */
+static int takes_over(const char *was, const char *exe, int carry)
 {
     int same, there;
 
-    /* a name without a folder is looked up by the desktop, not here */
-    if (unquote(q, n, ch->was, sizeof(ch->was)) != 0 || ch->was[0] != '/' || exe == NULL ||
-        exe[0] != '/' || strcmp(ch->was, exe) == 0 || ico_path_kind(exe, NULL, NULL) != 0) {
+    if (exe == NULL || exe[0] != '/' || strcmp(was, exe) == 0 ||
+        ico_path_kind(exe, NULL, NULL) != 0) {
         return 0;
     }
-    same = ico_desktop_entry_same_program(ch->was, exe);
-    there = ico_path_kind(ch->was, NULL, NULL) == 0;
+    same = ico_desktop_entry_same_program(was, exe);
+    there = ico_path_kind(was, NULL, NULL) == 0;
     return carry ? same || !there : same && !there;
 }
 
-/* an entry of the game's with its picture, for the program at exe, or with
-   the path as it is quoted in q[0..n) (exe NULL): 0, or -1 */
-static int entry_again(char *out, size_t size, const char *id, const unsigned char *q, size_t n,
+/* an entry of the game's with its picture, for the program at exe, or (exe
+   NULL) with the Exec line's value v[0..n) as it is: 0, or -1 */
+static int entry_again(char *out, size_t size, const char *id, const unsigned char *v, size_t n,
                        const char *exe)
 {
     int w;
@@ -348,7 +379,7 @@ static int entry_again(char *out, size_t size, const char *id, const unsigned ch
     if (n > PATH_MAX_ICO * 5) {
         return -1;
     }
-    w = snprintf(out, size, ENTRY_HEAD "%.*s" ENTRY_TAIL ENTRY_KEYWORDS, (int)n, (const char *)q,
+    w = snprintf(out, size, ENTRY_HEAD "%.*s" ENTRY_TAIL ENTRY_KEYWORDS, (int)n, (const char *)v,
                  id, id);
     return w > 0 && (size_t)w < size ? 0 : -1;
 }
@@ -356,13 +387,14 @@ static int entry_again(char *out, size_t size, const char *id, const unsigned ch
 IcoDesktopEntryKind ico_desktop_entry_kind(const char *dataHome, const char *id)
 {
     char file[PATH_MAX_ICO];
-    size_t n = 0, exe = 0, exeN = 0;
-    int keywords = 0;
-    unsigned char *t = own_entry(dataHome, id, &n, &exe, &exeN, &keywords);
+    size_t n = 0, at = 0, atN = 0;
+    int keywords = 0, plain;
+    unsigned char *t = own_entry(dataHome, id, &n, &at, &atN, &keywords);
 
     if (t != NULL) {
+        plain = plain_program(t + at, atN, file, sizeof(file)) == 0;
         free(t);
-        return ICO_DESKTOP_ENTRY_OURS;
+        return plain ? ICO_DESKTOP_ENTRY_OURS : ICO_DESKTOP_ENTRY_OWN_EXEC;
     }
     if (dataHome == NULL || dataHome[0] == '\0' ||
         ico_desktop_entry_path(file, sizeof(file), dataHome, id) != 0 ||
@@ -408,13 +440,24 @@ static int own_picture(const char *dataHome, const char *id, unsigned char **old
     return 1;
 }
 
+/* ch->was, for the log, from the Exec line's value v[0..n): the program's
+   path (1), or the line itself when it is not of the game's writing (0) */
+static int note_program(const unsigned char *v, size_t n, IcoDesktopEntryChange *ch)
+{
+    ch->ownExec = plain_program(v, n, ch->was, sizeof(ch->was)) != 0;
+    if (ch->ownExec) {
+        snprintf(ch->was, sizeof(ch->was), "%.*s", (int)(n < 1000 ? n : 1000), (const char *)v);
+    }
+    return !ch->ownExec;
+}
+
 int ico_desktop_entry_refresh(const char *dataHome, const char *id, const char *exe,
                               const unsigned char *png, size_t pngN, IcoDesktopEntryChange *ch)
 {
     char file[PATH_MAX_ICO], text[PATH_MAX_ICO * 5 + 512];
     unsigned char *entry, *old;
     size_t n = 0, oldN = 0, at = 0, atN = 0;
-    int keywords = 0, had, same, r = 0;
+    int keywords = 0, had, same, plain, r = 0;
 
     memset(ch, 0, sizeof(*ch));
     if (png == NULL || pngN == 0 ||
@@ -435,8 +478,10 @@ int ico_desktop_entry_refresh(const char *dataHome, const char *id, const char *
         r = write_icon(dataHome, id, png, pngN) == 0 ? 1 : -1;
         ch->picture = r > 0;
     }
-    ch->program = r >= 0 && takes_over(entry + at, atN, exe, 0, ch);
-    if (r >= 0 && (!keywords || ch->program)) {
+    plain = note_program(entry + at, atN, ch);
+    ch->program = r >= 0 && plain && takes_over(ch->was, exe, 0);
+    /* an entry with the player's own Exec line keeps every byte */
+    if (r >= 0 && plain && (!keywords || ch->program)) {
         ch->keywords = !keywords;
         r = ico_desktop_entry_path(file, sizeof(file), dataHome, id) == 0 &&
                     entry_again(text, sizeof(text), id, entry + at, atN,
@@ -473,7 +518,7 @@ int ico_desktop_entry_carry(const char *dataHome, const char *from, const char *
         free(entry);
         return 0;
     }
-    ch->program = takes_over(entry + at, atN, exe, 1, ch);
+    ch->program = note_program(entry + at, atN, ch) && takes_over(ch->was, exe, 1);
     ok = entry_again(text, sizeof(text), to, entry + at, atN, ch->program ? exe : NULL) == 0 &&
          ico_desktop_entry_path(file, sizeof(file), dataHome, to) == 0;
     if (ok && write_icon(dataHome, to, png, pngN) == 0 &&
@@ -485,12 +530,28 @@ int ico_desktop_entry_carry(const char *dataHome, const char *from, const char *
     return r;
 }
 
-int ico_desktop_entry_remove(const char *dataHome, const char *id)
+/* whether the entries a and b have the same Exec line */
+static int same_exec(const char *dataHome, const char *a, const char *b)
+{
+    size_t n = 0, at = 0, atN = 0, n2 = 0, at2 = 0, atN2 = 0;
+    int keywords = 0, same;
+    unsigned char *t = own_entry(dataHome, a, &n, &at, &atN, &keywords);
+    unsigned char *u = own_entry(dataHome, b, &n2, &at2, &atN2, &keywords);
+
+    same = t != NULL && u != NULL && atN == atN2 && memcmp(t + at, u + at2, atN) == 0;
+    free(t);
+    free(u);
+    return same;
+}
+
+int ico_desktop_entry_remove(const char *dataHome, const char *id, const char *next)
 {
     char file[PATH_MAX_ICO], pic[PATH_MAX_ICO];
+    const IcoDesktopEntryKind kind = ico_desktop_entry_kind(dataHome, id);
     int had;
 
-    if (ico_desktop_entry_kind(dataHome, id) != ICO_DESKTOP_ENTRY_OURS ||
+    if ((kind != ICO_DESKTOP_ENTRY_OURS &&
+         (kind != ICO_DESKTOP_ENTRY_OWN_EXEC || next == NULL || !same_exec(dataHome, id, next))) ||
         (had = own_picture(dataHome, id, NULL, NULL)) < 0 ||
         ico_desktop_entry_path(file, sizeof(file), dataHome, id) != 0 ||
         icon_path(pic, sizeof(pic), dataHome, id) != 0) {

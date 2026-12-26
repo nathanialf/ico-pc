@@ -427,7 +427,13 @@ generic icon. The change of id is therefore spread over the first run:
    lock; by the source above, removing the entry then closes browser windows only and unpins it, so that
    window stays and may lose its icon.
 
-An entry somebody changed, or one with the player's own picture, is neither carried nor removed, and the
+An `Exec` line that is anything but one quoted absolute path exactly as the game writes it (a wrapper,
+arguments, field codes, an environment, a sign not escaped) is the player's
+(`ICO_DESKTOP_ENTRY_OWN_EXEC`): on every desktop the entry then keeps every byte and only the game's own
+picture beside it is brought up to date; on ChromeOS the line is copied as it is under the new id, and the
+old entry goes only when the new one has the same line.
+
+An entry somebody changed otherwise, or one with the player's own picture, is neither carried nor removed, and the
 window goes on matching it. The start logs `ico_pc: applications menu: ChromeOS: the window is named
 <id>; the entry <present id>: ..., an earlier one: ...`; the carry and the removal have a line each. The
 game cannot see the icon ChromeOS has kept.

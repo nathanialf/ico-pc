@@ -297,7 +297,7 @@ a plain icon. Once the title screen has shown, open **Options > Extras**
 and choose **Add to the applications menu**: the game then has its name
 and icon in the launcher's **Linux apps** folder, and can be started from
 there. A player's Chromebook has written the entry this way. An entry from
-an different version whose icon is on white is replaced by one with a dark icon
+a different version whose icon is on white is replaced by one with a dark icon
 when you start and close the game; that part has not been tried on a
 Chromebook yet. If you had pinned the game to the shelf, pin it once more.
 

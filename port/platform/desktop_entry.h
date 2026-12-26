@@ -55,10 +55,13 @@ int ico_desktop_entry_install(const char *dataHome, const char *id, const char *
 
 /* What is at <dataHome>/applications/<id>.desktop: nothing; byte for byte
    but for the program's path an entry this game wrote (with or without the
-   keywords line); or one the player or another program made or changed. */
+   keywords line); one whose Exec line alone is the player's (anything but
+   one quoted absolute path as the game writes it: a wrapper, arguments, an
+   environment, a sign not escaped); or one changed or made otherwise. */
 typedef enum IcoDesktopEntryKind {
     ICO_DESKTOP_ENTRY_NONE = 0,
     ICO_DESKTOP_ENTRY_OURS,
+    ICO_DESKTOP_ENTRY_OWN_EXEC,
     ICO_DESKTOP_ENTRY_CHANGED
 } IcoDesktopEntryKind;
 
@@ -72,7 +75,8 @@ typedef struct IcoDesktopEntryChange {
     uint32_t oldCrc; /* its crc32 */
     uint32_t newCrc; /* the crc32 of png[0..pngN) */
     int program;     /* the program's path replaced by the running one */
-    char was[1024];  /* the path that stood there ("" not to be read) */
+    int ownExec;     /* the Exec line is the player's: kept as it is */
+    char was[1024];  /* the path that stood there, or the player's Exec line */
 } IcoDesktopEntryChange;
 
 /* Whether the programs at was and now are the game: the same file name, or
@@ -84,7 +88,8 @@ int ico_desktop_entry_same_program(const char *was, const char *now);
    it is missing or differs from png[0..pngN), then the entry's keywords
    line.  The program's path in it stays as it is, but for one that starts
    nothing any more: no file is there and the running program exe ("" or not
-   there: not known) is the same one (ico_desktop_entry_same_program).  Nothing is touched when
+   there: not known) is the same one (ico_desktop_entry_same_program).  Of an
+   entry with the player's own Exec line only the picture is written.  Nothing is touched when
    the entry is not the game's (ico_desktop_entry_kind) or the picture there
    is not a file this game writes (ico_app_icon_png_flat -1: the player's
    own).  1 when something was written, 0 when nothing was to do, -1 on a
@@ -97,14 +102,17 @@ int ico_desktop_entry_refresh(const char *dataHome, const char *id, const char *
    starts the running program exe when the old path is the same program (an
    older version's folder, whose window would carry the old id) or is not
    there any more; another file that is there (a script of the player's)
-   stays the one to start.  0 and nothing written when there
+   stays the one to start, and the player's own Exec line is copied as it
+   is.  0 and nothing written when there
    is something at `to`, when `from` is not the game's, or when a picture of
    either is the player's own; 1 written, -1 on a failure. */
 int ico_desktop_entry_carry(const char *dataHome, const char *from, const char *to, const char *exe,
                             const unsigned char *png, size_t pngN, IcoDesktopEntryChange *ch);
 
 /* Removes the entry id and its picture when both are the game's (a missing
-   picture is fine): 1 removed, 0 nothing touched, -1 on a failure. */
-int ico_desktop_entry_remove(const char *dataHome, const char *id);
+   picture is fine), and one with the player's own Exec line when the entry
+   next (NULL: none) has the same line: 1 removed, 0 nothing touched, -1 on a
+   failure. */
+int ico_desktop_entry_remove(const char *dataHome, const char *id, const char *next);
 
 #endif

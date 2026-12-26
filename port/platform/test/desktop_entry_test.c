@@ -189,13 +189,71 @@ static void program_cases(const char *base, const char *data, const char *icon,
             CHECK(same_file(e, want, strlen(want)));
             CHECK(ico_desktop_icon_refresh(data, carry, now, icon, 0) == 0);
             CHECK(ico_desktop_icon_close(data, carry) == carry);
-            CHECK(ico_desktop_entry_remove(data, id) == 1);
+            CHECK(ico_desktop_entry_remove(data, id, NULL) == 1);
             ico_remove(was);
             ico_remove(now);
         }
     }
     CHECK(!ico_desktop_entry_same_program("/a/Other-1.AppImage", "/a/ICO-1.AppImage"));
     CHECK(!ico_desktop_entry_same_program("/a/ico_pc2", "/a/ico_pc"));
+}
+
+/* Exec lines the game would not have written are the player's: every byte of
+   the entry stays, the running program is there and the line's is not; on
+   ChromeOS the line goes on under the new id as it is */
+static void own_exec_cases(const char *base, const char *data, const char *icon, const uint8_t *raw,
+                           size_t rawN, const uint8_t *plated, size_t platedN)
+{
+    static const char *const line[] = {
+        "\"/usr/bin/no-such-wrapper\" \"/no/such/ico_pc\"", /* the last name is the game's */
+        "\"/no/such/ico_pc\" \"--fast\"",
+        "\"/no/such/ico_pc\" --fast %U",
+        "env A=1 \"/no/such/ico_pc\"",
+        "/no/such/ico_pc",
+        "\"ico_pc\"",
+        "\"/no/such`x`/ico_pc\"",
+        "\"/no/such/$HOME/ico_pc\"",
+        "\"/no/such/%f/ico_pc\"",
+    };
+    char now[1200], e1[1200], p1[1200], e2[1200], old[1024], want[1024];
+    static const char text[] = "[Desktop Entry]\nType=Application\nName=ICO\nExec=%s\nIcon=%s\n"
+                               "Categories=Game;\nTerminal=false\nStartupWMClass=%s\n%s";
+
+    snprintf(now, sizeof(now), "%s/ico_pc", base);
+    put(now, "x", 1);
+    snprintf(e1, sizeof(e1), "%s/applications/" ID ".desktop", data);
+    snprintf(p1, sizeof(p1), "%s/icons/hicolor/256x256/apps/" ID ".png", data);
+    snprintf(e2, sizeof(e2), "%s/applications/" ICO_DESKTOP_CHROMEOS_ID ".desktop", data);
+    for (size_t i = 0; i < sizeof(line) / sizeof(line[0]); i++) {
+        printf("own Exec line: %s\n", line[i]);
+        snprintf(old, sizeof(old), text, line[i], ID, ID, i % 2 ? "Keywords=ICO;\n" : "");
+        snprintf(want, sizeof(want), text, line[i], ICO_DESKTOP_CHROMEOS_ID,
+                 ICO_DESKTOP_CHROMEOS_ID, "Keywords=ICO;\n");
+        put(e1, old, strlen(old));
+        put(p1, i == 0 ? raw : plated, i == 0 ? rawN : platedN);
+        /* the game's own picture beside it is still brought up to date */
+        CHECK(ico_desktop_icon_refresh(data, 0, now, icon, 0) == (i == 0));
+        CHECK(same_file(e1, old, strlen(old)) && same_file(p1, plated, platedN));
+        CHECK(ico_desktop_entry_remove(data, ID, NULL) == 0);
+        CHECK(ico_desktop_icon_refresh(data, 1, now, icon, 0) == 1);
+        CHECK(same_file(e2, want, strlen(want)) && same_file(e1, old, strlen(old)));
+        if (i == 0) { /* the new one with another line: the old one is not lost */
+            snprintf(want, sizeof(want), text, "x", ICO_DESKTOP_CHROMEOS_ID,
+                     ICO_DESKTOP_CHROMEOS_ID, "");
+            put(e2, want, strlen(want));
+            CHECK(ico_desktop_icon_close(data, 1) == 0 && same_file(e1, old, strlen(old)));
+            ico_remove(e1);
+        } else {
+            CHECK(ico_desktop_icon_close(data, 1) == 1 && ico_path_kind(e1, NULL, NULL) == -1);
+            CHECK(ico_desktop_icon_refresh(data, 1, now, icon, 0) == 0);
+            CHECK(same_file(e2, want, strlen(want)));
+        }
+        ico_remove(e2);
+    }
+    ico_remove(now);
+    ico_remove(p1);
+    snprintf(p1, sizeof(p1), "%s/icons/hicolor/256x256/apps/" ICO_DESKTOP_CHROMEOS_ID ".png", data);
+    ico_remove(p1);
 }
 
 /* the same over ChromeOS's rule (it keeps the first picture it read for an
@@ -420,6 +478,7 @@ static void refresh_cases(const char *base)
     ico_remove(pic);
     chromeos_cases(data, icon, raw, rawN, plated, platedN);
     program_cases(base, data, icon, plated, platedN);
+    own_exec_cases(base, data, icon, raw, rawN, plated, platedN);
     free(raw);
     free(plated);
 }

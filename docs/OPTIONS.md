@@ -1372,7 +1372,7 @@ and Achievement pop-ups. The rows that change how the game plays are under
   `XDG_DATA_HOME`, that folder replaces `~/.local/share`). On a Chromebook
   the two files are called `com.defnf.icopc.icon2`: by its published source
   code ChromeOS keeps the first icon it read for an entry's name, so an
-  entry from an different version is written again under that name, and the old
+  entry from a different version is written again under that name, and the old
   one goes when you close the game (this has not been tried on a
   Chromebook). The menu entry
   starts the program you are running now: the AppImage file when you run

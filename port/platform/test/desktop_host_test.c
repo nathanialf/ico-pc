@@ -101,8 +101,8 @@ int main(int argc, char **argv)
         fclose(f);
     }
     free(png);
-    (void)ico_desktop_entry_remove(data, old);
-    (void)ico_desktop_entry_remove(data, now);
+    (void)ico_desktop_entry_remove(data, old, NULL);
+    (void)ico_desktop_entry_remove(data, now, NULL);
 
     /* elsewhere: the one id, nothing moved */
     CHECK(ico_desktop_host_press() == UI_DESKTOP_DONE);
@@ -131,7 +131,7 @@ int main(int argc, char **argv)
     ico_desktop_host_refresh(1);
     ico_desktop_host_close();
     CHECK(there(data, now));
-    CHECK(ico_desktop_entry_remove(data, now) == 1);
+    CHECK(ico_desktop_entry_remove(data, now, NULL) == 1);
 
     /* a first run whose capture never came: at the close */
     s_facts.cros = 0;
@@ -144,7 +144,7 @@ int main(int argc, char **argv)
     CHECK(!there(data, now));
     ico_desktop_host_close();
     CHECK(!there(data, old) && there(data, now));
-    CHECK(ico_desktop_entry_remove(data, now) == 1);
+    CHECK(ico_desktop_entry_remove(data, now, NULL) == 1);
 
     /* one that cannot make a picture (a filter on): at the start */
     s_facts.cros = 0;
@@ -155,7 +155,7 @@ int main(int argc, char **argv)
     ico_desktop_host_refresh(1);
     CHECK(named(old) && there(data, now));
     ico_desktop_host_close();
-    CHECK(ico_desktop_entry_remove(data, now) == 1);
+    CHECK(ico_desktop_entry_remove(data, now, NULL) == 1);
 
     printf(fails ? "desktop_host_test: %d failures\n" : "desktop_host_test ok\n", fails);
     return fails != 0;

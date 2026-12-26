@@ -128,9 +128,10 @@ int ico_desktop_icon_png(const char *iconPath, uint8_t **out, size_t *n, IcoDesk
 
 static const char *kind_name(IcoDesktopEntryKind k)
 {
-    return k == ICO_DESKTOP_ENTRY_OURS      ? "the game's"
-           : k == ICO_DESKTOP_ENTRY_CHANGED ? "changed by somebody (left alone)"
-                                            : "none";
+    return k == ICO_DESKTOP_ENTRY_OURS       ? "the game's"
+           : k == ICO_DESKTOP_ENTRY_OWN_EXEC ? "the game's with the player's own Exec line"
+           : k == ICO_DESKTOP_ENTRY_CHANGED  ? "changed by somebody (left alone)"
+                                             : "none";
 }
 
 static const char *round_text(const IcoDesktopIconRound *rd, char *out, size_t size)
@@ -212,6 +213,7 @@ int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *exe
     const char *id = present_id(chromeos);
     const char *from = id;
     IcoDesktopEntryChange ch;
+    IcoDesktopEntryKind kind;
     IcoDesktopIconRound rd = {0};
     char entry[4096] = "", text[160], program[2200] = "";
     uint8_t *png;
@@ -226,7 +228,8 @@ int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *exe
             }
         }
     }
-    if (ico_desktop_entry_kind(dataHome, from) != ICO_DESKTOP_ENTRY_OURS) {
+    kind = ico_desktop_entry_kind(dataHome, from);
+    if (kind != ICO_DESKTOP_ENTRY_OURS && kind != ICO_DESKTOP_ENTRY_OWN_EXEC) {
         return 0;
     }
     if (from != id && wait) {
@@ -249,6 +252,8 @@ int ico_desktop_icon_refresh(const char *dataHome, int chromeos, const char *exe
     picture_text(&ch, &rd, text, sizeof(text));
     if (ch.program) {
         snprintf(program, sizeof(program), "%s, was %s", exe, ch.was);
+    } else if (ch.ownExec) {
+        snprintf(program, sizeof(program), "line of the player's own, kept: %s", ch.was);
     } else {
         snprintf(program, sizeof(program), "%s, kept (running: %s)", ch.was, exe);
     }
@@ -276,7 +281,10 @@ int ico_desktop_icon_close(const char *dataHome, int chromeos)
     int gone = 0;
 
     if (s_held >= 0) {
-        close(s_held); /* this run's window is gone */
+        /* this run's window is gone.  Said, not left to close(): a child
+           process has the same lock through its copy of the file */
+        (void)flock(s_held, LOCK_UN);
+        close(s_held);
         s_held = -1;
     }
     if (!chromeos ||
@@ -294,8 +302,9 @@ int ico_desktop_icon_close(const char *dataHome, int chromeos)
                     s_earlier[i]);
             continue;
         }
-        r = ico_desktop_entry_remove(dataHome, s_earlier[i]);
+        r = ico_desktop_entry_remove(dataHome, s_earlier[i], present_id(chromeos));
         if (fd >= 0) {
+            (void)flock(fd, LOCK_UN);
             close(fd);
         }
         if (r != 0) {
