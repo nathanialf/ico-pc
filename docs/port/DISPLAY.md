@@ -452,10 +452,25 @@ writes its line at once (`ico_diag_step`), and the switch runs under its own wat
 - **Windowed** is the framed window at the rectangle it had when it last left the windowed state
   (`remember_rect`), else 960 x 720 centred. It is composed too.
 
+  On ChromeOS's Wayland, by its source, a window first shown in full screen comes out of it as large
+  as the whole work area: the windowed bounds of such a window are made from the content it was
+  first shown with (Chromium, `components/exo/shell_surface_base.cc` at 95faed352be0,
+  `restore_bounds`) and given back when full screen ends (`ash/wm/default_state.cc` at d0831ae437c6
+  (`DefaultState::UpdateBoundsFromState`)). Windowed chosen in Options asks for its size; the
+  system's full screen key asks the game for nothing. So the first time full screen ends that way,
+  once the game's loop runs and 500 ms after the last change, the game asks for the Windowed size
+  once, never more than the system gave (`ico_window_video_made`, `ico_window_video_tick`). A size
+  not over three quarters of the full screen's on both axes is a snap (two thirds of one axis at
+  most) and is left alone, as is every size the player gives later. No other system is asked for
+  anything. Not run on a Chromebook.
+
 Every request waits for the window system and logs what the window became: `window: mode M (window
 WxH pixels)`, for Fullscreen `(window WxH pixels, the desktop's mode asked (exclusive))` or `(window
 WxH pixels, desktop fullscreen)` (`SDL_GetWindowFullscreenMode`), with `; the window manager did not
-follow the request` when the mode read back differs.
+follow the request` when the mode read back differs. The start says where the mode came from
+(`window: window mode M, from config.toml (video.window_mode = M); ...`), and each
+change of mode or size, once it has been still for 500 ms, gets one line with the size in use, the
+size the game last asked for and the last size the system gave (`window: size: ...`; not on Android).
 
 **The swapchain's exclusive request** (`port/rhi/rhi.h` (`rhi_set_exclusive_fullscreen`)). A stored
 flag the next swapchain creation reads: allowed for Fullscreen, disallowed for Windowed and

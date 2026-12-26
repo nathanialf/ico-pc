@@ -1462,6 +1462,45 @@ function(_ico_window_video_test)
 endfunction()
 cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_video_test)
 
+# The windowed size across window systems (window_video.c, issue 243), over a
+# made-up SDL: a ChromeOS shell that gives a window first shown in full
+# screen the whole work area, and the systems where nothing may change.  SDL's
+# headers alone, its functions are the test's own (Windows: SDL's are imports).
+if(NOT WIN32)
+    function(_ico_window_size_test)
+        if(NOT TARGET SDL3::SDL3-shared)
+            return()
+        endif()
+        set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+        add_executable(window_size_test "${_dir}/test/window_size_test.c" "${_dir}/window_video.c")
+        target_include_directories(window_size_test PRIVATE
+            $<TARGET_PROPERTY:SDL3::SDL3-shared,INTERFACE_INCLUDE_DIRECTORIES>)
+        target_compile_options(window_size_test PRIVATE ${ICO_SEMANTIC_OPTIONS}
+                                                        ${ICO_PORT_WARNINGS})
+        if(ICO_RUN_TESTS)
+            add_test(NAME window_size COMMAND window_size_test)
+        endif()
+    endfunction()
+    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_size_test)
+endif()
+
+# Where the window's mode came from, in words (window_made.c), over a made-up
+# configuration and window; SDL's headers alone.
+function(_ico_window_made_test)
+    if(NOT TARGET SDL3::SDL3-shared)
+        return()
+    endif()
+    set(_dir "${CMAKE_SOURCE_DIR}/port/platform")
+    add_executable(window_made_test "${_dir}/test/window_made_test.c" "${_dir}/window_made.c")
+    target_include_directories(window_made_test PRIVATE "${CMAKE_SOURCE_DIR}/port/config"
+        $<TARGET_PROPERTY:SDL3::SDL3-shared,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_options(window_made_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    if(ICO_RUN_TESTS)
+        add_test(NAME window_made COMMAND window_made_test)
+    endif()
+endfunction()
+cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL _ico_window_made_test)
+
 # The id the window carries and the applications-menu entry's change of id on
 # ChromeOS (desktop_host.c), read back from SDL's metadata; as window_video
 # above, without a video driver.
