@@ -493,6 +493,7 @@ static void build(void)
     s_rowName = ui_settings_add_row(24, 10, 360, 30, 0, -1, 0, " ", 24.0f, UI_ALIGN_LEFT);
     s_rowAnim = ui_settings_add_row(24, 26, 360, 30, 0, -1, 0, " ", 19.0f, UI_ALIGN_LEFT);
     s_rowFrame = ui_settings_add_row(24, 38, 360, 30, 0, -1, 0, " ", 19.0f, UI_ALIGN_LEFT);
+    lt_ext_set_counter(s_rowFrame, 1); /* a new number every tick */
     last = nextRow() - 1;
     s_viewLayout = addLayout(first, last + 1, 0.0f, viewProc, s_animList.label[0]);
     fprintf(stderr, "model_viewer: layouts %d and %d (%d of %d properties in use)\n", s_listLayout,

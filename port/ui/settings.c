@@ -3047,6 +3047,8 @@ static void buildGalleryBar(void)
                                     NOTE_SIZE, UI_ALIGN_RIGHT);
     s_galTotal = ui_settings_add_row(GAL_BAR_X + GAL_BAR_W + GAL_TIME_GAP, ty, 100, 30, 0, -1, 0,
                                      " ", NOTE_SIZE, UI_ALIGN_LEFT);
+    lt_ext_set_counter(s_galTime, 1);
+    lt_ext_set_counter(s_galTotal, 1);
     ui_hint_build(&s_galHint, GAL_HINT_Y, NOTE_SIZE, ui_hint_gallery, UI_HINT_GAL_COUNT);
 }
 
@@ -5863,6 +5865,7 @@ static void gfxNote(int row)
     const UiStrId id = ui__gfx_waiting() ? UI_STR_GRAPHICS_KEEP_WAIT : UI_STR_GRAPHICS_KEEP_ASK;
     ui__settings_wrap_text(intText(id, secs, text, sizeof(text)), NOTE_SIZE, 580.0f, buf,
                            sizeof(buf));
+    lt_ext_set_counter(row, 1);
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -5879,6 +5882,7 @@ static void texExportNote(int row, const UiTextureExportStatus *st)
     ui__settings_wrap_text(
         fmtText(UI_STR_EXPORT_TEXTURES_PROGRESS, "dd", v, NULL, text, sizeof(text)), NOTE_SIZE,
         580.0f, buf, sizeof(buf));
+    lt_ext_set_counter(row, 1);
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {
@@ -5892,6 +5896,7 @@ static void liveNoteText(int row, const char *text)
 {
     char buf[256];
     ui__settings_wrap_text(text, NOTE_SIZE, 580.0f, buf, sizeof(buf));
+    lt_ext_set_counter(row, 1);
     lt_ext_set_text(row, buf);
     const int i = row - LT_GAME_PROPERTY_COUNT;
     if (i >= 0 && i < LT_EXT_MAX_PROPERTIES) {

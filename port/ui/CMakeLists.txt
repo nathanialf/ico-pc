@@ -843,7 +843,7 @@ target_include_directories(menu_text_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
 target_compile_definitions(menu_text_test PRIVATE ICO_HOST=1 ICO_RD=1)
 target_compile_options(menu_text_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_GAME_LAYOUT_OPTIONS}
                        ${ICO_GAME_WARNINGS})
-target_link_libraries(menu_text_test PRIVATE ico_render ico_math ico_region)
+target_link_libraries(menu_text_test PRIVATE ico_render ico_math ico_sheet_ref ico_region)
 # font_coverage_test: every character of the
 # text the port draws (the languages' tables, the community translations'
 # subtitles, the port's roll lines and the corpus, test/font_corpus) has a glyph in one of the embedded subsets

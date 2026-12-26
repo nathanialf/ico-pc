@@ -70,7 +70,10 @@ _Static_assert(MF_ORIGIN >= MF_GAP_X && MF_ORIGIN >= MF_GAP_Y && MF_ORIGIN % MF_
    shelf of every page of the scale holds a strip drawn in the last
    MF_EVICT_FRAMES frames does a word fall back to the plain font
    (ui_menu_font_fallbacks counts those, ui_menu_font_shelf_reclaims the
-   emptied shelves; both logged). */
+   emptied shelves; both logged).
+   A caller that knows its string counts (font.h UI_COUNTER) has it drawn
+   from kept pieces instead (counterPieces), so nothing changes in the pages
+   once its digits have been seen. */
 #define MF_PAGE_MAX 4096
 #define MF_PAGES 4        /* pages per style */
 #define MF_STRIPS 1024    /* strips cached at once */
@@ -216,7 +219,8 @@ typedef struct MfStrip {
     int used;
     uint64_t hash;
     char *text;          /* a port text's string; NULL for an item's */
-    int item, lang;      /* an item's index and sheet language; -1 for a port text */
+    int item, lang;      /* an item's index and sheet language; -1 for a port text (item
+                     MF_PIECE for a counter's piece) */
     int textLang;        /* an item's string language (ui_menu_words_language); -1 a port text */
     float em;            /* texel rows */
     MfGeo geo;           /* a port text's geometry */
@@ -225,7 +229,8 @@ typedef struct MfStrip {
     int cls, page, x, y; /* the page's texels */
     int shelf;           /* its shelf on the page */
     int w, h;            /* sheet texels (w * scale x h * scale on the page) */
-    int ox, oy;          /* a port text's top-left from its snapped anchor: texels, rows */
+    int ox, oy;          /* a port text's top-left from its snapped anchor: texels, rows; a
+                     piece's: the bits of its first glyph's pen, its first column */
 } MfStrip;
 
 static struct {
@@ -241,6 +246,11 @@ static struct {
 
 /* class cls's page (s_mf's, or s_mfWhite's for the white class) */
 static MfPage *mfPage(int cls, int page);
+#ifdef ICO_RD
+/* a new strip of text (NULL: a game row's word), bytes of it written to a
+   page's texture (0: into the page's coverage alone), for the 10 s line */
+static void noteStrip(const char *text, size_t bytes);
+#endif
 
 const UiSheetInk *ui_menu_sheet_ink(int lang)
 {
@@ -953,6 +963,22 @@ static void textRaster(const MfText *t, uint8_t *cov, int sc)
     embolden(cov, w * sc, hgt * sc, sc, t->boldX, t->boldY);
 }
 
+#ifdef ICO_RD
+/* glyphs from .. to - 1 of a one-line text as textRaster sets them, before
+   they are made heavier (cov NULL: none), and the first max glyphs' places
+   into out; the line's glyph count */
+static int textGlyphs(const MfText *t, uint8_t *cov, int sc, int from, int to, UiSheetGlyph *out,
+                      int max)
+{
+    const float gap = ui__sheet_set_kana_gap(t->gap);
+    const int n = ui__sheet_line_glyphs(cov, t->w * sc, t->h * sc, t->w * sc, t->em, t->wx, 0.0f,
+                                        t->pen[0] - (float)t->ox, t->b0 - (float)t->oy, t->start[0],
+                                        t->len[0], sc, from, to, out, max);
+    ui__sheet_set_kana_gap(gap);
+    return n;
+}
+#endif
+
 int ui__menu_text_raster(const char *utf8, float size, unsigned layout, uint8_t **out, int *w,
                          int *h)
 {
@@ -1382,31 +1408,21 @@ static int evictOne(int cls, int sc, uint32_t now)
     return best;
 }
 
-/* room for a w x h strip (strip texels) of scale sc in a style's pages, in
-   order: a shelf of a page of that scale in use; the same after the stale
-   shelves of those pages are emptied (reclaimStale); a new page (in a free
-   slot or one of another scale that no frame can still name); the least
-   recently drawn page of the scale reset.  Only when every shelf of every
-   page holds a strip some frame still draws is nothing found */
-static int allocCell(int cls, int sc, int w, int h, int *page, int *x, int *y, int *shelf)
+/* the pages of a style in use at scale sc */
+static int pagesOf(int cls, int sc)
 {
-    if (w > pageW(sc) - (MF_ORIGIN + MF_GAP_X) * sc ||
-        h > pageH(sc) - (MF_ORIGIN + MF_GAP_Y) * sc) {
-        return 0;
+    int n = 0;
+    for (int pg = 0; pg < MF_PAGES; pg++) {
+        n += mfPage(cls, pg)->cov != NULL && mfPage(cls, pg)->scale == sc;
     }
-    const uint32_t now = rd_frame_number();
-    for (int pass = 0; pass < 2; pass++) {
-        for (int pg = 0; pg < MF_PAGES; pg++) {
-            MfPage *p = mfPage(cls, pg);
-            if (p->cov && p->scale == sc && shelfFit(p, w, h, x, y, shelf)) {
-                *page = pg;
-                return 1;
-            }
-        }
-        if (pass > 0 || reclaimStale(cls, sc, now) == 0) {
-            break;
-        }
-    }
+    return n;
+}
+
+/* a w x h cell on a new page of scale sc, in a free slot or one of another
+   scale that no frame can still name; 0 when there is none */
+static int openPage(int cls, int sc, uint32_t now, int w, int h, int *page, int *x, int *y,
+                    int *shelf)
+{
     for (int pg = 0; pg < MF_PAGES; pg++) {
         MfPage *p = mfPage(cls, pg);
         if (p->cov && p->scale != sc && evictable(p, now)) {
@@ -1421,6 +1437,43 @@ static int allocCell(int cls, int sc, int w, int h, int *page, int *x, int *y, i
                 return 1;
             }
         }
+    }
+    return 0;
+}
+
+/* room for a w x h strip (strip texels) of scale sc in a style's pages, in
+   order: a shelf of a page of that scale in use; the same after the stale
+   shelves of those pages are emptied (reclaimStale); a new page (in a free
+   slot or one of another scale that no frame can still name); the least
+   recently drawn page of the scale reset.  Only when every shelf of every
+   page holds a strip some frame still draws is nothing found.  keep: the
+   strip is a counter's piece, wanted again when its digits come round, so
+   a second page is opened before a shelf of such pieces is emptied. */
+static int allocCell(int cls, int sc, int w, int h, int keep, int *page, int *x, int *y, int *shelf)
+{
+    if (w > pageW(sc) - (MF_ORIGIN + MF_GAP_X) * sc ||
+        h > pageH(sc) - (MF_ORIGIN + MF_GAP_Y) * sc) {
+        return 0;
+    }
+    const uint32_t now = rd_frame_number();
+    for (int pass = 0; pass < 2; pass++) {
+        for (int pg = 0; pg < MF_PAGES; pg++) {
+            MfPage *p = mfPage(cls, pg);
+            if (p->cov && p->scale == sc && shelfFit(p, w, h, x, y, shelf)) {
+                *page = pg;
+                return 1;
+            }
+        }
+        if (pass == 0 && keep && pagesOf(cls, sc) < 2 &&
+            openPage(cls, sc, now, w, h, page, x, y, shelf)) {
+            return 1;
+        }
+        if (pass > 0 || reclaimStale(cls, sc, now) == 0) {
+            break;
+        }
+    }
+    if (openPage(cls, sc, now, w, h, page, x, y, shelf)) {
+        return 1;
     }
     const int pg = evictOne(cls, sc, now);
     if (pg >= 0 && shelfFit(mfPage(cls, pg), w, h, x, y, shelf)) {
@@ -1522,6 +1575,16 @@ static void placeCoverage(const MfStrip *s, const uint8_t *cov)
     free(px);
 }
 
+/* the bytes placeCoverage writes to the page's texture for s (0 before it
+   has one) */
+static size_t stripBytes(const MfStrip *s)
+{
+    const MfPage *p = mfPage(s->cls, s->page);
+    const size_t w = (size_t)s->w * (size_t)s->scale, h = (size_t)s->h * (size_t)s->scale;
+    const size_t b = 2u * (size_t)s->scale;
+    return !p->tex ? 0 : s->scale > 1 ? 2u * (w + b) * (h + b) : w * h;
+}
+
 /* the page's texture, made whole from the coverage at its first draw, in
    its style's current ink */
 static uint32_t pageTex(int cls, int page, int lang)
@@ -1616,7 +1679,7 @@ static MfStrip *itemStrip(const UiMenuTextItem *it, int item, int lang, int text
     const int w = it->w, hgt = it->h;
     MfStrip *s = newStrip();
     int page, x, y, shelf;
-    if (!s || !allocCell(cls, sc, w * sc, hgt * sc, &page, &x, &y, &shelf)) {
+    if (!s || !allocCell(cls, sc, w * sc, hgt * sc, 0, &page, &x, &y, &shelf)) {
         return NULL;
     }
     uint8_t *cov = calloc((size_t)(w * sc) * (size_t)(hgt * sc), 1);
@@ -1640,6 +1703,7 @@ static MfStrip *itemStrip(const UiMenuTextItem *it, int item, int lang, int text
     s->w = w;
     s->h = hgt;
     placeCoverage(s, cov);
+    noteStrip(NULL, stripBytes(s));
     touchStrip(s);
     free(cov);
     return s;
@@ -1669,9 +1733,9 @@ static MfStrip *textStrip(const char *utf8, float em, unsigned layout, int cls, 
     }
     for (int i = 0; i < MF_STRIPS; i++) {
         MfStrip *s = &s_mf.strips[i];
-        if (s->used && s->hash == h && s->text && s->cls == cls && s->scale == sc && s->em == em &&
-            memcmp(&s->geo, &g, sizeof(g)) == 0 && s->layout == layout &&
-            strcmp(s->text, utf8) == 0) {
+        if (s->used && s->hash == h && s->text && s->item == -1 && s->cls == cls &&
+            s->scale == sc && s->em == em && memcmp(&s->geo, &g, sizeof(g)) == 0 &&
+            s->layout == layout && strcmp(s->text, utf8) == 0) {
             touchStrip(s);
             return s;
         }
@@ -1683,7 +1747,7 @@ static MfStrip *textStrip(const char *utf8, float em, unsigned layout, int cls, 
     const int w = t.w, hgt = t.h, ox = t.ox, oy = t.oy;
     MfStrip *s = newStrip();
     int page, x, y, shelf;
-    if (!s || !allocCell(cls, sc, w * sc, hgt * sc, &page, &x, &y, &shelf)) {
+    if (!s || !allocCell(cls, sc, w * sc, hgt * sc, 0, &page, &x, &y, &shelf)) {
         return NULL;
     }
     uint8_t *cov = calloc((size_t)(w * sc) * (size_t)(hgt * sc), 1);
@@ -1716,9 +1780,228 @@ static MfStrip *textStrip(const char *utf8, float em, unsigned layout, int cls, 
     s->ox = ox;
     s->oy = oy;
     placeCoverage(s, cov);
+    noteStrip(utf8, stripBytes(s));
     touchStrip(s);
     free(cov);
     return s;
+}
+
+/* ------------------------------------------------------ a counter's pieces */
+
+/* A text whose numbers change while it shows (font.h UI_COUNTER) as a whole
+   strip is a new strip, and an upload into its page, for every number: the
+   Models viewer's "Frame N / M" made one a tick.  Its strip is instead put
+   together from pieces that are kept: the whole strip cut into columns down
+   the middle of each digit, and of the fixed letters beside a number, each
+   piece (two half digits and the gap between them, or a run of fixed
+   letters) cached by the letters that reach it.  Ten digits make at most a
+   hundred pairs a place, so after the first turns of a counter nothing is
+   rasterised or uploaded.
+
+   The picture is the whole strip's, texel for texel, because:
+   - a piece's letters are rasterised at the whole line's pens
+     (ui__sheet_line_glyphs), on its rows, and its first column is a
+     multiple of MF_ALIGN from the strip's, so the dither is the same;
+   - a sheet texel is made from the coverage within ICO_SHEET_RX columns,
+     and only the first four weigh anything (MF_REACH), so every letter with
+     ink that near to a piece's columns is in the piece and in its key.  At a
+     cut through a letter that includes the column more a bilinear read
+     takes and the one embolden adds to the ink (MF_REACH_ALL).  At a cut
+     through a digit it leaves out ink at the edge of the reach, whose
+     outline weighs 0.09 there or is embolden's faint column: both are under
+     the outline of the digit the cut goes through, which has ink within
+     three columns of its middle on every row it covers.  ctest menu_text
+     holds it: every three digits, at the callers' sizes and every scale.
+   A cut beside a number goes only through a letter whose middle is
+   that far from the digit's cell ("e" in "Frame 12", not ":" in "1:23",
+   which stays in the piece of its two digits). */
+#define MF_PIECE (-2)     /* MfStrip.item of a piece */
+#define MF_REACH 4        /* columns: ICO_SHEET_WX's last weight above 0 */
+#define MF_REACH_ALL 6    /* the same with the bilinear and the emboldened column */
+#define MF_LINE_GLYPHS 96 /* glyphs of a counter's line; a longer one is drawn whole */
+_Static_assert(ICO_SHEET_RX == 6 && ICO_SHEET_WX_5 == 0 && ICO_SHEET_WX_6 == 0,
+               "the outline reaches MF_REACH columns");
+
+typedef struct MfSlice {
+    MfStrip *s;
+    int c0, c1; /* the whole strip's columns it shows, sheet texels */
+    int r0, r1; /* how far past each edge a letter's ink counts */
+    int at;     /* the whole strip's column its first one is */
+} MfSlice;
+
+static int isDigit(const UiSheetGlyph *g)
+{
+    return g->cp >= '0' && g->cp <= '9';
+}
+
+/* the glyph beside i in direction d that is not a space; -1 none */
+static int inkBeside(const UiSheetGlyph *g, int n, int i, int d)
+{
+    do {
+        i += d;
+    } while (i >= 0 && i < n && g[i].x1 <= g[i].x0);
+    return i >= 0 && i < n ? i : -1;
+}
+
+/* the column a cut goes down through glyph i, sheet texels; -1 for none.
+   A digit's is the middle of its cell, the same for all ten */
+static int cutAt(const UiSheetGlyph *g, int n, int i, int sc)
+{
+    if (isDigit(&g[i])) {
+        return (int)lroundf((g[i].pen + g[i].adv * 0.5f) / (float)sc);
+    }
+    if (g[i].x1 <= g[i].x0) {
+        return -1;
+    }
+    const int l = inkBeside(g, n, i, -1), r = inkBeside(g, n, i, 1);
+    const int dl = l >= 0 && isDigit(&g[l]), dr = r >= 0 && isDigit(&g[r]);
+    if (!dl && !dr) {
+        return -1;
+    }
+    const int c = (int)lroundf((float)(g[i].x0 + g[i].x1) * 0.5f / (float)sc);
+    if ((dl && g[l].pen + g[l].adv > (float)((c - MF_REACH_ALL) * sc)) ||
+        (dr && g[r].pen < (float)((c + MF_REACH_ALL) * sc))) {
+        return -1;
+    }
+    return c;
+}
+
+/* The piece that shows columns c0 .. c1 of t's strip: made when no kept one
+   has its letters at its pens; NULL without room */
+static MfStrip *pieceStrip(const MfText *t, const char *utf8, float em, const MfGeo *g,
+                           unsigned layout, int cls, int sc, const UiSheetGlyph *gl, int n,
+                           MfSlice *sl)
+{
+    /* every letter whose ink reaches the piece's columns */
+    int from = n, to = 0;
+    for (int i = 0; i < n; i++) {
+        if (gl[i].x1 > gl[i].x0 && (sl->c1 >= t->w || gl[i].x0 < (sl->c1 + sl->r1) * sc) &&
+            (sl->c0 <= 0 || gl[i].x1 > (sl->c0 - sl->r0) * sc)) {
+            from = i < from ? i : from;
+            to = i + 1;
+        }
+    }
+    if (from >= to) {
+        from = to = 0; /* a gap: an empty piece */
+    }
+    int a = sl->c0 - MF_REACH - 1, b = sl->c1 + MF_REACH + 1;
+    a = a > 0 ? a / MF_ALIGN * MF_ALIGN : 0;
+    b = b < t->w ? b : t->w;
+    const int w = b - a, hgt = t->h;
+    const char *const str = utf8 + (to > from ? gl[from].at : 0);
+    const size_t len =
+        to > from ? (size_t)((to < n ? gl[to].at : (int)strlen(utf8)) - gl[from].at) : 0;
+    int pen = 0;
+    if (to > from) {
+        memcpy(&pen, &gl[from].pen, sizeof(pen));
+    }
+    sl->at = a;
+
+    const int kind = MF_PIECE;
+    uint64_t h = 0xCBF29CE484222325ull;
+    h = hashBytes(h, str, len);
+    h = hashBytes(h, &kind, sizeof(kind));
+    h = hashBytes(h, &pen, sizeof(pen));
+    h = hashBytes(h, &a, sizeof(a));
+    h = hashBytes(h, &w, sizeof(w));
+    h = hashBytes(h, &em, sizeof(em));
+    h = hashBytes(h, g, sizeof(*g));
+    h = hashBytes(h, &layout, sizeof(layout));
+    h = hashBytes(h, &cls, sizeof(cls));
+    h = hashBytes(h, &sc, sizeof(sc));
+    if (ui__font_chinese_first()) {
+        h = hashBytes(h, "zh", 2);
+    }
+    for (int i = 0; i < MF_STRIPS; i++) {
+        MfStrip *s = &s_mf.strips[i];
+        if (s->used && s->hash == h && s->text && s->item == MF_PIECE && s->ox == pen &&
+            s->oy == a && s->w == w && s->h == hgt && s->cls == cls && s->scale == sc &&
+            s->em == em && memcmp(&s->geo, g, sizeof(*g)) == 0 && s->layout == layout &&
+            strlen(s->text) == len && memcmp(s->text, str, len) == 0) {
+            touchStrip(s);
+            return s;
+        }
+    }
+    MfStrip *s = newStrip();
+    int page, x, y, shelf;
+    if (!s || !allocCell(cls, sc, w * sc, hgt * sc, 1, &page, &x, &y, &shelf)) {
+        return NULL;
+    }
+    /* its letters on the whole strip, made heavier there, then its columns */
+    const size_t row = (size_t)(t->w * sc), rows = (size_t)(hgt * sc), pw = (size_t)(w * sc);
+    uint8_t *cov = calloc(row * rows, 1);
+    char *copy = malloc(len + 1);
+    if (!cov || !copy) {
+        free(cov);
+        free(copy);
+        return NULL;
+    }
+    memcpy(copy, str, len);
+    copy[len] = '\0';
+    textGlyphs(t, cov, sc, from, to, NULL, 0);
+    embolden(cov, t->w * sc, hgt * sc, sc, t->boldX, t->boldY);
+    for (size_t r = 0; r < rows; r++) {
+        memmove(cov + r * pw, cov + r * row + (size_t)(a * sc), pw);
+    }
+    memset(s, 0, sizeof(*s));
+    s->used = 1;
+    s->hash = h;
+    s->text = copy;
+    s->item = MF_PIECE;
+    s->lang = -1;
+    s->textLang = -1;
+    s->em = em;
+    s->geo = *g;
+    s->layout = layout;
+    s->scale = sc;
+    s->cls = cls;
+    s->page = page;
+    s->x = x;
+    s->y = y;
+    s->shelf = shelf;
+    s->w = w;
+    s->h = hgt;
+    s->ox = pen;
+    s->oy = a;
+    placeCoverage(s, cov);
+    noteStrip(utf8, stripBytes(s));
+    touchStrip(s);
+    free(cov);
+    return s;
+}
+
+/* utf8's strip as pieces into sl (at most MF_LINE_GLYPHS + 1), its layout
+   into t; how many, 0 when it is to be drawn whole: no digit, more than one
+   line, too long, or no room for a piece */
+static int counterPieces(const char *utf8, float em, unsigned layout, int cls, int sc, MfText *t,
+                         MfSlice *sl)
+{
+    const MfGeo g = sheetGeo();
+    UiSheetGlyph gl[MF_LINE_GLYPHS];
+    if (!strpbrk(utf8, "0123456789") || !textLayout(utf8, em, g, layout, t) || t->n != 1) {
+        return 0;
+    }
+    const int n = textGlyphs(t, NULL, sc, 0, 0, gl, MF_LINE_GLYPHS);
+    if (n <= 0 || n > MF_LINE_GLYPHS) {
+        return 0;
+    }
+    int k = 0, c0 = 0, r0 = 0;
+    for (int i = 0; i <= n; i++) {
+        const int c = i < n ? cutAt(gl, n, i, sc) : t->w;
+        if (c <= c0 || (i < n && c >= t->w)) {
+            continue;
+        }
+        const int r1 = i < n && isDigit(&gl[i]) ? MF_REACH : MF_REACH_ALL;
+        sl[k] = (MfSlice){NULL, c0, c, r0, r1, 0};
+        sl[k].s = pieceStrip(t, utf8, em, &g, layout, cls, sc, gl, n, &sl[k]);
+        if (!sl[k].s) {
+            return 0;
+        }
+        k++;
+        c0 = c;
+        r0 = r1;
+    }
+    return k;
 }
 
 static void noteLast(const MfStrip *s, uint32_t tex, float ax, float ay)
@@ -1738,6 +2021,50 @@ static void noteLast(const MfStrip *s, uint32_t tex, float ax, float ay)
 
 /* the white lettering's pages freed once idle (at the file's end) */
 static void freeIdleWhite(void);
+
+/* A counter's text (font.h UI_COUNTER) from its pieces, where
+   ui_draw_menu_text_rim puts the whole strip; em texel rows.  0 when it is
+   to be drawn whole. */
+static int drawCounter(float x, float y, float em, const uint8_t col[4], const char *utf8,
+                       unsigned flags, unsigned layout, int cls, int lang, const UiXform *xf)
+{
+    MfText t;
+    MfSlice sl[MF_LINE_GLYPHS + 1];
+    const int sc = mfScale();
+    const int n = counterPieces(utf8, em, layout, cls, sc, &t, sl);
+    if (n <= 0) {
+        return 0;
+    }
+    const float ax = roundf(x), ay = 2.0f * roundf(y * 0.5f);
+    UiTexQuad q;
+    q.x0 = ax + (float)t.ox;
+    q.y0 = ay + 2.0f * (float)t.oy;
+    q.x1 = q.x0 + (float)t.w;
+    q.y1 = q.y0 + 2.0f * (float)t.h;
+    q.u0 = q.v0 = 0.0f;
+    q.u1 = (float)(t.w * sc);
+    q.v1 = (float)(t.h * sc);
+    /* one draw a page (they do not overlap: any order) */
+    for (int pg = 0; pg < MF_PAGES; pg++) {
+        UiTexSlice ts[MF_LINE_GLYPHS + 1];
+        int m = 0;
+        for (int i = 0; i < n; i++) {
+            const MfStrip *s = sl[i].s;
+            if (s->page == pg) {
+                ts[m++] = (UiTexSlice){sl[i].c0 * sc, sl[i].c1 * sc,
+                                       s->x + (sl[i].c0 - sl[i].at) * sc, s->y};
+            }
+        }
+        const uint32_t tex = m > 0 ? pageTex(cls, pg, lang) : 0;
+        if (tex) {
+            if (sl[0].s->page == pg) {
+                noteLast(sl[0].s, tex, ax, ay);
+            }
+            ui__draw_tex_slices(tex, ts, m, &q, col, flags, xf, ui__text_key(utf8, flags, pg));
+        }
+    }
+    return 1;
+}
 
 #endif /* ICO_RD */
 
@@ -1761,8 +2088,12 @@ void ui_draw_menu_text_rim(float x, float y, float size, const uint8_t rgba[4], 
     if (cls != MF_WHITE) {
         freeIdleWhite();
     }
-    const MfStrip *s =
-        textStrip(utf8, size * 0.5f, flags & (UI_ALIGN_MASK | UI_VALIGN_MASK), cls, mfScale());
+    const unsigned layout = flags & (UI_ALIGN_MASK | UI_VALIGN_MASK);
+    if ((flags & UI_COUNTER) &&
+        drawCounter(x, y, size * 0.5f, col, utf8, flags, layout, cls, lang, xf)) {
+        return;
+    }
+    const MfStrip *s = textStrip(utf8, size * 0.5f, layout, cls, mfScale());
     if (!s) {
         /* every shelf of every page of the style holds words a recorded
            frame still draws: the plain glyphs rather than nothing, so a
@@ -2000,4 +2331,97 @@ static struct {
 static MfPage *mfPage(int cls, int page)
 {
     return cls == MF_WHITE ? &s_mfWhite.pages[page] : &s_mf.pages[cls][page];
+}
+
+#ifdef ICO_RD
+/* the 10 s line's counts (ui_menu_font_log_tick): the strips made and the
+   ones written into a page's texture, by their text with each number as
+   one '#' */
+#define MF_LOG_NS 10000000000ull
+#define MF_SHAPES 8
+
+static struct {
+    uint64_t at; /* the block's start; 0 before the first tick */
+    int made, uploads;
+    uint64_t bytes;
+
+    struct {
+        char text[40];
+        int uploads;
+    } shape[MF_SHAPES];
+
+    int allUploads; /* this run */
+} s_mfLog;
+
+static void noteStrip(const char *text, size_t bytes)
+{
+    s_mfLog.made++;
+    if (bytes == 0) {
+        return;
+    }
+    s_mfLog.uploads++;
+    s_mfLog.allUploads++;
+    s_mfLog.bytes += bytes;
+    char shape[sizeof(s_mfLog.shape[0].text)];
+    size_t n = 0;
+    for (const char *c = text ? text : "a game row's word"; *c && n + 1 < sizeof(shape); c++) {
+        const int digit = *c >= '0' && *c <= '9';
+        if (!digit || n == 0 || shape[n - 1] != '#') {
+            shape[n++] = (char)(digit ? '#' : (unsigned char)*c < 0x20 ? ' ' : *c);
+        }
+    }
+    /* a cut never splits a UTF-8 character */
+    if (n + 1 == sizeof(shape)) {
+        while (n > 0 && ((unsigned char)shape[n - 1] & 0xC0) == 0x80) {
+            n--;
+        }
+        n -= n > 0 && (unsigned char)shape[n - 1] >= 0xC0;
+    }
+    shape[n] = '\0';
+    for (int i = 0; i < MF_SHAPES; i++) {
+        if (s_mfLog.shape[i].uploads == 0) {
+            memcpy(s_mfLog.shape[i].text, shape, sizeof(shape));
+        }
+        if (strcmp(s_mfLog.shape[i].text, shape) == 0) {
+            s_mfLog.shape[i].uploads++;
+            return;
+        }
+    }
+}
+#endif
+
+int ui_menu_font_uploads(void)
+{
+#ifdef ICO_RD
+    return s_mfLog.allUploads;
+#else
+    return 0;
+#endif
+}
+
+void ui_menu_font_log_tick(uint64_t nowNs)
+{
+#ifdef ICO_RD
+    if (s_mfLog.at != 0 && nowNs - s_mfLog.at < MF_LOG_NS) {
+        return;
+    }
+    if (s_mfLog.at != 0 && s_mfLog.uploads > 0) {
+        int best = 0;
+        for (int i = 1; i < MF_SHAPES; i++) {
+            best = s_mfLog.shape[i].uploads > s_mfLog.shape[best].uploads ? i : best;
+        }
+        fprintf(stderr,
+                "ui: menu text: %d new strips in %.1f s, %d written to the text pages (%llu KB); "
+                "the most by \"%s\": %d\n",
+                s_mfLog.made, (double)(nowNs - s_mfLog.at) / 1e9, s_mfLog.uploads,
+                (unsigned long long)(s_mfLog.bytes + 1023u) / 1024u, s_mfLog.shape[best].text,
+                s_mfLog.shape[best].uploads);
+    }
+    const int all = s_mfLog.allUploads;
+    memset(&s_mfLog, 0, sizeof(s_mfLog));
+    s_mfLog.at = nowNs;
+    s_mfLog.allUploads = all;
+#else
+    (void)nowNs;
+#endif
 }

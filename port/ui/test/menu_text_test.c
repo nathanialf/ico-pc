@@ -32,12 +32,18 @@
  *     steady rows keep their cells, no second page opens and the strips stay
  *     bounded; rows that leave for 100 frames and come back fall back to
  *     nothing either;
+ *   - the same counter drawn as one (font.h UI_COUNTER) for 300 frames:
+ *     once its digits have been seen, no strip is made and no page's texture
+ *     is written; and its pieces show the whole strip's finished texels
+ *     (sheet_ref.h), for every three digits, at the callers' sizes and every
+ *     strip scale, and for the callers' own texts;
  *   - the start-up screen's white lettering (UI_RIM_WHITE): its own page
  *     set beside the light one's, styled white, freed once idle.
  * Then on a Vulkan device (exit 77 without one; lavapipe here): a port row
  * "New Game" in the title's place through exec_layout_texture into SCENE:
  * the text covers pixels only inside the row's rectangle (with the rim's
- * margin), none elsewhere.  Writes menu_text_scene.png beside itself.
+ * margin), none elsewhere; and counters drawn in pieces, the pixels of the
+ * same texts drawn whole (a rounding of 1 in 255 on under one in 1000).  Writes menu_text_scene.png beside itself.
  *
  * Exit 0, 1 on a mismatch, 77 when there is no device (after the CPU checks).
  */
@@ -59,6 +65,7 @@
 #include "DmaPacket.h"
 #include "GifHost.h"
 #include "GifPacket.h"
+#include "sheet_ref.h"
 #include "../../core/region.h" /* ico_region_select, ico_region_info */
 /* port/ui */
 #include "font.h"
@@ -1592,6 +1599,303 @@ static void testCounterStream(int sc, int maxStrips)
     ui__menu_force_scale(0);
 }
 
+/* --------------------------------------------------- a counter in pieces */
+
+/* the last frame's menu text sprites, in order: their corners (GS 12.4),
+   texels and texture */
+typedef struct TextQuad {
+    int32_t x0, y0, x1, y1;
+    float u0, v0, u1, v1;
+    uint32_t tex;
+} TextQuad;
+
+static int textQuads(TextQuad *q, int max)
+{
+    const RdFrame *f = rd__last_frame();
+    Walk *w = calloc(1, sizeof(Walk));
+    RdStateBlock st = f->startState;
+    rd__walk(f, 0, &st, collect, w);
+    int n = 0;
+    for (int i = 0; i < w->n; i++) {
+        if (!w->st[i].ds.texEnabled || !ui_menu_font_is_page(w->st[i].tex)) {
+            continue;
+        }
+        const RdScreenVtx *v = (const RdScreenVtx *)(f->payload + w->cmd[i]->u[0]);
+        for (uint32_t k = 0; k + 1 < w->cmd[i]->u[1] && n < max; k += 2) {
+            q[n++] =
+                (TextQuad){v[k].x,         v[k].y,         v[k + 1].x,         v[k + 1].y,
+                           v[k].s / 16.0f, v[k].t / 16.0f, v[k + 1].s / 16.0f, v[k + 1].t / 16.0f,
+                           w->st[i].tex};
+        }
+    }
+    free(w);
+    return n;
+}
+
+/* one rd frame with text at (x, 200): whole, as a counter, or both */
+enum { DRAW_WHOLE = 1, DRAW_COUNTER = 2 };
+
+static void counterFrame(const char *text, float x, float size, unsigned flags, int rim, int what)
+{
+    static const uint8_t col[4] = {0x80, 0x80, 0x80, 0x80};
+    rd_discard_frame();
+    rd_begin_frame();
+    rd_select_list(0);
+    rd_set_target(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), 512, 512, 1);
+    rd_select_list(11);
+    if (what & DRAW_WHOLE) {
+        ui_draw_menu_text_rim(x, 200.0f, size, col, text, flags, UI_INK_LIGHT, NULL, rim);
+    }
+    if (what & DRAW_COUNTER) {
+        ui_draw_menu_text_rim(x, 200.0f, size, col, text, flags | UI_COUNTER, UI_INK_LIGHT, NULL,
+                              rim);
+    }
+    rd_end_frame(0);
+}
+
+enum { RIM_BYTES = 1024 * 1024 }; /* a 1x page's */
+
+/* the texture's rim over columns x0 .. x1 and rows y0 .. y1, sheet texels:
+   its lower half above 1x, made from the coverage at 1x (into rim) */
+static const uint8_t *rimPlane(const RdTexRec *t, int sc, int x0, int y0, int x1, int y1,
+                               uint8_t *rim)
+{
+    if (sc > 1) {
+        return t->pixels + (size_t)t->w * (size_t)(t->h / 2);
+    }
+    if (t->w * t->h > RIM_BYTES) {
+        return NULL;
+    }
+    rd_sheet_rim(t->pixels, t->w, t->h, 1, x0, y0, x1 - x0, y1 - y0, rim);
+    return rim;
+}
+
+/* The finished texels (what the sheet shader makes of the page: grey and
+   alpha) that a pixel of slice q can read, against those of the whole
+   strip w; how many differ, all of them when the two do not line up */
+static int sliceDiffers(const TextQuad *w, const TextQuad *q, int sc)
+{
+    const RdTexRec *tw = rd__tex_rec(w->tex), *tq = rd__tex_rec(q->tex);
+    const int cols = (int)(w->u1 - w->u0), rows = (int)(w->v1 - w->v0);
+    if (!tw || !tq || !tw->pixels || !tq->pixels || q->y0 != w->y0 || q->y1 != w->y1 ||
+        (int)(q->v1 - q->v0) != rows) {
+        return cols * rows;
+    }
+    /* the slice's page column of the whole strip's column 0 */
+    const double per = (double)cols / (double)(w->x1 - w->x0);
+    const double at = (double)q->u0 - (double)(q->x0 - w->x0) * per;
+    const int base = (int)lround(at);
+    if (fabs(at - (double)base) > 0.01 ||
+        fabs((double)q->u1 - (double)(q->x1 - w->x0) * per - at) > 0.01) {
+        return cols * rows;
+    }
+    /* a bilinear read takes the texels half a texel round the sample */
+    int c0 = (int)floor((double)(q->x0 - w->x0) * per - 0.5);
+    int c1 = (int)floor((double)(q->x1 - w->x0) * per - 0.5) + 2;
+    c0 = c0 < 0 ? 0 : c0;
+    c1 = c1 > cols ? cols : c1;
+    const int wx = (int)w->u0, wy = (int)w->v0, qy = (int)q->v0;
+    static uint8_t rimQ[RIM_BYTES], rimW[RIM_BYTES];
+    const uint8_t *rq = rimPlane(tq, sc, base + c0, qy, base + c1, qy + rows, rimQ);
+    const uint8_t *rw = rimPlane(tw, sc, wx + c0, wy, wx + c1, wy + rows, rimW);
+    if (!rq || !rw) {
+        return cols * rows;
+    }
+    const RdSheetStyle st = {tw->sheet[0] != 0, tw->sheet[1], tw->sheet[2], 1, tw->sheet[0], 1};
+    int bad = 0;
+    for (int y = 0; y < rows; y++) {
+        const size_t lw = (size_t)(wy + y) * tw->w + (size_t)wx;
+        const size_t lq = (size_t)(qy + y) * tq->w + (size_t)base;
+        for (int c = c0; c < c1; c++) {
+            const uint8_t cw = tw->pixels[lw + (size_t)c], cq = tq->pixels[lq + (size_t)c];
+            const uint8_t mw = rw[lw + (size_t)c], mq = rq[lq + (size_t)c];
+            const int sameGrain = (((wx + c) / sc) & 3) == (((base + c) / sc) & 3) &&
+                                  (((wy + y) / sc) & 3) == (((qy + y) / sc) & 3);
+            if (!sameGrain) {
+                bad++;
+                continue;
+            }
+            if (cw == cq && mw == mq) {
+                continue;
+            }
+            /* 1x: the texel from both; above it the rim counts by its own
+               level and the letters by their own coverage */
+            const int X = (wx + c) / sc, Y = (wy + y) / sc;
+            uint8_t gw, aw, gq, aq;
+            sheetref_texel_cr(sc == 1 ? cw : 0, mw, X, Y, &st, NULL, &gw, &aw);
+            sheetref_texel_cr(sc == 1 ? cq : 0, mq, X, Y, &st, NULL, &gq, &aq);
+            bad += (sc > 1 && cw != cq) || gw != gq || aw != aq;
+        }
+    }
+    return bad;
+}
+
+/* text whole and as a counter in one frame: the counter's slices cover the
+   whole quad without a gap or an overlap and show its texels; 1 when so */
+static int samePicture(const char *text, float x, float size, unsigned flags, int rim, int sc,
+                       int minSlices)
+{
+    TextQuad q[128];
+    ui__menu_force_scale(sc);
+    counterFrame(text, x, size, flags, rim, DRAW_WHOLE | DRAW_COUNTER);
+    ui__menu_force_scale(0);
+    const int n = textQuads(q, 128);
+    int bad = 0;
+    int64_t covered = 0;
+    for (int i = 1; i < n; i++) {
+        covered += q[i].x1 - q[i].x0;
+        bad += sliceDiffers(&q[0], &q[i], sc);
+        for (int k = 1; k < i; k++) {
+            bad += q[k].x0 < q[i].x1 && q[i].x0 < q[k].x1;
+        }
+    }
+    const int ok = n - 1 >= minSlices && covered == q[0].x1 - q[0].x0 && bad == 0;
+    CHECK(ok,
+          "a counter in pieces: \"%s\" at size %.1f, %dx: %d slices (%d at least) over %d of %d, "
+          "%d texels not the whole strip's",
+          text, (double)size, sc, n - 1, minSlices, (int)covered, n ? q[0].x1 - q[0].x0 : 0, bad);
+    return ok;
+}
+
+/* the frames after which no page of another scale is still named */
+static void idleFrames(void)
+{
+    for (int f = 0; f < 4; f++) {
+        counterFrame("", 0.0f, 19.0f, 0, UI_RIM_FULL, 0);
+    }
+}
+
+static void testCounterPicture(void)
+{
+    static const float kSizes[] = {UI_MENU_TEXT_SIZE, 19.0f, 18.0f, 15.7f};
+    int drawn = 0, wrong = 0;
+    /* every three digits side by side: a sequence of 1002 that holds each
+       three once (the greedy de Bruijn one), 40 at a time */
+    char seq[1003] = "00";
+    static uint8_t used[1000];
+    for (int n = 2; n < 1002; n++) {
+        const int pre = ((seq[n - 2] - '0') * 10 + seq[n - 1] - '0') * 10;
+        int d = 9;
+        while (d > 0 && used[pre + d]) {
+            d--;
+        }
+        used[pre + d] = 1;
+        seq[n] = (char)('0' + d);
+    }
+    int threes = 0;
+    for (int v = 0; v < 1000; v++) {
+        threes += used[v];
+    }
+    CHECK(threes == 1000, "the sequence of digits holds %d of 1000 threes", threes);
+    for (int sc = 1; sc <= ICO_SHEET_SCALE_MAX; sc++) {
+        idleFrames();
+        /* above 1x the menus' and the viewer's sizes, for the time */
+        for (unsigned z = 0; z < (sc > 1 ? 2 : sizeof(kSizes) / sizeof(kSizes[0])) && wrong < 8;
+             z++) {
+            for (int at = 0; at + 2 < 1002 && wrong < 8; at += 38) {
+                char text[41];
+                snprintf(text, sizeof(text), "%.40s", seq + at);
+                wrong += !samePicture(text, 10.0f, kSizes[z], UI_ALIGN_LEFT | UI_VALIGN_MIDDLE,
+                                      UI_RIM_FULL, sc, 3);
+                drawn++;
+            }
+            for (int v = 0; v < 1000 && wrong < 8; v += 37) {
+                char text[32];
+                snprintf(text, sizeof(text), "Frame %d / 1000", v);
+                wrong += !samePicture(text, 100.0f, kSizes[z], UI_ALIGN_LEFT | UI_VALIGN_MIDDLE,
+                                      UI_RIM_FULL, sc, 3);
+                drawn++;
+            }
+        }
+    }
+    /* the callers' texts, their alignments, the sheets' geometries, the
+       start-up screen's lettering */
+    static const char *const kText[] = {
+        "Frame 0 / 7",
+        "Frame 11 / 119",
+        "01:23:45",
+        "9:59",
+        "144 fps",
+        "Exporting textures: 1041 of 4567",
+        "Backing up: 9 of 11 files",
+        "Field of view 45\xC2\xB0",
+        "7",
+        "\xD0\x9A\xD0\xB0\xD0\xB4\xD1\x80 12 / 80",
+        "\xE3\x83\x95\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\xA0 12 / 80",
+    };
+    static const unsigned kAlign[] = {UI_ALIGN_LEFT, UI_ALIGN_CENTER, UI_ALIGN_RIGHT};
+    static const int kSheet[] = {UI_LANG_EN, UI_SHEET_JA, UI_SHEET_KO, UI_SHEET_ZH};
+    for (int sc = 1; sc <= ICO_SHEET_SCALE_MAX; sc++) {
+        idleFrames();
+        for (unsigned l = 0; l < sizeof(kSheet) / sizeof(kSheet[0]); l++) {
+            ui_set_sheet_language(kSheet[l]);
+            for (unsigned i = 0; i < 3 * sizeof(kText) / sizeof(kText[0]) && wrong < 8; i++) {
+                wrong += !samePicture(kText[i / 3], 300.3f, 18.0f, kAlign[i % 3] | UI_VALIGN_TOP,
+                                      sc & 1 ? UI_RIM_FULL : UI_RIM_WHITE, sc, 1);
+                drawn++;
+            }
+        }
+    }
+    ui_set_sheet_language(UI_LANG_EN);
+    printf("menu_text_test: a counter in pieces: %d texts, %d not the whole strip's picture\n",
+           drawn, wrong);
+}
+
+/* The viewer's frame line over 300 ticks of an 80-frame loop, on its own:
+   every number comes round, after the
+   first loop no strip is made, no shelf emptied and no page written */
+static void testCounterWarm(int sc)
+{
+    enum { TICKS = 300, LOOP = 80 };
+
+    int strips = 0, uploads = 0, reclaims = 0, dirty = 0;
+    ui__menu_force_scale(sc);
+    for (int f = 0; f < TICKS; f++) {
+        char text[32];
+        snprintf(text, sizeof(text), "Frame %d / %d", f % LOOP, LOOP);
+        if (f == LOOP) {
+            strips = ui_menu_font_strip_count();
+            uploads = ui_menu_font_uploads();
+            reclaims = ui_menu_font_shelf_reclaims();
+        }
+        UiMenuStrip last;
+        RdTexRec *t = NULL;
+        if (f >= LOOP && ui_menu_font_last_strip(&last) && (t = rd__tex_rec(last.tex)) != NULL) {
+            t->dirty = 0;
+        }
+        counterFrame(text, 24.0f, 19.0f, UI_ALIGN_LEFT | UI_VALIGN_MIDDLE, UI_RIM_FULL,
+                     DRAW_COUNTER);
+        dirty += t && t->dirty;
+    }
+    ui__menu_force_scale(0);
+    printf("menu_text_test: a warm counter at %dx: %d ticks after the first loop: %d new strips, "
+           "%d page writes, %d shelves emptied\n",
+           sc, TICKS - LOOP, ui_menu_font_strip_count() - strips, ui_menu_font_uploads() - uploads,
+           ui_menu_font_shelf_reclaims() - reclaims);
+    CHECK(ui_menu_font_strip_count() == strips && ui_menu_font_uploads() == uploads &&
+              ui_menu_font_shelf_reclaims() == reclaims && dirty == 0,
+          "a warm counter at %dx: %d new strips, %d page writes, %d shelves emptied, the texture "
+          "changed on %d ticks (0)",
+          sc, ui_menu_font_strip_count() - strips, ui_menu_font_uploads() - uploads,
+          ui_menu_font_shelf_reclaims() - reclaims, dirty);
+    /* a longer run, a new number every tick for 1000: the pairs of digits
+       bound the pieces */
+    const int before = ui_menu_font_uploads(), emptied = ui_menu_font_shelf_reclaims();
+    ui__menu_force_scale(sc);
+    for (int f = 0; f < 1000; f++) {
+        char text[32];
+        snprintf(text, sizeof(text), "Frame %d / 1000", f);
+        counterFrame(text, 24.0f, 19.0f, UI_ALIGN_LEFT | UI_VALIGN_MIDDLE, UI_RIM_FULL,
+                     DRAW_COUNTER);
+    }
+    ui__menu_force_scale(0);
+    printf("menu_text_test: a counter to 1000 at %dx: %d page writes, %d shelves emptied\n", sc,
+           ui_menu_font_uploads() - before, ui_menu_font_shelf_reclaims() - emptied);
+    CHECK(ui_menu_font_uploads() - before < 500 && ui_menu_font_shelf_reclaims() == emptied,
+          "a counter to 1000 at %dx: %d page writes, %d shelves emptied (under 500, 0)", sc,
+          ui_menu_font_uploads() - before, ui_menu_font_shelf_reclaims() - emptied);
+}
+
 /* the coverage of strip u's cell on its page now (w x h bytes into out,
    at most cap); 0 when the page is gone or the cell does not fit */
 static int cellCoverage(const UiMenuStrip *u, uint8_t *out, size_t cap)
@@ -2000,7 +2304,10 @@ static void testHook(void)
     testCounterStream(3, 64);
     testStaleRowReturns();
     testCounterStream(1, 256);
+    testCounterWarm(1);
+    testCounterWarm(3);
     testWhitePages();
+    testCounterPicture();
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded writes", gif_HostUndecodedTotal());
     ui__set_record_hook(NULL);
     rd_shutdown();
@@ -2088,6 +2395,74 @@ static void testPixels(void)
     ui__set_record_hook(NULL);
 }
 
+/* Counters drawn whole and in pieces, on their own and as a glow (stretched,
+   additive), at each strip scale: the same pixels.  The GPU interpolates a
+   texel position over each quad, so a blended texel may round the other way
+   by one level of 255; the same words drawn whole from another place on the
+   page do too (form 2, the strips made in another order), and the pieces'
+   differences stay as small and as few */
+static void testCounterPixels(void)
+{
+    static const char *const kText[] = {"Frame 11 / 119", "Frame 47 / 80", "01:23:45", "144 fps"};
+
+    enum { SIDE = 512, BYTES = SIDE * SIDE * 4 };
+
+    uint8_t *px[3] = {malloc(BYTES), malloc(BYTES), malloc(BYTES)};
+    int inked = 0, differ[3] = {0}, most[3] = {0};
+    for (int sc = 1; px[0] && px[1] && px[2] && sc <= ICO_SHEET_SCALE_MAX; sc++) {
+        for (int form = 0; form < 3; form++) {
+            static const uint8_t col[4] = {0x80, 0x80, 0x80, 0x80};
+            if (form == 2) {
+                ui_font_shutdown(); /* every strip made again, elsewhere */
+            }
+            const UiXform xf = {40.0f, 40.0f, 1.07f, 1.13f, -3.3f, -2.6f};
+            uint32_t w = 0, h = 0;
+            ui__menu_force_scale(sc);
+            rd_discard_frame();
+            rd_begin_frame();
+            rd_select_list(0);
+            rd_set_target(rd_target(RD_TARGET_SCENE), rd_target(RD_TARGET_SCENE), SIDE, SIDE, 1);
+            rd_clear_target(rd_target(RD_TARGET_SCENE), kBg, 1, 0);
+            rd_select_list(11);
+            if (form == 2) {
+                ui_draw_menu_text(200.0f, 600.0f, 23.0f, col, "Elsewhere", 0, UI_INK_LIGHT, NULL);
+            }
+            for (int i = 0; i < 4; i++) {
+                const unsigned f =
+                    (unsigned)i % 3u | UI_VALIGN_MIDDLE | (form == 1 ? UI_COUNTER : 0u);
+                ui_draw_menu_text(200.4f, 60.0f + 40.0f * (float)i, i & 1 ? 27.0f : 19.0f, col,
+                                  kText[i], f, UI_INK_LIGHT, NULL);
+                ui_draw_menu_text(200.4f, 240.0f + 40.0f * (float)i, 19.0f, col, kText[i],
+                                  f | UI_ADDITIVE, UI_INK_LIGHT, &xf);
+            }
+            rd_end_frame(0);
+            ui__menu_force_scale(0);
+            if (!rd__read_target(rd_target(RD_TARGET_SCENE), px[form], BYTES, &w, &h) ||
+                w != SIDE || h != SIDE) {
+                CHECK(0, "a counter's pixels: SCENE readback");
+                memset(px[form], 0, BYTES);
+            }
+        }
+        for (int i = 0; i < BYTES; i++) {
+            for (int form = 1; form < 3; form++) {
+                const int d = abs(px[0][i] - px[form][i]);
+                differ[form] += d != 0;
+                most[form] = d > most[form] ? d : most[form];
+            }
+            inked += px[0][i] != kBg[i & 3];
+        }
+    }
+    printf("menu_text_test: a counter's pixels: %d bytes of ink; in pieces %d differ (by %d at "
+           "most), whole from another place on the page %d (by %d)\n",
+           inked, differ[1], most[1], differ[2], most[2]);
+    CHECK(inked > 10000 && most[1] <= 1 && differ[1] < inked / 1000,
+          "a counter's pixels: %d of %d bytes differ, by %d at most (under one in 1000, by 1)",
+          differ[1], inked, most[1]);
+    free(px[0]);
+    free(px[1]);
+    free(px[2]);
+}
+
 /* The Japanese, Korean and Asian sheets' gap between two letters (menu_font.c
    sheetGeo) goes with the text's size: at the menus' size
    (UI_MENU_TEXT_SIZE, the size the geometries were fitted at) each letter
@@ -2170,6 +2545,7 @@ int main(int argc, char **argv)
     ui_set_gs_frame(&fr);
     ui_set_scale(1.0f);
     testPixels();
+    testCounterPixels();
     CHECK(rhi_vk_validation_error_count() == 0, "%u validation errors",
           rhi_vk_validation_error_count());
     ui_font_shutdown();

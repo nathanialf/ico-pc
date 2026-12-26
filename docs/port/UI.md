@@ -987,6 +987,28 @@ the plain font)`), each at its first, tenth, hundredth and every further power o
 once-a-run `ui: the menu text pages are full` (`ui_menu_font_fallbacks`,
 `ui_menu_font_shelf_reclaims`; ctest `menu_text` draws the counter for 600 frames at 3x and 1x).
 
+A caller that knows its text counts says so, and the text is drawn from kept pieces instead of a new
+strip and an upload for every number: `UI_COUNTER` in the flags of `ui_draw_menu_text`
+(`port/ui/font.h`), or `lt_ext_set_counter` for a layout row (`port/ui/layout_ext.h`). The text is
+laid out as ever, then its strip is cut into columns down the middle of each digit's cell, and of
+the letters beside a number that stand clear of it (`port/ui/menu_font.c` (`counterPieces`,
+`cutAt`)). A piece is two half digits and the gap between them, or a run of fixed letters, cached by
+the letters whose ink and outline reach its columns, at the whole line's pens and dither cells
+(`pieceStrip`), so its finished texels are the whole strip's. The pieces are drawn as columns of the
+one quad (`port/ui/font.c` (`ui__draw_tex_slices`)). A viewer counting to 1000 makes under 200
+pieces instead of 1000 strips, and once its digits have been seen nothing is made or uploaded; a
+second page is opened before a shelf of pieces is emptied. ctest `menu_text` compares the finished
+texels for every three digits in a row and the pixels on a device, where the GPU's own interpolation
+of a texel position may round a blended pixel by 1 in 255 (as it does for one strip at two places on
+a page). A text without a digit, or of more than one line, is drawn whole. The counting rows are the
+Models viewer's frame line, the Frame rate counter, the pause menu's play time, the music gallery's
+times, the settings countdown, the texture export's and the backups' progress, and photo mode's
+panel (its field of view). A new text that changes by itself while it shows needs the same.
+
+Every 10 s in which a strip was written into a page's texture the log says how many and which text
+made the most, each number as one `#`: `ui: menu text: 294 new strips in 10.0 s, 294 written to the
+text pages (640 KB); the most by "Frame # / #": 290` (`ui_menu_font_log_tick`); no line means none.
+
 The inks (`UiMenuTextInk`): light letters with the dark rim (the menu rows; the port's text has
 the full rim, except a port row lettered as a game row: `lt_ext_set_rim_of` gives it that row's
 rim on the running disc's sheet in the sheet language, in both passes, as the pause menu's rows take

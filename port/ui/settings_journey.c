@@ -94,6 +94,7 @@ int ui__journey_build(void)
             return -1;
         }
         P(s_statLabel[i])->defaultMask = P(s_statValue[i])->defaultMask = 1;
+        lt_ext_set_counter(s_statValue[i], i == STAT_PLAY_TIME);
         /* the menus' lettering with its outline (nothing behind the lines
            sets them off); the label in the dim tone */
         lt_ext_set_dim(s_statLabel[i], 1);

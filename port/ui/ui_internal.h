@@ -64,12 +64,24 @@ int ui__font_reused_nearest(void);
                        sheet texel (w, h and stride in them) and the em,
                        the pen, the baseline and track stay in sheet
                        texels, so the letters are the same, s times finer
+   ui__sheet_line_glyphs  ui__sheet_raster_line for glyphs from .. to - 1 of
+                       the line alone (cov NULL: none), each where the
+                       whole line has it, to the bit; the first max glyphs
+                       into out (or NULL).  Returns the line's glyph count
    ui__text_key         font.c's draw key of a string (font.h ui_set_draw_key)
    ui__draw_tex_quads    n textured sprites (grid rectangles, texel UVs) of
                        texture tex, drawn as font.c draws text: into the
                        current rd list at the layout's Z with its state
                        (flags: blend, UI_KEEP_STATE), or in overlay mode on
                        the output, magnified and continuous
+   ui__draw_tex_slices   one quad cut into columns that lie in several places
+                       of texture tex: whole is the quad as
+                       ui__draw_tex_quads takes it, slice i its columns
+                       c0 .. c1 (texels from its left edge; 0 and the
+                       quad's width the edges), column c0 at texel (u, v)
+                       of tex.  The slices meet on a sixteenth of a pixel
+                       and each pixel reads the texels the whole quad's
+                       would
    ui__set_menu_font_hooks  what ui_font_shutdown and ui_font_forget_textures
                        also run for menu_font.c's pages (menu_font.c sets
                        them when it makes its first page; font.c is built
@@ -79,6 +91,20 @@ float ui__sheet_line_width(float emRows, float wx, float track, const char *utf8
 void ui__sheet_raster_line(uint8_t *cov, int w, int h, int stride, float emRows, float wx,
                            float track, float penX, float baseY, const char *utf8, size_t len,
                            int scale);
+
+/* a glyph of a line: its code point, its first byte, its pen and advance
+   and its ink's columns [x0, x1), strip texels (the pen as the raster
+   has it, to the bit) */
+typedef struct UiSheetGlyph {
+    uint32_t cp;
+    int at;
+    float pen, adv;
+    int x0, x1;
+} UiSheetGlyph;
+
+int ui__sheet_line_glyphs(uint8_t *cov, int w, int h, int stride, float emRows, float wx,
+                          float track, float penX, float baseY, const char *utf8, size_t len,
+                          int scale, int from, int to, UiSheetGlyph *out, int max);
 /* The sheets' lettering is 0.8 as wide as the typeface's proportions on the
    screen.  The units are right: display_texture draws a menu row's box
    texW x units wide (dispW is 0 on the menu rows, or texW) and 2 * texH y
@@ -192,6 +218,14 @@ typedef struct UiTexQuad {
 struct UiXform;
 void ui__draw_tex_quads(uint32_t tex, const UiTexQuad *q, int n, const uint8_t rgba[4],
                         unsigned flags, const struct UiXform *xf, uint64_t key);
+
+typedef struct UiTexSlice {
+    int c0, c1, u, v;
+} UiTexSlice;
+
+void ui__draw_tex_slices(uint32_t tex, const UiTexSlice *sl, int n, const UiTexQuad *whole,
+                         const uint8_t rgba[4], unsigned flags, const struct UiXform *xf,
+                         uint64_t key);
 #endif
 
 #ifdef __cplusplus
