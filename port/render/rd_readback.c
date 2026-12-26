@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_present_parts.h"
 #include "rd_present_scene.h"
 #include "rd_soft_fold.h"
 
@@ -32,14 +33,10 @@ static bool readTextureBpp(RhiTexture t, RhiState *state, uint32_t w, uint32_t h
     uint32_t pitch = 0;
     const double t0 = rd__now_ms();
     const bool ok = rhi_readback_texture(t, RHI_ASPECT_COLOR, dst, dstSize, &pitch);
+    rd__fake_read_hold();
     const double ms = rd__now_ms() - t0;
     rd__perf_readback_ms(ms); /* dumps and screenshots only */
-    static unsigned s_long;
-    if (ms > 50.0 && (++s_long <= 8 || s_long % 100 == 0)) {
-        rd__log("a read of the GPU's memory held the thread that draws %.1f ms: %s, %ux%u "
-                "(number %u this run)",
-                ms, who, w, h, s_long);
-    }
+    rd__long_read(ms, who, w, h);
     if (!ok) {
         return false;
     }

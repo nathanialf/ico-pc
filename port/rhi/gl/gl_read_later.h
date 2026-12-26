@@ -3,9 +3,10 @@
  *
  * glReadPixels returns the bytes, so the thread that calls it waits for the
  * GPU, and over a virtual graphics device for the host's answer too, into a
- * pack buffer as well: a paused game's picture for its save state held a
- * present up 989 ms with the GPU idle (issue 243).  The compile thread has a
- * context of the device's share group and nothing to do in play, so the
+ * pack buffer as well (issue 243: a paused game's picture for its save state,
+ * 989 ms once, inside a present; why so long is not known).  The compile
+ * thread has a context of the device's share group and nothing to do in
+ * play, so the
  * read is made there: it waits for the fence of the commands that wrote the
  * texture, reads it through a framebuffer of its own and keeps the bytes;
  * the device's thread asks whether it is done and never waits. */

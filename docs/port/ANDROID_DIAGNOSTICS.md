@@ -2703,15 +2703,20 @@ counters in the hot path.
   AChoreographer_postFrameCallback64 yes, AChoreographer_postVsyncCallback yes)`: whether
   libandroid.so has those functions (`dlsym` only; `port/platform/window_display_rate.c`,
   `display_rate.c` (`display_choreo_text`)).
-- **The pause picture without its wait** (`port/render/rd_shot_late.h`, `rd_present.c`): on
-  Vulkan on a tile-based GPU the pause menu's state picture is copied by the present's own list
+- **The pause picture read later** (`port/render/rd_shot_late.h`, `rd_present.c`; first on
+  Vulkan on tile-based GPUs, now on every graphics API): the pause menu's state picture is copied
+  by the present's own list
   into a readback buffer and read when that frame slot's fence has been waited for by the replay
   that reuses it, as the skin check reads its readbacks. Issue 179's log had each pause's read-back
   hold the render thread 77-79 ms (`rd: state picture: ... read back in 77.6 ms`), a one-shot
   submission and a wait for the queue, after which the GPU idled 56.9 ms. Now: `rd: state picture:
-  1612x720 from the 1612x720 output (the box at 0,0), read at its slot's recycle 2 pictures later,
-  no wait (63.0 ms after its present)`. No new wait of any kind; a photo, a second request while one
-  is pending, and the other backends keep the old read.
+  1612x720 from the 1612x720 output (the box at 0,0), read at its slot's recycle 2 pictures later
+  (63.0 ms after its present); on the replaying thread the copy into the buffer 0.0 ms and out of it
+  2.3 ms, ...`. A photo and F12's picture keep the read with a wait. On OpenGL and OpenGL ES the
+  compile thread's context reads it: `..., read by another thread in 41.0 ms, this one drawing
+  meanwhile (60.2 ms after its present)`; where there is no compile thread (`rhi_gl: shaders: no
+  compile thread (...)` says why) the copy into the buffer is made by the thread that draws and may
+  wait there, which its time in the line shows.
 - **The thermal and memory asks off the game thread** (`port/platform/window_stall.c`,
   `sys_cell.c`, the log thread's tick in `host_android.c`): the owner's Pixel measured the 10 s
   print's kernel GPU and thermal part at 1.6-2.8 ms: two JNI calls into PowerManager

@@ -108,6 +108,7 @@
 #include "rd_upscale_capture.h"
 #include "rd_fsr3.h"
 #include "rd_icon_hold.h"
+#include "rd_present_parts.h"
 #include "rd_present_scene.h"
 #include "rd_turn_fold.h"
 #include "rd_turn_all.h"
@@ -2207,6 +2208,7 @@ static struct {
     uint32_t pitch;      /* the buffer's row, bytes */
     RhiTexture tex;      /* OpenGL's (rhi.h rhi_read_later) */
     int ask;             /* tex copied by this present's list: asked for after its submit */
+    double copyMs;       /* the copy into buf, this thread's time in its present */
     int pending;         /* copied, not yet read */
     uint32_t slot;       /* the frame slot of the present that copied it */
     uint32_t w, h;       /* the box copied */
@@ -2516,7 +2518,15 @@ static bool shotLateRecord(RhiCommandList cl, RhiTexture out, RhiState *outState
         rd__transition(cl, s_late.tex, &ts, RHI_STATE_COPY_DST);
         rhi_cmd_copy_texture(cl, out, b, s_late.tex, 0, 0);
     } else {
+        /* recorded on the other graphics APIs; OpenGL makes it here, and it
+           may wait there as a read does (rd_shot_late.h) */
+        const double c0 = rd__now_ms();
         rhi_cmd_copy_texture_to_buffer(cl, out, RHI_ASPECT_COLOR, b, s_late.buf, 0, pitch);
+        if (rhi_backend_is_gl(rhi_backend())) {
+            rd__fake_read_hold();
+        }
+        s_late.copyMs = rd__now_ms() - c0;
+        rd__long_read(s_late.copyMs, "the state picture's copy into a buffer", b.w, b.h);
     }
     rd__transition(cl, out, outState, RHI_STATE_RENDER_TARGET);
     if (inPass) {
@@ -2583,8 +2593,8 @@ static void shotLaterPoll(void)
     }
     (void)shotLateForget();
     snprintf(what, sizeof(what),
-             r > 0 ? "read by another thread in %.1f ms, no wait on this one (%.1f ms after its "
-                     "present)"
+             r > 0 ? "read by another thread in %.1f ms, this one drawing meanwhile (%.1f ms after "
+                     "its present)"
                    : "its read on another thread failed",
              ms, rd__now_ms() - s_late.t0);
     shotLateHand(px, what);
@@ -2608,7 +2618,7 @@ void rd__shot_late_collect(uint32_t slot)
     const double c0 = rd__now_ms(); /* the copy out of the readback, on this thread */
     const uint8_t *src = s_late.buf.id ? rhi_map_buffer(s_late.buf) : NULL;
     uint8_t *crop = src ? malloc(row * s_late.h) : NULL;
-    char what[200];
+    char what[240];
     snprintf(what, sizeof(what), "its readback could not be read");
     if (crop) {
         for (uint32_t y = 0; y < s_late.h; y++) {
@@ -2629,10 +2639,10 @@ void rd__shot_late_collect(uint32_t slot)
         s_late.buf = (RhiBuffer){0};
         s_late.size = 0;
         snprintf(what, sizeof(what),
-                 "read at its slot's recycle %u pictures later, no wait (%.1f ms after its "
-                 "present); the copy out of the readback %.1f ms on the replaying thread, its "
-                 "%llu KB buffer let go",
-                 s_late.recycles + 1u, rd__now_ms() - s_late.t0, rd__now_ms() - c0,
+                 "read at its slot's recycle %u pictures later (%.1f ms after its present); on "
+                 "the replaying thread the copy into the buffer %.1f ms and out of it %.1f ms, "
+                 "its %llu KB buffer let go",
+                 s_late.recycles + 1u, rd__now_ms() - s_late.t0, s_late.copyMs, rd__now_ms() - c0,
                  (unsigned long long)kb);
     }
     shotLateHand(crop, what);

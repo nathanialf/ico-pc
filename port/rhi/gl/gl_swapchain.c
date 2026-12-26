@@ -129,7 +129,7 @@ bool rhi_present_shown(void)
 
 /* the last rhi_present's SDL_GL_SwapWindow, timed apart from the blit before
    it (the one thread that holds the context presents) */
-static uint64_t s_swapCallNs;
+static uint64_t s_swapCallNs, s_swapBeforeNs;
 static bool s_swapCalled;
 
 /* rhi.h: the swap apart; no swapchain lock and no surface poll here */
@@ -137,6 +137,7 @@ bool rhi_present_split(RhiPresentSplit *out)
 {
     memset(out, 0, sizeof(*out));
     out->callNs = s_swapCallNs;
+    out->beforeNs = s_swapBeforeNs;
     out->called = s_swapCalled;
     out->logOnly = true;
     return s_swapCalled;
@@ -244,7 +245,7 @@ void rhi_present(void)
 {
     g_gl.presentShown = false;
     s_swapCalled = false;
-    s_swapCallNs = 0;
+    s_swapCallNs = s_swapBeforeNs = 0;
     if (!g_gl.surface || !g_gl.acquired || !g_gl.backbuffer || !g_gl.window) {
         return;
     }
@@ -262,6 +263,7 @@ void rhi_present(void)
         gl_swap_peek(ww, wh); /* a release candidate's switch: what goes to the swap */
     }
     const uint64_t swap0 = gl_now_ns();
+    s_swapBeforeNs = swap0 - t0;
     const bool swapped = SDL_GL_SwapWindow(g_gl.window);
     {
         const uint64_t now = gl_now_ns();

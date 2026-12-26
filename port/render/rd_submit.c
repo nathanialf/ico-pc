@@ -5,6 +5,7 @@
 #include "rd_try_rows.h" /* the second-source guard rows' count */
 #include "rd_live_pic.h"
 #include "rd_passring.h"
+#include "rd_present_parts.h"
 #include "rd_submit_thread.h"
 
 /* the background pipelines' step kept for the render thread's next
@@ -198,7 +199,9 @@ void rd__submit_frame(RhiCommandList cl, bool present, double walkStart, double 
     if (present) {
         rhi_present_desire(g_rdPerf.desiredMs > 0.0 ? (uint64_t)(g_rdPerf.desiredMs * 1e6) : 0u);
         rd__present_finish();
+        const double tk = rd__now_ms(), reads = rd__read_ms_total();
         rd__capture_finish(); /* a capture this present copied */
+        rd__present_parts(tk - t, rd__now_ms() - tk, rd__read_ms_total() - reads);
     }
     g_rdPerf.presentMs = rd__now_ms() - t;
     {

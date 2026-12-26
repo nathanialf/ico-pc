@@ -1224,6 +1224,8 @@ rd_sheet_half_sabotage 3.91
 rd_sheet_half_selftest 3.91
 rd_sheet_price 0.01
 rd_shot_draws 0.00  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
+rd_shot_thread_gl 8.00  # estimate: two starts of the renderer
+rd_shot_thread_gles 8.00  # estimate: two starts of the renderer
 rd_sideband_ab 211.17
 rd_sideband_cards 305.14
 rd_smallcuts 0.04
@@ -1603,6 +1605,7 @@ rhi_gles_31 0.61
 rhi_gles_bincache_run 2.10
 rhi_gles_buffer_copies 0.20
 rhi_gles_compile_hold_order 3.50
+rhi_gles_compile_hold_read 3.00  # estimate: 1.5 s asleep twice
 rhi_gles_compile_thread_egl 2.40
 rhi_gles_depth_draw 0.21
 rhi_gles_draw_clock 0.40
@@ -1866,6 +1869,7 @@ state_format 0.15
 state_frames 0.05
 state_guard 0.00
 state_host 0.01
+state_shot 0.05  # estimate: a pure CPU test
 state_legacy 1.00
 state_legacy_gate 1.30
 state_legacy_sources 1.50  # estimate: 1.0 s local, with git's archive of the release's sources
