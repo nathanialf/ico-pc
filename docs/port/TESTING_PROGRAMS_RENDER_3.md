@@ -738,8 +738,8 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   the registry full at 60, a mesh the render thread evicts while the game rewrites it answers false.
 - `rd_shot_thread_test.c` (`rd_shot_thread_gl` in an X server of its own, `rd_shot_thread_gles` on
   SDL's offscreen driver): the state picture read by OpenGL's compile thread while the renderer
-  draws on a window with the wait hooks set (`rd_shot_late.h`), each read held 300 ms
-  (`ICO_GL_COMPILE_TEST_HOLD`): the presents go on, none as long as the hold, and the bytes are the
+  draws on a window with the wait hooks set (`rd_shot_late.h`), each read held until the
+  test removes a file (`ICO_GL_COMPILE_TEST_HOLD_FILE`): the presents go on meanwhile, and the bytes are the
   read's with a wait; cancelled while held, never told; replaced, the first told none and the second
   has the picture; the renderer ended while held, told none. Then the lines of a present and a read
   over 50 ms (`rd_present_parts.h`): the text on made-up figures, a read of 60 ms

@@ -4,9 +4,11 @@
  *
  *   rd_shot_thread_test opengl|opengles <log file>
  *
- * ICO_GL_COMPILE_TEST_HOLD holds each such read 300 ms asleep:
- *  - the presents go on meanwhile, none of them for as long as the hold, and
- *    the bytes are those of a read with a wait (ICO_RD_SHOT_LATE=0);
+ * ICO_GL_COMPILE_TEST_HOLD holds each such read until the test removes a
+ * file, so no clock decides (a frame that waits for the read would have it
+ * told before that):
+ *  - the presents go on while it is held, and the bytes are those of a read
+ *    with a wait (ICO_RD_SHOT_LATE=0);
  *  - cancelled while held: never told; replaced while held: the first told
  *    "none", the second gets the picture; the renderer ended while held:
  *    told "none".
@@ -36,13 +38,16 @@ static int failures;
         }                                                                                          \
     } while (0)
 
-enum { OUT_W = 320, OUT_H = 240, DW = 512, DH = 256, HOLD_MS = 300 };
+enum { OUT_W = 320, OUT_H = 240, DW = 512, DH = 256 };
 
 typedef struct Seen {
     int calls;
     uint8_t *px;
     uint32_t w, h;
 } Seen;
+
+static char s_holdFile[1024]; /* the reads are held while it is there */
+static bool s_endInAnswer;    /* the hold ends in the next answer */
 
 static Seen s_ref, s_a, s_b;
 
@@ -67,6 +72,16 @@ static void shotFn(uint8_t *rgba, uint32_t w, uint32_t h, void *user)
     s->px = rgba;
     s->w = w;
     s->h = h;
+    if (s_endInAnswer) {
+        s_endInAnswer = false;
+        (void)remove(s_holdFile);
+    }
+}
+
+static void hold(void)
+{
+    FILE *f = fopen(s_holdFile, "wb");
+    CHECK(f && fclose(f) == 0, "%s written", s_holdFile);
 }
 
 static void forget(Seen *s)
@@ -92,21 +107,15 @@ static RdScreenVtx vtx(int32_t x, int32_t y, const uint8_t c[4])
     return v;
 }
 
-/* the last frame's parts, ms: the events, rd_begin_frame, its draws, rd_end_frame */
-static double s_part[4];
-
 /* one frame, presented: shapes with no symmetry; the picture asked for in it
-   into s.  Its time, ms */
-static double frame(Seen *s)
+   into s */
+static void frame(Seen *s)
 {
     static const uint8_t grey[4] = {0x50, 0x48, 0x40, 0x80};
     static const uint8_t c[3][4] = {{220, 30, 10, 0x80}, {10, 40, 230, 0x80}, {20, 200, 60, 0x80}};
     static const int box[3][4] = {{20, 30, 120, 90}, {300, 100, 380, 180}, {150, 200, 420, 240}};
-    const uint64_t e0 = SDL_GetTicksNS();
     SDL_PumpEvents();
-    const uint64_t t0 = SDL_GetTicksNS();
     rd_begin_frame();
-    const uint64_t t1 = SDL_GetTicksNS();
     if (s) {
         CHECK(rd_capture_shot(shotFn, s), "the picture asked for in the open frame");
     }
@@ -123,28 +132,25 @@ static double frame(Seen *s)
         RdScreenVtx v[2] = {vtx(box[i][0], box[i][1], c[i]), vtx(box[i][2], box[i][3], c[i])};
         rd_screen_prims(RD_PRIM_SPRITES, v, 2, RD_SPACE_WORLD, 1, 0);
     }
-    const uint64_t t2 = SDL_GetTicksNS();
     rd_end_frame(0);
-    const uint64_t t3 = SDL_GetTicksNS();
-    s_part[0] = (double)(t0 - e0) / 1e6;
-    s_part[1] = (double)(t1 - t0) / 1e6;
-    s_part[2] = (double)(t2 - t1) / 1e6;
-    s_part[3] = (double)(t3 - t2) / 1e6;
-    return (double)(t3 - t0) / 1e6;
 }
 
-/* frames until s is told, 5 s at most: how many, and the longest */
-static int framesUntil(Seen *s, double *longest)
+/* n frames */
+static void frames(int n)
+{
+    for (int i = 0; i < n; i++) {
+        frame(NULL);
+    }
+}
+
+/* frames until s is told, a minute at most */
+static void framesUntil(Seen *s)
 {
     const uint64_t t0 = SDL_GetTicksNS();
-    int n = 0;
-    while (s->calls == 0 && SDL_GetTicksNS() - t0 < 5000000000ull) {
-        const double ms = frame(NULL);
-        *longest = ms > *longest ? ms : *longest;
-        n++;
+    while (s->calls == 0 && SDL_GetTicksNS() - t0 < 60000000000ull) {
+        frame(NULL);
         SDL_Delay(5);
     }
-    return n;
 }
 
 static bool start(SDL_Window *win, const char *backend)
@@ -218,99 +224,91 @@ static void testText(void)
 
 static void testHeld(void)
 {
-    double longest = 0.0;
     setVar("ICO_RD_SHOT_LATE", "0");
-    for (int i = 0; i < 4; i++) {
-        (void)frame(NULL); /* what a first picture makes */
-    }
-    (void)frame(&s_ref);
+    frames(4); /* what a first picture makes */
+    frame(&s_ref);
     CHECK(s_ref.calls == 1 && s_ref.px && s_ref.w > 100 && s_ref.h > 100,
           "the read with a wait: %d calls, %ux%u", s_ref.calls, s_ref.w, s_ref.h);
     setVar("ICO_RD_SHOT_LATE", NULL);
     CHECK(rhi_read_later_ok(), "a compile thread that reads");
 
-    /* a present that waits for the read does in every try; a stall of the
-       machine's own (one of 1.5 s before the asking frame's present, on a busy
-       PC) does not */
-    bool on = false;
-    for (int t = 0; t < 3 && !on; t++) {
-        forget(&s_a);
-        const uint64_t t0 = SDL_GetTicksNS();
-        longest = frame(&s_a);
-        printf("the frame that asks: events %.1f, begin %.1f, draws %.1f, end %.1f ms\n", s_part[0],
-               s_part[1], s_part[2], s_part[3]);
-        CHECK(s_a.calls == 0, "not told at its own present");
-        const int n = framesUntil(&s_a, &longest);
-        const double all = (double)(SDL_GetTicksNS() - t0) / 1e6;
-        printf("held %d ms: told after %d frames, %.0f ms; the longest frame %.1f ms\n", HOLD_MS, n,
-               all, longest);
-        CHECK(s_a.calls == 1 && same(&s_a),
-              "the same bytes as the read with a wait (%d calls, %ux%u)", s_a.calls, s_a.w, s_a.h);
-        CHECK(all >= HOLD_MS, "told before the hold's end: %.0f ms", all);
-        on = n >= 3 && longest < HOLD_MS - 50;
-    }
-    CHECK(on, "the presents go on meanwhile, none as long as the hold");
+    hold();
+    frame(&s_a);
+    frames(10); /* past every frame slot's reuse */
+    CHECK(s_a.calls == 0, "eleven presents while it is held, not told");
+    (void)remove(s_holdFile);
+    framesUntil(&s_a);
+    CHECK(s_a.calls == 1 && same(&s_a), "the same bytes as the read with a wait (%d calls, %ux%u)",
+          s_a.calls, s_a.w, s_a.h);
 
     /* cancelled while held */
     forget(&s_a);
-    (void)frame(&s_a);
+    hold();
+    frame(&s_a);
     rd_capture_shot_cancel();
-    for (int i = 0; i < 5; i++) {
-        (void)frame(NULL);
-        SDL_Delay(5);
-    }
+    frames(5);
     CHECK(s_a.calls == 0, "cancelled: not told");
 
     /* replaced while held (the cancelled one still on the thread) */
-    (void)frame(&s_a);
+    frame(&s_a);
     CHECK(s_a.calls == 0, "not told yet");
-    (void)frame(&s_b);
+    frame(&s_b);
     CHECK(s_a.calls == 1 && !s_a.px && s_b.calls == 0, "replaced: the first told none (%d, %d)",
           s_a.calls, s_b.calls);
-    (void)framesUntil(&s_b, &longest);
-    CHECK(s_b.calls == 1 && same(&s_b), "the second has the picture (%d calls)", s_b.calls);
+    (void)remove(s_holdFile);
+    framesUntil(&s_b);
+    CHECK(s_a.calls == 1 && s_b.calls == 1 && same(&s_b), "the second has the picture (%d calls)",
+          s_b.calls);
 
-    /* the renderer ended while held */
+    /* the renderer ended while held: told, and the hold ends, before the
+       device waits for its thread */
     forget(&s_a);
-    (void)frame(&s_a);
+    hold();
+    frame(&s_a);
     CHECK(s_a.calls == 0, "not told yet");
+    s_endInAnswer = true;
     rd_shutdown();
-    CHECK(s_a.calls == 1 && !s_a.px, "ended while held: told none (%d calls)", s_a.calls);
+    CHECK(s_a.calls == 1 && !s_a.px && !s_endInAnswer, "ended while held: told none (%d calls)",
+          s_a.calls);
+    (void)remove(s_holdFile);
 }
 
 /* the lines of a read with a wait, and of the copy without a compile thread */
 static void testLines(SDL_Window *win, const char *backend, const char *log)
 {
     static const char kRead[] = "rd: a read of the GPU's memory held the thread that draws ";
-    static const char kPresent[] = "rd: a present held the thread that draws ";
+    static const char kPresent[] = " of them reads of the GPU's memory";
     static const char kCopy[] = "the state picture's copy into a buffer, ";
-    double longest = 0.0;
     setVar("ICO_GL_COMPILE_THREAD", "0");
     if (!start(win, backend)) {
         CHECK(false, "the renderer again without a compile thread");
         return;
     }
     CHECK(!rhi_read_later_ok(), "no compile thread");
-    (void)frame(NULL);
-    const int reads = inLog(log, kRead);
+    frame(NULL);
     setVar("ICO_RD_FAKE_READ_MS", "60");
-    setVar("ICO_RD_SHOT_LATE", "0");
-    forget(&s_a);
-    (void)frame(&s_a);
-    CHECK(s_a.calls == 1 && same(&s_a), "a read of 60 ms");
-    CHECK(inLog(log, kRead) == reads + 1 && inLog(log, "ms: rd__capture_finish, ") == 1,
-          "it names itself (%d lines)", inLog(log, kRead) - reads);
-    CHECK(inLog(log, kPresent) >= 1 && inLog(log, " of them reads of the GPU's memory") == 1,
-          "its present names it");
-    setVar("ICO_RD_SHOT_LATE", NULL);
     CHECK(inLog(log, kCopy) == 0, "no copy yet");
     forget(&s_a);
-    (void)frame(&s_a);
-    (void)framesUntil(&s_a, &longest);
+    frame(&s_a);
+    framesUntil(&s_a);
     CHECK(s_a.calls == 1 && same(&s_a), "through the buffer: the same bytes (%d calls)", s_a.calls);
     CHECK(inLog(log, kCopy) == 1, "the copy into the buffer names itself");
     const double copy = figure(log, "on the replaying thread the copy into the buffer ");
     CHECK(copy >= 60.0, "the picture's line has the copy's time (%.1f ms)", copy);
+
+    /* on a busy machine the first 8 lines may have gone to other presents:
+       every 100th is then the next */
+    const int reads = inLog(log, kRead), presents = inLog(log, kPresent);
+    setVar("ICO_RD_SHOT_LATE", "0");
+    for (int i = 0; i < 101 && (inLog(log, kRead) == reads || inLog(log, kPresent) == presents);
+         i++) {
+        forget(&s_a);
+        frame(&s_a);
+        CHECK(s_a.calls == 1 && same(&s_a), "a read of 60 ms");
+    }
+    CHECK(inLog(log, kRead) > reads && inLog(log, "ms: rd__capture_finish, ") >= 1,
+          "it names itself (%d lines)", inLog(log, kRead) - reads);
+    CHECK(inLog(log, kPresent) > presents, "its present names it");
     rd_shutdown();
 }
 
@@ -331,9 +329,10 @@ int main(int argc, char **argv)
     }
     const RhiWaitHooks hooks = {NULL, NULL, NULL, NULL, 30000000000ull, NULL};
     rhi_set_wait_hooks(&hooks);
-    char hold[80];
-    snprintf(hold, sizeof(hold), "the state picture's read:blocked:%d", HOLD_MS);
-    setVar("ICO_GL_COMPILE_TEST_HOLD", hold);
+    snprintf(s_holdFile, sizeof(s_holdFile), "%s.held", argv[2]);
+    (void)remove(s_holdFile);
+    setVar("ICO_GL_COMPILE_TEST_HOLD_FILE", s_holdFile);
+    setVar("ICO_GL_COMPILE_TEST_HOLD", "the state picture's read:file:20000");
     if (!start(win, argv[1])) {
         printf("rd_shot_thread_test: skipped (no %s device; the log: %s)\n", argv[1], argv[2]);
         return failures ? 1 : 77;

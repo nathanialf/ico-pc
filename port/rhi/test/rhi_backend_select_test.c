@@ -68,6 +68,29 @@ uint32_t rhi_gl_left_in_driver(const void *window, bool *holdsWindow)
     return 0;
 }
 
+/* the state picture's read by the library's compile thread: none here */
+bool rhi_gl_read_later_ok(void)
+{
+    return false;
+}
+
+bool rhi_gl_read_later(uint32_t texture, uint32_t w, uint32_t h)
+{
+    (void)texture;
+    (void)w;
+    (void)h;
+    return false;
+}
+
+int rhi_gl_read_later_take(uint8_t **rgba, double *ms)
+{
+    (void)rgba;
+    (void)ms;
+    return -1;
+}
+
+void rhi_gl_read_later_drop(void) {}
+
 static RhiBackendKind kindVk(void)
 {
     return RHI_BACKEND_VULKAN;
