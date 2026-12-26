@@ -94,27 +94,35 @@ void ico_desktop_icon_round(const uint8_t *rgba, int size, IcoDesktopIconRound *
 
 /* ChromeOS's picture: the letter of a 256 x 256 image in black, its box's
    centre on the image's.  The captured letter lets some of its background
-   through, which would leave a grey one: its alpha is stretched so that the
-   most opaque pixel is opaque.  0, or -1 (no letter). */
+   through, which would leave a grey one: its alpha is stretched so that its
+   body is opaque (body: the middle one of its alphas over half).  0, or -1
+   (no letter). */
 static int black_letter(const uint8_t *src, uint8_t *dst)
 {
     const int S = ICO_ICON_SIZE;
     IcoIconBox box;
-    int most = 0;
+    int count[256] = {0}, solid = 0, body = 255;
 
     if (ico_icon_bbox(src, S, S, ICO_ICON_MIN_ALPHA, &box) != 0) {
         return -1;
     }
     for (int i = 0; i < S * S; i++) {
-        most = src[i * 4 + 3] > most ? src[i * 4 + 3] : most;
+        count[src[i * 4 + 3]]++;
+        solid += src[i * 4 + 3] >= 128;
+    }
+    for (int over = 0; solid > 0 && body > 128; body--) {
+        over += count[body];
+        if (over * 2 >= solid) {
+            break;
+        }
     }
     memset(dst, 0, (size_t)S * (size_t)S * 4);
     const int dx = (S - (box.x1 - box.x0 + 1)) / 2 - box.x0;
     const int dy = (S - (box.y1 - box.y0 + 1)) / 2 - box.y0;
     for (int y = box.y0; y <= box.y1; y++) {
         for (int x = box.x0; x <= box.x1; x++) {
-            const int a = src[(y * S + x) * 4 + 3];
-            dst[((y + dy) * S + x + dx) * 4 + 3] = (uint8_t)((a * 255 + most / 2) / most);
+            const int a = (src[(y * S + x) * 4 + 3] * 255 + body / 2) / body;
+            dst[((y + dy) * S + x + dx) * 4 + 3] = (uint8_t)(a > 255 ? 255 : a);
         }
     }
     return 0;

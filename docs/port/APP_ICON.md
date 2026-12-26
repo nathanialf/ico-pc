@@ -355,8 +355,8 @@ window, the `.ico`, Steam and Android keep the pale letter on the clear backgrou
 
 ChromeOS draws the circle itself, so in its Linux environment the picture is the letter alone in black
 (`black_letter`, `desktop_icon.c`): every colour 0, the letter's box moved to
-the middle at its own size, everything else clear, and the stored icon's alpha stretched so that its most
-opaque pixel is opaque (the captured letter lets some of the background through, 220 of 255 on a European
+the middle at its own size, everything else clear, and the stored icon's alpha stretched so that the
+letter's body is opaque (the captured letter lets some of the background through, 220 of 255 on a European
 disc, which would leave a grey letter on white). What Chromium's source does with it (`d9d082a9`,
 read, not run on a Chromebook):
 

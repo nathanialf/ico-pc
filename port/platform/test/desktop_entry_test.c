@@ -146,8 +146,8 @@ static int gone(const char *path)
     } while (0)
 
 /* the look that goes with the present id: a cream letter 60 x 214 with a soft
-   edge, off the middle and not quite opaque (a captured one is 220 at most),
-   comes out black, opaque, whole and centred, everything else clear */
+   edge, off the middle and not quite opaque (a captured one is 220, a few of
+   its edge's pixels more), comes out black, opaque, whole and centred, everything else clear */
 static void look_case(const char *base)
 {
     static uint8_t letter[ICO_ICON_SIZE * ICO_ICON_SIZE * 4];
@@ -163,7 +163,7 @@ static void look_case(const char *base)
     for (int y = 30; y < 244; y++) {
         for (int x = 60; x < 120; x++) {
             uint8_t *p = letter + (y * S + x) * 4;
-            p[0] = 255, p[1] = 247, p[2] = 227, p[3] = x == 60 ? 100 : 220;
+            p[0] = 255, p[1] = 247, p[2] = 227, p[3] = x == 60 ? 100 : x == 119 ? 250 : 220;
         }
     }
     snprintf(path, sizeof(path), "%s/look.png", base);
