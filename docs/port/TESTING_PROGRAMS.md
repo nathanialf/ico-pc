@@ -2091,6 +2091,10 @@ only when the Turnip package loaded and the mark carries trial or needed (`bones
   focus, display and close events of a hidden 1x1 window (the OpenGL compile thread's) after the
   game's own size leave a follower of the sizes at the game's; key events pass; a close request of
   a window that is gone passes; `ico_window_take` by kind; no game window holds nothing back.
+- `window_size_test.c` (ctest `window_size`, issue 243): the windowed size over a made-up SDL
+  (`port/platform/window_video.c`; not on Windows): ChromeOS's work-area size after full screen is
+  answered once with the Windowed size, never remembered, never fought over; Windows, macOS, X11 and
+  other Wayland desktops get the same calls as before, against a fixed list.
 - `window_video_test.c`: fullscreen and mode requests on SDL's offscreen driver (`window_video`),
   Fullscreen holding the desktop's mode (its size and refresh rate) or no mode where the driver
   takes none, as `ico_window_video_desktop_mode` returns. The swapchain's

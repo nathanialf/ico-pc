@@ -1927,6 +1927,7 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
     SDL_SetNumberProperty(p, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (Sint64)window_flags(mode));
     SDL_Window *win = SDL_CreateWindowWithProperties(p);
     SDL_DestroyProperties(p);
+    window_resize_window_made(win, mode, w, h, x == (int)SDL_WINDOWPOS_UNDEFINED);
     return win;
 }
 
@@ -3931,6 +3932,7 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
             }
         }
     }
+    window_resize_start_picture();
 #ifdef ICO_IOS
     wait_foreground();
     if (s_quitLatched) {

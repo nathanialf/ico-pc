@@ -7,9 +7,12 @@
 
 #include <stdio.h>
 
+#include "config.h"
+#include "gpu_access_linux.h"
 #include "rd.h"
 #include "resize_settle.h"
 #include "window_present.h"
+#include "window_video.h"
 
 /* a change that follows a new size starts at the game's next flip: later
    than this after it was handed over it is another one */
@@ -50,10 +53,54 @@ static void output_pump(int now)
     }
 }
 
+#if defined(__ANDROID__) || defined(ICO_IOS)
+/* the window is always the whole screen: no mode and no size to ask for */
+void window_resize_window_made(SDL_Window *win, int mode, int w, int h, int start)
+{
+    (void)win;
+    (void)mode;
+    (void)w;
+    (void)h;
+    (void)start;
+}
+
+void window_resize_start_picture(void) {}
+#else
+void window_resize_window_made(SDL_Window *win, int mode, int w, int h, int start)
+{
+    const IcoGpuAccessFacts *gf = ico_gpu_access_current();
+    const char *key = "video.window_mode", *file = ico_config_source(key);
+    char from[128] = "the window before the change of the Graphics API";
+
+    if (win == NULL) {
+        return; /* the next try makes one */
+    }
+    if (start) {
+        if (file == NULL || ico_config_get_string(key, "")[0] == '\0') {
+            key = "video.fullscreen"; /* read without the other (video_options.c) */
+            file = ico_config_source(key);
+        }
+        if (file != NULL) {
+            snprintf(from, sizeof(from), "%s (%s = %.24s)", file, key,
+                     ico_config_get_string(key, ""));
+        } else {
+            snprintf(from, sizeof(from), "the default (no setting in the files)");
+        }
+    }
+    ico_window_video_made(win, mode, w, h, gf != NULL && gf->cros, from);
+}
+
+void window_resize_start_picture(void)
+{
+    ico_window_video_tick(window_sdl(), SDL_GetTicksNS());
+}
+#endif
+
 void window_resize_pump(int now)
 {
     char said[200];
 
+    window_resize_start_picture();
     output_pump(now);
     if (now || resize_settle_layout_due(&s_resize, SDL_GetTicksNS())) {
         resize_settle_layout_done(&s_resize);

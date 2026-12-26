@@ -44,6 +44,33 @@ static int s_maximizedByUs; /* Wayland's borderless is a maximised window */
 
 static int s_askedBorderless; /* the last request was Borderless */
 
+/* The window's size as the game asked for it, as the system gave it and as
+   it is (window_video.h ico_window_video_made, ico_window_video_tick) */
+static struct {
+    int first;        /* ChromeOS: first shown in full screen, not out of it yet by the game */
+    int madeW, madeH; /* the Windowed size it was made with */
+    int askMode;      /* the game's last request, and its size (0: a mode without one) */
+    int askW, askH;
+    int sysW, sysH;      /* the last size that was not the game's request (0: none) */
+    int mode, max, w, h; /* as last seen */
+    int open;            /* changed, not settled yet */
+    Uint64 changeNs;
+} s_size;
+
+static void asked(int mode, int w, int h)
+{
+    s_size.askMode = mode;
+    s_size.askW = w;
+    s_size.askH = h;
+}
+
+static const char *mode_name(int mode)
+{
+    return mode == ICO_WINDOWVIDEO_FULLSCREEN   ? "fullscreen"
+           : mode == ICO_WINDOWVIDEO_BORDERLESS ? "borderless"
+                                                : "windowed";
+}
+
 /* SDL's offscreen and dummy drivers have no window borders to take away,
    so SDL leaves the frameless flag alone there: the request stands in */
 static int driver_has_borders(void)
@@ -81,6 +108,9 @@ static void remember_rect(SDL_Window *w)
 {
     if (real_mode(w) != ICO_WINDOWVIDEO_WINDOWED || s_maximizedByUs) {
         return; /* not the windowed rectangle */
+    }
+    if (s_size.first) {
+        return; /* ChromeOS's own size for it (ico_window_video_made) */
     }
     SDL_GetWindowPosition(w, &s_rectX, &s_rectY);
     SDL_GetWindowSize(w, &s_rectW, &s_rectH);
@@ -131,6 +161,7 @@ int ico_window_video_mode(SDL_Window *w, int mode, int *pxW, int *pxH)
         mode = ICO_WINDOWVIDEO_WINDOWED;
     }
     s_askedBorderless = mode == ICO_WINDOWVIDEO_BORDERLESS;
+    asked(mode, 0, 0);
     if (mode == ICO_WINDOWVIDEO_FULLSCREEN) {
         remember_rect(w);
         if (s_maximizedByUs) {
@@ -168,12 +199,19 @@ int ico_window_video_mode(SDL_Window *w, int mode, int *pxW, int *pxH)
             }
         }
     } else {
+        const int full = real_mode(w) == ICO_WINDOWVIDEO_FULLSCREEN;
+
         leave_fullscreen(w);
         if (s_maximizedByUs) {
             SDL_RestoreWindow(w);
             s_maximizedByUs = 0;
         }
         SDL_SetWindowBordered(w, true);
+        if (full) {
+            SDL_GetWindowSize(w, &s_size.sysW, &s_size.sysH);
+        }
+        asked(mode, s_haveRect ? s_rectW : DEFAULT_W, s_haveRect ? s_rectH : DEFAULT_H);
+        s_size.first = 0;
         if (s_haveRect) {
             SDL_SetWindowSize(w, s_rectW, s_rectH);
             SDL_SetWindowPosition(w, s_rectX, s_rectY);
@@ -194,11 +232,8 @@ int ico_window_video_mode(SDL_Window *w, int mode, int *pxW, int *pxH)
                       : SDL_GetWindowFullscreenMode(w) != NULL
                           ? ", the desktop's mode asked (exclusive)"
                           : ", desktop fullscreen";
-    fprintf(stderr, "window: mode %s (window %dx%d pixels%s)%s\n",
-            real == ICO_WINDOWVIDEO_FULLSCREEN   ? "fullscreen"
-            : real == ICO_WINDOWVIDEO_BORDERLESS ? "borderless"
-                                                 : "windowed",
-            pw, ph, how, real != mode ? "; the window manager did not follow the request" : "");
+    fprintf(stderr, "window: mode %s (window %dx%d pixels%s)%s\n", mode_name(real), pw, ph, how,
+            real != mode ? "; the window manager did not follow the request" : "");
     if (pxW != NULL) {
         *pxW = pw;
     }
@@ -206,6 +241,114 @@ int ico_window_video_mode(SDL_Window *w, int mode, int *pxW, int *pxH)
         *pxH = ph;
     }
     return real;
+}
+
+void ico_window_video_made(SDL_Window *w, int mode, int width, int height, int chromeos,
+                           const char *from)
+{
+    memset(&s_size, 0, sizeof(s_size));
+    s_size.madeW = width;
+    s_size.madeH = height;
+    s_size.first = w != NULL && chromeos && on_wayland() && mode == ICO_WINDOWVIDEO_FULLSCREEN;
+    s_size.mode = -1; /* the first tick sees a change: the start's own line */
+    asked(mode, mode == ICO_WINDOWVIDEO_WINDOWED ? width : 0,
+          mode == ICO_WINDOWVIDEO_WINDOWED ? height : 0);
+    fprintf(stderr, "window: window mode %s, from %s; the Windowed size is %dx%d%s\n",
+            mode_name(mode), from, s_haveRect ? s_rectW : width, s_haveRect ? s_rectH : height,
+            s_size.first ? " (ChromeOS gives a window first shown in full screen the whole work "
+                           "area instead: asked for once when full screen first ends)"
+                         : "");
+}
+
+/* the settled size's line */
+static void size_line(SDL_Window *w)
+{
+    char ask[64], sys[64] = "";
+    int pw = 0, ph = 0;
+    const char *how = "as asked";
+
+    SDL_GetWindowSizeInPixels(w, &pw, &ph);
+    if (s_size.askW > 0) {
+        snprintf(ask, sizeof(ask), "%s %dx%d", mode_name(s_size.askMode), s_size.askW, s_size.askH);
+    } else {
+        snprintf(ask, sizeof(ask), "%s", mode_name(s_size.askMode));
+    }
+    if (s_size.sysW > 0) {
+        snprintf(sys, sizeof(sys), "; the last size the system gave %dx%d", s_size.sysW,
+                 s_size.sysH);
+    }
+    if (s_size.mode != s_size.askMode) {
+        how = "the mode was changed by the system or one of its keys, not by the game";
+    } else if (s_size.askW > 0 && (s_size.w != s_size.askW || s_size.h != s_size.askH)) {
+        how = "the size is the system's, not the one asked for";
+    }
+    fprintf(stderr,
+            "window: size: %s%s %dx%d in use (%dx%d pixels, scale %.3g); the game last asked for "
+            "%s%s: %s\n",
+            mode_name(s_size.mode), s_size.max ? " maximised" : "", s_size.w, s_size.h, pw, ph,
+            (double)SDL_GetWindowDisplayScale(w), ask, sys, how);
+}
+
+/* ChromeOS's window out of full screen for the first time: the Windowed
+   size, never more than the system gave.  1 when it asked. */
+static int first_size(SDL_Window *w)
+{
+    int askW = s_haveRect ? s_rectW : s_size.madeW;
+    int askH = s_haveRect ? s_rectH : s_size.madeH;
+
+    s_size.first = 0;
+    askW = askW < s_size.w ? askW : s_size.w;
+    askH = askH < s_size.h ? askH : s_size.h;
+    asked(ICO_WINDOWVIDEO_WINDOWED, askW, askH);
+    if (askW == s_size.w && askH == s_size.h) {
+        return 0;
+    }
+    s_size.sysW = s_size.w;
+    s_size.sysH = s_size.h;
+    const bool ok = SDL_SetWindowSize(w, askW, askH);
+    fprintf(stderr,
+            "window: size: out of full screen for the first time: the system gave %dx%d, the "
+            "Windowed size %dx%d asked%s%s\n",
+            s_size.w, s_size.h, askW, askH, ok ? "" : "; refused: ", ok ? "" : SDL_GetError());
+    return 1;
+}
+
+int ico_window_video_tick(SDL_Window *w, Uint64 nowNs)
+{
+    int cw = 0, ch = 0;
+
+    if (w == NULL) {
+        return 0;
+    }
+    const SDL_WindowFlags f = SDL_GetWindowFlags(w);
+    const int mode = real_mode(w), max = (f & SDL_WINDOW_MAXIMIZED) != 0;
+
+    if ((f & SDL_WINDOW_MINIMIZED) != 0 || !SDL_GetWindowSize(w, &cw, &ch)) {
+        return 0;
+    }
+    if (mode != s_size.mode || max != s_size.max || cw != s_size.w || ch != s_size.h) {
+        if (cw != s_size.askW || ch != s_size.askH) {
+            s_size.sysW = cw;
+            s_size.sysH = ch;
+        }
+        s_size.mode = mode;
+        s_size.max = max;
+        s_size.w = cw;
+        s_size.h = ch;
+        s_size.open = 1;
+        s_size.changeNs = nowNs;
+        return 0;
+    }
+    if (!s_size.open || nowNs - s_size.changeNs < ICO_WINDOWVIDEO_QUIET_MS * 1000000ull) {
+        return 0;
+    }
+    if (s_size.first && mode == ICO_WINDOWVIDEO_WINDOWED && !max && first_size(w)) {
+        s_size.changeNs = nowNs; /* its own line once the answer settled */
+        return 1;
+    }
+    s_size.open = 0;
+    size_line(w);
+    return 0;
 }
 
 int ico_window_video_refit(SDL_Window *w)
