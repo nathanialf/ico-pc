@@ -1603,6 +1603,7 @@ rhi_gl_nodual 0.57
 rhi_gl_price 0.00
 rhi_gl_profile 0.01
 rhi_gl_stores 0.06
+rhi_gl_swap_note 0.01
 rhi_gl_sync_wait 0.00
 rhi_gl_upload 0.01  # estimate: 0.01 s on a 20-thread PC (linux-x64, gcc)
 rhi_gles 0.20
@@ -1616,6 +1617,7 @@ rhi_gles_draw_clock 0.40
 rhi_gles_draw_clock_passes 0.50
 rhi_gles_gl_binds 1.00
 rhi_gles_gl_calls 1.00
+rhi_gles_gl_swaps 1.00
 rhi_gles_read_copy 11.00
 rhi_gles_read_copy_bad 11.00
 rhi_gles_read_copy_depth 1.00

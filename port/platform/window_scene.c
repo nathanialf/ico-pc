@@ -178,10 +178,10 @@ double window_scene_gpu_work_ms(double spanMs, double waitMs, double presentMs)
 }
 
 size_t window_scene_vu_text(char *out, size_t cap, uint64_t draws, uint64_t tris,
-                            uint64_t preVertices, unsigned n, int prepass, uint64_t leftOut)
+                            uint64_t invocations, unsigned n, int prepass, uint64_t leftOut)
 {
     const double d = n ? (double)n : 1.0;
-    const double inv = (double)window_scene_vu_invocations(tris, preVertices, prepass) / d;
+    const double inv = (double)invocations / d;
     char t[24], v[24];
     int w;
 
@@ -216,7 +216,8 @@ size_t window_scene_vu_text(char *out, size_t cap, uint64_t draws, uint64_t tris
         }
     } else {
         w = snprintf(out, cap, "VU: %.0f draws, %s triangles, %s vertex invocations (%s)",
-                     (double)draws / d, t, v, "pre-pass off: 9 a triangle");
+                     (double)draws / d, t, v,
+                     "pre-pass off: the native draw's own, 9 a triangle on the reference path");
     }
     if (w < 0) {
         return 0;

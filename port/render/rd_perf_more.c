@@ -262,6 +262,15 @@ uint64_t rd_perf_more_draw_invocations_shared(uint64_t tris, uint64_t leftOut, u
     return saved < inv ? inv - saved : 0u;
 }
 
+uint64_t rd_perf_more_vu_invocations(const RdPerfRecord *r, bool prepass)
+{
+    if (prepass) {
+        return r->vuPreVertices;
+    }
+    const uint32_t native = r->vuNativeTris < r->vuTris ? r->vuNativeTris : r->vuTris;
+    return (uint64_t)r->vuNativeInv + (uint64_t)(r->vuTris - native) * 9u;
+}
+
 void rd_perf_more_add(RdPerfMore *b, const RdPerfRecord *r, bool prepass)
 {
     b->n++;
@@ -303,8 +312,11 @@ void rd_perf_more_add(RdPerfMore *b, const RdPerfRecord *r, bool prepass)
         }
     }
     b->preVerts += prepass ? (double)r->vuPreVertices : 0.0;
-    b->drawInv += (double)rd_perf_more_draw_invocations_shared(r->vuTris, r->vuTrisLeftOut,
-                                                               r->vuShareSaved, prepass);
+    b->drawInv += prepass ? (double)rd_perf_more_draw_invocations_shared(
+                                r->vuTris, r->vuTrisLeftOut, r->vuShareSaved, prepass)
+                          : (double)rd_perf_more_vu_invocations(r, false);
+    b->nativeTris += prepass ? 0.0 : (double)r->vuNativeTris;
+    b->nativeInv += prepass ? 0.0 : (double)r->vuNativeInv;
     b->leftOut += prepass ? (double)r->vuTrisLeftOut : 0.0;
     b->shareSaved += prepass ? (double)r->vuShareSaved : 0.0;
     if (r->glowLight <= RD_GLOW_LIGHT_OFF) {
@@ -514,6 +526,11 @@ size_t rd_perf_more_compare_text(const RdPerfMore *b, const char *scene, bool ti
     } else {
         put(&o, "; no GPU times");
     }
+    char native[160], c4[24], c5[24];
+    snprintf(native, sizeof native,
+             "at most %s of them the native draw's, for %s triangles; 9 a triangle for the others "
+             "without the pre-pass",
+             count(b->nativeInv / n, c4, sizeof c4), count(b->nativeTris / n, c5, sizeof c5));
     put(&o, "; vertex invocations a picture: the pre-pass's %s, the draws' %s (%s; never summed)",
         count(b->preVerts / n, c2, sizeof c2), count(b->drawInv / n, c3, sizeof c3),
         b->shareSaved > 0.0
@@ -521,6 +538,7 @@ size_t rd_perf_more_compare_text(const RdPerfMore *b, const char *scene, bool ti
               "the index compaction left out"
         : b->leftOut > 0.0    ? "3 a triangle, after the index compaction 1 a triangle it left out"
         : b->prepassN == b->n ? "3 a triangle"
+        : b->nativeTris > 0.0 ? native
         : b->prepassN == 0u   ? "9 a triangle without the pre-pass"
                               : "3 a triangle with the pre-pass, 9 without");
     static const char *const k_plan[RD_GLOW_LIGHT_OFF + 1] = {"none", "dark", "lamps", "whole",

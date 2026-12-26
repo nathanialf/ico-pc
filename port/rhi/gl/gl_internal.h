@@ -650,11 +650,25 @@ extern GlState g_gl;
 /* OpenGL ES's GL calls by class, a picture's mean in a line every 10 s
  * (gl_cmd.c gl_calls_picture, from rhi_present): gl_calls_begin returns 0
  * off OpenGL ES, gl_calls_end adds the class's count and time from it */
-enum { GL_CALL_DRAW, GL_CALL_BIND, GL_CALL_UPLOAD, GL_CALL_READ, GL_CALL_QUERY, GL_CALL_COUNT };
+enum {
+    GL_CALL_DRAW,
+    GL_CALL_BIND,
+    GL_CALL_UPLOAD,
+    GL_CALL_READ,
+    GL_CALL_QUERY,
+    GL_CALL_PASS,   /* a render pass's begin (framebuffer, clears) and its end */
+    GL_CALL_COPY,   /* a copy or resolve between textures */
+    GL_CALL_SUBMIT, /* a list's fence and flush: the commands handed to the driver */
+    GL_CALL_COUNT
+};
 
 uint64_t gl_calls_begin(void);
 void gl_calls_end(int cls, uint64_t t0);
 void gl_calls_picture(void);
+/* the window's swap (gl_swapchain.c, OpenGL ES): what the frame slots' fences
+   say around it (gl_swap_note.h) */
+void gl_swap_note_begin(void);
+void gl_swap_note_end(uint64_t swapNs);
 /* a device begins (rhi_init): its counters are at 0, the line's baselines are
    the one before's (an API switched to and back) */
 void gl_calls_forget(void);

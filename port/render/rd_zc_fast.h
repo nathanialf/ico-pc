@@ -48,6 +48,7 @@ extern "C" {
 
 typedef struct RdZcFoot {
     uint32_t w, h;
+    uint32_t serial; /* the build's number (0: none), the kept answers' key */
     uint8_t wrapS, wrapT;
     uint8_t *ff; /* (w + 1) (h + 1) pairs (fc, fa): origin (i, j) at 2 ((j + 1) (w + 1) + i + 1) */
     int16_t wholeFa[256]; /* the whole image's origins: the largest fa of fc = c, -1 none */
@@ -70,6 +71,16 @@ bool rd_zc_live_box_fast(const RdZcFoot *f, const uint16_t thr[256], int32_t i0,
 int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZcSprite *s,
                           bool minified, int32_t ox, int32_t oy, int32_t pad, int32_t rect[4],
                           int32_t box[4]);
+
+/* the same answer, the live box kept from an earlier sprite where one had
+   the same table, footprint box, rule, grey and alpha (a puff's cell drawn
+   again: in the same command, in the next picture of the same frame), the
+   thresholds and the footprints read only where none is kept */
+int rd_zc_sprite_cut_kept(const RdZcFoot *f, const RdZcRule *r, const RdZcSprite *s, bool minified,
+                          int32_t ox, int32_t oy, int32_t pad, int32_t rect[4], int32_t box[4]);
+/* since the start: the sprites answered from a kept box, those worked out,
+   the footprints read for live boxes */
+void rd__zc_box_work(uint64_t *found, uint64_t *made, uint64_t *read);
 
 #define ZC_FOOT_KEPT 8
 #define ZC_FOOT_KEPT_BYTES (16u * 1024u * 1024u)
