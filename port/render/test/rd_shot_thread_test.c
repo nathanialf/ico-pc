@@ -201,16 +201,16 @@ static double figure(const char *path, const char *words)
 static void testText(void)
 {
     char t[400];
-    const RdPresentParts a = {0.4, true, 0.2, 0.1, 995.1, 989.4};
+    const RdPresentParts a = {0.5, true, 0.2, 0.1, 899.5, 880.0};
     (void)rd_present_parts_text(&a, 1, t, sizeof(t));
-    CHECK(strcmp(t, "a present held the thread that draws 995.5 ms (number 1 this run): the copy "
-                    "to the window 0.2, the swap 0.1, the calls after it 0.1; the pictures kept or "
-                    "written after it 995.1, 989.4 of them reads of the GPU's memory") == 0,
+    CHECK(strcmp(t, "a present held the thread that draws 900.0 ms (number 1 this run): the copy "
+                    "to the window 0.2, the swap 0.1, the calls after it 0.2; the pictures kept or "
+                    "written after it 899.5, 880.0 of them reads of the GPU's memory") == 0,
           "\"%s\"", t);
-    const RdPresentParts b = {310.6, true, 0.2, 310.3, 0.0, 0.0};
+    const RdPresentParts b = {300.6, true, 0.2, 300.3, 0.0, 0.0};
     (void)rd_present_parts_text(&b, 2, t, sizeof(t));
-    CHECK(strcmp(t, "a present held the thread that draws 310.6 ms (number 2 this run): the copy "
-                    "to the window 0.2, the swap 310.3, the calls after it 0.1; the pictures kept "
+    CHECK(strcmp(t, "a present held the thread that draws 300.6 ms (number 2 this run): the copy "
+                    "to the window 0.2, the swap 300.3, the calls after it 0.1; the pictures kept "
                     "or written after it 0.0") == 0,
           "\"%s\"", t);
     unsigned n = 0;

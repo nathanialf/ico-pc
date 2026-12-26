@@ -339,9 +339,9 @@ static void testSigns(void)
     const char *restart = rd_perf_reset_why(RD_RESET_RESTART);
     CHECK(restart != NULL && strstr(restart, "its clock began again") != NULL);
     /* OpenGL and Direct3D, which have no slot clock.  A driver of the device's
-       own: the step and the notes as Vulkan's, a small step (330.2 ms) and a
+       own: the step and the notes as Vulkan's, a small step (330.0 ms) and a
        counter begun again alike */
-    static const uint64_t kBack[3] = {0, 330200000ull, 20699400000ull};
+    static const uint64_t kBack[3] = {0, 330000000ull, 20699400000ull};
     for (int k = 0; k < 6; k++) {
         const uint64_t back = kBack[k / 2];
         const bool noted = (k & 1) != 0;

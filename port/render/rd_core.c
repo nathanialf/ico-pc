@@ -3131,17 +3131,21 @@ void rd_set_paused_source(int (*fn)(void))
  * on the way (rd_tex_need.h), as a replay of it applies them */
 static void markTextures(RdFrame *f, RdStateBlock *s)
 {
+    uint32_t marks = 0, last = 0; /* 0: no texture */
     for (int l = rd__first_list((int)f->keep); l < RD_LIST_COUNT; l++) {
         const RdCmdList *cl = &f->lists[l];
         for (uint32_t i = 0; i < cl->count; i++) {
             const RdCmd *c = &cl->cmds[i];
             rd__apply_state(s, c);
             if (!rd__cmd_is_state(c->type) && c->type != RDC_NOP &&
-                (s->ds.texEnabled || c->type == RDC_POST_STUB)) {
-                rd__tex_need_mark(s->tex, f->number);
+                (s->ds.texEnabled || c->type == RDC_POST_STUB) && s->tex != last) {
+                last = s->tex; /* marked already: draws in a row mostly share it */
+                rd__tex_need_mark(last, f->number);
+                marks++;
             }
         }
     }
+    rd__tex_need_marked(marks);
     f->texMark = f->keep ? 0u : f->number;
 }
 

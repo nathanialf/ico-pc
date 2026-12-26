@@ -57,7 +57,7 @@ static const char *present_id(int chromeos)
 }
 
 /* how much of a pixel at distance d from the centre a filled circle covers */
-static double disc(double d, double r)
+static double discShare(double d, double r)
 {
     const double c = r - d + 0.5;
     return c < 0 ? 0 : c > 1 ? 1 : c;
@@ -79,10 +79,10 @@ void ico_desktop_icon_round(const uint8_t *rgba, int size, IcoDesktopIconRound *
     out->width = far < 0 ? 0 : far * 2 / size;
     for (int i = 0; far >= 0 && i < size * size; i++) {
         const double d = hypot(i % size + 0.5 - c, i / size + 0.5 - c);
-        const double in = disc(d, far);
+        const double in = discShare(d, far);
         /* the band: a tenth of the circle's width, its middle a quarter of
            that inside the edge */
-        const double band = disc(fabs(d - (far - far * 0.05)), far * 0.1);
+        const double band = discShare(fabs(d - (far - far * 0.05)), far * 0.1);
         const double left = (rgba[i * 4 + 3] != 0 ? 1 - in : in) * (1 - band);
 
         off += left * 255 >= 40;

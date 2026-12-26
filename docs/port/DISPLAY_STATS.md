@@ -452,10 +452,10 @@ replays' records.
   - `the present before the swap` with no swap beside it: the present's lock was waited for and the driver's
     call not made.
   - A swap that long is the window system or the driver behind it: SDL's own wait is 50 ms at most.
-- `rd: a present held the thread that draws 995.5 ms (number 1 this run): the copy to the window 0.2,
-  the swap 0.1, the calls after it 0.1; the pictures kept or written after it 995.1, 989.4 of them
-  reads of the GPU's memory` and `rd: a read of the GPU's memory held the thread that draws 989.4 ms:
-  rd__capture_finish, 1669x939 (number 1 this run)` (`port/render/rd_present_parts.c`): what a present
+- `rd: a present held the thread that draws 900.0 ms (number 1 this run): the copy to the window 0.2,
+  the swap 0.1, the calls after it 0.2; the pictures kept or written after it 899.5, 880.0 of them
+  reads of the GPU's memory` and `rd: a read of the GPU's memory held the thread that draws 880.0 ms:
+  rd__capture_finish, 1600x900 (number 1 this run)` (`port/render/rd_present_parts.c`): what a present
   or a read of over 50 ms waited in, the first 8 of each and every 100th. A long present with no such
   read in it was the window's copy, the swap or the driver's calls after it, by the figures. Presents
   made by the submit thread are not in it.

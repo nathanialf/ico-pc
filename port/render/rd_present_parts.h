@@ -1,15 +1,15 @@
 /* rd_present_parts.h: what the thread that draws waited in, in a present or
  * a read of the GPU's memory of over 50 ms (issue 243: a paused game's
- * picture read inside a present of 995.5 ms, and about 2 s later a swap of
- * 310 ms with no such read; the window's "long call" line said "the present
- * before the swap" for the first).
+ * picture read inside a present of about a second, and about 2 s later a swap
+ * of about a third of one with no such read; the window's "long call" line
+ * said "the present before the swap" for the first).
  *
- *   rd: a present held the thread that draws 995.5 ms (number 1 this run):
- *     the copy to the window 0.2, the swap 0.1, the calls after it 0.0; the
- *     pictures kept or written after it 995.2, 989.4 of them reads of the
+ *   rd: a present held the thread that draws 900.0 ms (number 1 this run):
+ *     the copy to the window 0.2, the swap 0.1, the calls after it 0.2; the
+ *     pictures kept or written after it 899.5, 880.0 of them reads of the
  *     GPU's memory
- *   rd: a read of the GPU's memory held the thread that draws 989.4 ms:
- *     rd__capture_finish, 1669x939 (number 1 this run)
+ *   rd: a read of the GPU's memory held the thread that draws 880.0 ms:
+ *     rd__capture_finish, 1600x900 (number 1 this run)
  *
  * The first 8 of each in a run, then every 100th.  The presents made on
  * this thread alone: one handed to the submit thread is in the window's

@@ -632,6 +632,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   of the commands behind the filter), counted; a content kept, asked for only when it is drawn again;
   pictures between ticks and one shown again; the scene held while paused; the overlay as the only
   one that draws it; the camera probe's own commands; a film's picture, whose ring has room for it.
+  The marks a frame's close makes (`rd__tex_need_marks`): one for 24 draws in a row with one texture,
+  three for three runs, one a draw for two in turn, anew each frame, and a texture that only the last
+  draw samples still goes up when it changes.
   `rd_upload_hidden_gles` is that part on OpenGL ES with the log's lines, `rd_upload_hidden_noprepass`
   and `rd_upload_hidden_nomerge` without the vertex pre-pass and without the draw merge.
   No device: 77.
@@ -680,7 +683,8 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   5 % the form in force stays, long pictures now and then change nothing; pictures 15 % either way at
   random turn it on in at most 10 of 1000 runs; five times slower is answered after 24 pictures with it
   at most and no other stage is timed; trials cut short are two a stage at most, a new stage has its own and one that lasts gives the
-  answer; after eight stages given up, or a stop, the pause menu's line is "can't be timed"; a step of
+  answer; forty new stages each left early under a moving camera begin sixteen trials in all, and one
+  line says that those cut short count now; after eight stages given up, or a stop, the pause menu's line is "can't be timed"; a step of
   3.94 s in any one picture of a trial changes no answer; the lines whole; the title's scene is timed, a movie or a menu
   is not, nor anything within 2 s of a loaded save state, on a device's own driver, with a pipeline
   missing or beside another attempt's; once a stage, eight a renderer; a renderer made again is timed

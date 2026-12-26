@@ -529,6 +529,15 @@ uint64_t window_scene_counter_delta(uint64_t now, uint64_t snapshot)
     return now >= snapshot ? now - snapshot : now;
 }
 
+double window_slow_scene_upload_ms(uint64_t *seen, uint64_t now, unsigned replays)
+{
+    /* one more than the counter, so that 0 is no call yet */
+    const uint64_t ns = *seen != 0 ? window_scene_counter_delta(now, *seen - 1u) : 0u;
+
+    *seen = now + 1u;
+    return replays != 0 ? (double)ns / 1e6 / (double)replays : 0.0;
+}
+
 SceneKind window_scene_dominant(const SceneShare *s)
 {
     SceneKind best = SCENE_OTHER;

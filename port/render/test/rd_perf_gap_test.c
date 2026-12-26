@@ -156,9 +156,9 @@ int main(void)
                         "of the run; the time a restarted counter had run, not an overlap of "
                         "replays)") == 0);
         /* a virtual device: a small step that runs on, or a counter near 0 */
-        (void)rd_perf_gap_back_text(true, 330200000ull, 6321, 1, 110330 * MS, 109999800000ull, 0.0,
-                                    l, sizeof(l));
-        CHECK(strcmp(l, "GPU timestamps: the clock went back 330.2 ms at replay 6321, from 110.330 "
+        (void)rd_perf_gap_back_text(true, 330000000ull, 6321, 1, 110330 * MS, 110000 * MS, 0.0, l,
+                                    sizeof(l));
+        CHECK(strcmp(l, "GPU timestamps: the clock went back 330.0 ms at replay 6321, from 110.330 "
                         "s to 110.000 s (1 of the run): a small step, and the time runs on from "
                         "there; on a virtual graphics device not taken as a reset") == 0);
         (void)rd_perf_gap_back_text(true, 350 * MS, 12000, 2, 335000 * MS, 334650 * MS, 224.7, l,

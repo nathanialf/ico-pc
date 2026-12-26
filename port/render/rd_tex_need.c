@@ -30,6 +30,7 @@ static struct {
     /* a frame's look: the texture in force */
     uint32_t tex;
     bool on, fresh;
+    uint32_t marks; /* the recorder's thread alone: rd__tex_need_marks */
 } s_nd;
 
 #define LOAD(x) __atomic_load_n(&(x), __ATOMIC_RELAXED)
@@ -133,6 +134,16 @@ void rd__tex_need_mark(uint32_t id, uint32_t frame)
     if (i < RD_MAX_TEXTURES) {
         STORE(s_nd.frame[i], frame);
     }
+}
+
+void rd__tex_need_marked(uint32_t n)
+{
+    s_nd.marks += n;
+}
+
+uint32_t rd__tex_need_marks(void)
+{
+    return s_nd.marks;
 }
 
 /* a draw of f samples t, as recorded.  True too where it cannot be told */

@@ -856,6 +856,29 @@ def source_cases():
                                                  slt.source_functions(new.items()), settled)]
         if got != want:
             bad.append("source_starts, %s: %s, want %s" % (name, got, want))
+    # a waiting thread's stack: one more function of a name it can hold a word inside fails,
+    # as many or fewer do not, nor a name it cannot, nor one the release's text does not define
+    for name, change, want in (
+            ("unchanged", {}, []),
+            ("a second static of the name", {"port/new.inc": "static int remade(int x)\n{\n    return x;\n}\n"},
+             ["remade"]),
+            ("only called in a new file", {"port/new.c": "void f(void)\n{\n    remade(0);\n}\n"}, []),
+            ("gone", {"port/core.c": ""}, []),
+            ("a third of a name no thread sits in", {"port/new.c": a}, []),
+            ("a new name twice", {"port/new.c": "void lib(void)\n{\n}\n", "port/n2.c": "void lib(void)\n{\n}\n"}, [])):
+        got = [nm for nm, _ in slt.source_namesakes({"remade", "lib"}, slt.source_functions(old.items()),
+                                                    slt.source_functions({**old, **change}.items()))]
+        if got != want:
+            bad.append("source_namesakes, %s: %s, want %s" % (name, got, want))
+    # frames.z's bits by the symbol file's order
+    with tempfile.TemporaryDirectory() as d:
+        syms = "".join("%016x t f%d\n" % (0x1000 + 16 * i, i) for i in range(10)) + \
+            "section 0000000000001000 0000a0 AX .text\n"
+        with open(os.path.join(d, slt.FRAMES), "wb") as f:
+            f.write(slt.deflate(bytes([0b10000001, 0b10])))
+        got = slt.frame_names(d, syms)
+    if got != {"f0", "f7", "f9"}:
+        bad.append("frame_names: %s" % sorted(got))
     # the files a release candidate alone compiles are no part of it: the CMake block's, not its
     # comments' nor the next block's, and the bench's in the renderer's library
     with tempfile.TemporaryDirectory() as d:

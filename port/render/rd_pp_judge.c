@@ -117,8 +117,9 @@ static bool stageLeft(const RdPpJudge *j, int32_t stage)
 }
 
 /* the trial ends with no answer.  cut: something outside it ended it, so it is
-   one of its stage's RD_PP_CUTS and not of the renderer's RD_PP_TRIALS; timed:
-   the stage is not timed again */
+   one of its stage's RD_PP_CUTS and, for the renderer's first RD_PP_TRIALS cuts,
+   not of its RD_PP_TRIALS (a stage's own bound does not hold a run of new
+   stages); timed: the stage is not timed again */
 static void endUnanswered(RdPpJudge *j, const char *why, bool cut, bool timed)
 {
     if (!j->t.active) {
@@ -129,8 +130,16 @@ static void endUnanswered(RdPpJudge *j, const char *why, bool cut, bool timed)
          (long)j->t.stage, why, (unsigned)j->t.pairs, (unsigned)j->t.dropped, word(j->off));
     j->t.active = false;
     if (cut) {
-        j->trials--;
         j->cut[j->t.stage]++;
+        if (j->cuts < RD_PP_TRIALS) {
+            j->trials--;
+            if (++j->cuts == RD_PP_TRIALS) {
+                line(j,
+                     "VU pre-pass timed in play: %u trials cut short: from now on one cut short "
+                     "counts as one of the renderer's %u",
+                     (unsigned)j->cuts, (unsigned)RD_PP_TRIALS);
+            }
+        }
     }
     if (timed) {
         memPut(j, j->t.stage, false);

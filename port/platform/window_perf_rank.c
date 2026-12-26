@@ -189,14 +189,11 @@ void window_perf_rank_step(SceneKind kind, int stage, uint64_t ns)
 
 double window_perf_rank_upload_ms(unsigned replays)
 {
-    static uint64_t s_last;
+    static uint64_t s_last; /* window_slow_scene_upload_ms's */
     RhiStats st;
 
     rhi_get_stats(&st);
-    /* another graphics API begins its counters again */
-    const uint64_t ns = st.textureUploadNs - (st.textureUploadNs >= s_last ? s_last : 0u);
-    s_last = st.textureUploadNs;
-    return replays != 0 ? (double)ns / 1e6 / (double)replays : 0.0;
+    return window_slow_scene_upload_ms(&s_last, st.textureUploadNs, replays);
 }
 
 void window_perf_rank_slow_left(const SlowSceneBlock *b)

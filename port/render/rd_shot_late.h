@@ -4,10 +4,10 @@
  * The state picture (the pause menu's, rd.h rd_capture_shot) read later than
  * its present.  Read inside the present it held the thread that draws 77-79
  * ms at each pause on a Mali-G52 (issue 179); over a virtual graphics device
- * (issue 243) the read was usually 26 to 113 ms and once 989 ms of a present
- * of 995.5 ms.  Why that one took a second is not known: the GPU was idle,
- * and about 2 s later a swap of 310 ms had no read in it, so the host may
- * have stalled as a whole.  Read later, the picture is no longer what the
+ * (issue 243) the read was usually some tens of ms and once nearly all of
+ * a present of about a second.  Why that one took a second is not known: the
+ * GPU was idle, and about 2 s later a swap of about a third of one had no read
+ * in it, so the host may have stalled as a whole.  Read later, the picture is no longer what the
  * drawing thread waits in; whether the second goes with it is not proven
  * (rd_present_parts.h names what a long present waited in).
  *

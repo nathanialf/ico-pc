@@ -31,7 +31,7 @@ static int s_failures;
 static const char *s_case = "";
 
 /* ---- the window system ---- */
-enum { WORK_W = 1669, WORK_H = 890, FULL_W = 1669, FULL_H = 939 };
+enum { WORK_W = 1600, WORK_H = 850, FULL_W = 1600, FULL_H = 900 };
 
 static struct {
     const char *driver;
@@ -322,7 +322,7 @@ static void others(const char *driver, int chromeos, const char *want)
 
 #define PLACED                                                                                     \
     "full 0;border 1;size 960x720;place;"                                                          \
-    "border 0;place;size 1669x939;"                                                                \
+    "border 0;place;size 1600x900;"                                                                \
     "border 1;mode 1;full 1;"                                                                      \
     "full 0;border 1;size 960x720;place;"
 #define WAYLAND                                                                                    \
@@ -358,25 +358,25 @@ int main(void)
     CHECK(early == 0, "%d sizes asked for before full screen was left for good", early);
     is_size(960, 720, "out of full screen by the system's key");
     CHECK(strstr(log, "window: size: out of full screen for the first time: the system gave "
-                      "1669x890, the Windowed size 960x720 asked\n") != NULL,
+                      "1600x850, the Windowed size 960x720 asked\n") != NULL,
           "no line for the request in\n%s", log);
     CHECK(strstr(log,
                  "window: size: windowed 960x720 in use (960x720 pixels, scale 1.15); the "
                  "game last asked for windowed 960x720; the last size not the game's "
-                 "1669x890: SDL holds the size asked for; Wayland does not confirm it\n") != NULL,
+                 "1600x850: SDL holds the size asked for; Wayland does not confirm it\n") != NULL,
           "no line for the settled size in\n%s", log);
     CHECK(count(log, "\n") == 4, "%d lines, want 4 (full screen twice, the request, the size)\n%s",
           count(log, "\n"), log);
 
     /* the player's own size, by a key of the system's: left alone, and what
        comes back */
-    size_to(834, 890);
+    size_to(800, 850);
     run(2000);
     sys_full(1);
     run(2000);
     sys_full(0);
     run(2000);
-    is_size(834, 890, "the player's size after full screen");
+    is_size(800, 850, "the player's size after full screen");
     CHECK(s_sys.asks == 1, "%d sizes asked for, want 1", s_sys.asks);
 
     s_case = "chromeos, Options after the key";
@@ -415,10 +415,10 @@ int main(void)
     s_case = "chromeos, snapped out of full screen";
     made("wayland", 1, ICO_WINDOWVIDEO_FULLSCREEN);
     run(1000);
-    s_sys.backW = 834; /* half the screen, by the system's snap key */
+    s_sys.backW = 800; /* half the screen, by the system's snap key */
     sys_full(0);
     run(2000);
-    is_size(834, 890, "the snap is the player's");
+    is_size(800, 850, "the snap is the player's");
     CHECK(s_sys.asks == 0, "%d sizes asked for, want 0", s_sys.asks);
     sys_full(1); /* and stays so: the whole work area later is the player's too */
     s_sys.backW = WORK_W;
@@ -429,11 +429,11 @@ int main(void)
 
     s_case = "chromeos, snapped to two thirds";
     made("wayland", 1, ICO_WINDOWVIDEO_FULLSCREEN);
-    s_sys.backW = 1113;
+    s_sys.backW = 1067;
     run(1000);
     sys_full(0);
     run(2000);
-    is_size(1113, 890, "the snap is the player's");
+    is_size(1067, 850, "the snap is the player's");
 
     s_case = "chromeos, maximised out of full screen";
     made("wayland", 1, ICO_WINDOWVIDEO_FULLSCREEN);

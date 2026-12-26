@@ -315,7 +315,12 @@ judges what the text shows of the function pointer rule
 (`tools/state_legacy_table.py sources`), against the newest release's sources
 from git and its table's `taken.z`. It fails on a function gone from the
 sources, on a name defined more or fewer times than in the release, and on a
-repeated name with more than one definition changed. Rename a new static;
+repeated name with more than one definition changed. It also fails on a new
+function of a name that a waiting thread's stack can hold a word inside
+(`frames.z`, below): the load knows the function by its name and number, so a
+second of the name costs such a state its exact resume though the function's
+code is here. The package's `state_carry_check.py legacy` finds the same in
+the linked library. Rename a new static;
 keep an old function under its name, out of line (`rd_core.c`'s
 `fogSceneRemade`). It is skipped where the clone lacks the release's commit.
 It compiles nothing, so a function whose code changed through a header or the
