@@ -13,6 +13,8 @@
 
 /* set by window_start_place, after SDL's video start */
 static int s_displayOnly;
+static IcoWindowPlace s_last;
+static int s_fresh; /* s_last not taken yet */
 
 IcoWindowPlace window_start_place(int mode, int w, int h)
 {
@@ -43,6 +45,9 @@ IcoWindowPlace window_start_place(int mode, int w, int h)
         ico_window_start_place(driver, mode, ICO_WINDOW_FULLSCREEN, w, h, deskW, deskH, sizes, n);
     static int said;
 
+    s_last = p;
+    s_fresh = 1;
+
     if (p.displayOnly && !said) {
         said = 1; /* once a start: Automatic's later tries open the same way */
         if (p.changed) {
@@ -64,6 +69,15 @@ IcoWindowPlace window_start_place(int mode, int w, int h)
         }
     }
     return p;
+}
+
+int window_place_take(IcoWindowPlace *p)
+{
+    const int fresh = s_fresh;
+
+    *p = s_last;
+    s_fresh = 0;
+    return fresh;
 }
 
 int window_place_display_only(void)

@@ -360,9 +360,10 @@ int main(void)
     CHECK(strstr(log, "window: size: out of full screen for the first time: the system gave "
                       "1669x890, the Windowed size 960x720 asked\n") != NULL,
           "no line for the request in\n%s", log);
-    CHECK(strstr(log, "window: size: windowed 960x720 in use (960x720 pixels, scale 1.15); the "
-                      "game last asked for windowed 960x720; the last size the system gave "
-                      "1669x890: as asked\n") != NULL,
+    CHECK(strstr(log,
+                 "window: size: windowed 960x720 in use (960x720 pixels, scale 1.15); the "
+                 "game last asked for windowed 960x720; the last size not the game's "
+                 "1669x890: SDL holds the size asked for; Wayland does not confirm it\n") != NULL,
           "no line for the settled size in\n%s", log);
     CHECK(count(log, "\n") == 4, "%d lines, want 4 (full screen twice, the request, the size)\n%s",
           count(log, "\n"), log);
@@ -398,17 +399,79 @@ int main(void)
     run(10000);
     log_close(f, kept, log, sizeof(log));
     CHECK(s_sys.asks == 1, "%d sizes asked for, want 1: not fought over", s_sys.asks);
-    CHECK(strstr(log, "the size is the system's, not the one asked for\n") != NULL,
+    CHECK(strstr(log, "the size is the system's or the player's, not the one asked for\n") != NULL,
           "the refusal is not in\n%s", log);
 
     s_case = "chromeos, a small screen";
     made("wayland", 1, ICO_WINDOWVIDEO_FULLSCREEN);
+    size_to(1200, 690); /* its full screen */
     s_sys.backW = 1200;
     s_sys.backH = 640;
     run(1000);
     sys_full(0);
     run(2000);
     is_size(960, 640, "never more than the system gave");
+
+    s_case = "chromeos, snapped out of full screen";
+    made("wayland", 1, ICO_WINDOWVIDEO_FULLSCREEN);
+    run(1000);
+    s_sys.backW = 834; /* half the screen, by the system's snap key */
+    sys_full(0);
+    run(2000);
+    is_size(834, 890, "the snap is the player's");
+    CHECK(s_sys.asks == 0, "%d sizes asked for, want 0", s_sys.asks);
+    sys_full(1); /* and stays so: the whole work area later is the player's too */
+    s_sys.backW = WORK_W;
+    run(1000);
+    sys_full(0);
+    run(2000);
+    CHECK(s_sys.asks == 0, "%d sizes asked for after the snap, want 0", s_sys.asks);
+
+    s_case = "chromeos, snapped to two thirds";
+    made("wayland", 1, ICO_WINDOWVIDEO_FULLSCREEN);
+    s_sys.backW = 1113;
+    run(1000);
+    sys_full(0);
+    run(2000);
+    is_size(1113, 890, "the snap is the player's");
+
+    s_case = "chromeos, maximised out of full screen";
+    made("wayland", 1, ICO_WINDOWVIDEO_FULLSCREEN);
+    run(1000);
+    sys_full(0);
+    s_sys.flags |= SDL_WINDOW_MAXIMIZED;
+    run(2000);
+    is_size(WORK_W, WORK_H, "maximised by the player");
+    CHECK(s_sys.asks == 0, "%d sizes asked for while maximised, want 0", s_sys.asks);
+    s_sys.flags &= ~SDL_WINDOW_MAXIMIZED;
+    size_to(WORK_W - 20, WORK_H - 20); /* the work area, a little inset */
+    run(2000);
+    is_size(960, 720, "the maximised window restored");
+
+    s_case = "chromeos, not in full screen yet";
+    made("wayland", 1, ICO_WINDOWVIDEO_WINDOWED);
+    ico_window_video_made(WIN, ICO_WINDOWVIDEO_FULLSCREEN, 960, 720, 1, "a test");
+    run(1000); /* asked for, not given yet */
+    sys_full(1);
+    s_sys.backW = WORK_W;
+    s_sys.backH = WORK_H;
+    run(1000);
+    sys_full(0);
+    run(2000);
+    is_size(960, 720, "full screen came late");
+
+    s_case = "the player's border";
+    made("windows", 0, ICO_WINDOWVIDEO_WINDOWED);
+    run(1000);
+    log_open(&f, &kept);
+    size_to(1200, 800);
+    run(1000);
+    log_close(f, kept, log, sizeof(log));
+    CHECK(strstr(log, "windowed 1200x800 in use (1200x800 pixels, scale 1.15); the game last "
+                      "asked for windowed 960x720; the last size not the game's 1200x800: the "
+                      "size is the system's or the player's, not the one asked for\n") != NULL,
+          "the player's size is not in\n%s", log);
+    CHECK(s_sys.calls[0] == '\0', "the game called \"%s\"", s_sys.calls);
 
     s_case = "chromeos, windowed from the start";
     made("wayland", 1, ICO_WINDOWVIDEO_WINDOWED);

@@ -118,6 +118,7 @@
 #include "window_switch.h"
 #include "window_video.h"
 #include "gl_switch_rule.h"     /* OpenGL ES's way back at the start */
+#include "desktop_host.h"       /* the window's id and the menu entry */
 #include "gpu_access_linux.h"   /* the graphics device's access (issue 243) */
 #include "window_soft.h"        /* the notice when the processor draws (issue 243) */
 #include "window_gles.h"        /* the OpenGL ES window */
@@ -130,10 +131,6 @@
 #include "android/host_android.h"
 #elif !defined(ICO_IOS)
 #include "steam_shortcut.h"
-#if defined(__linux__) && !defined(__ANDROID__)
-#include "desktop_entry.h"
-#include "desktop_icon.h"
-#endif
 #endif
 #include "upscale_pictures.h"
 #if ICO_RC_TOOLS && defined(__ANDROID__)
@@ -148,8 +145,8 @@
 #endif
 
 /* The window's first client size: 4:3, three times 320 x 240. */
-#define WINDOW_W 960
-#define WINDOW_H 720
+#define WINDOW_W ICO_WINDOWVIDEO_W
+#define WINDOW_H ICO_WINDOWVIDEO_H
 /* Slow-step lines a stats block logs at most (the rest are
    counted in its first line) */
 #define SLOW_STEP_LINES 5
@@ -547,49 +544,6 @@ _Static_assert(ICO_STEAM_ADDED == UI_STEAM_ADDED && ICO_STEAM_EXISTS == UI_STEAM
 static int steam_add_handler(void)
 {
     return ico_steam_add_this_game();
-}
-#endif
-
-/* Extras > Add to the applications menu: Linux only (a desktop entry for the
-   freedesktop menus; port/platform/desktop_entry.h). The program is the one
-   Add to Steam starts: the AppImage file when run from one. The picture is
-   the icon the title screen's capture made, on its plate (desktop_icon.h);
-   before it exists the entry is
-   written without one (the menu then shows its generic icon) and the log
-   says so. */
-#if defined(__linux__) && !defined(__ANDROID__)
-static int desktop_add_handler(void)
-{
-    char exe[1024], home[1024], png[1024];
-    uint8_t *picture = NULL;
-    size_t pictureN = 0;
-    int r;
-
-    if (ico_steam_self_exe(exe, sizeof(exe)) != 0 ||
-        ico_desktop_entry_data_home(home, sizeof(home)) != 0) {
-        fprintf(stderr, "ico_pc: applications menu: no program path or data folder\n");
-        return UI_DESKTOP_FAILED;
-    }
-    if (ico_app_icon_current_path(png, sizeof(png), 0) == 0 && png[0] != '\0') {
-        (void)ico_desktop_icon_png(png, &picture, &pictureN);
-    }
-    r = ico_desktop_entry_install(home, exe, picture, pictureN);
-    fprintf(stderr, "ico_pc: applications menu: %s in %s (%s): %s\n", exe, home,
-            picture != NULL ? "with the icon" : "no icon made yet", r == 0 ? "written" : "failed");
-    free(picture);
-    return r == 0 ? UI_DESKTOP_DONE : UI_DESKTOP_FAILED;
-}
-
-/* an entry an earlier press wrote gets the present icon, at the start and
-   when the title's capture has just made one; nothing without an entry */
-static void desktop_icon_refresh(void)
-{
-    char home[1024], png[1024];
-
-    if (ico_desktop_entry_data_home(home, sizeof(home)) == 0 &&
-        ico_app_icon_current_path(png, sizeof(png), 0) == 0) {
-        (void)ico_desktop_icon_refresh(home, png);
-    }
 }
 #endif
 
@@ -1927,7 +1881,6 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
     SDL_SetNumberProperty(p, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, (Sint64)window_flags(mode));
     SDL_Window *win = SDL_CreateWindowWithProperties(p);
     SDL_DestroyProperties(p);
-    window_resize_window_made(win, mode, w, h, x == (int)SDL_WINDOWPOS_UNDEFINED);
     return win;
 }
 
@@ -2282,8 +2235,7 @@ int ico_window_open(unsigned int gsH)
     /* the name the desktop shows for the game, e.g. in KDE's list of what
        keeps the computer awake (SDL's D-Bus inhibit sends it); Android and
        iOS set SDL_HINT_APP_NAME, which SDL prefers */
-    SDL_SetAppMetadata("ICO PC", ICO_VERSION_LABEL[0] != '\0' ? ICO_VERSION_LABEL : NULL,
-                       "com.defnf.icopc");
+    ico_desktop_host_metadata(ICO_VERSION_LABEL[0] != '\0' ? ICO_VERSION_LABEL : NULL);
     /* SDL's own log into the pump's ring (pump_watch.h), the controllers'
        and the system's lines down to VERBOSE (issue 105: a stall after a
        controller change is shown beside the joystick drivers' own steps);
@@ -2876,9 +2828,9 @@ open_window:
     ui_settings_set_steam_handler(steam_add_handler);
 #endif
 #if defined(__linux__) && !defined(__ANDROID__)
-    /* Extras > Add to the applications menu (Linux only; desktop_add_handler) */
-    ui_settings_set_desktop_handler(desktop_add_handler);
-    desktop_icon_refresh();
+    /* Extras > Add to the applications menu (Linux only; desktop_host.h) */
+    ui_settings_set_desktop_handler(ico_desktop_host_press);
+    ico_desktop_host_refresh(1);
 #endif
     ui_settings_set_texture_export_host(&s_texExportHost);
     /* Graphics > Graphics API lists the renderers this build links (the page
@@ -3585,7 +3537,7 @@ int ico_window_pump(void)
     if (ico_app_icon_changed_take()) {
         (void)ico_app_icon_apply(s_window);
 #if defined(__linux__) && !defined(__ANDROID__)
-        desktop_icon_refresh();
+        ico_desktop_host_refresh(0);
 #endif
     }
     rd_pipelines_lazy_tick();
@@ -3932,7 +3884,6 @@ static int progress_present_notes(const char *title, const char *phase, int pct,
             }
         }
     }
-    window_resize_start_picture();
 #ifdef ICO_IOS
     wait_foreground();
     if (s_quitLatched) {
@@ -5663,6 +5614,9 @@ void ico_window_close(void)
     ico_exit_quit_unwatch_signals();
     /* audio_host.h; start_music_host.h: the music's worker left running */
     window_sdl_end(ico_audio_sdl_open_left() || start_music_host_left());
+#if defined(__linux__) && !defined(__ANDROID__)
+    ico_desktop_host_close();
+#endif
 }
 
 /* The shortcuts pressed in this pump's input step (port/input/shortcuts.h;

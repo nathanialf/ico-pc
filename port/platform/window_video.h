@@ -17,6 +17,12 @@ enum {
     ICO_WINDOWVIDEO_FULLSCREEN = 2
 };
 
+/* The Windowed size a window is first made with: 4:3, three times 320 x 240 */
+#define ICO_WINDOWVIDEO_W 960
+#define ICO_WINDOWVIDEO_H 720
+
+/* the window's mode as SDL has it */
+int ico_window_video_mode_now(SDL_Window *w);
 /* (tests): production calls ico_window_video_mode.  Asks SDL for borderless
    fullscreen at the desktop resolution (want 1) or the window back (want
    0), waits for the window system's answer (SDL_SyncWindow: the request is
@@ -42,27 +48,31 @@ int ico_window_video_desktop_mode(SDL_Window *w);
    pixel size as ico_window_video_fullscreen does. */
 int ico_window_video_mode(SDL_Window *w, int mode, int *pxW, int *pxH);
 /* A window was made (the start, a change of the Graphics API) in mode at
-   w x h, the Windowed size; from says in words where the mode came from,
-   for the line "window: window mode M, from ...".  chromeos:
-   the session is ChromeOS's.
+   width x height, the Windowed size, and is attached; from says in words
+   where the mode came from, for the line "window: window mode M, from ...".
+   chromeos: the session is ChromeOS's.
 
-   There, on Wayland, a window first shown in full screen gets the size of
-   the whole work area as its windowed size, whatever size it was made at
-   (Chromium, components/exo/shell_surface_base.cc: restore_bounds is the
-   work area clamped to the size of the content, which is the full
-   screen's; ash/wm/default_state.cc UpdateBoundsFromState gives it back
-   when full screen ends).  A windowed window's size is the program's to
-   choose (exo ShellSurface::GetWidgetBounds follows the surface), so the
-   Windowed size is asked for once, the first time full screen ends by the
-   system's own key (ico_window_video_tick); from then on ChromeOS keeps the
-   window's size itself. */
+   There, on Wayland, by Chromium's source a window first shown in full
+   screen gets the size of the whole work area as its windowed size,
+   whatever size it was made at (components/exo/shell_surface_base.cc at
+   95faed352be0: restore_bounds is the work area clamped to the size of the
+   content, which is the full screen's; ash/wm/default_state.cc at
+   d0831ae437c6: UpdateBoundsFromState gives it back when full screen ends),
+   and a windowed window's size is the program's to choose (exo
+   ShellSurface::GetWidgetBounds follows the surface).  So the Windowed size
+   is asked for once, the first time full screen ends by the system's own
+   key (ico_window_video_tick), and by the same source ChromeOS keeps the
+   window's size itself from then on.  A window that comes out of full
+   screen snapped to a side is the player's choice and is left alone:
+   ChromeOS names no such state to a Wayland program, so it is told by its
+   size (nearly the full screen's on both axes, or not). */
 void ico_window_video_made(SDL_Window *w, int mode, int width, int height, int chromeos,
                            const char *from);
-/* Once a pump, and once a start-up picture: when the window's mode or size
-   has been still for ICO_WINDOWVIDEO_QUIET_MS after a change, the request
-   above where it is due, and one line with the size the game last asked
-   for, the size the system gave and the size in use.  1 when it asked for
-   a size. */
+/* Once a pump of the game's loop: when the window's mode or size has been
+   still for ICO_WINDOWVIDEO_QUIET_MS after a change, the request above where
+   it is due, and one line with the size in use, the size the game last asked
+   for and the last size that was not the game's.  1 when it asked for a
+   size. */
 #define ICO_WINDOWVIDEO_QUIET_MS 500u
 int ico_window_video_tick(SDL_Window *w, Uint64 nowNs);
 /* A borderless window moved to another display (or whose display changed

@@ -81,6 +81,10 @@ typedef struct VkrTexture {
     VkImage image;
     VkDeviceMemory memory; /* VK_NULL_HANDLE for swapchain images */
     VkDeviceSize memSize;  /* the allocation's size (vkr_allocate) */
+    /* RHI_TEX_SHARED_MEMORY: the block and the range in it; memory is then
+     * VK_NULL_HANDLE (the block's) */
+    struct VkrBlock *block;
+    uint32_t blockPlace;
     VkImageView view;      /* all aspects: attachments, colour sampling */
     VkImageView depthView; /* depth aspect only, depth-stencil formats that are sampled */
     /* stencil aspect only, the same textures single-sampled (RHI_ASPECT_STENCIL) */
@@ -187,6 +191,7 @@ typedef enum VkrGarbageKind {
     VKR_GARBAGE_IMAGE,
     VKR_GARBAGE_VIEW,
     VKR_GARBAGE_MEMORY,
+    VKR_GARBAGE_BLOCK, /* a texture's range of a shared allocation (vkr_block_give) */
     VKR_GARBAGE_SAMPLER,
     VKR_GARBAGE_PIPELINE,
     VKR_GARBAGE_PIPELINE_LAYOUT,
@@ -202,8 +207,10 @@ typedef enum VkrGarbageKind {
 typedef struct VkrGarbage {
     VkrGarbageKind kind;
     uint64_t handle; /* any non-dispatchable Vulkan handle */
-    uint64_t size;   /* VKR_GARBAGE_MEMORY: the allocation's size (vkr_defer_memory) */
-    uint32_t slot;   /* overflow entries only: the frame slot that deferred it */
+    /* VKR_GARBAGE_MEMORY: the allocation's size (vkr_defer_memory);
+       VKR_GARBAGE_BLOCK: the range's place in the block `handle` points to */
+    uint64_t size;
+    uint32_t slot; /* overflow entries only: the frame slot that deferred it */
 } VkrGarbage;
 
 /* Deferred destroys that found their frame's garbage list unable to grow
@@ -1198,6 +1205,8 @@ void vkr_defer_memory(VkDeviceMemory memory, VkDeviceSize size);
 /* vkFreeMemory and the live counts (every free goes through it) */
 void vkr_free_memory(VkDeviceMemory memory, VkDeviceSize size);
 void vkr_destroy_garbage(VkrFrame *f);
+/* the shared allocations still there, freed (the device's end) */
+void vkr_blocks_free(void);
 /* vk_cmd.c: an empty submit that waits on slot f's pending acquire */
 bool vkr_submit_empty(VkrFrame *f);
 VkrBuffer *vkr_get_buffer(RhiBuffer b);

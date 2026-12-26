@@ -713,6 +713,7 @@ typedef struct RdTexRec {
      * texture uploaded on many replays in a row is logged once) */
     char name[24];
     uint32_t lastUpload;
+    struct RdTexPhases *phases; /* its contents kept (rd_tex_phases.h), NULL none */
     uint16_t uploadStreak;
     uint8_t streakLogged;
     /* Texture packs.  replacement: the texels came from a pack file

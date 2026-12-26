@@ -560,6 +560,7 @@ draw:
 | `rd_msaa_test` | as ctest's `rd_msaa` | multisampling and its resolve |
 | `rd_crt_test <work>` | as ctest's `rd_crt` | the CRT passes |
 | `rd_mirror_test` | as ctest's `rd_mirror` | the mirror mode |
+| `rd_tex_phases_test` | as ctest's `rd_tex_phases` | a palette's round drawn from kept textures: SCENE byte for byte that with every change uploaded |
 | `rd_video_test` | as ctest's `rd_video` (the Vulkan validation count is read on the Vulkan backend only) | the movie's colour conversion against the CPU's IPU arithmetic: the `flat` and `ramp` cases, the field pass, the overlay; `flat` and `ramp` fail here when a colour constant is read unsigned (FXC and a hex literal) |
 | `fiber_test guard` | as ctest's `fiber_guard` (which runs on Linux and macOS alone) | not the renderer: a game thread's stack overflow reaches a vectored handler with room to run (`EXCEPTION_STACK_OVERFLOW`, or `EXCEPTION_GUARD_PAGE` at the stack's guard page, `port/platform/fiber.h` `ICO_FIBER_GUARD_BAND`) in a pool fiber and a host fiber, each in a child process; a child that ends with `0xC0000005` ended past every handler (issue 247); a fault in `ntdll.dll` on a fiber judged unhandled (`ico_fiber_fault_unhandled`), one `IsBadReadPtr` handles left to it, and a line saying whether the unhandled filter alone ran for the first (an observation); and a fiber uses its stack down to 12 KB above the band |
 

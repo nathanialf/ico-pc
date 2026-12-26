@@ -7,7 +7,7 @@
 
 #include <SDL3/SDL.h>
 
-/* a renderer about to be made at w x h: nothing waits */
+/* a renderer about to be made at w x h on a new window: nothing waits */
 void window_resize_made(int w, int h);
 /* the size the scene is made for; w x h with none noted yet */
 void window_resize_in_use(int w, int h, int *useW, int *useH);
@@ -16,13 +16,6 @@ void window_resize_event(int w, int h);
 /* once a pump: what is due.  now: both at once (the start, the window back
    from the background) */
 void window_resize_pump(int now);
-/* a window was made in mode at w x h (window_host.c window_create): start 1
-   at the start, 0 for a change of the Graphics API (window_video.h
-   ico_window_video_made) */
-void window_resize_window_made(SDL_Window *win, int mode, int w, int h, int start);
-/* a start-up picture, before the game's loop pumps: the window's mode and
-   size watched (ico_window_video_tick; window_resize_pump does it too) */
-void window_resize_start_picture(void);
 /* the renderer's output followed a swapchain the system made at another
    size (rd_output_followed): a size like an event's */
 void window_resize_followed(void);
