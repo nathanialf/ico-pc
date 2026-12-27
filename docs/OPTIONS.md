@@ -1590,8 +1590,8 @@ about a second before giving up. Where the game cannot be paused (during a
 scene or a movie, on the title screen, in photo mode) nothing is saved and a
 message says so. On a journey with Permadeath on nothing is saved either.
 
-If you had given F7 to something else before Quick save was added,
-that stays, and Quick save has no key until you give it one.
+If F7 already does something else in your settings, it goes on doing that,
+and Quick save has no key until you give it one.
 
 When Quick save finds a state in slot 1, that older state is kept aside. To get it
 back, open the **Save states** page, choose slot 1 and press Left or Right
