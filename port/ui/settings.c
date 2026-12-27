@@ -4904,6 +4904,7 @@ static void buildStatesPage(void)
         r->link = -1;
         ui__states_set_card(i, c);
     }
+    ui__states_add_quick(NOTE_SIZE);
     const int status = ui_settings_add_row(20, ST_STATUS_Y, 600, ST_STATUS_H, 0, -1, 0, " ",
                                            NOTE_SIZE, UI_ALIGN_CENTER);
     if (status >= 0) {

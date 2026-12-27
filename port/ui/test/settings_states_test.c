@@ -1088,6 +1088,38 @@ static void statusFits(const char *lang, const char *what, const int c[8], int l
     }
 }
 
+/* "Quick save" on slot 1's card and no other: on its last line, after the date
+   or alone with the slot empty, at its full size, inside the screen, not a
+   stop, never greyed */
+static void quickSave(const char *ln, const char *what, int sl, int c[4][8])
+{
+    const char *word = ui_str(UI_STR_REMAP_QUICK_SAVE);
+    int row = -1, n = 0;
+
+    for (int r = lt_ext_layout(sl)->first; r < lt_ext_layout(sl)->last; r++) {
+        if (strcmp(txt(r), word) == 0) {
+            row = r;
+            n++;
+        }
+    }
+    CHECK(n == 1, "%s %s: \"%s\" once on the page (%d)", ln, what, word, n);
+    if (n != 1) {
+        return;
+    }
+    const LtProperty *p = lt_ext_prop(row), *l = lt_ext_prop(c[0][6]);
+    const char *date = txt(c[0][6]);
+    const int none = strcmp(date, " ") == 0;
+    const float dateEnd = (float)l->dispX + (none ? 0.0f : lt_ext_row_width_of(c[0][6], date));
+    const float end = (float)p->dispX + ui_measure_menu_text(lt_ext_row_size(row), word);
+    CHECK(none == !s_slots[0].present, "%s %s: the date \"%s\"", ln, what, date);
+    CHECK(!p->masked && p->dispY == l->dispY && p->dispH == l->dispH,
+          "%s %s: shown on slot 1's last line (%d, want %d)", ln, what, p->dispY, l->dispY);
+    CHECK((none ? p->dispX == l->dispX : (float)p->dispX >= dateEnd + 12.0f) &&
+              end <= (float)(p->dispX + p->dispW) && end <= 604.0f,
+          "%s %s: from %d (the date to %.1f) to %.1f", ln, what, p->dispX, (double)dateEnd,
+          (double)end);
+}
+
 static void testStatusFits(void)
 {
     static const char *const kLang[UI_LANG_TABLES] = {
@@ -1116,6 +1148,14 @@ static void testStatusFits(void)
         }
         CHECK((int)ui_get_language() == lang, "%s: the menus are in the language (%d)", ln,
               (int)ui_get_language());
+        const int was = s_slots[0].present;
+        s_slots[0].present = 0;
+        idle(40);
+        quickSave(ln, "slot 1 empty", sl, c);
+        s_slots[0].present = 1;
+        idle(40);
+        quickSave(ln, "slot 1 in use", sl, c);
+        s_slots[0].present = was;
         const int date = c[3][6];
         const LtProperty *st = lt_ext_prop(c[0][7]);
         CHECK(st->dispY == ST_NOTE_ROW_Y && st->dispH == 30,
@@ -1205,6 +1245,7 @@ static void testStatusFits(void)
         }
         moveTo(sl, 3);
         idle(2);
+        quickSave(ln, "the title", sl, c);
         statusFits(ln, "the title's hint", c[0], c[3][6], ui_str(UI_STR_STATES_TITLE_HINT));
         snprintf(want, sizeof(want), "%s", ui_str(UI_STR_STATES_REFUSED_BUILD));
         moveTo(sl, 2);

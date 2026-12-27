@@ -84,6 +84,7 @@ target	ps4/r3	the PlayStation 4 and 5 pads have the disc's own buttons here
 # actions of the port, not pad buttons: shown as words
 target	*/hint	a port action shown as words, no set has a piece for it
 target	*/state_save	a port shortcut shown as words, no set has a piece for it
+target	*/quick_save	a port shortcut shown as words, no set has a piece for it
 target	*/state_load	a port shortcut shown as words, no set has a piece for it
 target	*/states_page	a port shortcut shown as words, no set has a piece for it
 target	*/achievements_page	a port shortcut shown as words, no set has a piece for it

@@ -380,7 +380,8 @@ changes colour as you choose. [All the rows](OPTIONS.md#character-customization)
 
 The pause menu has a **Save states** row under **Photo mode**. It opens four
 slots; press Up or Down to pick one, Left or Right to choose **Save**, **Load**
-or **Delete**, and the confirm button to do it. Saving over a state and deleting
+or **Delete**, and the confirm button to do it. Slot 1 is marked **Quick
+save**: it is the slot Quick save writes and Load state loads. Saving over a state and deleting
 ask you to press again within two seconds. Slot 1 also offers **Bring back**
 when Quick save replaced a state there. Triangle (or Circle) goes back. From
 the title screen, choose **Continue**: the screen with your memory card saves

@@ -3,6 +3,7 @@
 ## New
 
 - Quick save, a new shortcut (F7 at first): it saves to slot 1 while you play. The game pauses for a moment, saves and goes on by itself. F5 still saves in the pause menu, and during play its message now names Quick save.
+- The Save states page marks slot 1 with Quick save, the slot that Quick save writes and Load state loads.
 - Loaded a state by mistake? Press the Load state shortcut (F9 at first) again while the game is still paused after the load, and you are back where you were, even if you had not saved. Once you go on playing, one press loads slot 1 again as always.
 - When Quick save replaces the state in slot 1, the older one is kept. Choose Bring back on slot 1 of the Save states page to get it back.
 - Quick save has its own row under Shortcuts in Options > Controls > Remap controls, for another key, a mouse button or any controller button. If you had already given F7 to something else, that stays and Quick save starts without a key.

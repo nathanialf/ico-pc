@@ -31,6 +31,7 @@
 #include "ico_unused.h" /* a test room of Extras > Unused content: no save, no load */
 #include "difficulty.h" /* ico_difficulty_states_locked: a Permadeath journey's page */
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +39,9 @@
 
 #include "layout_ext.h"
 #include "popup.h"
+#include "ui_list.h" /* ui_settings_add_row */
+#include "font.h"    /* UI_ALIGN_LEFT */
+#include "state.h"   /* ICO_STATE_SHORTCUT_SLOT */
 #include "strings.h"
 
 #ifdef ICO_RD
@@ -70,6 +74,8 @@ typedef struct StatesCard {
 
 static StatesCard s_stCard[UI_STATES_SLOTS];
 static int s_stStatus = -1;
+static int s_stQuick = -1; /* "Quick save" on ICO_STATE_SHORTCUT_SLOT's card */
+#define ST_QUICK_GAP 20
 static UiStateSlotInfo s_stInfo[UI_STATES_SLOTS];
 static int s_stAct[UI_STATES_SLOTS]; /* UI_STATES_ACT_*, -1: none chosen yet */
 static int s_stOpen;                 /* the page is up: listing and pictures held */
@@ -116,6 +122,15 @@ void ui__states_set_card(int slot, const int rows[7])
     c->info1 = rows[5];
     c->info2 = rows[6];
     s_stAct[slot] = -1;
+}
+
+void ui__states_add_quick(float size)
+{
+    const LtProperty *l = lt_ext_prop(s_stCard[ICO_STATE_SHORTCUT_SLOT - 1].info2);
+
+    s_stQuick = ui_settings_add_row(l->dispX, l->dispY, l->dispW, l->dispH, 0, -1, 0, " ", size,
+                                    UI_ALIGN_LEFT);
+    lt_ext_set_pointer_role(s_stQuick, LT_POINTER_NONE);
 }
 
 void ui__states_set_status(int row)
@@ -423,6 +438,24 @@ static void statesMask(int row, int masked)
     lt_mask_property(row, masked);
 }
 
+/* Quick save's name on its slot's last line, whatever the slot holds: after
+   the date, or alone where there is none.  (The line of the slot's name has
+   no room for it before the arrow in French and Japanese.) */
+static void statesQuick(void)
+{
+    if (s_stQuick < 0) {
+        return;
+    }
+    const int date = s_stCard[ICO_STATE_SHORTCUT_SLOT - 1].info2;
+    const LtProperty *l = lt_ext_prop(date);
+    const char *t = lt_ext_row_text(date);
+    const int in =
+        strcmp(t, " ") == 0 ? 0 : (int)ceilf(lt_ext_row_width_of(date, t)) + ST_QUICK_GAP;
+    lt_ext_prop(s_stQuick)->dispX = l->dispX + in;
+    lt_ext_prop(s_stQuick)->dispW = l->dispW - in;
+    lt_ext_set_text(s_stQuick, ui_str(UI_STR_REMAP_QUICK_SAVE));
+}
+
 /* The cards' texts and the status line from the listing and the cursor */
 void ui__states_refresh(int cur)
 {
@@ -469,6 +502,7 @@ void ui__states_refresh(int cur)
         lt_ext_set_dim(c->info1, in->present && !in->loadable);
         lt_ext_set_dim(c->info2, in->present && !in->loadable);
     }
+    statesQuick();
     /* the status line: the second press asked for, the reason the slot
        under the cursor cannot load (or, for one that loads from its
        checkpoint, that it does), what the page is for */

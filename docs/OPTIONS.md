@@ -1527,6 +1527,9 @@ you saved.
   it, or tap it). Continue is there once the memory card has a save of the
   game. Back on that page returns to the list of saves.
 
+Slot 1 has **Quick save** written on it, full or empty: it is the slot
+that the Quick save and Save state shortcuts write and Load state loads.
+
 Choose a slot and press Left or Right to pick **Save**, **Load** or
 **Delete**, then press the confirm button. Saving over a slot that is in
 use, and deleting, ask you to press again within two seconds. Slot 1 can
@@ -1608,7 +1611,7 @@ even if you had not saved. There is no hurry, as it works for as long as you
 stay in that pause; the message after the load says so. Once you go on
 playing, Load state loads slot 1 again, and the moment from before the load
 is gone. It is also gone when you close the game or load a state from the
-Save states page. If the state continued from its last checkpoint instead,
+Save states page. That page does not show it: only Load state brings it back. If the state continued from its last checkpoint instead,
 the game comes back in play, and you have ten seconds to press Load state
 again.
 

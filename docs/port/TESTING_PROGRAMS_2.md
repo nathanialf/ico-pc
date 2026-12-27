@@ -1956,6 +1956,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the card busy, Permadeath, photo mode, a test room, off; key repeat and two shortcuts in one step.
 - `state_keys_test.c` (`state_keys`): the way back after a load by the shortcut: when it is open,
   and the kept moment put back byte for byte over a game of the test's (`state_kept.inc`).
+- `settings_states_test.c`'s `quickSave` (`settings_states` and its disc runs): "Quick save" once on
+  the page, on slot 1's last line, empty and in use, from the pause menu and the title, in every
+  language.
 - `state_replaced_test.c` (`state_replaced`): the state the Quick save shortcut replaced, kept by
   the writer and swapped back with its picture; `state_load_at`'s three fields.
 - `state_roundtrip_headless.cmake` MODE back (`state_roundtrip_headless_back`): the headless game

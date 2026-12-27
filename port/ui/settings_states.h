@@ -24,6 +24,10 @@ int ui__states_hosted(void);
    yet), and the status line under the four */
 void ui__states_set_card(int slot, const int rows[7]);
 void ui__states_set_status(int row);
+/* after the cards, before the page is finished: the row that says Quick save
+   on the card of the slot the shortcuts use (state.h
+   ICO_STATE_SHORTCUT_SLOT), its letters size high */
+void ui__states_add_quick(float size);
 /* the menus uninstalled: the pictures released, every card row -1 */
 void ui__states_reset(void);
 /* the page closed: every picture released, the listing forgotten */
