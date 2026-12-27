@@ -704,27 +704,44 @@ pinned) and `pobjImageTables`' host block (POBJ). A word matches a range when `l
   bound: when elsewhere, a load continues from the checkpoint>), the arena at 0x.. (...), the fiber
   pool at 0x.. (...)`.
 - The saving process's own values. Two words a suspended fiber holds are no address in any
-  range: the game thread's thread pointer and the stack guard. The Android build compiles with
+  range: the game thread's thread pointer and the stack guard. Which builds guard their frames is
+  the compiler's choice, not the platform's: the released Android, macOS, iOS and arm64 Linux
+  programs do (the NDK's flags, Apple's clang, and Ubuntu's gcc, which guards by default), the
+  released x86-64 Linux and Windows programs do not (Debian's gcc and MinGW), and the same source
+  built on Ubuntu for x86-64 does. The Android build compiles with
   the stack protector (the NDK's flags; [GAME_CODE.md](GAME_CODE.md)), and clang keeps the thread
   pointer (`TPIDR_EL0`) in a callee-saved register across the switch to read the guard through
   it when the frame returns (`ico_fiber_yield`: `mrs x20, TPIDR_EL0`, `ldr x8, [x20, #0x28]`
   before `_mco_switch` and again after it); every protected frame also holds the guard's value
-  (bionic's thread slot at `TPIDR_EL0 + 0x28`; on Apple the global `__stack_chk_guard`, random
-  per process). Within one process both are the same at the save and the load; in a later
+  (bionic's thread slot at `TPIDR_EL0 + 0x28`; on Apple, arm64 Linux and MinGW the global
+  `__stack_chk_guard`; on x86-64 Linux the word at `%fs:0x28`; random per process). Within one process both are the same at the save and the load; in a later
   process they differ, and the first resumed fiber reads through the old thread pointer (a
   fault) or finds a guard that is not this process's (`stack corruption detected`). The ranges
   section records both from the game thread at the save (`ico_state_proc_read`: arm64 Linux
-  and Android the thread pointer, Android the guard word beside it, Apple the guard, 0
-  otherwise), and the load sets them as two exact-match rewrites, old word to new word
+  and Android the thread pointer; the guard on Android and Apple, and wherever the compiler's
+  `__SSP__` macros say the build has one; 0 otherwise), and the load sets them as two exact-match rewrites, old word to new word
   (`ico_state_reloc_set_values`): `ico_state_reloc_word` checks them before the ranges, so they
   apply to the fibers' callee-saved registers and stack words, the scheduler's table and every
   scanned region, each rewrite counted per value. A value is off when its old or new word is 0
   or the two are equal. Exact 64-bit matches only: a thread pointer or a random guard is not a
-  game word by accident. `ico_state_proc_check` refuses a state whose record lacks a value its
-  platform needs (`android-arm64` both, `linux-arm64` the thread pointer, `macos-*` and `ios-*`
-  the guard) before anything changes (`ICO_STATE_OTHER_BUILD`, detail `no thread-pointer
-  record`). x86-64 reads the guard from `%fs:0x28` at each use and the desktop builds have no
-  protector, so both values are 0 there.
+  game word by accident. `ico_state_proc_check` refuses a state whose record lacks a value this
+  program needs (`ico_state_proc_needs`, from the same macros) before anything changes
+  (`ICO_STATE_OTHER_BUILD`, the detail naming the one missing). A guarded build whose guard's
+  place `state_reloc.c` does not know does not compile, and outside Android and Apple the word
+  counts only when a guarded frame of the program holds it (`-mstack-protector-guard` can move
+  it); otherwise the start line says so and every state continues from its checkpoint. A state
+  whose record has no guard though its program guarded its frames (an older arm64 Linux
+  program's) would end this run on the first guarded return (`*** stack smashing detected ***`),
+  so its guard is looked for in the saved threads (`port/platform/state_proc.h`,
+  `ico_state_guard_find`; Linux with glibc): the word that every saved thread paused at the depth of
+  this run's thread of the same slot holds where that one holds this process's guard, three threads
+  or more, with no second candidate, and of the shape glibc gives a guard: its low byte 0
+  (`_dl_setup_stack_chk_guard` in glibc's `sysdeps/unix/sysv/linux/dl-osinfo.h`), its upper 16 bits
+  not, five of its other bytes different, so no -1, no address and no pair of round numbers. musl
+  clears the second byte instead, bionic and MinGW none. A guard that was found is rewritten in the
+  threads alone, where a frame compares it, never in the game's memory. The log says how many
+  threads held it; else the state continues from its checkpoint and the refusal says why (`no stack
+  guard record, and none found in its threads (...)`).
 - `ico_state_image_range` finds the image in this process: on Windows the module's headers and
   sections, up to the end of the last section that is not discardable (the DWARF sections and
   `.reloc`, which `SizeOfImage` maps and nothing points into, are left out; the read-only ranges
@@ -908,7 +925,7 @@ still to come dropped (the slot is deleted)`; review finding 11).
 **A load** first collects a write in flight, checks the conditions, reads the header and checks
 it against this run's (`ico_state_header_check`), inflates every section into new buffers and
 checks their sizes against this build's and the ranges' thread pointer and stack guard against
-what the platform needs (`ico_state_proc_check`), then, under `ico_audio_lock`:
+what this program needs (`ico_state_proc_settle`), then, under `ico_audio_lock`:
 
 1. the textures' live serial counter read (`tex_HostNextSerial`, the window build), the packet
    scratch block freed (`pac_HostStateFixup(1)`), the live `pobjImageTables` block kept aside;
@@ -1020,7 +1037,7 @@ the game lists the reads of unset locals the compiler sees (`camera-ico2.c`'s mo
 | `state: slot N was saved with other settings (key=saved (now cur), ...): it loads under this run's` | a load whose simulation keys differ from this run's, every difference named; none for a key a later version added at its default, a retired row, or unset against the default's text ([Validity](#validity)) |
 | `variants: after the load <switch> A -> B (<its variant's value\|the game's own value> in this run; the state was saved with another value)`, `door: after the load the doorway fix is off in this run: the state's grace (N frames left, back to stage S) ended`, `settings: after the load the hold type is this run's A again (the state had B)`, `settings: after the load the game's language is this run's L again (the state had M)`, `settings: after the load developer mode is off in this run: the Debug menu is closed`, `variants: the state was saved in developer mode: achievements are off for this run (debug_menu), as after a use of the Debug menu`, `yorda look: the look ended (a state loaded)`, `state: slot N runs at 50 Hz as it was saved; the video mode set (60 Hz) applies from the next start (config.toml unchanged)` | a load, each only for what it changed ([Validity](#validity): the keys' carry) |
 | `state: loaded slot N (saved at Main tick T, stage S): deltas module +0x0 (fixed image), arena +0x0 (pinned), pool +0x0 (pinned), pobj ... ; words rewritten [(nothing moved)] arena .., gdata .., gbss .., registry .., pobj ..; thread pointer 0x<old>->0x<new>[ unchanged\| not recorded\| not needed] (K words), stack guard[ unchanged\| not recorded\| not needed] (M words); checks P partitions, B blocks, T threads, H handlers; K fibers; apply <ms> ms` | a load done |
-| `state: refused <save\|load\|delete> slot N: <reason>[: <detail>]` | every refusal: save states off, not on the pause menu, a stage switch, the card, the disc, a movie, another mode (photo mode, the credits, the music gallery), the slot empty, a damaged file, another build (its commit; `no thread-pointer record` for a state without the saving process's thread pointer or stack guard where the platform needs them; for a state this build cannot translate `<saved commit> -> <commit here>: <blocker>`, the blocker as [Across versions](SAVE_STATE_VERSIONS.md#across-versions) words it, or `made before save states could carry over to later versions (format 1)`), another disc, another platform, the self-checks (the failing check; the backup restored), the file not written (why), busy |
+| `state: refused <save\|load\|delete> slot N: <reason>[: <detail>]` | every refusal: save states off, not on the pause menu, a stage switch, the card, the disc, a movie, another mode (photo mode, the credits, the music gallery), the slot empty, a damaged file, another build (its commit; `no thread-pointer record`, `no stack guard record, and none found in its threads (<why>)` or both for a state without the saving process's values this program needs; for a state this build cannot translate `<saved commit> -> <commit here>: <blocker>`, the blocker as [Across versions](SAVE_STATE_VERSIONS.md#across-versions) words it, or `made before save states could carry over to later versions (format 1)`), another disc, another platform, the self-checks (the failing check; the backup restored), the file not written (why), busy |
 | `state: slot N (version V, P) cannot resume where it was saved (<refusal>): it continues from its last checkpoint, stage S (saved in stage T), found by <the state's own record\|the table's <release> <platform> (<asset>)\|the layout of <release> <platform>, which its bytes confirm (K layouts agree)\|its bytes: ...>; the game's own load runs at the end of the next Main tick`, then `state: slot N continues from its checkpoint at Main tick M: the game's own load from <the title\|play (as End Game)>, to stage S; option words ..., preview ..., difficulty ...`; or `... and its checkpoint cannot be loaded either: <why>` | a load the exact path refused ([SAVES.md](SAVES.md#loading-a-state-from-its-checkpoint)) |
 | `state: each state names its checkpoint (a later version continues it from there): gameSysMainSaveBuff gbss+0x.., systemStatus gdata+0x.., ...` | once, the first save |
 | `state: deleted slot N` | a delete |

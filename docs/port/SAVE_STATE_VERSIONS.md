@@ -465,8 +465,8 @@ names another layout before any other reason. Two more changes came with this wo
   `port/state_legacy/layout.txt` records (`tools/android_syms_lines.py layout`).
   `tools/package_win.sh` and CI's `linux` job do the same for the Windows program
   (`layout-windows-x64`), and `tools/package_linux.sh` for the arm64 Linux program
-  (`layout-linux-arm64`; `none` while no released arm64 Linux state can resume exactly, which
-  prints the hash to record). `gamesec` fails a map with no object in the game's data sections or
+  (`layout-linux-arm64`; `none` for a platform without a released state that can resume
+  exactly prints the hash to record). `gamesec` fails a map with no object in the game's data sections or
   without the reserved room. Given the program's link map, the Windows gate also compares the
   game's sections with the ones the recorded hash's build had
   (`port/state_legacy/layout-windows-x64.txt`, written by `tools/android_syms_lines.py

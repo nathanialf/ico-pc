@@ -20,12 +20,20 @@
  *           saved, destroyed and restored with the values on: resumed, it
  *           finds the new values, its other words as they were; restored
  *           with old == new, nothing changes and nothing is counted.
- *   needs   ico_state_proc_check per platform tag: android-arm64 refuses a
- *           state without either value, linux-arm64 without the thread
- *           pointer, macOS and iOS without the guard, the others need none.
- *   read    ico_state_proc_read on this host: both 0 on x86-64; the thread
- *           pointer on arm64 Linux and Android (the guard on Android), the
- *           guard on Apple.
+ *   needs   ico_state_proc_check for each set of values; what this program
+ *           needs follows its compiler's flags: the guard where it guards
+ *           frames, the thread pointer on arm64 Linux and Android.
+ *   read    ico_state_proc_read gives each value this program needs, and no
+ *           other.
+ *
+ * And with real values, two runs of this program (state_guard_runs.cmake):
+ *   --save F            suspends fibers inside guarded functions and writes
+ *                       them to F with this process's values.
+ *   --load F            in another process: restores and resumes them, so
+ *                       every guarded frame returns through its check.
+ *   --load-unrecorded F the same with the guard's record cleared, as arm64
+ *                       Linux programs before v0.12.9 wrote it: the guard is
+ *                       found in the saved fibers (ico_state_proc_settle).
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -33,6 +41,7 @@
 #include <string.h>
 
 #include "fiber.h"
+#include "state_proc.h"
 #include "state_reloc.h"
 
 static int fails;
@@ -347,35 +356,38 @@ static void test_fiber(void)
 
 /* --- needs -------------------------------------------------------------------- */
 
+/* what this build's compiler says of its own flags */
+#if defined(__SSP__) || defined(__SSP_STRONG__) || defined(__SSP_ALL__) || defined(__APPLE__) ||   \
+    (defined(__ANDROID__) && defined(__aarch64__))
+#define GUARDED 1
+#else
+#define GUARDED 0
+#endif
+#if defined(__aarch64__) && (defined(__linux__) || defined(__ANDROID__))
+#define HAS_TLS 1
+#else
+#define HAS_TLS 0
+#endif
+
 static void test_needs(void)
 {
     const uint64_t T = OLD_TLS;
     const uint64_t G = OLD_GUARD;
+    const unsigned both = ICO_STATE_PROC_TLS | ICO_STATE_PROC_GUARD;
 
-    CHECK(ico_state_proc_needs("android-arm64") == (ICO_STATE_PROC_TLS | ICO_STATE_PROC_GUARD));
-    CHECK(ico_state_proc_check("android-arm64", T, G) == 0);
-    CHECK(ico_state_proc_check("android-arm64", 0, G) == -1);
-    CHECK(ico_state_proc_check("android-arm64", T, 0) == -1);
-    CHECK(ico_state_proc_check("android-arm64", 0, 0) == -1);
+    CHECK(ico_state_proc_check(both, T, G) == 0);
+    CHECK(ico_state_proc_check(both, 0, G) == -1);
+    CHECK(ico_state_proc_check(both, T, 0) == -1);
+    CHECK(ico_state_proc_check(both, 0, 0) == -1);
+    CHECK(ico_state_proc_check(ICO_STATE_PROC_TLS, T, 0) == 0);
+    CHECK(ico_state_proc_check(ICO_STATE_PROC_TLS, 0, G) == -1);
+    CHECK(ico_state_proc_check(ICO_STATE_PROC_GUARD, 0, G) == 0);
+    CHECK(ico_state_proc_check(ICO_STATE_PROC_GUARD, T, 0) == -1);
+    CHECK(ico_state_proc_check(0, 0, 0) == 0);
 
-    CHECK(ico_state_proc_needs("linux-arm64") == ICO_STATE_PROC_TLS);
-    CHECK(ico_state_proc_check("linux-arm64", T, 0) == 0);
-    CHECK(ico_state_proc_check("linux-arm64", 0, 0) == -1);
-
-    CHECK(ico_state_proc_needs("macos-arm64") == ICO_STATE_PROC_GUARD);
-    CHECK(ico_state_proc_needs("macos-x64") == ICO_STATE_PROC_GUARD);
-    CHECK(ico_state_proc_needs("ios-arm64") == ICO_STATE_PROC_GUARD);
-    CHECK(ico_state_proc_check("macos-arm64", 0, G) == 0);
-    CHECK(ico_state_proc_check("macos-arm64", 0, 0) == -1);
-    CHECK(ico_state_proc_check("ios-arm64", 0, 0) == -1);
-
-    CHECK(ico_state_proc_needs("linux-x64") == 0);
-    CHECK(ico_state_proc_needs("windows-x64") == 0);
-    CHECK(ico_state_proc_needs("android-x64") == 0);
-    CHECK(ico_state_proc_needs("unknown") == 0);
-    CHECK(ico_state_proc_needs(NULL) == 0);
-    CHECK(ico_state_proc_check("linux-x64", 0, 0) == 0);
-    CHECK(ico_state_proc_check("windows-x64", 0, 0) == 0);
+    /* this program: by its compiler's flags, not its platform's name */
+    CHECK(((ico_state_proc_needs() & ICO_STATE_PROC_GUARD) != 0) == GUARDED);
+    CHECK(((ico_state_proc_needs() & ICO_STATE_PROC_TLS) != 0) == HAS_TLS);
 }
 
 /* --- read --------------------------------------------------------------------- */
@@ -389,25 +401,216 @@ static void test_read(void)
     ico_state_proc_read(&a);
     ico_state_proc_read(&b);
     CHECK(a.tls_base == b.tls_base && a.stack_guard == b.stack_guard); /* one thread */
-#if defined(__aarch64__) && (defined(__linux__) || defined(__ANDROID__))
-    CHECK(a.tls_base != 0);
-#if defined(__ANDROID__)
-    CHECK(a.stack_guard != 0);
-#else
-    CHECK(a.stack_guard == 0);
-#endif
-#elif defined(__APPLE__)
-    CHECK(a.tls_base == 0 && a.stack_guard != 0);
-#else
-    CHECK(a.tls_base == 0 && a.stack_guard == 0);
-#endif
+    CHECK((a.tls_base != 0) == HAS_TLS);
+    CHECK((a.stack_guard != 0) == GUARDED);
+    CHECK(ico_state_proc_check(ico_state_proc_needs(), a.tls_base, a.stack_guard) == 0);
     printf("this host: thread pointer %s, stack guard %s\n", a.tls_base != 0 ? "read" : "none",
            a.stack_guard != 0 ? "read" : "none");
 }
 
-int main(void)
+/* --- two runs ------------------------------------------------------------------ */
+
+#define RUN_SLOTS 4
+#define RUN_FIRST 6
+#define RUN_MAGIC 0x3147554152444753ull
+
+typedef struct RunHead {
+    uint64_t magic;
+    IcoStateProc proc;
+    uint64_t image_lo, image_hi, pool_lo, pool_hi;
+} RunHead;
+
+static int run_back; /* fibers whose guarded frames all returned */
+
+/* a character array on the frame: guarded by -fstack-protector-strong */
+static __attribute__((noinline)) int guarded(int seed, int depth)
+{
+    volatile char buf[40];
+    int i, sum = 0;
+
+    for (i = 0; i < (int)sizeof buf; i++) {
+        buf[i] = (char)(seed + i);
+    }
+    if (depth > 0) {
+        sum += guarded(seed + 1, depth - 1);
+    } else {
+        ico_fiber_yield(); /* saved in one process, resumed in another */
+    }
+    for (i = 0; i < (int)sizeof buf; i++) {
+        sum += buf[i] == (char)(seed + i);
+    }
+    return sum;
+}
+
+static void run_thread(void *arg)
+{
+    const int k = (int)(uintptr_t)arg;
+
+    if (guarded(k, k) == (k + 1) * 40) {
+        run_back++;
+    }
+}
+
+static int run_start(void)
+{
+    int k;
+
+    for (k = 0; k < RUN_SLOTS; k++) {
+        IcoFiber *f =
+            ico_fiber_create_in_slot(RUN_FIRST + k, run_thread, (void *)(uintptr_t)(unsigned)k);
+
+        if (f == NULL || ico_fiber_resume(f) != 0 || ico_fiber_finished(f)) {
+            return -1;
+        }
+    }
+    return 0;
+}
+
+static void run_head(RunHead *h)
+{
+    IcoStateImage img;
+
+    memset(h, 0, sizeof *h);
+    h->magic = RUN_MAGIC;
+    ico_state_proc_read(&h->proc);
+    CHECK(ico_state_image_range(&img) == 0);
+    h->image_lo = img.lo;
+    h->image_hi = img.hi;
+    h->pool_lo = (uint64_t)(uintptr_t)ico_fiber_pool_base();
+    h->pool_hi = h->pool_lo + ICO_FIBER_POOL_SLOTS * ico_fiber_pool_slot_bytes();
+}
+
+static int run_save(const char *path)
+{
+    RunHead h;
+    FILE *f;
+    int k, ok;
+
+    if (run_start() != 0 || (f = fopen(path, "wb")) == NULL) {
+        return 1;
+    }
+    run_head(&h);
+    ok = fwrite(&h, sizeof h, 1, f) == 1;
+    for (k = 0; k < RUN_SLOTS; k++) {
+        IcoFiberImage img;
+
+        ok = ok && ico_fiber_slot_save(RUN_FIRST + k, &img) == 0 &&
+             fwrite(&img, sizeof img, 1, f) == 1 && fwrite(img.ctrl, img.ctrl_bytes, 1, f) == 1 &&
+             fwrite(img.stack, img.stack_bytes, 1, f) == 1;
+    }
+    ok = fclose(f) == 0 && ok;
+    printf("saved %d fibers\n", RUN_SLOTS);
+    return ok && fails == 0 ? 0 : 1;
+}
+
+static int run_load(const char *path, int unrecorded)
+{
+    RunHead was, now;
+    IcoFiberImage img[RUN_SLOTS];
+    IcoStateProcIn in;
+    char detail[256] = "";
+    int found = 0;
+    uint64_t recorded;
+    IcoStateReloc r;
+    uint64_t n[ICO_RELOC_VALUES];
+    FILE *f = fopen(path, "rb");
+    int k, ok;
+
+    if (f == NULL) {
+        return 1;
+    }
+    ok = fread(&was, sizeof was, 1, f) == 1 && was.magic == RUN_MAGIC;
+    for (k = 0; ok && k < RUN_SLOTS; k++) {
+        void *ctrl, *stack;
+
+        ok = fread(&img[k], sizeof img[k], 1, f) == 1 &&
+             (ctrl = malloc(img[k].ctrl_bytes)) != NULL &&
+             (stack = malloc(img[k].stack_bytes)) != NULL &&
+             fread(ctrl, img[k].ctrl_bytes, 1, f) == 1 &&
+             fread(stack, img[k].stack_bytes, 1, f) == 1;
+        img[k].ctrl = ok ? ctrl : NULL;
+        img[k].stack = ok ? stack : NULL;
+    }
+    fclose(f);
+    if (!ok) {
+        printf("FAIL: %s is not a whole save\n", path);
+        return 1;
+    }
+    recorded = was.proc.stack_guard;
+    run_head(&now);
+#if GUARDED
+    /* two processes: the test is of nothing if they share a guard */
+    CHECK(was.proc.stack_guard != 0 && was.proc.stack_guard != now.proc.stack_guard);
+#endif
+    if (unrecorded) {
+        was.proc.stack_guard = 0;
+        CHECK(run_start() == 0);
+    }
+    in.need = ico_state_proc_needs();
+    in.guard_now = now.proc.stack_guard;
+    in.fiber = img;
+    in.n_fiber = RUN_SLOTS;
+    if (ico_state_proc_settle(&in, &was.proc, 0, &found, detail, sizeof detail) != 0) {
+        printf("FAIL: %s\n", detail);
+        return 1;
+    }
+    CHECK(found == (unrecorded && GUARDED));
+    CHECK(was.proc.stack_guard == recorded || !GUARDED);
+    if (unrecorded) {
+        for (k = 0; k < RUN_SLOTS; k++) {
+            ico_fiber_slot_discard(RUN_FIRST + k);
+        }
+    }
+    memset(&r, 0, sizeof r);
+    r.range[ICO_RELOC_MODULE].lo = was.image_lo;
+    r.range[ICO_RELOC_MODULE].hi = was.image_hi;
+    r.range[ICO_RELOC_MODULE].delta = (int64_t)(now.image_lo - was.image_lo);
+    r.range[ICO_RELOC_POOL].lo = was.pool_lo;
+    r.range[ICO_RELOC_POOL].hi = was.pool_hi;
+    r.range[ICO_RELOC_POOL].delta = (int64_t)(now.pool_lo - was.pool_lo);
+    ico_state_reloc_set_values(&r, was.proc.tls_base, now.proc.tls_base, was.proc.stack_guard,
+                               now.proc.stack_guard, n);
+    for (k = 0; k < RUN_SLOTS; k++) {
+        IcoFiber *fb;
+
+        CHECK(ico_fiber_slot_restore(RUN_FIRST + k, &img[k], &r) == 0);
+        fb = ico_fiber_in_slot(RUN_FIRST + k);
+        CHECK(fb != NULL && ico_fiber_resume(fb) == 0 && ico_fiber_finished(fb));
+    }
+    CHECK(run_back == RUN_SLOTS);
+    printf("resumed %d of %d fibers of another process: %llu thread pointer word(s), %llu guard "
+           "word(s) rewritten\n",
+           run_back, RUN_SLOTS, (unsigned long long)n[ICO_RELOC_TLS],
+           (unsigned long long)n[ICO_RELOC_GUARD]);
+#if GUARDED
+    CHECK(n[ICO_RELOC_GUARD] >= RUN_SLOTS);
+#endif
+    return fails == 0 ? 0 : 1;
+}
+
+int main(int argc, char **argv)
 {
     IcoFiberImage probe;
+
+    setvbuf(stdout, NULL, _IONBF, 0); /* a guard's abort loses no line */
+    if (argc == 3) {
+#ifdef GUARD_ASAN
+        const int asan = 1; /* its frames and their shadow are the sanitizer's own */
+#else
+        const int asan = 0;
+#endif
+        if (asan) {
+            printf("two runs: not under the address sanitizer\n");
+            return 0;
+        }
+        if (ico_fiber_slot_save(0, &probe) == -1 && strcmp(ico_fiber_backend(), "asm") != 0) {
+            printf("no save states on this backend (%s)\n", ico_fiber_backend());
+            return 0;
+        }
+        return strcmp(argv[1], "--save") == 0
+                   ? run_save(argv[2])
+                   : run_load(argv[2], strcmp(argv[1], "--load-unrecorded") == 0);
+    }
 
     test_words();
     test_scan();

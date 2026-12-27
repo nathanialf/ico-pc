@@ -49,6 +49,7 @@
 #include "state_hash.h"
 #include "state_port.h"
 #include "state_registry.h"
+#include "state_proc.h" /* the saving process's values at a load */
 #include "state_reloc.h"
 #include "state_ready.h"
 #include "state_rules.h"
@@ -356,8 +357,20 @@ static void init(void)
             "relocatable image",
 #endif
             ico_arena_pinned() ? "pinned" : "not pinned",
-            ico_fiber_pool_pinned() ? "pinned" : "not pinned",
-            proc_words(ico_state_proc_needs(ico_state_platform_tag())), s_dir);
+            ico_fiber_pool_pinned() ? "pinned" : "not pinned", proc_words(ico_state_proc_needs()),
+            s_dir);
+#ifndef __ANDROID__
+    {
+        IcoStateProc pv;
+
+        ico_state_proc_read(&pv);
+        if (ico_state_proc_check(ico_state_proc_needs(), pv.tls_base, pv.stack_guard) != 0) {
+            fprintf(stderr, "state: this build guards its stack frames and the guard is not where "
+                            "they are known to take it from: every state continues from its "
+                            "checkpoint\n");
+        }
+    }
+#endif
     {
         /* what a load in a later run can move (ico_state_reloc_ambiguous):
            a range whose addresses' upper half is below the bound continues
@@ -3984,6 +3997,28 @@ static void load_refused(int slot, const char *path, const IcoStateHeader *saved
     load_checkpoint(slot, path, saved, r, detail, other);
 }
 
+/* The staged state's thread pointer and stack guard (state_proc.h): 0 with
+   both in its ranges (*found: the guard was found, not recorded), or -1
+   with detail. */
+static int settle_proc(Copy *stage, const IcoSchedImage *img, int slot, int *found, char *detail,
+                       size_t n)
+{
+    StateRanges *rg = (StateRanges *)stage->p[SEC_RANGES];
+    IcoStateProc now, saved = {rg->tls_base, rg->stack_guard};
+    IcoStateProcIn in;
+
+    ico_state_proc_read(&now); /* the game thread, which resumes every fiber */
+    in.need = ico_state_proc_needs();
+    in.guard_now = now.stack_guard;
+    in.fiber = img->fibers;
+    in.n_fiber = img->n_fibers;
+    if (ico_state_proc_settle(&in, &saved, slot, found, detail, n) != 0) {
+        return -1;
+    }
+    rg->stack_guard = saved.stack_guard;
+    return 0;
+}
+
 static void perform_load(int slot)
 {
     static IcoStateHeader saved;
@@ -4012,6 +4047,7 @@ static void perform_load(int slot)
     double t0;
     int moved;
     int header_ok = 0;
+    int guard_found = 0;
     int i;
 
     (void)live_tex;
@@ -4134,12 +4170,12 @@ static void perform_load(int slot)
         snprintf(detail, sizeof detail, "%s", "the state was saved on a Permadeath journey");
     }
     /* a state without the saving process's thread pointer or stack guard
-       where this platform's frames hold them: its fibers would resume with
-       another process's values, so it is refused before anything changes */
+       where this program's frames hold them: its fibers would resume with
+       another process's values, so it is refused before anything changes
+       (an older arm64 Linux state's guard is found in its threads first) */
     if (r == ICO_STATE_OK &&
-        ico_state_proc_check(saved.platform, rg->tls_base, rg->stack_guard) != 0) {
+        settle_proc(&stage, &img, slot, &guard_found, detail, sizeof detail) != 0) {
         r = ICO_STATE_OTHER_BUILD;
-        snprintf(detail, sizeof detail, "no thread-pointer record");
     }
     if (r == ICO_STATE_OK && rg->pobj_bytes != 0) {
         pobj_new = dup_bytes(stage.p[SEC_POBJ], (size_t)rg->pobj_bytes);
@@ -4280,6 +4316,9 @@ static void perform_load(int slot)
     }
     memset(&k, 0, sizeof k);
     if (moved) {
+        if (guard_found) {
+            ico_state_proc_threads_only(&rel);
+        }
         scan_all(&rel, pobj_new, pobj_new != NULL ? (size_t)rg->pobj_bytes : 0, &k);
     }
     /* another build's word in live memory without a translation (anywhere

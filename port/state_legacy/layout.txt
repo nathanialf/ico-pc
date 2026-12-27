@@ -12,10 +12,11 @@ layout 7e3463baa76b43a8
 # under v0.11.8's hash, which its own release computes (state_carry_check.py
 # check on dist/stage/x64 of v0.11.8, aeb00e610; v0.11.9-rc3's is the same).
 layout-windows-x64 74cdbc99b21a191e
-# The arm64 Linux program's (tools/package_linux.sh): no earlier version's
-# states resume exactly (v0.11.8's hold one start-up word its rules could not
-# name, "queen_effect2", so every one takes the checkpoint): none recorded;
-# the gate prints the hash, to record after the first release whose arm64
-# Linux states can carry over (the x86-64 Linux program is fixed below 4 GB:
-# its states never carry over, no gate).
-layout-linux-arm64 none
+# The arm64 Linux program's (tools/package_linux.sh, the same gate on the
+# staged program's report): v0.12.8's, computed from its published program
+# (state_carry_check.py check: every initialised pointer of its game data is
+# named, so its states can carry over; v0.11.8's and older ones hold a
+# start-up word their rules could not name and take the checkpoint).  The
+# x86-64 Linux program is fixed below 4 GB: its states never carry over, no
+# gate.
+layout-linux-arm64 9e31d4d112a4823f
