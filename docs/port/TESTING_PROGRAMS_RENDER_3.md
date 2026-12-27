@@ -449,6 +449,16 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   whole run's, one fewer under lamps, no more otherwise. The path ran: at every row the plan's run
   shows each fixture's declared `glow_plan` (on the fixture or its list line), and each of the five
   pinned rows has a dark, a lamps and a whole run (`rd_glow_light_ab`; SKIP without a device).
+- `rd_glow_soft_ab.cmake`: the same plan where the softening is the first thing after the glow, on
+  the frame of `test/fixtures/lists/glow_soft.txt` with its motion blur's sprite turned into a NOP,
+  against `ICO_RD_GLOW_LIGHT=0`: the plan dark, at most one pass in its chain, at least 15 render
+  passes and 13 draws fewer, DISPLAY and the present the same bytes with their alpha, every other
+  target too but the alpha of WORK1, WORK2, WORK3, WORK3_HELD, AA0, AA1 and, where the reduction
+  applies list 11's sprites, SCENE. Rows: Original 1x with those sprites applied and drawn,
+  Enhanced 2x; on lavapipe also the phone's setting, a Mali identity, the exact blend, the motion
+  blur drawn, and two that must stay whole with every byte the same: MSAA, and no brightness or
+  fade to rewrite SCENE's alpha (`rd_glow_soft_ab`, lavapipe; `rd_glow_soft_gl`, `rd_glow_soft_gles`,
+  llvmpipe; SKIP without a device).
 - `rd_flat_hw_test.c` (`rd_flat_hw`; `rd_flat_hw.cmake`): an untextured screen draw by its own
   entry's pure parts: the key's form taken (a LERP blend, none, a depth neither tested nor written,
   the two-pass blend's colour and alpha passes), the second form (a Z write under Z ALWAYS, any

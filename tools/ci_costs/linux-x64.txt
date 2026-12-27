@@ -815,6 +815,9 @@ rd_glow_offset 0.00
 rd_glow_rows 0.01
 rd_glow_rows_ab 283.23
 rd_glow_rows_sabotage 151.76
+rd_glow_soft_ab 300  # estimate: a run on a build PC (linux-x64, gcc)
+rd_glow_soft_gl 150  # estimate: a run on a build PC (linux-x64, gcc)
+rd_glow_soft_gles 150  # estimate: a run on a build PC (linux-x64, gcc)
 rd_glow_straight 0.01
 rd_glow_straight_ab 172.74
 rd_glow_straight_sabotage 103.43

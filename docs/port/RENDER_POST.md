@@ -377,8 +377,25 @@ hold's copy, WORK0's alpha, the paste) and picks one plan:
   any other form, the MSAA epoch, the sun's fans on the picture, the sun's branch with the lamps,
   the sun's glare onto SCENE, a later command reading WORK1, WORK2 or WORK3, a command reading
   SCENE's alpha (a texture of SCENE, DATE, a blend on Ad, a copy) before a sprite rewrites it whole
-  (the aura's paste or list 11's full-frame sprite does in every corpus frame), SCENE's alpha not
-  rewritten in the frame.
+  (the aura's paste or list 11's full-frame sprite does in every corpus frame; the softening's
+  copies are followed, below), SCENE's alpha not rewritten in the frame.
+
+**The softening after a dark glow.** In a room without the aura and with Motion blur off the first
+commands after the paste are the softening's (`gsb_antiAlias`): SCENE into AA0, AA0 into AA1, both
+back over SCENE. They sample SCENE, but take its RGB alone: MODULATE, no DATE, no alpha test that
+can fail, a blend by FIX (`carriesAlpha`). The scan follows the alpha through them (`heldStep`:
+which of SCENE, AA0 and AA1 hold the paste's) and keeps the dark plan when a sprite then rewrites
+SCENE's alpha whole before anything else reads one of the three: list 11's brightness step, drawn
+in every frame of play whose Brightness is not 0, or its fade. That sprite comes before the
+reduction, so DISPLAY and everything that reads it (the present and its upscalers, the held and
+between-ticks pictures, the motion blur's feedback, thumbnails and screenshots) hold the chain's
+bytes, alpha included. Apart are the alpha of AA0 and AA1, which the next softening writes whole
+before it reads them, and of SCENE's own texture where the reduction applies the sprite (the fades
+fold), until the next frame's clear. The plan stays whole, with the reason logged, when no such
+sprite follows (the reduction would carry the alpha into DISPLAY), when the frame does not clear
+SCENE, under a temporal upscaler, and when the glow has light (the lamps' plan and the blur in two
+passes, VD-33, are not opened by this rule). A later frame that reads one of the left alphas first
+turns the plan off (logged).
 
 The fans keep the chain whole: the sun's tint (the eye blur's last sprite, Cs * As + Cd) takes As
 from one texel of WORK1 at the sun, which the shrink copies from WORK3, the eye blur from WORK0,
@@ -395,7 +412,8 @@ the plan takes. Skipping a draw does not move the crack fill, which the list loo
 the recorded commands. In the 55 glow dumps on the maintainer's machine the scan's rules, applied to
 their command lists by hand, take dark in 32 (the phone's frame among them), lamps in 6, and
 keep 17 whole: 15 for the sun's fans on the picture, 2 (the issue 189 frame and the one before
-it) because the anti-aliasing's copy reads SCENE before list 11's sprite rewrites its alpha;
+it) because the anti-aliasing's copy reads SCENE before list 11's sprite rewrites its alpha (dark
+since the softening's copies are followed);
 `rd_glow_light_ab` counts the plans the code takes. `ICO_RD_GLOW_LIGHT=0` draws the chain whole, the tests' A/B
 ([TESTING.md](TESTING.md#environment-switches)); there is no setting.
 
@@ -417,7 +435,7 @@ Lines: `rd: glow: light plan: at every scale nothing in frame N puts light into 
 drawn whole: <reason> (<detail>: <the command that refused the plan, its target and texture>; <whether
 the glow had light>; frame N; reported once for this reason)`, `rd: glow: light plan:
 frame N reads WORK1, WORK2 or WORK3 before ...: the plan is off from now on`; the 10 s block's
-`window: glow: light (every scale): N dark (P passes in their chains), L lamps (mask not drawn), K whole
+`window: glow: light (every scale): N dark (S with the softening after the glow; P passes in their chains), L lamps (mask not drawn), K whole
 (counts by reason); lazy clears drawn: N (target n, ...)` (0 in a dark room of play);
 `rd_replay_tool --stats` `stats: glow: light plan on|off: <plan> (<reason>); P passes in the
 chain, lazy clears drawn: N (targets)` (the tool's own reads of the targets draw them too).

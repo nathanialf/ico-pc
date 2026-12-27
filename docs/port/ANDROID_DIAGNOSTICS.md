@@ -740,7 +740,7 @@ once the work before them is done), the GPU's clock steps on a Mali whose kernel
 
 At every scale the glow's chain is not drawn where it adds no light
 ([RENDER_POST.md](RENDER_POST.md#the-glow-where-it-adds-light)). The 10 s block says how each
-glow picture was drawn: `window: glow: light (every scale): 412 dark (3 passes in their chains), 0 lamps (mask not drawn), 37 whole
+glow picture was drawn: `window: glow: light (every scale): 412 dark (0 with the softening after the glow; 3 passes in their chains), 0 lamps (mask not drawn), 37 whole
 (37 the sun's fans on the picture); lazy clears drawn: 0` (a lazy clear drawn in play means
 something read a glow buffer the plan left undrawn: the targets are named): the passes in the dark chains are WORK1's zero draws after a
 picture that drew the chain (0 a picture in a steady dark room); the dark ones skip the mask's full-frame pass, the paste and the

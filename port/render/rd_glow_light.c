@@ -69,6 +69,19 @@
  *          (a texture of SCENE, DATE, a blend on Ad, a copy) before a
  *          sprite rewrites it whole, SCENE's alpha not rewritten in the
  *          frame.
+ * One reader leaves DARK as it is: the screen softening in a room without
+ * the aura (gsb_antiAlias), whose sprites are the first commands after the
+ * paste.  They copy SCENE into AA0 and AA1 and lay the copies back over it,
+ * and take the RGB alone: MODULATE, no test that can fail, blended by FIX
+ * (carriesAlpha).  The alpha travels with them, so AA0 and AA1 are followed
+ * as SCENE is (heldStep), and the plan holds only where a sprite then
+ * rewrites SCENE's alpha whole before the reduction reads it (the brightness
+ * step, drawn in every frame of play, or the fade): from there SCENE,
+ * DISPLAY and all that reads them hold the chain's bytes, alpha too.  What is
+ * left apart is the alpha of AA0 and AA1, which the next softening writes
+ * whole before it reads them; a frame that reads one first turns the plan
+ * off from then on (s_left, logged).  Under a temporal upscaler, and where
+ * the glow has light, the softening refuses the plan as before.
  * So every target's RGB is the chain's, byte for byte; the alpha of WORK1,
  * WORK2, WORK3, WORK3_HELD and SCENE (until it is rewritten) differs only
  * where WORK2's alpha was not 0: on the background cleanUpFB marked (the
@@ -103,6 +116,7 @@
 #include "rd_glow_rows.h"    /* the paste over its rows: the chain noted */
 #include "rd_lamps.h"
 #include "rd_replay.h"
+#include "rd_upscale.h" /* rd__upscale_point_on */
 
 /* what the replay does with a chain command */
 enum {
@@ -164,6 +178,10 @@ enum { LZ_PAD, LZ_W2, LZ_W3, LZ_W0, LZ_COUNT };
 
 static uint32_t lazyId(int k);
 
+/* the buffers whose alpha the softening may carry the paste's in: SCENE, and
+ * its copies AA0 and AA1 (a bit each) */
+enum { HELD_SCENE = 1u, HELD_AA0 = 2u, HELD_AA1 = 4u, HELD_COUNT = 3 };
+
 /* the first touch of a lazy target in the frame: none, a write covering
  * it (a clear, a covering sprite), anything else */
 enum { FT_NONE, FT_COVER, FT_OTHER };
@@ -190,7 +208,12 @@ static struct {
     bool chainSeen;         /* the chain's first command was walked */
     float p1Rect[4];        /* the first blur pass's rect (12.4), its target's GS width */
     uint32_t p1GsW;
-    char refuser[96]; /* the command that refused the plan, in words */
+    char refuser[96];  /* the command that refused the plan, in words */
+    uint32_t held;     /* HELD_*: the buffers that hold the paste's alpha */
+    bool copied;       /* a sprite that takes RGB alone carried it (the softening) */
+    char copier[96];   /* the first such sprite, in words */
+    bool sceneLeft;    /* the sprite that rewrote SCENE's alpha is not drawn into it */
+    bool sceneCleared; /* the frame cleared SCENE before the glow */
     /* the replay: the pass serial at the chain's first command, the passes
      * begun from there to the paste (RdPerfRecord.glowLightPasses) */
     bool spanOpen;
@@ -229,6 +252,10 @@ static struct {
     float rect[4];
 } s_w1;
 
+/* HELD_*: the buffers a dark picture with the softening left with another
+ * alpha than the chain's, until a frame writes them whole */
+static uint32_t s_left;
+
 static bool s_off;       /* a frame read the alphas a plan frame left */
 static bool s_stale;     /* the last replay with a glow applied a plan */
 static int s_force = -1; /* rd__glow_light_force: -1 the environment's */
@@ -236,6 +263,7 @@ static int s_force = -1; /* rd__glow_light_force: -1 the environment's */
 /* the 10 s line's counts since the last line, per plan and reason */
 static uint64_t s_count[RD_GLOW_LIGHT_COUNT];
 static uint64_t s_whyCount[RD_GLOW_LIGHT_WHY_COUNT];
+static uint64_t s_darkSoft;   /* the dark ones the softening followed */
 static uint64_t s_darkPasses; /* the passes the dark plans' chains began */
 
 /* the passes begun in the last chain's span, named (rd__glow_light_debug,
@@ -335,6 +363,7 @@ void rd__glow_light_force(int on)
     s_force = on;
     s_off = false;
     s_stale = false;
+    s_left = 0;
 }
 
 bool rd__glow_light_on(void)
@@ -560,16 +589,16 @@ static bool writesTarget(const RdCmd *c, const RdStateBlock *st, uint32_t id)
     }
 }
 
-/* a draw that rewrites SCENE's alpha at every texel without reading it: a
- * post sprite or a screen sprite over the frame, its alpha written (the
+/* a draw that rewrites target id's alpha at every texel without reading it:
+ * a post sprite or a screen sprite over the frame, its alpha written (the
  * colour mask's A, no FBMSK on it), no DATE, no blend on Ad, an alpha test
  * that cannot fail or fails to FB_ONLY, the Z test ALWAYS */
-static bool rewritesSceneAlpha(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
+static bool rewritesAlpha(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, uint32_t id)
 {
     const RdDrawState *d = &st->ds;
     const RdTargetRec *t = rd__target_rec(st->color);
-    if (!t || st->color != idOf(RD_TARGET_SCENE) || !(d->colorMask & 8u) ||
-        (d->fbmsk & 0xFF000000u) != 0 || d->test.date != RD_DATE_OFF || blendReadsAd(d) ||
+    if (!t || st->color != id || !(d->colorMask & 8u) || (d->fbmsk & 0xFF000000u) != 0 ||
+        d->test.date != RD_DATE_OFF || blendReadsAd(d) ||
         !(ateNoFail(d) || d->test.afail == RD_AFAIL_FB_ONLY) ||
         (d->test.zte && d->test.ztst != RD_ZTST_ALWAYS) || !scissorWhole(t, st)) {
         return false;
@@ -598,6 +627,76 @@ static bool rewritesSceneAlpha(const RdFrame *f, const RdCmd *c, const RdStateBl
         }
     }
     return false;
+}
+
+static bool rewritesSceneAlpha(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
+{
+    return rewritesAlpha(f, c, st, idOf(RD_TARGET_SCENE));
+}
+
+static uint32_t heldId(int k)
+{
+    static const int kNamed[HELD_COUNT] = {RD_TARGET_SCENE, RD_TARGET_AA0, RD_TARGET_AA1};
+    return idOf(kNamed[k]);
+}
+
+/* a screen sprite that reads target id as its texture and nothing else of
+ * it, whose RGB no alpha of the texture reaches: MODULATE (each channel its
+ * own), no alpha test that can fail, no DATE, no blend by As or Ad (off, or
+ * by FIX), PABE only where the blend gives Cs either way.  Its alpha is the
+ * texture's: the softening's copies of SCENE and back (gsb_antiAlias) */
+static bool carriesAlpha(const RdCmd *c, const RdStateBlock *st, uint32_t id)
+{
+    const RdDrawState *d = &st->ds;
+    if (c->type != RDC_SCREEN || c->b[0] != RD_PRIM_SPRITES || c->b[3] == RD_SCREEN_TEXT_QUADS ||
+        texTarget(st) != id || !texRgba32(st) || st->color == id || st->depth == id ||
+        d->texFn != RD_TEXFN_MODULATE || !ateNoFail(d) || d->test.date != RD_DATE_OFF) {
+        return false;
+    }
+    if (!d->abe) {
+        return true;
+    }
+    const uint32_t reg = rd__alpha_register(d->blend < RD_BLEND_COUNT ? d->blend : 0);
+    const bool fix = ((reg >> 4) & 3u) == 2u;
+    return fix && (!d->pabe || (d->blend == RD_BLEND_LERP_FIX && d->blendFix == 128));
+}
+
+/* Command c under st over the buffers of *held, whose alpha is not the
+ * chain's: false when it reads one of those alphas for more than a copy of
+ * it into another of the three.  A copy adds its target; a clear of a
+ * buffer's colour, or a sprite that rewrites its alpha whole, takes it out. */
+static bool heldStep(uint32_t *held, const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
+                     bool *copied)
+{
+    bool carries = false;
+    for (int k = 0; k < HELD_COUNT; k++) {
+        const uint32_t id = heldId(k);
+        if (!(*held & (1u << k)) || !readsTarget(c, st, id)) {
+            continue;
+        }
+        if (!carriesAlpha(c, st, id)) {
+            return false;
+        }
+        carries = true;
+    }
+    if (carries) {
+        for (int k = 0; k < HELD_COUNT; k++) {
+            if (st->color == heldId(k)) {
+                *held |= 1u << k;
+                *copied = true;
+                return true;
+            }
+        }
+        return false; /* on to a buffer that is not followed (DISPLAY) */
+    }
+    for (int k = 0; k < HELD_COUNT; k++) {
+        const uint32_t id = heldId(k);
+        if ((*held & (1u << k)) &&
+            ((c->type == RDC_CLEAR && c->u[0] == id) || rewritesAlpha(f, c, st, id))) {
+            *held &= ~(1u << k);
+        }
+    }
+    return true;
 }
 
 /* the screen command's vertices' box (12.4), false when unread */
@@ -678,13 +777,12 @@ static void fail(uint8_t why, const char *detail)
     }
 }
 
-/* the command that refused the plan, for the log: its kind, target and
- * texture */
-static void refusedBy(const RdCmd *c, const RdStateBlock *st)
+/* command c in words, for the log: its kind, target and texture */
+static void inWords(char *to, size_t size, const RdCmd *c, const RdStateBlock *st)
 {
     const uint32_t tex = texTarget(st);
-    if (!s_gl.refuser[0]) {
-        snprintf(s_gl.refuser, sizeof(s_gl.refuser), "%s %d into %s, texture %s%s",
+    if (!to[0]) {
+        snprintf(to, size, "%s %d into %s, texture %s%s",
                  c->type == RDC_POST_STUB ? "post sprite" : "command",
                  c->type == RDC_POST_STUB ? (int)c->b[0] : (int)c->type, targetWord(st->color),
                  tex ? targetWord(tex) : "none of a target",
@@ -692,6 +790,12 @@ static void refusedBy(const RdCmd *c, const RdStateBlock *st)
                  : blendReadsAd(&st->ds)         ? ", a blend by the destination's alpha"
                                                  : "");
     }
+}
+
+/* the command that refused the plan */
+static void refusedBy(const RdCmd *c, const RdStateBlock *st)
+{
+    inWords(s_gl.refuser, sizeof(s_gl.refuser), c, st);
 }
 
 static GlCmd *add(const RdCmd *c, uint32_t ord, uint8_t el)
@@ -744,7 +848,9 @@ bool rd__glow_light_scan_begin(const RdFrame *f)
     s_gl.glow = s_gl.readFirst = s_gl.grey = s_gl.fansOn = s_gl.sun = s_gl.pasteFix = false;
     s_gl.written = 0;
     s_gl.n = s_gl.pairs = s_gl.lamps = 0;
-    s_gl.refuser[0] = '\0';
+    s_gl.refuser[0] = s_gl.copier[0] = '\0';
+    s_gl.held = 0;
+    s_gl.copied = s_gl.sceneCleared = s_gl.sceneLeft = false;
     for (int k = 0; k < LZ_COUNT; k++) {
         s_gl.first[k] = FT_NONE;
         s_gl.unhooked[k] = false;
@@ -981,6 +1087,7 @@ static void scanStep(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, u
                 const uint32_t reg = rd__alpha_register(d->blend < RD_BLEND_COUNT ? d->blend : 0);
                 s_gl.pasteFix = ((reg >> 4) & 3u) == 2u;
                 s_gl.phase = PH_AFTER;
+                s_gl.held = HELD_SCENE;
                 s_gl.written = 0; /* from here a read before a write reads the chain's */
             }
             return;
@@ -994,17 +1101,32 @@ static void scanStep(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, u
             return;
         }
         if (readBeforeWrite(c, st)) {
+            refusedBy(c, st);
             fail(RD_GLOW_LIGHT_WHY_WORK, "WORK1, WORK2 or WORK3 read after the paste");
             return;
         }
-        if (s_gl.phase == PH_AFTER) {
-            if (readsTarget(c, st, scene)) {
+        if (s_gl.held) {
+            const bool copied = s_gl.copied;
+            const uint32_t before = s_gl.held;
+            if (!heldStep(&s_gl.held, f, c, st, &s_gl.copied)) {
                 refusedBy(c, st);
-                fail(RD_GLOW_LIGHT_WHY_SCENE, "SCENE read before a sprite rewrites its alpha");
+                fail(RD_GLOW_LIGHT_WHY_SCENE,
+                     copied ? "SCENE or the softening's copy of it read before a sprite rewrites "
+                              "its alpha"
+                            : "SCENE read before a sprite rewrites its alpha");
                 return;
             }
-            if (rewritesSceneAlpha(f, c, st)) {
-                s_gl.phase = PH_DONE;
+            if (s_gl.copied && !copied) {
+                inWords(s_gl.copier, sizeof(s_gl.copier), c, st);
+            }
+            /* (the softening lays its copies back: SCENE's alpha is the
+             * paste's again until the next sprite that rewrites it) */
+            s_gl.phase = (s_gl.held & HELD_SCENE) ? PH_AFTER : PH_DONE;
+            if (before & ~s_gl.held & HELD_SCENE) {
+                /* the sprite that rewrites it, applied by the reduction and not
+                 * drawn (rd_fades_fold.c, planned before this scan): SCENE's
+                 * own texture keeps the other alpha */
+                s_gl.sceneLeft = rd__fades_fold_skip(ord);
             }
         }
         return;
@@ -1075,6 +1197,26 @@ static void cleanupScan(const RdFrame *f, const RdCmd *c, const RdStateBlock *st
     }
 }
 
+/* what the pictures before left (s_left), at command c: a read of one of
+ * those alphas for more than the softening's copies (followed as this
+ * picture's own are) turns the plan off from here on */
+static void leftStep(const RdFrame *f, const RdCmd *c, const RdStateBlock *st)
+{
+    bool copied = false;
+    if (!s_left || heldStep(&s_left, f, c, st, &copied)) {
+        return;
+    }
+    s_left = 0;
+    if (!s_off) {
+        char by[96] = "";
+        s_off = true;
+        inWords(by, sizeof(by), c, st);
+        rd__log("glow: light plan: frame %u reads the alpha of SCENE, AA0 or AA1 a dark picture "
+                "before left (%s): the plan is off from now on",
+                s_gl.frameNo, by);
+    }
+}
+
 void rd__glow_light_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, bool state,
                              uint32_t ord)
 {
@@ -1082,6 +1224,10 @@ void rd__glow_light_scan_cmd(const RdFrame *f, const RdCmd *c, const RdStateBloc
         return;
     }
     noteFirst(f, c, st);
+    if (s_gl.phase == PH_IDLE && c->type == RDC_CLEAR && c->u[0] == idOf(RD_TARGET_SCENE)) {
+        s_gl.sceneCleared = true;
+    }
+    leftStep(f, c, st);
     const uint32_t n0 = s_gl.n;
     const bool before = !s_gl.chainSeen;
     if (s_gl.w0Seen) {
@@ -1258,10 +1404,10 @@ static void logOnce(uint8_t plan, uint8_t why, const char *detail)
             saidWhy[why] = true;
             /* a glow without light drawn all the same: what stood in the way
                (issue 253: the softening's copy of SCENE) */
+            const char *by = s_gl.refuser[0] ? s_gl.refuser : s_gl.copier;
             rd__log("glow: light plan: the chain drawn whole: %s (%s%s%s; %s; frame %u; reported "
                     "once for this reason)",
-                    kWhy[why], detail && detail[0] ? detail : "-", s_gl.refuser[0] ? ": " : "",
-                    s_gl.refuser,
+                    kWhy[why], detail && detail[0] ? detail : "-", by[0] ? ": " : "", by,
                     s_gl.grey      ? "the glow has light: a grey fill"
                     : s_gl.fansOn  ? "the glow has light: the sun's fans"
                     : s_gl.lamps   ? "the glow has light: lamps"
@@ -1393,6 +1539,21 @@ void rd__glow_light_scan_end(void)
         plan = RD_GLOW_LIGHT_LAMPS;
     } else if ((detail = darkForm()) != NULL) {
         why = RD_GLOW_LIGHT_WHY_FORM;
+    } else if (s_gl.copied && !s_gl.sceneCleared) {
+        why = RD_GLOW_LIGHT_WHY_SCENE;
+        detail = "the softening carries SCENE's alpha in a frame that does not clear SCENE";
+    } else if (s_gl.copied && rd__upscale_point_on()) {
+        why = RD_GLOW_LIGHT_WHY_SCENE;
+        detail = "the softening carries SCENE's alpha and a temporal upscaler reads SCENE";
+    }
+    if (s_gl.copied && !s_off && (plan == RD_GLOW_LIGHT_LAMPS || why != RD_GLOW_LIGHT_WHY_NONE) &&
+        why != RD_GLOW_LIGHT_WHY_SCENE) {
+        /* a glow that is drawn is drawn as it was recorded where the
+         * softening reads it: the lamps' plan, and the blur in two passes a
+         * lit glow takes without this reason (rd_glow_blur.c, VD-33), would
+         * change the picture's bytes */
+        why = RD_GLOW_LIGHT_WHY_SCENE;
+        detail = "the softening copies SCENE's alpha and the glow is drawn";
     }
     if (why != RD_GLOW_LIGHT_WHY_NONE) {
         plan = RD_GLOW_LIGHT_WHOLE;
@@ -1406,6 +1567,10 @@ void rd__glow_light_scan_end(void)
     s_count[plan]++;
     s_whyCount[why]++;
     s_stale = plan != RD_GLOW_LIGHT_WHOLE;
+    if (plan == RD_GLOW_LIGHT_DARK && s_gl.copied) {
+        s_darkSoft++;
+        s_left |= s_gl.held | (s_gl.sceneLeft ? HELD_SCENE : 0u);
+    }
     if (plan != RD_GLOW_LIGHT_WHOLE) {
         planActs(plan);
     }
@@ -1632,6 +1797,7 @@ void rd__glow_light_reset(void)
 {
     memset(s_lazy, 0, sizeof(s_lazy));
     memset(&s_w1, 0, sizeof(s_w1));
+    s_left = 0;
     s_stale = false;
 }
 
@@ -1903,7 +2069,7 @@ void rd_glow_light_line(void)
     const uint64_t dark = s_count[RD_GLOW_LIGHT_DARK], lamps = s_count[RD_GLOW_LIGHT_LAMPS];
     const uint64_t whole = s_count[RD_GLOW_LIGHT_WHOLE];
     if (dark + lamps + whole == 0) {
-        s_darkPasses = 0;
+        s_darkPasses = s_darkSoft = 0;
         memset(s_count, 0, sizeof(s_count));
         memset(s_whyCount, 0, sizeof(s_whyCount));
         return;
@@ -1925,11 +2091,11 @@ void rd_glow_light_line(void)
     rd__glow_light_lazy_text(lz, sizeof(lz), s_lazyDrawn);
     fprintf(
         stderr,
-        "window: glow: light (every scale): %llu dark (%llu passes in their chains), %llu lamps (mask not "
-        "drawn), %llu whole%s%s; lazy clears drawn: %s\n",
-        (unsigned long long)dark, (unsigned long long)s_darkPasses, (unsigned long long)lamps,
-        (unsigned long long)whole, why, at ? ")" : "", lz);
-    s_darkPasses = 0;
+        "window: glow: light (every scale): %llu dark (%llu with the softening after the glow; %llu "
+        "passes in their chains), %llu lamps (mask not drawn), %llu whole%s%s; lazy clears drawn: %s\n",
+        (unsigned long long)dark, (unsigned long long)s_darkSoft, (unsigned long long)s_darkPasses,
+        (unsigned long long)lamps, (unsigned long long)whole, why, at ? ")" : "", lz);
+    s_darkPasses = s_darkSoft = 0;
     memset(s_lazyDrawn, 0, sizeof(s_lazyDrawn));
     memset(s_count, 0, sizeof(s_count));
     memset(s_whyCount, 0, sizeof(s_whyCount));
