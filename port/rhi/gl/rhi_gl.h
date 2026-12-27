@@ -84,6 +84,7 @@ typedef struct RhiGlEsFallCounts {
     unsigned used;
     uint32_t noperspective, vertexBlocks;
     uint64_t bufferBytes, textureBytes;
+    uint64_t createdBytes; /* sent as the buffers were made: 0, a buffer starts without contents */
     uint32_t
         btexWindows; /* buffer textures' ranges set past the first (the replaced vertex blocks) */
 } RhiGlEsFallCounts;
