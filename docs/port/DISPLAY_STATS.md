@@ -72,8 +72,9 @@ left in them), 5 by the step rule (0.05 s), 0 with the picture before not done b
 drops by what decided them (`; 3 drops: 2 by a quarter of the steps late, 1 by game time lost`) and
 the last drop, of this block or before it, with its numbers (`; the last drop, 4.0 s before, by 9 of
 the last 32 steps with a further picture late past the presents' waits (22.2 ms late, waits 0.0 ms
-of the presents' calls 8.9 ms, pictures of 24.5 ms; 300 of the try's 309 further pictures in time:
-they fit); tried again after 1.0 s on time`),
+of the presents' calls 8.9 ms, pictures of 24.5 ms; of the try's first 277 steps 2 late: a burst
+after a clean run); tried again after 1.0 s on time`; the try's steps before its last 32, and how
+many of them ended half a period late),
 `port/platform/further_held.c` (`further_held_text`), the steps of the timer path alone), the longest [replay](ARCHITECTURE.md#terms) and the replay count with how many
 were over their interval (the larger of the refresh and the picture interval in force), the slow
 steps, the frame rate option (with `(held to the display's X Hz)` while a cap above the refresh
@@ -121,7 +122,7 @@ apart from the drops)
   the lateness, the waits, the calls, the GPU's time a picture and when it is tried again;
 - a failed probe: `window: presents held to A a step: the step ended L ms late after P
   presents, the probe failed after K steps (the last present ...; GPU span G ms a replay); next
-  probe after W steps[ (its presents fitted until then: not doubled)|
+  probe after W steps[ (a burst after a clean run: not doubled)|
   (read as a load: not doubled)|, sooner if the GPU has the time]` (K
   steps since the probe's climb, W the wait, doubled but for the first of the last words; both on
   the timer path, the second while the GPU's figure is trusted);

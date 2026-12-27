@@ -15,4 +15,6 @@ target_link_libraries(pace_retry_test PRIVATE ico_platform)
 if(ICO_RUN_TESTS)
     add_test(NAME further_held COMMAND further_held_test)
     add_test(NAME pace_retry COMMAND pace_retry_test)
+    # that try over a grid of causes, against the doubled waits: pace_rate_test's model
+    add_test(NAME pace_sweep COMMAND pace_rate_test sweep)
 endif()

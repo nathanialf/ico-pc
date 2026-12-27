@@ -185,17 +185,18 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
  *     with an in-between on time between the two; PACE_PROBE_EXCUSES times
  *     in a row at most, so a scene of long steps cannot keep a machine that
  *     does not keep up at the first wait.
- *   - a probe whose in-betweens fitted until it failed is made again after
- *     PACE_PROBE_SOON steps, the hold alone, its wait not doubled: three
- *     quarters of its steps with one ended less than a quarter period late
- *     (probeFit of probeOpt).  In-betweens that do not fit show it in the
- *     probe itself: each late (none in time), or a little too slow, their
- *     lateness growing evenly to half a period (half of them in time).  What
- *     came once after many in time, another program's burst or a stop of the
- *     renderer's, is not their cost, and the doubled waits held play at the
- *     game's own 30 for 16 s after it.  A probe in which game time was lost
- *     (a step with one late by resyncNs) is read so only from
- *     PACE_PROBE_LOST_STEPS steps, and keeps the wait it had.
+ *   - a probe that failed by a burst after a clean run is made again after
+ *     PACE_PROBE_SOON steps, the hold alone, its wait not doubled.  All of:
+ *     PACE_DROP_SHARE decided the drop (late past the presents' measured
+ *     waits, no game time lost); of the probe's steps before its last
+ *     PACE_OWN_LATE_OF, with an in-between or without, 1 in PACE_PROBE_CLEAN
+ *     at most ended half a period late, and there were PACE_PROBE_CLEAN_MIN
+ *     of them; and no step with an in-between lost game time since a probe
+ *     last held (lostTry).  Another program's burst comes at once, after
+ *     steps on time, and the doubled waits held play at the game's own 30
+ *     for 16 s after it.  In-betweens that hold the thread themselves are
+ *     late all through the probe, by waits the window measures, or by whole
+ *     lost steps: those waits double as ever.
  * An isolated late step while held only pauses the count to the probe; a
  * drop starts it again.
  *
@@ -317,12 +318,15 @@ int pace_gpu_gap_text(const PaceGpuGap *g, char *out, unsigned len);
 #define PACE_PACED_HIGH (10u * PACE_ALLOW_MAX) /* pacedTenths: the budget binds nothing */
 #define PACE_PACED_UNKNOWN UINT_MAX            /* pacedTenths: no GPU time judged yet */
 
-/* the wait after a failed probe whose in-betweens fitted: the hold alone */
+/* the wait after a probe that failed by a burst after a clean run: the hold
+   alone */
 #define PACE_PROBE_SOON PACE_ALLOW_HOLD
-/* and one in which game time was lost is read so only from this many steps
-   (4 s): in-betweens that lose game time every few seconds must be tried
-   ever more rarely, a stop now and then need not be */
-#define PACE_PROBE_LOST_STEPS (PACE_PROBE_WAIT_MAX / 4)
+/* a clean run: 1 step in this many late at most, and this many steps at
+   least (a second).  pace_rate_test's sweep: 1 in 10 lets in-betweens
+   through of which 1 in 4 or 5 holds the thread 28 ms (twice the late steps),
+   1 in 32 loses the gain where bursts are five seconds apart */
+#define PACE_PROBE_CLEAN 20u
+#define PACE_PROBE_CLEAN_MIN PACE_ALLOW_HOLD
 
 /* what decided a drop (PaceBudget.dropWhy, the timer path's whole-number
    allowance; PACE_DROP_LATE elsewhere) */
@@ -355,22 +359,22 @@ typedef struct PaceBudget {
     unsigned armPresents;
     uint64_t dropPrevLateNs;            /* the late step before the last drop's: how late, its */
     unsigned dropPrevPresents, dropAgo; /* presents, and how many steps before the drop it was */
-    unsigned dropMost;           /* the most presents a late step of this drop made (0: not held) */
-    unsigned sinceDrop;          /* steps since the last drop */
-    bool climbPaced;             /* the last climb was a paced one, the budget its gate (false: a
+    unsigned dropMost;      /* the most presents a late step of this drop made (0: not held) */
+    unsigned sinceDrop;     /* steps since the last drop */
+    bool climbPaced;        /* the last climb was a paced one, the budget its gate (false: a
                               probe) */
-    unsigned probeWait;          /* steps on time from a drop to its probe (PACE_PROBE_WAIT, doubled
+    unsigned probeWait;     /* steps on time from a drop to its probe (PACE_PROBE_WAIT, doubled
                               by a failed probe up to PACE_PROBE_WAIT_MAX) */
-    unsigned probeLeft;          /* steps left in which a drop is the probe's failure (0: none
+    unsigned probeLeft;     /* steps left in which a drop is the probe's failure (0: none
                               running) */
-    unsigned probeFrom;          /* the allowance the running probe climbed from */
-    unsigned probeSteps;         /* steps since the running probe's climb */
-    unsigned probeOpt, probeFit; /* its steps with an in-between (or late behind one), and those
-                                    of them that ended less than a quarter period late */
-    bool probeLost;              /* one of them was late by the resync limit: game time lost */
-    unsigned sinceLong;          /* steps since the game's own last took a period or more */
-    bool probeFitted; /* the last drop was a probe's whose in-betweens fitted: its wait not
-                              doubled (pace_policy.h, the probe) */
+    unsigned probeFrom;     /* the allowance the running probe climbed from */
+    unsigned probeSteps;    /* steps since the running probe's climb */
+    uint32_t probeLateBits; /* its last PACE_OWN_LATE_OF steps, half a period late or not */
+    unsigned probeLate;     /* and all of its steps that were */
+    bool lostTry;           /* a step with an in-between lost game time since a probe last held */
+    unsigned sinceLong;     /* steps since the game's own last took a period or more */
+    bool probeFitted; /* the last drop was a probe's by a burst after a clean run: its wait not
+                         doubled (pace_policy.h, the probe) */
     bool probeByGame; /* the last failed probe read as a load's: its wait not doubled */
     unsigned armFine; /* steps on time with an in-between since the arming step */
     unsigned excused; /* probes read so since one held (PACE_PROBE_EXCUSES at most) */
@@ -401,7 +405,8 @@ typedef struct PaceBudget {
     PaceDrop dropWhy;      /* the last drop: what decided it (pace_budget_drop_text) */
     unsigned dropOwn;      /* of the last PACE_OWN_LATE_OF steps with an in-between, late past the
                               presents' waits */
-    unsigned dropOpt, dropFit;         /* the failed probe's probeOpt and probeFit */
+    unsigned dropRun, dropRunLate;     /* the failed probe's steps before its last
+                                          PACE_OWN_LATE_OF, and the late ones of them */
     uint64_t dropCallNs, dropGpuNs;    /* its presents' calls, the GPU's time a picture */
     uint64_t dropWaitNs;               /* the steps on time to its probe, as time */
     unsigned probesHeld, probesFailed; /* since the block's start (pace_budget_block) */
@@ -551,8 +556,8 @@ void pace_budget_block(PaceBudget *b);
  * A drop whose step's presents were measured (dropHeldTimed) says after its
  * waits "; the step's presents held the game thread H2 ms", and at its end on
  * the timer path "; dropped " and what decided it (pace_budget_drop_text); a
- * failed probe's whose in-betweens fitted " (its presents fitted until then:
- * not doubled)" after W2.
+ * failed probe's by a burst after a clean run " (a burst after a clean run: not
+ * doubled)" after W2.
  * H "not held" on the timer path, "n a step" under the lock.
  * Paced with the GPU's time known (gpuNs > 0) the drop's ending is "back to
  * paced by the GPU after 60 steps on time" and the climb (climbPaced)
@@ -573,9 +578,9 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
 
 /* The last drop: what decided it and the numbers that did: "by 9 of the last
  * 32 steps with a further picture late past the presents' waits (22.2 ms
- * late, waits 0.0 ms of the presents' calls 8.9 ms, pictures of 24.5 ms[; 40
- * of the try's 49 further pictures in time[: they fit]]); tried again after
- * 1.0 s on time".  The length, as snprintf. */
+ * late, waits 0.0 ms of the presents' calls 8.9 ms, pictures of 24.5 ms[; of
+ * the try's first 277 steps 2 late[: a burst after a clean run]]); tried again
+ * after 1.0 s on time".  The length, as snprintf. */
 int pace_budget_drop_text(const PaceBudget *b, char *out, unsigned size);
 /* what decided a drop, in a few words (the 10 s line's counts) */
 const char *pace_drop_name(PaceDrop why);

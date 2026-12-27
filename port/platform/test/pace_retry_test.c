@@ -1,9 +1,10 @@
 /*
  * port/platform/test/pace_retry_test.c: the present allowance's try after a
  * drop (pace_policy.h PaceBudget, the probe on the timer path): made again
- * soon when its in-betweens fitted until it failed, ever more rarely when they
- * did not or cost game time; and the words for what decided each drop.  The
- * rates this gives are pace_rate_test's testTwoCores.
+ * soon when a burst ended it after a clean run, ever more rarely after late
+ * steps all through it, waits the window measures or lost game time; and the
+ * words for what decided each drop.  The rates this gives are pace_rate_test's
+ * testTwoCores and testTrySweep.
  */
 #include "pace_policy.h"
 
@@ -71,7 +72,7 @@ int main(void)
     PaceBudget b;
     char t[1024];
 
-    /* a burst after five seconds of in-betweens in time: tried again after
+    /* a burst after five seconds on time: tried again after
        the hold alone, however often it comes */
     dropped(&b);
     for (unsigned k = 0; k < 6; k++) {
@@ -79,10 +80,11 @@ int main(void)
         steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
         CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_SHARE && b.probeFitted);
         pace_budget_drop_text(&b, t, sizeof t);
-        CHECK(strcmp(t, "by 9 of the last 32 steps with a further picture late past the presents' "
-                        "waits (15.0 ms late, waits 0.0 ms of the presents' calls 1.0 ms, pictures "
-                        "of 20.0 ms; 300 of the try's 309 further pictures in time: they fit); "
-                        "tried again after 1.0 s on time") == 0);
+        CHECK(strcmp(t,
+                     "by 9 of the last 32 steps with a further picture late past the presents' "
+                     "waits (15.0 ms late, waits 0.0 ms of the presents' calls 1.0 ms, pictures "
+                     "of 20.0 ms; of the try's first 277 steps 0 late: a burst after a clean run); "
+                     "tried again after 1.0 s on time") == 0);
         CHECK(back(&b) <= PACE_PROBE_SOON + 1);
         {
             /* said the same once the next try runs (the 10 s line) */
@@ -93,21 +95,62 @@ int main(void)
             CHECK(strcmp(again, t) == 0);
         }
     }
-    /* and after two waits the window measured */
-    steps(&b, 295, 0);
-    (void)step(&b, 20 * MS, 20 * MS, true);
-    CHECK(step(&b, 20 * MS, 20 * MS, true) && b.dropWhy == PACE_DROP_HELD);
     {
-        const PaceBudgetWaits w = {21 * MS, 0, 0, 20 * MS, 3 * MS, PERIOD, false, true, 0};
+        const PaceBudgetWaits w = {1 * MS, 0, 0, 20 * MS, 3 * MS, PERIOD, false, true, 0};
 
+        steps(&b, 295, 0);
+        steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof t);
-        CHECK(strstr(t, "next probe after 60 steps (its presents fitted until then: not doubled); "
-                        "dropped by 2 late steps within 60 that the presents' waits or slow "
-                        "build-up account for (20.0 ms late, waits 20.0 ms of the presents' calls "
-                        "21.0 ms, pictures of 20.0 ms; 300 of the try's 302 further") != NULL);
+        CHECK(strstr(t, "next probe after 60 steps (a burst after a clean run: not doubled); "
+                        "dropped by 9 of the last 32 steps") != NULL);
         printf("%s\n", t);
     }
+    /* two waits the window measured are the presents' own: the wait doubles,
+       however long the in-betweens were on time before */
     CHECK(back(&b) <= PACE_PROBE_SOON + 1);
+    steps(&b, 295, 0);
+    (void)step(&b, 20 * MS, 20 * MS, true);
+    CHECK(step(&b, 20 * MS, 20 * MS, true) && b.dropWhy == PACE_DROP_HELD && !b.probeFitted &&
+          b.probeWait == PACE_PROBE_WAIT);
+
+    /* a clean run has a least length: none before a burst in the first second */
+    dropped(&b);
+    steps(&b, 40, 0);
+    steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
+    CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_SHARE && b.probeWait == 2 * PACE_PROBE_WAIT);
+    /* and is clean: 1 step in 10 late before the burst is no such run, 1 in 30 is */
+    for (unsigned every = 10; every <= 30; every += 20) {
+        dropped(&b);
+        for (unsigned i = 1; i <= 300; i++) {
+            (void)step(&b, i % every == 0 ? 15 * MS : 0, 0, true);
+        }
+        CHECK(b.allow == PACE_ALLOW_NONE);
+        steps(&b, 20, 0);
+        for (unsigned i = 0; b.allow == PACE_ALLOW_NONE && i < 2 * PACE_OWN_LATE_MOST; i++) {
+            (void)step(&b, 15 * MS, 0, true);
+        }
+        CHECK(b.dropWhy == PACE_DROP_SHARE &&
+              b.probeWait == (every == 10 ? 2 * PACE_PROBE_WAIT : PACE_PROBE_SOON));
+    }
+    /* late steps with no in-between count: a long stall leaves the steps after
+       it late, and those are given none */
+    dropped(&b);
+    for (unsigned i = 0; i < 300; i++) {
+        /* 60 ms late, then 14 less each step: 46, 32, 18 */
+        const uint64_t late = i % 15 < 4 ? (60 - 14 * (i % 15)) * MS : 0;
+
+        if (i % 15 == 0 || late == 0) {
+            (void)step(&b, late, 0, true);
+        } else {
+            pace_budget_present(&b, true);
+            b.heldTimed = true;
+            b.resyncNs = 100 * MS;
+            (void)pace_budget_step(&b, late, PERIOD, REFRESH, 0, 20 * MS, 3 * MS, 0);
+        }
+    }
+    CHECK(b.allow == PACE_ALLOW_NONE);
+    steps(&b, 2 * PACE_OWN_LATE_MOST, 15 * MS);
+    CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_SHARE && b.probeWait == 2 * PACE_PROBE_WAIT);
 
     /* in-betweens each late: the wait doubles to its most, from the second
        try on at one late step */
@@ -137,19 +180,26 @@ int main(void)
         CHECK(!b.probeFitted && b.probeWait == 2 * PACE_PROBE_WAIT);
     }
 
-    /* game time lost: two stops in a try's first second double the wait; after
-       more than four seconds they keep it */
-    dropped(&b);
-    steps(&b, 60, 0);
-    steps(&b, 2, 150 * MS);
-    CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_LOST && b.probeWait == 2 * PACE_PROBE_WAIT);
+    /* game time lost: the wait doubles, and a burst's after it too, until a
+       try has held */
     dropped(&b);
     steps(&b, 300, 0);
     steps(&b, 2, 150 * MS);
-    CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_LOST && b.probeWait == PACE_PROBE_WAIT);
+    CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_LOST && b.probeWait == 2 * PACE_PROBE_WAIT);
     pace_budget_drop_text(&b, t, sizeof t);
     CHECK(strstr(t, "by late by") == NULL &&
           strstr(t, "by a step 100 ms late or more, game time lost (150.0 ms late") != NULL);
+    CHECK(back(&b) == 2 * PACE_PROBE_WAIT);
+    steps(&b, 300, 0);
+    steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
+    CHECK(b.dropWhy == PACE_DROP_SHARE && b.probeWait == 4 * PACE_PROBE_WAIT);
+    CHECK(back(&b) == 4 * PACE_PROBE_WAIT);
+    steps(&b, PACE_PROBE_WAIT_MAX, 0); /* held */
+    steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
+    CHECK(b.allow == 0 && back(&b) == PACE_PROBE_WAIT);
+    steps(&b, 300, 0);
+    steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
+    CHECK(b.dropWhy == PACE_DROP_SHARE && b.probeWait == PACE_PROBE_SOON);
 
     /* nothing measured: as ever, the wait doubles */
     dropped(&b);

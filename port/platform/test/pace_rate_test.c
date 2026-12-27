@@ -184,6 +184,7 @@ typedef struct Run {
     double droppedMs;     /* the lag dropped, the warm-up's too */
     double hitchMs[2];
     double heldS, heldMaxS; /* the time in the allowance's hold, and the longest of it in one */
+    unsigned freezes;       /* 50 ms or more between two pictures shown */
 } Run;
 
 /* a cell's check, named: "FAIL <what>: <cell>" */
@@ -435,10 +436,13 @@ typedef struct Cores {
        in which burstShare of the steps lose the processor lo to hi ms; this share of the
        in-betweens held blockLo to blockHi ms by a wait the window measures;
        stops of stopMs in the hand-overs of two in-betweens a tenth of a
-       second apart, every stopEveryS */
+       second apart, every stopEveryS; stopAny: of the game's thread at that
+       time, whatever is drawn; oldTries: a failed try always doubles the wait
+       before the next */
     double burstEveryS, burstS, burstShare;
     double blockShare, blockLo, blockHi;
     double stopEveryS, stopMs;
+    bool stopAny, oldTries;
 } Cores;
 
 static const Cores *s_cores;
@@ -666,7 +670,8 @@ static Run run_timer(const Load *L)
     unsigned lostN = 0;
     double stopAt = s_cores != NULL ? s_cores->stopEveryS : 0.0; /* Cores.stopEveryS */
     unsigned stops = 0;
-    double heldS = 0.0; /* the allowance's hold so far */
+    double heldS = 0.0;     /* the allowance's hold so far */
+    uint64_t shownPrev = 0; /* Run.freezes */
 
     memset(&r, 0, sizeof r);
     memset(s_pic, 0, sizeof s_pic);
@@ -795,6 +800,11 @@ static Run run_timer(const Load *L)
         bool lostWake = lost != 0 && lostN % 2 == 0, lostHand = lost != 0 && !lostWake;
 
         lostN += lost != 0 ? 1u : 0u;
+        if (s_cores != NULL && s_cores->stopAny && s_cores->stopEveryS > 0.0 &&
+            (double)k * (double)P / 1e9 >= stopAt) {
+            t += (uint64_t)(s_cores->stopMs * 1e6);
+            stopAt += ++stops % 2u != 0 ? 0.1 : s_cores->stopEveryS - 0.1;
+        }
         bud.optional = 0;
         for (;;) {
             /* render_thread.c: the estimates folded as each job ends */
@@ -939,7 +949,7 @@ static Run run_timer(const Load *L)
                                        (blocks ? (uint64_t)(L->hitchPresentMs * 1e6) : 0u) +
                                        block_ns();
 
-                if (s_cores != NULL && s_cores->stopEveryS > 0.0 &&
+                if (s_cores != NULL && s_cores->stopEveryS > 0.0 && !s_cores->stopAny &&
                     (double)k * (double)P / 1e9 >= stopAt) {
                     /* two stops, a tenth of a second apart */
                     t += (uint64_t)(s_cores->stopMs * 1e6);
@@ -1062,6 +1072,8 @@ static Run run_timer(const Load *L)
                 p->free = vb > p->free ? vb : p->free;
             }
             p->shown = p->gpuEnd > p->subEnd ? p->gpuEnd : p->subEnd;
+            r.freezes += counting && shownPrev != 0 && p->shown >= shownPrev + 50 * MS ? 1u : 0u;
+            shownPrev = p->shown;
             if (counting) {
                 /* the display: a picture is shown at the first refresh after
                    its GPU end; under a mailbox two done by the same refresh
@@ -1150,6 +1162,8 @@ static Run run_timer(const Load *L)
             bud.callNs = called;
             bud.heldTimed = s_cores == NULL || !s_cores->untold;
             bud.resyncNs = 100 * MS;
+            /* the mark game time lost in a try leaves: it alone keeps the doubled waits */
+            bud.lostTry = bud.lostTry || (s_cores != NULL && s_cores->oldTries);
             (void)pace_budget_step(&bud, t > deadline ? t - deadline : 0, P, refresh, 0, gpuNsMed,
                                    own + waited, 0);
             r.halved += counting && bud.halved > h0 ? 1u : 0u;
@@ -3924,115 +3938,282 @@ static void testFewCoresOverload(void)
     }
 }
 
+/* A cell run three ways: as the game does, with the allowance's old back-off
+   (each failed try doubles the wait before the next), with no allowance */
+enum { TRY_NOW, TRY_OLD, TRY_NONE, TRY_WAYS };
+
+static Run try_run(const double g[3], const Cores *k, double seconds, unsigned way)
+{
+    Load L = cores_load(g[0], g[1], g[2]);
+    Cores as = *k;
+
+    L.seconds = seconds + 10.0;
+    L.noAllowance = way == TRY_NONE;
+    as.oldTries = way == TRY_OLD;
+    s_cores = &as;
+    const Run r = run_timer(&L);
+    s_cores = NULL;
+    return r;
+}
+
+/* What a cell may add to the old back-off's, a minute.  Late steps are the
+   worse harm and a hold at 30 the lesser, so: no freeze (50 ms or more between
+   two shown pictures) and no game speed beyond the draws of chance, which
+   differ between two runs.  Late steps: one a second (1 in 60), what a try
+   every few seconds costs where one short burst ends each; the cells that
+   come near it show 55 to 57 pictures a second where the old waits showed 38
+   to 47, with no freeze */
+#define TRY_LATE_MIN 60.0
+#define TRY_FREEZE_MIN 3.0
+#define TRY_GAME 0.02
+/* where the in-betweens themselves cost game time (their stops): the tries of
+   two runs meet a stop more or less, 0.05 a second for a pair of 0.2 s in four
+   minutes.  Over 81 mixes of bursts and such stops, 12 draws each, the mean is
+   0.006 a second lower, the worst mix's 0.045, one run's 0.145 */
+#define TRY_GAME_CHANCE 0.15
+
+static void try_no_worse(const Run *now, const Run *old, const Cores *k, double minutes,
+                         const char *name)
+{
+    const bool costly = (k->stopEveryS > 0.0 && !k->stopAny) || k->stallMs >= 100.0;
+
+    cell(now->halfLate <= old->halfLate + TRY_LATE_MIN * minutes,
+         "late steps against the doubled waits", name);
+    cell(now->freezes <= old->freezes + TRY_FREEZE_MIN * minutes,
+         "freezes against the doubled waits", name);
+    cell(now->gameFps >= old->gameFps - (costly ? TRY_GAME_CHANCE : TRY_GAME),
+         "the game's speed against the doubled waits", name);
+}
+
 /* The same machine at its worst (a graphics device reached through a virtual
-   machine, two processors): what holds the game thread now and then is not the
-   in-betweens' cost.  Another program's bursts, half a second to six long, in
-   which two steps in three lose the processor; waits of a hand-over the window
-   measures, 7 to 25 ms; stops past the pace's resync limit, two a tenth of a
-   second apart (a buffer replaced by a larger one, twice); all of them.  G 13
-   to 25 ms a picture: 77 to 40 a second allowed.
-   Required, five minutes each, against the same run with no allowance at all:
-   0.9 of its pictures a second (0.88 with all of them at once), never in the
-   allowance's hold (the game's own 30) for more than 3 s in one, 5 s where a
-   burst lasts six, waits are 1 in 25 or all come at once, the game no slower, and with no stop no game time
-   dropped.  Before the try after a failed one looked at how its in-betweens
-   had gone, the bursts and stops stood in the hold for 61 to 92 % of the
-   time, 16 s and more in one. */
+   machine, two processors): another program's bursts, half a second to six
+   long, in which two steps in three lose the processor; waits of a hand-over
+   the window measures, 7 to 25 ms; stops past the pace's resync limit, two a
+   tenth of a second apart, whatever is drawn or in the in-betweens' hand-overs
+   alone; all of them.  G 13 to 25 ms a picture: 77 to 40 a second allowed.
+   Five minutes each.  Required where the cause is not the in-betweens': 0.9 of
+   the pictures shown with no allowance at all, never in the allowance's hold
+   (the game's own 30) for more than 3 s in one, 5 s where a burst lasts six.
+   Everywhere: no worse than the doubled waits (try_no_worse), with which the
+   bursts stood in the hold for 61 to 88 % of the time, 16 s and more in one.
+   Stops only the in-betweens make cost game time each time one is tried: their
+   waits double as before, and the hold is what keeps the speed. */
 static void testTwoCores(void)
 {
     static const double c[][3] = {
         {13.0, 7.0, 4.0}, {16.0, 9.0, 5.0}, {20.5, 9.0, 6.5}, {22.0, 11.0, 6.0}, {25.0, 13.0, 6.5}};
+#define BURST(bg, every, lasts)                                                                    \
+    .share = 1.0 / (bg), .lo = 9.0, .hi = 25.0, .burstEveryS = (every), .burstS = (lasts),         \
+    .burstShare = 0.67
 
     static const struct {
         const char *name;
         Cores cores;
-        double rate, heldS;
+        double rate, heldS; /* 0: only no worse than the doubled waits */
     } k[] = {
         {"1 step in 25 losing it 9 to 25 ms",
          {.share = 1.0 / 25.0, .lo = 9.0, .hi = 25.0},
          0.9,
          3.0},
-        {"bursts of half a second every 9 s",
-         {.share = 1.0 / 200.0,
-          .lo = 9.0,
-          .hi = 25.0,
-          .burstEveryS = 9.0,
-          .burstS = 0.5,
-          .burstShare = 0.67},
-         0.9,
-         3.0},
-        {"bursts of a second every 13 s",
-         {.share = 1.0 / 60.0,
-          .lo = 9.0,
-          .hi = 25.0,
-          .burstEveryS = 13.0,
-          .burstS = 1.0,
-          .burstShare = 0.67},
-         0.9,
-         3.0},
-        {"bursts of six seconds every 60 s",
-         {.share = 1.0 / 60.0,
-          .lo = 9.0,
-          .hi = 25.0,
-          .burstEveryS = 60.0,
-          .burstS = 6.0,
-          .burstShare = 0.67},
-         0.9,
-         5.0},
+        {"bursts of half a second every 9 s", {BURST(200.0, 9.0, 0.5)}, 0.9, 3.0},
+        {"bursts of a second every 13 s", {BURST(60.0, 13.0, 1.0)}, 0.9, 3.0},
+        {"bursts of six seconds every 60 s", {BURST(60.0, 60.0, 6.0)}, 0.9, 5.0},
         {"1 in-between in 40 waiting 7 to 25 ms, measured",
          {.blockShare = 1.0 / 40.0, .blockLo = 7.0, .blockHi = 25.0},
+         0.0,
+         0.0},
+        {"1 in-between in 10 waiting 20 to 40 ms, measured",
+         {.blockShare = 1.0 / 10.0, .blockLo = 20.0, .blockHi = 40.0},
+         0.0,
+         0.0},
+        {"1 in-between in 5 holding it 90 ms unseen",
+         {.stallShare = 1.0 / 5.0, .stallMs = 90.0},
+         0.0,
+         0.0},
+        {"two stops of 125 ms every 14 s, whatever is drawn",
+         {.stopEveryS = 14.0, .stopMs = 125.0, .stopAny = true},
          0.9,
          3.0},
-        {"1 in-between in 25 waiting 7 to 25 ms, measured",
-         {.blockShare = 1.0 / 25.0, .blockLo = 7.0, .blockHi = 25.0},
+        {"two stops of 125 ms every 14 s, the in-betweens' alone",
+         {.stopEveryS = 14.0, .stopMs = 125.0},
+         0.0,
+         0.0},
+        {"two stops of 500 ms every 7 s, the in-betweens' alone",
+         {.stopEveryS = 7.0, .stopMs = 500.0},
+         0.0,
+         0.0},
+        {"bursts of a second every 13 s, stops of 200 ms every 40 s whatever is drawn",
+         {BURST(60.0, 13.0, 1.0), .stopEveryS = 40.0, .stopMs = 200.0, .stopAny = true},
          0.9,
          5.0},
-        {"two stops of 125 ms every 14 s", {.stopEveryS = 14.0, .stopMs = 125.0}, 0.9, 3.0},
-        {"two stops of 300 ms every 40 s", {.stopEveryS = 40.0, .stopMs = 300.0}, 0.9, 3.0},
-        {"all of them",
-         {.share = 1.0 / 60.0,
-          .lo = 9.0,
-          .hi = 25.0,
-          .burstEveryS = 13.0,
-          .burstS = 1.0,
-          .burstShare = 0.67,
-          .blockShare = 1.0 / 40.0,
-          .blockLo = 7.0,
-          .blockHi = 25.0,
-          .stopEveryS = 40.0,
-          .stopMs = 200.0},
-         0.88,
-         5.0},
+        {"bursts of a second every 9 s, stops of 200 ms every 14 s the in-betweens' alone",
+         {BURST(60.0, 9.0, 1.0), .stopEveryS = 14.0, .stopMs = 200.0},
+         0.0,
+         0.0},
     };
 
     for (unsigned j = 0; j < sizeof k / sizeof k[0]; j++) {
         for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
-            Run r[2];
+            Run r[TRY_WAYS];
             char name[200];
 
-            for (unsigned none = 0; none < 2; none++) {
-                Load L = cores_load(c[i][0], c[i][1], c[i][2]);
-
-                L.seconds = 310.0;
-                L.noAllowance = none != 0;
-                s_cores = &k[j].cores;
-                r[none] = run_timer(&L);
-                s_cores = NULL;
+            for (unsigned way = 0; way < TRY_WAYS; way++) {
+                r[way] = try_run(c[i], &k[j].cores, 300.0, way);
             }
+            const Run *n = &r[TRY_NOW], *o = &r[TRY_OLD], *f = &r[TRY_NONE];
+
             snprintf(name, sizeof name, "two processors, G %.1f C %.1f S %.1f, %s", c[i][0],
                      c[i][1], c[i][2], k[j].name);
-            printf("%s: %.1f a second (%.1f with no allowance), in the hold %.1f %% of the time, "
-                   "%.1f s of it in one at most, %u drops, the game %.2f (%.2f), %u resyncs (%u), "
-                   "%u of %u steps half a period late (%u)\n",
-                   name, r[0].fps, r[1].fps, r[0].heldS / 3.0, r[0].heldMaxS, r[0].drops,
-                   r[0].gameFps, r[1].gameFps, r[0].resyncs, r[1].resyncs, r[0].halfLate,
-                   r[0].steps, r[1].halfLate);
-            cell(r[0].fps >= k[j].rate * r[1].fps, "the rate", name);
-            cell(r[0].heldMaxS <= k[j].heldS, "no long hold", name);
-            cell(r[0].gameFps >= 0.995 * r[1].gameFps, "the game's speed", name);
-            cell(k[j].cores.stopEveryS > 0.0 || r[0].resyncs == 0, "no lag dropped", name);
+            printf("%s: %.1f a second (doubled waits %.1f, no allowance %.1f), in the hold %.1f %% "
+                   "of the time (%.1f), %.1f s of it in one at most (%.1f), %u drops (%u), the "
+                   "game %.2f (%.2f, %.2f), %u resyncs (%u, %u), %u of %u steps half a period late "
+                   "(%u, %u), %u freezes (%u, %u)\n",
+                   name, n->fps, o->fps, f->fps, n->heldS / 3.0, o->heldS / 3.0, n->heldMaxS,
+                   o->heldMaxS, n->drops, o->drops, n->gameFps, o->gameFps, f->gameFps, n->resyncs,
+                   o->resyncs, f->resyncs, n->halfLate, n->steps, o->halfLate, f->halfLate,
+                   n->freezes, o->freezes, f->freezes);
+            try_no_worse(n, o, &k[j].cores, 5.0, name);
+            if (k[j].rate > 0.0) {
+                cell(n->fps >= k[j].rate * f->fps, "the rate", name);
+                cell(n->heldMaxS <= k[j].heldS, "no long hold", name);
+            }
+            cell(k[j].cores.stopEveryS > 0.0 || n->resyncs == 0, "no lag dropped", name);
         }
     }
+}
+
+/* The try after a failed one over a grid of what can hold the thread
+   (ctest pace_sweep): the in-betweens held unseen or by waits the window
+   measures, 1 in 20 to 1 in 2; bursts of 0.5 to 2 s every 3 to 20 s; stops of
+   125 to 500 ms; mixes.  Four minutes a cell, with the try as it is and with
+   the doubled waits.  Required: no cell worse than those (try_no_worse), and
+   the bursts of up to a second 5 to 13 s apart 1.2 times their pictures. */
+typedef struct Sweep {
+    unsigned cells, better, worse, lateMore, lateLess, freezeMore, freezeLess, speedMore, speedLess;
+    double lateWorst, freezeWorst, speedWorst, burst[2];
+} Sweep;
+
+static void sweep_cell(Sweep *w, const Cores *k, bool burst, const char *what)
+{
+    static const double c[][3] = {{13.0, 7.0, 4.0}, {20.5, 9.0, 6.5}, {25.0, 13.0, 6.5}};
+    const double minutes = 4.0;
+
+    for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
+        const Run n = try_run(c[i], k, 60.0 * minutes, TRY_NOW);
+        const Run o = try_run(c[i], k, 60.0 * minutes, TRY_OLD);
+        const double late = ((double)n.halfLate - (double)o.halfLate) / minutes;
+        const double freeze = ((double)n.freezes - (double)o.freezes) / minutes;
+        const double speed = n.gameFps - o.gameFps;
+        char name[200];
+
+        snprintf(name, sizeof name, "G %.1f, %s", c[i][0], what);
+        try_no_worse(&n, &o, k, minutes, name);
+        cell(n.fps >= o.fps - 1.0, "the rate against the doubled waits", name);
+        w->cells++;
+        w->better += n.fps > o.fps + 0.5 ? 1u : 0u;
+        w->worse += n.fps < o.fps - 0.5 ? 1u : 0u;
+        w->lateMore += late > 5.0 ? 1u : 0u;
+        w->lateLess += late < -5.0 ? 1u : 0u;
+        w->freezeMore += freeze > 2.0 ? 1u : 0u;
+        w->freezeLess += freeze < -2.0 ? 1u : 0u;
+        w->speedMore += speed > 0.02 ? 1u : 0u;
+        w->speedLess += speed < -0.02 ? 1u : 0u;
+        w->lateWorst = fmax(w->lateWorst, late);
+        w->freezeWorst = fmax(w->freezeWorst, freeze);
+        w->speedWorst = fmin(w->speedWorst, speed);
+        if (burst) {
+            w->burst[0] += n.fps;
+            w->burst[1] += o.fps;
+        }
+    }
+}
+
+static void testTrySweep(void)
+{
+    static const double share[] = {20, 10, 7, 5, 4, 3, 2}, stall[] = {12, 28, 60, 90, 120};
+    static const double wait[] = {25, 10, 6, 4}, range[][2] = {{7, 25}, {20, 40}, {60, 90}};
+    static const double every[] = {3, 5, 9, 13, 20}, lasts[] = {0.5, 1.0, 2.0};
+    static const double hit[] = {0.4, 0.67}, stopEvery[] = {5, 7, 14}, stop[] = {125, 300, 500};
+    Sweep w;
+    char what[160];
+
+    memset(&w, 0, sizeof w);
+#define EACH(i, a) for (unsigned i = 0; i < sizeof(a) / sizeof((a)[0]); i++)
+    EACH(a, share)
+    {
+        EACH(b, stall)
+        {
+            const Cores k = {.stallShare = 1.0 / share[a], .stallMs = stall[b]};
+
+            snprintf(what, sizeof what, "1 in-between in %.0f holding it %.0f ms unseen", share[a],
+                     stall[b]);
+            sweep_cell(&w, &k, false, what);
+        }
+    }
+    EACH(a, wait)
+    {
+        EACH(b, range)
+        {
+            const Cores k = {
+                .blockShare = 1.0 / wait[a], .blockLo = range[b][0], .blockHi = range[b][1]};
+
+            snprintf(what, sizeof what, "1 in-between in %.0f waiting %.0f to %.0f ms, measured",
+                     wait[a], range[b][0], range[b][1]);
+            sweep_cell(&w, &k, false, what);
+        }
+    }
+    EACH(a, every)
+    {
+        EACH(b, lasts)
+        {
+            for (unsigned d = 0; d < 2 && lasts[b] <= every[a] / 2.0; d++) {
+                Cores k = {BURST(60.0, every[a], lasts[b])};
+
+                k.burstShare = hit[d];
+                snprintf(what, sizeof what, "bursts of %.1f s every %.0f s, %.0f %% of its steps",
+                         lasts[b], every[a], 100.0 * hit[d]);
+                sweep_cell(&w, &k, a >= 1 && a <= 3 && b <= 1, what);
+            }
+        }
+    }
+    for (unsigned any = 0; any < 2; any++) {
+        const char *whose = any ? "whatever is drawn" : "the in-betweens' alone";
+
+        EACH(a, stopEvery)
+        {
+            EACH(b, stop)
+            {
+                const Cores k = {
+                    .stopEveryS = stopEvery[a], .stopMs = stop[b], .stopAny = any != 0};
+
+                snprintf(what, sizeof what, "two stops of %.0f ms every %.0f s, %s", stop[b],
+                         stopEvery[a], whose);
+                sweep_cell(&w, &k, false, what);
+            }
+        }
+        for (unsigned a = 1; a < 4; a++) {
+            for (unsigned waits = 0; waits < 2; waits++) {
+                Cores k = {BURST(60.0, every[a], 1.0), .blockLo = 7.0,  .blockHi = 25.0,
+                           .stopEveryS = 14.0,         .stopMs = 200.0, .stopAny = any != 0};
+
+                k.blockShare = waits ? 1.0 / 20.0 : 0.0;
+                snprintf(what, sizeof what,
+                         "bursts of a second every %.0f s, stops of 200 ms every 14 s %s%s",
+                         every[a], whose, waits ? ", 1 in 20 waiting 7 to 25 ms" : "");
+                sweep_cell(&w, &k, false, what);
+            }
+        }
+    }
+#undef EACH
+#undef BURST
+    printf("the sweep, %u cells against the doubled waits: pictures a second better in %u, worse "
+           "in %u (0.5); late steps more in %u, fewer in %u (5 a minute; the worst +%.0f); freezes "
+           "more in %u, fewer in %u (2 a minute; the worst +%.1f); the game's speed higher in %u, "
+           "lower in %u (0.02; the worst %.2f); bursts 5 to 13 s apart %.2f times the pictures\n",
+           w.cells, w.better, w.worse, w.lateMore, w.lateLess, w.lateWorst, w.freezeMore,
+           w.freezeLess, w.freezeWorst, w.speedMore, w.speedLess, w.speedWorst,
+           w.burst[0] / w.burst[1]);
+    cell(w.burst[0] >= 1.2 * w.burst[1], "the bursts' gain", "the sweep");
 }
 
 /* The game's speed is a requirement as the pictures' rate is.  Lateness past
@@ -4222,16 +4403,15 @@ static void testFifoLoadForever(void)
 
     printf("%s: %u drops, %.1f a second\n", name, r.drops, r.fps);
     cell(r.drops > 12 && r.drops <= 600 / 16 + 4 + 8, "the rate's changes bounded", name);
-    /* measured: 11 of 12 of its in-betweens are in time, so each try fits
-       and the next comes after a second: more pictures, and as many steps
-       late as the scene's own hitches make */
+    /* measured, the late steps are the presents' waits': the waits double as
+       without the measure */
     A.told = true;
     const AloneRun m = alone_run(&A);
 
     printf("%s, their waits measured: %u drops, %.1f a second, %u of %u steps half a period late\n",
            name, m.drops, m.fps, m.halfLate, m.steps);
-    cell(m.fps >= 1.25 * r.fps, "more pictures than with the doubled waits", name);
-    cell(m.halfLate * 10u < m.steps, "the late steps bounded", name);
+    cell(m.drops <= 600 / 16 + 4 + 8 && m.fps >= r.fps - 0.5, "as without the measure", name);
+    cell(m.halfLate <= r.halfLate + 60u, "the late steps bounded", name);
 }
 
 /* The vsync lock at two a step (120 Hz) with the second present too slow
@@ -4356,8 +4536,13 @@ static void testPhoneJudder(void)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    if (argc > 1 && strcmp(argv[1], "sweep") == 0) {
+        testTrySweep();
+        printf("pace_rate_test sweep: %d failures\n", fails);
+        return fails != 0;
+    }
     testPhoneJudder();
     testPhoneGl();
     testOtherBackends();
