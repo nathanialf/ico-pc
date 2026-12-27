@@ -289,6 +289,13 @@ static int pauseProc(int first, int item)
     return -1;
 }
 
+static void restStick(void)
+{
+    pad[0].ana[2] = pad[0].ana[3] = 128;
+    pad[0].now = pad[0].flags = 0;
+    lt_analog2Pad(); /* the menus' last buttons: none */
+}
+
 /* everything held through the short pause: no choice, no cursor, no sound,
    nothing of the menu drawn, and the game stands four ticks; then the menu is
    as the game has it, its fade too */
@@ -311,6 +318,15 @@ static void testHeld(void)
         frame(0);
         frame(lt_ext_confirm_button());
         CHECK(s_menuTook == 1, "a pause by hand takes a button (%d)", s_menuTook);
+        if (!ICO_JUN26) { /* its menus have no stick */
+            s_menuSounds = 0;
+            restStick();
+            pad[0].ana[3] = 0;
+            frame(0);
+            CHECK(texLayout[pause].curItem != fxRow(295) && s_menuSounds == 1,
+                  "and the stick (%d, %d sounds)", texLayout[pause].curItem, s_menuSounds);
+        }
+        restStick();
         CHECK(!lt_ext_hides(&texProperty[fxRow(295)], 0) && !lt_ext_hides(&s_menuTook, 1),
               "and is drawn");
         lt_switch_layout(play);
@@ -318,14 +334,22 @@ static void testHeld(void)
         if (round == 1) {
             break;
         }
-        const int cursor = texLayout[pause].defaultItem;
+        const int cursor = fxRow(295);
+        CHECK(texLayout[pause].defaultItem == cursor, "a pause starts on Back");
         s_menuTook = s_menuSounds = 0;
-        for (int stick = 0; stick < 4; stick++) {
+        for (int stick = 0; stick < 7; stick++) {
             stood = 0;
-            /* each edge of the stick, and the d-pad, on every tick */
+            /* each edge of the stick, new to the menus, Up and Down, and the
+               buttons, on every tick */
+            restStick();
             pad[0].ana[2] = stick == 0 ? 0 : stick == 1 ? 255 : 128;
             pad[0].ana[3] = stick == 2 ? 0 : stick == 3 ? 255 : 128;
-            const int all = lt_ext_confirm_button() | 0x10 | 0x40 | 0x800 | 0x4000;
+            /* the buttons apart from it: with confirm or Back down the menu
+               moves no cursor */
+            const int all = stick == 4   ? 0x1000
+                            : stick == 5 ? 0x4000
+                            : stick == 6 ? lt_ext_confirm_button() | 0x10 | 0x40 | 0x800
+                                         : 0;
             (void)pump(QUICK, 0, 1, all);
             for (int i = 0; i < 60 && ui_state_key_busy(); i++) {
                 const int menu = current_layout_id == pause;
@@ -350,7 +374,7 @@ static void testHeld(void)
     }
     CHECK(fade[1] == fade[0] && fade[0] > 3, "the menu's fade is the game's again (%d, %d)",
           fade[0], fade[1]);
-    pad[0].ana[2] = pad[0].ana[3] = 128;
+    restStick();
 }
 
 static void testMenus(void)
