@@ -1619,7 +1619,8 @@ a state from the Save states page. That page does not show it: only Load
 state brings it back. On a device that is short of memory the load works as
 always but cannot be taken back; the message then leaves that part out. If
 the state continued from its last checkpoint instead, the game comes back in
-play, and you have ten seconds to press Load state again.
+play once the area has loaded, a message says when you can press Load state
+again, and you have ten seconds from then.
 
 Loading from the Save states page works as before and cannot be taken back:
 the page shows each state's picture, area and date before you choose.

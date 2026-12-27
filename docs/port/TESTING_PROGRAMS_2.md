@@ -1957,17 +1957,23 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the card busy, Permadeath, photo mode, a test room, off; key repeat and two shortcuts in one step.
   Every button and stick held through Quick save's pause: no choice, no cursor move, no sound, no menu
   drawn, the menu standing three ticks, its fades the game's again after. The loaded notice
-  (`states_notice.c`) against the rules of `state_keys.c`: a load, Start, a load, and loads in a row.
+  (`states_notice.c`) against the rules of `state_keys.c`: a load, Start, a load, loads in a row, and a
+  checkpoint load's, whose offer is up exactly while the press goes back. The state Quick save makes
+  holds the game's own fades (`testSavedFades`).
 - `state_keys_test.c` (`state_keys`): the way back after a load by the shortcut: when it is open,
   and the kept moment put back byte for byte over a game of the test's (`state_kept.inc`): no copy
-  made for it beside the load's own, none kept on a device short of memory, a checkpoint load's
-  picture; and `perform_load`'s text, that it hands its backup over at the right place.
+  made for it beside the load's own, none kept on a device with too little available, a checkpoint
+  load's picture and when its way back opens; and by their text `perform_load` (it hands its backup
+  over at the right place), `perform_load_key`, `perform_save`'s order, the low-memory signal and the
+  main loop's word to the notice.
 - `settings_states_test.c`'s `quickSave` (`settings_states` and its disc runs): "Quick save" once on
   the page, on slot 1's last line, empty and in use, from the pause menu and the title, in every
   language.
 - `state_replaced_test.c` (`state_replaced`): the state the Quick save shortcut replaced, kept by
   the writer and swapped back with its picture; each rename failed in turn, and the program ended at
-  each, with both states there and back in their places after `ico_state_swap_recover`;
+  each, with both states there and back in their places after `ico_state_swap_recover`; a whole Quick
+  save and a whole Bring back ended at every file they touch, the next start too, for every mix of
+  states with and without a picture: each state keeps its own;
   `state_load_at`'s three fields.
 - `state_roundtrip_headless.cmake` MODE back (`state_roundtrip_headless_back`): the headless game
   loads as the shortcut does and goes back, the hash of that moment equals the one before the load, and

@@ -975,14 +975,18 @@ stay refused. The way, the table of the released builds and the log lines:
   `slot1-replaced.ics` once the new one is written whole, just before it takes the place
   (`ico_state_file_keep_old`); `IcoStateWriteResult.kept_old` says whether that worked, which is what
   the log says, and without it the save goes on and Bring back is not offered. The picture waits as
-  `slot1.png.keep.tmp` until the write's end (`ico_state_picture_aside`). `ico_state_request_restore`
+  `slot1.png.keep.tmp`, put there before the writer starts, until the write's end
+  (`ico_state_picture_aside`). `ico_state_request_restore`
   swaps the two (the page's Bring back, action 4) through `slot1.ics.swap.tmp`, a failed rename
   undone. **Cut short** (`ico_state_swap_recover`, at the start and before each swap and Quick save):
   a state left in `slot1.ics.swap.tmp` goes to the slot when that is empty (the swap is undone), else
   to `slot1-replaced.ics` when that is empty (it is finished); with both taken it stays, and no swap
   is made over it. A Quick save that ended between its two renames (`slot1.ics.tmp` there, the slot
-  empty) gives the slot its old state back. No state is ever written over by it. Delete of slot 1
-  removes all of these; a page's save leaves them; they are in no listing and no backup.
+  empty) gives the slot its old state back. No state is ever written over by it. The pictures follow
+  by a record: before the first file moves, a line in `slot1.ics.move.tmp` names both states and both
+  pictures by their contents (size, first and last 4 KB), and it is removed last, so wherever the
+  program ended each picture goes to its own state and a state that had none gets no other's. A move
+  that cannot be made then leaves the record for the next start. Delete of slot 1 removes all of these; a page's save leaves them; they are in no listing and no backup.
 - **The way back** (`ico_state_request_load_key`; rules `port/game/state_keys.h`, the moment
   `port/game/state_kept.inc`): a load copies the live memory before it changes anything, its own
   backup; the shortcut's keeps that copy after the load instead of freeing it, so there is no second
@@ -990,18 +994,22 @@ stay refused. The way, the table of the released builds and the log lines:
   back through `perform_load` (slot `ICO_STATE_SLOT_KEPT`, reported as action 3), checks and all. It
   is open until the game goes on: `systemStatus[5]` 0, another stage or a stage switch; after a load
   from a checkpoint, which comes back in play and has no backup (the moment is copied for it), for
-  10 s of the new room. A press within 0.6 s of a load or a way back is a bounce. No fixed time while
+  10 s from when the new room stands and a load is not refused there. A press within 0.6 s of a load or a way back is a bounce. No fixed time while
   paused: a timed offer would turn a quick retry into a way back to the death. In memory and not a
   file, so nothing outlives the run; let go when the way back closes, on another load, when the
   system is low on memory and at the end.
-- **Its memory** (`kept_room`): not kept when the system has said it is low on memory
-  (`ico_state_anchor_low_memory`) or when what the device has available (`ico_diag_device_memory`) is
-  less than twice the moment, the two copies the next load makes, and the copy itself where one has
-  to be made. The load goes on, and its notice does not offer the way back. From the title nothing is
+- **Its memory** (`kept_room`): decided by what the device has available at the load
+  (`ico_diag_device_memory`): the moment is not kept when that is less than twice the moment, the two
+  copies the next load makes, and the copy itself where one has to be made. The system's low-memory
+  signal (`ico_state_anchor_low_memory`) frees a moment already held, at the next host step, and
+  decides nothing about later loads. The load goes on, and its notice does not offer the way back. From the title nothing is
   kept. The pause picture that went with it waits as `undo.png` (not in a backup, removed at the next
   start if a crash left it).
 - **The notices** (`port/ui/states_notice.h`): one at a time; the one that says the same press goes
-  back is withdrawn, shown or waiting, at the step the way back closes.
+  back is up only while `ico_state_way_back` is `ICO_STATE_WAY_OPEN`, and withdrawn, shown or
+  waiting, at the step that ends. After a load from a checkpoint the notice first says what happened;
+  the way back is named when it opens, in the new room, and stays up until it closes. A load refused
+  for a moment (the disc busy) takes it down until it is over.
 - **The lines**: `state: the moment before the load kept in memory (stage N, Main tick N, in
   play|paused): ...`, `state: the moment before the load is not kept (<why>): the load goes on
   without a way back`, `state: the moment before the load is let go: <why>`, `state: back at the

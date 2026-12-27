@@ -1318,7 +1318,8 @@ every line inside the box across and down, the text whole.
 first, and `ui_popup_withdraw` takes the kind back (it counts as gone at once and leaves the queue at
 the next `ui_popup_vsync`, the drawing thread perhaps still reading it). The save states' notices use
 it (`port/ui/states_notice.c`): the loaded one names what the Load state shortcut does, so
-`ui_states_notice_tick` withdraws it when that changes.
+`ui_states_notice_tick` withdraws it when that changes, and brings the offer once the way back
+opens. The last argument of `ui_popup_push_tagged` holds a popup for a time of its own, as `ui_popup_push_held` below.
 
 `ui_popup_push_held` queues one held for a time of its own (`ui_popup_push` is it with 4 s). The
 notice after F12 (above, 8 s), the start guard's, and the start's notice that the processor draws
