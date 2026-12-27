@@ -1029,8 +1029,8 @@ const char *const
             [UI_STR_OPT_STAGE_KEEP] = "Stage-Werte in neuen Gebieten behalten",
             [UI_STR_OPT_STAGE_KEEP_NOTE] =
                 "Im Debug-Menü unter Stage Setting geänderte Werte bleiben, wenn das nächste Gebiet lädt. Ausschalten vergisst sie.",
-            [UI_STR_STATES_BACK_HOW] =
-                "Um dorthin zurückzukehren, wo du warst,\ndrücke jetzt noch einmal Zustand laden.",
+            [UI_STR_STATES_LOADED_BACK] = "Platz %d geladen. Zum Zurückkehren erneut drücken.",
+            [UI_STR_STATES_BACK_HOW] = "Zum Zurückkehren erneut drücken.",
             [UI_STR_STATES_WENT_BACK] = "Zurück an der Stelle von vorher",
             [UI_STR_STATES_NOT_HERE] = "Hier kann kein Zustand gespeichert werden",
             [UI_STR_STATES_QUICK_HINT] = "Schnellspeichern speichert beim Spielen.",

@@ -1067,7 +1067,8 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "Keep stage settings between areas",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "Values you change in the Debug menu's Stage Setting stay when the next area loads. Turning this off forgets them.",
-    [UI_STR_STATES_BACK_HOW] = "To go back to where you were,\npress Load state again now.",
+    [UI_STR_STATES_LOADED_BACK] = "Slot %d loaded. Press again to go back.",
+    [UI_STR_STATES_BACK_HOW] = "Press again to go back.",
     [UI_STR_STATES_WENT_BACK] = "Back to where you were",
     [UI_STR_STATES_NOT_HERE] = "A state cannot be saved here",
     [UI_STR_STATES_QUICK_HINT] = "Quick save saves while you play.",

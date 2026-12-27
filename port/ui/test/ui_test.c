@@ -624,6 +624,38 @@ static void testPopups(void)
     }
     CHECK(ui_popup_push("x", "y") == -1, "the queue is bounded");
     ui_popup_reset();
+    /* a popup withdrawn by its kind (ui_popup_withdraw): showing, it is gone
+       at once and the next one starts from its slide; waiting, it never
+       shows; a second of a kind takes the first one's place */
+    ui_popup_push_tagged("kind", "1", 7);
+    ui_popup_push("other", "z");
+    for (int i = 0; i < ui_popup_slide_vsyncs() + 5; i++) {
+        ui_popup_vsync();
+    }
+    CHECK(ui_popup_withdraw(8) == 0 && strcmp(ui_popup_title(), "kind") == 0, "another kind stays");
+    CHECK(ui_popup_withdraw(7) == 1 && !ui_popup_panel(r) && !ui_popup_has_title("kind") &&
+              ui_popup_active(),
+          "the one showing: gone at once");
+    ui_popup_vsync();
+    CHECK(strcmp(ui_popup_title(), "other") == 0 && ui_popup_panel(r) && r[0] > 600.0f,
+          "the next one starts from its slide (%g)", r[0]);
+    ui_popup_push_tagged("kind", "2", 7);
+    ui_popup_push("last", "z");
+    ui_popup_push_tagged("kind", "3", 7);
+    {
+        int shows = 0, was = 0;
+        for (int i = 0; i < 4 * (2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs()); i++) {
+            const int kind = strcmp(ui_popup_title(), "kind") == 0;
+            CHECK(!kind || strcmp(ui_popup_body(), "3") == 0, "the older one never shows");
+            shows += kind && !was;
+            was = kind;
+            ui_popup_vsync();
+        }
+        CHECK(shows == 1 && !ui_popup_active(), "one of a kind shows (%d)", shows);
+    }
+    ui_popup_push_tagged("kind", "4", 7);
+    CHECK(ui_popup_withdraw(7) == 1 && !ui_popup_active(), "alone: none is left");
+    ui_popup_reset();
     /* a popup held for a time of its own (ui_popup_push_held, issue 243's
        20 s notice), then a plain one after it held for the usual 4 s; 0
        seconds holds for the usual time */

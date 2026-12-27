@@ -950,7 +950,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "換區域時保留場景設定",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "在除錯選單的 Stage Setting 中改過的數值，載入下一個區域後仍會保留。關閉後，下一個區域會使用原本的數值。",
-    [UI_STR_STATES_BACK_HOW] = "若要回到讀取之前，\n請現在再按一次讀取狀態。",
+    [UI_STR_STATES_LOADED_BACK] = "已讀取欄位 %d。再按一次即可返回。",
+    [UI_STR_STATES_BACK_HOW] = "再按一次即可返回。",
     [UI_STR_STATES_WENT_BACK] = "已回到讀取之前",
     [UI_STR_STATES_NOT_HERE] = "這裡無法儲存狀態",
     [UI_STR_STATES_QUICK_HINT] = "快速儲存可在遊戲中儲存。",

@@ -167,6 +167,7 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 #include "modelpack.h"           /* model packs */
 #include "settings.h"            /* port/ui: Display > Model pack's "None installed" */
 #include "settings_states_key.h" /* the Quick save shortcut's host */
+#include "states_notice.h"       /* the save states' notices */
 #include "texpack.h"             /* PCSX2 texture packs */
 #include "texpack_export.h"      /* Options > Extras > Export textures */
 #include "backup_host.h"         /* Options > Extras > Back up your data */
@@ -2296,9 +2297,6 @@ static int states_other_version(char *body, size_t n)
 /* the completion callback's actions past the page's (state.h) */
 enum { STATES_DONE_BACK = 3, STATES_DONE_RESTORE = 4 };
 
-/* the loaded notice with the way back in it: three lines to read */
-#define STATES_BACK_HOLD_S 6
-
 static void states_done(int action, int slot, IcoStateResult r, const char *detail, void *user)
 {
     static const int ok_str[3] = {UI_STR_STATES_SAVED, UI_STR_STATES_LOADED, UI_STR_STATES_DELETED};
@@ -2322,7 +2320,7 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
                 action == STATES_DONE_BACK ? "the way back" : "bring back",
                 r == ICO_STATE_OK ? "done" : "the refusal");
         s_states_from = "a key";
-        (void)ui_popup_push(ui_str(UI_STR_STATES), body);
+        ui_states_notice(body);
         return;
     }
     ico_state_last_refusal(&f);
@@ -2379,15 +2377,12 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
                 box_names[b], s_states_from);
     }
     s_states_from = "a key";
-    if (action == UI_STATES_ACT_LOAD && r == ICO_STATE_OK && ico_state_last_load_kept()) {
-        /* a load by the shortcut: how to go back, held a little longer */
-        const size_t at = strlen(body);
-
-        snprintf(body + at, sizeof body - at, "\n%s", ui_str(UI_STR_STATES_BACK_HOW));
-        (void)ui_popup_push_held(ui_str(UI_STR_STATES), body, STATES_BACK_HOLD_S);
+    if (action == UI_STATES_ACT_LOAD && r == ICO_STATE_OK) {
+        /* a load by the shortcut: the same press goes back */
+        ui_states_notice_loaded(slot, via ? body : NULL, ico_state_last_load_kept());
         return;
     }
-    (void)ui_popup_push(ui_str(UI_STR_STATES), body);
+    ui_states_notice(body);
 }
 
 /* The Quick save shortcut's host (port/ui/settings_states_key.h) */
@@ -3090,6 +3085,9 @@ static int host_main(int argc, char **argv)
         /* the quiescent point: every game thread waits, the frame closed;
            a latched save, load or delete runs here (state.h) */
         ico_state_host_poll();
+#ifndef ICO_HEADLESS
+        ui_states_notice_tick(ico_state_last_load_kept());
+#endif
         if (ico_host_vsync_count() == 1) {
             ico_diag_milestone("first vsync done");
         }

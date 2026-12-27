@@ -67,6 +67,13 @@ int ui_popup_push(const char *title, const char *body);
    that, counted in vsyncs), for a body with steps to read (the notice that the processor
    draws the pictures, port/ui/soft_notice.h). */
 int ui_popup_push_held(const char *title, const char *body, int seconds);
+/* As ui_popup_push, for a notice that is true only for a while: tag (above
+   0) names its kind, and any popup of that kind still showing or waiting is
+   withdrawn first, so there is never more than one. */
+int ui_popup_push_tagged(const char *title, const char *body, int tag);
+/* The popups of that kind, showing or waiting, are gone at once (no slide
+   out; the next one waiting starts at the next vsync): how many. */
+int ui_popup_withdraw(int tag);
 /* The clock a popup of ui_popup_push_held (seconds above 0) is timed by,
    in nanoseconds, never going back (the window's: SDL_GetTicksNS, set by
    ui_host_init); NULL for none (the default: the tests and the headless

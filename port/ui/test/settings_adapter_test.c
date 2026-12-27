@@ -1260,6 +1260,8 @@ static void testPopupsFit(void)
         {UI_STR_STATES, UI_STR_STATES_DELETED},
         {UI_STR_STATES, UI_STR_STATES_LOADED},
         {UI_STR_STATES, UI_STR_STATES_SAVED},
+        {UI_STR_STATES, UI_STR_STATES_WENT_BACK},
+        {UI_STR_STATES, UI_STR_STATES_NOT_HERE},
         {UI_STR_STATES, UI_STR_DIFF_STATES_LOCKED},
         {UI_STR_STATES, UI_STR_DIFF_STATES_SAVE_LOCKED},
         {UI_STR_STEAM_ADDED, UI_STR_STEAM_ADDED_BODY},
@@ -1316,6 +1318,27 @@ static void testPopupsFit(void)
         /* the start that moved to another renderer */
         snprintf(b, sizeof(b), ui_str(UI_STR_START_GUARD_BODY), "OpenGL ES", "Vulkan");
         popupFits(lang, "body", UI_STR_START_GUARD_BODY, ui_str(UI_STR_START_GUARD_TITLE), b);
+        /* the save states' notices with a number or another version in them,
+           the loaded one that says how to go back on a single line */
+        {
+            static const int kSlot[] = {UI_STR_STATES_LOADED_BACK, UI_STR_STATES_BROUGHT_BACK};
+            for (unsigned i = 0; i < sizeof(kSlot) / sizeof(kSlot[0]); i++) {
+                snprintf(b, sizeof(b), ui_str((UiStrId)kSlot[i]), 1);
+                popupFits(lang, "body", kSlot[i], ui_str(UI_STR_STATES), b);
+                CHECK(strchr(b, '\n') == NULL &&
+                          ui_measure_menu_text(UI_POPUP_BODY_SIZE, b) <= UI_POPUP_BODY_WIDTH,
+                      "language %d, notice %d: one line (%.0f of %.0f)", lang, kSlot[i],
+                      (double)ui_measure_menu_text(UI_POPUP_BODY_SIZE, b),
+                      (double)UI_POPUP_BODY_WIDTH);
+            }
+            char ckpt[UI_POPUP_TEXT];
+            snprintf(ckpt, sizeof(ckpt), ui_str(UI_STR_STATES_CKPT_LOADED), "v0.12.8");
+            snprintf(b, sizeof(b), "%s\n%s", ckpt, ui_str(UI_STR_STATES_BACK_HOW));
+            popupFits(lang, "body", UI_STR_STATES_BACK_HOW, ui_str(UI_STR_STATES), b);
+            snprintf(b, sizeof(b), "%s\n%s", ui_str(UI_STR_STATES_PAUSE_FIRST),
+                     ui_str(UI_STR_STATES_QUICK_HINT));
+            popupFits(lang, "body", UI_STR_STATES_QUICK_HINT, ui_str(UI_STR_STATES), b);
+        }
         /* the backup's and the texture export's ends */
         popupFits(lang, "body", UI_STR_BACKUP_DONE_BODY, ui_str(UI_STR_BACKUP_DONE),
                   ui__settings_fmt(UI_STR_BACKUP_DONE_BODY, "ds", one, kDir, b, UI_POPUP_TEXT));

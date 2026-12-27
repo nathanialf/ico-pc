@@ -1004,8 +1004,8 @@ const char *const
                 [UI_STR_OPT_STAGE_KEEP] = "다음 구역에서도 스테이지 설정 유지",
                 [UI_STR_OPT_STAGE_KEEP_NOTE] =
                     "디버그 메뉴의 Stage Setting에서 변경한 값이 다음 구역에서도 유지됩니다. 끄면 다음 구역부터 원래 값으로 돌아갑니다.",
-                [UI_STR_STATES_BACK_HOW] =
-                    "있던 곳으로 돌아가려면 지금\n상태 불러오기를 한 번 더 누르세요.",
+                [UI_STR_STATES_LOADED_BACK] = "슬롯 %d 불러옴. 다시 누르면 돌아갑니다.",
+                [UI_STR_STATES_BACK_HOW] = "다시 누르면 돌아갑니다.",
                 [UI_STR_STATES_WENT_BACK] = "있던 곳으로 돌아왔습니다",
                 [UI_STR_STATES_NOT_HERE] = "여기서는 상태를 저장할 수 없습니다",
                 [UI_STR_STATES_QUICK_HINT] = "빠른 저장은 게임 중에도 저장합니다.",

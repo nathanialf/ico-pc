@@ -1276,11 +1276,13 @@ typedef enum UiStrId {
        menu's own row, English on every disc */
     UI_STR_OPT_STAGE_KEEP,
     UI_STR_OPT_STAGE_KEEP_NOTE,
-    /* the Quick save and Load state shortcuts: the loaded notice's added
-       lines (the second press goes back; it names the Load state row), the
+    /* the Quick save and Load state shortcuts: the loaded notice while
+       the same press goes back (one line; %d the slot), its words alone
+       (under the notice of a load that continued from a checkpoint), the
        notice after going back, the refusal where the game cannot be paused, what Save
        state's refusal in play adds (it names the Quick save row),
        and the Save states page's fourth action with its note and notice */
+    UI_STR_STATES_LOADED_BACK,
     UI_STR_STATES_BACK_HOW,
     UI_STR_STATES_WENT_BACK,
     UI_STR_STATES_NOT_HERE,

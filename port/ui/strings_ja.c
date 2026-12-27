@@ -994,8 +994,8 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "エリア設定を次のエリアでも保持",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "デバッグメニューのStage Settingで変えた値を、次のエリアでもそのまま使います。オフにすると、次のエリアから元の値に戻ります。",
-    [UI_STR_STATES_BACK_HOW] =
-        "元の場面に戻るには、今すぐもう一度\n「ステートを読み込み」を押してください。",
+    [UI_STR_STATES_LOADED_BACK] = "スロット%dを読み込みました。もう一度押すと戻ります。",
+    [UI_STR_STATES_BACK_HOW] = "もう一度押すと戻ります。",
     [UI_STR_STATES_WENT_BACK] = "元の場面に戻りました",
     [UI_STR_STATES_NOT_HERE] = "ここではステートを保存できません",
     [UI_STR_STATES_QUICK_HINT] = "クイックセーブならプレイ中に保存できます。",
