@@ -433,6 +433,14 @@ rd_as_made_timer 0.01
 rd_aura_alpha 0.02
 rd_aura_alpha_ab 247.94
 rd_aura_alpha_sabotage 247.94
+rd_aura_band 3  # estimate
+rd_aura_band_gl 3  # estimate
+rd_aura_band_gl43_buffer_copies 3  # estimate
+rd_aura_band_gles 3  # estimate
+rd_aura_band_gles_tiler 3  # estimate
+rd_aura_band_local 3  # estimate
+rd_aura_band_mali 3  # estimate
+rd_aura_band_nouint 3  # estimate
 rd_aura_box_ab 661.16
 rd_aura_cost_ab 91.85
 rd_aura_lerp 0.05

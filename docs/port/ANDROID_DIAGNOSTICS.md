@@ -868,7 +868,9 @@ band of SCENE's bottom rows ([RENDER_POST.md](RENDER_POST.md#the-auras-paste-as-
 The 10 s block's `window: aura paste: P drawn as the alpha alone (B band rows each), K read whole
 (why)` says how often (B about 18 at the phone's 1080 rows); `read whole` names why the proof did not
 hold (`its source not proven alpha 0`: an aura object on screen, the usual reason in the aura's own
-rooms; `no local read`: a device that reads the paste's destination by a copy). The `perf classes`
+rooms; `no local read and no band's snapshot here`: the start-up check refused the band, and the line
+ends with what it found). On a device without the local read the line adds the share of SCENE's rows
+the paste shaded. The `perf classes`
 line's aura class shows the shading it saved.
 
 ### DATE's passes without the depth (issues 179 and 123)

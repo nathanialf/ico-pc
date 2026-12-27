@@ -66,10 +66,9 @@ sum (fx_aura_sum_ps 22 848) are as above. The paste's source is now proven alpha
 rows)". The band is copied out of SCENE (3042x11), and the aura's SCENE pass loads and stores
 SCENE with three draws: fx_sprite_ps 33 462 (the band through its copy), fx_const_ps 3 042 and
 fx_const_straight_ps 4 343 976 (alpha only, colour write mask alpha). The crack fill's swap pass
-before it is crack_straight_22_ps 4 353 624. No paste reaches fx_straight_aura_ps here. The phone takes the split through the band because its profile's
-tile class sets `RdProfile.auraBand`; lavapipe needs `ICO_RD_AURA_PASTE=band` as well as
-`ICO_VK_FAKE_NO_DST=1` to take the same path (without it lavapipe draws the paste whole, "no local
-read and no band's snapshot here"). On this picture the full-size cost in list 8 is
+before it is crack_straight_22_ps 4 353 624. No paste reaches fx_straight_aura_ps here. The phone takes the split through the band
+(`RdProfile.auraBand`, then its tile class's, since issue 270 every class's); on lavapipe
+`ICO_VK_FAKE_NO_DST=1` takes the same path (`ICO_RD_AURA_PASTE=band` was needed as well then). On this picture the full-size cost in list 8 is
 fx_const_straight_ps's alpha-only fill: no texel read, no integer arithmetic. No load or store
 that nothing reads, and no draw that changes no pixel, was found here either.
 

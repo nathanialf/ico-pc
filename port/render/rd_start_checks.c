@@ -78,6 +78,7 @@
 #include "rd_volume_bounds.h"
 #include "rd_volume_pairs.h"
 #include "rd_fog_ztest.h"
+#include "rd_aura_band.h"
 
 /* the units: a unit's checks share its name's pointer (the two-way line is
  * the lean entries' own) */
@@ -217,6 +218,8 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             "lists 4-6's additive sheets within 2 levels left out", false},
     [RD_CHECK_FOG_ZTEST] = {"fog ztest", NULL, rd__fog_zt_selftest,
                             "the fog's Z test by the depth test", false},
+    [RD_CHECK_AURA_BAND] = {"aura band", NULL, rd__aura_band_selftest,
+                            "the aura's paste by its band alone", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the

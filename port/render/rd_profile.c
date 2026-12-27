@@ -59,9 +59,10 @@
  *                 above 1x in two passes, the same bytes (rd_aura_box.c;
  *                 [dev] aura_box = auto|on|off, read there; the start line
  *                 ends "; aura box: two passes" or "; aura box: one pass")
- *   auraBand      on on the tile-based classes, off on the others: the
- *                 aura's paste split (rd_aura_paste.c) without the local
- *                 read, its band through a copy of the band's rows (no key)
+ *   auraBand      on on every class: the aura's paste split
+ *                 (rd_aura_paste.c) where there is no local read, its band
+ *                 through a copy of the band's rows; its start-up check
+ *                 turns it off on a wrong texel (rd_aura_band.c; no key)
  *   presentScene  on where a row of the device table sets PRESENT_SCENE
  *                 (none does: rhi_device_table.c says why), off on the
  *                 others: the present from SCENE by default
@@ -474,9 +475,11 @@ void rd__profile_init(void)
      * ICO_RD_AURA_BOX over it) */
     p->auraBox = tile;
     /* the aura's paste split by the band's snapshot where there is no
-     * local read, on the tile-based classes (issue 179: the whole paste's
-     * shading was 3.86 ms of the Mali-G52's 42.4 a picture; rd_aura_paste.c) */
-    p->auraBand = tile;
+     * local read (the whole paste's shading was 3.86 ms of the Mali-G52's
+     * 42.4 a picture, issue 179, and 2.7 to 3.4 ms of a desktop OpenGL
+     * GPU's 11 to 16 in the model viewer, issue 270; rd_aura_paste.c), behind
+     * its start-up check (rd_aura_band.c) */
+    p->auraBand = true;
     /* the shadow composites' own entry through the two-pass blend where the
      * table's class row takes it (the Mali class: rd_comp_spec.c, behind
      * its start-up self-test; issue 179: list 3's composites through

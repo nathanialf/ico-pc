@@ -1332,8 +1332,8 @@ typedef struct RdProfile {
     /* the aura's paste split without the local read (rd_aura_paste.c,
      * rd_fx_plan.c fxAuraSplitSnap): the band's rows copied into SCENE's
      * snapshot, the band drawn through it, the proven rows as the alpha
-     * alone, one pass; on on the tile-based classes (the same bytes; no
-     * key: ICO_RD_AURA_PASTE=0 turns the whole split off, the tests') */
+     * alone, one pass; on on every class until its start-up check refuses
+     * it (rd_aura_band.c; the same bytes; no key) */
     bool auraBand;
     /* the shadow composites and levels by their own entry through the
      * two-pass blend (rd_comp_spec.c: sprite_comp_ps_nodual against

@@ -45,6 +45,8 @@ NOT_SCALED = {
     "RD_CHECK_ONEPASS_SCREEN": "the blender's arithmetic on a pair, the same at every size",
     "RD_CHECK_SHEET_ADD": "the device's rounding of a blend term on flat bands, and a bound "
     "summed per 64-GS-pixel cell: GS coordinates, no scale in either",
+    "RD_CHECK_AURA_BAND": "the paste's own entries over fewer rows, their destination a copy of "
+    "SCENE's rows at their own place: no arithmetic changes",
 }
 
 # the checks run at a new SCENE size that rd_fog_path.c brackets itself

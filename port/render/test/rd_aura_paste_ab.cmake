@@ -7,16 +7,17 @@
 # properties, rd_fixture_list_props.cmake), rd_replay_tool's --pass-dump with
 # --stats and ICO_RD_VU_PREPASS=0 at the PowerVR phone's Resolution Auto and
 # Enhanced 2x 4:3 (both ICO_VK_FAKE_LIMITS=moltenvk: the local read), a
-# desktop 16:9 window (lavapipe's own profile) and issue 179's Mali-G52 at 1x
-# into 1612x720 (TESTING.md's mali profile: no local read, so the split by
-# the band's snapshot, RdProfile.auraBand): every PNG byte for byte, the
+# desktop 16:9 window (lavapipe's own profile: no local read, the UINT views,
+# so the split by the band's snapshot, RdProfile.auraBand), Original 1x at 4:3
+# there, and issue 179's Mali-G52 at 1x into 1612x720 (TESTING.md's mali
+# profile: the band's snapshot too): every PNG byte for byte, the
 # same passes and attachment bytes (the split draws in the paste's own pass;
-# at the Mali's setting the copy of the band's rows may add copied bytes and
+# by the band's snapshot the copy of the band's rows may add copied bytes and
 # SCENE's colour one load, the one the whole paste's swap skips, never more
 # loads or any stores), the off run splitting nothing, every split at the
 # phone's setting with at most 32 band rows, at least one split over the
-# list, and at the Mali's setting at least one split by the band's snapshot,
-# each shading at most a quarter of SCENE's rows (the counter: the rows the
+# list, and at each setting without the local read at least one split by the
+# band's snapshot, each shading at most a quarter of SCENE's rows (the counter: the rows the
 # paste shades, before and after).  The path ran
 # (rd_fixture_require on the on run at the phone's setting): each fixture's
 # declared aura_paste_split, the pastes split (the count of the frame's
@@ -27,6 +28,7 @@
 # fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<a
 # fixture list> -DOUT=<a folder the test may write>
 cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+cmake_policy(SET CMP0057 NEW) # if(... IN_LIST ...) in a -P script
 include("${FIXTURE_HELPERS}")
 include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
 set(failures 0)
@@ -53,11 +55,12 @@ set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1
              ICO_VK_FAKE_NO_DUAL=1 ICO_VK_FAKE_NO_VERTEX_STORES=1 ICO_VK_FAKE_NO_DST=1
              ICO_VK_FAKE_NO_DYNAMIC=1 ICO_RD_UINT_VIEW=0)
 # lavapipe under the vendor fake keeps the desktop profile class (the device table's
-# TILE_COLUMNS reads the real vendor): the Mali's own tile-based columns that the split
-# reads, the band's snapshot and no UINT views, are given by ICO_RD_AURA_PASTE=band on
-# arm 1 and ICO_RD_UINT_VIEW=0 (a Mali-G52 has both from its class, rd_profile.c)
-set(ap1_mali band)
-set(settings phone enh43 desk mali)
+# TILE_COLUMNS reads the real vendor): ICO_RD_UINT_VIEW=0 gives it the Mali's lack of
+# UINT views (a Mali-G52 has it from its class, rd_profile.c)
+set(args_desk1x --resolution 1x --present 1280x960)
+set(env_desk1x "")
+set(settings phone enh43 desk desk1x mali)
+set(snapSettings desk desk1x mali) # no local read: the band's snapshot
 
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(apRe "stats: aura paste (on|off): ([0-9]+) split \\(([0-9]+) rows as the alpha alone, ([0-9]+) band rows\\), ([0-9]+) drawn whole")
@@ -65,7 +68,9 @@ set(trafficRe "stats: traffic: colour ([0-9.]+) MB loaded ([0-9.]+) MB stored, d
 
 set(compared 0)
 set(splitTotal 0)
-set(splitMali 0)
+foreach(s IN LISTS snapSettings)
+  set(splitSnap_${s} 0)
+endforeach()
 set(index 0)
 foreach(dump IN LISTS dumps)
   math(EXPR index "${index} + 1")
@@ -78,11 +83,7 @@ foreach(dump IN LISTS dumps)
       set(dir "${OUT}/${index}-${s}-${ap}")
       file(REMOVE_RECURSE "${dir}")
       file(MAKE_DIRECTORY "${dir}")
-      set(apv ${ap})
-      if(ap EQUAL 1 AND DEFINED ap1_${s})
-        set(apv ${ap1_${s}})
-      endif()
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${env_${s}} ICO_RD_AURA_PASTE=${apv}
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${common} ${env_${s}} ICO_RD_AURA_PASTE=${ap}
                               "${TOOL}" "${dump}" "${dir}-out.png" --pass-dump "${dir}" --stats ${args_${s}}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(rc EQUAL 77)
@@ -141,13 +142,13 @@ foreach(dump IN LISTS dumps)
       math(EXPR failures "${failures} + 1")
     endif()
     # the split draws in the paste's own pass: the same passes and bytes moved
-    # (at the Mali's setting the band's copy stands for the swap: the copies
+    # (without the local read the band's copy stands for the swap: the copies
     # may grow; the stores and the depth's traffic may not, and SCENE's colour
     # loads only by the one load the swap's pass skips: the whole paste's
     # swap leaves the pass begun after it unloaded, rd_replay.c s_swapFresh,
     # ICO_RD_SWAP_LOAD, while the band's pass keeps SCENE's rows outside the
     # band and so loads them)
-    if(s STREQUAL "mali")
+    if(s IN_LIST snapSettings)
       set(cmp_0 "${rest_0}")
       set(cmp_1 "${rest_1}")
       if(copied_1 LESS copied_0)
@@ -193,23 +194,23 @@ foreach(dump IN LISTS dumps)
         math(EXPR failures "${failures} + 1")
       endif()
     endif()
-    if(s STREQUAL "mali" AND split_1 GREATER 0)
+    if(s IN_LIST snapSettings AND split_1 GREATER 0)
       # the counter: the paste shaded every row of SCENE before, the band's
       # rows alone now, at most a quarter of them
       math(EXPR shaded "${rows_1} + ${band_1}")
       math(EXPR band4 "${band_1} * 4")
-      message(STATUS "${dump} mali: the paste shades ${band_1} of ${shaded} rows of SCENE with "
+      message(STATUS "${dump} ${s}: the paste shades ${band_1} of ${shaded} rows of SCENE with "
                      "the split (${shaded} without); copied ${copied_0} to ${copied_1} MB")
       if(band4 GREATER shaded)
-        message(SEND_ERROR "${dump} mali: ${band_1} band rows of ${shaded}: more than a quarter")
+        message(SEND_ERROR "${dump} ${s}: ${band_1} band rows of ${shaded}: more than a quarter")
         math(EXPR failures "${failures} + 1")
       endif()
       if(NOT err_1 MATCHES "aura paste: no local read here: the band's")
-        message(SEND_ERROR "${dump} mali: split without the band's snapshot line (the local read "
+        message(SEND_ERROR "${dump} ${s}: split without the band's snapshot line (the local read "
                            "taken where the profile has none?)")
         math(EXPR failures "${failures} + 1")
       endif()
-      math(EXPR splitMali "${splitMali} + ${split_1}")
+      math(EXPR splitSnap_${s} "${splitSnap_${s}} + ${split_1}")
     endif()
     math(EXPR splitTotal "${splitTotal} + ${split_1}")
     set(dirOff "${OUT}/${index}-${s}-0")
@@ -244,10 +245,15 @@ math(EXPR failures "${failures} + ${RDFX_FAILURES}")
 if(failures GREATER 0)
   message(FATAL_ERROR "rd_aura_paste_ab: ${failures} failures over ${ndumps} fixtures")
 endif()
-if(compared EQUAL 0 OR splitTotal EQUAL 0 OR splitMali EQUAL 0)
+foreach(s IN LISTS snapSettings)
+  if(splitSnap_${s} EQUAL 0)
+    message(SEND_ERROR "rd_aura_paste_ab: no paste split by the band's snapshot at the setting ${s}")
+    set(splitTotal 0)
+  endif()
+endforeach()
+if(compared EQUAL 0 OR splitTotal EQUAL 0)
   message(FATAL_ERROR "rd_aura_paste_ab: ${compared} targets compared, ${splitTotal} pastes split "
-                      "(${splitMali} by the band's snapshot at the Mali's setting) over "
-                      "${ndumps} fixtures: one at least of each expected")
+                      "over ${ndumps} fixtures: one at least of each setting expected")
 endif()
 message(STATUS "rd_aura_paste_ab: ${compared} targets the same bytes over ${ndumps} fixtures; "
                "${splitTotal} pastes split")

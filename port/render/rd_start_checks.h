@@ -163,6 +163,9 @@ typedef enum RdCheckId {
     RD_CHECK_FOG_ZTEST,      /* the fog's Z test by the depth test (rd_fog_ztest.c): on SCENE,
                                 its own frame, after the fog's own entry and the fog inside
                                 SCENE's pass */
+    RD_CHECK_AURA_BAND,      /* the aura's paste by its band alone where there is no local read
+                                (rd_aura_band.c): on SCENE, its own frame; makes nothing of its
+                                own */
     RD_CHECK_COUNT
 } RdCheckId;
 
