@@ -254,8 +254,12 @@ int main(int argc, char **argv)
     step();
     current_layout_id = PAUSE;
     const int asked = s_asked;
+    static const uint8_t loaded[4] = {77, 0, 0, 0};
+    CHECK(rd_write_png(name("slot1.png"), loaded, W, H, 0, 0), "the slot's own picture");
     shot_from_slot(1);
     settle();
+    CHECK(s_shot.state == SHOT_READY && texel("pause.png") == 77,
+          "loaded in play: the slot's picture is the pause picture (%d)", texel("pause.png"));
     CHECK(s_asked == asked, "a load in play asks for no picture of the menu (%d)", s_asked - asked);
 
     /* the pause picture beside the moment a load replaces, and back */
