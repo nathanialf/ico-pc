@@ -1249,7 +1249,7 @@ static int waits_case(int period, int burst, int role, int save)
         const int ms = (int)(b.waited_ms - a.waited_ms);
         const int n = (int)(b.refills_short - a.refills_short);
 
-        printf("   %d frames a call, %d vsyncs at once%s: %d waits, %d ms; this stream %d ms %d\n",
+        printf("   %d frames a call, %d vsyncs at once%s: %d waits, %d ms; this stream %d ms\n",
                period, burst, role == SECOND ? ", beside another" : "", n, ms, silent * 28 / 48);
         CHECK(n > 0);
         /* the log's time is the silence heard; beside another it has both */
