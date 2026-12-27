@@ -964,6 +964,7 @@ typedef struct AwayRun {
 
 static int away_pause;             /* the s at which the app goes to the background, 0: never */
 static int away_pause_s;           /* for so long; the game does not step there */
+static int away_quiet;             /* nothing is heard after it */
 static int away_film, away_film_s; /* a film's sound is open from this s on, for so long */
 static void (*away_event)(void);   /* called once, at 1 s */
 
@@ -1017,6 +1018,7 @@ static AwayRun away_run(const char *what, const Away *a, int count, int seconds)
             due += away_pause_s * 1000000L;
             sim_ns = t0 + (uint64_t)due * 1000u;
             ico_audio_sdl_pause(0);
+            pull_render = away_quiet ? quiet_render : loud_render;
             wake = due;
             plays = -1;
         }
@@ -1154,11 +1156,13 @@ static void test_request_stands(void)
     r = away_run("two bad windows, then 130 s in the background", two, 2, 180);
     CHECK(r.opens == 1 && r.period_ms > 99 && r.first >= 152000 && r.first <= 163000,
           "%d opens, %.0f ms a callback, the first after %d ms", r.opens, r.period_ms, r.first);
-    /* a longer period in use is not taken for one long punctual */
+    /* a longer period in use is not taken for one long punctual, in the
+       silence that would let the device be opened again at once */
     away_pause = 60;
+    away_quiet = 1;
     r = away_run("late every second, 130 s in the background", always, 1, 260);
     CHECK(r.opens == 1 && r.period_ms > 69, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
-    away_pause = 0;
+    away_pause = away_quiet = 0;
 
     /* a film limits the step, not the request */
     away_film = 22;
