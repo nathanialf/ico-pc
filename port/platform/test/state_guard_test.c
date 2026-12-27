@@ -598,10 +598,14 @@ int main(int argc, char **argv)
     setvbuf(stdout, NULL, _IONBF, 0); /* a guard's abort loses no line */
     if (argc == 3) {
 #ifdef GUARD_ASAN
-        /* its frames and their shadow are the sanitizer's own */
-        printf("two runs: not under the address sanitizer\n");
-        return 0;
+        const int asan = 1; /* its frames and their shadow are the sanitizer's own */
 #else
+        const int asan = 0;
+#endif
+        if (asan) {
+            printf("two runs: not under the address sanitizer\n");
+            return 0;
+        }
         if (ico_fiber_slot_save(0, &probe) == -1 && strcmp(ico_fiber_backend(), "asm") != 0) {
             printf("no save states on this backend (%s)\n", ico_fiber_backend());
             return 0;
@@ -609,8 +613,8 @@ int main(int argc, char **argv)
         return strcmp(argv[1], "--save") == 0
                    ? run_save(argv[2])
                    : run_load(argv[2], strcmp(argv[1], "--load-unrecorded") == 0);
-#endif
     }
+
     test_words();
     test_scan();
     test_needs();
