@@ -267,6 +267,7 @@ static struct {
     int leave;        /* the device is about to be opened again: fade out */
     uint64_t left_ns; /* when it had faded, 0: not yet */
     int tid;          /* the audio thread's number (Linux) */
+    unsigned busy;    /* ICO_AUDIO_BUSY_* since the last lead_step */
 } P;
 
 /* the totals at the last 10 s line (main thread) */
@@ -1433,8 +1434,9 @@ int ico_audio_sdl_devices(char names[][ICO_AUDIO_DEVICE_NAME_MAX], int max)
    rooms; on top of a period, as a callback stamps the sound once */
 #define LEAD_SILENT_NS 100000000u
 /* the longest it is waited for: a step up ends the crackle, a step down only
-   takes delay away.  A film's start waits for none: its sound ring is short,
-   and the fade is over before its first sounds are far in. */
+   takes delay away.  Past it the device is opened again with the sound still
+   playing, faded out and in.  A film's start waits for none: its sound ring
+   is short, and the fade is over before its first sounds are far in. */
 #define LEAD_SEEK_UP_NS 10000000000u
 #define LEAD_SEEK_DOWN_NS 300000000000u
 /* callbacks in a row that ask for another size before the device's period is
@@ -1454,7 +1456,17 @@ static struct {
     Uint64 was_ns;    /* the period before */
     unsigned said;    /* the windows at the last look for the log */
     const char *told; /* the reason last logged at this period */
+    int64_t lost_at;  /* P.lost as this period began, for the log */
+    Uint64 open_ns;   /* and when it did, 0: not noted yet */
 } lead;
+
+/* the kinds of a window not counted that the log has named, this run */
+static unsigned lead_busy_told;
+
+void ico_audio_sdl_busy(unsigned what)
+{
+    (void)__atomic_fetch_or(&P.busy, what, __ATOMIC_ACQ_REL);
+}
 
 static const char *lead_driver(void)
 {
@@ -1581,7 +1593,7 @@ static void lead_failed(void)
 {
     lead.tries++;
     lead.want = 0;
-    lead.l.no_help = 1; /* no further try with this device */
+    lead.l.off = 1; /* no further try with this device */
     lead.film_from = 0;
     lead.phase = LEAD_RETRIES;
     lead.from_ns = SDL_GetTicksNS();
@@ -1627,6 +1639,7 @@ static void lead_adopt(void)
     }
     lead.phase = LEAD_IDLE;
     lead.told = NULL;
+    lead.open_ns = 0;
     if (lead.want == 0) {
         lead_keep = 0;
     }
@@ -1646,7 +1659,7 @@ static void lead_adopt(void)
             lead_frames * 1000.0 / RATE);
     if (longer && period_ns < lead.was_ns + lead.was_ns / 8) {
         /* a device that sets its own period */
-        lead.l.no_help = 1;
+        lead.l.off = 1;
         ico_lead_took(&lead.l, 0);
         lead_hint(0);
         fprintf(stderr, "audio: the device keeps its own period; it stays at this one\n");
@@ -1713,6 +1726,7 @@ static void lead_device(void)
     device_rate = dev.freq;
     pull_period((int)((long long)frames * RATE / dev.freq));
     P_STORE(P.fresh, 1);
+    lead.l.busy = ICO_AUDIO_BUSY_DEVICE;
     SDL_UnlockAudioStream(stream);
     fprintf(stderr,
             "audio: the output moved to a device with another period: %d frames a callback (%.1f "
@@ -1734,40 +1748,65 @@ static int lead_size(Uint64 now)
         over[i] = P_LOAD(P.over[i]);
     }
     i = ico_lead_look(&lead.l, now, over, P_LOAD(P.lost), most);
-    if (lead.l.windows != windows && lead.l.said == ICO_LEAD_FEW) {
+    if (lead.l.windows != windows && lead.l.said == ICO_LEAD_FEW && lead.l.bad == 0 &&
+        lead.l.up == 0) {
         P_STORE(P.over_max_ns, 0); /* a punctual window: nothing of it counts */
     }
+    if (lead.l.dropped != 0) {
+        if (lead_can() && !lead.l.off) {
+            fprintf(stderr,
+                    "audio: %d ms a callback is not needed now: no callback came more than a "
+                    "period late for %d s\n",
+                    ico_lead_ms[lead.l.dropped], (int)(ICO_LEAD_KEEP_NS / 1000000000u));
+        }
+        lead.l.dropped = 0;
+    }
     if (!film && lead.film_from > lead.l.size) {
-        return lead.film_from;
+        /* or more, asked for before the film or in it: one open, not two */
+        return i > lead.film_from ? i : lead.film_from;
     }
     /* a shorter one waits for a film's end, but for the film's own limit */
     return film && i < lead.l.size && lead.l.size <= most ? lead.l.size : i;
 }
 
-static void lead_say(int to)
+/* `waited` ns for a quiet moment, which came or did not */
+static void lead_say(int to, Uint64 waited, int quiet)
 {
+    char after[80];
+
     const double own = (double)own_ns / 1e6, was = (double)period_ns / 1e6;
     const double is = to == 0 ? own : ico_lead_ms[to];
 
+    snprintf(after, sizeof(after), "%s after %.1f s",
+             quiet ? "in a quiet moment" : "with sound playing, as no quiet moment came",
+             (double)waited / 1e9);
     if (to > lead.l.size && to == lead.film_from) {
         fprintf(stderr,
                 "audio: the film is over: the output opens again with %d ms a callback, as before "
-                "it; every sound comes about %.0f ms later\n",
-                ico_lead_ms[to], (is - was) * 1.5);
+                "it; every sound comes about %.0f ms later (%s)\n",
+                ico_lead_ms[to], (is - was) * 1.5, after);
+    } else if (to > lead.l.size && lead.film_from != 0) {
+        fprintf(stderr,
+                "audio: the film is over: the output opens again with %d ms a callback, as asked "
+                "for before it; every sound comes about %.0f ms later (%s)\n",
+                ico_lead_ms[to], (is - was) * 1.5, after);
     } else if (to > lead.l.size) {
         fprintf(stderr,
                 "audio: the device's thread keeps coming late (up to %.0f ms; its period is %.0f "
                 "ms) and sound is lost: the output opens again with %d ms a callback; every sound "
-                "comes about %.0f ms later\n",
-                (double)P_LOAD(P.over_max_ns) / 1e6, was, ico_lead_ms[to], (is - was) * 1.5);
+                "comes about %.0f ms later (%s)\n",
+                (double)P_LOAD(P.over_max_ns) / 1e6, was, ico_lead_ms[to], (is - was) * 1.5, after);
     } else {
         fprintf(stderr,
                 "audio: %s: the output opens again with %.0f ms a callback; every sound comes "
-                "about %.0f ms sooner\n",
-                lead.l.no_help                 ? "the longer period did not help"
+                "about %.0f ms sooner (%s)\n",
+                lead.l.no_help && lead.l.useless == 0
+                    ? "the longer period did not help, one more try if sound goes on being lost"
+                : lead.l.no_help
+                    ? "the longer period did not help again, so no further try on this device"
                 : P_LOAD(pull_film) && to != 0 ? "a film plays"
                                                : "the device's thread has long been punctual",
-                is, (was - is) * 1.5);
+                is, (was - is) * 1.5, after);
     }
 }
 
@@ -1782,8 +1821,14 @@ static void lead_step(void)
 {
     const Uint64 now = SDL_GetTicksNS();
     Uint64 limit;
-    int want;
+    int want, quiet;
+    const unsigned busy = __atomic_exchange_n(&P.busy, 0u, __ATOMIC_ACQ_REL);
 
+    if (busy & ICO_AUDIO_BUSY_RESUME) {
+        /* no step ran while the app was in the background: that time was
+           neither late nor punctual */
+        ico_lead_rest(&lead.l);
+    }
     if (lead.phase >= LEAD_OPENS) {
         lead_waits(now);
         return;
@@ -1803,7 +1848,12 @@ static void lead_step(void)
         }
         return;
     }
+    lead.l.busy |= busy;
     lead_device();
+    if (lead.open_ns == 0) {
+        lead.open_ns = now;
+        lead.lost_at = P_LOAD(P.lost);
+    }
     want = lead_size(now);
     if (want == lead.l.size || (want > lead.l.size && !lead_can())) {
         if (lead.phase == LEAD_SEEKS) {
@@ -1817,15 +1867,25 @@ static void lead_step(void)
         lead.from_ns = now;
         P_STORE(P.loud_ns, now);
         P_STORE(P.seek, 1); /* the callback notes when it was last heard */
+        lead.want = 0;
+    }
+    if (want > lead.l.size && want != lead.want) {
+        const Uint64 waited = now - lead.from_ns;
+
+        /* raised by the window that ends as the limit is reached, or in the
+           longer wait of a step down: none left */
+        fprintf(stderr, "audio: %d ms a callback is asked for, at a quiet moment or in %d s\n",
+                ico_lead_ms[want],
+                waited < LEAD_SEEK_UP_NS ? (int)((LEAD_SEEK_UP_NS - waited) / 1000000000u) : 0);
     }
     lead.want = want;
     limit = want > lead.l.size ? LEAD_SEEK_UP_NS : P_LOAD(pull_film) ? 0 : LEAD_SEEK_DOWN_NS;
-    if (!lead_past(now, P_LOAD(P.loud_ns), LEAD_SILENT_NS + period_ns) &&
-        now - lead.from_ns < limit) {
+    quiet = lead_past(now, P_LOAD(P.loud_ns), LEAD_SILENT_NS + period_ns);
+    if (!quiet && now - lead.from_ns < limit) {
         return;
     }
     P_STORE(P.seek, 0);
-    lead_say(want);
+    lead_say(want, now - lead.from_ns, quiet);
     if (P_LOAD(pull_film) && want == ICO_LEAD_FILM && want < lead.l.size) {
         lead.film_from = lead.l.size;
     } else if (!P_LOAD(pull_film)) {
@@ -1837,6 +1897,17 @@ static void lead_step(void)
     P_STORE(P.leave, 1);
 }
 
+/* What a window that is not counted had in it, for the log */
+static const char *lead_busy_word(unsigned what)
+{
+    return what & ICO_AUDIO_BUSY_START    ? "the game was starting"
+           : what & ICO_AUDIO_BUSY_RESUME ? "the sound came back from a pause"
+           : what & ICO_AUDIO_BUSY_STATE  ? "a save state was loaded"
+           : what & ICO_AUDIO_BUSY_LOAD   ? "a stage was loaded"
+           : what & ICO_AUDIO_BUSY_DEVICE ? "the sound moved to another device"
+                                          : "graphics pipelines were made";
+}
+
 /* The 10 s line about the period, for a window with late callbacks or a step
    under way: what was measured and why the device is or is not opened again;
    0 with nothing to say, or the same reason as the last one logged. */
@@ -1846,14 +1917,15 @@ static int lead_text(char *out, size_t size)
         "too few to act on",
         "the device made up for them, so its period stays",
         "all in one half of the window, a bad stretch, so its period stays",
-        "a longer period needs a second such window in a row",
+        NULL, /* what the program did, below */
+        "a longer period needs a second such window within two minutes",
         "a longer period is asked for",
         "no longer period is allowed",
         "the longest period does not help",
     };
     const IcoLead *l = &lead.l;
     const char *then = found[l->said];
-    char halves[24];
+    char halves[24], busy[96];
 
     if (pull_render == NULL || (l->windows == lead.said && lead.phase == LEAD_IDLE)) {
         return 0;
@@ -1871,10 +1943,21 @@ static int lead_text(char *out, size_t size)
     } else if (lead.phase != LEAD_IDLE) {
         then = "the device is being opened again";
     }
-    if (then == lead.told) {
+    if (then == NULL) {
+        /* once for each kind */
+        const unsigned kind = l->said_busy & ~lead_busy_told;
+
+        if (kind == 0) {
+            return 0;
+        }
+        lead_busy_told |= kind;
+        snprintf(busy, sizeof(busy), "%s in it, so it does not count", lead_busy_word(kind));
+        then = busy;
+    } else if (then == lead.told) {
         return 0;
+    } else {
+        lead.told = then;
     }
-    lead.told = then;
     snprintf(halves, sizeof(halves), "in %d of 2 halves", l->said_halves);
     snprintf(out, size,
              "audio: the device's period: %.1f ms (%d frames at %d Hz, SDL %s; its own %.1f ms); "
@@ -1885,6 +1968,41 @@ static int lead_text(char *out, size_t size)
              (long long)(l->said_lost * 1000 / RATE), ICO_LEAD_DRY,
              ICO_LEAD_LOST_FRAMES * 1000 / RATE, then);
     return 1;
+}
+
+/* The end of every 10 s line: how the windows at this period went, and a
+   device to be opened again that waits.  `thread`: what lost_text's line
+   would say of the audio thread, in a block that has none. */
+static void lead_tail(char *out, size_t size, const char *thread)
+{
+    const IcoLead *l = &lead.l;
+    const Uint64 now = SDL_GetTicksNS();
+    const unsigned bad = l->found[ICO_LEAD_FIRST] + l->found[ICO_LEAD_UP] +
+                         l->found[ICO_LEAD_LONGEST] + l->found[ICO_LEAD_NO_HELP];
+    int n;
+
+    n = snprintf(
+        out, size,
+        "; windows of 10 s at this period: %u bad, %u not counted, %u late in one half only, %u "
+        "late with little lost, %u clean; %lld ms lost since it began%s",
+        bad, l->found[ICO_LEAD_BUSY], l->found[ICO_LEAD_STRETCH], l->found[ICO_LEAD_KEPT_UP],
+        l->found[ICO_LEAD_FEW],
+        (long long)(lead.open_ns != 0 ? (P_LOAD(P.lost) - lead.lost_at) * 1000 / RATE : 0), thread);
+    if (n > 0 && (size_t)n < size && lead.phase == LEAD_SEEKS) {
+        const int up = lead.want > l->size;
+
+        snprintf(out + n, size - (size_t)n,
+                 "; %d ms a callback has waited %.1f s for a quiet moment (%d s at most; the last "
+                 "sound %.0f ms ago)",
+                 lead.want == 0 ? (int)(own_ns / 1000000u) : ico_lead_ms[lead.want],
+                 (double)(now - lead.from_ns) / 1e9,
+                 (int)((up ? LEAD_SEEK_UP_NS : LEAD_SEEK_DOWN_NS) / 1000000000u),
+                 lead_past(now, P_LOAD(P.loud_ns), 0) ? (double)(now - P_LOAD(P.loud_ns)) / 1e6
+                                                      : 0.0);
+    } else if (n > 0 && (size_t)n < size && l->bad != 0 && l->up == 0) {
+        snprintf(out + n, size - (size_t)n, "; the last bad one ended %.0f s ago",
+                 (double)(now - l->bad) / 1e9);
+    }
 }
 
 /* An open left to its thread (lead_abandon) that has not returned; asked
@@ -1913,6 +2031,7 @@ int ico_audio_sdl_reopen(const char *name)
         return -1;
     }
     lead_reset();
+    ico_audio_sdl_busy(ICO_AUDIO_BUSY_DEVICE);
     if (stream != NULL) {
         SDL_DestroyAudioStream(stream);
         stream = NULL;
@@ -1946,6 +2065,7 @@ void ico_audio_sdl_flush(void)
     }
     pause_raw(1);
     pause_raw(0);
+    ico_audio_sdl_busy(ICO_AUDIO_BUSY_STATE);
     fprintf(stderr, "audio: the output's queue dropped after a save state's load\n");
 }
 
@@ -1961,6 +2081,9 @@ void ico_audio_sdl_pause_for(unsigned who, int paused)
         return;
     }
     pause_raw(act == ICO_PAUSE_HOLD_PAUSE);
+    if (act != ICO_PAUSE_HOLD_PAUSE) {
+        ico_audio_sdl_busy(ICO_AUDIO_BUSY_RESUME);
+    }
 }
 
 void ico_audio_sdl_pause(int paused)
@@ -2327,7 +2450,7 @@ static int audio_thread_wait(int tid, int *nice_now, double *ms)
    did not, with a callback far longer than its processor time or with late
    calls that followed no long one, by something outside the program (the
    sound system, a virtual machine's host). */
-static int lost_text(char *out, size_t size, uint64_t lock_wait_ns)
+static int lost_text(char *out, size_t size, uint64_t lock_wait_ns, char *thread, size_t room)
 {
     const int64_t lost = P_LOAD(P.lost);
     const uint64_t late = P_LOAD(P.late), ran = P_LOAD(P.late_ran);
@@ -2340,14 +2463,14 @@ static int lost_text(char *out, size_t size, uint64_t lock_wait_ns)
     IcoFollowNote f;
     double wait_ms = 0.0;
     int nice_now = 0, known, acted, n;
-    char thread[96] = "", place[192] = "no stream playing";
+    char place[192] = "no stream playing";
 
+    thread[0] = '\0';
     known = audio_thread_wait(tid, &nice_now, &wait_ms);
     if (known) {
         /* a new thread (a device opened again) counts from 0 */
-        snprintf(thread, sizeof(thread),
-                 "; its thread (nice %d) stood ready %.0f ms with no processor free", nice_now,
-                 wait_ms - (tid == P_at.tid ? P_at.cpu_wait_ms : 0.0));
+        snprintf(thread, room, "; its thread (nice %d) stood ready %.0f ms with no processor free",
+                 nice_now, wait_ms - (tid == P_at.tid ? P_at.cpu_wait_ms : 0.0));
     }
     ico_follow_note(&f);
     if (f.playing || f.cuts != P_at.follow.cuts || f.faster_ms != P_at.follow.faster_ms) {
@@ -2386,13 +2509,16 @@ static int lost_text(char *out, size_t size, uint64_t lock_wait_ns)
 
 void ico_audio_sdl_log_summary(void)
 {
-    char line[768];
+    char line[1024], lost[768], thread[96], tail[512];
     const uint64_t wait = P_LOAD(P.wait_max_ns); /* the summary zeroes it */
 
     if (ico_audio_sdl_summary_text(line, sizeof(line))) {
-        fprintf(stderr, "%s\n", line);
-        if (lost_text(line, sizeof(line), wait)) {
-            fprintf(stderr, "%s\n", line);
+        const int any = lost_text(lost, sizeof(lost), wait, thread, sizeof(thread));
+
+        lead_tail(tail, sizeof(tail), any ? "" : thread);
+        fprintf(stderr, "%s%s\n", line, tail);
+        if (any) {
+            fprintf(stderr, "%s\n", lost);
         }
     }
     if (lead_text(line, sizeof(line))) {

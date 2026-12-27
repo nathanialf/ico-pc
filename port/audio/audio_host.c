@@ -124,6 +124,17 @@ void ico_audio_host_set_stage(int stage)
     ico_sndn2_host_set_stage(stage);
 }
 
+void ico_audio_host_set_busy(unsigned what)
+{
+#ifdef ICO_AUDIO_SDL
+    if (what != 0) {
+        ico_audio_sdl_busy(what);
+    }
+#else
+    (void)what;
+#endif
+}
+
 void ico_audio_host_set_mirror(int on)
 {
     __atomic_store_n(&mirror_now, on ? 1 : 0, __ATOMIC_RELAXED);

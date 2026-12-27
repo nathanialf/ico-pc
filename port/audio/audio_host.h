@@ -93,6 +93,19 @@ int ico_audio_host_frames(int hz, unsigned int vsync_index);
    and the shutdown the run's count and loudest. */
 void ico_audio_host_set_stage(int stage);
 
+/* What the program did in this vsync that keeps the device's thread from a
+   processor for a while, whatever the machine (bits), named by the host loop
+   before each ico_audio_host_vsync (port/platform/busy_note.h).  A 10 s
+   window with one of them is not held against the device's period
+   (lead_follow.h).  RESUME, STATE and DEVICE are out_sdl.c's own. */
+#define ICO_AUDIO_BUSY_START 1u     /* the start, until the first stage is up */
+#define ICO_AUDIO_BUSY_LOAD 2u      /* a stage's load */
+#define ICO_AUDIO_BUSY_PIPELINES 4u /* graphics pipelines were made */
+#define ICO_AUDIO_BUSY_RESUME 8u    /* the output came back from a pause */
+#define ICO_AUDIO_BUSY_STATE 16u    /* a save state's load */
+#define ICO_AUDIO_BUSY_DEVICE 32u   /* the output moved to another device */
+void ico_audio_host_set_busy(unsigned what);
+
 /* Mirror mode's value, set by the host (port/game/options.c ico_opt_mirror)
    before ico_audio_host_init and at every step: this library reads no
    option itself, so its tests link without the config.  Read atomically by
@@ -197,6 +210,8 @@ void ico_audio_sdl_push(const int16_t *frames, int count);
    ahead the stream plays ICO_AUDIO_TRIM slower until it is under 32 ms
    (out_sdl.c, the file comment).  Never under the audio lock. */
 void ico_audio_sdl_game_step(int frames);
+/* ico_audio_host_set_busy's bits, for the window under way. */
+void ico_audio_sdl_busy(unsigned what);
 /* A film's PCM channels opened (1) or closed (0) (stream.c st_pcm_init and
    st_pcm_quit, under the audio lock): while open the pull path keeps the
    SPU2 at most 60 ms past the game's frames instead of 120 (out_sdl.c

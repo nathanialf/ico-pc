@@ -2148,6 +2148,11 @@ void ico_diag_set_pipelines_made(unsigned int n)
     pipes_made = n;
 }
 
+unsigned int ico_diag_pipelines_made(void)
+{
+    return pipes_made;
+}
+
 /* Android's ComponentCallbacks2 TRIM_MEMORY_* levels: 5, 10 and 15 come
    while the app runs and the device is low on memory; 20 when its screen
    is hidden (the app left the foreground), 40, 60 and 80 while it is in

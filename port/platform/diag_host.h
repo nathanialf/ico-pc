@@ -742,6 +742,8 @@ void ico_diag_startup_activity_poll(void);
 /* The pipelines made so far, for the low-memory line outside the start-up
    set. Any thread. */
 void ico_diag_set_pipelines_made(unsigned int n);
+/* the last of them, 0 before any (headless); the main thread */
+unsigned int ico_diag_pipelines_made(void);
 /* The note the file held when ico_diag_startup_activity_begin read it,
    whatever its version ("" none).  A batch's note and any note naming a
    pipeline of the VU vertex pre-pass is written through to the disc

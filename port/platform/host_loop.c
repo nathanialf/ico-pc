@@ -20,6 +20,7 @@
 #include "../ra/ra_host_port.h"
 #include "../save/mc_host.h"
 #include "arena.h"
+#include "busy_note.h"
 #include "diag_host.h"
 #include "fpenv.h"
 #include "host_loop.h"
@@ -175,6 +176,12 @@ void ico_host_step(void)
        On the device's clock nothing is rendered here (audio_host.h) */
     ico_audio_host_set_stage(stage_no);
     ico_audio_host_set_mirror(ico_opt_mirror());
+    {
+        static IcoBusyNote busy;
+
+        ico_audio_host_set_busy(
+            ico_busy_note(&busy, stage_no, systemStatus[6] != 0, ico_diag_pipelines_made()));
+    }
     ico_audio_host_vsync(ico_host_vsync_hz());
     profile.audioMs = ms_since(&t);
     /* the audio push is an SDL call */
