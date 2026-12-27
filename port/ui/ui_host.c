@@ -18,6 +18,7 @@
 #endif
 
 #include "font.h"
+#include "layout_hide.h"
 #include "photo_ui.h"
 #include "popup.h"
 #include "settings.h"
@@ -69,7 +70,7 @@ static void hostOverlayTop(const RdOverlayCtx *ctx, void *user)
 #endif
 
 #ifdef ICO_RD
-/* a hidden menu's sprites (layout_ext.h lt_ext_set_hidden) */
+/* a hidden menu's sprites (layout_hide.h) */
 static bool hostHides(const void *obj, RdSpace space)
 {
     return lt_ext_hides(obj, space == RD_SPACE_FULLFRAME) != 0;
