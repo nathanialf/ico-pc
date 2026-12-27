@@ -235,17 +235,24 @@ static int mem_zip(const char *zip_path, const IcoZipMem *e, int n, const char *
             mz_zip_writer_end(&z);
         } else {
             mz_zip_writer_end(&z);
-            FILE *f = ico_fopen(zip_path, "wb");
+            /* under another name until it is whole: a run ended half way
+               leaves no cut zip under this one */
+            char tmp[4200];
+
+            snprintf(tmp, sizeof(tmp), "%s.tmp", zip_path);
+            FILE *f = ico_fopen(tmp, "wb");
             const int wrote = f != NULL && fwrite(out, 1, out_size, f) == out_size;
 
             if (f != NULL && fclose(f) != 0) {
                 r = -1;
-            } else if (wrote) {
+            } else if (wrote && ico_rename_replace(tmp, zip_path) == 0) {
                 r = log != NULL ? 0 : 1;
             }
             if (r < 0) {
                 say(why, why_size, "cannot write", zip_path);
-                ico_remove(zip_path);
+                if (f != NULL) {
+                    ico_remove(tmp);
+                }
             }
             mz_free(out);
         }

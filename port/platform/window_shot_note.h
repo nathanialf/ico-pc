@@ -32,7 +32,8 @@ typedef struct ShotNote {
 
 /* The text without the characters' rows; the length */
 size_t shot_note_text(const ShotNote *n, char *buf, size_t size);
-/* dump the .rddump's path (its stem names the file), zip the finished zip */
-void window_shot_note(const char *dump, const char *zip);
+/* the game's thread: scene.txt's text now, a malloc block (NULL: no memory);
+   shot_write.h puts it into the zip */
+char *window_shot_note_take(size_t *len);
 
 #endif

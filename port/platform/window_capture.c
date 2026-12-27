@@ -19,6 +19,7 @@
 #include "host_loop.h"
 #include "hotkeys.h" /* ico_frame_dump_paths: frame_dump's names */
 #include "rd.h"
+#include "shot_work.h"
 #include "window_present.h"
 
 #define s_pres g_windowPres
@@ -107,7 +108,8 @@ int window_capture_due(void)
     }
     /* an earlier dump's presented picture (or the player's own) still owed:
        frame_dump would take its place */
-    const int busy = s_pres.presentPng[0] != '\0' || s_pres.reportZip[0] != '\0';
+    const int busy =
+        s_pres.presentPng[0] != '\0' || s_pres.reportZip[0] != '\0' || shot_work_busy();
     const int reason = ico_capture_trigger_take(&s_trig, in_opening(), busy, SDL_GetTicksNS());
 
     if (reason < 0) {

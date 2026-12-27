@@ -74,9 +74,11 @@ int ico_upscale_pictures_after(const char *present_png, const char *zip, int out
 int ico_upscale_pictures_step(int outcome);
 /* a present waits for its upscaler pictures */
 int ico_upscale_pictures_waiting(void);
-/* upscale_pictures_arm.c: ico_upscale_pictures_after and _step with the
-   renderer's outcome */
-void ico_upscale_pictures_after_present(const char *present_png, const char *zip);
+/* upscale_pictures_arm.c, the window's thread: the renderer's outcome now
+   (for ico_upscale_pictures_after, which runs on the pictures' worker,
+   shot_write.h), and each pump's ico_upscale_pictures_step, handed to that
+   worker when the outcome has come */
+int ico_upscale_pictures_outcome(void);
 void ico_upscale_pictures_pump(void);
 
 #ifdef __cplusplus

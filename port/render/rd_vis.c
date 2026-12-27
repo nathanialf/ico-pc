@@ -1906,7 +1906,7 @@ static void visWalk(void *user, int list, uint32_t index, const RdCmd *c, const 
     s_vis.skipL[s_vis.nSkip] = (uint8_t)list;
     s_vis.skipI[s_vis.nSkip] = index;
     s_vis.nSkip++;
-    rd__ledger_cull(c, v, w->f->number);
+    rd__ledger_cull(c, v, w->f);
     w->n.skipped++;
     if (v == RD_VIS_OCCLUDED) {
         w->n.occluded++;

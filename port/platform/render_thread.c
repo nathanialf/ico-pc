@@ -16,6 +16,7 @@
 #include "core_share.h"
 #include "cpu_keep.h"
 #include "cpu_place.h"
+#include "cpu_who.h"
 #include "diag_host.h"
 #include "exit_info.h"   /* exit_info_last_reason */
 #include "host_config.h" /* ico_host_logs_dir */
@@ -856,6 +857,18 @@ static void driver_tids(const CpuThreads *list)
     SDL_UnlockSpinlock(&s_drv.lock);
 }
 
+/* the list's names for the processor line (cpu_who.h) */
+static const char *who_list_name(const void *list, int i, uint64_t *id)
+{
+    const CpuThreads *l = list;
+
+    if (i >= l->n) {
+        return NULL;
+    }
+    *id = (uint64_t)l->t[i].tid;
+    return l->t[i].name;
+}
+
 void ico_render_thread_tick(void)
 {
     static uint32_t s_ticks;
@@ -904,6 +917,9 @@ void ico_render_thread_tick(void)
     }
     if (__atomic_load_n(&s_keepOn, __ATOMIC_ACQUIRE)) {
         keep_tick(list);
+    }
+    if (s_place.gameTid > 0) {
+        cpu_who_tick("/proc", (uint64_t)s_place.gameTid, list != NULL ? who_list_name : NULL, list);
     }
     __atomic_store_n(&s_tickOn, 1, __ATOMIC_RELEASE);
 }

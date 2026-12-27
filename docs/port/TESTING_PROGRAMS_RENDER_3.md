@@ -575,6 +575,10 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   the ring's words with no ring before, made and never used, made and used (`; the 32 MB ring it
   replaces was made 41.2 s before, last used 0.08 s before for 31 MB`), a new ring's note; short
   buffers cut and ended.
+- `rd_ledger_block_test.c` (`rd_ledger_block`; `rd_ledger.cmake`, CPU; [SCENE_LEDGER.md](SCENE_LEDGER.md)):
+  a block's models from made-up ledgers: a picture's triangles recorded less those left out, the largest
+  first and at most six, a model wholly out of the picture or of the block before not listed, a stage's
+  first block not given; the camera's eye and direction from its matrices (`rd_view_dir_math.c`).
 - `rd_ledger_test.c` (`rd_ledger`; `rd_ledger.cmake`, CPU; [SCENE_LEDGER.md](SCENE_LEDGER.md)):
   the scene ledger's tally and text from synthetic scenes. A model left out by each reason in
   ten ticks, twice in each, five of them between ticks: its row reads `never drawn; left out by

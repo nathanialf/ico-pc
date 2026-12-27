@@ -16,6 +16,7 @@ are [RHI.md](RHI.md).
 | `port/game/video_options.h`, `video_options.c` | the `[video]` keys, the presets, Auto aspect, the frame for the options in force |
 | `port/platform/window_host.h`, `window_host.c` | the SDL window, the device on it, the pacing loop, the 10 s stats lines, F11 |
 | `port/platform/window_pictures.h`, `window_pictures.c` | F12, the bug report's picture, photo mode's captures |
+| `port/platform/shot_work.h`, `shot_work.c`, `shot_write.h`, `shot_write.c` | the worker that writes F12's files, and what it writes |
 | `port/platform/upscale_pictures.h`, `upscale_pictures.c`, `upscale_pictures_arm.c` | F12's and the bug-report row's upscaler pictures: the request, the line naming them, the zip under its cap ([FSR 3.1 upscaling](#fsr-31-upscaling), "The upscaler's pictures") |
 | `port/platform/resize_settle.h`, `resize_settle.c` | a window being resized: when the output and when the scene's size follow, free of SDL ([A window being resized](#a-window-being-resized)) |
 | `port/platform/window_resize.h`, `window_resize.c` | the window's side of it: the size events, the pump, the picture while the system holds the window |
@@ -2540,6 +2541,26 @@ every second for 30 s) are [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)'s; `
 them (`port/platform/hotkeys.h`, header comment; `port/platform/window_pictures.c` (`frame_dump`);
 `port/platform/window_host.c` (`sweep_start`, `stats_fast_toggle`)).
 
+The press copies what only the game's thread may read (the frame's bytes and the tick before's,
+`rd_dump_frame_mem`; the DISPLAY frame's pixels; `scene.txt`'s text) and a worker writes the files
+in the order they were asked for (`port/platform/shot_work.c`, `port/platform/shot_write.c`): the
+`.png`, the zip, and what is added to that zip later. Built by the press, the zip held the game 2.7
+s on a two-core machine (issue 243). The frames, the `.png` and `scene.txt` are of the press. The
+log, `scene-ledger.txt` and `pictures.txt` are read as the worker makes the zip: they can hold what
+came after the press, and the ledger is the next stage's when that one has begun. The zip is written
+beside its place as `.zip.tmp` and renamed when whole (`port/platform/dump_zip.c`), so a game ended
+half way leaves no cut zip. Nothing is dropped: one press, one dump; a press waits only with 8 jobs
+or 256 MB waiting. The renderer writes `-present.png` as before. A frame, or a tick before, that
+cannot be copied (past 192 MiB, or no memory) is written to its file by the press and zipped by the
+worker. Two lines:
+
+```
+window: F12: the press held the game 21.4 ms (the render thread's work in flight 8.1, the frame 2.9, the tick before 2.7, the picture read back 6.8, the rest 0.9); a worker writes the files
+window: F12 at vsync V, Main tick T, frame F: wrote <dumps>/frame-<time>-v<V>.png and <dumps>/frame-<time>-v<V>.zip (with the tick before: ...); 1840 ms on the worker
+```
+
+(made-up figures). The window's close waits for the worker; `window_pictures_test` holds all of it.
+
 F12's `-present.png` is taken by the first present after F12 arms the capture, and the line saying
 it was written comes from a later pump, after which more presents may have run. So `present_once`
 notes `rd_last_present_info` of the first present that succeeds after the arming
@@ -2564,7 +2585,7 @@ below 1 one drawn between the tick before and the tick.
 
 With the tick before in the zip, F12 also arms the same present's own frame
 (`rd_dump_blended_arm`; the F12 line ends `; the next present's frame if between the ticks`). When
-that present is drawn between the ticks the renderer writes it, and the pump moves it into the zip
+that present is drawn between the ticks the renderer writes it, and the worker moves it into the zip
 (`ico_zip_move_file`) and says which present it was:
 
 ```

@@ -164,6 +164,33 @@ about 1 MB of static data (the mesh cache 576 KB: 36 bytes for each of the 16384
 four stage tables of about 90 KB with their textures: the stage in play, the replay's half, the
 stage being written and the report's copy; the kept text 40 KB).
 
+## A block's models
+
+The perf view line of a slow block ([ANDROID_DIAGNOSTICS.md](ANDROID_DIAGNOSTICS.md)) names the
+models that drew the most triangles in it (`rd_ledger_block.c`): the ledger at the block's end less
+the ledger at the block before, one pass over the rows a block on the game's thread. A draw the
+visibility test left out has its triangles added up too (the batches' index counts, on the render
+thread, outside the lock), so a model recorded but not in the picture is not listed. The block in
+which a stage began is not given.
+
+## What list 0's time follows
+
+The same line's fit: least squares of the main scene's measured GPU time against its triangles, and
+against its draws' boxes, over the blocks of play of one stage under one set of settings
+(`port/platform/view_block.h`). Another stage empties it, and so does a change of the resolution
+or the window's size, the preset or one of its rows, or the graphics API; the block of the change is
+left out. It needs 6 blocks. The boxes are the draws' screen rectangles added up, more than the
+pixels drawn, and like the target in the game's own 1x pixels, whatever the resolution.
+
+| The line says | It means |
+| --- | --- |
+| `triangles R^2 0.93 (2.00 ms + 0.500 ms a thousand)` | the time follows the triangles. With no such fit for the boxes: fewer or cheaper vertices. The boxes' fit alone: fewer pixels or a cheaper shader. Both: they rose and fell together, and the fit cannot tell them apart |
+| `triangles varied too little to tell (39.9 to 40.1k)` | their standard deviation is under 5 % of their mean (the player stood still), or the base is no better known than the time itself (`rd_perf_rank_fit_spread`, the vertex estimate's rule). A time wholly proportional to them would move by less than block times wander, so a slope would be made of that |
+| `triangles no relation shown (R^2 0.31; chance alone reaches 0.66)` | they varied, but unrelated numbers reach that R^2 in one run of twenty at this count of blocks (Student's t, two-sided; 0.66 at 6 blocks, 0.20 at 20), or the time fell as they grew (`falling`) |
+
+A fit is no measurement, and one in forty unrelated runs still passes (`view_block_test` holds the
+rate).
+
 ## The gate
 
 `tools/check_drop_ledger.py` (ctests `drop_ledger_gate` and `drop_ledger_gate_selftest`) fails

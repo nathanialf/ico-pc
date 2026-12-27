@@ -90,6 +90,7 @@ coverage_check_selftest 0.07
 coverage_corpus 0.07
 cpu_keep 0.00
 cpu_place 0.04
+cpu_who 0.03  # estimate: a pure CPU test
 credits 0.00
 credits_aug6 0.01
 credits_cn 0.00
@@ -878,6 +879,7 @@ rd_layout_gles_noperspective 5.61
 rd_layout_gles_vertex_blocks 4.92
 rd_layout_mali 0.27
 rd_ledger 0.10
+rd_ledger_block 0.03  # estimate: a pure CPU test
 rd_list_draws 0.00
 rd_live_held_ab 147.00
 rd_live_pic_ab 117.60
@@ -1861,6 +1863,7 @@ stall_coincide 0.00
 start_box 0.00
 start_guard 0.01  # estimate: unmeasured, a new test of pure functions
 start_order 0.1  # estimate: a run on a build PC (linux-x64, gcc)
+view_block 0.03  # estimate: a pure CPU test
 voice_note 0.05  # estimate: a local time on the build PC (linux-x64-window, 2026-12-24)
 win_bridge 6.1  # estimate: a local time on the build host (linux-x64, gcc), its waits at their limits
 start_lettering 0.08
@@ -2055,6 +2058,7 @@ window_made 0.01  # estimate: a local time on the build host (linux-x64, gcc): m
 window_own 0.2  # estimate: a run on a build PC (linux-x64, gcc)
 window_cutscene 0.01  # estimate: a pure CPU test
 window_pause 0.01  # estimate: a pure CPU test
+window_pictures 0.10  # estimate: a pure CPU test
 window_scene 0.00
 window_size 0.01  # estimate: a local time on the build host (linux-x64, gcc): no window, a made-up clock
 window_soft 4  # estimate: a run on a build host (linux-x64, gcc): made-up facts, no child process

@@ -104,6 +104,35 @@ question it decides:
   was held off its cores by other threads, the scheduler's doing, and the two-core pin (the game
   and render threads kept to cores 6-7 on the Helio G85) is the question; a thread that ran little
   and waited little waited on something else (the GPU, a present, a lock). Decides the pin.
+- **Who had the processor** (every platform; `window: processor in 10.0 s on 2 cores (20.0 s in
+  all): this game 11.5 s, other programs 5.0 s, steal 2.2 s, idle 1.2 s; ran / stood ready: game
+  3.8 / 0.2 s, render 6.0 / 0.5 s, sound 0.5 / 1.2 s, shader compile 0.5 / 0.5 s (2 threads), the
+  game's other threads 0.8 s (read in 0.25 ms)`; the unit test's made-up figures; `cpu_who.h`).
+  One line at the end of a block of play or of a cutscene. A thread that stood ready long had no
+  core: with `other programs` or `steal` high another program, or a virtual machine's host, had
+  it; with both low the game's own threads did, or a virtual machine's host that reports no steal:
+  steal 0.0 proves nothing there, and the time the host took is counted as this game's or idle, so
+  the game looks slower and not robbed. Read once a block on the thread that writes the
+  10 s lines, never in a picture; the line says what the reading took. On Android the log's own
+  thread reads instead, once a second with the thread list it has (`on the log's thread`), and the
+  game's thread takes the last reading. The threads are found by
+  their names, the list searched again only while the render or the sound thread is missing
+  (at the blocks 1, 2, 4, 8 ... since) and every 30th block (on Windows by a short thread of its
+  own, whose result the next block takes). What is read:
+
+  | System | The threads | Stood ready | The machine | Steal |
+  | --- | --- | --- | --- | --- |
+  | Linux | `/proc/self/task/<tid>/schedstat` | the same file | `/proc/stat` | its steal column; 0 also where the host reports none |
+  | Android | the same | the same | refused to apps: `the other programs' and the steal time not readable (EACCES)`, said once and not asked again | - |
+  | Windows | `GetThreadTimes` | not given | `GetSystemTimes` | not given |
+  | macOS, iOS | `thread_info` | not given | `host_statistics` | not given |
+
+  A figure the system does not give is said not to be given, never 0. `no thread followed`: none of
+  that name (Direct3D's pipeline workers have none, their time is in `the game's other threads`; a
+  sound thread of a sound server's library may be named otherwise). The lines have no cap: about
+  300 bytes a block, 115 KB an hour, in a log that is one file a run without a size limit
+  ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)) and that took 23 MB an hour in a long run on a
+  slow machine; the slow minutes they are for can come at any hour.
 - **The threads and their cores** (`window: threads: 31; kept to cores 6-7: ico_pc (the game
   thread), ico-render; on 0-7: ico-submit, mali-cmar-backend, mali-utility-wo, mali-mem-purge,
   ico-gpu-sysfs and 24 more`; once after the game thread's pin, again at a 10 s block when the
@@ -661,6 +690,29 @@ a phone's.
   class and estimate is a candidate (34 classes can qualify; the table holds 48 and drops only the
   smallest past that). Decides the next release's work: the first entry is the largest measured or
   estimated saving on this phone in this scene.
+- `window: perf view: stage 22 play (...), camera at (130, -20, 40) looking along (1.00, 0.00, 0.00),
+  zoom 100 % at the block's end, from (100, -20, 0) along (0.00, 0.00, 1.00), 50 units and 90
+  degrees on the way; counted: 38 models drew 40.0k triangles a picture, the most fall_a 20.0k
+  (50 %) in 12.0 draws, wall 10.0k (25 %) in 4.0 draws and 1.5 left out unseen (no GPU time is
+  measured a model); list 0 (the main scene): measured 24.5 of the picture's 33.0 ms GPU (spans,
+  the GPU's waits for commands inside), counted 96 draws, 40.0k triangles, 5.25 Mpx of draws'
+  boxes (3 draws without one) on a target of 0.75 Mpx (the game's own 1x pixels, whatever the
+  resolution); vertices against pixels: not measured, a fit over 6 blocks of this stage and these
+  settings: triangles R^2 1.00 (2.00 ms + 0.500 ms a thousand), boxes varied too little to tell
+  (5.25 to 5.25 Mpx)`
+  (the unit test's made-up figures; `view_block.h`): what was in view in a slow block of play.
+  Printed by the ranked line's own rule (`RdPerfRankVerdict.below`: the presents or the game under
+  95 % of their rate), in play alone, at most one a block and 720 a run; the 720th ends `; the last
+  of this run's 720 view lines`. The camera is the last closed frame's, looked at once a second.
+  The models are the scene ledger's counts over the block ([SCENE_LEDGER.md](SCENE_LEDGER.md)), a
+  picture's: those recorded less those the port's visibility test left out. List 0's time is the
+  one the classes line has (its time stamps; on OpenGL `spans, the GPU's waits for commands
+  inside`; on a tile-based GPU part of its work may be billed to the stretch before it). No backend
+  has a pipeline statistics or a sample query in use, so list 0's vertices and pixels are not
+  measured apart, and no query is added for it: the fit says instead which of the two counts the
+  measured time follows from block to block, and when the blocks cannot show it
+  ([SCENE_LEDGER.md](SCENE_LEDGER.md#what-list-0s-time-follows)). No figure of the line is one of
+  a model's cost.
 - `window: performance profile (every 300 s of the run, 4 scenes, profile 1 of the run):` then one
   line a scene, `window: performance profile: stage 3 play: 18 blocks (180 s, 3024 pictures); a
   picture's GPU work median 47.5 ms, worst 109 ms; presented fps median 16.9, lowest block 12.4,
@@ -1212,7 +1264,8 @@ causes in it, each on its own lines. The lines to read, in the log's order:
   render thread every dump has, at most 192 MiB) and hands it to one worker thread
   (`port/platform/dump_auto.c`), which builds the zip, adds the skin check's sidecar, prunes the
   slow zips to the newest three and notes the result; the game thread prints it at its next vsync.
-  F12 and the Settings bug-report picture (user actions) are unchanged.
+  F12 and the Settings bug-report picture (user actions) have a worker of their own, which drops
+  nothing ([DISPLAY.md](DISPLAY.md), `port/platform/shot_work.h`).
 - **The line.** `window: slow-scene dump: 3.1 ms on the game thread, 912 ms on the worker (7234408
   bytes of frame into slow-20261110-120000.zip)` (and `skin-check capture` the same), then the
   existing text line. Read the game-thread figure against the "late by" lines: it is the whole cost

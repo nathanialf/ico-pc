@@ -40,9 +40,10 @@ void rd__ledger_tex_replaced(const char *name);
 /* rd_note_cull_drop: the game's box cull left out model's object (part
    -1, rule 2), node (rule 2) or part (rule 3); views the cameras tested */
 void rd__ledger_box(const char *model, int part, int rule, int views);
-/* rd_vis.c: the replay of frame left c out (RD_VIS_* verdict v); and the
-   picture's start (counted whatever the test's mode) */
-void rd__ledger_cull(const RdCmd *c, int v, uint32_t frame);
+/* rd_vis.c: the replay of frame f left its command c out (RD_VIS_* verdict
+   v; c's payload read by the verdict already); and the picture's start
+   (counted whatever the test's mode) */
+void rd__ledger_cull(const RdCmd *c, int v, const RdFrame *f);
 void rd__ledger_picture(uint32_t frame);
 /* rd_post / rd_shadow_tris: an effect recorded */
 void rd__ledger_post(int kind, const RdPostParams *p);

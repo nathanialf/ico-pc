@@ -842,6 +842,24 @@ int main(int argc, char **argv)
     CHECK(entry_is(&z, "ico-pc.log", text, sizeof(text) - 1));
     mz_zip_reader_end(&z);
 
+    /* written under another name until it is whole: one that cannot be leaves
+       the zip there was as it was, and no .tmp stays beside a good one */
+    {
+        char tmp[1210];
+
+        snprintf(tmp, sizeof(tmp), "%s.tmp", zip);
+        CHECK(ico_path_kind(tmp, NULL, NULL) == -1);
+        CHECK(ico_mkdir(tmp) == 0);
+        CHECK(put(dump, rd, sizeof(rd)) == 0);
+        CHECK(ico_frame_dump_zip(zip, dump, NULL, NULL, why, sizeof(why)) == -1);
+        CHECK(ico_path_kind(dump, NULL, NULL) == 0);
+        memset(&z, 0, sizeof(z));
+        CHECK(mz_zip_reader_init_file(&z, zip, 0));
+        CHECK(mz_zip_reader_get_num_files(&z) == 2);
+        mz_zip_reader_end(&z);
+        CHECK(ico_rmdir(tmp) == 0);
+    }
+
     /* an unreadable log: the dump alone, still a zip */
     CHECK(put(dump, rd, sizeof(rd)) == 0);
     snprintf(log, sizeof(log), "%s/no-such.log", argv[1]);

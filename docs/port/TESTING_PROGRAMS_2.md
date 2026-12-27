@@ -1936,3 +1936,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   languages (`place_line`).
 - `window_pause_test.c`: what the renderer is told of each closed frame, paused and in play, over every
   menu screen with and without a movie (`window_pause`).
+- `cpu_who_test.c`: who had the processor in a 10 s block: the threads' names, `/proc/stat`'s text with
+  and without steal, the line word for word (Android's refusal, a system without a waited time, a thread
+  made in the block left out), when the thread list is searched, on Linux the reader over a made-up
+  `/proc` tree (a refused `/proc/stat` not asked for again) and the log thread's tick over it, and a line
+  from the system the test runs on (`cpu_who`).
+- `view_block_test.c`: what was in view in a slow block: the line word for word standing still, moving with
+  the fits, and with nothing known; the run's cap and its last line; the fits against an exact line, a
+  player standing still, unrelated points and changed settings
+  (`view_block`).
+- `window_pictures_test.c`: F12 and Settings' picture for a bug report through the real window, zip and PNG
+  code with a made-up frame: the press returns while another thread makes the zip, the entries, their order
+  and bytes, one dump a press, what comes later added after it, the notice after both, a frame too large to
+  copy, a tick before that cannot be copied, a zip that cannot be written (`window_pictures`; the window build).
