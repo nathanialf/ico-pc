@@ -1155,10 +1155,13 @@ foreach(_t state_keys state_replaced)
     endif()
 endforeach()
 target_compile_definitions(state_keys_test PRIVATE
-    ICO_STATE_HOST_SRC="${CMAKE_SOURCE_DIR}/port/game/state_host.c")
+    ICO_STATE_HOST_SRC="${CMAKE_SOURCE_DIR}/port/game/state_host.c"
+    ICO_MAIN_HOST_SRC="${CMAKE_SOURCE_DIR}/port/platform/main_host.c")
 target_sources(state_replaced_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform/state_file.c")
 target_compile_definitions(state_replaced_test PRIVATE ico_rename_replace=test_rename_replace
-                                                       ico_remove=test_remove)
+                                                       ico_remove=test_remove
+                                                       ico_fopen=test_fopen
+                                                       ico_fsync=test_fsync)
 
 # state_shot: a save's picture and the pause picture (state_shot.inc) over a
 # renderer of the test's: a save while the pause picture is still asked for.

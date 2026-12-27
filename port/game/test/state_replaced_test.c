@@ -6,6 +6,9 @@
  * nothing kept.  Every file move that can fail, failed in turn, and the
  * program ended at every step (the calls after it do nothing): both states
  * are still there, and ico_state_swap_recover puts them where they belong.
+ * A Quick save over a full slot and a Bring back, whole, ended at every file
+ * they move, remove or open for writing (testEnds), the next start's recovery
+ * too: each state has its own picture beside it, or none, whichever had one.
  * The two files are compiled in with ico_rename_replace as the test's own.
  * The [dev] load value's three fields.  CPU only. */
 #include <stdio.h>
@@ -24,9 +27,28 @@ static char s_dir[512];
    everything from it on does (the program ended there) */
 #undef ico_rename_replace
 int ico_rename_replace(const char *from, const char *to);
+#undef ico_remove
+int ico_remove(const char *path);
 int test_rename_replace(const char *from, const char *to);
 int test_remove(const char *path);
+FILE *test_fopen(const char *path, const char *mode);
 static int s_renames, s_fail, s_fail2, s_dead;
+
+/* the program ends at the s_end'th file moved, removed or opened for writing
+   (0: never); s_half: that one opened, and cut short after its first bytes */
+static int s_ends;                      /* testEnds runs */
+static int s_ops, s_end, s_half, s_cut; /* s_cut: it was one opened */
+
+static int ended(void)
+{
+    return s_end != 0 && s_ops >= s_end;
+}
+
+static int endsHere(void)
+{
+    s_ops++;
+    return ended();
+}
 
 static int dead(void)
 {
@@ -36,18 +58,52 @@ static int dead(void)
 int test_rename_replace(const char *from, const char *to)
 {
     s_renames++;
-    if (dead() || s_renames == s_fail || s_renames == s_fail2) {
+    if (endsHere() || dead() || s_renames == s_fail || s_renames == s_fail2) {
         return -1;
+    }
+    if (s_ends) {
+        /* ico_rename_replace without its wait for the disk, a tenth of a
+           second for each of thousands */
+        (void)remove(to);
+        return rename(from, to);
     }
     return ico_rename_replace(from, to);
 }
 
-#undef ico_remove
-int ico_remove(const char *path);
-
 int test_remove(const char *path)
 {
-    return dead() ? -1 : ico_remove(path);
+    return endsHere() || dead() ? -1 : ico_remove(path);
+}
+
+#undef ico_fopen
+FILE *ico_fopen(const char *path, const char *mode);
+
+FILE *test_fopen(const char *path, const char *mode)
+{
+    if (mode[0] == 'r') {
+        return ended() ? NULL : ico_fopen(path, mode);
+    }
+    const int was = ended();
+    if (endsHere()) {
+        s_cut |= !was;
+        if (!was && s_half) {
+            FILE *f = ico_fopen(path, "wb");
+            if (f != NULL) {
+                fputs("1 2f", f);
+                fclose(f);
+            }
+        }
+        return NULL;
+    }
+    return ico_fopen(path, mode);
+}
+
+/* no wait for the disk: thousands of saves are made here */
+int test_fsync(FILE *f);
+
+int test_fsync(FILE *f)
+{
+    return fflush(f);
 }
 
 static void failAt(int n, int ended)
@@ -95,13 +151,17 @@ static void put(const char *name, const char *text)
     }
 }
 
+static const char *const s_names[] = {
+    "slot1.ics",          "slot1.png",          "slot1-replaced.ics",
+    "slot1-replaced.png", "slot1.ics.tmp",      "slot1.ics.swap.tmp",
+    "slot1.png.swap.tmp", "slot1.png.keep.tmp", "slot1.ics.move.tmp"};
+
+enum { NAMES = sizeof s_names / sizeof s_names[0] };
+
 static void clean(void)
 {
-    static const char *const n[] = {"slot1.ics",          "slot1.png",         "slot1-replaced.ics",
-                                    "slot1-replaced.png", "slot1.ics.tmp",     "slot1.ics.swap.tmp",
-                                    "slot1.png.swap.tmp", "slot1.png.keep.tmp"};
-    for (size_t i = 0; i < sizeof n / sizeof n[0]; i++) {
-        (void)ico_remove(at(n[i]));
+    for (int i = 0; i < NAMES; i++) {
+        (void)ico_remove(at(s_names[i]));
     }
 }
 
@@ -269,7 +329,7 @@ static void testCut(void)
         failAt(0, 0);
         (void)ico_state_swap_recover(s_dir, 1);
         CHECK(whole(), "ended at move %d: both states in their places", k);
-        CHECK(k == 4 || pictured(), "ended at move %d: with their pictures", k);
+        CHECK(pictured(), "ended at move %d: with their pictures", k);
         CHECK(ico_state_swap_recover(s_dir, 1) == 0, "once");
     }
     /* both places taken: a third state is left, and no swap goes over it */
@@ -288,13 +348,6 @@ static void testCut(void)
     CHECK(ico_state_swap_recover(s_dir, 1) == 1 && is("slot1.ics", "old") &&
               is("slot1.png", "old picture"),
           "the slot has its state and picture again");
-    /* ended after them, its picture still aside */
-    clean();
-    put("slot1.ics", "new");
-    put("slot1.png", "new picture");
-    put("slot1-replaced.ics", "old");
-    put("slot1.png.keep.tmp", "old picture");
-    CHECK(ico_state_swap_recover(s_dir, 1) == 1 && whole() && pictured(), "the picture follows");
     /* an emptied slot with a kept state is nothing cut short */
     clean();
     put("slot1-replaced.ics", "old");
@@ -306,6 +359,179 @@ static void testCut(void)
     CHECK(is("slot1-replaced.ics", NULL) && is("slot1-replaced.png", NULL) &&
               is("slot1.ics.swap.tmp", NULL),
           "cleared");
+    clean();
+}
+
+/* ------------------------------------------------- ended at every file */
+
+static int s_picA, s_picB, s_haveB; /* what the two states had */
+
+static void full(void)
+{
+    clean();
+    put("slot1.ics", "state A");
+    if (s_picA) {
+        put("slot1.png", "picture A");
+    }
+    if (s_haveB) {
+        put("slot1-replaced.ics", "state B");
+        if (s_picB) {
+            put("slot1-replaced.png", "picture B");
+        }
+    }
+}
+
+/* the new state's own picture, written by its own thread */
+static void newPicture(void)
+{
+    if (!endsHere()) {
+        put("slot1.png", "picture N");
+    }
+}
+
+/* perform_save's and save_finished's order (state_host.c; state_keys_test.c
+   holds its text to it); when: the new picture lands before the state's file
+   is written, after it, or once the old one's is settled */
+static void quickSave(int when)
+{
+    (void)ico_state_swap_recover(s_dir, 1);
+    (void)ico_state_picture_aside(s_dir, 1, ICO_STATE_PICTURE_ASIDE);
+    ico_state_file_keep_old(at("slot1-replaced.ics"));
+    if (when == 0) {
+        newPicture();
+    }
+    const IcoStateResult r = save(at("slot1.ics"), 7);
+    if (when == 1) {
+        newPicture();
+    }
+    (void)ico_state_picture_aside(s_dir, 1,
+                                  r != ICO_STATE_OK ? ICO_STATE_PICTURE_BACK
+                                  : s_keptOld       ? ICO_STATE_PICTURE_KEPT
+                                                    : ICO_STATE_PICTURE_GONE);
+    if (when == 2) {
+        newPicture();
+    }
+}
+
+/* a state's own picture beside it, or none where it had none */
+static int own(const char *state, const char *png)
+{
+    if (is(state, "state A")) {
+        return is(png, s_picA ? "picture A" : NULL);
+    }
+    if (is(state, "state B")) {
+        return is(png, s_picB ? "picture B" : NULL);
+    }
+    return is(png, NULL) || (!is(state, NULL) && is(png, "picture N"));
+}
+
+static int settled(int swap)
+{
+    const int inSlot = is("slot1.ics", "state A"), kept = is("slot1-replaced.ics", "state A");
+    const int bothThere =
+        !s_haveB || is("slot1.ics", "state B") || is("slot1-replaced.ics", "state B");
+
+    return inSlot + kept == 1 && (!swap || bothThere) && own("slot1.ics", "slot1.png") &&
+           own("slot1-replaced.ics", "slot1-replaced.png") && is("slot1.ics.tmp", NULL) &&
+           is("slot1.ics.swap.tmp", NULL) && is("slot1.png.swap.tmp", NULL) &&
+           is("slot1.png.keep.tmp", NULL) && is("slot1.ics.move.tmp", NULL);
+}
+
+static void run(int swap, int when)
+{
+    if (swap) {
+        (void)ico_state_swap_replaced(s_dir, 1);
+    } else {
+        quickSave(when);
+    }
+}
+
+/* the folder as an end left it, for the next starts that end too */
+static struct {
+    unsigned char bytes[4096];
+    size_t n;
+    int there;
+} s_left[NAMES];
+
+static void folderKeep(void)
+{
+    for (int i = 0; i < NAMES; i++) {
+        FILE *f = fopen(at(s_names[i]), "rb");
+
+        s_left[i].there = f != NULL;
+        s_left[i].n = f != NULL ? fread(s_left[i].bytes, 1, sizeof s_left[i].bytes, f) : 0;
+        CHECK(s_left[i].n < sizeof s_left[i].bytes, "%s fits", s_names[i]);
+        if (f != NULL) {
+            fclose(f);
+        }
+    }
+}
+
+static void folderBack(void)
+{
+    clean();
+    for (int i = 0; i < NAMES; i++) {
+        FILE *f = s_left[i].there ? fopen(at(s_names[i]), "wb") : NULL;
+
+        if (f != NULL) {
+            CHECK(fwrite(s_left[i].bytes, 1, s_left[i].n, f) == s_left[i].n, "%s", s_names[i]);
+            fclose(f);
+        }
+    }
+}
+
+static void testEnds(void)
+{
+    int points = 0;
+
+    s_ends = 1;
+
+    for (int c = 0; c < 64; c++) {
+        const int swap = c >= 48, when = swap ? 0 : c / 16;
+
+        s_picA = c & 1;
+        s_picB = (c >> 1) & 1;
+        s_haveB = (c >> 2) & 1;
+        s_half = (c >> 3) & 1;
+        if ((swap && !s_haveB) || (s_picB && !s_haveB)) {
+            continue;
+        }
+        s_end = s_ops = 0;
+        full();
+        run(swap, when);
+        const int last = s_ops;
+        CHECK(settled(swap), "%d: not cut short: all in place", c);
+        for (int n = 1; n <= last; n++) {
+            full();
+            s_ops = s_cut = 0;
+            s_end = n;
+            run(swap, when);
+            s_end = s_ops = 0;
+            if (s_half && !s_cut) {
+                continue; /* no file was being written: as without s_half */
+            }
+            points++;
+            folderKeep();
+            (void)ico_state_swap_recover(s_dir, 1);
+            const int steps = s_ops;
+            CHECK(settled(swap), "%s, case %d, ended at file %d of %d: each its own picture",
+                  swap ? "Bring back" : "Quick save", c, n, last);
+            CHECK(ico_state_swap_recover(s_dir, 1) == 0, "once");
+            /* and the next start ended too */
+            for (int m = 1; m <= steps && when == 0; m++) {
+                folderBack();
+                s_ops = 0;
+                s_end = m;
+                (void)ico_state_swap_recover(s_dir, 1);
+                s_end = 0;
+                (void)ico_state_swap_recover(s_dir, 1);
+                CHECK(settled(swap), "%s, case %d, ended at file %d, the next start at its %d",
+                      swap ? "Bring back" : "Quick save", c, n, m);
+            }
+        }
+    }
+    s_half = s_ends = 0;
+    CHECK(points > 150, "%d ends tried", points);
     clean();
 }
 
@@ -356,6 +582,7 @@ int main(int argc, char **argv)
     testSwap();
     testWriteFails();
     testCut();
+    testEnds();
     testPicture();
     testParse();
     return ico_check_summary("state_replaced");

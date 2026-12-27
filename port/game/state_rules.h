@@ -106,13 +106,16 @@ int ico_state_swap_replaced(const char *dir, int slot);
    between its two places (slot<n>.ics.swap.tmp) goes back into the slot when
    the slot has none, else beside it as the one kept; with both taken it
    stays under its name and nothing is moved.  A slot emptied by a save that
-   did not end (slot<n>.ics.tmp is there) has the replaced state again.  The
-   pictures follow their states.  1: something was put back (a line says
-   what); 0: nothing left; -1: a state still lies between. */
+   did not end has the replaced state again.  The pictures follow their
+   states: a line written before the first file moves (slot<n>.ics.move.tmp,
+   removed last) names each state and picture by its contents, so it does not
+   matter where the program ended.  No writer may be at work.
+   1: something was put back (a line says what); 0: nothing left; -1: a state
+   still lies between. */
 int ico_state_swap_recover(const char *dir, int slot);
 
 /* The picture of the state a Quick save replaces, while the new one's is
-   written to the slot's name: ASIDE before the save; then, as the write
+   written to the slot's name: ASIDE before the writer starts; then, as the write
    ended, KEPT (with the state kept), GONE (the state could not be kept) or
    BACK (the save failed: the slot has its state and picture as before).
    0, or -1 when the file could not be moved. */

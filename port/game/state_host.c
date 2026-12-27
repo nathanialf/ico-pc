@@ -1501,18 +1501,23 @@ static void perform_save(int slot, int keep)
             (void)ico_state_swap_recover(ico_state_dir(), slot);
         }
         ico_state_file_keep_old(s_save.keeps ? old : NULL);
+        if (s_save.keeps) {
+            /* before the writer can move anything: a program that ends from
+               here on leaves what ico_state_swap_recover puts right */
+            replaced_picture(slot, ICO_STATE_PICTURE_ASIDE);
+        }
     }
     /* the symbols record is made there first (save_syms), not here */
     r = ico_state_file_write_with(s_save.path, h, secs, SEC_COUNT, save_syms, NULL);
     if (r != ICO_STATE_OK) {
+        if (s_save.keeps) {
+            replaced_picture(slot, ICO_STATE_PICTURE_BACK);
+        }
         copy_free(&s_save.copy);
         done(0, slot, r, "the writer could not start");
         return;
     }
     s_save.slot = slot;
-    if (s_save.keeps) {
-        replaced_picture(slot, ICO_STATE_PICTURE_ASIDE);
-    }
 #ifndef ICO_HEADLESS
     /* the picture: the pause picture's copy, else the next presented frame
        (the window asks ico_state_wants_thumbnail after this poll's step) */

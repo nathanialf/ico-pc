@@ -314,21 +314,216 @@ static int swap_files(const SwapPaths *p)
     return 0;
 }
 
+/* --- what a Quick save or a Bring back is about to move (slot<n>.ics.move.tmp) ---
+
+   The files' names alone do not say how far one that was cut short came: a
+   picture aside may wait for a write that ended or for one that never began.
+   So before the first file moves, a line names the states and the pictures
+   by their contents, and the last thing removes it.  ico_state_swap_recover
+   finds each by that, wherever it lies. */
+enum { MOVE_SAVE = 1, MOVE_SWAP = 2 };
+
+typedef struct MoveRecord {
+    int op;                                /* MOVE_* */
+    unsigned long long state, png;         /* the slot's own state and picture, 0 none */
+    unsigned long long old_state, old_png; /* those of the one kept beside it */
+} MoveRecord;
+
+enum { PRINT_BYTES = 4096 };
+
+/* a file by its size and its two ends (a state's header has its time and
+   its sizes, a picture's end its checksums); 0: no file */
+static unsigned long long file_print(const char *path)
+{
+    unsigned char buf[PRINT_BYTES];
+    unsigned long long h = 14695981039346656037ull;
+    FILE *f = ico_fopen(path, "rb");
+    long size = 0;
+    int end;
+
+    if (f == NULL) {
+        return 0;
+    }
+    for (end = 0; end < 2; end++) {
+        size_t n, i;
+
+        if (end && (fseek(f, 0, SEEK_END) != 0 || (size = ftell(f)) < 0 ||
+                    fseek(f, size > PRINT_BYTES ? size - PRINT_BYTES : 0, SEEK_SET) != 0)) {
+            break;
+        }
+        n = fread(buf, 1, sizeof buf, f);
+        for (i = 0; i < n; i++) {
+            h = (h ^ buf[i]) * 1099511628211ull;
+        }
+    }
+    fclose(f);
+    h = (h ^ (unsigned long long)size) * 1099511628211ull;
+    return h != 0 ? h : 1;
+}
+
+static void move_path(char *out, size_t n, const SwapPaths *s)
+{
+    snprintf(out, n, "%s.move.tmp", s->now);
+}
+
+static void move_begin(int op, const SwapPaths *s, const SwapPaths *p)
+{
+    char path[1130];
+    FILE *f;
+
+    move_path(path, sizeof path, s);
+    f = ico_fopen(path, "wb");
+    if (f == NULL) {
+        return; /* nothing can be written: the save that follows says so */
+    }
+    fprintf(f, "%d %llx %llx %llx %llx end\n", op, file_print(s->now), file_print(p->now),
+            file_print(s->old), file_print(p->old));
+    if (fclose(f) != 0) {
+        (void)ico_remove(path);
+    }
+}
+
+static void move_end(const SwapPaths *s)
+{
+    char path[1130];
+
+    move_path(path, sizeof path, s);
+    if (state_file_there(path)) {
+        (void)ico_remove(path);
+    }
+}
+
+/* 1: read; one cut short itself has no end, and nothing had moved yet */
+static int move_read(const SwapPaths *s, MoveRecord *m)
+{
+    char path[1130], line[128], end[8];
+    FILE *f;
+    int ok = 0;
+
+    memset(m, 0, sizeof *m);
+    move_path(path, sizeof path, s);
+    f = ico_fopen(path, "rb");
+    if (f == NULL) {
+        return 0;
+    }
+    if (fgets(line, sizeof line, f) != NULL) {
+        ok = sscanf(line, "%d %llx %llx %llx %llx %7s", &m->op, &m->state, &m->png, &m->old_state,
+                    &m->old_png, end) == 6 &&
+             strcmp(end, "end") == 0;
+    }
+    fclose(f);
+    if (!ok) {
+        memset(m, 0, sizeof *m);
+    }
+    return ok;
+}
+
+/* 1: done.  One that cannot be done now is counted, and the record stays for
+   the next call. */
+static int s_moves_left;
+
+static int put_file(const char *from, const char *to)
+{
+    if (ico_rename_replace(from, to) == 0) {
+        return 1;
+    }
+    s_moves_left++;
+    return 0;
+}
+
+static int clear_file(const char *path)
+{
+    if (!state_file_there(path)) {
+        return 0;
+    }
+    if (ico_remove(path) == 0) {
+        return 1;
+    }
+    s_moves_left++;
+    return 0;
+}
+
+/* a Quick save cut short: the states stand; the picture of the one the slot
+   held goes to it, and no other's stays beside a state */
+static int save_pictures(const MoveRecord *m, const SwapPaths *s, const SwapPaths *p,
+                         const char *aside)
+{
+    if (m->state != 0 && file_print(s->old) == m->state) {
+        /* the save ended: it is the one kept now */
+        if (state_file_there(aside)) {
+            return put_file(aside, p->old);
+        }
+        if (m->png != 0 && file_print(p->old) == m->png) {
+            return 0;
+        }
+        if (m->png != 0 && file_print(p->now) == m->png) {
+            return put_file(p->now, p->old);
+        }
+        return clear_file(p->old);
+    }
+    if (file_print(s->now) == m->state) {
+        /* the slot still has it; a picture there may be the new one's */
+        int rc = 0;
+
+        if (state_file_there(aside)) {
+            rc = put_file(aside, p->now);
+        } else if (file_print(p->now) != m->png) {
+            rc = clear_file(p->now);
+        }
+        if (!state_file_there(s->old)) {
+            /* the one kept before went as the save took its place */
+            rc |= clear_file(p->old);
+        }
+        return rc;
+    }
+    /* replaced, and it could not be kept */
+    if (state_file_there(aside)) {
+        return clear_file(aside);
+    }
+    return m->png != 0 && file_print(p->now) == m->png ? clear_file(p->now) : 0;
+}
+
+/* a Bring back cut short: the pictures move once the states have */
+static int swap_pictures(const MoveRecord *m, const SwapPaths *s, const SwapPaths *p)
+{
+    const int now = state_file_there(p->now);
+
+    if (state_file_there(p->mid)) {
+        if (!now && state_file_there(p->old) && !put_file(p->old, p->now)) {
+            return 0;
+        }
+        return put_file(p->mid, p->old);
+    }
+    if (m->old_state == 0 || file_print(s->now) != m->old_state || m->png == m->old_png) {
+        return 0; /* undone, or nothing to tell apart */
+    }
+    if ((m->png != 0 && file_print(p->now) == m->png) ||
+        (m->old_png != 0 && !now && file_print(p->old) == m->old_png)) {
+        if (swap_files(p) == 0) {
+            return 1;
+        }
+        s_moves_left++;
+    }
+    return 0;
+}
+
 int ico_state_swap_recover(const char *dir, int slot)
 {
     SwapPaths s, p;
+    MoveRecord m;
     char tmp[1120], aside[1130];
-    int finished = 0, half_written, rc = 0;
+    int now, old, known, rc = 0, finished = 0, emptied = 0;
 
     if (swap_paths(&s, dir, slot, ".ics") != 0 || swap_paths(&p, dir, slot, ".png") != 0) {
         return 0;
     }
     snprintf(tmp, sizeof tmp, "%s.tmp", s.now);
     snprintf(aside, sizeof aside, "%s.keep.tmp", p.now);
-    half_written = state_file_there(tmp);
+    known = move_read(&s, &m);
+    s_moves_left = 0;
+    now = state_file_there(s.now);
+    old = state_file_there(s.old);
     if (state_file_there(s.mid)) {
-        const int now = state_file_there(s.now), old = state_file_there(s.old);
-
         if (now && old) {
             /* both places taken: a third state, which nothing may overwrite */
             fprintf(stderr,
@@ -337,7 +532,7 @@ int ico_state_swap_recover(const char *dir, int slot)
                     s.mid, slot);
             return -1;
         }
-        if (ico_rename_replace(s.mid, now ? s.old : s.now) != 0) {
+        if (!put_file(s.mid, now ? s.old : s.now)) {
             fprintf(stderr, "state: %s holds a state of slot %d and could not be moved back\n",
                     s.mid, slot);
             return -1;
@@ -350,29 +545,42 @@ int ico_state_swap_recover(const char *dir, int slot)
                     : "state: a Bring back of slot %d cut short is undone: the slot has its state "
                       "again\n",
                 slot);
-    } else if (half_written && !state_file_there(s.now) && state_file_there(s.old) &&
-               ico_rename_replace(s.old, s.now) == 0) {
+    } else if (!now && old &&
+               (known ? m.op == MOVE_SAVE && file_print(s.old) == m.state
+                      : state_file_there(tmp))) {
         /* a Quick save ended after the old state was moved away and before
            the new one was in its place */
-        rc = 1;
+        if (!put_file(s.old, s.now)) {
+            fprintf(stderr, "state: slot %d's state lies in %s and could not be moved back\n", slot,
+                    s.old);
+            return -1;
+        }
+        emptied = rc = 1;
         fprintf(stderr, "state: a Quick save cut short: slot %d has the state it held again\n",
                 slot);
     }
     /* the pictures follow their states */
-    if (state_file_there(p.mid)) {
-        /* begun only once the states had changed places */
-        if (!state_file_there(p.now) && state_file_there(p.old)) {
-            (void)ico_rename_replace(p.old, p.now);
+    if (known) {
+        const int moved =
+            m.op == MOVE_SAVE ? save_pictures(&m, &s, &p, aside) : swap_pictures(&m, &s, &p);
+
+        if (moved) {
+            fprintf(stderr, "state: slot %d's pictures are with their states again\n", slot);
         }
-        (void)ico_rename_replace(p.mid, p.old);
-        rc = 1;
-    } else if (finished) {
-        (void)swap_files(&p);
+        rc |= moved;
+        if (m.op == MOVE_SAVE) {
+            (void)clear_file(tmp);
+        }
+    } else {
+        if (finished) {
+            (void)swap_files(&p);
+        } else if (emptied && state_file_there(aside)) {
+            (void)put_file(aside, p.now);
+        }
+        (void)clear_file(aside); /* nothing says whose it is */
     }
-    if (state_file_there(aside)) {
-        (void)ico_state_picture_aside(
-            dir, slot, half_written ? ICO_STATE_PICTURE_BACK : ICO_STATE_PICTURE_KEPT);
-        rc = 1;
+    if (s_moves_left == 0) {
+        move_end(&s);
     }
     return rc;
 }
@@ -390,52 +598,68 @@ int ico_state_swap_replaced(const char *dir, int slot)
     if (!state_file_there(s.old)) {
         return -1;
     }
+    move_begin(MOVE_SWAP, &s, &p);
     if (swap_files(&s) != 0) {
+        if (!state_file_there(s.mid)) {
+            move_end(&s);
+        }
         return -2;
     }
-    (void)swap_files(&p);
+    if (swap_files(&p) == 0) {
+        move_end(&s); /* else the next call moves them */
+    }
     return 0;
 }
 
 int ico_state_picture_aside(const char *dir, int slot, IcoStatePicture where)
 {
-    SwapPaths p;
+    SwapPaths s, p;
     char aside[1130];
+    int rc;
 
-    if (swap_paths(&p, dir, slot, ".png") != 0) {
+    if (swap_paths(&s, dir, slot, ".ics") != 0 || swap_paths(&p, dir, slot, ".png") != 0) {
         return -1;
     }
     snprintf(aside, sizeof aside, "%s.keep.tmp", p.now);
-    switch (where) {
-    case ICO_STATE_PICTURE_ASIDE:
+    if (where == ICO_STATE_PICTURE_ASIDE) {
+        move_begin(MOVE_SAVE, &s, &p);
         return state_file_there(p.now) ? ico_rename_replace(p.now, aside) : 0;
-    case ICO_STATE_PICTURE_KEPT:
-    case ICO_STATE_PICTURE_BACK: {
+    }
+    if (where == ICO_STATE_PICTURE_GONE) {
+        rc = state_file_there(aside) ? ico_remove(aside) : 0;
+    } else {
         const char *to = where == ICO_STATE_PICTURE_KEPT ? p.old : p.now;
 
         /* a state that had none: no other's in its place */
-        return state_file_there(aside) ? ico_rename_replace(aside, to)
-                                       : (state_file_there(to) ? ico_remove(to) : 0);
+        rc = state_file_there(aside) ? ico_rename_replace(aside, to)
+                                     : (state_file_there(to) ? ico_remove(to) : 0);
+        if (where == ICO_STATE_PICTURE_BACK && !state_file_there(s.old)) {
+            /* the one kept before went as the save took its place */
+            (void)clear_file(p.old);
+        }
     }
-    case ICO_STATE_PICTURE_GONE:
-        break;
+    if (rc == 0) {
+        move_end(&s); /* else the next start moves it */
     }
-    return state_file_there(aside) ? ico_remove(aside) : 0;
+    return rc;
 }
 
 void ico_state_slot_clear(const char *dir, int slot)
 {
     static const char *const exts[2] = {".ics", ".png"};
+    static const char *const left[2] = {".keep.tmp", ".move.tmp"};
     SwapPaths p;
-    char aside[1130];
-    int i;
+    char path[1130];
+    int i, k;
 
     for (i = 0; i < 2; i++) {
         if (swap_paths(&p, dir, slot, exts[i]) == 0) {
             (void)ico_remove(p.old);
             (void)ico_remove(p.mid);
-            snprintf(aside, sizeof aside, "%s.keep.tmp", p.now);
-            (void)ico_remove(aside);
+            for (k = 0; k < 2; k++) {
+                snprintf(path, sizeof path, "%s%s", p.now, left[k]);
+                (void)ico_remove(path);
+            }
         }
     }
 }
