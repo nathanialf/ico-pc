@@ -356,6 +356,12 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
     `window_perf_rank.c`'s step, kept in the record, `RdPerfRecord.occPay`), all of one stage
     (`abStage`), the test ran in at least 30 of them and in three quarters of them, and some had
     GPU times with list 0 drawing.
+  - *A stage's first windows are short*: until a measure has kept the test on there, and while a
+    due measure is taken, a window closes as soon as the test ran in 60 replays, counted from 2 s
+    into the stage's play (the fade in is not measured). On a device that makes 20 pictures a
+    second a costly test is left out after about 8 s of a new stage instead of 20 to 30, and a
+    measure costs 3 s instead of 10. A device that makes 60 decides after 4 s. Afterwards the
+    blocks decide as below (`rd_occ_pay_undecided`).
   - *The measure*, over the replays the test ran in: the cost is its render-thread time a replay
     (`cullHizMs`: the collect, the raster and the occludees' test; the decodes' settle is not in
     it, the upload waits for them anyway); the saving is the draws it hid a replay

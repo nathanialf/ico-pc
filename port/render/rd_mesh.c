@@ -47,6 +47,7 @@
 #include "rd_mesh.h"
 #include "rd_occ_pay.h"      /* rd__occ_pay_forget: a save state loaded */
 #include "rd_pp_judge_run.h" /* the pre-pass timed in play: the second set */
+#include "rd_zc_judge.h"     /* rd__zcj_jump */
 #include "rd_vu_rec_early.h"
 #include "rd_vu_share.h"
 #include "shader_consts.h"
@@ -2899,6 +2900,7 @@ void rd_drop_vu_meshes(uint32_t savedGenHigh)
        the occlusion test's verdicts are measured again (rd_occ_pay.h) */
     rd__occ_pay_forget("a save state was loaded");
     rd__ppj_jump(); /* no trial of the pre-pass across it (rd_pp_judge.h) */
+    rd__zcj_jump(); /* nor of the zero cut's sprite check (rd_zc_judge.h) */
     const uint32_t high = rd_vu_mesh_gen_high();
     rd_vu_mesh_retire(NULL, NULL);
     s_genFloor = (savedGenHigh > high ? savedGenHigh : high) & 0xFFFF;

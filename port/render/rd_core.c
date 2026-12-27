@@ -1553,9 +1553,17 @@ static uint32_t texAlloc(void)
     return 0;
 }
 
+/* RdTexRec.texels: the next number (under rd__texlock_wait's rule, as the texels) */
+static void texelsNew(RdTexRec *t)
+{
+    static uint64_t s_texels;
+    t->texels = ++s_texels;
+}
+
 /* The whole texture changed (a create, rd_update_texture) */
 static void texDirtyAll(RdTexRec *t)
 {
+    texelsNew(t);
     rd__hold_tex_changed(t, RD_HOLD_TEX_TEXELS); /* the paused scene's hold (rd_hold.h) */
     if (!t->dirty) {
         g_rd.texDirtyCount++;
@@ -1793,6 +1801,7 @@ void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint3
         return; /* nothing changed: nothing to upload */
     }
     g_rd.texRectUpdates++;
+    texelsNew(t);
     rd__hold_tex_changed(t, RD_HOLD_TEX_TEXELS);
     if (!t->dirty) {
         g_rd.texDirtyCount++;

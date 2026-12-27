@@ -85,6 +85,7 @@ static int enter(RdOccPay *p, int32_t stage, char *line, size_t cap)
     const bool wasOut = p->leftOut;
     p->stage = stage;
     p->costly = 0;
+    p->settled = false;
     if (inTable(stage) && p->kept[stage].leftOut) {
         const RdOccPayKept k = p->kept[stage];
         p->on = k.due;
@@ -161,6 +162,7 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
         }
         p->on = true;
         p->leftOut = false;
+        p->settled = false;
         p->costly = 0;
         p->since = 0;
     }
@@ -188,6 +190,7 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
         p->since = 0;
         if (m.verdict == RD_OCC_PAY_V_PAYS) {
             p->leftOut = false;
+            p->settled = true;
             p->costly = 0;
             snprintf(buf, sizeof(buf),
                      "cull: the occlusion test back on in stage %d: measured again %s: within %.0f "
@@ -210,6 +213,7 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     }
     if (m.verdict != RD_OCC_PAY_V_COSTS) {
         p->costly = 0;
+        p->settled = true;
         return change;
     }
     p->costly++;
@@ -218,6 +222,7 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     }
     p->on = false;
     p->leftOut = true;
+    p->settled = false;
     p->costly = 0;
     p->since = 0;
     snprintf(buf, sizeof(buf),
@@ -290,6 +295,17 @@ bool rd_occ_pay_left_out_in(const RdOccPay *p, int32_t stage)
     return inTable(stage) && p->kept[stage].leftOut && !p->kept[stage].due;
 }
 
+bool rd_occ_pay_undecided(const RdOccPay *p, int32_t stage)
+{
+    if (stage < 0) {
+        return false;
+    }
+    if (stage == p->stage) {
+        return p->leftOut ? p->on : !p->settled;
+    }
+    return !inTable(stage) || !p->kept[stage].leftOut || p->kept[stage].due;
+}
+
 bool rd_occ_pay_forget(RdOccPay *p, const char *why, char *line, size_t cap)
 {
     if (line && cap) {
@@ -303,6 +319,7 @@ bool rd_occ_pay_forget(RdOccPay *p, const char *why, char *line, size_t cap)
     p->on = true;
     p->leftOut = false;
     p->stage = -1; /* the next window's stage is entered as never seen */
+    p->settled = false;
     p->costly = 0;
     p->since = 0;
     if (out == 0u) {

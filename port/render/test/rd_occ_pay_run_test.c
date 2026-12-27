@@ -25,6 +25,9 @@
  *   - rd__occ_pay_forget: every stage runs the test at once, the next
  *     block's line, that block's window not measured (one costly block
  *     after it is still on), a test's start taking a pending ask;
+ *   - the early windows: a costly test gone 120 replays after the stage's
+ *     first 2 s, a fade's costly records before them not counted, one that
+ *     pays then measured by the blocks alone, a due measure over in 60;
  *   - the table's last row kept over a stage change, the first number past
  *     it forgotten as before the table. */
 #include "rd_occ_pay.h"
@@ -44,6 +47,13 @@ void rd__log(const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(s_log, sizeof(s_log), fmt, ap);
     va_end(ap);
+}
+
+static double s_now;
+
+double rd__now_ms(void)
+{
+    return s_now;
 }
 
 static const uint8_t ALL = RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE;
@@ -358,8 +368,57 @@ static void checkBounds(void)
     CHECK(rd__occ_pay_runs(last, true), "bounds: a test's start clears the table");
 }
 
+/* n copies of r, popped 50 ms apart (20 pictures a second); how many were
+   popped before the test was left out in r's stage (n: never) */
+static int stream(const RdPerfRecord *r, int n)
+{
+    for (int i = 0; i < n; i++) {
+        s_now += 50.0;
+        rd__occ_pay_add(r);
+        if (!rd__occ_pay_runs(r->abStage, true)) {
+            return i + 1;
+        }
+    }
+    return n;
+}
+
+/* the stage's first windows are short */
+static void checkEarly(void)
+{
+    char st[512];
+    size_t at = 0;
+    const RdPerfRecord cost = bridge(22, ALL), pay = paying(22);
+    /* 40 pictures of the first 2 s, then two windows of 60: 8 s, no block */
+    fresh();
+    int n = stream(&cost, 400);
+    CHECK(n >= 160 && n <= 162, "early: left out after %d pictures, 160 wanted", n);
+    /* the fade's costly pictures, then a room where it pays: never left out,
+       and from there the blocks alone decide */
+    fresh();
+    (void)stream(&cost, 38);
+    CHECK(stream(&pay, 100) == 100, "early: the fade's pictures left it out");
+    n = stream(&cost, 150);
+    CHECK(n == 150, "early: a measure kept it on, then %d pictures left it out within a block", n);
+    /* left out: its measure is due after 18 blocks, and over in 60 pictures */
+    fresh();
+    (void)stream(&cost, 400);
+    const RdPerfRecord off = bridge(22, RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE);
+    for (int b = 0; b < 18; b++) {
+        for (int i = 0; i < 100; i++) {
+            rd__occ_pay_add(&off);
+        }
+        rd__occ_pay_block(st, sizeof(st), &at);
+        at = 0;
+    }
+    CHECK(rd__occ_pay_runs(22, true), "early: its measure not due after 18 blocks");
+    n = stream(&cost, 400);
+    CHECK(n >= 60 && n <= 62, "early: the measure took %d pictures, 60 wanted", n);
+    fresh();
+}
+
 int main(void)
 {
+    checkEarly();
     checkControl();
     checkNotMeasured("not in play (a pause)", RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_RULE, false);
     checkNotMeasured("not under the rule", RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_PLAY, false);

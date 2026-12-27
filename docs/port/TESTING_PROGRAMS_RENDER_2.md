@@ -1349,7 +1349,9 @@ second-source guard, the layers word).
   restored at once with its line, measured again on its schedule (17 more blocks of play) and back
   on when that measure pays. `rd__occ_pay_forget`: every stage runs the test at once, the next
   block's line names the change and its window is not measured (one costly block after it still
-  on), a test's start takes a pending ask. The table's last row (127) kept over a stage change,
+  on), a test's start takes a pending ask. A new stage's first windows are
+  short: a costly test gone 120 pictures after its first 2 s, those 2 s not counted, a paying one then
+  left to the blocks, a due measure over in 60 pictures. The table's last row (127) kept over a stage change,
   128 forgotten as before the table. Each of these fails under its mutation (the restore never
   taken, the stage left keeping nothing, the render side reading no kept bit, the forget not
   clearing the render side, never taken or its window measured, a test's start keeping an ask).

@@ -14,7 +14,7 @@
 # rd_zero_cut_selftest (MODE=selftest): =held under --game-selftests, its self-test passed, the same
 # bytes; rd_zero_cut_selftest1x (MODE=selftest1x): the same at 1x with the trilinear filter; rd_zero_cut_sabotage
 # (MODE=sabotage): refused, nothing left out, the same bytes. No device: SKIP.
-target_sources(ico_render PRIVATE rd_zero_cut.c)
+target_sources(ico_render PRIVATE rd_zero_cut.c rd_zc_judge.c rd_zc_judge_run.c)
 
 add_executable(rd_zero_cut_test test/rd_zero_cut_test.c)
 target_compile_options(rd_zero_cut_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -46,6 +46,46 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
             set_tests_properties(rd_zero_cut_${_zc} PROPERTIES ENVIRONMENT "${_dc_env}")
         endif()
     endforeach()
+endif()
+
+# rd_zc_judge (test/rd_zc_judge_test.c, CPU): the sprite check timed in play (rd_zc_judge.h), made-up
+# pictures through the judge.
+add_executable(rd_zc_judge_test test/rd_zc_judge_test.c rd_zc_judge.c)
+target_include_directories(rd_zc_judge_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_options(rd_zc_judge_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+if(UNIX)
+    target_link_libraries(rd_zc_judge_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_zc_judge COMMAND rd_zc_judge_test)
+endif()
+
+# rd_zc_count (test/rd_zc_count_test.c): what the check costs a particle command, in the driver's
+# calls and on the render thread, over made-up pictures shaped like the game's; the same bytes with
+# it and without it, and in both arms of a trial in play. _gl on OpenGL, _gles on OpenGL ES.
+add_executable(rd_zc_count_test test/rd_zc_count_test.c)
+target_compile_options(rd_zc_count_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_zc_count_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                    "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                    "${CMAKE_SOURCE_DIR}/port/shaders"
+                                                    "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_zc_count_test PRIVATE ico_render)
+if(COMMAND ico_copy_sdl3_dll)
+    ico_copy_sdl3_dll(rd_zc_count_test)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME rd_zc_count COMMAND rd_zc_count_test)
+    set_tests_properties(rd_zc_count PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+                         ENVIRONMENT "ICO_RD_CHECKS_ONLY=none;LP_NUM_THREADS=1")
+    if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
+        foreach(_zgn gl gles)
+            string(REPLACE "gl" "opengl" _zgb "${_zgn}")
+            add_test(NAME rd_zc_count_${_zgn} COMMAND rd_zc_count_test)
+            set_tests_properties(rd_zc_count_${_zgn} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+                                 LABELS "gl" ENVIRONMENT
+                                 "ICO_RHI_BACKEND=${_zgb};LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_RD_CHECKS_ONLY=none;LP_NUM_THREADS=1")
+        endforeach()
+    endif()
 endif()
 
 # rd_zc_fast (rd_zc_fast_test, no device): the sprite test from a footprint table against the

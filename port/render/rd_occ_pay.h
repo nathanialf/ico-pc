@@ -37,6 +37,12 @@
  *            rate is if anything too high: the rule errs toward keeping the
  *            test;
  *   saving = hidden x rate.
+ * The first windows of a stage are shorter (rd_occ_pay_run.c): while the
+ * stage has no measure that kept the test, and while a measure is taken, a
+ * window closes as soon as the test ran in RD_OCC_PAY_EARLY replays, from
+ * RD_OCC_PAY_SETTLE_MS into the stage's play on (the fade in is not
+ * measured): a costly test goes after two of them, not after two or three
+ * blocks of 10 s, and a measure costs one.
  * A window costs when cost > RD_OCC_PAY_OFF_RATIO x saving, pays when cost
  * <= RD_OCC_PAY_KEEP_RATIO x saving, and is even between them (no
  * change either way).  No constant of a device or a table: the rate and
@@ -102,12 +108,14 @@
 
 /* The constants (the owner's to review; the hand-back says where each
    comes from) */
-#define RD_OCC_PAY_OFF_RATIO 10.0 /* costs: over 10 times the saving */
-#define RD_OCC_PAY_KEEP_RATIO 5.0 /* pays: within 5 times the saving */
-#define RD_OCC_PAY_WINDOWS 2u     /* costly windows in a row before it is left out */
-#define RD_OCC_PAY_RECHECK 18u    /* windows in play left out before it is measured again */
-#define RD_OCC_PAY_MIN_TESTED 30u /* replays of a window the test ran in, at least */
-#define RD_OCC_PAY_LINE 1024      /* a line's bytes */
+#define RD_OCC_PAY_OFF_RATIO 10.0   /* costs: over 10 times the saving */
+#define RD_OCC_PAY_KEEP_RATIO 5.0   /* pays: within 5 times the saving */
+#define RD_OCC_PAY_WINDOWS 2u       /* costly windows in a row before it is left out */
+#define RD_OCC_PAY_RECHECK 18u      /* windows in play left out before it is measured again */
+#define RD_OCC_PAY_MIN_TESTED 30u   /* replays of a window the test ran in, at least */
+#define RD_OCC_PAY_EARLY 60u        /* the same, for a stage not decided yet (above) */
+#define RD_OCC_PAY_SETTLE_MS 2000.0 /* of its play before that (as RD_AB_START_MS: past the fade) */
+#define RD_OCC_PAY_LINE 1024        /* a line's bytes */
 /* stages 0 .. RD_OCC_PAY_STAGES - 1 keep their verdict for the run (the
    discs have 104 or 106 stages; another number is decided as before) */
 #define RD_OCC_PAY_STAGES 128u
@@ -160,6 +168,7 @@ typedef struct RdOccPayKept {
 typedef struct RdOccPay {
     bool on;          /* the test runs (decided on, or a measure) */
     bool leftOut;     /* decided: left out in stage (on: a measure) */
+    bool settled;     /* on: a window measured in stage kept it on */
     int32_t stage;    /* the stage of the decision (-1 none yet) */
     uint32_t costly;  /* costly windows in a row (on) */
     uint32_t since;   /* windows in play left out since the last measure */
@@ -181,6 +190,9 @@ RdOccPayMeasure rd_occ_pay_measure(const RdOccPayWin *w);
 /* a window closed: the decision; on a change the line (without "rd: ")
    into line (cap bytes; may be NULL) */
 int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap);
+/* a replay of stage counts towards a decision still to take: no measure has
+   kept the test on there, or its measure is due */
+bool rd_occ_pay_undecided(const RdOccPay *p, int32_t stage);
 /* the state for the 10 s line ("; occlusion test: ..."), the length */
 size_t rd_occ_pay_state_text(const RdOccPay *p, char *out, size_t cap);
 /* whether the test is left out in a replay of stage (the decision's stage
@@ -202,7 +214,8 @@ bool rd__occ_pay_in_play(void);
    thread, rd_vis.c hizCollect); rule: the replay is under the rule (else
    true) */
 bool rd__occ_pay_runs(int32_t stage, bool rule);
-/* a record popped into the block's window (rd_perf.c rd_perf_pop) */
+/* a record popped into the block's window (rd_perf.c rd_perf_pop); an early
+   window (above) is closed here */
 void rd__occ_pay_add(const struct RdPerfRecord *r);
 /* the block's end (rd_perf.c rd_perf_backend_text): the window closed, the
    decision taken (its line logged), the state's text at out + *at */

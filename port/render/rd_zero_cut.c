@@ -22,6 +22,7 @@
 #include "shader_consts.h"
 #include "rd_rc_words.h" /* RD_RC_DEFAULT_WORDS */
 #include "rd_zc_fast.h"  /* the sprite test from a footprint table */
+#include "rd_zc_judge.h" /* the sprite check timed in play */
 
 /* ------------------------------------------------------------ the pure part */
 
@@ -192,6 +193,11 @@ static int64_t meetArea(const int32_t *a, const int32_t *b)
     return x1 < x0 || y1 < y0 ? 0 : (x1 - x0 + 1) * (y1 - y0 + 1);
 }
 
+static bool inside(const int32_t *a, const int32_t *u)
+{
+    return a[0] >= u[0] && a[1] >= u[1] && a[2] <= u[2] && a[3] <= u[3];
+}
+
 /* the areas worked out since the start (rd__zc_runs_areas; the render thread's) */
 static uint64_t s_areas;
 
@@ -249,20 +255,58 @@ uint32_t rd_zc_runs(const int32_t (*rect)[4], const int32_t (*box)[4], const uin
        live sprites in g runs */
     static int64_t best[RD_ZC_RUNS + 1][RD_ZC_SPRITES + 1];
     static uint16_t from[RD_ZC_RUNS + 1][RD_ZC_SPRITES + 1];
+    /* least[b]: the live sprites b .. m - 1 cost at least their own boxes,
+       whatever run holds them */
+    static int64_t least[RD_ZC_SPRITES + 1];
+    static uint16_t part[RD_ZC_SPRITES]; /* the run's sprites reaching out of its box */
     for (uint32_t g = 0; g <= maxRuns; g++) {
         for (uint32_t b = 0; b <= m; b++) {
             best[g][b] = INT64_MAX;
         }
     }
+    least[m] = 0;
+    for (uint32_t b = m; b-- > 0u;) {
+        least[b] = least[b + 1u] + meetArea(rect[idx[b]], box[idx[b]]);
+    }
+    s_areas += m;
+    /* one run over all of them; where two runs at the sprites' own boxes
+       would not cost less, no choice of more runs does */
+    int32_t all[4];
+    memcpy(all, box[idx[0]], sizeof(all));
+    for (uint32_t k = 1; k < m; k++) {
+        const int32_t *bb = box[idx[k]];
+        all[0] = bb[0] < all[0] ? bb[0] : all[0];
+        all[1] = bb[1] < all[1] ? bb[1] : all[1];
+        all[2] = bb[2] > all[2] ? bb[2] : all[2];
+        all[3] = bb[3] > all[3] ? bb[3] : all[3];
+    }
+    int64_t whole = (int64_t)runCost; /* the least cost of a choice for all of them so far */
+    for (uint32_t k = idx[0]; k <= idx[m - 1]; k++) {
+        whole += meetArea(rect[k], all);
+    }
+    s_areas += idx[m - 1] + 1u - idx[0];
+    if (whole <= 2 * (int64_t)runCost + least[0]) {
+        out[0].first = idx[0];
+        out[0].count = idx[m - 1] - idx[0] + 1u;
+        memcpy(out[0].box, all, sizeof(all));
+        return 1;
+    }
     best[0][0] = 0;
     for (uint32_t a = 0; a < m; a++) {
+        int64_t before = INT64_MAX;
+        for (uint32_t g = 1; g <= maxRuns; g++) {
+            before = best[g - 1][a] < before ? best[g - 1][a] : before;
+        }
+        if (before == INT64_MAX) {
+            continue; /* no choice ends here that could still be the least */
+        }
         int32_t u[4];
         memcpy(u, box[idx[a]], sizeof(u));
-        /* the sprites idx[a] .. next - 1 are in cost under u: where the next
-           box lies inside u only the sprites after them are added, else the
-           sum is taken again under the grown u */
-        int64_t cost = (int64_t)runCost;
-        uint32_t next = idx[a];
+        /* the sprites idx[a] .. next - 1 under u: those inside it cost their
+           rectangle for good (inner: u only grows), the others (part) are
+           worked out again where u grows */
+        int64_t inner = (int64_t)runCost, outer = 0;
+        uint32_t next = idx[a], np = 0;
         for (uint32_t b = a + 1; b <= m; b++) {
             const int32_t *bb = box[idx[b - 1]];
             if (bb[0] < u[0] || bb[1] < u[1] || bb[2] > u[2] || bb[3] > u[3]) {
@@ -270,12 +314,36 @@ uint32_t rd_zc_runs(const int32_t (*rect)[4], const int32_t (*box)[4], const uin
                 u[1] = bb[1] < u[1] ? bb[1] : u[1];
                 u[2] = bb[2] > u[2] ? bb[2] : u[2];
                 u[3] = bb[3] > u[3] ? bb[3] : u[3];
-                cost = (int64_t)runCost;
-                next = idx[a];
+                outer = 0;
+                s_areas += np;
+                uint32_t q = 0;
+                for (uint32_t k = 0; k < np; k++) {
+                    const int32_t *rr = rect[part[k]];
+                    const int64_t area = meetArea(rr, u);
+                    if (inside(rr, u)) {
+                        inner += area;
+                    } else {
+                        outer += area;
+                        part[q++] = part[k];
+                    }
+                }
+                np = q;
             }
             s_areas += idx[b - 1] + 1u - next;
             for (; next <= idx[b - 1]; next++) {
-                cost += meetArea(rect[next], u);
+                const int64_t area = meetArea(rect[next], u);
+                if (inside(rect[next], u)) {
+                    inner += area;
+                } else {
+                    outer += area;
+                    part[np++] = (uint16_t)next;
+                }
+            }
+            const int64_t cost = inner + outer;
+            /* a longer run costs at least the box of each sprite it takes
+               more, so from here on none of a's runs is in a least choice */
+            if (before + cost + least[b] > whole) {
+                break;
             }
             for (uint32_t g = 1; g <= maxRuns; g++) {
                 if (best[g - 1][a] == INT64_MAX) {
@@ -285,6 +353,11 @@ uint32_t rd_zc_runs(const int32_t (*rect)[4], const int32_t (*box)[4], const uin
                 if (v < best[g][b]) {
                     best[g][b] = v;
                     from[g][b] = (uint16_t)a;
+                }
+            }
+            if (b == m) {
+                for (uint32_t g = 1; g <= maxRuns; g++) {
+                    whole = best[g][m] < whole ? best[g][m] : whole;
                 }
             }
         }
@@ -386,6 +459,8 @@ static struct {
        live boxes kept and worked out, the footprints read, the runs' areas */
     uint64_t tested; /* the pictures with one */
     uint64_t ns, worstNs, boxFound, boxMade, read, areas;
+    uint64_t checked, asked; /* the commands tested and their sprites */
+    uint64_t left;           /* commands drawn whole: the check timed in play is off for them */
 } s_blk;
 
 static void blkAdd(uint64_t *v, uint64_t n)
@@ -459,6 +534,11 @@ static bool taking(void)
 bool rd__zc_on(void)
 {
     return s_zc.state == ZC_ON;
+}
+
+bool rd__zc_judged(void)
+{
+    return s_zc.state == ZC_ON && !s_zc.forced && s_zc.force < 0 && !s_zc.holding;
 }
 
 int rd__zc_test_state(void)
@@ -638,7 +718,7 @@ static struct {
 
 /* the image st's texture is, as the sprites sample it; false where the
    unit does not bound it */
-static bool imageOf(const RdStateBlock *st, RdZcImage *img, bool *mips)
+static bool imageOf(const RdStateBlock *st, RdZcImage *img, bool *mips, uint64_t *texels)
 {
     const RdDrawState *d = &st->ds;
     if (!d->texEnabled || d->texFn != RD_TEXFN_MODULATE) {
@@ -657,6 +737,7 @@ static bool imageOf(const RdStateBlock *st, RdZcImage *img, bool *mips)
     img->wrapS = d->wrap.s;
     img->wrapT = d->wrap.t;
     *mips = t->mipLevels > 1u;
+    *texels = t->texels;
     return true;
 }
 
@@ -667,7 +748,8 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
 {
     RdZcImage img;
     bool mips = false;
-    if (!imageOf(st, &img, &mips)) {
+    uint64_t texels = 0;
+    if (!imageOf(st, &img, &mips, &texels)) {
         *why = ZC_WHY_TEXTURE;
         return RD_ZC_WHOLE;
     }
@@ -699,7 +781,7 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
     if (rd_zc_fast_env(NULL) != 0) {
         uint32_t m0 = 0, f0 = 0;
         rd__zc_foot_peek(&m0, &f0);
-        foot = rd__zc_foot_of(&img);
+        foot = rd__zc_foot_of_texels(&img, texels);
         uint32_t m1 = 0, f1 = 0;
         rd__zc_foot_peek(&m1, &f1);
         s_zc.footMade += m1 - m0;
@@ -790,6 +872,17 @@ static int cutSprites(const RdFrame *f, const RdCmd *c, const RdStateBlock *st,
     return RD_ZC_LIVE;
 }
 
+/* a particle command's sprites, 0 where its payload is not whole */
+static uint32_t spritesOf(const RdFrame *f, const RdCmd *c)
+{
+    RdVuPayload p;
+    if (!f->payload || c->u[1] + sizeof(p) > f->payloadSize) {
+        return 0;
+    }
+    memcpy(&p, f->payload + c->u[1], sizeof(p));
+    return p.vertsPerBatch;
+}
+
 /* cutSprites, its time and work in the 10 s line (two clock reads a particle
    command) */
 static int cutTimed(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, const float (*mem)[4],
@@ -809,6 +902,8 @@ static int cutTimed(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, co
             blkAdd(&s_blk.tested, 1u);
         }
         blkAdd(&s_blk.ns, ns);
+        blkAdd(&s_blk.checked, 1u);
+        blkAdd(&s_blk.asked, spritesOf(f, c));
         if (ns > __atomic_load_n(&s_blk.worstNs, __ATOMIC_RELAXED)) {
             __atomic_store_n(&s_blk.worstNs, ns, __ATOMIC_RELAXED);
         }
@@ -848,6 +943,13 @@ bool rd__zc_skip(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, const
     }
     if (mem == NULL || tc == NULL || f == NULL) {
         return false;
+    }
+    if (!s_zc.holding) {
+        rd__zcj_command(spritesOf(f, c));
+        if (rd__zcj_off()) {
+            blkAdd(&s_blk.left, 1u);
+            return false; /* where it was timed the dearer: the same picture without it */
+        }
     }
     int whole = RD_ADROP_WHY_NONE;
     const int v = cutTimed(f, c, st, mem, tc, &whole);
@@ -944,7 +1046,10 @@ void rd__zc_line(void)
     const uint64_t boxMade = __atomic_exchange_n(&s_blk.boxMade, 0, __ATOMIC_RELAXED);
     const uint64_t rd = __atomic_exchange_n(&s_blk.read, 0, __ATOMIC_RELAXED);
     const uint64_t areas = __atomic_exchange_n(&s_blk.areas, 0, __ATOMIC_RELAXED);
-    uint64_t keptAll = 0;
+    const uint64_t checked = __atomic_exchange_n(&s_blk.checked, 0, __ATOMIC_RELAXED);
+    const uint64_t asked = __atomic_exchange_n(&s_blk.asked, 0, __ATOMIC_RELAXED);
+    const uint64_t left = __atomic_exchange_n(&s_blk.left, 0, __ATOMIC_RELAXED);
+    uint64_t keptAll = left;
     for (int i = 0; i < ZC_WHY_COUNT; i++) {
         k[i] = __atomic_exchange_n(&s_blk.kept[i], 0, __ATOMIC_RELAXED);
         keptAll += k[i];
@@ -956,8 +1061,9 @@ void rd__zc_line(void)
     if (s_zc.state == ZC_OFF || (pics == 0u && keptAll == 0u)) {
         return;
     }
-    char words[600];
+    char words[600], timed[200];
     (void)keptWords(k, words, sizeof(words));
+    const char *bar = rd__zcj_state(timed, sizeof(timed)) != 0u ? " | " : "";
     fprintf(
         stderr,
         "window: zero cut: %llu pictures left out lists 4-6's zero work: %llu meshes at FIX 0 "
@@ -965,15 +1071,18 @@ void rd__zc_line(void)
         "commands cut into %llu runs under their live boxes' scissors | drawn whole "
         "(commands): %s | footprint tables: %u made, %u found, %u put out by the bound; "
         "%u kept now, %.1f MiB (at most %u and %u MiB) | the cut's own CPU: %.2f ms a picture "
-        "over %llu that tested a particle command, the longest command %.2f ms; live boxes: %llu kept from an earlier sprite, %llu "
-        "worked out (%.1f k footprints read); %.1f k areas worked out for the runs\n",
+        "over %llu that tested a particle command, the longest command %.2f ms (%llu commands of %.1f sprites); live boxes: %llu from a "
+        "kept cell, %llu worked out (%.1f k footprints read); %.1f k areas worked out for the "
+        "runs%s%s; particle commands drawn without the check: %llu\n",
         (unsigned long long)pics, (unsigned long long)meshes, (unsigned long long)cmds,
         (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words, made,
         found, out, keptN, (double)keptB / (1024.0 * 1024.0), (unsigned)ZC_FOOT_KEPT,
         (unsigned)(ZC_FOOT_KEPT_BYTES / (1024u * 1024u)),
         tested != 0u ? (double)ns / 1e6 / (double)tested : 0.0, (unsigned long long)tested,
-        (double)worst / 1e6, (unsigned long long)boxFound, (unsigned long long)boxMade,
-        (double)rd / 1e3, (double)areas / 1e3);
+        (double)worst / 1e6, (unsigned long long)checked,
+        checked != 0u ? (double)asked / (double)checked : 0.0, (unsigned long long)boxFound,
+        (unsigned long long)boxMade, (double)rd / 1e3, (double)areas / 1e3, bar, timed,
+        (unsigned long long)left);
 }
 
 int rd__zc_stats_text(char *out, size_t cap)

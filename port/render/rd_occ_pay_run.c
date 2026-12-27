@@ -37,17 +37,27 @@ static bool s_made;
 static RdOccPayWin s_win;
 static bool s_winStage;                  /* s_win.stage holds a record's stage */
 static char s_lastLine[RD_OCC_PAY_LINE]; /* the last decision line logged */
-static uint32_t s_forgetSeen;            /* the asks taken (rd__occ_pay_block) */
+static uint32_t s_forgetSeen;            /* the asks taken (closeWindow) */
+static int32_t s_runStage = NO_STAGE;    /* the last records' stage, all in its play */
+static double s_runMs;                   /* its first one popped at */
+static bool s_early;                     /* the window began past RD_OCC_PAY_SETTLE_MS of them */
+
+static void newWindow(void)
+{
+    memset(&s_win, 0, sizeof(s_win));
+    s_win.play = true;
+    s_win.stage = -1;
+    s_winStage = false;
+}
 
 static void made(void)
 {
     if (!s_made) {
         s_made = true;
         rd_occ_pay_init(&s_pay);
-        memset(&s_win, 0, sizeof(s_win));
-        s_win.play = true;
-        s_win.stage = -1;
-        s_winStage = false;
+        newWindow();
+        s_runStage = NO_STAGE;
+        s_early = false;
     }
 }
 
@@ -127,9 +137,46 @@ static void publish(void)
     }
 }
 
+/* the window's end: the decision (its line logged), a new window */
+static void closeWindow(void)
+{
+    char line[RD_OCC_PAY_LINE];
+    const uint32_t ask = __atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE);
+    if (ask != s_forgetSeen) {
+        /* the basis changed in this window: every verdict forgotten, the
+           window (replays of both sides of the change) not measured */
+        s_forgetSeen = ask;
+        if (rd_occ_pay_forget(&s_pay, __atomic_load_n(&s_forgetWhy, __ATOMIC_ACQUIRE), line,
+                              sizeof(line))) {
+            rd__log("%s", line);
+            snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
+        }
+        s_win.play = false;
+    }
+    const int change = rd_occ_pay_window(&s_pay, &s_win, line, sizeof(line));
+    if (change != RD_OCC_PAY_SAME && line[0]) {
+        rd__log("%s", line);
+        snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
+    }
+    publish();
+    newWindow();
+}
+
 void rd__occ_pay_add(const RdPerfRecord *r)
 {
     made();
+    const uint8_t both = RD_OCC_PAY_REC_RULE | RD_OCC_PAY_REC_PLAY;
+    const bool play = (r->occPay & both) == both && r->abStage >= 0;
+    if (!play || r->abStage != s_runStage) {
+        s_runStage = play ? r->abStage : NO_STAGE;
+        s_runMs = rd__now_ms();
+        s_early = false;
+    }
+    const bool undecided = play && rd_occ_pay_undecided(&s_pay, r->abStage);
+    if (undecided && !s_early && rd__now_ms() - s_runMs >= RD_OCC_PAY_SETTLE_MS) {
+        newWindow(); /* what came before is not measured */
+        s_early = true;
+    }
     s_win.replays++;
     if (!(r->occPay & RD_OCC_PAY_REC_RULE)) {
         s_win.play = false;
@@ -156,34 +203,15 @@ void rd__occ_pay_add(const RdPerfRecord *r)
     }
     s_win.walkMs += r->walkListMs[0];
     s_win.walkDraws += (double)r->occList0Kept;
+    if (undecided && s_early && s_win.tested >= RD_OCC_PAY_EARLY) {
+        closeWindow();
+    }
 }
 
 void rd__occ_pay_block(char *out, size_t cap, size_t *at)
 {
     made();
-    char line[RD_OCC_PAY_LINE];
-    const uint32_t ask = __atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE);
-    if (ask != s_forgetSeen) {
-        /* the basis changed in this window: every verdict forgotten, the
-           window (replays of both sides of the change) not measured */
-        s_forgetSeen = ask;
-        if (rd_occ_pay_forget(&s_pay, __atomic_load_n(&s_forgetWhy, __ATOMIC_ACQUIRE), line,
-                              sizeof(line))) {
-            rd__log("%s", line);
-            snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
-        }
-        s_win.play = false;
-    }
-    const int change = rd_occ_pay_window(&s_pay, &s_win, line, sizeof(line));
-    if (change != RD_OCC_PAY_SAME && line[0]) {
-        rd__log("%s", line);
-        snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
-    }
-    publish();
-    memset(&s_win, 0, sizeof(s_win));
-    s_win.play = true;
-    s_win.stage = -1;
-    s_winStage = false;
+    closeWindow();
     if (out && at && *at < cap) {
         *at += rd_occ_pay_state_text(&s_pay, out + *at, cap - *at);
     }

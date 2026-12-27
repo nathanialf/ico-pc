@@ -48,6 +48,10 @@
  * pipeline, no instancing, no vertex: at most RD_ZC_RUNS - 1 draws more for
  * a particle command it cuts (none for one whose live sprites are one run).
  *
+ * Where the sprite check costs more than it saves it is left out, stage by
+ * stage, timed on the player's own pictures (rd_zc_judge.h); the FIX 0 meshes
+ * stay with the unit.
+ *
  * Default: on, in a release too (RD_ZERO_CUT_DEFAULT), held until its
  * start-up self-test passes (RD_CHECK_ZERO_CUT: a frame of a FIX 0 mesh, a
  * particle command of 24 sprites of a puff with alphas from 0 to 23 and
@@ -55,7 +59,7 @@
  * unit, every texel compared; "not run" where nothing reached it, never
  * "failed"); off in a release; off for a start after a lost one
  * (ICO_LOSS_ROW).  ICO_RD_ZERO_CUT=0|1|held|sabotage (the tests' switch, no
- * config key): sabotage shrinks every live box by twelve GS pixels (live texels
+ * config key; 0 and 1 also end the timing in play): sabotage shrinks every live box by twelve GS pixels (live texels
  * cut: the self-test must refuse).  The rc bench's row draws every such
  * command whole (rd__zc_force 0). */
 #ifndef PORT_RENDER_RD_ZERO_CUT_H
@@ -187,6 +191,9 @@ bool rd__zc_runs_of(const RdCmd *c, RdZcRun *runs, uint32_t *n);
    not pass */
 bool rd__zc_selftest(void);
 bool rd__zc_on(void);
+/* the sprite check is timed in play (rd_zc_judge.h): the unit on by its own
+   self-test, not by the tests' switch, nor drawn whole by the bench */
+bool rd__zc_judged(void);
 int rd__zc_test_state(void); /* -1 not run, 0 failed or not run, 1 passed */
 /* the rc bench's row: 0 every command drawn whole, -1 back */
 void rd__zc_force(int v);

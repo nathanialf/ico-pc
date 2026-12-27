@@ -1772,8 +1772,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   CLAMP, minified, the sabotage's pad) the same, the kept tables found again only for the same
   bytes, the bound (eight tables and 16 MiB, the least recently used put out) and the free, the
   table quicker on 64 minified sprites of a 256 x 256 puff, the kept live boxes the same answers (60000 moving sprites)
-  and no footprint read for a frame's second picture; `_sabotage`
+  and no footprint read for a frame's second picture; the least alpha a footprint is live at and
+  the kept cells at all 256 alphas, an image hashed once a stamp; `_sabotage`
   (`ICO_RD_ZC_FAST=sabotage`, every footprint's maxima halved): differences seen.
+- `rd_zc_judge_test.c` (`rd_zc_judge`; `rd_zero_cut.cmake`, CPU): the zero cut's sprite check timed
+  in play (`rd_zc_judge.h`) on made-up pictures: off where it is the dearer, on where the GPU's
+  saving pays, noise changing nothing in 19 runs of 20, each stage its own answer, timed again after
+  60 s, a clock jump costing its pair alone, no trial outside the scenery or without GPU times, the
+  lines' text.
+- `rd_zc_count_test.c` (`rd_zc_count`, `rd_zc_count_gl`, `rd_zc_count_gles`; `rd_zero_cut.cmake`; 77
+  without a device): made-up pictures of 12 moving particle commands: the check asks the driver for
+  the runs' draws and nothing else, hashes no byte of a known image, costs a command at most 30
+  times its own recording on Vulkan and 3.5 on OpenGL, and gives the same bytes; then a trial in
+  play, SCENE the same in both arms.
 - `rd_zc_fast_ab.cmake` (`rd_zc_fast_ab`, `rd_zc_fast_ab_sabotage`; `rd_zero_cut.cmake`): the
   fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel 4 XL's setting, the zero
   cut on: `ICO_RD_ZC_FAST=0` (the reference at every sprite) against the tables, the pictures byte
