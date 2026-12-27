@@ -17,8 +17,17 @@
  * de-interleaves the voice's channel into the staging buffer, patches the
  * first and last block's loop flags so the ring loops and LSA re-latches
  * at its start, and sends it to the SPU2.  The IOP read offset the EE polls
- * moves on by half the SPU ring times n when the next tick finds the
- * channel idle.
+ * moves on by half the SPU ring times n at the next tick.
+ *
+ * On the PS2 the SPU2 runs between any two ticks.  Here it renders when the
+ * output device asks, so several ticks can fall between two renders (a long
+ * period, or a game that catches up vsyncs).  Two rules keep the engine what
+ * it is there:
+ *   - a voice whose key-on is not rendered yet has not started (unstarted):
+ *     its registers still hold the place where the sound before it stopped,
+ *     and nobody reads them until they are its own;
+ *   - a transfer is over by the next tick (run_queue), so the refills follow
+ *     the game's ticks, one each, whatever the device's period is.
  *
  * PCM: core 1's AutoDMA input reads the staging buffer as a 2 x 0x400 ring;
  * at each half-done interrupt the finished half is zeroed and the 16 PCM
@@ -30,6 +39,7 @@
 #include "audio_host.h"
 #include "iop_ram.h"
 #include "mix_gain.h"
+#include "sndn2_host.h"
 #include "sndn2_internal.h"
 #include "spu2.h"
 #include "spu2_sd.h"
@@ -256,6 +266,29 @@ void st_adpcm_stop(uint32_t m0, uint32_t m1) /* 0x2250 */
     spu2_sd_set_switch(SPU2_SD_SWITCH_KOFF | 1, m1);
 }
 
+/* A key-on of the voice waits for the next render: its place (NAX) is still
+   the sound before's. */
+static int unstarted(uint32_t slot)
+{
+    return (spu2_voices_unstarted((int)(slot / 24)) >> (slot % 24) & 1u) != 0;
+}
+
+/* a queued FILL of the voice, asked for when it came into half `half`; any
+   for 0 */
+static int fill_queued(uint32_t slot, uint32_t half)
+{
+    uint32_t i;
+
+    for (i = q_read; i != q_write; i++) {
+        const StEvent *e = &queue[i & (QUEUE - 1)];
+
+        if (e->kind == EV_FILL && e->slot == slot && (half == 0 || e->half == half)) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* 0x2778: queue a fill for every voice that has moved into the other half
    of its SPU ring.  NAX exactly on a boundary leaves the state alone. */
 static void schedule(void)
@@ -269,7 +302,7 @@ static void schedule(void)
         uint32_t end;
         uint32_t cur;
 
-        if ((v->active & 1) == 0) {
+        if ((v->active & 1) == 0 || unstarted(slot)) {
             continue;
         }
         nax = spu2_sd_get_addr((uint16_t)(vsel(slot, SPU2_SD_VADDR_NAX) | 0x40));
@@ -283,6 +316,9 @@ static void schedule(void)
         }
         v->half = cur;
         if (cur != v->sched) {
+            if (v->sched != 0 && fill_queued(slot, v->sched)) {
+                sw_refill_short(); /* it plays a half whose fill is still to come */
+            }
             fill_event(slot, cur, cur == 1 ? mid : v->spu_start);
             v->sched = cur;
         }
@@ -345,19 +381,6 @@ void st_adpcm_loaded(void)
     }
 }
 
-/* a playing stream has made something up since its key-on */
-static int follow_acts(void)
-{
-    uint32_t slot;
-
-    for (slot = 0; slot < SNDN2_SLOTS; slot++) {
-        if ((st[slot].active & 1) != 0 && ico_follow_acts((int)slot)) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static void fill_note(void)
 {
     fill_took[fill_n++ % FILLS] = (uint32_t)(spu2_time() - fill_sent);
@@ -380,19 +403,7 @@ static uint32_t fills_need(void)
 
 static int fill_waiting(uint32_t slot)
 {
-    uint32_t i;
-
-    if (pending == ((slot / 24) << 8 | (slot % 24)) + 0x10000) {
-        return 1;
-    }
-    for (i = q_read; i != q_write; i++) {
-        const StEvent *e = &queue[i & (QUEUE - 1)];
-
-        if (e->kind == EV_FILL && e->slot == slot) {
-            return 1;
-        }
-    }
-    return 0;
+    return pending == ((slot / 24) << 8 | (slot % 24)) + 0x10000 || fill_queued(slot, 0);
 }
 
 /* The frames a voice may move on: only once the next half is filled, and
@@ -409,7 +420,8 @@ static int follow_room(uint32_t slot, uint32_t pitch)
     uint64_t need, into;
     uint32_t blocks;
 
-    if (nax <= v->spu_start || nax >= end || v->sched != cur || fill_waiting(slot)) {
+    if (unstarted(slot) || nax <= v->spu_start || nax >= end || v->sched != cur ||
+        fill_waiting(slot)) {
         return 0;
     }
     need = (uint64_t)fills_need() * pitch / 4096 / 28 * 16; /* its bytes */
@@ -466,24 +478,17 @@ void st_adpcm_follow(const IcoAudioClock *c)
     ico_follow_publish();
 }
 
-/* 0x2A54: once per tick while DMA channel 1 is idle. */
+/* 0x2A54: once per tick.  The IRX does nothing while DMA channel 1 is busy,
+   which a tick never finds: a half's transfer is over long before the next
+   one.  The SPU2's time stands between two renders here, for as long as the
+   device's period or its lateness, so a transfer of an earlier tick ends now
+   (the half it fills is not playing).  Waiting for the render instead gave
+   one fill a render: at 92 ms two streams, four voices with a half of 0.3 s
+   each, ran out of them.  With a render between two ticks nothing is left
+   to end, and nothing changes. */
 static void run_queue(void)
 {
-    if (spu2_sd_voice_trans_status(1, 0) != 1) {
-        IcoAudioClock c;
-
-        ico_audio_sdl_clock(&c);
-        if (!c.longer && !follow_acts()) {
-            return;
-        }
-        /* The SPU2's time stands while the device is not served, and for up
-           to 100 ms between two callbacks of a longer period: one fill a
-           render would come too late for two streams.  On the hardware a
-           transfer is over long before the next tick, so it ends here; the
-           half it fills is not playing.  A device served in time keeps the
-           modelled end, and its output bit for bit. */
-        spu2_sd_voice_trans_status(1, 1);
-    }
+    spu2_sd_voice_trans_status(1, 1);
     if (pending != 0) {
         uint32_t slot = ((pending >> 8) & 0xFF) * 24 + (pending & 0xFF);
         StVoice *v = &st[slot % SNDN2_SLOTS];
@@ -526,6 +531,12 @@ void st_adpcm_tick(void)
     sw_tick(); /* the log's stream lines, two ticks after a key-on */
     schedule();
     run_queue();
+}
+
+int ico_sndn2_stream_started(int slot)
+{
+    return slot >= 0 && slot < SNDN2_SLOTS && (st[slot].active & 1) != 0 &&
+           !unstarted((uint32_t)slot);
 }
 
 uint32_t st_adpcm_read_off(int slot)

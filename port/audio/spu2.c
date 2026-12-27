@@ -1236,6 +1236,23 @@ uint32_t spu2_voices_starting(int core_idx)
     return on;
 }
 
+uint32_t spu2_voices_unstarted(int core_idx)
+{
+    uint32_t on = 0;
+    int i;
+
+    for (i = S.ev_head; i < S.ev_head + S.ev_count; i++) {
+        const event *e = &S.ev[i];
+        const unsigned reg = e->reg & ~1u;
+
+        if (e->kind == EV_REG && e->core == (core_idx & 1) &&
+            (reg == SPU2_R_KON || reg == SPU2_R_KON + 2)) {
+            on |= reg & 2 ? (uint32_t)(e->value & 0xFF) << 16 : e->value;
+        }
+    }
+    return on;
+}
+
 uint16_t spu2_read_reg(int core_idx, unsigned reg)
 {
     core *c = &S.c[core_idx & 1];

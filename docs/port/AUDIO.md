@@ -556,13 +556,29 @@ stream voice plays an SPU ring (16 KB in the game) as one loop in two halves
 
 - Every tick, `schedule` reads each active voice's NAX; when the voice has moved into the other
   half, it queues a FILL of the half it left.
-- `run_queue` runs while DMA channel 1 is idle and does at most one transfer per tick:
+- `run_queue` does at most one transfer per tick:
   `run_fill` de-interleaves the voice's channel into the IRX's 0x2000-byte staging buffer,
   patches the loop flags of the first and last block (so the ring loops and LSAX re-latches at its
   start), and sends it on channel 1. A queued KEYON keys its voices on and starts their
   scheduling.
-- The IOP read offset the EE polls moves on by half the SPU ring times n when the next tick finds
-  the channel idle.
+- The IOP read offset the EE polls moves on by half the SPU ring times n at the next tick, when the
+  transfer is over.
+
+On the PS2 the SPU2 runs between any two ticks. Here it renders when the output device asks, so
+several ticks can fall between two renders: with a period longer than a vsync, or when the game
+catches up several vsyncs at once. Two rules in `port/audio/stream.c` keep the engine right then:
+
+- **A voice whose key-on is not rendered yet has not started** (`unstarted`,
+  `spu2_voices_unstarted`). Its registers still hold the place where the sound before it stopped.
+  Read as the new sound's place, a stop in the second half made `schedule` overwrite the first half
+  just before it played: the first 0.325 s of the stream was skipped and the next 0.325 s came
+  twice. `schedule` and `follow_room` leave such a voice alone, and the readers outside the driver
+  ask the same (`ico_sndn2_stream_started` for the music gallery's position, `voice_note.c` for a
+  sample's).
+- **A transfer is over by the next tick**, as on the PS2, whether the device rendered in between or
+  not. The refills then follow the game's ticks, one each, and need no size for any period. One
+  refill a render, as before, was too few from about 80 ms on with two streams: four voices, each
+  with a half of 0.325 s. With a render between two ticks the rule changes nothing.
 
 The queue holds 128 events; a full queue drops the new event (`sndn2: ADPCM stream event queue
 full: the new event is dropped`), as the IRX does. Closing a stream forgets its pending fill,
@@ -585,9 +601,6 @@ back beside late callbacks:
 A single hole counts at once, so one of 80 ms or more is cut over right after it. All channels of a
 stream move together, and only as far as the half of the SPU ring already filled leaves the driver
 the time to refill the other (`follow_room`; in parts of 60 ms or more when the ring holds less).
-Once a stream has made something up, and while the device's period is a longer one, a fill's
-transfer counts as done at the next tick, as on the hardware, not after the next render: the SPU2's
-time stands still between callbacks, and one fill a render came too late for two streams at once.
 Effects are never moved. With no late callback nothing is, and the output is the same bit for bit.
 A save state's load starts the comparison again. On the PS2 both sides run from
 the same steady hardware, so nothing there compares them.
@@ -602,7 +615,7 @@ the levels the voices play at (`port/audio/stream_watch.h`, header comment):
 | line | written by | when |
 | --- | --- | --- |
 | `adpcm: open 43 slot 0 voices 0,1` | the game (`adpcmDataSet`) | the open: stream number, the game's stream slot (0 or 1), the SPU2 voices |
-| `adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of 37 packets)` | the driver (`stream_watch.c`) | two driver ticks after the stream's key-on; the end says how full the packet page its open ran on was, or `(opened on a full page: carried past its 255)`. Every stream line goes through `sw_log`, whose buffer is 256 characters (the longest line that can be built is the page-full line, 229 with every field at its maximum; the arithmetic is in `stream_watch.c`); a line that would not fit is cut and ends in `...` |
+| `adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of 37 packets; started by driver tick 1 after its key-on, the device's period 10 ms)` | the driver (`stream_watch.c`) | two driver ticks after the stream's start; the end says how full the packet page its open ran on was, or `opened on a full page: carried past its 255`, then which tick after the key-on was the first to follow its render (1 as on the PS2; more is time spent waiting for the device) and the device's period (left out when the game's clock renders). Every stream line goes through `sw_log`, whose buffer is 256 characters (the longest line that can be built is the page-full line, 229 with every field at its maximum; the arithmetic is in `stream_watch.c`); a line that would not fit is cut and ends in `...` |
 | `adpcm: 43 at half: voices 0,1 vol ... env ...` | the driver | once the driver has fed half the file's bytes to the voices |
 | `adpcm: 43 at close: voices 0,1 vol ... env ...` | the driver | the stop (0x43) reaching the driver, before its key-off |
 | `adpcm: close 43 (now)` or `(fade)` | the game (`AdpcmClose`) | the close; "fade" when a fade ran out |
@@ -615,7 +628,7 @@ driver lines per stream. Examples from `adpcm_stream_test`:
 
 ```
 adpcm: open 43 slot 0 voices 0,1
-adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of N packets)
+adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of N packets; started by driver tick 1 after its key-on)
 adpcm: 43 at half: voices 0,1 vol 3fff/3fff env 7fff/7fff
 adpcm: 43 at close: voices 0,1 vol 3fff/3fff env 7fff/7fff
 adpcm: close 43 (now)
@@ -629,9 +642,15 @@ open and the key-on):
 ... | adpcm: -, 44@2 vol 3fff/3fff env 7fff/7fff
 ```
 
+The sound's 10 s line ends, in a block where a stream started or a refill ran short, with
+`; streamed sounds: N started, H of them held for the device's render (T driver ticks at most); a
+refill ran short S times`. H counts the starts that several ticks met before a render. S counts the
+halves of a voice's ring that began to play before their refill was done: each repeats old sound,
+and a healthy run has 0.
+
 The end of the run adds `audio: streams: N opened, F of them on a full packet page; M key-offs from
 the sequencer on stream voices; P packet pages full (Q packets carried, S of them a stream's, R
-dropped)`: F counts the game's streams whose open packet ran on a page of 255 or was carried past
+dropped); N started, H of them held for the device's render; a refill ran short S times`: F counts the game's streams whose open packet ran on a page of 255 or was carried past
 it, so a run whose music played well still says whether issue 101's case came up. The game's background disc reader logs a read
 it is about to retry, the first 8 and then every 100th (`port/data/cdvd_host.c`
 (`ico_cdvd_host_bg_retry`)): `cdvd: background read of <file> at lsn N retried (the drive was not
@@ -1595,7 +1614,7 @@ port"):
 | `mix_gain` (`mix_gain_test.c`) | the gains: identity at 100 % (a voice slot too), scaling, sweep words, the stream categories (the hint voice as voice), the SE category with and without a voice bank test, the cache and its re-issue (a voice gain change re-issues the voice slots only) |
 | `voice_bank` (`port/game/test/voice_bank_test.c`) | the voice bank's file told by its name (any folder or case, nothing else); the rows of a synthetic `seFile` naming it (one, two, none, read again for another disc only); a vab is the bank's only while a voice row's effect bank entry is open with that id; the installed test through the real gains; every disc's hint voice streams against its region row |
 | `adpcm_slots` (`adpcm_slots_test.c`) | the game's `adpcm_init.c` with the driver stubbed: a stream already fading out gives its slot up at once when both stream slots are taken; the ending's six streams opened one over the other alternate the two slots and the two voice pairs, each open's line names its voices and hands the log watch its length |
-| `adpcm_stream` (`adpcm_stream_test.c`) | the game's `adpcm_init.c` on the real sequencer, driver and SPU2 with synthesized streams: a stream reopened on the voices a fade closed lands VOL 0x3FFF and is heard at its level; the ending's six-stream shape, each stream's level alone against its amplitude; stream 43's length (57.8 s) at 1x with 7 IOP ring wraps, no 10 ms of silence and the close at the file's length (about 2,900 vsyncs, about 2 s); the stream log lines; the save screen's music against the start-up screen's player: one sine file through the game's mix under the Music and Master volumes and through `start_music.h`'s decoder at `start_music_level`, RMS and peak within 1 % of each other at three settings, neither clipping (issue 252) |
+| `adpcm_stream` (`adpcm_stream_test.c`) | the game's `adpcm_init.c` on the real sequencer, driver and SPU2 with synthesized streams: a stream reopened on the voices a fade closed lands VOL 0x3FFF and is heard at its level; the ending's six-stream shape, each stream's level alone against its amplitude; stream 43's length (57.8 s) at 1x with 7 IOP ring wraps, no 10 ms of silence and the close at the file's length (about 2,900 vsyncs, about 2 s); the stream log lines; the save screen's music against the start-up screen's player: one sine file through the game's mix under the Music and Master volumes and through `start_music.h`'s decoder at `start_music_level`, RMS and peak within 1 % of each other at three settings, neither clipping (issue 252); a start and the refills on devices of 10 to 170 ms a call and with two to six vsyncs stepped at once, one stream or two, on voices left anywhere in their ring: every numbered block of the file once and in order, sample for sample as with a tick to a render, the close at the file's length, a save state made at each tick of a start, the log's words and counts |
 | `sndn2` (`sndn2_test.c`) | the driver and the sequencer against the IRX's code: transport and reply pages, packets as register effects, transfers, the pitch arithmetic and table (the disc's when `ICO_DISC_IMAGE` is there), an ADPCM stream through the half-fill scheme, the PCM mixer, a sound effect through the sequencer's pointer seams (its voice tagged effects, then voice once its vab is the voice bank under a faked test, scaled by the voice gain alone), a sound keyed on while the SPU2 does not render: its slot kept (a slow attack and a second key-on too), freed after an attack that never rises or a key-off, kept across a save state made in that time; the line on a voice that sounds with no slot, once a stage; a stream opened on a full packet page (AU-7); the audio lock with a counting fake: the serve takes it once (also when it logs), a gain change once, the reset and the register around a nested reset |
 | `libsd_irx` (`libsd_irx_test.c`) | the LIBSD.IRX reader on a synthetic module, the structural checks, the fallback without a disc |
 | `audio_pan` (`pan_test.c`) | mirror mode's swap and the per-vsync frame counts at 50 and 59.94 Hz |

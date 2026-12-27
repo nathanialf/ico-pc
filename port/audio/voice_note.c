@@ -111,9 +111,10 @@ static int measure(int slot, double *inS, double *lenS)
     nax = spu2_sd_get_addr((uint16_t)(SPU2_SD_VADDR_NAX | v));
     env = spu2_sd_get_param((uint16_t)(SPU2_SD_VPARAM_ENVX | v));
     rate = (double)spu2_sd_get_param((uint16_t)(SPU2_SD_VPARAM_PITCH | v)) * 48000.0 / 4096.0;
-    if (env == 0 && (spu2_voices_starting(slot / 24) >> (slot % 24) & 1u)) {
+    if ((spu2_voices_unstarted(slot / 24) >> (slot % 24) & 1u) != 0 ||
+        (env == 0 && (spu2_voices_starting(slot / 24) >> (slot % 24) & 1u) != 0)) {
         env = 1;
-        nax = ssa; /* keyed on, not rendered yet */
+        nax = ssa; /* keyed on, not rendered yet: the registers are the sound before's */
     }
     ico_audio_unlock();
     ssa &= ~15u;

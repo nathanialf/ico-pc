@@ -71,6 +71,7 @@
 #include "gallery.h"
 #include "../core/region.h" /* ico_region_cur */
 #include "s_init.h"
+#include "sndn2_host.h"
 #include "spu2.h"
 #include "spu2_sd.h"
 #include "typedef.h"
@@ -725,6 +726,10 @@ static void streamTick(void)
         return; /* not keyed on yet */
     }
     lock_for_streamTick();
+    if (!ico_sndn2_stream_started(st->ch[0])) {
+        ico_audio_unlock();
+        return; /* the voice still stands where the sound before it stopped */
+    }
     uint32_t ssa = spu2_sd_get_addr(voiceEntry(st->ch[0], SPU2_SD_VADDR_SSA));
     uint32_t nax = spu2_sd_get_addr(voiceEntry(st->ch[0], SPU2_SD_VADDR_NAX));
     ico_audio_unlock();

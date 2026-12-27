@@ -6,7 +6,7 @@
  * alone (docs/port/AUDIO.md, "What the log says about streams"):
  *
  *   - adpcm: 43 voices 2,3 vol 3fff/3fff env 7fff/7fff
- *       two driver ticks after the stream's key-on: each voice's volume (the
+ *       two driver ticks after the stream's start: each voice's volume (the
  *       louder side of its VOLL/VOLR registers as the SPU2 holds them, the
  *       Music volume setting included) and its envelope (ENVX);
  *   - adpcm: 43 at half: voices 2,3 vol ... env ...
@@ -24,9 +24,15 @@
  *       first stream packet carried (open, volume, pitch, play, stop),
  *       once a run each (issue 101: without the carry a stream opened on a
  *       full page keeps the volume the last stream left).
- *   The key-on line ends with the page's fill at the open:
- *   `(opened on a page of 37 packets)`, or `(opened on a full page:
- *   carried past its 255)`.
+ *   The key-on line ends with the page's fill at the open and the start
+ *   against the device's renders: `(opened on a page of 37 packets; started
+ *   by driver tick 1 after its key-on, the device's period 10 ms)`, or
+ *   `(opened on a full page: carried past its 255; started ...)`.  Tick 1 is
+ *   the PS2's; later ones were spent waiting for the device to render the key-on.
+ *
+ * The sound's 10 s line ends with the streams started in it, those that
+ * waited so, and the refills that came after their half of the ring had
+ * begun to play (ico_audio_stream_block_text).
  *
  * The heartbeat carries `adpcm: 43@2 vol 3fff/3fff env 7fff/7fff, -` (the
  * game's two stream slots: stream @ first voice, or `-`), and the end of
@@ -64,9 +70,20 @@ typedef struct IcoAudioStreamStats {
        whose open packet ran on a full page or was carried past it */
     unsigned int stream_carried;
     unsigned int opens_on_full;
+    /* the streams whose key-on was rendered; of them, the ones that took
+       more than a tick; and the halves of a voice's ring that began to play
+       before their fill */
+    unsigned int starts;
+    unsigned int starts_held;
+    unsigned int refills_short;
 } IcoAudioStreamStats;
 
 void ico_audio_stream_stats(IcoAudioStreamStats *out);
+
+/* For the sound's 10 s line, "; streamed sounds: ...": the counts since the
+   last call; "" and 0 when no stream started and no refill ran short.  Main
+   thread. */
+int ico_audio_stream_block_text(char *out, size_t size);
 
 /* Where the lines go: NULL (the default) is ico_diag_log.  Tests capture. */
 typedef void (*IcoAudioLogSink)(const char *line);
@@ -81,6 +98,7 @@ void sw_keyon(uint32_t voice); /* the queued KEYON keyed `voice` on */
 void sw_played(uint32_t voice, uint32_t bytes);
 void sw_stop(uint32_t voice); /* 0x43 for `voice`, before its key-off */
 void sw_tick(void);           /* start of each driver tick */
+void sw_refill_short(void);   /* a voice plays a half whose fill waits */
 void sw_page_full(void);
 /* a packet past the full page's 255th, carried (cmd: its command) */
 void sw_carried(int cmd);

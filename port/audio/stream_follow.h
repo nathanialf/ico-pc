@@ -46,7 +46,7 @@ typedef struct IcoAudioClock {
                       in all, 0 with no late callback */
     int gap;       /* this callback came late: the device just played a hole */
     int rest;      /* this render goes on with a callback that has rendered already */
-    int longer;    /* the device's period was made longer for a late thread */
+    int period;    /* the device's period; 0: the game's clock renders */
 } IcoAudioClock;
 
 #define ICO_FOLLOW_OFF_FRAMES (48000 * 10 / 1000)
@@ -68,8 +68,6 @@ void ico_follow_start(int slot, const IcoAudioClock *c, uint64_t time);
 int ico_follow_due(int slot, const IcoAudioClock *c, uint64_t time, unsigned pitch, unsigned *add);
 /* It moved on by `frames`. */
 void ico_follow_moved(int slot, int frames);
-/* Whether it was cut on or has played faster since its start. */
-int ico_follow_acts(int slot);
 /* After the streams of a callback: the note below is this callback's. */
 void ico_follow_publish(void);
 void ico_follow_reset(void);

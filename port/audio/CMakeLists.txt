@@ -217,7 +217,8 @@ endif()
 # adpcm_stream_test: the game's adpcm_init.c on the real sequencer, driver
 # and SPU2 (the sound-data table, the SPU channels and the disc reader stood
 # in for): a stream reopened on faded voices, the ending's six-stream shape,
-# a stream of minutes with ring wraps; the stream log lines
+# a stream of minutes with ring wraps; the stream log lines; a start and the
+# refills with several driver ticks between two renders
 add_executable(adpcm_stream_test test/adpcm_stream_test.c)
 target_include_directories(adpcm_stream_test PRIVATE ${_ico_adpcm_slots_incs}
                            "${CMAKE_SOURCE_DIR}/port/include")

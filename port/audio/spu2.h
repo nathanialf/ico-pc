@@ -209,6 +209,11 @@ uint16_t spu2_read_reg(int core, unsigned reg);
    running. */
 uint32_t spu2_voices_starting(int core);
 
+/* The voices (bit v) of a core with a key-on queued and not applied yet.
+   Until the next render NAX, LSAX and ENVX are those of the sound the voice
+   had before: the new one is at its start (SSA). */
+uint32_t spu2_voices_unstarted(int core);
+
 /* Render `frames` stereo frames into out (L, R interleaved). */
 void spu2_render(int16_t *out, int frames);
 
