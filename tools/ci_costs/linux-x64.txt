@@ -343,6 +343,7 @@ options_ntsc 0.16
 pace_loop 1.65
 pace_policy 0.01
 pace_rate 5.63
+pace_retry 0.01  # estimate: CPU only, a few thousand steps of the allowance
 package_textures 1.15
 pad_caps 0.01
 pad_glyphs 5.62  # estimate: 4.68 x 1.2 (the local time of pad_glyphs_test with the NVIDIA SHIELD set and the first Xbox Back over int/v0127 9419a04e8's, 11.1 / 9.2 s)

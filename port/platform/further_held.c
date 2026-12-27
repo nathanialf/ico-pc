@@ -21,8 +21,15 @@ void further_held_step(FurtherHeld *f, uint64_t periodNs, bool dropped)
     f->droppedNs += dropped ? periodNs : 0u;
 }
 
-size_t further_held_text(const FurtherHeld *f, double shownFps, double expectFps, char *out,
-                         size_t cap)
+void further_held_drop(FurtherHeld *f, PaceDrop why)
+{
+    if ((unsigned)why < PACE_DROPS) {
+        f->drops[why]++;
+    }
+}
+
+size_t further_held_text(const FurtherHeld *f, double shownFps, double expectFps,
+                         const char *lastDrop, uint64_t sinceNs, char *out, size_t cap)
 {
     static const char *const names[FURTHER_RULES] = {
         "the present allowance", "the step rule", "the picture before not done by the step's end",
@@ -47,15 +54,39 @@ size_t further_held_text(const FurtherHeld *f, double shownFps, double expectFps
     } else {
         snprintf(times, sizeof times, "%.1f a second shown, the pictures not timed", shownFps);
     }
+    /* the drops by what decided them, and the last one's numbers */
+    char drops[256] = "", last[480] = "";
+    unsigned count = 0, at = 0;
+
+    for (unsigned i = 0; i < PACE_DROPS; i++) {
+        count += f->drops[i];
+    }
+    if (count != 0) {
+        at = (unsigned)snprintf(drops, sizeof drops, "; %u drops:", count);
+        for (unsigned i = 0, k = 0; i < PACE_DROPS && at < sizeof drops; i++) {
+            if (f->drops[i] != 0) {
+                at += (unsigned)snprintf(drops + at, sizeof drops - at, "%s %u by %s",
+                                         k++ != 0 ? "," : "", f->drops[i],
+                                         pace_drop_name((PaceDrop)i));
+            }
+        }
+    }
+    if (lastDrop != NULL && (f->droppedNs != 0 || count != 0)) {
+        snprintf(last, sizeof last, "; the last drop, %.1f s before, %s", (double)sinceNs / 1e9,
+                 lastDrop);
+    }
     const int n = snprintf(
         out, cap,
-        "held under the times: %s over %.1f s; the present allowance was dropped for %.1f s of it; "
+        "held under the times: %s over %.1f s; the present allowance was dropped for %.1f s of it "
+        "(%.0f %%); "
         "steps with no picture: %u by %s (%.2f s left in them), %u by %s (%.2f s), %u with %s "
-        "(%.2f s), %u by %s (%.2f s); most by %s",
-        times, (double)f->ns / 1e9, (double)f->droppedNs / 1e9, f->by[0].steps, names[0],
+        "(%.2f s), %u by %s (%.2f s); most by %s%s%s",
+        times, (double)f->ns / 1e9, (double)f->droppedNs / 1e9,
+        100.0 * (double)f->droppedNs / (double)f->ns, f->by[0].steps, names[0],
         (double)f->by[0].leftNs / 1e9, f->by[1].steps, names[1], (double)f->by[1].leftNs / 1e9,
         f->by[2].steps, names[2], (double)f->by[2].leftNs / 1e9, f->by[3].steps, names[3],
-        (double)f->by[3].leftNs / 1e9, f->by[most].steps != 0 ? names[most] : "none of them");
+        (double)f->by[3].leftNs / 1e9, f->by[most].steps != 0 ? names[most] : "none of them", drops,
+        last);
 
     if (n < 0 || (size_t)n >= cap) {
         if (cap != 0) {

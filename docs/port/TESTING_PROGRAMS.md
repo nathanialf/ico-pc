@@ -1750,6 +1750,9 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   without a sampler or a name, and cut short safely (CPU only).
 - `window_cutscene_test.c` (ctest `window_cutscene`): which cutscene of a stage a
   block was in, with a pause in it, its subtitles and the next stage.
+- `pace_retry_test.c` (ctest `pace_retry`; `port/platform/further_held.cmake`): the present
+  allowance's try after a drop: soon where its in-betweens fitted, doubled where they did not or
+  lost game time ([the rule](DISPLAY_ALLOWANCE.md#the-rule)), and the words of each drop's reason.
 - `further_held_test.c` (ctest `further_held`; `port/platform/further_held.cmake`): the 10 s line that
   names the rule play was held by under the rate its times allow (`port/platform/further_held.h`): a
   block held by the allowance, one at its rate, one with no times, a short buffer, the line word for word.

@@ -182,6 +182,7 @@ typedef struct WindowPres {
        allowance they are of (the timer path's or the lock's) */
     const PaceBudget *budgetAtOf;
     unsigned budgetRefusedAt, budgetDropsAt, budgetClimbsAt;
+    Uint64 budgetDropAt; /* when the timer path's allowance last dropped (0: not yet) */
     /* the step-deadline rule (pace_policy.h pace_rt_further_ask): the step's
        own time and its back-off, the render thread's pipeline as predicted
        from the presents handed over, rd_thread_read_wait_ns at the last

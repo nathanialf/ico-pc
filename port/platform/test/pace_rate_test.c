@@ -183,6 +183,7 @@ typedef struct Run {
     unsigned resyncsLate; /* resyncs after the warm-up */
     double droppedMs;     /* the lag dropped, the warm-up's too */
     double hitchMs[2];
+    double heldS, heldMaxS; /* the time in the allowance's hold, and the longest of it in one */
 } Run;
 
 /* a cell's check, named: "FAIL <what>: <cell>" */
@@ -430,6 +431,14 @@ typedef struct Cores {
     bool unseen;
     double stallShare, stallMs;
     bool untold;
+    /* testTwoCores: another program's bursts, burstS long every burstEveryS,
+       in which burstShare of the steps lose the processor lo to hi ms; this share of the
+       in-betweens held blockLo to blockHi ms by a wait the window measures;
+       stops of stopMs in the hand-overs of two in-betweens a tenth of a
+       second apart, every stopEveryS */
+    double burstEveryS, burstS, burstShare;
+    double blockShare, blockLo, blockHi;
+    double stopEveryS, stopMs;
 } Cores;
 
 static const Cores *s_cores;
@@ -461,9 +470,13 @@ static double lost_rand(void)
     return (double)(s_lost >> 8) / 16777216.0;
 }
 
-static uint64_t lost_ns(void)
+static uint64_t lost_ns(double s)
 {
-    if (s_cores == NULL || s_cores->share <= 0.0 || lost_rand() >= s_cores->share) {
+    const bool burst = s_cores != NULL && s_cores->burstEveryS > 0.0 &&
+                       fmod(s, s_cores->burstEveryS) >= s_cores->burstEveryS - s_cores->burstS;
+    const double share = s_cores == NULL ? 0.0 : burst ? s_cores->burstShare : s_cores->share;
+
+    if (share <= 0.0 || lost_rand() >= share) {
         return 0;
     }
     return (uint64_t)((s_cores->lo + (s_cores->hi - s_cores->lo) * lost_rand()) * 1e6);
@@ -477,6 +490,17 @@ static uint64_t stall_ns(void)
         return 0;
     }
     return (uint64_t)(s_cores->stallMs * 1e6);
+}
+
+/* An in-between's hand-over held by a wait the window measures, now and then
+   (Cores.blockShare) */
+static uint64_t block_ns(void)
+{
+    if (s_cores == NULL || s_cores->blockShare <= 0.0 || lost_rand() >= s_cores->blockShare) {
+        return 0;
+    }
+    return (uint64_t)((s_cores->blockLo + (s_cores->blockHi - s_cores->blockLo) * lost_rand()) *
+                      1e6);
 }
 
 /* pace_timer_next's reads on the model (window_present.c's timer_plan,
@@ -640,6 +664,9 @@ static Run run_timer(const Load *L)
     unsigned hitches = 0;   /* of L->hitchS, begun */
     bool hitchStep = false; /* the step before began one: this step is its long one */
     unsigned lostN = 0;
+    double stopAt = s_cores != NULL ? s_cores->stopEveryS : 0.0; /* Cores.stopEveryS */
+    unsigned stops = 0;
+    double heldS = 0.0; /* the allowance's hold so far */
 
     memset(&r, 0, sizeof r);
     memset(s_pic, 0, sizeof s_pic);
@@ -764,7 +791,7 @@ static Run run_timer(const Load *L)
         bool slept = false;  /* the pace ended asleep to the deadline */
         uint64_t held = 0;   /* the presents' waits (window_present.c stepHeldNs) */
         uint64_t called = 0; /* and their whole calls (stepCallNs) */
-        const uint64_t lost = lost_ns();
+        const uint64_t lost = lost_ns((double)k * (double)P / 1e9);
         bool lostWake = lost != 0 && lostN % 2 == 0, lostHand = lost != 0 && !lostWake;
 
         lostN += lost != 0 ? 1u : 0u;
@@ -909,8 +936,15 @@ static Run run_timer(const Load *L)
             if (!newFrame) {
                 const uint64_t stall = stall_ns();
                 const uint64_t block = (uint64_t)(L->blockMs * 1e6) +
-                                       (blocks ? (uint64_t)(L->hitchPresentMs * 1e6) : 0u);
+                                       (blocks ? (uint64_t)(L->hitchPresentMs * 1e6) : 0u) +
+                                       block_ns();
 
+                if (s_cores != NULL && s_cores->stopEveryS > 0.0 &&
+                    (double)k * (double)P / 1e9 >= stopAt) {
+                    /* two stops, a tenth of a second apart */
+                    t += (uint64_t)(s_cores->stopMs * 1e6);
+                    stopAt += ++stops % 2u != 0 ? 0.1 : s_cores->stopEveryS - 0.1;
+                }
                 t += block + stall;
                 held += s_cores != NULL && s_cores->unseen ? 0u : block;
                 blocks = false;
@@ -1119,6 +1153,11 @@ static Run run_timer(const Load *L)
             (void)pace_budget_step(&bud, t > deadline ? t - deadline : 0, P, refresh, 0, gpuNsMed,
                                    own + waited, 0);
             r.halved += counting && bud.halved > h0 ? 1u : 0u;
+            heldS = bud.allow != PACE_ALLOW_NONE ? heldS + (double)P / 1e9 : 0.0;
+            if (counting && heldS > 0.0) {
+                r.heldS += (double)P / 1e9;
+                r.heldMaxS = fmax(r.heldMaxS, heldS);
+            }
             if (hitches == 1 && (hitchStep || longStep)) {
                 r.hitchMs[longStep ? 1 : 0] = t > deadline ? (double)(t - deadline) / 1e6 : 0.0;
             }
@@ -3885,6 +3924,117 @@ static void testFewCoresOverload(void)
     }
 }
 
+/* The same machine at its worst (a graphics device reached through a virtual
+   machine, two processors): what holds the game thread now and then is not the
+   in-betweens' cost.  Another program's bursts, half a second to six long, in
+   which two steps in three lose the processor; waits of a hand-over the window
+   measures, 7 to 25 ms; stops past the pace's resync limit, two a tenth of a
+   second apart (a buffer replaced by a larger one, twice); all of them.  G 13
+   to 25 ms a picture: 77 to 40 a second allowed.
+   Required, five minutes each, against the same run with no allowance at all:
+   0.9 of its pictures a second (0.88 with all of them at once), never in the
+   allowance's hold (the game's own 30) for more than 3 s in one, 5 s where a
+   burst lasts six, waits are 1 in 25 or all come at once, the game no slower, and with no stop no game time
+   dropped.  Before the try after a failed one looked at how its in-betweens
+   had gone, the bursts and stops stood in the hold for 61 to 92 % of the
+   time, 16 s and more in one. */
+static void testTwoCores(void)
+{
+    static const double c[][3] = {
+        {13.0, 7.0, 4.0}, {16.0, 9.0, 5.0}, {20.5, 9.0, 6.5}, {22.0, 11.0, 6.0}, {25.0, 13.0, 6.5}};
+
+    static const struct {
+        const char *name;
+        Cores cores;
+        double rate, heldS;
+    } k[] = {
+        {"1 step in 25 losing it 9 to 25 ms",
+         {.share = 1.0 / 25.0, .lo = 9.0, .hi = 25.0},
+         0.9,
+         3.0},
+        {"bursts of half a second every 9 s",
+         {.share = 1.0 / 200.0,
+          .lo = 9.0,
+          .hi = 25.0,
+          .burstEveryS = 9.0,
+          .burstS = 0.5,
+          .burstShare = 0.67},
+         0.9,
+         3.0},
+        {"bursts of a second every 13 s",
+         {.share = 1.0 / 60.0,
+          .lo = 9.0,
+          .hi = 25.0,
+          .burstEveryS = 13.0,
+          .burstS = 1.0,
+          .burstShare = 0.67},
+         0.9,
+         3.0},
+        {"bursts of six seconds every 60 s",
+         {.share = 1.0 / 60.0,
+          .lo = 9.0,
+          .hi = 25.0,
+          .burstEveryS = 60.0,
+          .burstS = 6.0,
+          .burstShare = 0.67},
+         0.9,
+         5.0},
+        {"1 in-between in 40 waiting 7 to 25 ms, measured",
+         {.blockShare = 1.0 / 40.0, .blockLo = 7.0, .blockHi = 25.0},
+         0.9,
+         3.0},
+        {"1 in-between in 25 waiting 7 to 25 ms, measured",
+         {.blockShare = 1.0 / 25.0, .blockLo = 7.0, .blockHi = 25.0},
+         0.9,
+         5.0},
+        {"two stops of 125 ms every 14 s", {.stopEveryS = 14.0, .stopMs = 125.0}, 0.9, 3.0},
+        {"two stops of 300 ms every 40 s", {.stopEveryS = 40.0, .stopMs = 300.0}, 0.9, 3.0},
+        {"all of them",
+         {.share = 1.0 / 60.0,
+          .lo = 9.0,
+          .hi = 25.0,
+          .burstEveryS = 13.0,
+          .burstS = 1.0,
+          .burstShare = 0.67,
+          .blockShare = 1.0 / 40.0,
+          .blockLo = 7.0,
+          .blockHi = 25.0,
+          .stopEveryS = 40.0,
+          .stopMs = 200.0},
+         0.88,
+         5.0},
+    };
+
+    for (unsigned j = 0; j < sizeof k / sizeof k[0]; j++) {
+        for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
+            Run r[2];
+            char name[200];
+
+            for (unsigned none = 0; none < 2; none++) {
+                Load L = cores_load(c[i][0], c[i][1], c[i][2]);
+
+                L.seconds = 310.0;
+                L.noAllowance = none != 0;
+                s_cores = &k[j].cores;
+                r[none] = run_timer(&L);
+                s_cores = NULL;
+            }
+            snprintf(name, sizeof name, "two processors, G %.1f C %.1f S %.1f, %s", c[i][0],
+                     c[i][1], c[i][2], k[j].name);
+            printf("%s: %.1f a second (%.1f with no allowance), in the hold %.1f %% of the time, "
+                   "%.1f s of it in one at most, %u drops, the game %.2f (%.2f), %u resyncs (%u), "
+                   "%u of %u steps half a period late (%u)\n",
+                   name, r[0].fps, r[1].fps, r[0].heldS / 3.0, r[0].heldMaxS, r[0].drops,
+                   r[0].gameFps, r[1].gameFps, r[0].resyncs, r[1].resyncs, r[0].halfLate,
+                   r[0].steps, r[1].halfLate);
+            cell(r[0].fps >= k[j].rate * r[1].fps, "the rate", name);
+            cell(r[0].heldMaxS <= k[j].heldS, "no long hold", name);
+            cell(r[0].gameFps >= 0.995 * r[1].gameFps, "the game's speed", name);
+            cell(k[j].cores.stopEveryS > 0.0 || r[0].resyncs == 0, "no lag dropped", name);
+        }
+    }
+}
+
 /* The game's speed is a requirement as the pictures' rate is.  Lateness past
    the pace's resync limit is dropped from the game's time, so a late step
    that long costs speed whoever made it, and is never excused: a share of
@@ -3943,6 +4093,7 @@ typedef struct Alone {
     double closeMs, blockMs, longMs;
     unsigned longEvery;
     unsigned lockN; /* the vsync lock's allowance of this many a step (0: the timer path's) */
+    bool told;      /* the allowance told what the presents held, as the window tells it */
 } Alone;
 
 typedef struct AloneRun {
@@ -3970,7 +4121,7 @@ static AloneRun alone_run(const Alone *A)
         const double step = A->longEvery != 0 && k % A->longEvery == 0 ? A->longMs
                             : k % 2 == 0 && A->closeMs > 0.0           ? A->closeMs
                                                                        : own;
-        double t = late + step;
+        double t = late + step, held = 0.0;
 
         for (unsigned i = 0; i < A->want; i++) {
             const bool fresh = k % 2 == 0 && i == 0;
@@ -3979,13 +4130,21 @@ static AloneRun alone_run(const Alone *A)
                 break;
             }
             pace_budget_present(&b, fresh);
-            t += !fresh && A->blockMs > 0.0 ? A->blockMs : over && i > 0 ? A->overMs : A->presentMs;
+            const double took = !fresh && A->blockMs > 0.0 ? A->blockMs
+                                : over && i > 0            ? A->overMs
+                                                           : A->presentMs;
+
+            t += took;
+            held += took;
             presents += k >= from ? 1u : 0u;
         }
         t += (!over || A->lockN != 0) && A->hitchEvery != 0 && k % A->hitchEvery == 0 ? A->hitchMs
                                                                                       : 0.0;
         late = t > P ? t - P : 0.0;
         r.halfLate += late >= P / 2.0 ? 1u : 0u;
+        b.heldNs = b.callNs = (uint64_t)(held * 1e6);
+        b.heldTimed = A->told;
+        b.resyncNs = A->told ? 100 * MS : 0;
         (void)pace_budget_step(&b, (uint64_t)(late * 1e6), NTSC, 11111111ull, 0,
                                (uint64_t)(A->gpuMs * 1e6), (uint64_t)(step * 1e6), 0);
     }
@@ -4005,8 +4164,8 @@ static void testFifoHeldHitches(void)
     static const unsigned every[] = {299, 599, 0};
 
     for (unsigned i = 0; i < sizeof every / sizeof every[0]; i++) {
-        const Alone A = {130.0,    47.0, 20.0, 4.0, 17.0, 67.0, 2,
-                         every[i], 20.0, 0.0,  0.0, 0.0,  0,    0};
+        const Alone A = {130.0, 47.0, 20.0, 4.0, 17.0, 67.0, 2,    every[i],
+                         20.0,  0.0,  0.0,  0.0, 0,    0,    false};
         const AloneRun r = alone_run(&A);
         char name[128];
 
@@ -4031,16 +4190,18 @@ static void testFifoOverloadLong(void)
         unsigned every;
     } c[] = {{0.0, 0.0, 0}, {0.0, 20.0, 45}, {0.0, 20.0, 61}, {17.0, 0.0, 0}, {20.0, 0.0, 0}};
 
-    for (unsigned i = 0; i < sizeof c / sizeof c[0]; i++) {
-        const Alone A = {600.0, 0.0, 0.0,        1.0,  20.0,       0.0,        1,
-                         0,     0.0, c[i].close, 28.0, c[i].hitch, c[i].every, 0};
+    for (unsigned n = 0; n < 2 * sizeof c / sizeof c[0]; n++) {
+        const unsigned i = n / 2;
+        const bool told = n % 2 != 0;
+        const Alone A = {600.0, 0.0,        0.0,  1.0,        20.0,       0.0, 1,   0,
+                         0.0,   c[i].close, 28.0, c[i].hitch, c[i].every, 0,   told};
         const AloneRun r = alone_run(&A);
         char name[160];
 
         snprintf(name, sizeof name,
                  "a display queue, in-betweens blocking 28 ms, the closing step %.0f ms (0: 3), a "
-                 "%.0f ms step every %u",
-                 c[i].close, c[i].hitch, c[i].every);
+                 "%.0f ms step every %u%s",
+                 c[i].close, c[i].hitch, c[i].every, told ? ", their waits measured" : "");
         printf("%s: %u drops in 10 minutes, %u of %u steps half a period late, %.1f a second\n",
                name, r.drops, r.halfLate, r.steps, r.fps);
         cell(r.drops <= 600 / 16 + 4, "the rate's changes bounded", name);
@@ -4055,12 +4216,22 @@ static void testFifoOverloadLong(void)
    changes no more often than eight times beyond the bound above. */
 static void testFifoLoadForever(void)
 {
-    const Alone A = {600.0, 0.0, 0.0, 4.0, 20.0, 0.0, 1, 25, 20.0, 0.0, 0.0, 20.0, 45, 0};
+    Alone A = {600.0, 0.0, 0.0, 4.0, 20.0, 0.0, 1, 25, 20.0, 0.0, 0.0, 20.0, 45, 0, false};
     const AloneRun r = alone_run(&A);
     const char *name = "a display queue, a load's hitches for ten minutes";
 
     printf("%s: %u drops, %.1f a second\n", name, r.drops, r.fps);
     cell(r.drops > 12 && r.drops <= 600 / 16 + 4 + 8, "the rate's changes bounded", name);
+    /* measured: 11 of 12 of its in-betweens are in time, so each try fits
+       and the next comes after a second: more pictures, and as many steps
+       late as the scene's own hitches make */
+    A.told = true;
+    const AloneRun m = alone_run(&A);
+
+    printf("%s, their waits measured: %u drops, %.1f a second, %u of %u steps half a period late\n",
+           name, m.drops, m.fps, m.halfLate, m.steps);
+    cell(m.fps >= 1.25 * r.fps, "more pictures than with the doubled waits", name);
+    cell(m.halfLate * 10u < m.steps, "the late steps bounded", name);
 }
 
 /* The vsync lock at two a step (120 Hz) with the second present too slow
@@ -4074,10 +4245,10 @@ static void testLockHitches(void)
     static const unsigned every[] = {75, 101, 151, 199, 299};
 
     for (unsigned i = 0; i < sizeof every / sizeof every[0]; i++) {
-        const Alone slow = {600.0,    600.0, 20.0, 4.0, 12.0, 0.0, 2,
-                            every[i], 20.0,  0.0,  0.0, 0.0,  0,   2};
-        const Alone light = {220.0,    100.0, 20.0, 4.0, 12.0, 120.0, 2,
-                             every[i], 20.0,  0.0,  0.0, 0.0,  0,     2};
+        const Alone slow = {600.0, 600.0, 20.0, 4.0, 12.0, 0.0, 2,    every[i],
+                            20.0,  0.0,   0.0,  0.0, 0,    2,   false};
+        const Alone light = {220.0, 100.0, 20.0, 4.0, 12.0, 120.0, 2,    every[i],
+                             20.0,  0.0,   0.0,  0.0, 0,    2,     false};
         const AloneRun a = alone_run(&slow), b = alone_run(&light);
         char name[128];
 
@@ -4101,13 +4272,16 @@ static void testFifoSlowOverrun(void)
 {
     static const double over[] = {0.05, 0.1, 0.3};
 
-    for (unsigned i = 0; i < sizeof over / sizeof over[0]; i++) {
+    for (unsigned n = 0; n < 2 * sizeof over / sizeof over[0]; n++) {
+        const unsigned i = n / 2;
+        const bool told = n % 2 != 0;
         const double ms = (double)NTSC / 1e6 - 3.0 + over[i];
-        const Alone A = {600.0, 0.0, 0.0, ms, 12.0, 0.0, 1, 0, 0.0, 0.0, 0.0, 0.0, 0, 0};
+        const Alone A = {600.0, 0.0, 0.0, ms, 12.0, 0.0, 1, 0, 0.0, 0.0, 0.0, 0.0, 0, 0, told};
         const AloneRun r = alone_run(&A);
         char name[128];
 
-        snprintf(name, sizeof name, "a display queue, presents %.2f ms a step too slow", over[i]);
+        snprintf(name, sizeof name, "a display queue, presents %.2f ms a step too slow%s", over[i],
+                 told ? ", their waits measured" : "");
         printf("%s: %u drops in 10 minutes, %u of %u steps half a period late, %.1f a second\n",
                name, r.drops, r.halfLate, r.steps, r.fps);
         cell(r.drops <= 600 / 16 + 4, "the rate's changes bounded", name);
@@ -4195,6 +4369,7 @@ int main(void)
     testFewCores();
     testFewCoresOverload();
     testStallsGameSpeed();
+    testTwoCores();
     testFifoOverloadLong();
     testFifoLoadForever();
     testFifoHeldHitches();
