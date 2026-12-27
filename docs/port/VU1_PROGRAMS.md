@@ -287,8 +287,9 @@ The PS2's rule, in this order (`port/shaders/vu_common.hlsli` (`vu_region_rule`,
 3. Its GPU-clipped extent lies wholly beside the camera's picture (GS 2048 -+ 256 across, by the
    native height): drawn, clipped. This happens only on a frame wider than 4:3.
 4. It reaches into the picture, [out of the box](ARCHITECTURE.md#terms) (`VU_F_EXTENDED` clear): not
-   drawn, as the PS2 does not draw it. At 4:3 the frame is the picture, so under this rule the
-   picture is the PS2's byte for byte.
+   drawn, as the PS2 does not draw it. At 4:3 the frame is the picture, so this rule draws the
+   triangles the PS2 draws; the pixels at the edge of a triangle the GPU cuts can differ
+   ([below](#what-the-gpus-cut-changes)).
 5. It reaches into the picture in any other state (the Enhanced [preset](ARCHITECTURE.md#terms), a
    wider [native frame](ARCHITECTURE.md#terms) or a [scene scale](ARCHITECTURE.md#terms) above 1),
    every vertex in front of the eye: drawn, clipped, unless it belongs to a card, a free-standing

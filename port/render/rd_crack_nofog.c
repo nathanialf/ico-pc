@@ -9,22 +9,34 @@
  *
  * So a replay whose lists hold no fog is armed here instead, from its
  * recorded commands: those the plan and the walk both read, whatever a fold
- * or the bench leaves out of the walk (a fog the bench skips is still the
- * fog's: that row prices the fog with the fill it arms).  A picture with a
- * fog command keeps the fog's own arming, whatever that decides.
+ * leaves out of the walk.  A picture with a fog command keeps the fog's own
+ * arming, whatever that decides; so does a bench row that takes the fog out
+ * of its copy of the frame (rd__crack_nofog_bench: the row prices the fog
+ * with the fill it arms).
  *
  * The gaps come from the VU's 1/16 pixel truncation, so only a picture that
  * draws the world by the VU into SCENE with its depth takes the fill: the
  * films, the menus, the loading screens and a paused picture's lists 11 and
- * 12 have none, and get no pass. */
+ * 12 have none, and get no pass.
+ *
+ * And only the game's pictures (gamePicture): the port's own frames, the
+ * start-up checks', the probes' and the rate card's, draw VU meshes into
+ * SCENE too, are read back or timed for what they draw, and have no fog. */
 #include "rd_crack_nofog.h"
 
 #include "rd_replay.h"
+#include "rd_start_checks.h"
 
 static struct {
     uint32_t replay;
     bool wanted;
+    bool benchFog; /* rd__crack_nofog_bench */
 } s_nf;
+
+void rd__crack_nofog_bench(bool fog)
+{
+    s_nf.benchFog = fog;
+}
 
 /* a room's surfaces: the VU draws, which truncate to the GS's grid */
 static bool world(const RdCmd *c, const RdStateBlock *st)
@@ -58,12 +70,22 @@ static bool scan(const RdFrame *f, int first)
     return false;
 }
 
+/* f is a picture of the game's: its number is given where the game records
+ * (rd_begin_frame, 1 and up; a dump, a bench row or a live check carries
+ * it), so a frame the port builds itself has 0; a check may number its
+ * frames or replay a copy of the game's, so none while one runs */
+static bool gamePicture(const RdFrame *f)
+{
+    return f->number != 0u && rd__check_running() < 0;
+}
+
 void rd__crack_nofog_scan(const RdFrame *f, int keep)
 {
     RdStateBlock st = f->startState;
     st.color = RD_TARGET_SCENE + 1u;
     s_nf.replay = g_rd.replayCounter;
-    s_nf.wanted = rd__crack_fill_may(&st) && scan(f, rd__first_list(keep));
+    s_nf.wanted = gamePicture(f) && !s_nf.benchFog && rd__crack_fill_may(&st) &&
+                  scan(f, rd__first_list(keep));
 }
 
 bool rd__crack_nofog_wanted(void)

@@ -13,8 +13,9 @@
  * along the seams of walls and floors (Goblan's 4K screenshots of v0.8.4).
  *
  * Under the Enhanced preset with SCENE's scale above 1 on either axis, the
- * fog of SCENE (rd_replay.c doFog) arms the fill (rd__crack_fill) and the
- * walk draws it after lists 4-6 (the fog's own list and the two after it),
+ * fog of SCENE (rd_replay.c doFog) arms the fill (rd__crack_fill), or in a
+ * picture without fog the room's own draws do (rd__crack_fill_no_fog at the
+ * start of list 7; which pictures: rd_crack_nofog.c), and the walk draws it after lists 4-6 (the fog's own list and the two after it),
  * from the start of list 7 on where rd__crack_fill_place puts it
  * (rd__crack_fill_at before each command; before the first command that
  * may read SCENE or write its depth, after the glow's cleanUpFB with RGB
@@ -50,8 +51,8 @@
  * 60 MB at 2366x1080 besides the depth's copy); after lists 4-6 the pass
  * ends where it ends anyway, the depth is read in place (no copy), and the
  * fill's pass holds SCENE's colour alone.  The store plan keeps the depth's
- * store for that read (rd_store_plan.c: a fog that may arm the fill
- * touches SCENE's depth again at list 7).
+ * store for that read (rd_store_plan.c: a fog that may arm the fill, or a
+ * picture without one that will, touches SCENE's depth again at list 7).
  *
  * The place (docs/port/RENDER_POST.md "The fill's place after list 7"): the
  * fill needs a pass of its own only where nothing else breaks SCENE's pass.

@@ -20,18 +20,29 @@
  *             waits past them as in a room with fog, the same RGB as plain
  *   fog       the fog over it (list 4): one fill, armed by the fog as before,
  *             not counted as without fog
+ *   bench     that picture's bench row without the fog: no fill either, as the
+ *             row says; its baseline row the fog's own
  *   film      the pieces as screen triangles, no VU draw: a picture without a
  *             room, no fill pass
  *   keep      a kept picture (lists 11 and 12 alone): no fill pass
  *   original  Original at 1x: the dots stay, the switch changes no byte
+ *
+ * With the argument "checks" (rd_crack_nofog_checks) the start's own work
+ * instead, in the window's order at Enhanced 2x: the blend's, the VU
+ * pre-pass's and the fog's self-tests, then the rate card.  Their pictures
+ * draw VU meshes with depth and no fog, and are not the game's: no fill in
+ * any, its line not said, the pre-pass check's pixel count what it is with
+ * the fill off.  A picture of the game's after them is filled.
  *
  * Any backend (its OpenGL and OpenGL ES twins); 77 without a device. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_bench.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
+#include "rd_ratecard.h"
 
 static int s_fail;
 
@@ -349,9 +360,99 @@ static void settings(RdSettings *st, RdPreset preset, float scale)
     st->sceneScale = scale;
 }
 
-int main(void)
+/* stderr since the last call, given on to stdout: whether word is in it, and
+ * the pre-pass check's "N of M pixels drawn" */
+static bool said(const char *log, const char *word, unsigned long *pixels)
+{
+    static char line[4096];
+    static long from;
+    bool found = false;
+    fflush(stderr);
+    FILE *f = fopen(log, "r");
+    if (!f) {
+        CHECK(0, "%s not read back", log);
+        return false;
+    }
+    (void)fseek(f, from, SEEK_SET);
+    while (fgets(line, sizeof(line), f)) {
+        fputs(line, stdout);
+        found = found || strstr(line, word) != NULL;
+        const char *at = strstr(line, " pixels drawn");
+        const char *of = at ? strstr(line, "triangle slots), ") : NULL;
+        if (of) {
+            *pixels = strtoul(of + strlen("triangle slots), "), NULL, 10);
+        }
+    }
+    from = ftell(f);
+    fclose(f);
+    return found;
+}
+
+/* the pre-pass check with the fill off, for its count of pixels; then the
+ * start's checks and its rate card with it on */
+static int checks(const char *log)
+{
+    static const char kSaid[] = "crack fill: a picture without fog";
+    unsigned long pixels[2] = {0, 0};
+    if (!freopen(log, "w", stderr)) {
+        printf("FAIL: %s not opened\n", log);
+        return 1;
+    }
+    setvbuf(stderr, NULL, _IONBF, 0);
+    for (int on = 0; on < 2; on++) {
+        RdSettings st;
+        settings(&st, RD_PRESET_ENHANCED, 2.0f);
+        rd__crack_fill_set_enabled(on != 0);
+        if (!rd_init(W, H, &st, NULL)) {
+            printf("rd_crack_nofog_test: SKIP: no device\n");
+            return 77;
+        }
+        rd__crack_fill_count_all(true);
+        (void)rd_blend_selftest();
+        (void)rd_vuprepass_selftest();
+        if (on) {
+            (void)rd_fog_selftest();
+        }
+        RdCrackCounts c;
+        rd__crack_fill_counts(&c);
+        const uint64_t tests = c.noFog;
+        if (on) {
+            rd_rate_card();
+        }
+        rd__crack_fill_counts(&c);
+        const bool line = said(log, kSaid, &pixels[on]);
+        printf("checks, fill %s: %llu fills without fog in the self-tests, %llu in the rate card; "
+               "the line %s; the pre-pass check drew %lu pixels\n",
+               on ? "on" : "off", (unsigned long long)tests, (unsigned long long)(c.noFog - tests),
+               line ? "said" : "not said", pixels[on]);
+        CHECK(tests == 0, "%llu fills in the start's self-tests", (unsigned long long)tests);
+        CHECK(c.noFog == tests, "%llu fills in the rate card",
+              (unsigned long long)(c.noFog - tests));
+        CHECK(!line, "the once-a-run line said before the game's first picture");
+        if (on) {
+            CHECK(pixels[0] != 0 && pixels[0] == pixels[1],
+                  "the pre-pass check drew %lu pixels, %lu with the fill off", pixels[1],
+                  pixels[0]);
+            s_piece[0] = piece(0);
+            s_piece[1] = piece(1);
+            frame(PLAIN);
+            rd__crack_fill_counts(&c);
+            CHECK(c.noFog == 1, "%llu fills in the game's first picture",
+                  (unsigned long long)c.noFog);
+            CHECK(said(log, kSaid, &pixels[on]), "the line not said at the game's first picture");
+        }
+        rd_shutdown();
+    }
+    printf("rd_crack_nofog_test checks: %s\n", s_fail ? "FAILED" : "ok");
+    return s_fail ? 1 : 0;
+}
+
+int main(int argc, char **argv)
 {
     rd__set_not_implemented_fatal(true);
+    if (argc > 2 && strcmp(argv[1], "checks") == 0) {
+        return checks(argv[2]);
+    }
     RdSettings st;
     settings(&st, RD_PRESET_ENHANCED, 2.0f);
     if (!rd_init(W, H, &st, NULL)) {
@@ -412,6 +513,26 @@ int main(void)
           (unsigned long long)on.late, (unsigned long long)on.noFog);
     drop(&off);
     drop(&on);
+
+    static RdBenchFrame bench;
+    CHECK(rd_bench_frame_adopt(&bench, rd__last_frame()), "the bench took no copy of the frame");
+    for (int row = 0; row < 2; row++) {
+        RdBenchVariant v;
+        memset(&v, 0, sizeof(v));
+        v.classes = row ? RD_BENCH_BIT(RD_BENCH_C_FOG) : 0u;
+        RdCrackCounts a, b;
+        rd__crack_fill_counts(&a);
+        const uint32_t out = rd_bench_apply(&bench, &v);
+        CHECK(rd__replay_frame(&bench.f, 0, false), "the bench's row not replayed");
+        rd__crack_fill_counts(&b);
+        printf("bench: %s: %u commands left out, %llu fills, %llu without fog\n",
+               row ? "without the fog" : "the baseline", out, (unsigned long long)(b.late - a.late),
+               (unsigned long long)(b.noFog - a.noFog));
+        CHECK((out != 0) == (row == 1), "%u commands left out", out);
+        CHECK(b.late - a.late == (row ? 0u : 1u) && b.noFog == a.noFog, "the row's fill");
+    }
+    rd_bench_switches_restore();
+    rd_bench_frame_free(&bench);
 
     Shot film = take(FILM, true);
     d0 = dots(&film);

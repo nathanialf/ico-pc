@@ -545,6 +545,7 @@ rd_crack_msaa_gl 4.15
 rd_crack_nodual 3.82
 rd_crack_nodual_gl 4.75
 rd_crack_nofog 2  # estimate: 1.3 to 3.1 s on a build host (linux-x64, gcc)
+rd_crack_nofog_checks 27  # estimate: 27.3 s on a build host (linux-x64, gcc)
 rd_crack_nofog_gl 2  # estimate: 1.3 to 3.1 s on a build host (linux-x64, gcc)
 rd_crack_nofog_gles 2  # estimate: 1.3 to 3.1 s on a build host (linux-x64, gcc)
 rd_crack_nofog_poison 2  # estimate: 1.3 to 3.1 s on a build host (linux-x64, gcc)
