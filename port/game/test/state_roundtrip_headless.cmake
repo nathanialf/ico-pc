@@ -229,7 +229,12 @@ if(MODE STREQUAL "roundtrip" OR MODE STREQUAL "back")
     if(_dumps)
         file(REMOVE_RECURSE ${_dumps})
     endif()
-    message("${_name}: ${_saved}\n${_loaded}\n${_h1} (the same after)\n${_masked}")
+    if(_h1 STREQUAL _h2)
+        set(_after "(the same after)")
+    else()
+        set(_after "before the load, \"${_h2}\" after: they differ by gsbCullCutSerial alone, which is left out (the port's own count, _host_words)")
+    endif()
+    message("${_name}: ${_saved}\n${_loaded}\n${_h1} ${_after}\n${_masked}")
 else()
     # the save: the first run, with two simulation keys set, stops 20
     # ticks after it
