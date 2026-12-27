@@ -640,6 +640,7 @@ static void writer(void *arg)
         job_fail("cannot rename the file into place");
         goto done;
     }
+    job.res.kept_old = moved;
     job.res.file_bytes = at;
 done:
     if (f != NULL) {
@@ -680,8 +681,12 @@ IcoStateResult ico_state_file_write_with(const char *path, const IcoStateHeader 
                                          const IcoStateSection *s, int n, IcoStatePrepareFn prepare,
                                          void *user)
 {
+    char old[PATH_BYTES];
     int i;
 
+    /* for this write alone, whatever becomes of it */
+    memcpy(old, keep_old, sizeof old);
+    keep_old[0] = '\0';
     if (job_mu == NULL) {
         job_mu = ico_mutex_create();
         if (job_mu == NULL) {
@@ -704,8 +709,7 @@ IcoStateResult ico_state_file_write_with(const char *path, const IcoStateHeader 
     memset(&job, 0, sizeof job);
     snprintf(job.path, sizeof job.path, "%s", path);
     snprintf(job.tmp, sizeof job.tmp, "%s.tmp", path);
-    snprintf(job.old, sizeof job.old, "%s", keep_old);
-    keep_old[0] = '\0';
+    memcpy(job.old, old, sizeof job.old);
     job.h = *h;
     job.h.keys[sizeof job.h.keys - 1] = '\0';
     job.n = n;

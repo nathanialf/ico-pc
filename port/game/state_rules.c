@@ -265,45 +265,179 @@ int ico_state_parse_load_at(const char *s, unsigned int *tick, int *slot, unsign
     return 0;
 }
 
+/* The files of slot and of the state its shortcut replaced */
+typedef struct SwapPaths {
+    char now[1100]; /* the slot's */
+    char old[1100]; /* the replaced one's */
+    char mid[1120]; /* the slot's on its way to old (ico_state_swap_replaced) */
+} SwapPaths;
+
+static int swap_paths(SwapPaths *p, const char *dir, int slot, const char *ext)
+{
+    if (ico_state_slot_path(p->now, sizeof p->now, dir, slot, ext) != 0 ||
+        ico_state_slot_path(p->old, sizeof p->old, dir, ICO_STATE_SLOT_REPLACED, ext) != 0) {
+        return -1;
+    }
+    snprintf(p->mid, sizeof p->mid, "%s.swap.tmp", p->now);
+    return 0;
+}
+
+static int state_file_there(const char *path)
+{
+    unsigned long long size;
+    long long mtime;
+
+    return ico_path_kind(path, &size, &mtime) == 0;
+}
+
+/* the two files change places; -1 with both where they were, or, when even
+   that could not be done, one left at p->mid (ico_state_swap_recover) */
+static int swap_files(const SwapPaths *p)
+{
+    const int had = state_file_there(p->now), back = state_file_there(p->old);
+
+    if (had && ico_rename_replace(p->now, p->mid) != 0) {
+        return -1;
+    }
+    if (back && ico_rename_replace(p->old, p->now) != 0) {
+        if (had) {
+            (void)ico_rename_replace(p->mid, p->now);
+        }
+        return -1;
+    }
+    if (had && ico_rename_replace(p->mid, p->old) != 0) {
+        if (!back || ico_rename_replace(p->now, p->old) == 0) {
+            (void)ico_rename_replace(p->mid, p->now);
+        }
+        return -1;
+    }
+    return 0;
+}
+
+int ico_state_swap_recover(const char *dir, int slot)
+{
+    SwapPaths s, p;
+    char tmp[1120], aside[1130];
+    int finished = 0, half_written, rc = 0;
+
+    if (swap_paths(&s, dir, slot, ".ics") != 0 || swap_paths(&p, dir, slot, ".png") != 0) {
+        return 0;
+    }
+    snprintf(tmp, sizeof tmp, "%s.tmp", s.now);
+    snprintf(aside, sizeof aside, "%s.keep.tmp", p.now);
+    half_written = state_file_there(tmp);
+    if (state_file_there(s.mid)) {
+        const int now = state_file_there(s.now), old = state_file_there(s.old);
+
+        if (now && old) {
+            /* both places taken: a third state, which nothing may overwrite */
+            fprintf(stderr,
+                    "state: %s holds a state of slot %d and both its places are taken: left "
+                    "there\n",
+                    s.mid, slot);
+            return -1;
+        }
+        if (ico_rename_replace(s.mid, now ? s.old : s.now) != 0) {
+            fprintf(stderr, "state: %s holds a state of slot %d and could not be moved back\n",
+                    s.mid, slot);
+            return -1;
+        }
+        finished = now;
+        rc = 1;
+        fprintf(stderr,
+                now ? "state: a Bring back of slot %d cut short is finished: the state it held "
+                      "is the one kept\n"
+                    : "state: a Bring back of slot %d cut short is undone: the slot has its state "
+                      "again\n",
+                slot);
+    } else if (half_written && !state_file_there(s.now) && state_file_there(s.old) &&
+               ico_rename_replace(s.old, s.now) == 0) {
+        /* a Quick save ended after the old state was moved away and before
+           the new one was in its place */
+        rc = 1;
+        fprintf(stderr, "state: a Quick save cut short: slot %d has the state it held again\n",
+                slot);
+    }
+    /* the pictures follow their states */
+    if (state_file_there(p.mid)) {
+        /* begun only once the states had changed places */
+        if (!state_file_there(p.now) && state_file_there(p.old)) {
+            (void)ico_rename_replace(p.old, p.now);
+        }
+        (void)ico_rename_replace(p.mid, p.old);
+        rc = 1;
+    } else if (finished) {
+        (void)swap_files(&p);
+    }
+    if (state_file_there(aside)) {
+        (void)ico_state_picture_aside(
+            dir, slot, half_written ? ICO_STATE_PICTURE_BACK : ICO_STATE_PICTURE_KEPT);
+        rc = 1;
+    }
+    return rc;
+}
+
 int ico_state_swap_replaced(const char *dir, int slot)
 {
+    SwapPaths s, p;
+
+    if (swap_paths(&s, dir, slot, ".ics") != 0 || swap_paths(&p, dir, slot, ".png") != 0) {
+        return -1;
+    }
+    if (ico_state_swap_recover(dir, slot) < 0) {
+        return -2;
+    }
+    if (!state_file_there(s.old)) {
+        return -1;
+    }
+    if (swap_files(&s) != 0) {
+        return -2;
+    }
+    (void)swap_files(&p);
+    return 0;
+}
+
+int ico_state_picture_aside(const char *dir, int slot, IcoStatePicture where)
+{
+    SwapPaths p;
+    char aside[1130];
+
+    if (swap_paths(&p, dir, slot, ".png") != 0) {
+        return -1;
+    }
+    snprintf(aside, sizeof aside, "%s.keep.tmp", p.now);
+    switch (where) {
+    case ICO_STATE_PICTURE_ASIDE:
+        return state_file_there(p.now) ? ico_rename_replace(p.now, aside) : 0;
+    case ICO_STATE_PICTURE_KEPT:
+    case ICO_STATE_PICTURE_BACK: {
+        const char *to = where == ICO_STATE_PICTURE_KEPT ? p.old : p.now;
+
+        /* a state that had none: no other's in its place */
+        return state_file_there(aside) ? ico_rename_replace(aside, to)
+                                       : (state_file_there(to) ? ico_remove(to) : 0);
+    }
+    case ICO_STATE_PICTURE_GONE:
+        break;
+    }
+    return state_file_there(aside) ? ico_remove(aside) : 0;
+}
+
+void ico_state_slot_clear(const char *dir, int slot)
+{
     static const char *const exts[2] = {".ics", ".png"};
-    char now[1100], old[1100], mid[1120];
+    SwapPaths p;
+    char aside[1130];
     int i;
 
     for (i = 0; i < 2; i++) {
-        int had, back;
-
-        if (ico_state_slot_path(now, sizeof now, dir, slot, exts[i]) != 0 ||
-            ico_state_slot_path(old, sizeof old, dir, ICO_STATE_SLOT_REPLACED, exts[i]) != 0) {
-            return i == 0 ? -1 : 0;
-        }
-        snprintf(mid, sizeof mid, "%s.swap.tmp", now);
-        had = file_exists(now);
-        back = file_exists(old);
-        if (i == 0 && !back) {
-            return -1;
-        }
-        if (had && ico_rename_replace(now, mid) != 0) {
-            if (i == 0) {
-                return -2;
-            }
-            continue;
-        }
-        if (back && ico_rename_replace(old, now) != 0) {
-            if (had) {
-                (void)ico_rename_replace(mid, now);
-            }
-            if (i == 0) {
-                return -2;
-            }
-            continue;
-        }
-        if (had) {
-            (void)ico_rename_replace(mid, old);
+        if (swap_paths(&p, dir, slot, exts[i]) == 0) {
+            (void)ico_remove(p.old);
+            (void)ico_remove(p.mid);
+            snprintf(aside, sizeof aside, "%s.keep.tmp", p.now);
+            (void)ico_remove(aside);
         }
     }
-    return 0;
 }
 
 void ico_state_thumb_size(int w, int h, double aspect, int *dw, int *dh)
