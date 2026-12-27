@@ -561,6 +561,25 @@ static void testPicture(void)
     clean();
 }
 
+/* a Quick save into an empty slot whose state failed left its picture: the
+   next save's state must not be seen with it, whenever the program ends */
+static void testOrphan(void)
+{
+    clean();
+    CHECK(ico_state_picture_orphan(s_dir, 1) == 0, "an empty slot: nothing");
+    put("slot1.png", "of no state");
+    put("slot2.png", "another slot");
+    CHECK(ico_state_picture_orphan(s_dir, 1) == 1 && is("slot1.png", NULL) &&
+              is("slot2.png", "another slot"),
+          "the picture without a state goes, no other");
+    put("slot1.ics", "state");
+    put("slot1.png", "its own");
+    CHECK(ico_state_picture_orphan(s_dir, 1) == 0 && is("slot1.png", "its own"),
+          "a state's own stays");
+    (void)ico_remove(at("slot2.png"));
+    clean();
+}
+
 static void testParse(void)
 {
     unsigned int t = 9, b = 9;
@@ -585,6 +604,7 @@ int main(int argc, char **argv)
     testCut();
     testEnds();
     testPicture();
+    testOrphan();
     testParse();
     return ico_check_summary("state_replaced");
 }

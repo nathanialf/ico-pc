@@ -163,7 +163,7 @@ static void save(int slot)
 {
     s_thumb.slot = slot;
     s_thumb.polls = 0;
-    shot_to_slot(slot, 0);
+    shot_to_slot(slot, 0, 0);
 }
 
 /* Quick save's, and play again with it */
@@ -171,7 +171,7 @@ static void quick(int slot)
 {
     s_thumb.slot = slot;
     s_thumb.polls = 0;
-    shot_to_slot(slot, 1);
+    shot_to_slot(slot, 1, 1);
     current_layout_id = PLAY;
 }
 
@@ -250,8 +250,8 @@ static void testQuick(void)
           "the slot has the game before the menu (%d)", texel("slot1.png"));
     CHECK(s_shot.state == SHOT_NONE && s_asked == asked, "then dropped, as play drops it");
 
-    /* the player pauses while it is still being written: the pause has the
-       same picture, and nothing of the menu gets into either */
+    /* the player pauses while it is still being written: the slot has the
+       first pause's picture, and a save in the second has not */
     clean();
     pauseAsked();
     const int once = s_asked;
@@ -265,11 +265,117 @@ static void testQuick(void)
     CHECK(s_asked == once && s_shot.state == SHOT_WRITING && !s_shot.stale, "not asked again");
     slow(0);
     settle();
-    CHECK(texel("slot1.png") == 41 && s_shot.state == SHOT_READY, "the slot's (%d)",
+    CHECK(texel("slot1.png") == 41 && s_shot.state == SHOT_NONE, "the slot's alone (%d)",
           texel("slot1.png"));
     save(2);
+    plays(2, 98);
     settle();
-    CHECK(texel("slot2.png") == 41, "a save in that pause has it (%d)", texel("slot2.png"));
+    CHECK(texel("slot2.png") == 98, "a save in that pause has its own frame (%d)",
+          texel("slot2.png"));
+
+    /* a second Quick save, pressed while the first one's is being written */
+    clean();
+    pauseAsked();
+    quick(1);
+    plays(2, 90);
+    slow(1);
+    answer(picture(45));
+    plays(200, 90);
+    current_layout_id = PAUSE;
+    plays(3, 99);
+    slow(0);
+    settle();
+    CHECK(texel("slot1.png") == 45 && s_thumb.slot == 0, "the first has its own (%d)",
+          texel("slot1.png"));
+    quick(2);
+    plays(3, 60);
+    settle();
+    CHECK(texel("slot2.png") == 60, "the second not the first one's (%d)", texel("slot2.png"));
+
+    /* its slot deleted while the picture is copied: the next save's comes */
+    clean();
+    pauseAsked();
+    quick(1);
+    answer(picture(46));
+    while (!s_thumb.copy) {
+        step();
+    }
+    thumb_drop(); /* state_host.c perform_delete */
+    CHECK(s_thumb.slot == 0 && s_thumb.th == NULL && !s_thumb.copy && !s_thumb.owed, "dropped");
+    clean();
+    pauseAsked();
+    s_thumb.copy = 1; /* and one left over changes nothing */
+    quick(2);
+    plays(3, 90);
+    CHECK(s_thumb.slot == 2, "still to come");
+    answer(picture(47));
+    settle();
+    CHECK(texel("slot2.png") == 47 && texel("slot1.png") == -1, "the next save's (%d)",
+          texel("slot2.png"));
+
+    /* deleted while it is written: it is no picture of the pause since */
+    clean();
+    pauseAsked();
+    quick(1);
+    step();
+    slow(1);
+    answer(picture(48));
+    step();
+    current_layout_id = PAUSE;
+    step();
+    thumb_drop();
+    step();
+    slow(0);
+    settle();
+    CHECK(s_shot.state == SHOT_NONE && texel("slot1.png") == -1, "nor a later save's");
+
+    /* pressed on the pause menu, where there is no pause picture: the frame
+       after it at once, as any save there; no wait for play, in which every
+       other save is refused */
+    clean();
+    current_layout_id = PAUSE;
+    step();
+    s_thumb.slot = 1;
+    s_thumb.polls = 0;
+    shot_to_slot(1, 1, 0);
+    step();
+    CHECK(ico_state_wants_thumbnail(), "the next frame, the game on the menu");
+    frameShown(70);
+    settle();
+    CHECK(texel("slot1.png") == 70 && s_thumb.slot == 0, "taken (%d)", texel("slot1.png"));
+
+    /* the pause before this one is still being written: its picture is that
+       pause's (stale), and Quick save does not take it for its own */
+    clean();
+    pauseAsked();
+    slow(1);
+    answer(picture(49));
+    step();
+    CHECK(s_shot.state == SHOT_WRITING && !s_shot.stale, "a pause's, being written");
+    current_layout_id = PLAY;
+    step();
+    current_layout_id = PAUSE;
+    step();
+    quick(1);
+    CHECK(!s_thumb.owed, "not owed the last pause's");
+    slow(0);
+    plays(2, 61);
+    settle();
+    CHECK(texel("slot1.png") == 61, "the frame of play instead (%d)", texel("slot1.png"));
+    shot_join();
+    step();
+
+    /* a load asked for in that time: held, counted, let go */
+    clean();
+    pauseAsked();
+    quick(1);
+    for (int i = 0; i < 3; i++) {
+        CHECK(thumb_holds_load(1) == 1 && s_thumb.held == i + 1, "held at step %d", i + 1);
+        step();
+    }
+    answer(picture(50));
+    settle();
+    CHECK(thumb_holds_load(1) == 0 && s_thumb.held == 0 && texel("slot1.png") == 50, "let go");
 
     /* none came: the next frame of play, and not a menu's */
     clean();
@@ -280,9 +386,13 @@ static void testQuick(void)
     CHECK(!thumb_quick_pending(), "a load does not wait for a frame");
     current_layout_id = PAUSE;
     plays(3, 99);
-    CHECK(s_thumb.slot == 1 && texel("slot1.png") == -1, "no picture of the menu (%d)",
+    CHECK(s_thumb.slot == 0 && texel("slot1.png") == -1,
+          "no picture of the menu (%d), and no save refused until play is back",
           texel("slot1.png"));
-    current_layout_id = PLAY;
+    clean();
+    pauseAsked();
+    quick(1);
+    answer(NULL);
     plays(2, 91);
     settle();
     CHECK(texel("slot1.png") == 91, "the frame of play (%d)", texel("slot1.png"));
@@ -304,13 +414,27 @@ static void testQuick(void)
     slow(1);
     answer(picture(42));
     step();
-    s_thumb.slot = s_thumb.copy = 0;
+    thumb_failed(1);
     slow(0);
     plays(3, 90);
     settle();
     shot_join();
     CHECK(texel("slot1.png") == -1, "no picture beside the old state (%d)", texel("slot1.png"));
     step();
+
+    /* and failed after its picture was there: gone with it, unless the old
+       one is put back over it (keeps) */
+    for (int keeps = 0; keeps < 2; keeps++) {
+        clean();
+        pauseAsked();
+        quick(1);
+        answer(picture(44));
+        settle();
+        CHECK(texel("slot1.png") == 44 && s_thumb.slot == 0, "its picture first");
+        thumb_failed(keeps);
+        CHECK(texel("slot1.png") == (keeps ? 44 : -1), "the state failed, keeps %d (%d)", keeps,
+              texel("slot1.png"));
+    }
 
     /* the program closes while it is being written */
     clean();

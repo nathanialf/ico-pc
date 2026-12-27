@@ -1966,8 +1966,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   made for it beside the load's own, none kept on a device with too little available, a checkpoint
   load's picture and when its way back opens; and by their text `perform_load` (it hands its backup
   over at the right place), `perform_load_key`, `perform_save`'s order, what a
-  Quick save waits for and a load behind it, the low-memory signal and the main loop's word to the
-  notice.
+  Quick save waits for and a load behind it, the picture dropped with a state not written and with a
+  slot deleted, the low-memory signal and the main loop's word to the notice.
 - `settings_states_test.c`'s `quickSave` (`settings_states` and its disc runs): "Quick save" once on
   the page, on slot 1's last line, empty and in use, from the pause menu and the title, in every
   language.
@@ -1975,8 +1975,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the writer and swapped back with its picture; each rename failed in turn, and the program ended at
   each, with both states there and back in their places after `ico_state_swap_recover`; a whole Quick
   save and a whole Bring back ended at every file they touch, the next start too, for every mix of
-  states with and without a picture, the new one's early, late or never there: each state keeps its own;
-  `state_load_at`'s three fields.
+  states with and without a picture, the new one's early, late or never there: each state keeps its
+  own; a picture left without a state goes before the next save; `state_load_at`'s three fields.
 - `state_roundtrip_headless.cmake` MODE back (`state_roundtrip_headless_back`): the headless game
   loads as the shortcut does and goes back, the hash of that moment equals the one before the load, and
   the run plays on for 60 ticks. Needs the disc image; skipped without it and on a sanitizer build.
