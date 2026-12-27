@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""tools/state_region_diff.py A_DIR B_DIR MAP [--elf PROGRAM] [--max N] [--selftest]
+"""tools/state_region_diff.py A_DIR B_DIR MAP [--elf PROGRAM] [--max N]
+        [--except SYMBOL]... [--selftest]
 
 Compares two dumps of the game's memory that [dev] state_dump_at wrote
 (port/game/state_host.c dev_dump: <states folder>/dump-<tick>-<k>/ with
@@ -21,7 +22,8 @@ Prints the regions' hashes, then the first N (default 10) differing symbols
 of the game's data and bss in address order (each with its object file, the
 bytes that differ, the first offset and the first bytes of each dump), then
 the arena's first N differing ranges. Exit 0 when nothing differs outside the
-masked ranges, 1 when something does, 2 on a usage or read error.
+masked ranges, 1 when something does, 2 on a usage or read error. A symbol
+given with --except is listed and does not count as a difference.
 
 --selftest builds two dumps and a map in a temporary folder and checks the
 report (no game needed).
@@ -293,7 +295,7 @@ def hexbytes(b, n=16):
     return b[:n].hex() + ("..." if len(b) > n else "")
 
 
-def report(a_dir, b_dir, map_path, program=None, maxn=10, out=sys.stdout):
+def report(a_dir, b_dir, map_path, program=None, maxn=10, out=sys.stdout, excepted=()):
     ra, sa, ha = read_regions(a_dir)
     rb, sb, hb = read_regions(b_dir)
     ma, mb = read_masked(a_dir), read_masked(b_dir)
@@ -307,6 +309,7 @@ def report(a_dir, b_dir, map_path, program=None, maxn=10, out=sys.stdout):
     print(f"state_region_diff: {a_dir} (tick {ha.get('tick', '?')}, hash {ha.get('hash', '?')}) "
           f"against {b_dir} (tick {hb.get('tick', '?')}, hash {hb.get('hash', '?')})", file=out)
     any_diff = False
+    real_diff = False
     sym_lines = []
     arena_lines = []
     for r in REGIONS:
@@ -325,6 +328,7 @@ def report(a_dir, b_dir, map_path, program=None, maxn=10, out=sys.stdout):
             continue
         any_diff = True
         if r == "arena":
+            real_diff = True
             for lo, hi in diffs[:maxn]:
                 arena_lines.append(f"    arena+{lo:#x} (EE {lo:#010x}): {hi - lo} byte(s): "
                                    f"{hexbytes(da[lo:hi])} / {hexbytes(db[lo:hi])}")
@@ -338,7 +342,9 @@ def report(a_dir, b_dir, map_path, program=None, maxn=10, out=sys.stdout):
             ent = seen.setdefault(key, [lo, at, 0, da[lo:hi], db[lo:hi]])
             ent[2] += hi - lo
         for key, (lo, at, nb, xa, xb) in seen.items():
-            sym_lines.append(f"    {r} {key}: {nb} byte(s) differ, the first at +{at:#x} "
+            left = key.split(" ")[0] in excepted
+            real_diff = real_diff or not left
+            sym_lines.append(f"    {r} {key}{' (left out, --except)' if left else ''}: {nb} byte(s) differ, the first at +{at:#x} "
                              f"({r}+{lo:#x}): {hexbytes(xa)} / {hexbytes(xb)}")
     if sym_lines:
         print(f"  the first {min(maxn, len(sym_lines))} differing symbols of the game's data "
@@ -351,7 +357,9 @@ def report(a_dir, b_dir, map_path, program=None, maxn=10, out=sys.stdout):
             print(line, file=out)
     if not any_diff:
         print("  nothing differs outside the masked ranges", file=out)
-    return 1 if any_diff else 0
+    if any_diff and not real_diff:
+        print("  nothing else differs", file=out)
+    return 1 if real_diff else 0
 
 
 def selftest():
@@ -406,6 +414,15 @@ def selftest():
         rc2 = report(os.path.join(tmp, "dump-700-1"), os.path.join(tmp, "dump-700-1"), mp, None,
                      10, buf2)
         ok = ok and rc2 == 0 and "nothing differs" in buf2.getvalue()
+        # a symbol left out alone passes, with another difference it does not
+        with open(os.path.join(tmp, "dump-700-2", "arena.bin"), "wb") as f:
+            f.write(bytes(4096))
+        for names, want in ((("stage_no",), 1), (("stage_no", "camera.c.o's"), 0)):
+            buf3 = io.StringIO()
+            rc3 = report(os.path.join(tmp, "dump-700-1"), os.path.join(tmp, "dump-700-2"), mp,
+                         None, 10, buf3, names)
+            ok = ok and rc3 == want and "stage_no (left out" in buf3.getvalue().replace(
+                "stage_no (main.c.o) (left out", "stage_no (left out")
         # the range arithmetic: masked pieces cut out, close ranges joined
         a = bytes(64)
         b = bytearray(64)
@@ -431,6 +448,9 @@ def main(argv):
     ap.add_argument("map", nargs="?", help="the program's link map (ico_pc.map)")
     ap.add_argument("--elf", metavar="PROGRAM", help="the program: nm -S adds the statics")
     ap.add_argument("--max", type=int, default=10, help="symbols and ranges listed (10)")
+    ap.add_argument("--except", dest="excepted", metavar="SYMBOL", action="append", default=[],
+                    help="a symbol whose bytes may differ (repeatable): the exit code is 0 "
+                         "when nothing else does")
     ap.add_argument("--selftest", action="store_true", help="check the tool on made-up dumps")
     a = ap.parse_args(argv)
     if a.selftest:
@@ -438,7 +458,7 @@ def main(argv):
     if not (a.a_dir and a.b_dir and a.map):
         ap.print_usage(sys.stderr)
         return 2
-    return report(a.a_dir, a.b_dir, a.map, a.elf, a.max)
+    return report(a.a_dir, a.b_dir, a.map, a.elf, a.max, excepted=a.excepted)
 
 
 if __name__ == "__main__":

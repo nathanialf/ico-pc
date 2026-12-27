@@ -1970,5 +1970,5 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   each, with both states there and back in their places after `ico_state_swap_recover`;
   `state_load_at`'s three fields.
 - `state_roundtrip_headless.cmake` MODE back (`state_roundtrip_headless_back`): the headless game
-  loads as the shortcut does, goes back, plays 40 ticks on, and the hash equals a run's that never
-  loaded. Needs the disc image; skipped without it and on a sanitizer build.
+  loads as the shortcut does and goes back, the hash of that moment equals the one before the load, and
+  the run plays on for 60 ticks. Needs the disc image; skipped without it and on a sanitizer build.

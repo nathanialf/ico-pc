@@ -1335,8 +1335,8 @@ endif()
 # run with two simulation keys set loads in a second without them (never
 # refused for a setting): the one line naming both, the two fix-ups logged,
 # the run to its end. state_roundtrip_headless_back: the Load state shortcut
-# pressed again goes back to the kept moment, and the play after it hashes as
-# a run that never loaded. The disc image is needed; save states are off on a
+# pressed again goes back to the kept moment, which hashes as it did before
+# the load. The disc image is needed; save states are off on a
 # sanitizer build; both skipped then (cmake -P cannot exit 77 at CMake 3.25,
 # so the skip is the message). Game runs, so alone.
 if(TARGET ico_pc AND ICO_HEADLESS AND ICO_RUN_TESTS)

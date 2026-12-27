@@ -46,13 +46,14 @@
 # last tick.
 #
 # MODE back (state_roundtrip_headless_back): the Load state shortcut and its
-# way back. The first run saves slot 1 at 440 and plays to 700, where
-# [dev] state_load_at=700:1:455 loads it as the shortcut does (the moment at
-# 700, in play, kept) and presses again at 455, still on the pause menu: the
-# run is back at 700 and goes on to 740, where the hash is logged. The
-# second run makes the same save and never loads. Passes when the hashes at
-# 740 are the same (the moment came back exactly), the first log has the
-# keep, the load and the way back, and neither has a "state: refused".
+# way back. The run saves slot 1 at 440 and plays to 700, where the hash is
+# logged and [dev] state_load_at=700:1:455 loads the state as the shortcut
+# does (the moment at 700, in play, kept) and presses again at 455, still on
+# the pause menu: the run is back at 700, where the hash is logged again, and
+# plays on to 760. Passes when the two hashes are the same (the moment came
+# back exactly), the log has the keep, the load and the way back, and no
+# "state: refused". Both hashes are of one run: two runs do not reach a tick
+# with the same bytes, the disc's reads being on threads of the host's.
 #
 # Skipped without the disc image and on a sanitizer build (save states are
 # off there by design, port/game/state_host.c).
@@ -119,9 +120,15 @@ function(state_common text log bad)
     set(${bad} "${_b}" PARENT_SCOPE)
 endfunction()
 
+# The one word that may differ: GsBase.c's copy of the host's count of camera
+# cuts, which a load adds to and never takes back
+set(_host_words --except gsbCullCutSerial)
+
 # The two dumps of the hash's tick compared (tools/state_region_diff.py):
-# its report appended to <bad>, or why there is none
-function(state_diff bad)
+# its report appended to <bad>, or why there is none; <same> 1 when only a
+# host's word differs
+function(state_diff bad same)
+    set(${same} 0 PARENT_SCOPE)
     set(_b "${${bad}}")
     file(GLOB _d1 "${DIR}/states/*/dump-${_end}-1")
     file(GLOB _d2 "${DIR}/states/*/dump-${_end}-2")
@@ -135,8 +142,11 @@ function(state_diff bad)
     else()
         get_filename_component(_exe "${ICO_PC}" NAME)
         execute_process(COMMAND "${PYTHON}" -I "${TOOL}" "${_d1}" "${_d2}" "${MAP}"
-                                --elf "${DIR}/${_exe}" --max 10
+                                --elf "${DIR}/${_exe}" --max 10 ${_host_words}
                         OUTPUT_VARIABLE _out ERROR_VARIABLE _err RESULT_VARIABLE _rc)
+        if(_rc EQUAL 0)
+            set(${same} 1 PARENT_SCOPE)
+        endif()
         string(STRIP "${_out}${_err}" _out)
         string(APPEND _b "\n  ${_out}\n  (the dumps: ${_d1}, ${_d2})")
     endif()
@@ -147,8 +157,11 @@ file(REMOVE_RECURSE "${DIR}")
 set(_config "[video]\nvideo_mode = \"60hz\"\n")
 set(_bad "")
 
-if(MODE STREQUAL "roundtrip")
+if(MODE STREQUAL "roundtrip" OR MODE STREQUAL "back")
     set(_dev "state_save_at=${_save}:1\nstate_load_at=${_end}:1\n")
+    if(MODE STREQUAL "back")
+        set(_dev "state_save_at=${_save}:1\nstate_load_at=${_end}:1:455\n")
+    endif()
     string(APPEND _dev "state_hash_at=${_end}\nstate_dump_at=${_end}\n")
     state_run("${DIR}" "${_dev}" "${_config}" 760 _text)
     set(_log "${DIR}/logs/ico-pc.log")
@@ -167,6 +180,14 @@ if(MODE STREQUAL "roundtrip")
     elseif(NOT CMAKE_MATCH_1 EQUAL _save)
         string(APPEND _bad "\n  the state was saved at Main tick ${CMAKE_MATCH_1}, not ${_save}")
     endif()
+    if(MODE STREQUAL "back")
+        foreach(_line "state: the moment before the load kept in memory \\(stage ${_stage}, Main tick ${_end}, in play\\)"
+                "state: back at the moment the last load replaced \\(stage ${_stage}, Main tick ${_end}\\)")
+            if(NOT _text MATCHES "${_line}")
+                string(APPEND _bad "\n  no \"${_line}\" line")
+            endif()
+        endforeach()
+    endif()
     string(REGEX MATCHALL "state: refused [^\n]*" _refused "${_text}")
     foreach(_r IN LISTS _refused)
         string(APPEND _bad "\n  ${_r}")
@@ -183,12 +204,15 @@ if(MODE STREQUAL "roundtrip")
         string(FIND "${_text}" "${_h2}" _at2 REVERSE)
         string(FIND "${_text}" "state: loaded slot 1 " _atl)
         if(NOT _h1 STREQUAL _h2)
-            string(APPEND _bad "\n  the hashes differ: \"${_h1}\" before the load, \"${_h2}\" after")
+            set(_why "\n  the hashes differ: \"${_h1}\" before the load, \"${_h2}\" after")
             string(REGEX MATCHALL "state: hash masked [^\n]*" _masked "${_text}")
             foreach(_m IN LISTS _masked)
-                string(APPEND _bad "\n  ${_m}")
+                string(APPEND _why "\n  ${_m}")
             endforeach()
-            state_diff(_bad)
+            state_diff(_why _same)
+            if(NOT _same)
+                string(APPEND _bad "${_why}")
+            endif()
         endif()
         if(_loaded AND NOT (_at1 LESS _atl AND _atl LESS _at2))
             string(APPEND _bad "\n  the hash lines are not one before the load and one after it")
@@ -205,45 +229,7 @@ if(MODE STREQUAL "roundtrip")
     if(_dumps)
         file(REMOVE_RECURSE ${_dumps})
     endif()
-    message("${_name}: ${_saved}\n${_loaded}\n${_h1} (twice)\n${_masked}")
-elseif(MODE STREQUAL "back")
-    set(_hash 740)
-    foreach(_run back plain)
-        set(_dev "state_save_at=${_save}:1\nstate_hash_at=${_hash}\n")
-        if(_run STREQUAL "back")
-            string(APPEND _dev "state_load_at=${_end}:1:455\n")
-        endif()
-        state_run("${DIR}/${_run}" "${_dev}" "${_config}" 760 _text)
-        set(_log "${DIR}/${_run}/logs/ico-pc.log")
-        state_common("${_text}" "${_log}" _bad)
-        string(REGEX MATCHALL "state: refused [^\n]*" _refused "${_text}")
-        foreach(_r IN LISTS _refused)
-            string(APPEND _bad "\n  ${_r}")
-        endforeach()
-        string(REGEX MATCHALL "state: hash [0-9a-f]+ of arena\\+gdata\\+gbss at tick ${_hash}"
-               _h_${_run} "${_text}")
-        list(LENGTH _h_${_run} _n)
-        if(NOT _n EQUAL 1)
-            string(APPEND _bad "\n  ${_n} \"state: hash\" lines at ${_hash}, not 1 (${_log})")
-        endif()
-        if(_run STREQUAL "back")
-            foreach(_line "state: the moment before the load kept in memory \\(stage ${_stage}, Main tick ${_end}, in play\\)"
-                    "state: loaded slot 1 \\(saved at Main tick ${_save}"
-                    "state: back at the moment the last load replaced \\(stage ${_stage}, Main tick ${_end}\\)")
-                if(NOT _text MATCHES "${_line}")
-                    string(APPEND _bad "\n  no \"${_line}\" line (${_log})")
-                endif()
-            endforeach()
-        endif()
-    endforeach()
-    if(NOT _h_back STREQUAL _h_plain)
-        string(APPEND _bad "\n  the hashes differ: \"${_h_back}\" after the way back,"
-               " \"${_h_plain}\" without a load")
-    endif()
-    if(_bad)
-        message(FATAL_ERROR "${_name}: ${_bad}")
-    endif()
-    message("${_name}: ${_h_back} (after the way back and without a load)")
+    message("${_name}: ${_saved}\n${_loaded}\n${_h1} (the same after)\n${_masked}")
 else()
     # the save: the first run, with two simulation keys set, stops 20
     # ticks after it

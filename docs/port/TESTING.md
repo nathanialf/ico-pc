@@ -655,8 +655,9 @@ holds:
 
     tools/dev_build.sh . ico_pc -- -R state_roundtrip_headless
 
-or, in a configured headless build folder, `ctest -R state_roundtrip_headless` (both tests; they
-take a few seconds each). On a failure the message names what is missing or different and the
+or, in a configured headless build folder, `ctest -R state_roundtrip_headless` (all three; they
+take a few seconds each). The build must be without a stack protector, as the released x86-64 Linux
+program is: with one, a state of another run ends the game (`*** stack smashing detected ***`). On a failure the message names what is missing or different and the
 log (`<build>/port/game/state_roundtrip_headless_run/logs/ico-pc.log`; the settings test's two
 runs are under `state_roundtrip_headless_settings_run/save` and `.../load`). The pad's ticks
 assume the stage is playable by tick 400 and the pause menu up by 440 (`state_roundtrip_pad.txt`,
