@@ -1,0 +1,14 @@
+# rd_straight_1x_ab, rd_straight_1x_gl and rd_straight_1x_gles
+# (port/render/test/rd_straight_1x_ab.cmake): frames whose full-picture effect
+# sprites run at Original's 1x.  A name a line; the words after it: the entries
+# of which at least one sprite must be split on Vulkan (paste, mask, const,
+# blur, mblur, aura), novk:ENTRY one that no other backend draws (its replaced entry
+# is made on Vulkan alone), pastewhole the aura's paste drawn whole
+# (ICO_RD_AURA_PASTE=0), asrecorded the glow's blur in its recorded steps, as
+# on a tile-based GPU where the softening follows a lit glow
+# (ICO_RD_LAMPS=noglowblur ICO_RD_BLUR_FOLD=0 ICO_RD_GLOW_FOLD=0).
+#
+# the sun's fans on the picture: the glow's whole chain, the motion blur
+fx-boot-0200 paste mask const blur mblur novk:paste asrecorded
+# the PowerVR phone's frame in play: the aura's paste
+fx-phone-4657 aura const pastewhole

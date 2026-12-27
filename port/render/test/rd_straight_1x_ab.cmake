@@ -1,0 +1,130 @@
+# rd_straight_1x_ab: the full-picture effect sprites at Original's 1x with
+# their inside by the straight-line entries (the glow's paste, its mask and
+# the constant fold and the blur's steps: port/render/rd_glow_straight.c; the motion blur and the
+# aura's paste: rd_fx_straight.c) against the entries they replace whole, on
+# the frames of test/fixtures/lists/straight_1x.txt: arm 0
+# ICO_RD_GLOW_STRAIGHT=0 ICO_RD_FX_STRAIGHT=0, arm 1 the build's defaults, each
+# --pass-dump --stats at 640x480.  Vulkan (lavapipe) without the local read, as
+# a desktop class and under a Mali device's identity, the integer views off
+# as on a tile-based GPU (they keep the steps on fx_sprite_u_ps); -DAPI=gl or gles the
+# test's environment's backend once.  Every PNG the same bytes; the same
+# passes; arm 0 splits nothing; in arm 1 each entry the frame's line names
+# passed its self-test, its cases at 1x too, and split at least one sprite,
+# most of whose texels the straight-line entry drew.  No device: SKIP (77).
+# -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the
+# fixtures folder> -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the
+# list> -DOUT=<a folder the test may write> [-DAPI=gl|gles]
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
+include("${FIXTURE_HELPERS}")
+include("${CMAKE_CURRENT_LIST_DIR}/rd_fixture_list_props.cmake")
+set(failures 0)
+set(entries paste mask const blur mblur aura)
+set(unit_paste "glow")
+set(unit_mask "glow")
+set(unit_const "glow")
+set(unit_blur "glow")
+set(unit_mblur "fx")
+set(unit_aura "fx")
+set(settings desktop mali)
+set(env_desktop ICO_VK_FAKE_NO_DST=1 ICO_RD_UINT_VIEW=0)
+set(env_mali ICO_VK_FAKE_NO_DST=1 ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_LIMITS=mali
+             ICO_RD_VU_PREPASS=0 ICO_RD_UINT_VIEW=0)
+if(API)
+  set(settings ${API})
+  set(env_${API} ICO_RD_UINT_VIEW=0)
+endif()
+rd_fixture_list("${LIST}" names)
+foreach(name IN LISTS names)
+  rd_fixture_expand(${name} "${OUT}/fixtures" dump)
+  set(extra "")
+  rd_fixture_list_word(${name} pastewhole whole)
+  if(whole)
+    set(extra ICO_RD_AURA_PASTE=0)
+  endif()
+  rd_fixture_list_word(${name} asrecorded recorded)
+  if(recorded)
+    list(APPEND extra ICO_RD_LAMPS=noglowblur ICO_RD_BLUR_FOLD=0 ICO_RD_GLOW_FOLD=0)
+  endif()
+  foreach(s IN LISTS settings)
+    foreach(arm 0 1)
+      set(dir "${OUT}/${name}-${s}-${arm}")
+      file(REMOVE_RECURSE "${dir}")
+      file(MAKE_DIRECTORY "${dir}")
+      set(seam "")
+      if(arm EQUAL 0)
+        set(seam ICO_RD_GLOW_STRAIGHT=0 ICO_RD_FX_STRAIGHT=0)
+      endif()
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${s}} ${extra} ${seam}
+                              "${TOOL}" "${dump}" - --pass-dump "${dir}" --stats --present 640x480
+                      RESULT_VARIABLE rc OUTPUT_VARIABLE o ERROR_VARIABLE e)
+      if(rc EQUAL 77)
+        message(STATUS "SKIP: no device: ${e}")
+        return()
+      endif()
+      if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "${name} ${s} arm ${arm}: exit ${rc}:\n${e}")
+      endif()
+      string(REPLACE ";" "," o "${o}")
+      if(NOT o MATCHES "stats: ([0-9]+) draws, ([0-9]+) passes")
+        message(FATAL_ERROR "${name} ${s} arm ${arm}: no draws and passes in the stats:\n${o}")
+      endif()
+      set(draws_${arm} ${CMAKE_MATCH_1})
+      set(passes_${arm} ${CMAKE_MATCH_2})
+      foreach(x IN LISTS entries)
+        if(NOT o MATCHES "stats: ${unit_${x}} straight ${x} (on|off) \\(self-test ([^\n]*)\\): ([0-9]+) of ([0-9]+) split, ([0-9]+) texels by [a-z_]+, ([0-9]+) beside it")
+          message(FATAL_ERROR "${name} ${s} arm ${arm}: no ${unit_${x}} straight ${x} line:\n${o}")
+        endif()
+        set(test_${x} "${CMAKE_MATCH_2}")
+        set(taken_${x}_${arm} ${CMAKE_MATCH_3})
+        set(seen_${x} ${CMAKE_MATCH_4})
+        set(in_${x} ${CMAKE_MATCH_5})
+        set(beside_${x} ${CMAKE_MATCH_6})
+      endforeach()
+    endforeach()
+    set(report "")
+    foreach(x IN LISTS entries)
+      string(APPEND report " ${x} ${taken_${x}_1} of ${seen_${x}} (${in_${x}} texels, ${beside_${x}} beside)")
+      if(NOT taken_${x}_0 EQUAL 0)
+        message(SEND_ERROR "${name} ${s} ${x}: ${taken_${x}_0} split with the entries off")
+        math(EXPR failures "${failures} + 1")
+      endif()
+      rd_fixture_list_word(${name} ${x} want)
+      if(API)
+        rd_fixture_list_word(${name} novk:${x} vkOnly)
+        if(vkOnly)
+          set(want FALSE)
+        endif()
+      endif()
+      if(want AND (taken_${x}_1 LESS 1 OR NOT in_${x} GREATER beside_${x} OR
+                   NOT test_${x} MATCHES "^passed.*at 1x [0-9]+ the same"))
+        message(SEND_ERROR "${name} ${s} ${x}: ${taken_${x}_1} of ${seen_${x}} split at 1x, "
+                           "${in_${x}} texels by its entry, ${beside_${x}} beside (self-test "
+                           "${test_${x}})")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    endforeach()
+    if(NOT passes_0 EQUAL passes_1)
+      message(SEND_ERROR "${name} ${s}: ${passes_0} passes, ${passes_1} with the entries")
+      math(EXPR failures "${failures} + 1")
+    endif()
+    file(GLOB pngs RELATIVE "${OUT}/${name}-${s}-0" "${OUT}/${name}-${s}-0/*.png")
+    list(LENGTH pngs n)
+    if(n EQUAL 0)
+      message(FATAL_ERROR "${name} ${s}: no target written")
+    endif()
+    foreach(png IN LISTS pngs)
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files
+                              "${OUT}/${name}-${s}-0/${png}" "${OUT}/${name}-${s}-1/${png}"
+                      RESULT_VARIABLE same)
+      if(NOT same EQUAL 0)
+        message(SEND_ERROR "${name} ${s}: ${png} is not the same bytes")
+        math(EXPR failures "${failures} + 1")
+      endif()
+    endforeach()
+    message(STATUS "${name} ${s}: ${n} targets, passes ${passes_0} -> ${passes_1}, draws "
+                   "${draws_0} -> ${draws_1};${report}")
+  endforeach()
+endforeach()
+if(failures GREATER 0)
+  message(FATAL_ERROR "rd_straight_1x_ab: ${failures} failures")
+endif()

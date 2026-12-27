@@ -262,10 +262,21 @@ int main(void)
     const float uvA2[4] = {8.0f, 8.0f, 16.0f * 51.0f - 8.0f, 16.0f * 28.0f - 8.0f};
     spriteCb(&x, RD_FXS_AURA, 204, 112, uvA2, 51, 28, 1.0f, 1.0f, 64.0f, 32.0f);
     insideHolds("self-test p4xl aura", RD_FXS_AURA, &x, &sp, 765, 360, 24);
-    /* not above 1x: no inside */
-    const RdFxsView one = {1640.0f, 1824.0f, 1.0f, 1.0f, 0.0f};
+    /* at 1x (Original's 624 x 448): the motion blur from DISPLAY's 624 x 224
+       and the aura's paste from a quarter of the frame, all but the edges */
+    const RdFxsView one = {2048.0f - 312.0f, 2048.0f - 224.0f, 1.0f, 1.0f, 0.0f};
+    const float uv1[4] = {4.0f, 4.0f, 4.0f + 16.0f * 624.0f, 4.0f + 16.0f * 224.0f};
+    spriteCb(&x, RD_FXS_MBLUR, 624, 448, uv1, 624, 224, 1.0f, 1.0f, 1024.0f, 512.0f);
+    insideHolds("1x motion blur", RD_FXS_MBLUR, &x, &one, 624, 448, 4);
+    const float uvA1[4] = {8.0f, 8.0f, 16.0f * 156.0f - 8.0f, 16.0f * 112.0f - 8.0f};
+    spriteCb(&x, RD_FXS_AURA, 624, 448, uvA1, 156, 112, 1.0f, 1.0f, 256.0f, 128.0f);
+    insideHolds("1x aura", RD_FXS_AURA, &x, &one, 624, 448, 12);
+    /* below 1x, or a scale not set: no inside */
+    const RdFxsView half = {1640.0f, 1824.0f, 0.5f, 1.0f, 0.0f},
+                    unset = {1640.0f, 1824.0f, 0, 0, 0};
     RhiRect in;
-    CHECK(!rd__fx_straight_inside(RD_FXS_MBLUR, &m, &one, 816, 448, &in), "1x taken");
+    CHECK(!rd__fx_straight_inside(RD_FXS_MBLUR, &m, &half, 408, 448, &in), "half taken");
+    CHECK(!rd__fx_straight_inside(RD_FXS_MBLUR, &m, &unset, 816, 448, &in), "no scale taken");
 
     /* t5 */
     char *src = slurp(ICO_SHADER_SRC_DIR "/fx_straight.hlsl");

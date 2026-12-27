@@ -168,6 +168,9 @@ int main(void)
     CHECK(rd__glow_straight_entry_of(RD_FS_FX_PASTE) == RD_GLS_PASTE, "paste");
     CHECK(rd__glow_straight_entry_of(RD_FS_FX_MASK) == RD_GLS_MASK, "mask");
     CHECK(rd__glow_straight_entry_of(RD_FS_FX_CONST) == RD_GLS_CONST, "const");
+    CHECK(rd__glow_straight_entry_of(RD_FS_FX_PLAIN) == RD_GLS_BLUR &&
+              rd__glow_straight_fs(RD_GLS_BLUR) == rd__glow_straight_fs(RD_GLS_PASTE),
+          "the blur's steps by the paste's module");
     CHECK(rd__glow_straight_entry_of(RD_FS_FX_FRAME) < 0 &&
               rd__glow_straight_entry_of(RD_FS_FX_SPRITE) < 0,
           "others none");
@@ -219,6 +222,56 @@ int main(void)
     CHECK(rd__glow_straight_why(RD_GLS_MASK, &cb) == RD_GLS_WHY_SCALE, "no scale");
     memset(&cb, 0, sizeof(cb));
     CHECK(rd__glow_straight_why(RD_GLS_CONST, &cb) == RD_GLS_WHY_NONE, "const");
+
+    /* the blur's steps: the gate, and the DrawCB for the paste's module gives
+       fx_plain_ps's integers at every texel value */
+    pasteCb(&cb);
+    cb.mode[0] = (cb.mode[0] & ~(uint32_t)RD_FXF_OUT_PREMUL) | (2u << RD_FXF_TFX_SHIFT);
+    cb.col[3] = 0u;
+    cb.blend[0] = 0x44u;
+    cb.blend[1] = 0u;
+    CHECK(rd__glow_straight_why(RD_GLS_BLUR, &cb) == RD_GLS_WHY_NONE, "the glow's step");
+    IcoDrawCB x = cb;
+    x.col[3] = 1u;
+    CHECK(rd__glow_straight_why(RD_GLS_BLUR, &x) == RD_GLS_WHY_TFX, "HIGHLIGHT adding light");
+    x = cb;
+    x.mode[0] |= RD_FXF_ABOVE1X;
+    CHECK(rd__glow_straight_why(RD_GLS_BLUR, &x) == RD_GLS_WHY_TFX, "a kernel above 1x");
+    x = cb;
+    x.mode[0] &= ~(uint32_t)RD_FXF_TEXTURED;
+    CHECK(rd__glow_straight_why(RD_GLS_BLUR, &x) == RD_GLS_WHY_TFX, "untextured");
+    x = cb;
+    x.mode[2] = 1u << 8;
+    CHECK(rd__glow_straight_why(RD_GLS_BLUR, &x) == RD_GLS_WHY_ATEST, "an alpha test");
+    x = cb;
+    x.scale[0] = 2.0f;
+    CHECK(rd__glow_straight_why(RD_GLS_BLUR, &x) == RD_GLS_WHY_SCALE, "a scaled source");
+    x = cb;
+    x.scale[2] = 0.01f;
+    CHECK(rd__glow_straight_why(RD_GLS_BLUR, &x) == RD_GLS_WHY_SCALE, "a cropped source");
+    long apart = 0;
+    for (uint32_t tfx = 0; tfx <= 2u; tfx += 2u) {
+        for (uint32_t c = 0; c < 256u; c++) {
+            for (uint32_t a = 0; a < 256u; a += tfx ? 256u : 5u) {
+                x = cb;
+                x.mode[0] = (cb.mode[0] & ~(3u << RD_FXF_TFX_SHIFT)) | (tfx << RD_FXF_TFX_SHIFT);
+                x.col[0] = c;
+                x.col[3] = a;
+                IcoDrawCB in;
+                rd__glow_straight_blur_cb(&x, &in);
+                for (uint32_t t = 0; t < 256u; t++) {
+                    const uint32_t m = ((t * c) >> 7) + (tfx ? a : 0u);
+                    const uint32_t al = tfx ? t + a : (t * a) >> 7;
+                    uint32_t rgb = (t * in.col[0]) >> 7;
+                    rgb = ((rgb < 255u ? rgb : 255u) * in.blend[1]) >> 7;
+                    const uint32_t al2 = (t * in.col[3]) >> 7;
+                    apart += (m < 255u ? m : 255u) != (rgb < 255u ? rgb : 255u) ||
+                             (al < 255u ? al : 255u) != (al2 < 255u ? al2 : 255u);
+                }
+            }
+        }
+    }
+    CHECK(apart == 0, "%ld values apart from fx_plain_ps's", apart);
 
     /* t4 */
     const RdFxsView v = {(float)(2048 - 811 / 2), (float)(2048 - 448 / 2), 3.75f, 3.214f, 9.0f};

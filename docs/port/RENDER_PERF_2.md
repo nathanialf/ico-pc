@@ -1452,14 +1452,23 @@ that took the sprite (`fx_blend_ps`; `fx_mblur_gather_ps`, `fx_mblur_direct_ps` 
 draws the rest under scissors in the same pass, as `rd_fx_box.c` splits the glow's reduction. At
 the phone's sizes the inside is 3042 x 1438 of SCENE's 3042 x 1440 for both (a C mirror of the
 entry's float steps in `rd_fx_straight_test`). The divide of the texel's position by the target's
-scale is made unconditionally (the gate admits only a target above 1x on both axes, where the
-general entry divides too); `fx_src_crop16`'s test is left out (round(0) is 0). The entries compute
+scale is made unconditionally (the gate admits a target above 1x on both axes, where the general
+entry divides too, or at exactly 1x, below); `fx_src_crop16`'s test is left out (round(0) is 0). The entries compute
 the replaced entries' integers in their order, so the bytes are the same. A start-up self-test
 makes the modules (nothing of them is on the device before it) and draws each sprite three times into
 one random destination (the replaced entry whole, the split, the replaced entry whole again: a
 reference that does not give its own bytes twice is no verdict) at 3.75 x 3.214 and 2x, three DrawCB
 forms each; the inside must hold texels. Default on (exact); off for a start after a lost one;
 `ICO_RD_FX_STRAIGHT=0|1|sabotage` the tests' switch.
+
+At 1x (Original) the same entries draw the same sprites, those of `rd_glow_straight.c` below too.
+They were kept to targets above 1x for the divide alone: the general entry branches around it at 1x,
+and p / 1 is p (Vulkan allows a divide 2.5 units in the last place, 0.0024 of a sixteenth at 624,
+and the position sits half a sixteenth from the floor that takes it). The rest of the arithmetic
+names no scale. Each self-test then draws its bands at 1x once more, a verdict of its own: where that
+one fails the pictures at 1x keep the general entry and those above 1x lose nothing. The lean entries
+and the motion blur's table, whose self-tests have no case at 1x, take only the pictures above it.
+`rd_straight_1x_ab`, `_gl`, `_gles` compare whole frames.
 
 Lines: `rd: fx straight: the aura's paste drawn whole and the motion blur by straight-line entries
 (...): aura on (the build's default; self-test passed: ...); motion blur on (...)`, `rd: fx straight:
@@ -1803,7 +1812,8 @@ and per entry draws the sprite three times into one random destination (the spec
 split, whole again) at 3.75 x 3.214, 2x and 3.75 x 3.214 under Full pixel's crop (9 texels a
 side: the lists' passes' FrameCB with vpo.z and their exact viewport, the mask's source crop in
 DrawCB scale.z, as the phone's cropped play draws them), three DrawCB forms each (FIX, FBA, AREF,
-CLAMP and REPEAT varied), every byte compared; the inside must hold texels. `ICO_RD_GLOW_STRAIGHT=sabotage`
+CLAMP and REPEAT varied), every byte compared; the inside must hold texels; then once more at 1x, a
+verdict for the pictures at 1x alone ("Straight-line entries" above). `ICO_RD_GLOW_STRAIGHT=sabotage`
 gives the split's first band another RGBAQ. Default on; off for a start after a lost one.
 
 **Rows and lines.** The rc bench's "the glow's paste by fx_paste_ps alone (not fx_paste_straight_ps
@@ -1818,6 +1828,16 @@ drawn by fx_paste_straight_ps over WxH at X,Y of 3042x1440 (...; N rects beside 
 straight: the glow's paste: N of M with its inside by fx_paste_straight_ps (...), K kept whole
 (...); ...`; `--stats`: `stats: glow straight paste on (self-test ...): T of S split, I texels by
 fx_paste_straight_ps, R beside it`, a line an entry.
+
+**The blur's steps by the paste's module.** Between the mask and the paste the glow copies WORK0 into
+WORK1 and back, ten times and more, each a sprite over a 256 x 128 buffer by `fx_plain_ps` (where the
+sprites read the ordinary views: every tile-based GPU, OpenGL and OpenGL ES). `fx_paste_straight_ps`
+draws their inside too, with no module of its own: under FIX 128 its colour is MODULATE's, and the
+steps' HIGHLIGHT with an A of 0 is MODULATE with an A of 128 (`rd__glow_straight_blur_cb`; ctest
+`rd_glow_straight` walks every texel value and colour). One pipeline more, the sprites' key without a
+blend. A step that adds light (A above 0, the bloom's), reads through a kernel above 1x, has an
+alpha test, or has an inside no larger than the rest of it keeps its own entry. The self-test's fourth sprite, a bench row ("the blur's steps by
+fx_plain_ps alone"), and `blur` in every line above; `rd_straight_1x_ab` compares whole frames.
 
 ### The paste's and the motion blur's lean entries
 

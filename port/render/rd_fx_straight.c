@@ -41,7 +41,8 @@ static const char *const kWhy[RD_FXS_WHY_COUNT] = {
     [RD_FXS_WHY_TEXA] = "another texel format or TEXA word",
     [RD_FXS_WHY_BLEND] = "another ALPHA register, or COLCLAMP off",
     [RD_FXS_WHY_ATEST] = "the alpha test on",
-    [RD_FXS_WHY_SCALE] = "the source's scale not set, or the target not above 1x on both axes",
+    [RD_FXS_WHY_SCALE] = "the source's scale not set, or the target below 1x on an axis",
+    [RD_FXS_WHY_TEST1] = "its self-test at 1x has not passed",
     [RD_FXS_WHY_FRAME] = "the bound frame constants not among the last 16 made",
     [RD_FXS_WHY_INSIDE] = "no destination texel with every tap inside the source in one run",
     [RD_FXS_WHY_PIPE] = "its pipeline not made",
@@ -76,8 +77,9 @@ const char *rd__fx_straight_fs_name(int fs)
 #define FXS_FRAMES 16u
 
 typedef struct FxsEntry {
-    int test; /* 0 not run, 1 passed, 2 failed or not run with a reason */
-    char words[200];
+    int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason */
+    int test1; /* the same at 1x (run where test passed) */
+    char words[320];
     uint64_t taken, seen, inTexels, restTexels;
     int lastWhy;
     bool said[RD_FXS_WHY_COUNT], firstSaid;
@@ -93,7 +95,7 @@ static struct {
     RdUniform frame[FXS_FRAMES];
     RdFxsView view[FXS_FRAMES];
     uint32_t frameAt, frames;
-    char stateSaid[640];
+    char stateSaid[1100];
 } s_fs = {.env = -1};
 
 static struct {
@@ -254,8 +256,8 @@ static bool axisRun(double origin, double ts, double vpo, int32_t p0, int32_t p1
 bool rd__fx_straight_inside(int e, const IcoDrawCB *cb, const RdFxsView *v, uint32_t dw,
                             uint32_t dh, RhiRect *in)
 {
-    if (!(v->sx > 1.0f) || !(v->sy > 1.0f)) {
-        return false; /* fx_straight.hlsl divides by the scale unconditionally */
+    if (!(v->sx >= 1.0f) || !(v->sy >= 1.0f)) {
+        return false; /* fx_straight.hlsl divides by the scale unconditionally: 0 is unset */
     }
     /* fx_src_crop16: round(scale.z tex.z 16) in float, either neighbour */
     int32_t cLo = 0, cHi = 0;
@@ -321,6 +323,21 @@ static bool frameView(RdUniform u, RdFxsView *v)
 bool rd__fx_straight_view(RdUniform u, RdFxsView *v)
 {
     return frameView(u, v);
+}
+
+/* the split runs where the target is above 1x on both axes, or at exactly 1x
+ * on both (Original's own size), each behind its own cases of the self-test:
+ * at 1x the entry's divide by the scale returns its dividend, as the replaced
+ * entry's branch around it does */
+static int scaleWhy(const FxsEntry *x, const RdFxsView *v)
+{
+    if (v->sx > 1.0f && v->sy > 1.0f) {
+        return RD_FXS_WHY_NONE;
+    }
+    if (v->sx != 1.0f || v->sy != 1.0f) {
+        return RD_FXS_WHY_SCALE;
+    }
+    return x->test1 == 1 ? RD_FXS_WHY_NONE : RD_FXS_WHY_TEST1;
 }
 
 static RdPipeKeyInt twin(int e, const RdPipeKeyInt *k)
@@ -415,8 +432,8 @@ bool rd__fx_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
         /* why set */
     } else if (!tc || !frameView(r->frameBG, &view)) {
         why = RD_FXS_WHY_FRAME;
-    } else if (!(view.sx > 1.0f) || !(view.sy > 1.0f)) {
-        why = RD_FXS_WHY_SCALE;
+    } else if ((why = scaleWhy(x, &view)) != RD_FXS_WHY_NONE) {
+        /* why set */
     } else if (!rd__fx_straight_inside(e, cb, &view, tc->tw, tc->th, &inside) ||
                !(inside = clipTo(inside, r->sc)).w) {
         why = RD_FXS_WHY_INSIDE;
@@ -441,9 +458,10 @@ bool rd__fx_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
         return false;
     }
     /* the motion blur's inside by its lean entry where that takes it (rd_post_lean.c),
-       then by its table where that is in AXIS (rd_mblur_axis.c: its own group) */
+       then by its table where that is in AXIS (rd_mblur_axis.c: its own group);
+       both only above 1x, where their self-tests' cases are */
     RhiBindGroup gIn = g2;
-    if (e == RD_FXS_MBLUR) {
+    if (e == RD_FXS_MBLUR && view.sx > 1.0f) {
         (void)rd__post_lean_pick(RD_PL_MBLUR, cb, (uint64_t)inside.w * inside.h, &kb, &pb);
         (void)rd__mblur_axis_pick(cb, &view, inside, tc, &kb, &pb, &gIn);
     }
@@ -653,6 +671,7 @@ typedef struct FxsCase {
     float tx, ty;    /* its texels per GS pixel */
 } FxsCase;
 
+static const FxsCase kCase1 = {"1x", 312, 224, 1.0f, 1.0f};
 static const FxsCase kCases[FXS_CASES] = {
     {"p4xl", 204, 112, 3.75f, 3.214f},
     {"2x", 96, 56, 2.0f, 2.0f},
@@ -976,7 +995,7 @@ static bool fsRun(int e, const FxsCase *c, bool sabotage, FxsOut *o, uint64_t *t
 static void selftestOne(int e)
 {
     FxsEntry *x = &s_fs.e[e];
-    x->test = 0;
+    x->test = x->test1 = 0;
     x->words[0] = '\0';
     const bool refOn = e == RD_FXS_AURA ? g_rd.fs[RD_FS_FX_BLEND].id && rd__fx_blend_on()
                                         : g_rd.fs[RD_FS_FX_MBLUR].id && rd__mblur_spec_on();
@@ -1030,6 +1049,23 @@ static void selftestOne(int e)
                  o.badArm == 2 ? "the replaced entry not steady" : "the split apart", o.got[0],
                  o.got[1], o.got[2], o.got[3], o.want[0], o.want[1], o.want[2], o.want[3],
                  sabotage ? ", ICO_RD_FX_STRAIGHT=sabotage" : "");
+    }
+    if (x->test == 1) {
+        /* at 1x, a verdict of its own: the entry stays in force above 1x
+           whatever this one says */
+        texels = inside = 0;
+        memset(&o, 0, sizeof(o));
+        o.bad = -1;
+        (void)fsRun(e, &kCase1, sabotage, &o, &texels, &inside);
+        x->test1 = !o.why && o.bad < 0 && inside != 0 ? 1 : 2;
+        const size_t n = strlen(x->words);
+        if (x->test1 == 1) {
+            snprintf(x->words + n, sizeof(x->words) - n, "; at 1x %llu the same, %llu by it",
+                     (unsigned long long)texels, (unsigned long long)inside);
+        } else {
+            snprintf(x->words + n, sizeof(x->words) - n, "; at 1x its own entry kept: %s, texel %d",
+                     o.why ? o.why : (o.bad >= 0 ? "bytes apart" : "no texel inside"), o.bad);
+        }
     }
     rd__log("fx straight: self-test of %s against %s whole: %s", kName[e],
             e == RD_FXS_AURA ? "fx_blend_ps" : "fx_mblur_ps", x->words);

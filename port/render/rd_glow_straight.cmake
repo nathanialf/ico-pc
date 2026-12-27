@@ -83,3 +83,42 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
                              ENVIRONMENT "ICO_RHI_BACKEND=opengl;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
     endif()
 endif()
+
+# rd_straight_1x_ab, _gl, _gles (test/rd_straight_1x_ab.cmake): these entries and
+# rd_fx_straight.c's at Original's 1x on the frames of lists/straight_1x.txt
+# against the entries they replace whole, byte for byte
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_s1x ab gl gles)
+        if(NOT _s1x STREQUAL "ab" AND NOT (ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl))
+            continue()
+        endif()
+        set(_s1x_api "")
+        set(_s1x_env "${_dc_env}")
+        set(_s1x_labels "")
+        if(_s1x STREQUAL "gl")
+            set(_s1x_api -DAPI=gl)
+            set(_s1x_labels gl)
+            set(_s1x_env "ICO_RHI_BACKEND=opengl;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        elseif(_s1x STREQUAL "gles")
+            set(_s1x_api -DAPI=gles)
+            set(_s1x_labels "gl;gles")
+            set(_s1x_env "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        endif()
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/straight_1x_${_s1x}")
+        add_test(NAME rd_straight_1x_${_s1x}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/straight_1x.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/straight_1x_${_s1x}" ${_s1x_api}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_straight_1x_ab.cmake")
+        set_tests_properties(rd_straight_1x_${_s1x} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 1200)
+        if(_s1x_labels)
+            set_tests_properties(rd_straight_1x_${_s1x} PROPERTIES LABELS "${_s1x_labels}")
+        endif()
+        if(_s1x_env)
+            set_tests_properties(rd_straight_1x_${_s1x} PROPERTIES ENVIRONMENT "${_s1x_env}")
+        endif()
+    endforeach()
+endif()

@@ -1283,6 +1283,9 @@ rd_stencil_selftest_poison 17.87
 rd_still 0.01
 rd_store_plan 27.04
 rd_store_plan_ab 173.13
+rd_straight_1x_ab 150  # estimate: a run on a build PC (linux-x64, gcc)
+rd_straight_1x_gl 80  # estimate: a run on a build PC (linux-x64, gcc)
+rd_straight_1x_gles 80  # estimate: a run on a build PC (linux-x64, gcc)
 rd_stream_audit 4.56
 rd_submit_order 0.23
 rd_submit_queue 0.00

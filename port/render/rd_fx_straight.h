@@ -43,7 +43,8 @@
  * entry whole, the split, the replaced entry whole again: a reference that
  * does not give its own bytes twice is no verdict) at the Pixel 4 XL's
  * 3.75 x 3.214 and at 2x, three DrawCB forms each, and compares every byte;
- * the inside must hold texels.  Default on (exact) on every backend whose
+ * the inside must hold texels; then the same at 1x (Original), a verdict of
+ * its own for the pictures at 1x alone.  Default on (exact) on every backend whose
  * shader table holds the modules; off for a start after a lost one
  * (ICO_LOSS_ROW).  ICO_RD_FX_STRAIGHT=0|1|sabotage (the tests' switch, no
  * config key): sabotage gives the split's first band another RGBAQ, so the
@@ -96,7 +97,8 @@ enum {
     RD_FXS_WHY_TEXA,     /* another texel format or TEXA word */
     RD_FXS_WHY_BLEND,    /* another ALPHA register, or COLCLAMP off */
     RD_FXS_WHY_ATEST,    /* the alpha test on */
-    RD_FXS_WHY_SCALE,    /* the source's scale not set, or the target not above 1x on both axes */
+    RD_FXS_WHY_SCALE,    /* the source's scale not set, or the target below 1x on an axis */
+    RD_FXS_WHY_TEST1,    /* a target at 1x: its self-test at 1x has not passed */
     RD_FXS_WHY_FRAME,    /* the bound FrameCB not among the last 16 this file saw made */
     RD_FXS_WHY_INSIDE,   /* no destination texel with every tap inside, or not one run */
     RD_FXS_WHY_PIPE,     /* its pipeline not made */
