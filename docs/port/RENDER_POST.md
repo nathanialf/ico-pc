@@ -2249,16 +2249,17 @@ same pass, the same shaders and pipelines. A picture with a fog command is armed
 as before.
 
 A picture without such a draw has no cracks to close and gets no pass: a film, a menu or loading
-screen that draws no VU mesh into SCENE, a kept picture (lists 11 and 12 alone). Nor does a frame the
-port makes itself (`gamePicture`: number 0, or any frame while a start-up check runs): the start-up
-checks, the probes and the rate card draw VU meshes without a fog, and are read back or timed for
-those draws alone. The bench's rows, the live checks and the comparisons timed in play replay the
-game's own frames, so both sides of each take the fill; a bench row that leaves a frame's fog out
-leaves the fill out with it, as its name says (`rd__crack_nofog_bench`). In a room without fog the fill costs what it costs
-in a room with it: no pass of its own where the aura's or the glow's paste takes it, else one pass
-over SCENE's colour with one draw (two or more where a straight-line entry takes the inside).
-Tests: `rd_crack_nofog`, its `_gl` and `_gles` twins, `rd_crack_nofog_tiler`,
-`rd_crack_nofog_poison`.
+screen that draws no VU mesh into SCENE, a kept picture (lists 11 and 12 alone). Nor does a frame
+the port makes itself (`gamePicture`: number 0, or any frame while a start-up check runs): the
+start-up checks, the probes and the rate card draw VU meshes without a fog, and are read back or
+timed for those draws alone. The bench's rows, the live checks and the comparisons timed in play
+replay the game's own frames, so both sides of each take the fill; a bench row that leaves a frame's
+fog out leaves the fill out with it, as its name says (`rd__crack_nofog_bench`). In a room without
+fog the fill costs what it costs in a room with it: no pass of its own where the aura's or the
+glow's paste takes it, else one pass over SCENE's colour with one draw (two or more where a
+straight-line entry takes the inside). Tests: `rd_crack_nofog`, its `_gl` and `_gles` twins,
+`rd_crack_nofog_tiler`, `rd_crack_nofog_poison`, `rd_crack_nofog_checks` (the start-up checks and
+the rate card).
 
 ### The crack fill's snapshot by the swap
 
