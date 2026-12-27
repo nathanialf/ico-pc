@@ -214,6 +214,7 @@ add_library(ico_render STATIC
     rd_frame.c
     rd_fx_plan.c # the frame-size post sprites' plan: fixed-function forms, local read
     rd_interp.c # interpolation between the retained frames
+    rd_tex_zoom.c # the view's zoom in the level a mipmapped texture is drawn at
     rd_present_clock.c # the present clock the timer path takes alpha from; Motion blur: Smooth's time between presents
     rd_interp_mesh.c # the interpolation's reads of a mesh's stream, kept while it is unchanged
     rd_reshow.c # a between-tick picture the same as the last rendered one's is shown again
@@ -457,6 +458,7 @@ target_link_libraries(rd_tex_pool_test PRIVATE ico_render)
 add_executable(rd_gsbase_test test/rd_gsbase_test.c
     "${CMAKE_SOURCE_DIR}/ico2/seki/src/GsBase.c"
     "${CMAKE_SOURCE_DIR}/port/game/photo_view.c"
+    "${CMAKE_SOURCE_DIR}/port/game/tex_zoom.c"
     "${CMAKE_SOURCE_DIR}/port/game/eye_trail.c"
     "${CMAKE_SOURCE_DIR}/ico2/seki/src/GifPacket.c"
     "${CMAKE_SOURCE_DIR}/ico2/seki/src/DisplayList.c"
@@ -562,6 +564,15 @@ add_executable(rd_still_test test/rd_still_test.c)
 target_compile_options(rd_still_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(rd_still_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
 target_link_libraries(rd_still_test PRIVATE ico_render)
+
+# rd_tex_zoom_test: the texture level under the view's zoom (rd_tex_zoom.h):
+# K in a draw's record and in the pictures between two ticks; on a device
+# (77 without one) a wall's steps with the zoom and without
+add_executable(rd_tex_zoom_test test/rd_tex_zoom_test.c)
+target_compile_options(rd_tex_zoom_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_tex_zoom_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
+target_link_libraries(rd_tex_zoom_test PRIVATE ico_render)
+ico_copy_sdl3_dll(rd_tex_zoom_test)
 
 # rd_interp_test: the presenter's interpolation between the
 # retained frames (rd_interp.c): keyed draws blend by alpha, the snap rules,
@@ -1530,6 +1541,11 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_icon_hold COMMAND rd_icon_hold_test)
     set_tests_properties(rd_icon_hold PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME rd_interp COMMAND rd_interp_test)
+    add_test(NAME rd_tex_zoom COMMAND rd_tex_zoom_test)
+    set_tests_properties(rd_tex_zoom PROPERTIES SKIP_RETURN_CODE 77)
+    if(ICO_SANITIZE MATCHES "address")
+        set_tests_properties(rd_tex_zoom PROPERTIES ENVIRONMENT "ASAN_OPTIONS=detect_leaks=0")
+    endif()
     # the motion vectors; leaves rd_velocity_moving.rddump (a frame with
     # VuPrevCBs) for rd_replay_tool_velocity
     add_test(NAME rd_velocity COMMAND rd_velocity_test "${CMAKE_CURRENT_BINARY_DIR}")
@@ -3634,7 +3650,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_open
         rd_state rd_pixel rd_native rd_layout rd_tex rd_gsbase ${rd_mesh_SHARDS} modelpack
         rd_shadow rd_shadow_edges rd_fog ${rd_blur_SHARDS} rd_water rd_raw rd_debug rd_present
         rd_crt rd_mirror rd_msaa rd_perf rd_display_change rd_interp rd_boot_present rd_dst_usage
-        rd_jitter rd_upscale rd_icon_hold
+        rd_jitter rd_upscale rd_icon_hold rd_tex_zoom
         # the two-pass blend (ICO_RD_NO_DUAL=1 is the renderer's own switch, not a Vulkan fake)
         rd_pixel_nodual rd_present_nodual rd_fog_nodual rd_shadow_nodual rd_water_nodual
         rd_raw_nodual rd_mirror_nodual rd_interp_nodual rd_msaa_nodual rd_crack_nodual

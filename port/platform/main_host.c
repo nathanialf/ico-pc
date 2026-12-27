@@ -142,6 +142,7 @@
 #include "options.h"            /* the recording's effective stick_fix */
 #include "difficulty.h"         /* an older recording's difficulty rows; Permadeath's state lock */
 #include "mc_host.h"            /* ico_mc_host_second_card_changed */
+#include "tex_zoom.h"           /* port/game: the view's zoom for the texture level */
 #include "video_options.h"      /* the recording's frame: ico_video_frame */
 #include "storage_note.h"       /* the storage's line, the log before checked */
 #include "progress_window.h"    /* the first run's copy on the screen */
@@ -3077,6 +3078,7 @@ static int host_main(int argc, char **argv)
        asks it from a fiber (sceScfGetLanguage), where SDL's Android call
        into Java is refused (sysconf.h ico_sysconf_host_prime) */
     ico_sysconf_host_prime();
+    ico_tex_zoom_start(); /* the texture level follows the view's zoom */
     ico_diag_milestone("boot starts (ico_host_init)");
     ico_host_init();
     ico_diag_milestone("boot ran until every thread waits");

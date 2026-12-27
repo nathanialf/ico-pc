@@ -1327,6 +1327,18 @@ void rd_log_frame_state(const char *when);
  * the view's inverse (w = cut), g_clip = near, far, zoom, aspect. */
 void rd_set_camera(const RdCamera *cam);
 
+/* The view's zoom for the texture level (rd_tex_zoom.h): asked at every
+ * rd_set_camera.  percent: 100 without a zoom; gameScales: the disc's own
+ * code scales TEX1's K by it, so rd_sampler_tex1 does not.  NULL (the
+ * default): 100 % always. */
+typedef struct RdTexZoom {
+    float percent;
+    uint8_t gameScales;
+} RdTexZoom;
+
+typedef void (*RdTexZoomFn)(const RdCamera *cam, RdTexZoom *out);
+void rd_set_tex_zoom_fn(RdTexZoomFn fn);
+
 /* --------------------------------------------------------- interpolation
  * The simulation keeps its tick; with RdSettings.interpolate on (either
  * preset) rd_end_frame only closes the frame, and the host presents as often
@@ -1907,7 +1919,8 @@ void rd_color_mask(uint32_t fbmsk);
  *   rd_sampler_tex1   the whole TEX1 word: the filters as rd_sampler_filter
  *                    takes them from it, and its mipmap fields (MXL, MMIN,
  *                    LCM, L, K: rd_tex1_lod), which pick the level a texture
- *                    with GS levels is drawn at (rdtex_store_levels)
+ *                    with GS levels is drawn at (rdtex_store_levels), K
+ *                    scaled by the view's zoom (rd_set_tex_zoom_fn)
  *   rd_sampler_wrap   CLAMP alone; filters untouched
  *   rd_gouraud       PRIM.IIP: 1 = Gouraud (the default), 0 = flat, where the
  *                    GS takes the colour of a primitive's last vertex

@@ -322,6 +322,7 @@ typedef struct RdFrame {
     RdStateBlock startState; /* the state the previous frame's replay left */
     RdStateBlock endState;   /* filled when the frame closes */
     RdCamera camera;
+    float texZoom; /* not dumped: the zoom TEX1's K carries, percent (rd_tex_zoom.h) */
     uint32_t hasCamera;
     uint32_t number; /* 1, 2, ... in recording order; 0 = never recorded */
     uint32_t keep;   /* rd_end_frame(keep) */

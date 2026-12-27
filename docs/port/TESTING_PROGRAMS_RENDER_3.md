@@ -770,3 +770,10 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   long ones before it, a start-up screen's picture moving no stage; a read of 60 ms
   (`ICO_RD_FAKE_READ_MS`) naming itself and its present, and without a compile thread the copy into
   the buffer naming itself, the same bytes through it.
+- `rd_tex_zoom_test.c`: the texture level under the view's zoom (`rd_tex_zoom`, `rd_tex_zoom_gl`,
+  `rd_tex_zoom_gles`; 77 without a device, after the record checks): a wall with K -148 and MMIN 3 at
+  distances of level 0.5 to 0.9 is at level 0 with the smooth filter at 296 %, by one TEX1 whether
+  the port or the disc's own code scaled K; at 100 % every bit of TEX1 is kept; a picture between two
+  ticks has K at the zoom between theirs, an inserted draw's too; drawn, the wall enlarged has hard
+  steps at its distance's level and none with the rule; under Trilinear and Anisotropic the zoom
+  changes no byte.

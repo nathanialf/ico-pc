@@ -167,6 +167,7 @@
 #include "rd_layout_epoch.h"
 #include "rd_mesh.h"
 #include "rd_upscale.h"
+#include "rd_tex_zoom.h"
 #include "rd_velocity.h"
 #include "rd_vu_skin_check.h"
 #include "xxh3.h"
@@ -1184,6 +1185,7 @@ typedef struct CamBlend {
 } CamBlend;
 
 static CamBlend s_cam;
+static float s_texZoom; /* the zoom of the picture made (rd_tex_zoom.h) */
 
 static uint32_t s_camGen, s_camGenSeen[2]; /* camSetup calls: camOf's cache */
 
@@ -4724,6 +4726,10 @@ static void unmatchedPass(const RdFrame *prev, const RdFrame *cur, float t)
     const RdStateBlock *want = s_umWant;
     if (s_umInsN) {
         statesAt(prev, s_umQ, s_umInsN, s_umWant);
+        for (uint32_t i = 0; i < s_umInsN; i++) { /* at the picture's zoom, as cur's are */
+            s_umWant[i].tex1Lod =
+                rd__tex_zoom_between(s_umWant[i].tex1Lod, prev->texZoom, s_texZoom);
+        }
     }
     /* the same draw under another key in each tick: cur's whole, prev's
      * dropped (pairSame) */
@@ -5444,6 +5450,7 @@ const RdFrame *rd__interp_frame(const RdFrame *prev, const RdFrame *cur, float a
     s_stShift = 0;
     s_out.hasTickCams = 0;
     if (blend) {
+        s_texZoom = rd__tex_zoom_blend(&s_out, prev, cur, t);
         camSetup(prev, cur, t); /* the blended camera */
         reprojSetup(t);         /* and the CPU-projected draws' */
         if (s_cam.on && !s_cam.still && s_cam.ticks) {

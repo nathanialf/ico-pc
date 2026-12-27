@@ -55,6 +55,7 @@
 #include "rd_tex.h"
 #include "rd_tex_decode.h"
 #include "rd_tex_need.h"
+#include "rd_tex_zoom.h"
 #include "rd_tex_phases.h" /* the contents a texture keeps */
 #include "rd_tone.h"
 #include "rd_upscale_temporal.h"
@@ -572,6 +573,7 @@ void rd__frame_reset(RdFrame *f)
     f->tempCount = 0;
     rd__water_frame_reset(f); /* block targets, aliases, camera scopes */
     f->hasCamera = 0;
+    f->texZoom = rd__tex_zoom_now();
     /* the slot's last cut goes with it: rd_end_frame sets camera.cut and
      * only rd_set_camera clears it, so a frame that sets no camera would
      * otherwise snap as a cut every RD_FRAME_RING frames after one */
@@ -3240,8 +3242,10 @@ bool rd_frame_open(void)
 void rd_set_camera(const RdCamera *cam)
 {
     RdFrame *f = rd__rec_frame();
+    const float zoom = rd__tex_zoom_camera(cam);
     if (f && cam) {
         f->camera = *cam;
+        f->texZoom = zoom;
         f->hasCamera = 1;
     }
 }
@@ -3529,7 +3533,7 @@ void rd_sampler_tex1(uint64_t tex1)
         c->b[0] = (uint8_t)((tex1 >> 5) & 1u ? RD_FILTER_LINEAR : RD_FILTER_NEAREST);
         c->b[1] = (uint8_t)(mmin == 1u || mmin == 4u || mmin == 5u ? RD_FILTER_LINEAR
                                                                    : RD_FILTER_NEAREST);
-        c->u[0] = rd_tex1_lod(tex1);
+        c->u[0] = rd__tex_zoom_record(rd_tex1_lod(tex1));
     }
 }
 

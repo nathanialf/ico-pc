@@ -21,6 +21,10 @@
  *            for a draw after it and ends at the anti-alias pass's FRAME
  *            write or the reduction's
  *   vu       gsb_MakeCommonMatrix's VU block and the frame camera
+ *   tex zoom ico_tex_zoom: the zoom of the camera set is the one
+ *            gsb_SetVSMatrix hands the textures, on every disc, at any
+ *            distance, stage scale and scripted zoom, after a puddle's own
+ *            camera too; rd_tex_zoom_k is the game's own sum
  *   stage    Stage Setting's rows on every disc: the European family's
  *            eleven; the 2001 discs' own six, a grey separator line the
  *            cursor skips and UnLock Quit added from the other discs, drawn
@@ -134,6 +138,8 @@
 #include "config.h"
 #include "photo_mode.h"
 #include "photo_view.h"
+#include "rd_tex_zoom.h"
+#include "tex_zoom.h"
 #include "camera_wall.h"
 #include "../../core/region.h" /* the scene layout (la_game_demo) */
 
@@ -414,9 +420,11 @@ void tex_Init(void) {}
 
 void tex_ResetVram(void) {}
 
+static float s_mipLv; /* what the last gsb_SetVSMatrix handed the textures */
+
 void tex_UpdateMipMapLevel(float l)
 {
-    (void)l;
+    s_mipLv = l;
 }
 
 void tex_RemakeRegistersSampleMin(void) {}
@@ -1080,6 +1088,68 @@ static void gameCamAt(float d)
     gsb_SetVSMatrix(ScreenWidth, ScreenHeight, d);
     memcpy(matrixptr + 0x80, s_view, 64);
     gsb_MakeCommonMatrix();
+}
+
+/* The zoom the texture level follows (port/game/tex_zoom.c) is the one
+   gsb_SetVSMatrix hands tex_UpdateMipMapLevel (80 at 100 %), whatever the
+   camera's distance, after a reflection's own camera too; which discs'
+   own code scales by it, and K by that code's sum */
+static void puddlePass(void);
+
+static void checkTexZoom(void)
+{
+    static const struct {
+        int scale, per;
+        float zoom, d, percent;
+    } v[] = {{100, 100, 1.0f, 512.0f, 100.0f},  {100, 296, 1.0f, 591.3f, 296.0f},
+             {100, 137, 1.0f, 887.42f, 137.0f}, {150, 100, 1.0f, 591.3f, 150.0f},
+             {150, 137, 1.0f, 640.7f, 205.5f},  {100, 100, 2.0f, 473.09f, 200.0f},
+             {77, 131, 1.0f, 1003.3f, 100.87f}};
+
+    const int scale = GlobalStageSetting.viewScale, paused = game_pause, ready = graphics_ready;
+    game_pause = graphics_ready = 1; /* gsb_MakeCommonMatrix's gate on either kind of disc */
+    for (int r = 0; r < ICO_REGION_COUNT; r++) {
+        ico_region = r;
+        for (size_t i = 0; i < sizeof(v) / sizeof(v[0]); i++) {
+            GlobalStageSetting.viewScale = v[i].scale;
+            debug_zoom_per = v[i].per;
+            gsb_SetZoom(v[i].zoom, 1000.0f);
+            s_mipLv = -1.0f;
+            gsb_SetVSMatrix(ScreenWidth, ScreenHeight, v[i].d);
+            const float lv = s_mipLv;
+            debug_zoom_per += 9; /* the camera step moves on before the camera is recorded */
+            gsb_MakeCommonMatrix();
+            RdTexZoom z = {0.0f, 9};
+            ico_tex_zoom(&rd__rec_frame()->camera, &z);
+            /* the June 2001 demo's projection has the stage's scale and
+               gsb_SetZoom's alone */
+            const float want = ICO_JUN26 ? v[i].scale * v[i].zoom : v[i].percent;
+            CHECK(z.percent == want, "tex zoom: region %d, case %d: %.6f %%, %.6f", r, (int)i,
+                  (double)z.percent, (double)want);
+            CHECK(z.gameScales == (r == ICO_REGION_NTSC || r == ICO_REGION_AUG6),
+                  "tex zoom: region %d: the game scales %d", r, z.gameScales);
+            for (int k = -200; k < 40 && !ICO_JUN26; k += 7) {
+                const int game = (int)(k * lv / 80.0f);
+                CHECK(rd_tex_zoom_k(k, z.percent) == game, "tex zoom: K %d at %.2f %%: %d, %d", k,
+                      (double)z.percent, rd_tex_zoom_k(k, z.percent), game);
+            }
+            debug_zoom_per = v[i].per;
+            gsb_PushView();
+            puddlePass();
+            gsb_MakeCommonMatrix();
+            ico_tex_zoom(&rd__rec_frame()->camera, &z);
+            CHECK(z.percent == want, "tex zoom: region %d, case %d, after a puddle: %.6f %%, %.6f",
+                  r, (int)i, (double)z.percent, (double)want);
+            gsb_PopView();
+        }
+    }
+    ico_region = ICO_REGION_PAL;
+    game_pause = paused;
+    graphics_ready = ready;
+    GlobalStageSetting.viewScale = scale;
+    debug_zoom_per = 100;
+    gsb_SetZoom(1.0f, 1000.0f);
+    gsb_SetVSMatrix(ScreenWidth, ScreenHeight, 512.0f);
 }
 
 /* puddle.c drawAreaSetup / drawAreaRestore's matrices: its 230 x 230 view
@@ -3386,6 +3456,7 @@ static void recordingChecks(void)
     checkCinematicBars();
     checkVu();
     checkZScale();
+    checkTexZoom();
     checkPhotoView();
     checkDejaVeil();
     checkDejaReel();

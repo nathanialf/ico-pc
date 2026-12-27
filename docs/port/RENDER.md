@@ -568,6 +568,14 @@ needed and keeps it until the content changes (`port/render/rd_tex.h`; decoded o
   kept for alpha-tested textures (`port/render/rd_upload.c` (`uploadMips`);
   `port/render/rd_tex.h` (`rdtex_build_mip_chain`, `rdtex_keep_alpha_coverage`)).
 
+**The level under a zoomed view.** The level is log2 of the distance to the camera's plane plus
+TEX1's K / 16, and the zoom is not in the distance (it scales X and Y alone). The North American
+disc and the August 2001 preview scale K by the zoom in `tex_UpdateMipMapLevel`; for the other
+discs the port does the same in the Original preset where it records TEX1 (`port/render/rd_tex_zoom.h`,
+[DIVERGENCES.md](DIVERGENCES.md) VD-40), so a dump holds the K its pictures are drawn with. The
+zoom comes from the camera the game has just set (`port/game/tex_zoom.c`); a picture between two
+ticks has its K at the zoom between theirs (`rd__tex_zoom_blend`).
+
 **Sampling at the GS's level in the Original preset.** A linear-filtered draw of an image with
 GS levels (`DF_GS_LOD`) is filtered as the GS filters, in one of two forms
 (`port/render/rd_pipeline.c` (`rd__gs_filter_int`, `rd__texa_per_texel`)):
