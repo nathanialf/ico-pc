@@ -399,9 +399,9 @@ int main(void)
             /* the address sanitizer can keep the frame off the fiber's stack */
             printf("the frames are off the fibers' stacks: the finder not checked\n");
         } else {
-#if FINDS
-            test_find();
-#endif
+            if (FINDS) {
+                test_find();
+            }
             test_settle();
         }
     }
