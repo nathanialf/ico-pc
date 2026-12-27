@@ -611,8 +611,8 @@ a phone's.
   bytes a texel); 360 draws, 329 pipeline and 458 bind group binds, 46k vertex invocations, 1826 KB
   uploaded (1.0 textures), 3.0 DATE snapshots; GPU a picture: span 60.0 ms, ...; the pictures' GPU
   work median 59.5 ms, worst 63 ms`. Decides the limiting side, from the block alone: below 95 %
-  of the target rate (Frame rate Original: the game's 25 or 30; with interpolation the display's
-  refresh) or the game under its own rate, the GPU when its work (the span less the display wait)
+  of the target rate (Frame rate Original: the game's 25 or 30; with interpolation the cap's rate,
+  at most the display's, or the display's when Uncapped: `slow_judge.h` `slow_judge_block_hz`) or the game under its own rate, the GPU when its work (the span less the display wait)
   fills 80 % of the time between presents; else the render thread when its own CPU (interpolation,
   uploads, walk, binds, and the submit only where the render thread submitted itself: not its
   waits) does; else the game thread when its CPU a game
@@ -702,7 +702,7 @@ a phone's.
   (5.25 to 5.25 Mpx)`
   (the unit test's made-up figures; `view_block.h`): what was in view in a slow block of play.
   Printed by the ranked line's own rule (`RdPerfRankVerdict.below`: the presents or the game under
-  95 % of their rate), in play alone, at most one a block and 720 a run; the 720th ends `; the last
+  95 % of their rate, `slow_judge_block_hz`: 60 at Frame rate 60 on a 90 Hz display), in play alone, at most one a block and 720 a run; the 720th ends `; the last
   of this run's 720 view lines`. The camera is the last closed frame's, looked at once a second.
   The models are the scene ledger's counts over the block ([SCENE_LEDGER.md](SCENE_LEDGER.md)), a
   picture's: those recorded less those the port's visibility test left out. List 0's time is the

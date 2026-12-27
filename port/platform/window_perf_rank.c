@@ -44,7 +44,8 @@
 #include "window_clock_trap.h" /* window_clock_trap_ranked */
 #include "window_diag.h"       /* the place's name in the log */
 #include "window_lines.h"      /* window_log_cost_part */
-#include "window_present.h"    /* window_slow_target_hz: the rate clause's rate in force */
+#include "slow_judge.h"        /* slow_judge_block_hz: what a block is judged against */
+#include "window_present.h"    /* window_slow_target_hz: the rate in force */
 #include "pic_log_live.h"      /* the per-picture table and the rate clause */
 #include "window_stall.h"      /* window_stall_tally_take, the where table's texts */
 #include "linux_clocks.h"
@@ -474,7 +475,7 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     info.presentedFps = in->presentedFps;
     info.gameFps = in->gameFps;
     info.gameRateFps = gameRate;
-    info.targetFps = in->original || in->displayHz <= 0.0 ? gameRate : in->displayHz;
+    info.targetFps = slow_judge_block_hz(in->original, gameRate, window_slow_target_hz());
     /* a tick's: a verdict holds them against the tick, two vsync steps */
     info.stepCpuMs = 2.0 * in->stepCpuMs;
     info.readWaits = in->readWaits;

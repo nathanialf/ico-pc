@@ -19,8 +19,9 @@ endif()
 # view_block_test: CPU only: the line word for word, the cap and the sentence
 # at it, the fits (exact lines, too few blocks, a player standing still, points
 # with no relation, another stage or other settings),
-# the camera's way, no camera, no models, no GPU times, a short buffer
-add_executable(view_block_test test/view_block_test.c view_block.c
+# the camera's way, no camera, no models, no GPU times, a short buffer; which
+# blocks are slow (a cap, Uncapped, Original, the 5 % margin)
+add_executable(view_block_test test/view_block_test.c view_block.c slow_judge.c
                                "${CMAKE_SOURCE_DIR}/port/render/rd_perf_rank.c")
 target_include_directories(view_block_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                    "${CMAKE_SOURCE_DIR}/port/render"

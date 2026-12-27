@@ -1944,7 +1944,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   from the system the test runs on (`cpu_who`).
 - `view_block_test.c`: what was in view in a slow block: the line word for word standing still, moving with
   the fits, and with nothing known; the run's cap and its last line; the fits against an exact line, a
-  player standing still, unrelated points and changed settings
+  player standing still, unrelated points and changed settings; which blocks are slow
+  (`slow_judge_block_hz`): a cap under and over the display's rate, Uncapped, Original, the 5 % margin
   (`view_block`).
 - `window_pictures_test.c`: F12 and Settings' picture for a bug report through the real window, zip and PNG
   code with a made-up frame: the press returns while another thread makes the zip, the entries, their order

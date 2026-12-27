@@ -3,6 +3,8 @@
  *
  * What was in view in a slow block of play (view_block.h), word for word.
  */
+#include "rd_perf_rank.h"
+#include "slow_judge.h"
 #include "view_block.h"
 
 #include <math.h>
@@ -98,6 +100,42 @@ static void noise(void)
     }
 }
 
+/* a 10 s block of play judged as window_perf_rank.c judges it: whether its
+   view line prints (and the ranked line, by the same word) */
+static bool prints(bool original, double displayHz, double capHz, double game, double shown)
+{
+    static RdPerfRankBlock b;
+    static RdPerfRankVerdict r;
+    RdPerfRankInfo in;
+    const uint64_t refresh = displayHz > 0.0 ? (uint64_t)(1e9 / displayHz) : 0u;
+    const uint64_t picture = capHz > 0.0 ? (uint64_t)(1e9 / capHz) : 0u;
+
+    memset(&b, 0, sizeof b);
+    memset(&in, 0, sizeof in);
+    in.scene = "play";
+    in.presentedFps = shown;
+    in.gameFps = in.gameRateFps = game;
+    in.targetFps = slow_judge_block_hz(original, game, slow_judge_target_hz(refresh, picture));
+    rd_perf_rank_verdict(&b, &in, &r);
+    return r.below;
+}
+
+static void judged(void)
+{
+    ok(!prints(false, 90.0, 60.0, 30.0, 60.0), "Frame rate 60 on 90 Hz at 60.0: nothing");
+    ok(!prints(false, 90.0, 60.0, 30.0, 57.5), "and at 57.5, within 5 %");
+    ok(prints(false, 90.0, 60.0, 30.0, 56.5), "at 56.5 it prints");
+    ok(prints(false, 90.0, 60.0, 30.0, 45.0), "at 45 it prints");
+    ok(prints(false, 90.0, 0.0, 30.0, 60.0), "Uncapped on 90 Hz at 60: prints");
+    ok(!prints(false, 90.0, 0.0, 30.0, 90.0), "Uncapped on 90 Hz at 90: nothing");
+    ok(!prints(false, 60.0, 144.0, 30.0, 60.0), "a cap above the display's rate: the display's");
+    ok(!prints(true, 90.0, 30.0, 30.0, 30.0), "Original at 30: nothing");
+    ok(!prints(true, 90.0, 25.0, 25.0, 25.0), "Original at 25 (50 Hz): nothing");
+    ok(prints(true, 90.0, 15.0, 30.0, 15.0), "Original at 15, two ticks a picture: prints");
+    ok(prints(true, 0.0, 0.0, 30.0, 25.0), "no display rate known: the game's own");
+    ok(!prints(false, 0.0, 0.0, 30.0, 30.0), "and with pictures between frames");
+}
+
 int main(void)
 {
     ViewCam cam;
@@ -187,6 +225,7 @@ int main(void)
         ok(st.stage == 23 && st.tris.n == 0, "another stage's fits are its own");
     }
     noise();
+    judged();
     memset(&cam, 0, sizeof cam);
     m.valid = false;
     l.timed = false;

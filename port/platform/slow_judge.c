@@ -40,6 +40,11 @@ double slow_judge_target_hz(uint64_t refreshNs, uint64_t pictureNs)
     return i ? 1e9 / (double)i : 0.0;
 }
 
+double slow_judge_block_hz(bool original, double gameHz, double targetHz)
+{
+    return original || !(targetHz > 0.0) ? gameHz : targetHz;
+}
+
 size_t slow_judge_step_cpu_text(char *out, size_t cap, double wallMs, double cpuMs)
 {
     if (cap == 0) {

@@ -27,6 +27,7 @@
 #ifndef ICO_PLATFORM_SLOW_JUDGE_H
 #define ICO_PLATFORM_SLOW_JUDGE_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -45,6 +46,16 @@ double slow_judge_step_ms(double keyMs, uint64_t refreshNs, uint64_t pictureNs);
 /* The pictures a second the presents aim at: 1e9 over the judging interval
    (0 none known) */
 double slow_judge_target_hz(uint64_t refreshNs, uint64_t pictureNs);
+
+/* The rate a 10 s block is judged against (window_perf_rank.c: the "perf
+   ranked" and "perf view" lines print under 95 % of it, rd_perf_rank.h
+   RdPerfRankVerdict.below): with one picture a game frame (original: Frame
+   rate Original, no pictures between frames) the game's own rate, gameHz;
+   else targetHz, slow_judge_target_hz's: a cap's rate, never above the
+   display's, or the display's (Uncapped, the vsync lock); gameHz where that
+   is not known.  Pictures the pacing leaves out because the device is slow
+   do not lower it: that is a slow block. */
+double slow_judge_block_hz(bool original, double gameHz, double targetHz);
 
 /* A step this long (ms) or longer always carries its CPU part when the
    thread clock is known, "CPU 0.0 ms of it" included.  Windows counts a
