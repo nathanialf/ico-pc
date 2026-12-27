@@ -1009,6 +1009,6 @@ const char *const
                 [UI_STR_STATES_NOT_HERE] = "여기서는 상태를 저장할 수 없습니다",
                 [UI_STR_STATES_ACT_BACK] = "되돌리기",
                 [UI_STR_STATES_ACT_BACK_NOTE] =
-                    "단축키 저장으로 교체된 이전 상태를 되돌립니다. 지금 상태도 같은 방식으로 보관됩니다.",
+                    "단축키로 저장하기 전의 상태를 되돌립니다. 지금 상태도 같은 방식으로 보관됩니다.",
                 [UI_STR_STATES_BROUGHT_BACK] = "슬롯 %d에 이전 상태가 돌아왔습니다",
 };
