@@ -1073,7 +1073,7 @@ void rd__zc_line(void)
         "%u kept now, %.1f MiB (at most %u and %u MiB) | the cut's own CPU: %.2f ms a picture "
         "over %llu that tested a particle command, the longest command %.2f ms (%llu commands of %.1f sprites); live boxes: %llu from a "
         "kept cell, %llu worked out (%.1f k footprints read); %.1f k areas worked out for the "
-        "runs%s%s; particle commands drawn without the check: %llu\n",
+        "runs; the kept cells take %.1f MiB%s%s; particle commands drawn without the check: %llu\n",
         (unsigned long long)pics, (unsigned long long)meshes, (unsigned long long)cmds,
         (unsigned long long)sprites, (unsigned long long)cut, (unsigned long long)runs, words, made,
         found, out, keptN, (double)keptB / (1024.0 * 1024.0), (unsigned)ZC_FOOT_KEPT,
@@ -1081,8 +1081,8 @@ void rd__zc_line(void)
         tested != 0u ? (double)ns / 1e6 / (double)tested : 0.0, (unsigned long long)tested,
         (double)worst / 1e6, (unsigned long long)checked,
         checked != 0u ? (double)asked / (double)checked : 0.0, (unsigned long long)boxFound,
-        (unsigned long long)boxMade, (double)rd / 1e3, (double)areas / 1e3, bar, timed,
-        (unsigned long long)left);
+        (unsigned long long)boxMade, (double)rd / 1e3, (double)areas / 1e3,
+        (double)rd__zc_cells_bytes() / (1024.0 * 1024.0), bar, timed, (unsigned long long)left);
 }
 
 int rd__zc_stats_text(char *out, size_t cap)

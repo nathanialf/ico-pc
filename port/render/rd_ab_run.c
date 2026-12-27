@@ -149,9 +149,9 @@ static void allow(void)
     s_allowed = allowed;
 }
 
-bool rd__ab_scenery_now(void)
+bool rd__ab_held(void)
 {
-    return __atomic_load_n(&s_scenery, __ATOMIC_ACQUIRE) != 0;
+    return s_ab.held;
 }
 
 bool rd__ab_in_game(void)
@@ -176,7 +176,7 @@ void rd__ab_begin(RdPerfRecord *r)
     if (lost) {
         rd_ab_stop(&s_ab, lost);
         rd__ppj_stop(lost, true);
-        rd__zcj_stop(lost);
+        rd__zcj_lost();
         /* the occlusion test's verdicts too (rd_occ_pay.h) */
         rd__occ_pay_forget("the graphics device was lost");
     }

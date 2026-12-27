@@ -486,6 +486,25 @@ static void stampCheck(void)
     rd__zc_foot_drop_all();
     const uint64_t h2 = rd__zc_foot_hashed();
     CHECK(rd__zc_foot_of_texels(&t, 73u) != NULL && rd__zc_foot_hashed() - h2 == sizeof(px));
+    /* a table put out and its slot taken by another image of the same size:
+       the stamp of the first does not answer with the second's */
+    rd__zc_foot_drop_all();
+    px[5] = 1;
+    const RdZcFoot *first = rd__zc_foot_of_texels(&t, 80u);
+    const uint32_t firstSerial = first ? first->serial : 0u;
+    bool taken = false;
+    static uint8_t other[32 * 32 * 4];
+    const RdZcImage o = {other, 32, 32, RD_WRAP_CLAMP, RD_WRAP_CLAMP};
+    for (uint32_t k = 0; k < 4096u && !taken; k++) {
+        memcpy(other, &k, sizeof(k));
+        other[7] = 200;
+        /* (unstamped: the stamps are the first's alone) */
+        const RdZcFoot *f = rd__zc_foot_of(&o);
+        taken = f == first && f->serial != firstSerial;
+    }
+    CHECK(taken);
+    const RdZcFoot *again = rd__zc_foot_of_texels(&t, 80u);
+    CHECK(again != NULL && again != first);
     rd__zc_foot_drop_all();
 }
 

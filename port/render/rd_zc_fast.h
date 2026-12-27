@@ -103,6 +103,8 @@ uint64_t rd__zc_foot_hashed(void);
 /* every kept table and copy freed (rd_shutdown: the end, a device rebuild,
    a loss), and the cells */
 void rd__zc_foot_drop_all(void);
+/* the kept cells' bytes, 0 before the first */
+size_t rd__zc_cells_bytes(void);
 /* the tables kept now and their bytes (tables and copies) */
 void rd__zc_foot_kept(uint32_t *count, size_t *bytes);
 

@@ -356,12 +356,14 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
     `window_perf_rank.c`'s step, kept in the record, `RdPerfRecord.occPay`), all of one stage
     (`abStage`), the test ran in at least 30 of them and in three quarters of them, and some had
     GPU times with list 0 drawing.
-  - *A stage's first windows are short*: until a measure has kept the test on there, and while a
-    due measure is taken, a window closes as soon as the test ran in 60 replays, counted from 2 s
-    into the stage's play (the fade in is not measured). On a device that makes 20 pictures a
-    second a costly test is left out after about 8 s of a new stage instead of 20 to 30, and a
-    measure costs 3 s instead of 10. A device that makes 60 decides after 4 s. Afterwards the
-    blocks decide as below (`rd_occ_pay_undecided`).
+  - *A stage's first windows are its own* (`rd_occ_pay_first`): until a measure has kept the test on
+    there, the windows are 10 s long as the blocks are, but start 2 s into the stage's play (the fade
+    in is not measured) and not where a block happens to end. A costly test goes 22 s into the
+    stage at any picture rate; by the blocks alone it went after 20 to 30 s. They are of time and
+    not of pictures, so a first view that hides nothing for a few seconds decides nothing. A test
+    left out by them is looked at again after one window, not 18: where the stage begins to pay
+    just after, the test is back within three windows. If that look finds it costly still, the
+    blocks go on as below, its next measure no later than 18 windows from the first verdict.
   - *The measure*, over the replays the test ran in: the cost is its render-thread time a replay
     (`cullHizMs`: the collect, the raster and the occludees' test; the decodes' settle is not in
     it, the upload waits for them anyway); the saving is the draws it hid a replay
@@ -407,7 +409,8 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   - *No oscillation.* While on, a change needs 2 costly windows in a row, so windows that
     alternate cost and pay never leave it out; while left out, the only way back in a stage is a
     measure, at most one every 19 windows; so in one stage the decision changes at most twice in
-    any 21 windows in a row (`rd_occ_pay` checks it over 20000 random windows, and over 20000
+    any 21 windows in a row, and twice more where the stage's own first windows left it out and its
+    first look brought it back (`rd_occ_pay` checks the blocks' part it over 20000 random windows, and over 20000
     windows of three stages visited at random with their verdicts kept: a verdict taken again is
     not a change, and a stage's count goes on over its visits).
   - *The picture.* Left out, the walk is the frustum mode's: the same NOPs in the shadow, the same

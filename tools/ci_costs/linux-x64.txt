@@ -1564,8 +1564,8 @@ rd_water_nodual 9.21
 rd_water_nodual_gl 19.82
 rd_why_ab 553.66
 rd_zc_count 10.00  # estimate: 5.0 s on the build PC (linux-x64, gcc) times 2
-rd_zc_count_gl 8.00  # estimate: 4.0 s on the build PC (linux-x64, gcc) times 2
-rd_zc_count_gles 8.00  # estimate: 4.0 s on the build PC (linux-x64, gcc) times 2
+rd_zc_count_gl 10.00  # estimate: 5.0 s on the build PC (linux-x64, gcc) times 2
+rd_zc_count_gles 10.00  # estimate: 5.0 s on the build PC (linux-x64, gcc) times 2
 rd_zc_fast 3.00
 rd_zc_fast_ab 115.00
 rd_zc_fast_ab_sabotage 126.00

@@ -392,6 +392,11 @@ static bool cellMake(ZcCell *e, const RdZcFoot *f)
     return true;
 }
 
+size_t rd__zc_cells_bytes(void)
+{
+    return s_cells ? (size_t)ZC_CELL_SETS * ZC_CELL_WAYS * sizeof(*s_cells) : 0u;
+}
+
 static void cellsFree(void)
 {
     free(s_cells);

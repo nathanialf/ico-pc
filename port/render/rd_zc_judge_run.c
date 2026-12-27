@@ -88,6 +88,8 @@ void rd__zcj_collect(const RdPerfRecord *r)
                         r->gpuValid != 0u && r->gpuResetSign == 0u,
                         cpuMs,
                         gpuMs,
+                        r->totalMs - r->waitMs - r->acquireMs - r->presentMs,
+                        r->gpuMs - r->gpuDisplayWaitMs,
                         (double)r->zcSprites};
     rd_zcj_collect(&s_j, &in);
     zcjDrain();
@@ -132,10 +134,10 @@ void rd__zcj_renderer(void)
     zcjDrain();
 }
 
-void rd__zcj_stop(const char *why)
+void rd__zcj_lost(void)
 {
     zcjMade();
-    rd_zcj_stop(&s_j, why);
+    rd_zcj_lost(&s_j);
     zcjDrain();
 }
 

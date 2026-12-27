@@ -40,7 +40,8 @@ static char s_lastLine[RD_OCC_PAY_LINE]; /* the last decision line logged */
 static uint32_t s_forgetSeen;            /* the asks taken (closeWindow) */
 static int32_t s_runStage = NO_STAGE;    /* the last records' stage, all in its play */
 static double s_runMs;                   /* its first one popped at */
-static bool s_early;                     /* the window began past RD_OCC_PAY_SETTLE_MS of them */
+static bool s_own;                       /* the window is one of the stage's own first ones */
+static double s_ownMs;                   /* and began then */
 
 static void newWindow(void)
 {
@@ -57,7 +58,7 @@ static void made(void)
         rd_occ_pay_init(&s_pay);
         newWindow();
         s_runStage = NO_STAGE;
-        s_early = false;
+        s_own = false;
     }
 }
 
@@ -167,15 +168,24 @@ void rd__occ_pay_add(const RdPerfRecord *r)
     made();
     const uint8_t both = RD_OCC_PAY_REC_RULE | RD_OCC_PAY_REC_PLAY;
     const bool play = (r->occPay & both) == both && r->abStage >= 0;
+    const double now = rd__now_ms();
     if (!play || r->abStage != s_runStage) {
         s_runStage = play ? r->abStage : NO_STAGE;
-        s_runMs = rd__now_ms();
-        s_early = false;
+        s_runMs = now;
+        s_own = false;
     }
-    const bool undecided = play && rd_occ_pay_undecided(&s_pay, r->abStage);
-    if (undecided && !s_early && rd__now_ms() - s_runMs >= RD_OCC_PAY_SETTLE_MS) {
+    if (play && !s_own && now - s_runMs >= RD_OCC_PAY_SETTLE_MS &&
+        rd_occ_pay_first(&s_pay, r->abStage)) {
         newWindow(); /* what came before is not measured */
-        s_early = true;
+        s_own = s_win.own = true;
+        s_ownMs = now;
+    } else if (s_own && now - s_ownMs >= RD_OCC_PAY_BLOCK_MS) {
+        closeWindow();
+        s_own = s_win.own = rd_occ_pay_first(&s_pay, r->abStage);
+        s_ownMs = now;
+        if (!s_own && s_pay.on) {
+            s_win.play = false; /* the rest of this block is no whole window: not measured */
+        }
     }
     s_win.replays++;
     if (!(r->occPay & RD_OCC_PAY_REC_RULE)) {
@@ -203,15 +213,18 @@ void rd__occ_pay_add(const RdPerfRecord *r)
     }
     s_win.walkMs += r->walkListMs[0];
     s_win.walkDraws += (double)r->occList0Kept;
-    if (undecided && s_early && s_win.tested >= RD_OCC_PAY_EARLY) {
-        closeWindow();
-    }
 }
 
 void rd__occ_pay_block(char *out, size_t cap, size_t *at)
 {
     made();
-    closeWindow();
+    if (__atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE) != s_forgetSeen) {
+        s_runStage = NO_STAGE; /* the stage begins anew */
+        s_own = false;
+    }
+    if (!s_own) {
+        closeWindow();
+    }
     if (out && at && *at < cap) {
         *at += rd_occ_pay_state_text(&s_pay, out + *at, cap - *at);
     }

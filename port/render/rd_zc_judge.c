@@ -87,8 +87,19 @@ static void zcjAnswer(RdZcJudge *j)
     }
     const double med = zcjMedian(j->t.d, n);
     const uint32_t need = n == RD_ZCJ_EARLY ? RD_ZCJ_EARLY : RD_ZCJ_FAVOUR;
-    const bool off = med > 0.0 && dearer >= need, on = med < 0.0 && cheaper >= need;
-    if (n == RD_ZCJ_EARLY && !off && !on) {
+    bool off = med > 0.0 && dearer >= need, on = med < 0.0 && cheaper >= need;
+    /* the GPU's own word, where it is the larger part of the picture */
+    uint32_t saves = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        saves += j->t.g[i] < 0.0;
+    }
+    const bool leans = j->t.gpuAll > j->t.cpuAll && zcjMedian(j->t.g, n) < 0.0;
+    const bool kept = off && leans && saves >= need;
+    if (kept) {
+        off = false;
+        on = true;
+    }
+    if (n == RD_ZCJ_EARLY && ((!off && !on) || (off && leans))) {
         return; /* the trial goes on */
     }
     const bool was = j->off;
@@ -98,8 +109,13 @@ static void zcjAnswer(RdZcJudge *j)
     j->at[j->stage].set = 1;
     j->at[j->stage].off = j->off;
     j->at[j->stage].waitMs = RD_ZCJ_AGAIN_MS;
-    char end[96];
-    if (!off && !on) {
+    char end[192];
+    if (kept) {
+        snprintf(end, sizeof(end),
+                 "but the GPU is the limit here and does less with it (%u of %u): the check %s on "
+                 "here",
+                 (unsigned)saves, (unsigned)n, was ? "is" : "stays");
+    } else if (!off && !on) {
         snprintf(end, sizeof(end), "no clear difference: the check stays %s here", word(was));
     } else {
         snprintf(end, sizeof(end), "the check %s %s here%s", j->off == was ? "stays" : "is",
@@ -115,6 +131,16 @@ static void zcjAnswer(RdZcJudge *j)
          (j->t.cpu[1] + j->t.gpu[1]) * k, j->t.cpu[1] * k, j->t.gpu[1] * k, fabs(med),
          med > 0.0 ? "dearer" : "cheaper", (unsigned)(med > 0.0 ? dearer : cheaper), (unsigned)n,
          (unsigned)j->t.dropped, end);
+}
+
+/* the arms' order (rd_zc_judge.h): the parity of the bits of n */
+static bool oddBits(uint32_t n)
+{
+    bool odd = false;
+    for (; n != 0u; n &= n - 1u) {
+        odd = !odd;
+    }
+    return odd;
 }
 
 RdZcjTag rd_zcj_begin(RdZcJudge *j, int32_t stage, bool scenery, double nowMs, bool keep,
@@ -144,8 +170,8 @@ RdZcjTag rd_zcj_begin(RdZcJudge *j, int32_t stage, bool scenery, double nowMs, b
         j->inMs = in;
         j->at[stage].waitMs = RD_ZCJ_AGAIN_MS;
     }
-    if (!j->t.active && !j->stopped && scenery && ready && !keep && inTable(stage) &&
-        j->inMs >= RD_ZCJ_START_MS && !(j->at[stage].waitMs > 0.0)) {
+    if (!j->t.active && scenery && ready && !keep && inTable(stage) && j->inMs >= RD_ZCJ_START_MS &&
+        !(j->at[stage].waitMs > 0.0)) {
         memset(&j->t, 0, sizeof(j->t));
         j->t.active = true;
         j->serial++;
@@ -155,7 +181,7 @@ RdZcjTag rd_zcj_begin(RdZcJudge *j, int32_t stage, bool scenery, double nowMs, b
     if (j->t.active && !keep) {
         tag.trial = j->serial;
         tag.seq = j->t.seq++;
-        tag.off = tag.seq % 4u == 1u || tag.seq % 4u == 2u;
+        tag.off = oddBits(tag.seq);
     }
     return tag;
 }
@@ -181,6 +207,9 @@ void rd_zcj_collect(RdZcJudge *j, const RdZcjIn *in)
         return;
     }
     const RdZcjIn *with = in->tag.off ? p : in, *without = in->tag.off ? in : p;
+    j->t.g[j->t.pairs] = with->gpuMs - without->gpuMs;
+    j->t.cpuAll += with->cpuAllMs + without->cpuAllMs;
+    j->t.gpuAll += with->gpuAllMs + without->gpuAllMs;
     j->t.d[j->t.pairs++] = with->cpuMs + with->gpuMs - without->cpuMs - without->gpuMs;
     j->t.cpu[0] += with->cpuMs;
     j->t.gpu[0] += with->gpuMs;
@@ -192,19 +221,19 @@ void rd_zcj_collect(RdZcJudge *j, const RdZcjIn *in)
 void rd_zcj_forget(RdZcJudge *j)
 {
     const uint32_t serial = j->serial; /* no record of an earlier renderer is a trial's */
-    const bool stopped = j->stopped;
+    const bool off = j->lost && j->off;
     rd_zcj_init(j);
     j->serial = serial;
-    j->stopped = stopped;
+    j->off = off;
 }
 
-void rd_zcj_stop(RdZcJudge *j, const char *why)
+void rd_zcj_lost(RdZcJudge *j)
 {
-    rd_zcj_break(j, why);
-    j->stopped = true;
+    rd_zcj_break(j, "the graphics device was lost");
+    j->lost = true;
 }
 
-/* bit 0 a state at all, 1 off, 2 stopped, 3-4 how the arm came about, the
+/* bit 0 a state at all, 1 off, 3-4 how the arm came about, the
    stage and one, the answers and the trials (16 bits each) */
 uint64_t rd_zcj_state(const RdZcJudge *j)
 {
@@ -212,7 +241,7 @@ uint64_t rd_zcj_state(const RdZcJudge *j)
                          : inTable(j->stage) && j->at[j->stage].set ? 1u
                          : j->answers > 0u                          ? 2u
                                                                     : 3u;
-    return 1u | (uint64_t)j->off << 1 | (uint64_t)j->stopped << 2 | how << 3 |
+    return 1u | (uint64_t)j->off << 1 | how << 3 |
            (uint64_t)((uint32_t)(j->stage + 1) & 0xFFFFu) << 16 |
            (uint64_t)(j->answers & 0xFFFFu) << 32 | (uint64_t)(j->trials & 0xFFFFu) << 48;
 }
@@ -229,8 +258,8 @@ size_t rd_zcj_state_text(uint64_t v, char *out, size_t cap)
         return 0;
     }
     const int n = snprintf(
-        out, cap, "the sprite check timed in play: %s in stage %d (%s; %u answers of %u trials%s)",
+        out, cap, "the sprite check timed in play: %s in stage %d (%s; %u answers of %u trials)",
         word((v & 2u) != 0u), (int)(v >> 16 & 0xFFFFu) - 1, kHow[v >> 3 & 3u],
-        (unsigned)(v >> 32 & 0xFFFFu), (unsigned)(v >> 48), v & 4u ? ", no more" : "");
+        (unsigned)(v >> 32 & 0xFFFFu), (unsigned)(v >> 48));
     return n < 0 ? 0u : (size_t)n < cap ? (size_t)n : cap - 1u;
 }

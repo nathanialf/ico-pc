@@ -5,6 +5,13 @@
  *     it stays; no difference but noise: it stays in 19 runs of 20
  *   - dearer by less than the noise: off in 4 runs of 5;
  *   - the saving is the GPU's: dearer on the render thread, cheaper in all: on;
+ *   - the GPU the limit and spared by the check, the render thread paying more
+ *     than that: on, in one trial and after five; the render thread the
+ *     limit: off; a GPU of 56 or 110 ms a picture that the check spares
+ *     nothing: its 10 ms of render thread found, off;
+ *   - a cost at every second, fourth or eighth picture turns no check off;
+ *   - the pictures' order, a record of another trial, two pictures that are no
+ *     pair;
  *   - a new stage takes the last arm, is timed RD_ZCJ_START_MS into it and
  *     has its own answer; the stage come back to its own at once, timed again
  *     after RD_ZCJ_AGAIN_MS of its scenery, not before; a room that changed
@@ -14,7 +21,8 @@
  *     without GPU times (given up, tried again RD_ZCJ_AGAIN_MS later); a save
  *     state, the stage's end and the scenery's end end a trial with no answer;
  *   - pairs of unlike work left out; a picture shown again is in no trial;
- *   - a renderer made again forgets; a lost device ends it, the arm kept. */
+ *   - a renderer made again forgets; after a lost device the arm stays over the
+ *     renderer made again, and is timed anew there. */
 #include "rd_zc_judge.h"
 
 #include <stdio.h>
@@ -24,6 +32,7 @@
 
 static RdZcJudge J;
 static double s_now;
+static int s_picture; /* played in all */
 static char s_last[RD_ZCJ_LINE];
 static int s_lines, s_off, s_on;
 static uint32_t s_rng = 12345u;
@@ -35,6 +44,11 @@ typedef struct Room {
     int workEvery; /* a picture with twice the sprites */
     int keepEvery; /* a picture shown again */
     bool menu, notReady, noTimes;
+    double cpuRest, gpuRest; /* the picture's other work */
+    double gpuNoise;         /* the GPU's own, 0: noise */
+    double stepMs;           /* from picture to picture, 0: 50 */
+    int every, phase;        /* everyMs of render thread more, every so many */
+    double everyMs;
 } Room;
 
 static double noise(double n)
@@ -64,7 +78,8 @@ static int play(const Room *m, int n)
     const bool was = J.off;
     int at = n;
     for (int i = 0; i < n; i++) {
-        s_now += 50.0;
+        s_now += m->stepMs > 0.0 ? m->stepMs : 50.0;
+        s_picture++;
         const bool keep = m->keepEvery && i % m->keepEvery == 1;
         const RdZcjTag tag = rd_zcj_begin(&J, m->stage, !m->menu, s_now, keep, !m->notReady);
         CHECK(!(keep && tag.trial != 0u), "a picture shown again in a trial");
@@ -72,9 +87,16 @@ static int play(const Room *m, int n)
             s_off += tag.off;
             s_on += !tag.off;
         }
-        RdZcjIn in = {tag, !m->noTimes && !(m->jumpEvery && i % m->jumpEvery == 2),
-                      (tag.off ? m->cpuWithout : m->cpuWith) + noise(m->noise),
-                      (tag.off ? m->gpuWithout : m->gpuWith) + noise(m->noise),
+        const double cpu = (tag.off ? m->cpuWithout : m->cpuWith) + noise(m->noise) +
+                           (m->every && s_picture % m->every == m->phase ? m->everyMs : 0.0);
+        const double gpu = (tag.off ? m->gpuWithout : m->gpuWith) +
+                           noise(m->gpuNoise > 0.0 ? m->gpuNoise : m->noise);
+        RdZcjIn in = {tag,
+                      !m->noTimes && !(m->jumpEvery && i % m->jumpEvery == 2),
+                      cpu,
+                      gpu,
+                      cpu + m->cpuRest,
+                      gpu + m->gpuRest,
                       m->workEvery && i % m->workEvery == 0 ? 960.0 : 480.0};
         if (nWait == 2) {
             rd_zcj_collect(&J, &wait[0]);
@@ -95,9 +117,160 @@ static void fresh(void)
     rd_zcj_init(&J);
 }
 
+/* how many of runs end with the check off after trials answers */
+static int offAfter(const Room *m, int trials, int runs)
+{
+    int off = 0;
+    for (int r = 0; r < runs; r++) {
+        fresh();
+        for (int t = 0; t < trials; t++) {
+            J.at[m->stage].waitMs = 0.0; /* a minute later */
+            const uint32_t was = J.answers;
+            for (int n = 0; n < 40 && J.answers == was; n++) {
+                (void)play(m, 10);
+            }
+            CHECK(J.answers == was + 1u, "no answer in 400 pictures");
+        }
+        off += J.off;
+    }
+    return off;
+}
+
+/* what limits the picture */
+static void checkLimit(void)
+{
+    /* 1.2 ms of render thread for 1.0 ms of GPU, the GPU at 28 ms */
+    Room m = {.stage = 5,
+              .cpuWith = 1.7,
+              .gpuWith = 20.0,
+              .cpuWithout = 0.5,
+              .gpuWithout = 21.0,
+              .cpuRest = 8.0,
+              .gpuRest = 8.0,
+              .stepMs = 1000.0 / 30.0};
+    static const double kNoise[3] = {0.05, 0.5, 1.0};
+    for (int k = 0; k < 3; k++) {
+        m.noise = kNoise[k];
+        const int one = offAfter(&m, 1, 200), five = offAfter(&m, 5, 200);
+        printf("  the GPU the limit, noise %.2f ms: off in %d of 200 after a trial, %d after 5\n",
+               m.noise, one, five);
+        CHECK(one <= 6 && five <= 10, "a GPU at its limit lost its saving: %d, %d of 200", one,
+              five);
+    }
+    fresh();
+    m.noise = 0.0;
+    J.off = true;
+    (void)play(&m, 200);
+    CHECK(!J.off && strstr(s_last, ": 8 pairs (all one way), ") != NULL &&
+              strstr(s_last, ": but the GPU is the limit here and does less with it (8 of 8): "
+                             "the check is on here") != NULL,
+          "the refused off: %s", s_last);
+    /* the same check where the render thread is the limit */
+    m.cpuRest = 40.0;
+    CHECK(offAfter(&m, 1, 1) == 1, "the render thread the limit: on");
+    /* a handheld: 56 ms of GPU (then 110), 43 of render thread, 9 pictures a
+       second, a check that spares the GPU nothing */
+    static const double kCheck[4] = {10.3, 5.0, 1.7, 0.8}, kGpu[3] = {3.0, 6.0, 10.0};
+    for (int g = 0; g < 2; g++) {
+        for (int c = 0; c < 4; c++) {
+            for (int s = 0; s < 3; s++) {
+                const Room h = {.stage = 5,
+                                .cpuWith = 2.0 + kCheck[c],
+                                .cpuWithout = 2.0,
+                                .gpuWith = 56.0,
+                                .gpuWithout = 56.0,
+                                .noise = 2.0,
+                                .cpuRest = 31.0,
+                                .gpuRest = g ? 54.0 : 0.0,
+                                .gpuNoise = kGpu[s],
+                                .stepMs = 110.0};
+                const int off = offAfter(&h, 1, 200);
+                printf("  handheld, GPU %d ms +- %.0f: a check of %.1f ms off in %d of 200\n",
+                       g ? 110 : 56, kGpu[s], kCheck[c], off);
+                CHECK(c != 0 || off >= 188, "10.3 ms of check found in %d of 200", off);
+                CHECK(c != 1 || s != 0 || off >= 180, "5 ms of check found in %d of 200", off);
+            }
+        }
+    }
+}
+
+/* a cost that comes back every so many pictures */
+static void checkPeriodic(void)
+{
+    static const double kSaves[2] = {0.3, 0.05};
+    for (int every = 2; every <= 8; every *= 2) {
+        for (int k = 0; k < 2; k++) {
+            int off = 0;
+            Room m = {.stage = 5,
+                      .cpuWith = 2.0 - kSaves[k],
+                      .cpuWithout = 2.0,
+                      .gpuWith = 2.0,
+                      .gpuWithout = 2.0,
+                      .noise = 0.3,
+                      .every = every,
+                      .everyMs = 2.0,
+                      .stepMs = 1000.0 / 120.0};
+            for (m.phase = 0; m.phase < every; m.phase++) {
+                off += offAfter(&m, 1, 400 / every);
+            }
+            printf("  2 ms at one picture in %d, a check that saves %.2f ms: off in %d of 400\n",
+                   every, kSaves[k], off);
+            CHECK(off <= (k ? 12 : 2), "every %d: turned off in %d of 400", every, off);
+        }
+    }
+}
+
+/* the pictures' order, and which records make a pair */
+static void checkOrder(void)
+{
+    fresh();
+    RdZcjTag t[16];
+    int n = 0;
+    double now = 0.0;
+    while (n < 16) {
+        now += 50.0;
+        const RdZcjTag g = rd_zcj_begin(&J, 5, true, now, false, true);
+        if (g.trial != 0u) {
+            CHECK(g.seq == (uint32_t)n && g.trial == J.serial, "place %u at %d", g.seq, n);
+            t[n++] = g;
+        }
+    }
+    char order[17] = "";
+    for (int i = 0; i < 16; i++) {
+        order[i] = t[i].off ? '-' : '+';
+    }
+    CHECK(strcmp(order, "+--+-++--++-+--+") == 0, "the order %s", order);
+    RdZcjIn in = {t[0], true, 1.0, 1.0, 1.0, 1.0, 480.0};
+    /* another trial's record is in no pair */
+    in.tag.trial = t[0].trial + 1u;
+    rd_zcj_collect(&J, &in);
+    in.tag = t[1];
+    rd_zcj_collect(&J, &in);
+    CHECK(J.t.pairs == 0u, "a record of another trial made a pair");
+    /* neighbours of two pairs, their arms apart (3 with, 4 without) */
+    in.tag = t[3];
+    rd_zcj_collect(&J, &in);
+    in.tag = t[4];
+    rd_zcj_collect(&J, &in);
+    CHECK(J.t.pairs == 0u, "the end of a pair and the next one's start made a pair");
+    /* the first of a pair and the second of a later one (2 without, 7 without
+       are one arm; 0 with, 7 without are not) */
+    in.tag = t[0];
+    rd_zcj_collect(&J, &in);
+    in.tag = t[7];
+    rd_zcj_collect(&J, &in);
+    CHECK(J.t.pairs == 0u, "two pairs' halves made a pair");
+    in.tag = t[8];
+    rd_zcj_collect(&J, &in);
+    in.tag = t[9];
+    rd_zcj_collect(&J, &in);
+    CHECK(J.t.pairs == 1u, "a pair was not taken");
+}
+
 int main(void)
 {
-    const Room dear = {32, 5.8, 0.3, 0.6, 0.6, 0.0, 0, 0, 0, false, false, false};
+    const Room dear = {
+        .stage = 32, .cpuWith = 5.8, .gpuWith = 0.3, .cpuWithout = 0.6, .gpuWithout = 0.6};
     Room m = dear;
     /* 40 pictures to RD_ZCJ_START_MS, 16 of 8 pairs, 2 to come back */
     fresh();
@@ -154,8 +327,8 @@ int main(void)
     m = dear;
     m.jumpEvery = 5;
     n = play(&m, 120);
-    CHECK(n < 90 && J.off && !J.stopped && strstr(s_last, ", 0 left out") == NULL,
-          "jumps: off after %d: %s", n, s_last);
+    CHECK(n < 90 && J.off && strstr(s_last, ", 0 left out") == NULL, "jumps: off after %d: %s", n,
+          s_last);
     fresh();
     m = dear;
     m.workEvery = 5;
@@ -213,9 +386,33 @@ int main(void)
     CHECK(!J.off && !J.at[32].set && J.serial == serial, "a new renderer keeps answers");
     m = dear;
     (void)play(&m, 100);
-    rd_zcj_stop(&J, "the graphics device was lost");
+    CHECK(J.off, "dear: on");
+    rd_zcj_lost(&J);
+    CHECK(J.off, "a lost device turned it on");
     rd_zcj_forget(&J);
-    (void)play(&m, 200);
-    CHECK(s_off + s_on == 0 && !J.off, "after a lost device: %d timed", s_off + s_on);
+    CHECK(J.off && !J.at[32].set, "the renderer after a lost device: on");
+    n = play(&m, 30);
+    CHECK(n == 30 && J.off && s_off + s_on == 0, "after a loss, untimed: changed at %d", n);
+    m.cpuWith = 0.3; /* and timed anew there: it pays now */
+    n = play(&m, 100);
+    CHECK(n < 100 && !J.off && s_lines == 1, "after a loss: not timed again: %s", s_last);
+    /* lost in a trial: no answer, the arm of before; a renderer made for
+       another reason later begins with the check on */
+    fresh();
+    m = dear;
+    (void)play(&m, 45);
+    CHECK(J.t.active, "no trial to lose");
+    rd_zcj_lost(&J);
+    lines();
+    CHECK(!J.t.active && !J.off && strstr(s_last, "the graphics device was lost") != NULL,
+          "lost in a trial: %s", s_last);
+    rd_zcj_forget(&J);
+    (void)play(&m, 100);
+    rd_zcj_forget(&J);
+    CHECK(!J.off, "a new renderer without a loss keeps the arm");
+
+    checkLimit();
+    checkPeriodic();
+    checkOrder();
     return ico_check_summary("rd_zc_judge_test");
 }

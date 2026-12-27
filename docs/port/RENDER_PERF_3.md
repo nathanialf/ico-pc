@@ -498,7 +498,11 @@ the zero cut either way.
 - *The trial.* 2 s into a stage's scenery (play or a cutscene: the fade is over; the start of
   `rd_ab.h`'s trials), once 8 pictures in a row had particle commands the check may take and
   nothing else is being timed (the pre-pass, `rd_ab.h`'s attempts, a start-up check; those wait for
-  it too), the pictures go with the check, without, without, with.
+  it too), the pictures come in pairs, one with the check and one without. Which goes first follows
+  the parity of the bits of the picture's place (with, without, without, with, without, with, with,
+  without, ...): a cost at every second, fourth or eighth picture, as 30 steps a second make at 60,
+  120 and 240 Hz, falls on both arms alike. With the plain order of four, 2 ms at one picture in
+  four had a check that saves 0.05 ms turned off in 168 made-up trials of 400; now in none.
 - *The measure.* A picture costs the render thread's time in lists 4 to 6 plus the GPU's in them;
   on a tile-based GPU, whose stamps inside a pass say nothing, the scene's whole GPU time. Two
   neighbours are a pair when both have GPU times and sprites within 10 %.
@@ -507,9 +511,20 @@ the zero cut either way.
   stays (the counts of `rd_ab.h`: 22 of 32 come up by chance in about 1 run of 40). It
   is timed again after 60 s of the stage's scenery. A stage without an answer takes the last one
   given; before any the check is on.
+- *Where the GPU is the limit.* The sum is the cost, but it does not turn the check off against the
+  GPU: where the GPU's work is the larger part of the trial's pictures (against the render thread's
+  own time, waits left out) and as many pairs as an answer needs say the GPU does less with the
+  check, the check is on, and the line says so. There a millisecond of the GPU is one of the
+  picture, and one of the render thread may be none. The larger of the two times is not taken for
+  the cost: on a handheld at 56 ms of GPU and 43 of render thread, whose render thread takes turns
+  with the game's step, 10 ms of check do cost pictures, and the larger would never show them. In
+  `rd_zc_judge`'s made-up trials a check of 1.2 ms that saves the GPU 1.0 ms is never turned off
+  there; the handheld's check of 10.3 ms that saves the GPU nothing is turned off in 97 % of trials
+  or more, and the rest are timed again a minute later.
 - *What ends a trial with no answer*: the stage or the scenery ends, a save state is loaded, 320
   pictures without enough pairs. A jump of the GPU's clock costs the pair it falls in and nothing
-  else. A lost device ends the timing for the run; a renderer made again forgets the answers. No
+  else. A renderer made again forgets the answers and starts with the check on; made again after a
+  lost device it starts with the arm in force, and times anew. No
   GPU times: no trial, the check stays on, and a line says so.
 - `ICO_RD_ZERO_CUT=0` or `1` and `ICO_RD_AB` set to anything end the timing: the check as set.
 
@@ -519,7 +534,8 @@ median pair 4.90 ms dearer with it, 8 of 8, 0 left out: the check is off here fr
 line `window: zero cut:` carries the state: `the sprite check timed in play: off in stage 32 (its
 answer; 1 answers of 1 trials); particle commands drawn without the check: N`, and the check's price
 is `M ms a picture over P that tested a particle command, the longest command L ms (C commands of S
-sprites); live boxes: K from a kept cell, W worked out (F k footprints read)`.
+sprites); live boxes: K from a kept cell, W worked out (F k footprints read); A k areas worked out for the runs; the kept cells
+take X MiB`.
 
 Tests: `rd_zc_judge` (the rule), `rd_zc_count`, `_gl`, `_gles` (the calls, the bytes, the time, both
 arms' pictures and a trial in play).
