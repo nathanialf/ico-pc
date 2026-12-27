@@ -525,7 +525,9 @@ guarded blow and a knock-down each flashing red, the game's pause holding a hit'
 - `torch_work_test.c`: the torch record every torch starts from on each disc, played through the game's own torch code: a torch lit at its layout stays lit for 600 frames and runs the four flame effects of the default type, putting it out deletes exactly those and no other effect, an unlit torch stays out; one argument selects the disc (`torch_work`, `torch_work_<disc>`).
 - `state_shot_test.c` (`state_shot`): a save's picture and the pause picture over a renderer of the test's:
   a save while the pause picture is still asked for goes on, its slot gets the next frame, and the
-  picture that comes later is the pause picture alone; none came; back in play before it came.
+  picture that comes later is the pause picture alone; none came; back in play before it came. Quick
+  save over a writer held as long as the test wants: play goes on and the slot has the frame before
+  the menu; with a pause opened meanwhile, no picture, no answer, a failed save, the program's end.
 - `state_host_test.c`: save states' decisions without the game (`port/game/state_rules.h`,
   [PLATFORM.md](PLATFORM.md#saving-and-loading)): every refusal of the conditions reachable and
   their order, a load without the pause, the pause menu and a port page over it; the log texts;

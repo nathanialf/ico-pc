@@ -482,8 +482,23 @@ static void testLoadText(void)
         "r = ico_state_file_write_with(",
         "replaced_picture(slot, ICO_STATE_PICTURE_BACK);",
         "s_save.slot = slot;",
-        "shot_to_slot(slot);",
+        "shot_to_slot(slot, keep);",
     };
+    /* a load waits for Quick save's picture; Quick save's own pause does not
+       (what it does wait for names no picture but the last save's) */
+    static const char *const loads[] = {
+        "if ((req == 1 || req == REQ_LOAD_KEY) && thumb_quick_pending()) {",
+        "return;",
+        "req = __atomic_exchange_n(&s_req, 0, __ATOMIC_ACQ_REL);",
+        "perform_load(req & 0xFF);",
+        "perform_load_key(req & 0xFF);",
+    };
+    static const char *const waits[] = {
+        "ico_state_conditions(&c, 1, NULL)",
+        "s_save.slot != 0 || ico_state_file_busy()",
+        "s_thumb.slot != 0 ? \"the last save's picture\" : NULL;",
+    };
+    static const char *const closes[] = {"collect_save(1);", "thumb_owed_end();", "shot_join();"};
     static const char *const signal[] = {"kept_drop(\"the system is low on memory\");",
                                          "anchor_release(\"the system is low on memory\");",
                                          "kept_drop(\"the system is low on memory\");"};
@@ -501,6 +516,16 @@ static void testLoadText(void)
             sizeof keyed / sizeof keyed[0]);
     inOrder(t, "\nstatic void perform_save(int slot, int keep)\n{", saves,
             sizeof saves / sizeof saves[0]);
+    inOrder(t, "\nvoid ico_state_host_poll(void)\n{", loads, sizeof loads / sizeof loads[0]);
+    inOrder(t, "\nstatic void flush_at_exit(void)\n{", closes, sizeof closes / sizeof closes[0]);
+    {
+        static const char head[] = "\nconst char *ico_state_save_key_waits(void)\n{";
+        const char *from = strstr(t, head), *end = from ? strstr(from, "\n}\n") : NULL;
+        const char *shot = from ? strstr(from, "s_shot") : NULL;
+
+        inOrder(t, head, waits, sizeof waits / sizeof waits[0]);
+        CHECK(end != NULL && (shot == NULL || shot > end), "its own picture is not waited for");
+    }
     inOrder(t, "\nstatic void anchor_poll(void)\n{", signal, sizeof signal / sizeof signal[0]);
     /* the notice hears of the way back once a host step, right after the poll
        that may have closed it */

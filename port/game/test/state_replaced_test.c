@@ -391,7 +391,8 @@ static void newPicture(void)
 
 /* perform_save's and save_finished's order (state_host.c; state_keys_test.c
    holds its text to it); when: the new picture lands before the state's file
-   is written, after it, or once the old one's is settled */
+   is written, after it, once the old one's is settled, or never (3: the
+   program ended while it was still being read; Quick save does not wait) */
 static void quickSave(int when)
 {
     (void)ico_state_swap_recover(s_dir, 1);
@@ -486,8 +487,8 @@ static void testEnds(void)
 
     s_ends = 1;
 
-    for (int c = 0; c < 64; c++) {
-        const int swap = c >= 48, when = swap ? 0 : c / 16;
+    for (int c = 0; c < 80; c++) {
+        const int swap = c >= 64, when = swap ? 0 : c / 16;
 
         s_picA = c & 1;
         s_picB = (c >> 1) & 1;

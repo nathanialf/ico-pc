@@ -106,12 +106,12 @@ static int hostRefused(void)
     return 1;
 }
 
-static int hostReady(void)
+static const char *hostWaits(void)
 {
     IcoStateConds c;
 
     conds(&c);
-    return ico_state_conditions(&c, 1, NULL) == ICO_STATE_OK;
+    return ico_state_conditions(&c, 1, NULL) == ICO_STATE_OK ? NULL : "the disc";
 }
 
 static void hostSave(void)
@@ -124,7 +124,7 @@ static int hostWaiting(void)
     return s_saveWaits;
 }
 
-static const UiStateKeyHost kKey = {hostRefused, hostReady, hostSave, hostWaiting};
+static const UiStateKeyHost kKey = {hostRefused, hostWaits, hostSave, hostWaiting};
 
 static int s_again;
 

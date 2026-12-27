@@ -1387,6 +1387,7 @@ static void flush_at_exit(void)
         s_thumb.th = NULL;
     }
 #ifndef ICO_HEADLESS
+    thumb_owed_end();
     shot_join();
 #endif
 }
@@ -1530,7 +1531,7 @@ static void perform_save(int slot, int keep)
        (the window asks ico_state_wants_thumbnail after this poll's step) */
     s_thumb.slot = slot;
     s_thumb.polls = 0;
-    shot_to_slot(slot);
+    shot_to_slot(slot, keep);
 #endif
     s_save.host_ms = ico_thread_now_ms() - start;
 }
@@ -4852,13 +4853,26 @@ int ico_state_save_was_key(void)
     return s_save_key;
 }
 
-int ico_state_save_key_ready(void)
+const char *ico_state_save_key_waits(void)
 {
     IcoStateConds c;
 
     sample(&c);
-    return ico_state_conditions(&c, 1, NULL) == ICO_STATE_OK && s_save.slot == 0 &&
-           s_thumb.slot == 0 && !ico_state_file_busy() && shot_settled();
+    switch (ico_state_conditions(&c, 1, NULL)) {
+    case ICO_STATE_OK:
+        break;
+    case ICO_STATE_DISC_BUSY:
+        return "the disc";
+    case ICO_STATE_CARD_BUSY:
+        return "the memory card";
+    default:
+        return "the game's state";
+    }
+    if (s_save.slot != 0 || ico_state_file_busy()) {
+        return "the last state file's write";
+    }
+    /* this save's own picture is not waited for (state_shot.inc) */
+    return s_thumb.slot != 0 ? "the last save's picture" : NULL;
 }
 
 static struct {
@@ -5233,6 +5247,10 @@ void ico_state_host_poll(void)
     if (s_dev.save_tick != 0 || s_dev.load_tick != 0 || s_dev.hash_tick != 0 ||
         s_dev.dump_tick != 0) {
         dev_poll();
+    }
+    req = (__atomic_load_n(&s_req, __ATOMIC_ACQUIRE) >> 8) - 1;
+    if ((req == 1 || req == REQ_LOAD_KEY) && thumb_quick_pending()) {
+        return; /* the load stays asked for until the picture is written */
     }
     req = __atomic_exchange_n(&s_req, 0, __ATOMIC_ACQ_REL);
     if (req == 0) {

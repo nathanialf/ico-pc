@@ -976,9 +976,14 @@ stay refused. The way, the table of the released builds and the log lines:
   (`ico_state_save_was_key` tells the two apart). It keeps nothing of the slot's old state.
 - **Quick save in play** (`port/ui/settings_states_key.c`): what a pause does not end is refused
   with its notice and no pause (`ico_state_save_key_refused`); else the window taps Start, the save
-  is asked for once `ico_state_save_key_ready` says the disc, the card, the last save's file and the
-  pause picture are done (`UI_STATE_KEY_WAIT_TICKS`, 30, at most), and once the poll has made the
-  copy the menu closes as Back closes it. So the state is taken at the paused point every save has:
+  is asked for once `ico_state_save_key_waits` names nothing (the disc, the card, the last save's
+  file or picture; `UI_STATE_KEY_WAIT_TICKS`, 30, at most), and once the poll has made the
+  copy the menu closes as Back closes it. The save's own picture is not waited for: the frame before
+  the menu is asked for as the menu opens, read back and written on other threads while the game goes
+  on, and copied to the slot when it is there (`state_shot.inc` `s_thumb.owed`). Until then neither
+  play nor a pause opened since drops it, a load stays asked for (`ico_state_host_poll`), another
+  save is refused or waits, and where none comes the slot has the next frame of play. A program that
+  ends in that time leaves the new state without a picture, never with another state's. So the state is taken at the paused point every save has:
   the threads wait where they wait in any pause, and nothing in the file differs. With nothing to
   wait for the game stands four ticks: the menu's first tick, the save, the menu's last, play's
   first; the game's thread steps the layout once a tick, which is the bound. The fades of the pause
@@ -1034,7 +1039,7 @@ stay refused. The way, the table of the released builds and the log lines:
   not be kept (...)`, `state: slot 1: the state it held before the shortcut's save is back`, `state: a
   Bring back of slot 1 cut short is undone|finished: ...`, `state: a Quick save cut short: ...`,
   `state: Load state pressed again within 0.6 s of a load: nothing done`, and `shortcut: Quick save in
-  play: ...`, `shortcut: Quick save done: back in the game N ticks after the press`, `shortcut: Quick
+  play: ...`, `shortcut: Quick save done: back in the game N ticks after the press; W of them waited for <what>`, `shortcut: Quick
   save given up: <why>`.
 
 **Delete** removes `slot<n>.ics` and `slot<n>.png`. **The listing** (`ico_state_list`) reads the

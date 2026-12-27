@@ -10,7 +10,9 @@ static struct {
     IcoThread *th; /* the PNG's writer, or the pause picture's copy */
     int done;      /* set by the writer (__atomic) */
     int ok;
-    int copy; /* the picture is the pause picture's copy (no frame waited for) */
+    int copy;  /* the picture is the pause picture's copy (no frame waited for) */
+    int quick; /* Quick save's: the game goes on before its picture is written */
+    int owed;  /* the pause picture, still being read or written, is its picture */
     int w, h;
     unsigned char *px;
     char path[ICO_PATH_MAX];
@@ -24,7 +26,12 @@ static struct {
    back to play.  A load puts the loaded slot's own picture there
    (shot_from_slot), so a save in the same pause keeps the game as loaded.
    Without one a save takes the frame after it (the DISPLAY frame, menu and
-   all: ico_state_thumbnail). */
+   all: ico_state_thumbnail).
+   Quick save does not wait for it: the picture is owed to the slot (s_thumb
+   owed) and goes there when it is written, the game in play by then.  While
+   it is owed the pause picture is neither dropped by play nor asked for
+   again; a pause opened in that time has the same one, a moment old.  Where
+   none comes the slot has the next frame of play, never the menu's. */
 #ifndef ICO_HEADLESS
 enum { SHOT_NONE, SHOT_ARMED, SHOT_WRITING, SHOT_READY };
 
@@ -44,7 +51,7 @@ static struct {
     char why[96]; /* why there is none, for the save's line */
 } s_shot = {.last = -1};
 
-static void shot_to_slot(int slot);
+static void shot_to_slot(int slot, int quick);
 static void shot_join(void);
 static void shot_forget(const char *why);
 #endif
@@ -52,12 +59,34 @@ static void shot_from_slot(int slot);
 
 /* --- the thumbnail ------------------------------------------------------------ */
 
+/* host steps a save waits for its picture before it goes without: two
+   seconds for a present (a minimized window), four for the pause picture's
+   read (its write is waited for to its end) */
+enum { THUMB_POLLS = 120, THUMB_POLLS_OWED = 240 };
+
+/* 1 while Quick save's picture is being read or written: a load waits for it
+   (state_host.c ico_state_host_poll), so the slot it may read is whole and
+   the picture is not lost with the game it shows */
+static int thumb_quick_pending(void)
+{
+    return s_thumb.slot > 0 && s_thumb.quick && (s_thumb.owed || s_thumb.th != NULL);
+}
+
 int ico_state_wants_thumbnail(void)
 {
-    return s_thumb.slot > 0 && s_thumb.polls >= 1 && s_thumb.th == NULL && !s_thumb.copy;
+    if (s_thumb.quick && current_layout_id != ico_region_cur()->layout_play) {
+        return 0; /* the frame of play it is to have, not a menu's */
+    }
+    return s_thumb.slot > 0 && s_thumb.polls >= 1 && s_thumb.th == NULL && !s_thumb.copy &&
+           !s_thumb.owed;
 }
 
 #ifndef ICO_HEADLESS
+static int thumb_owed(void)
+{
+    return s_thumb.slot > 0 && s_thumb.owed;
+}
+
 static void thumb_write(void *arg)
 {
     char tmp[ICO_PATH_MAX + 8];
@@ -122,10 +151,14 @@ static void thumb_poll(void)
         return;
     }
     if (s_thumb.th == NULL && s_thumb.px == NULL && !s_thumb.copy) {
-        /* about two seconds without a present (a minimized window): none */
-        if (++s_thumb.polls > 120) {
-            fprintf(stderr, "state: slot %d has no picture (no frame was presented)\n",
-                    s_thumb.slot);
+#ifndef ICO_HEADLESS
+        if (thumb_owed() && s_shot.state == SHOT_WRITING) {
+            return; /* its writer ends by itself, however slow the storage */
+        }
+#endif
+        if (++s_thumb.polls > (s_thumb.owed ? THUMB_POLLS_OWED : THUMB_POLLS)) {
+            fprintf(stderr, "state: slot %d has no picture (%s)\n", s_thumb.slot,
+                    s_thumb.owed ? "the pause picture did not come" : "no frame was presented");
             s_thumb.slot = 0;
         }
         return;
@@ -225,6 +258,59 @@ static void shot_join(void)
     }
 }
 
+static void thumb_copy(void *arg)
+{
+    (void)arg;
+    s_thumb.ok = ico_state_copy_file(s_thumb.from, s_thumb.path) == 0;
+    __atomic_store_n(&s_thumb.done, 1, __ATOMIC_RELEASE);
+}
+
+/* the pause picture, written, copied to the slot's (s_thumb.path set) */
+static void thumb_from_shot(void)
+{
+    snprintf(s_thumb.from, sizeof s_thumb.from, "%s", s_shot.path);
+    s_thumb.owed = 0;
+    s_thumb.copy = 1;
+    s_thumb.w = s_shot.dw;
+    s_thumb.h = s_shot.dh;
+    s_thumb.done = 0;
+    s_thumb.ok = 0;
+    s_thumb.th = ico_thread_create(thumb_copy, NULL);
+    if (s_thumb.th == NULL) {
+        thumb_copy(NULL);
+        thumb_poll(); /* collected now: no thread to wait for */
+    }
+}
+
+/* the picture Quick save's slot is owed: come, or not to come */
+static void thumb_owed_step(void)
+{
+    if (!thumb_owed()) {
+        return;
+    }
+    if (s_shot.state == SHOT_READY) {
+        thumb_from_shot();
+    } else if (s_shot.state == SHOT_NONE) {
+        s_thumb.owed = 0;
+        s_thumb.polls = 0;
+        fprintf(stderr, "state: slot %d's picture: the next frame of play (no pause picture: %s)\n",
+                s_thumb.slot, s_shot.why);
+    }
+}
+
+/* the program closes: an owed picture already read is written now */
+static void thumb_owed_end(void)
+{
+    if (thumb_owed() && s_shot.state == SHOT_WRITING) {
+        shot_join();
+        if (s_shot.ok) {
+            snprintf(s_thumb.from, sizeof s_thumb.from, "%s", s_shot.path);
+            thumb_copy(NULL);
+        }
+    }
+    s_thumb.owed = 0;
+}
+
 /* once a host step: the writer collected, then the game's layout */
 static void shot_poll(void)
 {
@@ -273,11 +359,12 @@ static void shot_poll(void)
             }
         }
     }
+    thumb_owed_step();
     switch (
         ico_state_shot_step(&s_shot.last, current_layout_id, rg->layout_play, rg->layout_pause)) {
     case ICO_STATE_SHOT_TAKE:
-        if (!s_on) {
-            break;
+        if (!s_on || thumb_owed()) {
+            break; /* owed: this pause has it too */
         }
         if (s_shot.state == SHOT_WRITING) {
             /* the last one still being written (a pause, play, a pause
@@ -299,7 +386,7 @@ static void shot_poll(void)
         }
         break;
     case ICO_STATE_SHOT_DROP:
-        if (s_shot.state != SHOT_NONE) {
+        if (s_shot.state != SHOT_NONE && !thumb_owed()) {
             shot_forget("the game went back to play since the pause menu opened");
         }
         break;
@@ -308,17 +395,19 @@ static void shot_poll(void)
     }
 }
 
-static void thumb_copy(void *arg)
+/* a save's picture: the pause picture copied to slot<n>.png, now or (quick:
+   Quick save, which does not wait) once it is written, or (none) the frame
+   after the save, as the line says */
+static void shot_to_slot(int slot, int quick)
 {
-    (void)arg;
-    s_thumb.ok = ico_state_copy_file(s_thumb.from, s_thumb.path) == 0;
-    __atomic_store_n(&s_thumb.done, 1, __ATOMIC_RELEASE);
-}
-
-/* a save's picture: the pause picture copied to slot<n>.png, or (none)
-   the frame after the save, as the line says */
-static void shot_to_slot(int slot)
-{
+    s_thumb.quick = quick;
+    s_thumb.owed = 0;
+    if (quick && (s_shot.state == SHOT_ARMED || (s_shot.state == SHOT_WRITING && !s_shot.stale)) &&
+        ico_state_slot_path(s_thumb.path, sizeof s_thumb.path, ico_state_dir(), slot, ".png") ==
+            0) {
+        s_thumb.owed = 1;
+        return;
+    }
     if (s_shot.state != SHOT_READY || ico_state_slot_path(s_thumb.path, sizeof s_thumb.path,
                                                           ico_state_dir(), slot, ".png") != 0) {
         fprintf(stderr,
@@ -329,18 +418,7 @@ static void shot_to_slot(int slot)
                                                : "none was taken since the program started");
         return;
     }
-    snprintf(s_thumb.from, sizeof s_thumb.from, "%s", s_shot.path);
-    s_thumb.copy = 1;
-    s_thumb.w = s_shot.dw;
-    s_thumb.h = s_shot.dh;
-    s_thumb.done = 0;
-    s_thumb.ok = 0;
-    s_thumb.th = ico_thread_create(thumb_copy, NULL);
-    if (s_thumb.th == NULL) {
-        thumb_copy(NULL);
-        s_thumb.th = NULL;
-        thumb_poll(); /* collected now: no thread to wait for */
-    }
+    thumb_from_shot();
 }
 
 /* the writer's copy of the loaded slot's picture to pause.png */
@@ -430,13 +508,6 @@ static void shot_none(const char *why)
     s_shot.last = current_layout_id;
     shot_forget(why);
 }
-
-/* 1 when a save now has all the picture it will get: none is asked for or
-   being written */
-static int shot_settled(void)
-{
-    return s_shot.state != SHOT_ARMED && s_shot.state != SHOT_WRITING;
-}
 #else
 static void shot_poll(void) {}
 
@@ -449,11 +520,6 @@ static int shot_move(const char *path)
 static void shot_none(const char *why)
 {
     (void)why;
-}
-
-static int shot_settled(void)
-{
-    return 1;
 }
 
 static void shot_from_slot(int slot)
