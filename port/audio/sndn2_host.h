@@ -49,6 +49,11 @@ void *ico_sndn2_host_serve(unsigned int rpc_number, void *send, int ssize, int r
    Keyed voices).  Takes the audio lock. */
 void ico_sndn2_host_loaded(void);
 
+/* 1 while the stream voice `slot` (0..47) plays: keyed on, and the key-on
+   rendered.  Before that its place (NAX) is the sound's before it.  Under
+   the audio lock. */
+int ico_sndn2_stream_started(int slot);
+
 /* The stage being played (audio_host.c ico_audio_host_set_stage): a new one
    lets the line on a voice no sound owns be written once more. */
 void ico_sndn2_host_set_stage(int stage);
