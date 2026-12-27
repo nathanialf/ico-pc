@@ -44,6 +44,33 @@ static const char *const scalar_keys[] = {"keyboard",
 
 static const char *const dev_prefix[3] = {"kb.", "mouse.", "pad."};
 
+/* A file from before the Quick save row (or without its line) whose player
+   gave the row's default key to something else keeps that: one key does one
+   thing, so the row starts without a key. */
+static void quick_save_default(IcoBindings *b, const void *src,
+                               const char *(*get)(const void *src, const char *path))
+{
+    const int key = b->kb[ICO_T_QUICK_SAVE][0];
+    int t, i, held = 0;
+
+    if (key == ICO_KEY_NONE || get(src, "input.kb.quick_save") != NULL) {
+        return;
+    }
+    for (t = 0; t < ICO_T_COUNT; t++) {
+        for (i = 0; i < ICO_BIND_MAX; i++) {
+            held |= (t != ICO_T_QUICK_SAVE && b->kb[t][i] == key) || b->kb2[t][i] == key;
+        }
+    }
+    for (i = 0; i < ICO_BIND_MAX; i++) {
+        held |= b->walk[i] == key || b->walk2[i] == key;
+    }
+    if (held) {
+        memset(b->kb[ICO_T_QUICK_SAVE], 0, ICO_BIND_MAX);
+        fprintf(stderr, "input: quick save has no key: %s is given to another action here\n",
+                ico_key_name(key));
+    }
+}
+
 /* Every [input] key through get(path): the scalars, then each device's
    targets (and the keyboard's walk keys), then Yorda's keys ([input.kb2],
    kb2.c: walk and every target). */
@@ -83,6 +110,7 @@ static int apply_keys(IcoBindings *b, const char *(*get)(const void *, const cha
             bad = -1;
         }
     }
+    quick_save_default(b, src, get);
     return bad;
 }
 

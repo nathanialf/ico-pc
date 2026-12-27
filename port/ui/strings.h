@@ -1240,9 +1240,10 @@ typedef enum UiStrId {
     UI_STR_ACH_NOT_ON_DISC,
     UI_STR_ACH_FROM_ACCOUNT,
     /* Options > Controls > Remap controls: the shortcuts' heading and the
-       four rows, in ICO_T_SHORTCUT_FIRST's order (settings_remap.c) */
+       five rows, in ICO_T_SHORTCUT_FIRST's order (settings_remap.c) */
     UI_STR_REMAP_SHORTCUTS,
     UI_STR_REMAP_STATE_SAVE,
+    UI_STR_REMAP_QUICK_SAVE,
     UI_STR_REMAP_STATE_LOAD,
     UI_STR_REMAP_STATES_PAGE,
     UI_STR_REMAP_ACH_PAGE,
@@ -1275,13 +1276,15 @@ typedef enum UiStrId {
        menu's own row, English on every disc */
     UI_STR_OPT_STAGE_KEEP,
     UI_STR_OPT_STAGE_KEEP_NOTE,
-    /* the Save state and Load state shortcuts: the loaded notice's added
+    /* the Quick save and Load state shortcuts: the loaded notice's added
        lines (the second press goes back; it names the Load state row), the
-       notice after going back, the refusal where the game cannot be paused,
+       notice after going back, the refusal where the game cannot be paused, what Save
+       state's refusal in play adds (it names the Quick save row),
        and the Save states page's fourth action with its note and notice */
     UI_STR_STATES_BACK_HOW,
     UI_STR_STATES_WENT_BACK,
     UI_STR_STATES_NOT_HERE,
+    UI_STR_STATES_QUICK_HINT,
     UI_STR_STATES_ACT_BACK,
     UI_STR_STATES_ACT_BACK_NOTE,
     UI_STR_STATES_BROUGHT_BACK,

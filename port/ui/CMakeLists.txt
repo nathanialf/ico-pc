@@ -150,7 +150,7 @@ function(ico_ui_settings name)
     # Extras' Add to the applications menu (settings_desktop.c)
     # the bug-report dumps folder by its full path (settings_dumps.c)
     # the Save states page's cards, actions and F6 latch (settings_states.c),
-    # the Save state shortcut in play (settings_states_key.c)
+    # the Quick save shortcut in play (settings_states_key.c)
     # the pause menu's port rows' places, its Achievements row and the
     # Achievements page's shortcut (settings_pause_rows.c)
     # Extras > Unused content's host (settings_unused.c)

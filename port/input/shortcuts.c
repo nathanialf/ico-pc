@@ -15,10 +15,10 @@ static unsigned long s_presses[ICO_T_SHORTCUTS];
 static char s_said[256]; /* the last `input: shortcuts:` text */
 static int s_saidOnce;
 
-static const char *const kLogNames[ICO_T_SHORTCUTS] = {"save state", "load state",
+static const char *const kLogNames[ICO_T_SHORTCUTS] = {"save state", "quick save", "load state",
                                                        "save states page", "achievements page"};
-static const char *const kTitles[ICO_T_SHORTCUTS] = {"Save state", "Load state", "Save states page",
-                                                     "Achievements page"};
+static const char *const kTitles[ICO_T_SHORTCUTS] = {"Save state", "Quick save", "Load state",
+                                                     "Save states page", "Achievements page"};
 
 unsigned ico_shortcuts_note(unsigned down, unsigned positional)
 {
@@ -135,8 +135,14 @@ void ico_shortcuts_reset(void)
     s_saidOnce = 0;
 }
 
-const char *ico_shortcut_menu_reason(int inPlay, int positional)
+const char *ico_shortcut_menu_reason(int n, int inPlay, int positional)
 {
-    return inPlay || !positional ? NULL
-                                 : "a face button or the d-pad keeps its menu meaning outside play";
+    if (inPlay || !positional) {
+        return NULL;
+    }
+    if (ICO_T_SHORTCUT_FIRST + n == ICO_T_STATE_SAVE) {
+        return "a face button or the d-pad keeps its menu meaning outside play, and Save state "
+               "saves only from the pause menu: give Save state a key or another button";
+    }
+    return "a face button or the d-pad keeps its menu meaning outside play";
 }

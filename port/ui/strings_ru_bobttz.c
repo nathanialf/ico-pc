@@ -1122,7 +1122,10 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_STATES_WENT_BACK] = NULL, /* "Back to where you were" */
     [UI_STR_STATES_NOT_HERE] = NULL,  /* "A state cannot be saved here" */
     [UI_STR_STATES_ACT_BACK] = NULL,  /* "Bring back" */
-    /* "Puts back the state the Save state shortcut replaced. The one here now is kept the same way." */
+    /* "Puts back the state Quick save replaced. The one here now is kept the same way." */
     [UI_STR_STATES_ACT_BACK_NOTE] = NULL,
     [UI_STR_STATES_BROUGHT_BACK] = NULL, /* "Slot %d has its earlier state again" */
+    /* ---- new since v0.12.8: English until translated ---- */
+    [UI_STR_REMAP_QUICK_SAVE] = NULL,  /* "Quick save" */
+    [UI_STR_STATES_QUICK_HINT] = NULL, /* "Quick save saves while you play." */
 };

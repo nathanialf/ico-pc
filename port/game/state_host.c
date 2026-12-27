@@ -1199,7 +1199,7 @@ static int save_syms(void *user, IcoStateSection *s, int n, char *why, size_t wh
     return 0;
 }
 
-/* The Save state shortcut's save over a state: the old one's picture goes
+/* The Quick save shortcut's save over a state: the old one's picture goes
    with it (its file is moved by the writer, ico_state_file_keep_old), before
    the new picture is written */
 static void replaced_picture(int slot, int back)
@@ -1288,7 +1288,7 @@ static void save_finished(const IcoStateWriteResult *w)
         }
         if (s_save.keeps) {
             fprintf(stderr,
-                    "state: slot %d: the state it held is kept (slot1-replaced.ics; the Save "
+                    "state: slot %d: the state it held is kept (the Save "
                     "states page puts it back)\n",
                     s_save.slot);
         }
@@ -1377,7 +1377,9 @@ void ico_state_page_closed(void)
     ico_state_ready_drop();
 }
 
-/* keep: the state in the slot is kept (the shortcut's save, slot 1) */
+static int s_save_key; /* the last save asked for was Quick save's */
+
+/* keep: the state in the slot is kept (Quick save's) */
 static void perform_save(int slot, int keep)
 {
     IcoStateConds c;
@@ -1390,6 +1392,7 @@ static void perform_save(int slot, int keep)
     double t0, waited;
     int i;
 
+    s_save_key = keep;
     sample(&c);
     r = ico_state_conditions(&c, 1, &what);
     /* the replay capsule's anchor shares the writer: a save waits for its
@@ -1450,7 +1453,8 @@ static void perform_save(int slot, int keep)
         unsigned long long size;
         long long mtime;
 
-        s_save.keeps = keep && slot == 1 && ico_path_kind(s_save.path, &size, &mtime) == 0 &&
+        s_save.keeps = keep && slot == ICO_STATE_SHORTCUT_SLOT &&
+                       ico_path_kind(s_save.path, &size, &mtime) == 0 &&
                        ico_state_slot_path(old, sizeof old, ico_state_dir(),
                                            ICO_STATE_SLOT_REPLACED, ".ics") == 0;
         ico_state_file_keep_old(s_save.keeps ? old : NULL);
@@ -4547,7 +4551,7 @@ static void perform_delete(int slot)
     if (ico_state_slot_path(path, sizeof path, ico_state_dir(), slot, ".png") == 0) {
         (void)ico_remove(path);
     }
-    if (slot == 1) {
+    if (slot == ICO_STATE_SHORTCUT_SLOT) {
         /* cleared is cleared: the state its shortcut replaced goes too */
         if (ico_state_slot_path(path, sizeof path, ico_state_dir(), ICO_STATE_SLOT_REPLACED,
                                 ".ics") == 0) {
@@ -4753,8 +4757,14 @@ int ico_state_save_key_refused(int slot)
     if (r == ICO_STATE_OK) {
         return 0;
     }
+    s_save_key = 1;
     done(0, slot, r, what);
     return 1;
+}
+
+int ico_state_save_was_key(void)
+{
+    return s_save_key;
 }
 
 int ico_state_save_key_ready(void)

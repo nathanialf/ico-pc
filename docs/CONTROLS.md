@@ -174,12 +174,13 @@ A few more keys on a computer:
 - **F11** makes the game write its speed numbers into the log every second
   for 30 seconds, instead of every 10 seconds. Press it again to stop
   early. It is for problem reports about slow play.
-- **F5** saves a state to slot 1, in play or in the pause menu, and **F9**
-  loads it, at first. Loaded by mistake? Press F9 again while the game is
+- **F7** is **Quick save**, at first: during play it saves a state to slot 1
+  and the game goes on by itself. **F5** (**Save state**) saves to the same
+  slot, in the pause menu only. **F9** loads slot 1. Loaded by mistake? Press F9 again while the game is
   still paused after the load, and you are back where you were. The **Save
   states** page in the pause menu has four slots, and brings back a state
-  that F5 replaced.
-  [More about both](OPTIONS.md#the-save-state-and-load-state-shortcuts).
+  that Quick save replaced.
+  [More about both](OPTIONS.md#the-save-state-quick-save-and-load-state-shortcuts).
 - **F6** opens the **Save states** page, at first. During play it pauses
   the game first; in the pause menu it opens the page; on the page it takes
   you back to the game. It does nothing on the title screen (use
@@ -188,12 +189,14 @@ A few more keys on a computer:
   like F6: during play it pauses the game and opens the page, and pressed
   again on the page it takes you back to the game.
 
-F5, F9 and F6 are only where the first three start: each of the four is a row under
+F5, F7, F9 and F6 are only where they start: each of the five shortcuts is a row under
 **Shortcuts** in **Options > Controls > Remap controls**, where you can give
 it another key, a mouse button or a controller button, or none. None of them
 is on a controller at first. If you give one a face button or a direction on
 the d-pad, it works during play only: in the menus that button keeps its
-usual job. It can save and load, but going back after a load is done on the
+usual job. **Quick save** and **Load state** do their work there; **Save
+state** on such a button only tells you to pause first, so use Quick save
+for it. Going back after a load is done on the
 pause menu, so for that give Load state a key or another button (a shoulder
 button, a stick click). A second player's controller does not use them.
 
@@ -379,7 +382,7 @@ The pause menu has a **Save states** row under **Photo mode**. It opens four
 slots; press Up or Down to pick one, Left or Right to choose **Save**, **Load**
 or **Delete**, and the confirm button to do it. Saving over a state and deleting
 ask you to press again within two seconds. Slot 1 also offers **Bring back**
-when the Save state shortcut replaced a state there. Triangle (or Circle) goes back. From
+when Quick save replaced a state there. Triangle (or Circle) goes back. From
 the title screen, choose **Continue**: the screen with your memory card saves
 shows **Square Save states** under them. Press **Square** (or click or tap it)
 to open the same page, where it loads and deletes; Back returns to your saves.

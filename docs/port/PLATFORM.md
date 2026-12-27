@@ -951,9 +951,13 @@ state without one loads as before). Another disc, a Permadeath journey and the m
 stay refused. The way, the table of the released builds and the log lines:
 [SAVES.md](SAVES.md#loading-a-state-from-its-checkpoint).
 
-#### The Save state and Load state shortcuts
+#### The Save state, Quick save and Load state shortcuts
 
-- **Save state in play** (`port/ui/settings_states_key.c`): what a pause does not end is refused
+- **The slot** of the three: `ICO_STATE_SHORTCUT_SLOT` (`port/platform/state.h`), 1.
+- **Save state** (`ico_state_request_save`): the plain save, on the pause menu and the pages over it.
+  In play it is refused (`ICO_STATE_NOT_PAUSED`) and the notice names Quick save
+  (`ico_state_save_was_key` tells the two apart). It keeps nothing of the slot's old state.
+- **Quick save in play** (`port/ui/settings_states_key.c`): what a pause does not end is refused
   with its notice and no pause (`ico_state_save_key_refused`); else the window taps Start, the
   pause menu's proc takes the pad while the flow is on (`ui__state_key_pause`, from
   `ui__ach_key_pause`), waits up to `UI_STATE_KEY_TICKS` (60) for `ico_state_save_key_ready` (the
@@ -982,8 +986,8 @@ stay refused. The way, the table of the released builds and the log lines:
   play|paused): N ms`, `state: the moment before the load is let go: <why>`, `state: back at the
   moment the last load replaced (...)`, `state: slot 1: the state it held is kept (...)`,
   `state: slot 1: the state it held before the shortcut's save is back`, `state: Load state pressed
-  again within 0.6 s of a load: nothing done`, and `shortcut: Save state in play: ...`,
-  `shortcut: Save state done: back to the game`, `shortcut: Save state given up: <why>`.
+  again within 0.6 s of a load: nothing done`, and `shortcut: Quick save in play: ...`,
+  `shortcut: Quick save done: back to the game`, `shortcut: Quick save given up: <why>`.
 
 **Delete** removes `slot<n>.ics` and `slot<n>.png`. **The listing** (`ico_state_list`) reads the
 four headers and checks each against this run (`loadable`, `why_not`; a slot of another build of
@@ -1387,14 +1391,14 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   the tick before: ...)`).
 - **Shift+F12** in photo mode: the aspect sweep, the paused frame rendered at 4:3, 16:9, 32:9,
   48:9 and 60:9 into `sweep-<time>.zip` (`ico_sweep_zip`).
-- **The shortcuts** (F5, F9 and F6 by default; [INPUT.md](INPUT.md#the-shortcuts)): Save state,
-  Load state, the Save states page and the Achievements page are binding rows, not window keys
-  (`hotkeys.c` does not take F5, F6 or F9). Their presses come from the bindings' step
+- **The shortcuts** (F5, F7, F9 and F6 by default; [INPUT.md](INPUT.md#the-shortcuts)): Save state,
+  Quick save, Load state, the Save states page and the Achievements page are binding rows, not window keys
+  (`hotkeys.c` does not take F5, F6, F7 or F9). Their presses come from the bindings' step
   (`port/input/shortcuts.h`), and `shortcut_dispatch` (`port/platform/window_host.c`, the main pump
   only, right after `ico_input_sdl_update`) acts on them: nothing while
   `ui_settings_shortcut_blocked` gives a reason; outside play a press from a face or d-pad source
-  only is dropped (the menus keep those by position); Save state and Load state use slot 1
-  ([their section](#the-save-state-and-load-state-shortcuts)). What each press does is
+  only is dropped (the menus keep those by position); Save state, Quick save and Load state use slot 1
+  ([their section](#the-save-state-quick-save-and-load-state-shortcuts)). What each press does is
   `port/platform/window_shortcuts.c` (`window_shortcuts_act`), free of SDL. The pages: `window_host.c` asks
   `ico_start_opens_pause` (`port/input/mouse_look.h`: play on the play layout itself, not a scene's,
   where Start skips the scene) and hands the answer to `ui_settings_states_key` (`port/ui/settings.c`)

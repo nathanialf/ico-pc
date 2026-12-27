@@ -82,6 +82,7 @@ void ui__remap_target_name(int t, char *buf, unsigned size)
         snprintf(buf, size, "%s", ui_str(UI_STR_REMAP_ASK_HINT));
         return;
     case ICO_T_STATE_SAVE:
+    case ICO_T_QUICK_SAVE:
     case ICO_T_STATE_LOAD:
     case ICO_T_STATES_PAGE:
     case ICO_T_ACH_PAGE:

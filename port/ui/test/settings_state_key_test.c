@@ -1,12 +1,14 @@
-/* settings_state_key_test.c: what the Save state and Load state shortcuts do
- * (port/platform/window_shortcuts.c over settings_states_key.c) by where the
+/* settings_state_key_test.c: what the Save state, Quick save and Load state
+ * shortcuts do (port/platform/window_shortcuts.c over settings_states_key.c) by where the
  * game is, over the shared fixture (settings_fixture.h) with the real rules
  * of where a state can be saved (port/game/state_rules.c) and a host of the
  * test's that counts what is asked and what is refused.
  *
  * The table: play, the pause menu, Options, the Save states page, the title,
  * a scene, a movie, the disc and the card busy, a room change, Permadeath,
- * photo mode, a test room, save states off.  In play a save is the pause
+ * photo mode, a test room, save states off.  Save state saves on the pause
+ * menu alone; in play it is refused with its notice and the game goes on.
+ * Quick save in play is the pause
  * menu, one save there, play again, with no button of play acting on the
  * menu; busy for a moment is waited for, busy for long is refused with its
  * notice; what a pause does not end is refused without a pause.  A button
@@ -22,8 +24,10 @@
 
 enum {
     SAVE = 1u << (ICO_T_STATE_SAVE - ICO_T_SHORTCUT_FIRST),
+    QUICK = 1u << (ICO_T_QUICK_SAVE - ICO_T_SHORTCUT_FIRST),
     LOAD = 1u << (ICO_T_STATE_LOAD - ICO_T_SHORTCUT_FIRST),
-    PAGE = 1u << (ICO_T_STATES_PAGE - ICO_T_SHORTCUT_FIRST)
+    PAGE = 1u << (ICO_T_STATES_PAGE - ICO_T_SHORTCUT_FIRST),
+    ACH = 1u << (ICO_T_ACH_PAGE - ICO_T_SHORTCUT_FIRST)
 };
 
 /* ------------------------------------------------------- the test's host */
@@ -111,10 +115,20 @@ static const UiStateKeyHost kKey = {hostRefused, hostReady, hostSave, hostWaitin
 
 static int s_again;
 
+/* Save state's: the plain save */
+static int s_plain;
+
+void ico_state_request_save(int slot)
+{
+    CHECK(slot == ICO_STATE_SHORTCUT_SLOT, "the Save state shortcut's slot (%d)", slot);
+    s_plain++;
+    s_saveWaits = 1;
+}
+
 void ico_state_request_load_key(int slot, int pressed_again)
 {
     s_again = pressed_again;
-    CHECK(slot == 1, "the Load state shortcut is slot 1 (%d)", slot);
+    CHECK(slot == ICO_STATE_SHORTCUT_SLOT, "the Load state shortcut's slot (%d)", slot);
     s_loads++;
     s_loadWaits = 1;
 }
@@ -156,7 +170,7 @@ static void start(int stage)
     memset(&s_c, 0, sizeof s_c);
     s_c.available = 1;
     s_c.disc_idle = 1;
-    s_saveWaits = s_loadWaits = s_saves = s_loads = s_notices = 0;
+    s_saveWaits = s_loadWaits = s_saves = s_loads = s_notices = s_plain = 0;
     s_refused = ICO_STATE_OK;
     enable_game_pause = 1;
     stage_no = stage;
@@ -213,7 +227,7 @@ static void testPlay(void)
     const int resumes = s_resumes;
 
     start(11);
-    CHECK(pump(SAVE, 0, 1, 0) == 1, "in play: Start tapped");
+    CHECK(pump(QUICK, 0, 1, 0) == 1, "in play: Start tapped");
     CHECK(ui_state_key_busy(), "on its way");
     pumps(200);
     CHECK(s_saves == 1 && s_savedLayout == pause, "one save, on the pause menu (%d, layout %d)",
@@ -222,7 +236,7 @@ static void testPlay(void)
           "and play again (%d, %d resumes)", current_layout_id, s_resumes - resumes);
     CHECK(s_notices == 0, "no refusal");
     /* a face button in play does it too */
-    CHECK(pump(SAVE, SAVE, 1, 0) == 1, "a face button in play");
+    CHECK(pump(QUICK, QUICK, 1, 0) == 1, "a face button in play");
     pumps(200);
     CHECK(s_saves == 2 && current_layout_id == play, "saves (%d)", s_saves);
 }
@@ -234,9 +248,9 @@ static void testHands(void)
     int other = 0;
 
     start(11);
-    (void)pump(SAVE, 0, 1, 0);
+    (void)pump(QUICK, 0, 1, 0);
     for (int i = 0; i < 200; i++) {
-        (void)pump(i % 3 == 0 ? SAVE | LOAD | PAGE : 0, 0, i == 0 || current_layout_id == play,
+        (void)pump(i % 3 == 0 ? QUICK | LOAD | PAGE : 0, 0, i == 0 || current_layout_id == play,
                    i % 2 ? lt_ext_confirm_button() : 0x4000 /* Down */);
         other |= current_layout_id != play && current_layout_id != pause;
         if (s_saves == 1 && !ui_state_key_busy()) {
@@ -251,8 +265,8 @@ static void testHands(void)
 
     /* both in one step: the save alone */
     start(11);
-    (void)pump(SAVE | LOAD, 0, 1, 0);
-    CHECK(s_loads == 0, "Save and Load together: no load");
+    (void)pump(QUICK | LOAD, 0, 1, 0);
+    CHECK(s_loads == 0, "Quick save and Load together: no load");
     pumps(200);
     CHECK(s_saves == 1 && s_loads == 0, "one save (%d, %d)", s_saves, s_loads);
 }
@@ -263,23 +277,23 @@ static void testMenus(void)
 
     start(11);
     toPause();
-    CHECK(pump(SAVE, 0, 0, 0) == 0 && s_saves == 1 && s_savedLayout == pause,
+    CHECK(pump(QUICK, 0, 0, 0) == 0 && s_saves == 1 && s_savedLayout == pause,
           "the pause menu: saved at once (%d)", s_saves);
     pumps(100);
     CHECK(current_layout_id == pause, "and the menu stays (%d)", current_layout_id);
-    CHECK(pump(SAVE | LOAD, SAVE | LOAD, 0, 0) == 0 && s_saves == 1 && s_loads == 0,
+    CHECK(pump(QUICK | LOAD, QUICK | LOAD, 0, 0) == 0 && s_saves == 1 && s_loads == 0,
           "a face button there keeps its menu job");
     (void)pump(LOAD, 0, 0, 0);
     CHECK(s_loads == 1, "Load there");
     /* the pages over the pause menu */
     pauseToMain();
     CHECK(settle(ui_settings_page_layout(UI_PAGE_MAIN), 60), "Options");
-    (void)pump(SAVE, 0, 0, 0);
+    (void)pump(QUICK, 0, 0, 0);
     CHECK(s_saves == 2, "Options: saved (%d)", s_saves);
     toPause();
     (void)pump(PAGE, 0, 0, 0);
     CHECK(settle(ui_settings_page_layout(UI_PAGE_STATES), 60), "the Save states page");
-    (void)pump(SAVE, 0, 0, 0);
+    (void)pump(QUICK, 0, 0, 0);
     CHECK(s_saves == 3 && s_notices == 0, "the Save states page: saved (%d)", s_saves);
 }
 
@@ -288,7 +302,7 @@ static void refusedAt(const char *what, int inPlay, IcoStateResult want)
 {
     s_notices = 0;
     s_refused = ICO_STATE_OK;
-    const int tapped = pump(SAVE, 0, inPlay, 0);
+    const int tapped = pump(QUICK, 0, inPlay, 0);
     pumps(100);
     CHECK(!tapped && s_notices == 1 && s_refused == want && s_saves == 0,
           "%s: one notice (%d), reason %d (want %d), no save (%d), Start %d", what, s_notices,
@@ -329,7 +343,7 @@ static void testRefused(void)
     /* the pause menu does not come: a notice, and nothing is left waiting */
     start(11);
     s_startIgnored = 1;
-    CHECK(pump(SAVE, 0, 1, 0) == 1, "Start tapped");
+    CHECK(pump(QUICK, 0, 1, 0) == 1, "Start tapped");
     pumps(UI_STATE_KEY_TICKS + 5);
     s_startIgnored = 0;
     CHECK(s_notices == 1 && s_refused == ICO_STATE_NOT_PAUSED && !ui_state_key_busy() &&
@@ -348,7 +362,7 @@ static void testBusy(void)
     /* the disc reads for a moment: waited for on the menu */
     start(11);
     s_c.disc_idle = 0;
-    CHECK(pump(SAVE, 0, 1, 0) == 1, "the disc busy: the pause first");
+    CHECK(pump(QUICK, 0, 1, 0) == 1, "the disc busy: the pause first");
     pumps(45);
     CHECK(s_saves == 0 && s_notices == 0, "waited for (%d, %d)", s_saves, s_notices);
     s_c.disc_idle = 1;
@@ -357,7 +371,7 @@ static void testBusy(void)
     /* for good: refused, and play again */
     start(11);
     s_c.card_busy = 1;
-    (void)pump(SAVE, 0, 1, 0);
+    (void)pump(QUICK, 0, 1, 0);
     pumps(200);
     CHECK(s_saves == 0 && s_notices == 1 && s_refused == ICO_STATE_CARD_BUSY &&
               current_layout_id == play && !ui_state_key_busy(),
@@ -377,8 +391,56 @@ static void testLoad(void)
     s_loadWaits = 1;
     CHECK(window_shortcuts_act(LOAD, 0, 1) == 0 && s_loads == 1, "one load at a time (%d)",
           s_loads);
-    CHECK(window_shortcuts_act(SAVE, 0, 1) == 0 && !ui_state_key_busy(), "no save over it");
+    CHECK(window_shortcuts_act(QUICK, 0, 1) == 0 && !ui_state_key_busy(), "no save over it");
     s_loadWaits = 0;
+}
+
+/* Save state: on the pause menu and the pages over it alone, as it always
+   was; in play its notice and no pause */
+static void testSaveState(void)
+{
+    const int play = fxLayout(54), pause = fxLayout(57);
+
+    start(11);
+    for (int face = 0; face < 2; face++) {
+        s_notices = 0;
+        CHECK(pump(SAVE, face ? SAVE : 0, 1, 0) == 0 && !ui_state_key_busy(),
+              "Save state in play: no Start");
+        pumps(100);
+        CHECK(s_saves == 0 && s_notices == 1 && s_refused == ICO_STATE_NOT_PAUSED &&
+                  current_layout_id == play,
+              "its notice, no save, play goes on (%d, %d, %d)", s_saves, s_notices, (int)s_refused);
+    }
+    s_notices = 0;
+    toPause();
+    CHECK(pump(SAVE, 0, 0, 0) == 0 && s_saves == 1 && s_savedLayout == pause && s_plain == 3,
+          "the pause menu: saved at once (%d)", s_saves);
+    CHECK(pump(SAVE, SAVE, 0, 0) == 0 && s_saves == 1, "a face button there keeps its menu job");
+    /* with Quick save in one step there: one save */
+    CHECK(pump(SAVE | QUICK, 0, 0, 0) == 0 && s_saves == 2, "both: one save (%d)", s_saves);
+    pumps(60);
+    CHECK(s_saves == 2 && s_notices == 0 && current_layout_id == pause, "and the menu stays");
+    /* the title */
+    start(ico_region_cur()->stage_title);
+    (void)pump(SAVE, 0, 0, 0);
+    CHECK(s_saves == 0 && s_notices == 1 && s_refused == ICO_STATE_NOT_PAUSED,
+          "the title: refused");
+}
+
+/* the two pages' rows: from play through the pause menu, no save, no load */
+static void testPages(void)
+{
+    static const struct {
+        unsigned bit;
+        int page;
+    } rows[] = {{PAGE, UI_PAGE_STATES}, {ACH, UI_PAGE_ACHIEVEMENTS}};
+
+    for (int i = 0; i < 2; i++) {
+        start(11);
+        CHECK(pump(rows[i].bit, 0, 1, 0) == 1, "page %d in play: Start tapped", i);
+        CHECK(settle(ui_settings_page_layout(rows[i].page), 80), "page %d opens", i);
+        CHECK(s_saves == 0 && s_loads == 0 && s_notices == 0, "nothing saved or loaded");
+    }
 }
 
 int main(int argc, char **argv)
@@ -395,6 +457,8 @@ int main(int argc, char **argv)
     testRefused();
     testBusy();
     testLoad();
+    testSaveState();
+    testPages();
     printf("settings_state_key_test%s%s: %s\n", argc > 2 ? " " : "", argc > 2 ? argv[2] : "",
            failures ? "failed" : "ok");
     return failures ? 1 : 0;

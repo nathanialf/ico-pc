@@ -451,9 +451,9 @@ One target is an action, not a pad button: `hint` (Ask Yorda for a hint; `kb.hin
 `pad.hint`; no default on any device; `ICO_T_HINT`). Settings > Controls > Remap controls lists it
 last, and only on the discs with the hint system (not `ntsc`, `aug6`, `jun26`).
 
-Four more are the shortcuts ([INPUT.md](INPUT.md#the-shortcuts)): `state_save`, `state_load`,
+Five more are the shortcuts ([INPUT.md](INPUT.md#the-shortcuts)): `state_save`, `quick_save`, `state_load`,
 `states_page` and `achievements_page` (`kb.`, `mouse.`, `pad.`). Their defaults are `kb.state_save =
-"F5"`, `kb.state_load = "F9"` and `kb.states_page = "F6"`; `achievements_page` and every mouse and
+"F5"`, `kb.quick_save = "F7"` (none where a file without the line gives F7 to something else), `kb.state_load = "F9"` and `kb.states_page = "F6"`; `achievements_page` and every mouse and
 pad row have none. Like every row, a shortcut gets a line only when it differs from the default or
 the file already names it (`state_save = "none"` once cleared). Remap controls lists them under
 the heading Shortcuts, before the hint. `kb2.<shortcut>` is not read (`ico_kb2_row_read`).

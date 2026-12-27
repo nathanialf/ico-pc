@@ -1,4 +1,4 @@
-/* state_replaced_test.c: the state the Save state shortcut replaces in slot 1
+/* state_replaced_test.c: the state the Quick save shortcut replaces in slot 1
  * (state_file.h ico_state_file_keep_old, state_rules.h
  * ico_state_swap_replaced), in the folder given: a write that keeps the old
  * file, byte for byte, one that does not, one that fails (both files as they

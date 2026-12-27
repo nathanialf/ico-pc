@@ -1141,7 +1141,7 @@ endif()
 
 # state_keys: the Load state shortcut's way back (state_keys.c) and the moment
 # it goes back to (state_kept.inc) over a game of the test's; state_replaced:
-# the state the Save state shortcut replaced in slot 1, kept and put back.
+# the state the Quick save shortcut replaced in slot 1, kept and put back.
 # CPU only.
 foreach(_t state_keys state_replaced)
     add_executable(${_t}_test test/${_t}_test.c state_keys.c state_rules.c)

@@ -166,7 +166,7 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 #include "video_start.h"         /* SDL's video with a second try (issue 244) */
 #include "modelpack.h"           /* model packs */
 #include "settings.h"            /* port/ui: Display > Model pack's "None installed" */
-#include "settings_states_key.h" /* the Save state shortcut's host */
+#include "settings_states_key.h" /* the Quick save shortcut's host */
 #include "texpack.h"             /* PCSX2 texture packs */
 #include "texpack_export.h"      /* Options > Extras > Export textures */
 #include "backup_host.h"         /* Options > Extras > Back up your data */
@@ -2348,9 +2348,14 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
         if (r == ICO_STATE_NOT_PAUSED && action == UI_STATES_ACT_LOAD) {
             /* a checkpoint load asked for in play (F9): the pause first */
             snprintf(body, sizeof body, "%s", ui_str(UI_STR_STATES_PAUSE_FIRST_LOAD));
-        } else if (action == UI_STATES_ACT_SAVE &&
+        } else if (r == ICO_STATE_NOT_PAUSED && !ico_state_save_was_key()) {
+            /* the Save state shortcut off the pause menu: the pause first,
+               and the row that saves in play */
+            snprintf(body, sizeof body, "%s\n%s", ui_str(UI_STR_STATES_PAUSE_FIRST),
+                     ui_str(UI_STR_STATES_QUICK_HINT));
+        } else if (action == UI_STATES_ACT_SAVE && ico_state_save_was_key() &&
                    (r == ICO_STATE_NOT_PAUSED || r == ICO_STATE_MOVIE || r == ICO_STATE_PHOTO)) {
-            /* the Save state shortcut where the game has no pause to save in:
+            /* the Quick save shortcut where the game has no pause to save in:
                a scene, a movie, the title, photo mode, a test room (in play
                it pauses by itself) */
             snprintf(body, sizeof body, "%s", ui_str(UI_STR_STATES_NOT_HERE));
@@ -2385,15 +2390,15 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
     (void)ui_popup_push(ui_str(UI_STR_STATES), body);
 }
 
-/* The Save state shortcut's host (port/ui/settings_states_key.h): slot 1 */
+/* The Quick save shortcut's host (port/ui/settings_states_key.h) */
 static int state_key_refused(void)
 {
-    return ico_state_save_key_refused(1);
+    return ico_state_save_key_refused(ICO_STATE_SHORTCUT_SLOT);
 }
 
 static void state_key_save(void)
 {
-    ico_state_request_save_key(1);
+    ico_state_request_save_key(ICO_STATE_SHORTCUT_SLOT);
 }
 #endif
 

@@ -931,6 +931,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_ACH_FROM_ACCOUNT] = ("已從你的 RetroAchievements 帳號解鎖。"),
     [UI_STR_REMAP_SHORTCUTS] = ("快速鍵"),
     [UI_STR_REMAP_STATE_SAVE] = ("儲存狀態"),
+    [UI_STR_REMAP_QUICK_SAVE] = ("快速儲存"),
     [UI_STR_REMAP_STATE_LOAD] = ("讀取狀態"),
     [UI_STR_REMAP_STATES_PAGE] = ("存檔狀態畫面"),
     [UI_STR_REMAP_ACH_PAGE] = ("成就畫面"),
@@ -952,8 +953,8 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_STATES_BACK_HOW] = "若要回到讀取之前，\n請現在再按一次讀取狀態。",
     [UI_STR_STATES_WENT_BACK] = "已回到讀取之前",
     [UI_STR_STATES_NOT_HERE] = "這裡無法儲存狀態",
+    [UI_STR_STATES_QUICK_HINT] = "快速儲存可在遊戲中儲存。",
     [UI_STR_STATES_ACT_BACK] = "復原",
-    [UI_STR_STATES_ACT_BACK_NOTE] =
-        "復原被儲存狀態快速鍵取代的狀態。目前的狀態也會以相同方式保留。",
+    [UI_STR_STATES_ACT_BACK_NOTE] = "復原被快速儲存取代的狀態。目前的狀態也會以相同方式保留。",
     [UI_STR_STATES_BROUGHT_BACK] = "欄位 %d 已恢復為先前的狀態",
 };

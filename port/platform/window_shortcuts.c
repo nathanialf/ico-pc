@@ -8,7 +8,7 @@
 #include <stdio.h>
 
 #include "settings.h"            /* ui_settings_states_key, _achievements_key, _shortcut_blocked */
-#include "settings_states_key.h" /* the Save state shortcut in play */
+#include "settings_states_key.h" /* the Quick save shortcut in play */
 #include "shortcuts.h"
 #include "state.h"
 
@@ -33,7 +33,7 @@ int window_shortcuts_act(unsigned bits, unsigned positional, int inPlay)
             why = "a state is being saved or loaded";
         }
         if (why == NULL) {
-            why = ico_shortcut_menu_reason(inPlay, (positional & (1u << n)) != 0);
+            why = ico_shortcut_menu_reason(n, inPlay, (positional & (1u << n)) != 0);
         }
         if (why != NULL) {
             if (ico_shortcuts_line_due(++s_ignored)) {
@@ -43,10 +43,14 @@ int window_shortcuts_act(unsigned bits, unsigned positional, int inPlay)
         }
         switch (ICO_T_SHORTCUT_FIRST + n) {
         case ICO_T_STATE_SAVE:
+            /* the pause menu's: in play its refusal says so, and names Quick save */
+            ico_state_request_save(ICO_STATE_SHORTCUT_SLOT);
+            break;
+        case ICO_T_QUICK_SAVE:
             tap |= ui_state_key_press(inPlay);
             break;
         case ICO_T_STATE_LOAD:
-            ico_state_request_load_key(1, (positional & (1u << n)) == 0);
+            ico_state_request_load_key(ICO_STATE_SHORTCUT_SLOT, (positional & (1u << n)) == 0);
             break;
         case ICO_T_STATES_PAGE:
             tap |= ui_settings_states_key(inPlay);

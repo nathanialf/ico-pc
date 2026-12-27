@@ -1,7 +1,7 @@
 /*
  * port/ui/settings_states_key.h
  *
- * The Save state shortcut in play (Remap controls' Save state row, F5 at
+ * The Quick save shortcut in play (Remap controls' Quick save row, F7 at
  * first): the pause menu opened as Start opens it, the state asked for on it
  * once its fade-in is done (the same paused point as a save by hand: the
  * game's threads wait where they wait in any pause), then back into the game

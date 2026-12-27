@@ -94,7 +94,7 @@ int ico_state_parse_at(const char *s, unsigned int *tick, int *slot);
    with all three 0. */
 int ico_state_parse_load_at(const char *s, unsigned int *tick, int *slot, unsigned int *back);
 
-/* The state the Save state shortcut replaced (ICO_STATE_SLOT_REPLACED) and
+/* The state the Quick save shortcut replaced (ICO_STATE_SLOT_REPLACED) and
    the slot's own change places, each with its picture; a slot with none
    takes it.  0; -1 when there is none to put back, -2 when the files could
    not be moved (as they were). */

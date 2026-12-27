@@ -15,7 +15,7 @@
  * (an image row, 72 x 54), "Slot N" (selectable) with the action at the
  * right (Save | Load | Delete | Bring back, stepped by Left and Right; Save
  * only where the host says saves are allowed, Load and Delete only on a slot
- * in use, Bring back where the Save state shortcut replaced a state),
+ * in use, Bring back where the Quick save shortcut replaced a state),
  * the area and the play time, and the date.  Up and Down move between the
  * cards, Cross does the action; Save over a slot in use and Delete ask for
  * a second Cross within two seconds (the status line says so).  The

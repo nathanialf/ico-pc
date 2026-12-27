@@ -981,6 +981,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_ACH_FROM_ACCOUNT] = ("Desbloqueado desde tu cuenta de RetroAchievements."),
         [UI_STR_REMAP_SHORTCUTS] = ("Atajos"),
         [UI_STR_REMAP_STATE_SAVE] = ("Guardar estado"),
+        [UI_STR_REMAP_QUICK_SAVE] = ("Guardado rápido"),
         [UI_STR_REMAP_STATE_LOAD] = ("Cargar estado"),
         [UI_STR_REMAP_STATES_PAGE] = ("Página de estados guardados"),
         [UI_STR_REMAP_ACH_PAGE] = ("Página de logros"),
@@ -1003,9 +1004,10 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         "Para volver a donde estabas,\npulsa Cargar estado otra vez ahora.",
     [UI_STR_STATES_WENT_BACK] = "De vuelta a donde estabas",
     [UI_STR_STATES_NOT_HERE] = "Aquí no se puede guardar un estado",
+    [UI_STR_STATES_QUICK_HINT] = "Guardado rápido guarda mientras juegas.",
     [UI_STR_STATES_ACT_BACK] = "Recuperar",
     [UI_STR_STATES_ACT_BACK_NOTE] =
-        "Recupera el estado que reemplazó el atajo Guardar estado. El actual se conserva del mismo modo.",
+        "Recupera el estado que reemplazó Guardado rápido. El actual se conserva del mismo modo.",
     [UI_STR_STATES_BROUGHT_BACK] = "La ranura %d tiene de nuevo su estado anterior",
 };
 /* clang-format on */

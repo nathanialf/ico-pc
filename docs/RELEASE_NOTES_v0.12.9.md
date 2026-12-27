@@ -2,10 +2,10 @@
 
 ## New
 
-- The Save state shortcut (F5 at first) now works while you play: the game pauses for a moment, saves to slot 1 and goes on by itself. Before, it only told you to pause first.
+- Quick save, a new shortcut (F7 at first): it saves to slot 1 while you play. The game pauses for a moment, saves and goes on by itself. F5 still saves in the pause menu, and during play its message now names Quick save.
 - Loaded a state by mistake? Press the Load state shortcut (F9 at first) again while the game is still paused after the load, and you are back where you were, even if you had not saved. Once you go on playing, one press loads slot 1 again as always.
-- When the Save state shortcut replaces the state in slot 1, the older one is kept. Choose Bring back on slot 1 of the Save states page to get it back.
-- A controller's face button given to Save state now saves during play.
+- When Quick save replaces the state in slot 1, the older one is kept. Choose Bring back on slot 1 of the Save states page to get it back.
+- Quick save has its own row under Shortcuts in Options > Controls > Remap controls, for another key, a mouse button or any controller button. If you had already given F7 to something else, that stays and Quick save starts without a key.
 - On a Chromebook that draws with its graphics chip through OpenGL, the pause menu says which way the 3D scenes are drawn and whether the game has timed it.
 
 ## Fixed

@@ -496,22 +496,24 @@ A change takes effect the next time you start the game.
   on. With **Keyboard for player 2** on (below), the page starts with a
   **Player** row: press Left or Right on it to switch between Ico's controls
   and Yorda's keys.
-  Under the heading **Shortcuts**, before the hint row, are four actions of
-  their own: **Save state** (F5 at first: saves to slot 1), **Load state**
+  Under the heading **Shortcuts**, before the hint row, are five actions of
+  their own: **Save state** (F5 at first: saves to slot 1 in the pause menu),
+  **Quick save** (F7: saves to slot 1 during play too), **Load state**
   (F9: loads slot 1; pressed again right after a load it takes you back), **Save states page** (F6: opens
   the [Save states](#save-states) page) and **Achievements page** (no key at
   first: opens the [Achievements](#achievements) page). Give one any key, a
   mouse button or a controller button; none of them is on a controller at
-  first. All four work in play and in the pause menu; [Save
-  states](#the-save-state-and-load-state-shortcuts) has what the first two
-  do. A face button or a d-pad direction given to a
+  first. All but Save state work in play and in the pause menu; [Save
+  states](#the-save-state-quick-save-and-load-state-shortcuts) has what the first
+  three do. A face button or a d-pad direction given to a
   shortcut works during play only, because in the menus it keeps its usual
-  job. So a face button can save and load during play, but it cannot take
+  job. So give a face button Quick save, not Save state, which saves only in the
+  pause menu. Load state on a face button loads during play, but it cannot take
   you back after a load, which is done on the pause menu: for that give Load
   state a key, a shoulder button, a stick click or another button. Nothing happens while this page waits for a press. Giving a shortcut's key to
   another action leaves the shortcut without one instead of swapping. Only
-  the first player's controller uses them. **Reset to defaults** puts F5, F9
-  and F6 back.
+  the first player's controller uses them. **Reset to defaults** puts F5, F7,
+  F9 and F6 back.
 - **Button configuration** opens the game's own screen for choosing which
   button does what. It applies on top of Remap controls. Pause menu only.
 - **Vibration** is On or Off, as the game's own setting. Pause menu only.
@@ -1529,7 +1531,7 @@ Choose a slot and press Left or Right to pick **Save**, **Load** or
 **Delete**, then press the confirm button. Saving over a slot that is in
 use, and deleting, ask you to press again within two seconds. Slot 1 can
 also offer **Bring back** (see
-[the shortcuts](#the-save-state-and-load-state-shortcuts)). There is
+[the shortcuts](#the-save-state-quick-save-and-load-state-shortcuts)). There is
 nothing to save on the title screen, so there the page does not offer Save. A slot that cannot be loaded (it was saved on another
 disc, for example) is greyed, and the line under the cards says why. A
 setting never stops a state from loading: it loads with the settings you
@@ -1572,24 +1574,31 @@ by going back after one. The states are kept in the `states` folder of your
 [user folder](PORTABLE_MODE.md#where-your-saves-are), apart from your memory
 card saves.
 
-### The Save state and Load state shortcuts
+### The Save state, Quick save and Load state shortcuts
 
-Both use slot 1. On a keyboard they are F5 and F9 at first; both are rows of
+All three use slot 1. On a keyboard they are F5, F7 and F9 at first; each is a row of
 [Remap controls](#controls), where they can have another key or a controller
 button (on a phone too, with a controller).
 
-**Save state** works in play and in the pause menu, and never asks first. In
+**Save state** saves in the pause menu, at once. During play it saves nothing:
+a message tells you to pause first, or to use Quick save.
+
+**Quick save** works in play and in the pause menu, and never asks first. In
 play the pause menu opens for a moment, the state is saved, and the game goes
 on by itself. If the disc or the memory card is busy just then, it waits
 about a second before giving up. Where the game cannot be paused (during a
 scene or a movie, on the title screen, in photo mode) nothing is saved and a
 message says so. On a journey with Permadeath on nothing is saved either.
 
-When slot 1 already held a state, that older state is kept aside. To get it
+If you had given F7 to something else before Quick save was added,
+that stays, and Quick save has no key until you give it one.
+
+When Quick save finds a state in slot 1, that older state is kept aside. To get it
 back, open the **Save states** page, choose slot 1 and press Left or Right
 until it says **Bring back**. The two states change places, so choosing it
-again undoes that too. One older state is kept: the next Save state replaces
-it. Deleting slot 1 deletes both. The kept state is not one of the four
+again undoes that too. One older state is kept: the next Quick save replaces
+it. Save state and the Save states page write over slot 1 without keeping the
+older state. Deleting slot 1 deletes both. The kept state is not one of the four
 slots, and a [backup](#extras) leaves it out.
 
 **Load state** loads slot 1 at once, with no question, so trying a hard part

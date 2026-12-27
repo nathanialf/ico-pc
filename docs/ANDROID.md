@@ -195,7 +195,7 @@ In that folder:
   screen: choose **Continue** and tap **Save states** under your saves);
   the touch controls have no shortcut for them, but a controller's button or
   a keyboard's key can save and load
-  ([how](OPTIONS.md#the-save-state-and-load-state-shortcuts)). Copy it along
+  ([how](OPTIONS.md#the-save-state-quick-save-and-load-state-shortcuts)). Copy it along
   with `memcard` when you back up.
 - `memcard-preview` holds the August 2001 preview disc's saves (in its own
   `BASCUS-97113ico`): they are not the North American disc's kind of save,

@@ -999,6 +999,7 @@ const char *const
                 [UI_STR_ACH_FROM_ACCOUNT] = ("Sbloccato dal tuo account RetroAchievements."),
                 [UI_STR_REMAP_SHORTCUTS] = ("Scorciatoie"),
                 [UI_STR_REMAP_STATE_SAVE] = ("Salva stato"),
+                [UI_STR_REMAP_QUICK_SAVE] = ("Salvataggio rapido"),
                 [UI_STR_REMAP_STATE_LOAD] = ("Carica stato"),
                 [UI_STR_REMAP_STATES_PAGE] = ("Pagina Stati salvati"),
                 [UI_STR_REMAP_ACH_PAGE] = ("Pagina Obiettivi"),
@@ -1020,9 +1021,10 @@ const char *const
     [UI_STR_STATES_BACK_HOW] = "Per tornare dov'eri, premi\ndi nuovo Carica stato adesso.",
     [UI_STR_STATES_WENT_BACK] = "Di nuovo dov'eri",
     [UI_STR_STATES_NOT_HERE] = "Qui non si può salvare uno stato",
+    [UI_STR_STATES_QUICK_HINT] = "Salvataggio rapido salva mentre giochi.",
     [UI_STR_STATES_ACT_BACK] = "Ripristina",
     [UI_STR_STATES_ACT_BACK_NOTE] =
-        "Rimette lo stato sostituito dalla scorciatoia Salva stato. Quello attuale viene conservato allo stesso modo.",
+        "Rimette lo stato sostituito da Salvataggio rapido. Quello attuale viene conservato allo stesso modo.",
     [UI_STR_STATES_BROUGHT_BACK] = "Lo slot %d ha di nuovo lo stato precedente",
 };
 /* clang-format on */

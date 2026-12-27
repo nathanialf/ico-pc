@@ -1696,7 +1696,7 @@ static void test_hint_binding(void)
     IcoToml *t;
     int d;
 
-    /* the hint after the stick directions, the four shortcuts after it */
+    /* the hint after the stick directions, the five shortcuts after it */
     CHECK(ICO_T_HINT == ICO_T_RSTICK_RIGHT + 1 && ICO_T_COUNT == ICO_T_HINT + 1 + ICO_T_SHORTCUTS);
     CHECK(ico_target_from_name("hint") == ICO_T_HINT);
     CHECK(strcmp(ico_target_name(ICO_T_HINT), "hint") == 0);
@@ -2217,10 +2217,11 @@ static void test_shortcuts(void)
     IcoToml *t;
     int i;
 
-    /* the four after the hint, in order, with their names */
+    /* the five after the hint, in order, with their names */
     CHECK(ICO_T_STATE_SAVE == ICO_T_HINT + 1 && ICO_T_ACH_PAGE == ICO_T_COUNT - 1);
-    CHECK(ICO_T_SHORTCUT_FIRST == ICO_T_STATE_SAVE && ICO_T_SHORTCUTS == 4);
+    CHECK(ICO_T_SHORTCUT_FIRST == ICO_T_STATE_SAVE && ICO_T_SHORTCUTS == 5);
     CHECK(strcmp(ico_target_name(ICO_T_STATE_SAVE), "state_save") == 0 &&
+          strcmp(ico_target_name(ICO_T_QUICK_SAVE), "quick_save") == 0 &&
           strcmp(ico_target_name(ICO_T_STATE_LOAD), "state_load") == 0 &&
           strcmp(ico_target_name(ICO_T_STATES_PAGE), "states_page") == 0 &&
           strcmp(ico_target_name(ICO_T_ACH_PAGE), "achievements_page") == 0);
@@ -2235,10 +2236,11 @@ static void test_shortcuts(void)
     CHECK(ico_key_from_name("F11") == ICO_KEY_NONE && ico_key_from_name("F12") == ICO_KEY_NONE);
     CHECK(strcmp(ico_key_name(ICO_KEY_F6), "F6") == 0);
 
-    /* defaults: F5, F9 and F6 on the keyboard; the Achievements page none;
+    /* defaults: F5, F7, F9 and F6 on the keyboard; the Achievements page none;
        nothing on the mouse or the pad */
     ico_bindings_defaults(&def);
     CHECK(def.kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F5 && def.kb[ICO_T_STATE_SAVE][1] == 0);
+    CHECK(def.kb[ICO_T_QUICK_SAVE][0] == ICO_KEY_F7 && def.kb[ICO_T_QUICK_SAVE][1] == 0);
     CHECK(def.kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9 && def.kb[ICO_T_STATE_LOAD][1] == 0);
     CHECK(def.kb[ICO_T_STATES_PAGE][0] == ICO_KEY_F6 && def.kb[ICO_T_STATES_PAGE][1] == 0);
     CHECK(def.kb[ICO_T_ACH_PAGE][0] == 0);
@@ -2267,7 +2269,7 @@ static void test_shortcuts(void)
           v.rx == quiet.rx && b.hint_down == 0);
     r.key[ICO_KEY_F9] = r.key[ICO_KEY_F6] = 1;
     ico_bindings_step(&b, &r, &v);
-    CHECK(b.shortcut_down == 7u);
+    CHECK(b.shortcut_down == 13u);
     blank(&r);
     ico_bindings_step(&b, &r, &v);
     CHECK(b.shortcut_down == 0);
@@ -2277,7 +2279,7 @@ static void test_shortcuts(void)
     r.key[ICO_KEY_F6] = 1;
     r.key[ICO_KEY_SPACE] = 1;
     ico_bindings_step(&b, &r, &v);
-    CHECK(b.shortcut_down == 4u && (v.buttons & ICO_PAD_CROSS) == 0);
+    CHECK(b.shortcut_down == 8u && (v.buttons & ICO_PAD_CROSS) == 0);
     CHECK(ico_bindings_held_source(&b, &r, ICO_T_STATES_PAGE, &i) == ICO_KEY_F6 &&
           i == ICO_SRC_KEY);
     b.keyboard = 1;
@@ -2288,7 +2290,7 @@ static void test_shortcuts(void)
     blank(&r);
     r.mouse[4] = 1;
     ico_bindings_step(&b, &r, &v);
-    CHECK(b.shortcut_down == 8u && b.shortcut_pad_positional == 0);
+    CHECK(b.shortcut_down == 16u && b.shortcut_pad_positional == 0);
     CHECK(ico_bindings_held_source(&b, &r, ICO_T_ACH_PAGE, &i) == 4 && i == ICO_SRC_MOUSE);
     b.mouse_on = 0;
     ico_bindings_step(&b, &r, &v);
@@ -2304,7 +2306,7 @@ static void test_shortcuts(void)
     blank(&r);
     r.gp[ICO_GP_BACK] = 1.0f;
     ico_bindings_step(&b, &r, &v);
-    CHECK(b.shortcut_down == 8u && b.shortcut_pad_positional == 0);
+    CHECK(b.shortcut_down == 16u && b.shortcut_pad_positional == 0);
     CHECK(v.buttons == 0 && v.menu_buttons == 0);
     CHECK(ico_bindings_held_source(&b, &r, ICO_T_ACH_PAGE, &i) == ICO_GP_BACK && i == ICO_SRC_PAD);
     b.gamepad = 0;
@@ -2368,16 +2370,42 @@ static void test_shortcuts(void)
     /* config: "F5" parses on any row; a row cleared reads "none" */
     b = def;
     t = ico_toml_parse("[input.kb]\ncross = \"F5\"\nstate_load = \"none\"\n"
-                       "achievements_page = \"F7\"\n[input.pad]\nachievements_page = \"back\"\n"
+                       "achievements_page = \"F8\"\n[input.pad]\nachievements_page = \"back\"\n"
                        "[input.mouse]\nstate_save = \"x2\"\n");
     CHECK(t != NULL && ico_input_apply_toml(&b, t) == 0);
     ico_toml_free(t);
     CHECK(b.kb[ICO_T_CROSS][0] == ICO_KEY_F5 && b.kb[ICO_T_STATE_LOAD][0] == 0 &&
-          b.kb[ICO_T_ACH_PAGE][0] == ICO_KEY_F7 && b.gp[ICO_T_ACH_PAGE][0] == ICO_GP_BACK &&
+          b.kb[ICO_T_ACH_PAGE][0] == ICO_KEY_F8 && b.gp[ICO_T_ACH_PAGE][0] == ICO_GP_BACK &&
           b.mouse[ICO_T_STATE_SAVE][0] == 5);
 
+    /* a file from before the Quick save row: the row has its F7, unless the
+       file gives F7 to something else (a button, a shortcut, walk, Yorda's
+       keys), which keeps it alone; the file's own quick_save line stands */
+    CHECK(b.kb[ICO_T_QUICK_SAVE][0] == ICO_KEY_F7);
+    {
+        static const struct {
+            const char *text;
+            int key;
+        } old[] = {{"[input.kb]\nstate_save = \"F5\"\ncross = \"Space\"\n", ICO_KEY_F7},
+                   {"[input.kb]\ncross = \"Space, F7\"\n", 0},
+                   {"[input.kb]\nstate_save = \"F7\"\n", 0},
+                   {"[input.kb]\nwalk = \"F7\"\n", 0},
+                   {"[input.kb2]\ncross = \"F7\"\n", 0},
+                   {"[input.kb]\ncross = \"F7\"\nquick_save = \"F8\"\n", ICO_KEY_F8},
+                   {"[input.kb]\nquick_save = \"none\"\n", 0}};
+
+        for (i = 0; i < (int)(sizeof old / sizeof old[0]); i++) {
+            b = def;
+            t = ico_toml_parse(old[i].text);
+            CHECK(t != NULL && ico_input_apply_toml(&b, t) == 0);
+            ico_toml_free(t);
+            CHECK(b.kb[ICO_T_QUICK_SAVE][0] == old[i].key && b.kb[ICO_T_QUICK_SAVE][1] == 0);
+        }
+    }
+    b = def;
+
     /* the writer: a file that changed nothing gains no line (the defaults
-       F5 / F9 / F6 are not written); a changed row writes its line, a
+       F5 / F7 / F9 / F6 are not written); a changed row writes its line, a
        cleared one "none" */
     remove(kShortcutFile);
     ico_config_reset(kShortcutFile, "");

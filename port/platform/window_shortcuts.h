@@ -1,8 +1,8 @@
 /*
  * port/platform/window_shortcuts.h
  *
- * What each shortcut press does (port/input/shortcuts.h: Save state, Load
- * state, the Save states page, the Achievements page), by where the game is.
+ * What each shortcut press does (port/input/shortcuts.h: Save state, Quick
+ * save, Load state, the Save states page, the Achievements page), by where the game is.
  * window_host.c takes the presses once a pump and taps Start when asked; no
  * SDL here, so ctest window_shortcuts drives it over fakes.
  */
@@ -20,8 +20,8 @@ void window_shortcuts_tick(void);
    configuration screen), and outside play a face button or a d-pad
    direction keeps its menu meaning.  One save or load at a time: while a
    save in play is under way (settings_states_key.h) or a request waits for
-   its poll nothing else acts, and of presses of one pump Save state goes
-   first and alone.  Each dropped press: `shortcut: <name> ignored: <why>`,
+   its poll nothing else acts, and a save or a load of the same pump goes
+   alone, the first in the rows' order.  Each dropped press: `shortcut: <name> ignored: <why>`,
    the first 8 then every 100th. */
 int window_shortcuts_act(unsigned bits, unsigned positional, int inPlay);
 

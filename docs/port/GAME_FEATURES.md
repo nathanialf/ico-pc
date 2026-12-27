@@ -2040,7 +2040,7 @@ has.
   `UI_STR_STATES_REFUSED_UNUSED`, "Not in a test room", and `unused: save state refused in a test
   room (slot N)` or `unused: save state load refused in a test room (slot N)`), and the state
   conditions refuse both too (`port/game/state_rules.c`, `IcoStateConds.unused`: `ICO_STATE_PHOTO`,
-  "a test room"), so the Save state and Load state shortcuts cannot either. A load is refused because the room's flag is cleared
+  "a test room"), so the Save state, Quick save and Load state shortcuts cannot either. A load is refused because the room's flag is cleared
   only at the title: a state of normal play loaded in a room would keep it set (the achievements
   suspended, a game over's Continue sent to the title, Save refused) until the next title.
 - The attract movie's start (`beginMovie`, `port/game/unused_live.c`), from the title only: the
@@ -2215,17 +2215,16 @@ Four slots per disc hold a snapshot of the whole running game (`port/platform/st
 [PLATFORM.md](PLATFORM.md#saving-and-loading) has the file, the sequences and the log lines).
 What a player sees:
 
-- **Saving** is done from the pause menu (its Save states row, or the Save state shortcut for slot 1:
-  F5 by default, [INPUT.md](INPUT.md#the-shortcuts)) and only while nothing else is under way: no stage change, no memory card save or load,
-  no disc read in flight, no movie, not photo mode, the Extras credits or the music gallery. The
-  shortcut in play opens the pause menu, saves and goes back to play, and keeps the state it
+- **Saving** is done from the pause menu (its Save states row, or for slot 1 the Save state shortcut, F5 by default, or Quick save, F7, [INPUT.md](INPUT.md#the-shortcuts)) and only while nothing else is under way: no stage change, no memory card save or load,
+  no disc read in flight, no movie, not photo mode, the Extras credits or the music gallery. Quick save
+  in play opens the pause menu, saves and goes back to play, and keeps the state it
   replaced (the page's Bring back). A popup says "State saved to slot N" once the file
   is written; the slot shows the picture of the frame shown after the save (the pause menu in it),
   the area and the play time.
 - **Loading** works from the pause menu and from the title (Options > Extras > Save states), or the Load state
   shortcut (F9 by default) for slot 1, under the same conditions but the pause. The game comes back exactly where it was,
   on the pause menu. The shortcut pressed again before the game goes on returns to the moment the
-  load replaced ([PLATFORM.md](PLATFORM.md#the-save-state-and-load-state-shortcuts)). A state saved by another version of the program that cannot be translated,
+  load replaced ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)). A state saved by another version of the program that cannot be translated,
   from another disc or on another platform is refused (or continues from its checkpoint, as
   [PLATFORM.md](PLATFORM.md#save-states) words it), and so is a damaged file; the game goes on. A
   state whose memory fails the checks after it is put back is undone the same way. A setting

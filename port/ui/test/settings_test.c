@@ -5092,27 +5092,27 @@ static void testStageKeep(void)
    order with the "Shortcuts" heading (never a stop for the cursor or the
    pointer) before the four rows and Ask Yorda for a hint last on the discs
    with hints; a shortcut row captured like any row and written to the
-   config, Square clears one ("none"), Reset gives F5 / F9 / F6 back; a
-   default config writes no shortcut line; the five labels fit the label
+   config, Square clears one ("none"), Reset gives F5 / F7 / F9 / F6 back; a
+   default config writes no shortcut line; the six labels fit the label
    column (180 at 60 % of 24 at most) in every language. Every disc's run. */
 static void testRemapShortcuts(void)
 {
     const int hints = !ICO_NTSCAUG6JUN26;
     /* the order */
-    CHECK(ui__remap_items(1) == 24 + 1 + 4 + 1 + 2 && ui__remap_items(0) == 24 + 1 + 4 + 2,
+    CHECK(ui__remap_items(1) == 24 + 1 + 5 + 1 + 2 && ui__remap_items(0) == 24 + 1 + 5 + 2,
           "the items (%d, %d)", ui__remap_items(1), ui__remap_items(0));
     CHECK(ui__remap_item(0, hints) == ICO_T_CROSS &&
               ui__remap_item(23, hints) == ICO_T_RSTICK_RIGHT &&
               ui__remap_item(24, hints) == UI__REMAP_HEADING &&
               ui__remap_item(25, hints) == ICO_T_STATE_SAVE &&
-              ui__remap_item(26, hints) == ICO_T_STATE_LOAD &&
-              ui__remap_item(27, hints) == ICO_T_STATES_PAGE &&
-              ui__remap_item(28, hints) == ICO_T_ACH_PAGE,
-          "pad rows, heading, the four shortcuts");
-    CHECK(ui__remap_item(29, 1) == ICO_T_HINT && ui__remap_item(30, 1) == UI__REMAP_RESET &&
-              ui__remap_item(31, 1) == UI__REMAP_BACK && ui__remap_item(32, 1) == UI__REMAP_NONE,
+              ui__remap_item(26, hints) == ICO_T_QUICK_SAVE &&
+              ui__remap_item(27, hints) == ICO_T_STATE_LOAD &&
+              ui__remap_item(29, hints) == ICO_T_ACH_PAGE,
+          "pad rows, heading, the five shortcuts");
+    CHECK(ui__remap_item(30, 1) == ICO_T_HINT && ui__remap_item(31, 1) == UI__REMAP_RESET &&
+              ui__remap_item(32, 1) == UI__REMAP_BACK && ui__remap_item(33, 1) == UI__REMAP_NONE,
           "with hints: the hint last, Reset, Back");
-    CHECK(ui__remap_item(29, 0) == UI__REMAP_RESET && ui__remap_item(30, 0) == UI__REMAP_BACK &&
+    CHECK(ui__remap_item(30, 0) == UI__REMAP_RESET && ui__remap_item(31, 0) == UI__REMAP_BACK &&
               ui__remap_item(-1, 0) == UI__REMAP_NONE,
           "without hints: Reset after the shortcuts");
     {
@@ -5155,23 +5155,23 @@ static void testRemapShortcuts(void)
     CHECK(strcmp(cur, ui_str(UI_STR_REMAP_STATE_SAVE)) == 0,
           "24 Downs from Cross: Save state, the heading passed (%s)", cur);
     CHECK(rowWithText(UI_PAGE_REMAP, ui_str(UI_STR_REMAP_SHORTCUTS)) >= 0, "the heading shows");
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         press(LT_PAD_DOWN);
     }
     cur = lt_ext_row_text(lt_ext_layout(remapL)->curItem);
     CHECK(strcmp(cur, ui_str(UI_STR_REMAP_ACH_PAGE)) == 0, "then the Achievements page (%s)", cur);
-    /* a capture on it: F7 */
+    /* a capture on it: F8 */
     press(lt_ext_confirm_button());
     frame(0);
-    ico_input_note_press(ICO_SRC_KEY, ICO_KEY_F7);
+    ico_input_note_press(ICO_SRC_KEY, ICO_KEY_F8);
     frame(0);
-    CHECK(b->kb[ICO_T_ACH_PAGE][0] == ICO_KEY_F7 && b->kb[ICO_T_ACH_PAGE][1] == 0,
-          "Achievements page: F7 (%d)", b->kb[ICO_T_ACH_PAGE][0]);
+    CHECK(b->kb[ICO_T_ACH_PAGE][0] == ICO_KEY_F8 && b->kb[ICO_T_ACH_PAGE][1] == 0,
+          "Achievements page: F8 (%d)", b->kb[ICO_T_ACH_PAGE][0]);
     for (int i = 0; i < UI_REMAP_COOLDOWN_TICKS + 2; i++) {
         frame(0);
     }
     /* Square on Save state: cleared */
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 4; i++) {
         press(LT_PAD_UP);
     }
     cur = lt_ext_row_text(lt_ext_layout(remapL)->curItem);
@@ -5186,12 +5186,12 @@ static void testRemapShortcuts(void)
     CHECK(strcmp(cur, rs) == 0, "Up from Save state: %s, the heading passed (%s)", rs, cur);
     press(0x10); /* Triangle */
     CHECK(settle(ctlL, 60), "Remap: back to Controls");
-    CHECK(strcmp(ico_config_get_string("input.kb.achievements_page", ""), "F7") == 0 &&
+    CHECK(strcmp(ico_config_get_string("input.kb.achievements_page", ""), "F8") == 0 &&
               strcmp(ico_config_get_string("input.kb.state_save", ""), "none") == 0 &&
               ico_config_get_string("input.kb.state_load", NULL) == NULL &&
               ico_config_get_string("input.kb.states_page", NULL) == NULL,
           "the two changed rows written, the others not");
-    /* Reset: F5 back, F7 gone */
+    /* Reset: F5 back, F8 gone */
     const int remap2 = openLink(ctlL, UI_PAGE_CONTROLS, UI_PAGE_REMAP);
     const int resetItem = ui__remap_items(hints) - 2;
     for (int i = 0; i < resetItem - 1; i++) {
@@ -5201,8 +5201,9 @@ static void testRemapShortcuts(void)
     CHECK(strcmp(cur, ui_str(UI_STR_REMAP_RESET)) == 0, "on Reset (%s)", cur);
     press(lt_ext_confirm_button());
     CHECK(b->kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F5 && b->kb[ICO_T_ACH_PAGE][0] == 0 &&
-              b->kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9 && b->kb[ICO_T_STATES_PAGE][0] == ICO_KEY_F6,
-          "Reset: F5, F9, F6, none");
+              b->kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9 &&
+              b->kb[ICO_T_STATES_PAGE][0] == ICO_KEY_F6 && b->kb[ICO_T_QUICK_SAVE][0] == ICO_KEY_F7,
+          "Reset: F5, F7, F9, F6, none");
     press(0x10);
     CHECK(settle(ctlL, 60), "Remap: back again");
     useConfig("version = 1\n");

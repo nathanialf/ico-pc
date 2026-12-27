@@ -837,7 +837,7 @@ static void testActions(void)
           s_requests);
     s_canSave = 1;
 
-    /* the Save state shortcut replaced slot 1's state: a fourth action, with
+    /* the Quick save shortcut replaced slot 1's state: a fourth action, with
        its note, asked at once (it can be put back the same way); slot 4 has
        none */
     s_slots[0].replaced = 1;

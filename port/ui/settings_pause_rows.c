@@ -177,7 +177,7 @@ int ui__ach_key_take(void)
     return 0;
 }
 
-/* the pause menu's proc, its fade-in done: the Save state shortcut's step,
+/* the pause menu's proc, its fade-in done: the Quick save shortcut's step,
    then this page's latch */
 void ui__ach_key_pause(int pageLayout)
 {

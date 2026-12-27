@@ -219,7 +219,7 @@ void ico_input_rumble_get_for_port(int port, unsigned short *high_freq, unsigned
 /* --- bindings (bindings.c) ------------------------------------------------ */
 
 /* Targets: the sixteen buttons in ICO_PAD_* bit order, then the eight stick
-   directions, then the hint action, then the four shortcuts. */
+   directions, then the hint action, then the five shortcuts. */
 enum {
     ICO_T_L2,
     ICO_T_R2,
@@ -249,12 +249,14 @@ enum {
        unbound by default, off the pad frame, shown on the discs with hints) */
     ICO_T_HINT,
     /* the shortcuts, actions of the port and not pad buttons (shortcuts.h):
-       save state slot 1, load state slot 1, the Save states page and the
+       save state (on the pause menu), quick save (in play too), load state,
+       all three slot ICO_STATE_SHORTCUT_SLOT, the Save states page and the
        Achievements page. Off the pad frame and off the menus' word;
-       defaults F5, F9 and F6 on the keyboard and nothing else; read from
+       defaults F5, F7, F9 and F6 on the keyboard and nothing else; read from
        the keyboard whatever [input] keyboard says; Yorda's keys and player
        2's pad have none */
     ICO_T_STATE_SAVE,
+    ICO_T_QUICK_SAVE,
     ICO_T_STATE_LOAD,
     ICO_T_STATES_PAGE,
     ICO_T_ACH_PAGE,
@@ -265,7 +267,7 @@ enum {
 /* the shortcuts: ICO_T_SHORTCUT_FIRST + n for n below ICO_T_SHORTCUTS, bit n
    of IcoBindings shortcut_down */
 #define ICO_T_SHORTCUT_FIRST ICO_T_STATE_SAVE
-#define ICO_T_SHORTCUTS 4
+#define ICO_T_SHORTCUTS 5
 
 /* Keyboard keys (keys.def); 0 is none. */
 enum {

@@ -538,7 +538,7 @@ typedef struct UiStateSlotInfo {
     int stage_no;             /* for ui__settings_area_name */
     long long saved_at;       /* time(NULL) */
     char png_path[260];       /* "" when none */
-    int replaced;             /* the state the Save state shortcut replaced here is kept
+    int replaced;             /* the state the Quick save shortcut replaced here is kept
                                  (slot 1 alone): Bring back is offered */
 } UiStateSlotInfo;
 

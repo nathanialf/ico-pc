@@ -1,7 +1,7 @@
 /*
  * port/ui/settings_states_key.c
  *
- * The Save state shortcut in play (settings_states_key.h).
+ * The Quick save shortcut in play (settings_states_key.h).
  */
 #include "settings_states_key.h"
 
@@ -69,7 +69,7 @@ int ui_state_key_press(int startOpensPause)
     }
     step_to(KEY_PAUSING);
     if (line()) {
-        fprintf(stderr, "shortcut: Save state in play: Start pressed, the pause menu first\n");
+        fprintf(stderr, "shortcut: Quick save in play: Start pressed, the pause menu first\n");
     }
     return 1;
 }
@@ -86,7 +86,7 @@ void ui_state_key_tick(void)
         return;
     }
     if (line()) {
-        fprintf(stderr, "shortcut: Save state given up: %s\n",
+        fprintf(stderr, "shortcut: Quick save given up: %s\n",
                 age < 0                 ? "another moment was loaded"
                 : s_step == KEY_PAUSING ? "the pause menu did not come up"
                                         : "the pause menu was left");
@@ -122,6 +122,6 @@ void ui__state_key_pause(void)
     la_host_resume_play();
     lt_switch_layout(ico_region_cur()->layout_play);
     if (line()) {
-        fprintf(stderr, "shortcut: Save state done: back to the game\n");
+        fprintf(stderr, "shortcut: Quick save done: back to the game\n");
     }
 }

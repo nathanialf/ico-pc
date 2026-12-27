@@ -113,10 +113,11 @@ int ico_state_slot_path(char *out, size_t size, const char *dir, int slot, const
     if (slot < 1 || slot > ICO_STATE_SLOT_REPLACED || dir == NULL || dir[0] == '\0') {
         return -1;
     }
-    n = slot == ICO_STATE_SLOT_SWITCH     ? snprintf(out, size, "%s/renderer-switch%s", dir, ext)
-        : slot == ICO_STATE_SLOT_KEPT     ? snprintf(out, size, "%s/undo%s", dir, ext)
-        : slot == ICO_STATE_SLOT_REPLACED ? snprintf(out, size, "%s/slot1-replaced%s", dir, ext)
-                                          : snprintf(out, size, "%s/slot%d%s", dir, slot, ext);
+    n = slot == ICO_STATE_SLOT_SWITCH ? snprintf(out, size, "%s/renderer-switch%s", dir, ext)
+        : slot == ICO_STATE_SLOT_KEPT ? snprintf(out, size, "%s/undo%s", dir, ext)
+        : slot == ICO_STATE_SLOT_REPLACED
+            ? snprintf(out, size, "%s/slot%d-replaced%s", dir, ICO_STATE_SHORTCUT_SLOT, ext)
+            : snprintf(out, size, "%s/slot%d%s", dir, slot, ext);
     if (n < 0 || (size_t)n >= size) {
         if (size > 0) {
             out[0] = '\0';
@@ -151,9 +152,9 @@ void ico_state_list_dir(const char *dir, const IcoStateHeader *now,
 
         memset(s, 0, sizeof *s);
         s->why_not = ICO_STATE_EMPTY;
-        /* the state the Save state shortcut replaced in slot 1, by its header */
+        /* the state the Quick save shortcut replaced in slot 1, by its header */
         s->replaced =
-            i == 0 && h != NULL &&
+            i + 1 == ICO_STATE_SHORTCUT_SLOT && h != NULL &&
             ico_state_slot_path(path, sizeof path, dir, ICO_STATE_SLOT_REPLACED, ".ics") == 0 &&
             ico_state_file_read_header(path, h) == ICO_STATE_OK;
         if (h == NULL || ico_state_slot_path(path, sizeof path, dir, i + 1, ".ics") != 0) {

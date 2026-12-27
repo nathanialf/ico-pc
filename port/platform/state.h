@@ -79,7 +79,7 @@ typedef struct IcoStateSlotInfo {
        being worked out on a thread: listed from its header, loadable; a
        Load waits for the verdict (state_host.c) */
     int pending;
-    /* slot 1 alone: the state the Save state shortcut replaced there last is
+    /* slot 1 alone: the state the Quick save shortcut replaced there last is
        kept (ICO_STATE_SLOT_REPLACED), and ico_state_request_restore puts it
        back */
     int replaced;
@@ -110,18 +110,20 @@ void ico_state_request_delete(int slot);
    notice does not say so; the moment is kept all the same, for a key. */
 void ico_state_request_save_key(int slot);
 void ico_state_request_load_key(int slot, int pressed_again);
-/* The state the Save state shortcut replaced in slot 1 back in the slot, the
+/* The state the Quick save shortcut replaced in slot 1 back in the slot, the
    one there now kept in its place (files alone, nothing loads): action 4. */
 void ico_state_request_restore(int slot);
 /* 1 while a request waits for its poll */
 int ico_state_request_waiting(void);
-/* The Save state shortcut in play, before it pauses the game: 1 when no
+/* The Quick save shortcut in play, before it pauses the game: 1 when no
    state can be made here for a reason a pause does not end (reported
    through the completion callback as a refused save), else 0 */
 int ico_state_save_key_refused(int slot);
 /* ... and on the pause menu: 1 when a save asked for now is made at once,
    with the picture of the game before the menu */
 int ico_state_save_key_ready(void);
+/* 1 when the save asked for last was the Quick save shortcut's */
+int ico_state_save_was_key(void);
 /* 1 when the last load that succeeded kept the moment it replaced, the way
    back is open and the button that loaded can take it: the notice says how */
 int ico_state_last_load_kept(void);
@@ -212,12 +214,14 @@ void ico_state_dev_set_dump(unsigned int dump_tick);
    completion callback's slot), never listed (ico_state_list fills slots 1
    to ICO_STATE_SLOTS). */
 #define ICO_STATE_SLOT_SWITCH (ICO_STATE_SLOTS + 1)
+/* The slot of the three shortcuts: Save state, Quick save and Load state */
+#define ICO_STATE_SHORTCUT_SLOT 1
 /* The moment a load by the shortcut replaced: held in memory until the game
    goes on from the load or closes, never a state file; undo.png is the pause
    picture that went with it.  The completion callback's slot for the way
    back. */
 #define ICO_STATE_SLOT_KEPT (ICO_STATE_SLOTS + 2)
-/* The state the Save state shortcut replaced in slot 1
+/* The state the Quick save shortcut replaced in slot 1
    (slot1-replaced.ics, .png): never listed as a slot, not in a backup. */
 #define ICO_STATE_SLOT_REPLACED (ICO_STATE_SLOTS + 3)
 /* [dev] state_load_at = "<tick>:<slot>:<back>": the load is the Load state
