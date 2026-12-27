@@ -30,6 +30,74 @@ static void same(const ViewBlock *v, uint32_t lines, const char *want, const cha
     }
 }
 
+static double unit(uint32_t *r) /* -1 to 1 */
+{
+    *r = *r * 1664525u + 1013904223u;
+    return (double)(*r >> 8) / 8388608.0 - 1.0;
+}
+
+/* 2000 runs of n blocks whose GPU time (24 +-1 ms) has nothing to do with
+   their triangles (40k, +-spread): how many of them the fit takes for a
+   finding */
+static int found(uint32_t n, double spread)
+{
+    uint32_t r = 12345;
+    int good = 0;
+
+    for (int run = 0; run < 2000; run++) {
+        ViewStage s;
+        ViewList0 b;
+        double base, slope, r2, chance;
+
+        memset(&s, 0, sizeof s);
+        memset(&b, 0, sizeof b);
+        b.timed = true;
+        view_stage_add(&s, 1, 1, &b);
+        for (uint32_t i = 0; i < n; i++) {
+            b.tris = 40000.0 * (1.0 + spread * unit(&r));
+            b.ms = 24.0 + unit(&r);
+            view_stage_add(&s, 1, 1, &b);
+        }
+        good += view_fit_of(&s.tris, &base, &slope, &r2, &chance) == VIEW_FIT_GOOD ? 1 : 0;
+    }
+    return good;
+}
+
+static void noise(void)
+{
+    ok(found(6, 0.002) == 0 && found(6, 0.02) == 0 && found(60, 0.05) == 0,
+       "a player standing still gives no fit, ever");
+    /* one in forty by the rule: the half of one in twenty that rises */
+    ok(found(6, 0.5) < 80 && found(30, 0.5) < 80, "nor do unrelated triangles that vary");
+    {
+        ViewStage s;
+        ViewList0 b;
+        RdLedgerBlock none;
+        ViewBlock v = {"play", NULL, 100, &none, &b, &s};
+        static const double t[6] = {30000, 50000, 32000, 52000, 34000, 54000};
+        static const double ms[6] = {24, 23, 25, 24, 23, 25};
+        char out[1024];
+
+        memset(&none, 0, sizeof none);
+        memset(&s, 0, sizeof s);
+        memset(&b, 0, sizeof b);
+        b.timed = true;
+        view_stage_add(&s, 1, 1, &b);
+        for (int i = 0; i < 6; i++) {
+            b.tris = t[i];
+            b.ms = ms[i];
+            view_stage_add(&s, 1, 1, &b);
+        }
+        (void)view_block_text(&v, 0, out, sizeof out);
+        ok(strstr(out, "triangles no relation shown (R^2 0.00; chance alone reaches 0.66), boxes "
+                       "varied too little to tell (0.00 to 0.00 Mpx)") != NULL,
+           "and the line says so");
+        if (s_fails != 0) {
+            fprintf(stderr, "  %s\n", out);
+        }
+    }
+}
+
 int main(void)
 {
     ViewCam cam;
@@ -56,25 +124,25 @@ int main(void)
     m.top[1].tris = 10000.0;
     m.top[1].draws = 4.0;
     m.top[1].outDraws = 1.5;
-    view_stage_add(&st, 22, &l);
+    view_stage_add(&st, 22, 1, &l); /* the block that opens the stage */
     same(&v, 0,
          "perf view: play, stage 22, camera at (100, -20, 0) looking along (0.00, 0.00, 1.00), "
          "zoom 100 %; counted: 38 models drew 40.0k triangles a picture, the most fall_a 20.0k "
          "(50 %) in 12.0 draws, wall 10.0k (25 %) in 4.0 draws and 1.5 left out unseen (no GPU "
          "time is measured a model); list 0 (the main scene): measured 24.5 of the picture's 33.0 "
          "ms GPU, counted 96 draws, 40.0k triangles, 5.25 Mpx of draws' boxes on a target of 0.75 "
-         "Mpx; vertices against pixels: not measured, no fit under 6 blocks of this stage",
+         "Mpx (the game's own 1x pixels, whatever the resolution); vertices against pixels: not "
+         "measured, no fit under 6 blocks of this stage and these settings",
          "a stage's first slow block, standing still");
 
     /* six blocks whose ms are 2 + 0.5 a thousand triangles exactly, their
        boxes always the same */
-    memset(&st, 0, sizeof st);
     for (int i = 0; i < 6; i++) {
         ViewList0 b = l;
 
         b.tris = 10000.0 * (i + 1);
         b.ms = 2.0 + 0.5 * 10.0 * (i + 1);
-        view_stage_add(&st, 22, &b);
+        view_stage_add(&st, 22, 1, &b);
     }
     view_cam_add(&cam, e1, d1);
     l.spanWaits = true;
@@ -87,9 +155,10 @@ int main(void)
          "unseen (no GPU time is measured a model); list 0 (the main scene): measured 24.5 of the "
          "picture's 33.0 ms GPU (spans, the GPU's waits for commands inside), counted 96 draws, "
          "40.0k triangles, 5.25 Mpx of draws' boxes (3 draws without one) on a target of 0.75 "
-         "Mpx; vertices against pixels: not measured, a fit over this stage's 6 blocks: triangles "
-         "R^2 1.00 (2.00 ms + 0.500 ms a thousand), boxes no spread; the last of this run's 720 "
-         "view lines",
+         "Mpx (the game's own 1x pixels, whatever the resolution); vertices against pixels: not "
+         "measured, a fit over 6 blocks of this stage and these settings: triangles R^2 1.00 "
+         "(2.00 ms + 0.500 ms a thousand), boxes varied too little to tell (5.25 to 5.25 Mpx); "
+         "the last of this run's 720 view lines",
          "moving, with the fits, the run's last line");
     {
         char buf[64];
@@ -100,18 +169,24 @@ int main(void)
            "a short buffer is ended and not passed");
     }
     {
-        double base, slope, r2;
+        double base, slope, r2, chance;
         ViewList0 b = l;
 
-        ok(view_fit_of(&st.tris, &base, &slope, &r2) && fabs(base - 2.0) < 1e-6 &&
-               fabs(slope - 0.5) < 1e-6 && fabs(r2 - 1.0) < 1e-6,
+        ok(view_fit_of(&st.tris, &base, &slope, &r2, &chance) == VIEW_FIT_GOOD &&
+               fabs(base - 2.0) < 1e-6 && fabs(slope - 0.5) < 1e-6 && fabs(r2 - 1.0) < 1e-6 &&
+               fabs(chance - 0.658) < 0.003,
            "an exact line is read back");
         b.timed = false;
-        view_stage_add(&st, 22, &b);
+        view_stage_add(&st, 22, 1, &b);
         ok(st.tris.n == 6, "a block without GPU times is no point");
-        view_stage_add(&st, 23, &l);
-        ok(st.stage == 23 && st.tris.n == 1, "another stage's fits are its own");
+        view_stage_add(&st, 22, 2, &l);
+        ok(st.tris.n == 0, "other settings empty the fits, the block that changed them left out");
+        view_stage_add(&st, 22, 2, &l);
+        ok(st.tris.n == 1, "the next one counts");
+        view_stage_add(&st, 23, 2, &l);
+        ok(st.stage == 23 && st.tris.n == 0, "another stage's fits are its own");
     }
+    noise();
     memset(&cam, 0, sizeof cam);
     m.valid = false;
     l.timed = false;

@@ -17,11 +17,14 @@ if(ICO_RUN_TESTS)
 endif()
 
 # view_block_test: CPU only: the line word for word, the cap and the sentence
-# at it, the fits (exact lines, too few blocks, no spread, another stage),
+# at it, the fits (exact lines, too few blocks, a player standing still, points
+# with no relation, another stage or other settings),
 # the camera's way, no camera, no models, no GPU times, a short buffer
-add_executable(view_block_test test/view_block_test.c view_block.c)
+add_executable(view_block_test test/view_block_test.c view_block.c
+                               "${CMAKE_SOURCE_DIR}/port/render/rd_perf_rank.c")
 target_include_directories(view_block_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
-                                                   "${CMAKE_SOURCE_DIR}/port/render")
+                                                   "${CMAKE_SOURCE_DIR}/port/render"
+                                                   "${CMAKE_SOURCE_DIR}/port/rhi")
 target_compile_options(view_block_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(NOT WIN32)
     target_link_libraries(view_block_test PRIVATE m)

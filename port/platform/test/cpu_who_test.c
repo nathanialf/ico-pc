@@ -6,6 +6,7 @@
  * made-up /proc tree.
  */
 #include "cpu_who.h"
+#include "ico_thread.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -25,10 +26,12 @@ static void ok(bool cond, const char *what)
     }
 }
 
+static bool s_say = true;
+
 static void text(const CpuWhoRead *a, const CpuWhoRead *b, const char *want, const char *what)
 {
     char got[768];
-    const size_t n = cpu_who_text(a, b, got, sizeof got);
+    const size_t n = cpu_who_text(a, b, s_say, got, sizeof got);
 
     if (strcmp(got, want) != 0 || n != strlen(want)) {
         fprintf(stderr, "FAIL: %s\n  got  %s\n  want %s\n", what, got, want);
@@ -83,6 +86,13 @@ static void lines(void)
          "0.5 / 1.2 s, shader compile 0.2 / 0.0 s, the game's other threads 1.0 s (read in 0.25 "
          "ms)",
          "Android's refusal");
+    s_say = false;
+    text(&a, &b,
+         "processor in 10.0 s on 2 cores: this game 11.5 s; ran / stood ready: game 3.8 / 0.2 s, "
+         "render 6.0 / 0.5 s, sound 0.5 / 1.2 s, shader compile 0.2 / 0.0 s, the game's other "
+         "threads 1.0 s (read in 0.25 ms)",
+         "the refusal said once alone");
+    s_say = true;
     b = reading(11000.0, 1.0);
     b.haveWait = a.haveWait = false;
     b.machine.haveSteal = false;
@@ -98,7 +108,7 @@ static void lines(void)
 
         b = reading(11000.0, 1.0);
         a = reading(1000.0, 0.0);
-        ok(cpu_who_text(&a, &b, small, sizeof small) == sizeof small - 1 &&
+        ok(cpu_who_text(&a, &b, true, small, sizeof small) == sizeof small - 1 &&
                small[sizeof small - 1] == '\0',
            "a short buffer is ended and not passed");
     }
@@ -181,20 +191,55 @@ static void reader(const char *root)
     file(root, "self/task/4000002/comm", "SDLAudioP5\n");
     file(root, "self/task/4000002/schedstat", "1000 3000 7\n");
     file(root, "stat", "cpu  100 0 0 100 0 0 0 50 0 0\n");
-    cpu_who_read(root, NULL, false, &a);
+    cpu_who_read(root, 0, NULL, false, &a);
     ok(a.n == 0 && a.machine.have, "no search: the tree's threads are not read");
-    cpu_who_read(root, NULL, true, &a);
+    cpu_who_read(root, 0, NULL, true, &a);
     ok(a.n == 2 && a.haveWait && a.haveProcess && a.cores > 0, "both threads found by name");
     file(root, "self/task/4000001/schedstat", "6000000000 2500000000 99\n");
     snprintf(p, sizeof p, "%s/self/task/4000002/schedstat", root);
     (void)unlink(p); /* the sound thread has ended */
     snprintf(p, sizeof p, "%s/stat", root);
     (void)unlink(p);
-    cpu_who_read(root, &a, false, &b);
+    cpu_who_read(root, 0, &a, false, &b);
     ok(b.n == 1 && b.t[0].id == 4000001 && b.t[0].role == CPU_WHO_RENDER &&
            b.t[0].runNs == S(6.0) && b.t[0].waitNs == S(2.5),
        "the thread followed without a search, the ended one dropped");
     ok(!b.machine.have && b.machine.err == ENOENT, "the machine's refusal kept with its errno");
+    file(root, "stat", "cpu  100 0 0 100 0 0 0 50 0 0\n");
+    cpu_who_read(root, 0, &b, false, &a);
+    ok(!a.machine.have && a.machine.err == ENOENT, "and not asked again");
+}
+
+/* the log thread's tick: the block then reads nothing itself */
+static const char *listed(const void *list, int i, uint64_t *id)
+{
+    (void)list;
+    *id = 4000001u + (unsigned)i;
+    return i == 0 ? "ico render" : i == 1 ? "SDLAudioP5" : NULL;
+}
+
+static void ticked(const char *root)
+{
+    char line[768];
+
+    dir(root, "/self/task/4000009");
+    file(root, "self/task/4000009/schedstat", "1000000000 0 7\n");
+    file(root, "self/task/4000001/schedstat", "5000000000 2000000000 77\n");
+    file(root, "self/task/4000002/schedstat", "0 0 7\n");
+    cpu_who_tick(root, 4000009, listed, NULL);
+    (void)cpu_who_block(true, line, sizeof line);
+    for (const double t = ico_thread_now_ms(); ico_thread_now_ms() < t + 60.0;) {}
+    file(root, "self/task/4000009/schedstat", "3000000000 500000000 7\n");
+    file(root, "self/task/4000001/schedstat", "9000000000 2500000000 77\n");
+    file(root, "self/task/4000002/schedstat", "500000000 4000000000 7\n");
+    cpu_who_tick(root, 4000009, NULL, NULL);
+    (void)cpu_who_block(true, line, sizeof line);
+    ok(strstr(line, "game 2.0 / 0.5 s, render 4.0 / 0.5 s, sound 0.5 / 4.0 s, shader compile no "
+                    "thread followed") != NULL &&
+           strstr(line, " on the log's thread)") != NULL,
+       "the block's line is the tick's reading, the game's own thread by its id");
+    (void)cpu_who_block(true, line, sizeof line);
+    ok(line[0] == '\0', "no tick since: no line, and nothing read here");
 }
 #endif
 
@@ -223,6 +268,11 @@ int main(int argc, char **argv)
         ok(strncmp(line, "processor in ", 13) == 0, "a line from this system");
         fprintf(stderr, "this system: %s\n", line);
     }
+#if defined(__linux__)
+    if (argc > 1) {
+        ticked(argv[1]); /* last: from here the block takes the tick's */
+    }
+#endif
     fprintf(stderr, "cpu_who_test: %s\n", s_fails == 0 ? "passed" : "FAILED");
     return s_fails == 0 ? 0 : 1;
 }

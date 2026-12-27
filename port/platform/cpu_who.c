@@ -113,7 +113,8 @@ static const CpuWhoThread *cpu_who_same(const CpuWhoRead *r, const CpuWhoThread 
     return NULL;
 }
 
-size_t cpu_who_text(const CpuWhoRead *before, const CpuWhoRead *now, char *out, size_t cap)
+size_t cpu_who_text(const CpuWhoRead *before, const CpuWhoRead *now, bool sayRefusal, char *out,
+                    size_t cap)
 {
     static const char *const who[CPU_WHO_ROLES] = {"game", "render", "sound", "shader compile"};
     double run[CPU_WHO_ROLES] = {0.0}, wait[CPU_WHO_ROLES] = {0.0}, known = 0.0;
@@ -166,8 +167,11 @@ size_t cpu_who_text(const CpuWhoRead *before, const CpuWhoRead *now, char *out, 
         if (proc) {
             cpu_who_put(&o, ": this game %.1f s", game);
         }
-        cpu_who_put(&o, "%s the other programs' and the steal time not readable", proc ? "," : ":");
-        if (m->err != 0) {
+        if (sayRefusal) {
+            cpu_who_put(&o, "%s the other programs' and the steal time not readable",
+                        proc ? "," : ":");
+        }
+        if (sayRefusal && m->err != 0) {
             cpu_who_put(&o, " (%s)",
                         m->err == EACCES   ? "EACCES"
                         : m->err == EPERM  ? "EPERM"
@@ -197,6 +201,6 @@ size_t cpu_who_text(const CpuWhoRead *before, const CpuWhoRead *now, char *out, 
     if (proc) {
         cpu_who_put(&o, ", the game's other threads %.1f s", game > known ? game - known : 0.0);
     }
-    cpu_who_put(&o, " (read in %.2f ms)", now->tookMs);
+    cpu_who_put(&o, " (read in %.2f ms%s)", now->tookMs, now->ticked ? " on the log's thread" : "");
     return o.at;
 }

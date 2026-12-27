@@ -6,8 +6,9 @@
  * of the frame's .rddump, the tick before's and the log with its texts,
  * scene.txt, and a report's automatic zips; and what comes into that zip
  * later (the presented picture, the upscaler's).  Every function here is
- * handed to shot_work.h; the files and their bytes are those the press wrote
- * itself before (docs/port/DISPLAY.md, F12).
+ * handed to shot_work.h.  The frames, the PNG and scene.txt are of the press;
+ * the log and the zip's texts beside it (scene-ledger.txt, pictures.txt) are
+ * read as the zip is made, a moment later (docs/port/DISPLAY.md, F12).
  */
 #ifndef ICO_PLATFORM_SHOT_WRITE_H
 #define ICO_PLATFORM_SHOT_WRITE_H
@@ -24,8 +25,9 @@ typedef struct ShotWrite {
                                     loose file when the zip fails */
     char prev[ICO_PATH_MAX + 8]; /* the tick before's */
     char log[ICO_PATH_MAX];      /* "" none */
-    /* malloc blocks, freed here.  frame NULL with frameFile: too large to
-       copy, written to dump (prevFile: to prev) by the press */
+    /* malloc blocks, freed here.  frame NULL with frameFile: not copied (too
+       large, no memory), written to dump by the press; before NULL with
+       beforeFile: the same to prev */
     void *frame, *before;
     size_t frameLen, beforeLen;
     int frameFile, beforeFile;

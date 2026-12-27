@@ -27,6 +27,17 @@
  *                   two there either
  * A figure the system does not give is said not to be given, never 0.
  *
+ * On Android nothing is read on that thread: the log thread's once-a-second
+ * tick (render_thread.c ico_render_thread_tick) reads, takes the names from
+ * the thread list it makes anyway, and the block takes its last reading
+ * (cpu_who_tick).  /proc/stat is asked for once: refused, it is said once and
+ * not opened again.
+ *
+ * No cap on the lines: one every 10 s of play, some 115 KB an hour, beside
+ * the 23 MB an hour the whole log took in a long run of a slow machine; the
+ * log is one file a run without a size limit, and the slow minutes it is for
+ * can come at any hour.
+ *
  * The threads are found by name (cpu_who_role).  The search of the thread
  * list costs a file a thread on Linux, so it is made only while a thread is
  * missing or gone, at the blocks cpu_who_search_due names, and every
@@ -87,6 +98,7 @@ typedef struct CpuWhoRead {
     int n;
     CpuWhoThread t[CPU_WHO_THREADS];
     double tookMs; /* what the reading took */
+    bool ticked;   /* read by the log thread's tick */
 } CpuWhoRead;
 
 /* /proc/stat's text ("cpu  user nice system idle iowait irq softirq steal
@@ -103,9 +115,11 @@ bool cpu_who_search_due(unsigned block, unsigned missingFor);
 
 /* the line from the reading before and this one (without "window: "); a
    thread first seen in this reading is left out until the next (its time
-   since its start is not the block's); "" with nothing before.  The length
-   written */
-size_t cpu_who_text(const CpuWhoRead *before, const CpuWhoRead *now, char *out, size_t cap);
+   since its start is not the block's); "" with nothing before.  sayRefusal:
+   where the machine's time cannot be read, say so (else nothing of it).  The
+   length written */
+size_t cpu_who_text(const CpuWhoRead *before, const CpuWhoRead *now, bool sayRefusal, char *out,
+                    size_t cap);
 
 /* --- cpu_who_host.c -------------------------------------------------------- */
 /* The 10 s block's end, on the thread that runs the game: reads, and with
@@ -113,9 +127,17 @@ size_t cpu_who_text(const CpuWhoRead *before, const CpuWhoRead *now, char *out, 
    next block's line is that block's) */
 size_t cpu_who_block(bool say, char *out, size_t cap);
 /* one reading as the block makes it, with the system's files under proc
-   ("/proc"; a test's own tree), the thread list searched when search; prev
-   (NULL none) the reading whose threads are followed.  Linux and Android;
-   elsewhere proc is not used */
-void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoRead *out);
+   ("/proc"; a test's own tree), the thread list searched when search; game
+   the game thread's id (0: this thread); prev (NULL none) the reading whose
+   threads are followed, and whose refusal of the machine's time stands.
+   Linux and Android; elsewhere proc and game are not used */
+void cpu_who_read(const char *proc, uint64_t game, const CpuWhoRead *prev, bool search,
+                  CpuWhoRead *out);
+/* The log thread's tick (Linux and Android): a reading kept for the next
+   cpu_who_block, which from then on reads nothing itself.  names(i, &id)
+   gives the thread list's i-th name and id, NULL past its end; names NULL: no
+   new list this tick */
+typedef const char *(*CpuWhoNames)(const void *list, int i, uint64_t *id);
+void cpu_who_tick(const char *proc, uint64_t game, CpuWhoNames names, const void *list);
 
 #endif /* ICO_PLATFORM_CPU_WHO_H */

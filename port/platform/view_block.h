@@ -15,8 +15,12 @@
  *             triangles, the lists' triangles and screen boxes)
  *   measured  the lists' GPU time stamps, which the perf lines read already
  *   a fit     least squares of the measured list 0 time over this stage's
- *             blocks of play against its triangles and against its boxes:
- *             which of the two it follows.  Not a measurement
+ *             blocks of play under one set of settings against its triangles
+ *             and against its boxes: which of the two it follows.  Not a
+ *             measurement, and given only where the blocks can show it
+ *             (view_fit_of)
+ * The boxes and the target are the game's own pixels (rd.h listBoxPx), the
+ * same at every resolution.
  * No GPU time is measured a model, nor list 0's vertices apart from its
  * pixels: the port has no such query in use, and this line adds none.
  *
@@ -48,19 +52,35 @@ void view_cam_add(ViewCam *c, const float eye[3], const float dir[3]);
 /* y against x, least squares */
 typedef struct ViewFit {
     uint32_t n;
+    double xMin, xMax;
     double x, y, xx, xy, yy;
 } ViewFit;
 
-/* list 0 over the blocks of play of one stage since it was entered */
+/* list 0 over the blocks of play of one stage under one set of settings */
 typedef struct ViewStage {
+    bool open;
     int stage;
-    ViewFit tris;  /* ms against thousands of triangles */
-    ViewFit boxes; /* ms against Mpx of screen boxes */
+    uint64_t settings; /* what list 0's time depends on beside the scene: the
+                          resolution, the preset and its rows, the API */
+    ViewFit tris;      /* ms against thousands of triangles */
+    ViewFit boxes;     /* ms against Mpx of screen boxes */
 } ViewStage;
 
-/* the slope and base and R^2; false under VIEW_BLOCK_FIT_MIN blocks or with
-   no spread in x or y */
-bool view_fit_of(const ViewFit *f, double *base, double *slope, double *r2);
+/* What the points can say.  VIEW_FIT_SPREAD: x hardly varied (its standard
+   deviation under VIEW_FIT_MIN_SPREAD of its mean, or the base's standard
+   error over the mean y, rd_perf_rank.h rd_perf_rank_fit_spread).  A time
+   wholly proportional to x would then move by less than the pictures' own
+   times wander from block to block (some 4 %), so a player standing still
+   gave a slope made of that wander; the older rule alone lets a 2 % spread
+   through in half of such runs.  VIEW_FIT_CHANCE: R^2 no higher than points
+   with no relation give in one of twenty runs (*chance: 0.66 at 6 points,
+   0.20 at 20; Student's t), or the time falls as x grows, which no cost
+   does */
+#define VIEW_FIT_MIN_SPREAD 0.05
+
+enum { VIEW_FIT_FEW = 0, VIEW_FIT_SPREAD, VIEW_FIT_CHANCE, VIEW_FIT_GOOD };
+
+int view_fit_of(const ViewFit *f, double *base, double *slope, double *r2, double *chance);
 
 typedef struct ViewList0 {
     bool timed;           /* the block's pictures have GPU times */
@@ -73,8 +93,10 @@ typedef struct ViewList0 {
                                commands (gl_device.c "GPU timestamps") */
 } ViewList0;
 
-/* one block of play into its stage's fits (emptied by another stage) */
-void view_stage_add(ViewStage *s, int stage, const ViewList0 *l);
+/* one block of play into its stage's fits.  Another stage or other settings
+   than the block before's empty them, and that block, part of it under the
+   ones before, is left out */
+void view_stage_add(ViewStage *s, int stage, uint64_t settings, const ViewList0 *l);
 
 typedef struct ViewBlock {
     const char *scene; /* the perf lines' name of the scene */

@@ -110,8 +110,12 @@ question it decides:
   game's other threads 0.8 s (read in 0.25 ms)`; the unit test's made-up figures; `cpu_who.h`).
   One line at the end of a block of play or of a cutscene. A thread that stood ready long had no
   core: with `other programs` or `steal` high another program, or a virtual machine's host, had
-  it; with both low the game's own threads did. Read once a block on the thread that writes the
-  10 s lines, never in a picture; the line says what the reading took. The threads are found by
+  it; with both low the game's own threads did, or a virtual machine's host that reports no steal:
+  steal 0.0 proves nothing there, and the time the host took is counted as this game's or idle, so
+  the game looks slower and not robbed. Read once a block on the thread that writes the
+  10 s lines, never in a picture; the line says what the reading took. On Android the log's own
+  thread reads instead, once a second with the thread list it has (`on the log's thread`), and the
+  game's thread takes the last reading. The threads are found by
   their names, the list searched again only while the render or the sound thread is missing
   (at the blocks 1, 2, 4, 8 ... since) and every 30th block (on Windows by a short thread of its
   own, whose result the next block takes). What is read:
@@ -119,13 +123,16 @@ question it decides:
   | System | The threads | Stood ready | The machine | Steal |
   | --- | --- | --- | --- | --- |
   | Linux | `/proc/self/task/<tid>/schedstat` | the same file | `/proc/stat` | its steal column; 0 also where the host reports none |
-  | Android | the same | the same | refused to apps: `the other programs' and the steal time not readable (EACCES)` | - |
+  | Android | the same | the same | refused to apps: `the other programs' and the steal time not readable (EACCES)`, said once and not asked again | - |
   | Windows | `GetThreadTimes` | not given | `GetSystemTimes` | not given |
   | macOS, iOS | `thread_info` | not given | `host_statistics` | not given |
 
   A figure the system does not give is said not to be given, never 0. `no thread followed`: none of
   that name (Direct3D's pipeline workers have none, their time is in `the game's other threads`; a
-  sound thread of a sound server's library may be named otherwise).
+  sound thread of a sound server's library may be named otherwise). The lines have no cap: about
+  300 bytes a block, 115 KB an hour, in a log that is one file a run without a size limit
+  ([PLATFORM_DIAGNOSTICS.md](PLATFORM_DIAGNOSTICS.md)) and that took 23 MB an hour in a long run on a
+  slow machine; the slow minutes they are for can come at any hour.
 - **The threads and their cores** (`window: threads: 31; kept to cores 6-7: ico_pc (the game
   thread), ico-render; on 0-7: ico-submit, mali-cmar-backend, mali-utility-wo, mali-mem-purge,
   ico-gpu-sysfs and 24 more`; once after the game thread's pin, again at a 10 s block when the
@@ -689,8 +696,10 @@ a phone's.
   (50 %) in 12.0 draws, wall 10.0k (25 %) in 4.0 draws and 1.5 left out unseen (no GPU time is
   measured a model); list 0 (the main scene): measured 24.5 of the picture's 33.0 ms GPU (spans,
   the GPU's waits for commands inside), counted 96 draws, 40.0k triangles, 5.25 Mpx of draws'
-  boxes (3 draws without one) on a target of 0.75 Mpx; vertices against pixels: not measured, a fit
-  over this stage's 6 blocks: triangles R^2 1.00 (2.00 ms + 0.500 ms a thousand), boxes no spread`
+  boxes (3 draws without one) on a target of 0.75 Mpx (the game's own 1x pixels, whatever the
+  resolution); vertices against pixels: not measured, a fit over 6 blocks of this stage and these
+  settings: triangles R^2 1.00 (2.00 ms + 0.500 ms a thousand), boxes varied too little to tell
+  (5.25 to 5.25 Mpx)`
   (the unit test's made-up figures; `view_block.h`): what was in view in a slow block of play.
   Printed by the ranked line's own rule (`RdPerfRankVerdict.below`: the presents or the game under
   95 % of their rate), in play alone, at most one a block and 720 a run; the 720th ends `; the last
@@ -701,11 +710,9 @@ a phone's.
   inside`; on a tile-based GPU part of its work may be billed to the stretch before it). No backend
   has a pipeline statistics or a sample query in use, so list 0's vertices and pixels are not
   measured apart, and no query is added for it: the fit says instead which of the two counts the
-  measured time follows from block to block of the stage (at least 6 blocks, those entering a stage
-  left out). A time that follows the triangles (R^2 near 1) and not the boxes asks for fewer or
-  cheaper vertices; the other way round, for fewer pixels or a cheaper shader. The boxes are the
-  draws' screen rectangles added up, more than the pixels drawn. A fit is no measurement, and no
-  figure of the line is one of a model's cost.
+  measured time follows from block to block, and when the blocks cannot show it
+  ([SCENE_LEDGER.md](SCENE_LEDGER.md#what-list-0s-time-follows)). No figure of the line is one of
+  a model's cost.
 - `window: performance profile (every 300 s of the run, 4 scenes, profile 1 of the run):` then one
   line a scene, `window: performance profile: stage 3 play: 18 blocks (180 s, 3024 pictures); a
   picture's GPU work median 47.5 ms, worst 109 ms; presented fps median 16.9, lowest block 12.4,

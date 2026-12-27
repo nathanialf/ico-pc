@@ -39,7 +39,7 @@ static int s_fails;
 static char s_root[ICO_PATH_MAX - 200], s_log[ICO_PATH_MAX];
 static SDL_ThreadID s_main;
 static SDL_Semaphore *s_gate, *s_there;
-static int s_gated, s_zipOnMain, s_notices, s_tooLarge;
+static int s_gated, s_zipOnMain, s_notices, s_tooLarge, s_prevTooLarge;
 static unsigned s_vsync = 100;
 static unsigned char s_frame[300000], s_prev[200000], s_px[W * H * 4];
 static char s_armed[ICO_PATH_MAX], s_blended[ICO_PATH_MAX + 16];
@@ -98,7 +98,7 @@ bool rd_dump_frame_mem(void **b, size_t *n)
 
 bool rd_dump_prev_frame_mem(void **b, size_t *n)
 {
-    return copy(s_prev, sizeof s_prev, b, n);
+    return !s_prevTooLarge && copy(s_prev, sizeof s_prev, b, n);
 }
 
 bool rd_read_display_at(RdReadSite site, void *dst, uint32_t *w, uint32_t *h)
@@ -457,6 +457,15 @@ int main(int argc, char **argv)
     path_of(".zip", zip, sizeof zip);
     shot_work_wait();
     zip_is(zip, want, 5, "a frame too large to copy");
+
+    /* the tick before alone cannot be copied: through its file, still in */
+    s_vsync++;
+    s_prevTooLarge = 1;
+    frame_dump(0);
+    s_prevTooLarge = 0;
+    path_of(".zip", zip, sizeof zip);
+    shot_work_wait();
+    zip_is(zip, want, 5, "a tick before that cannot be copied");
 
     {
         /* a zip that cannot be written: the frame is kept loose, whole */

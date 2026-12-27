@@ -66,8 +66,9 @@ static int shot_zip_write(const ShotWrite *s, char *why, size_t whySize, const c
     int r;
 
     *kept = "";
-    if (s->frame == NULL) {
-        if (!s->frameFile) {
+    if (s->frame == NULL || s->beforeFile) {
+        /* one of the two is a file already: both go through files */
+        if (s->frame != NULL ? !shot_file_write(s->dump, s->frame, s->frameLen) : !s->frameFile) {
             snprintf(why, whySize, "no dump");
             return -1;
         }

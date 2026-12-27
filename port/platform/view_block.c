@@ -11,6 +11,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "rd_perf_rank.h" /* rd_perf_rank_fit_spread */
+
 void view_cam_add(ViewCam *c, const float eye[3], const float dir[3])
 {
     if (c->n == 0) {
@@ -35,6 +37,8 @@ void view_cam_add(ViewCam *c, const float eye[3], const float dir[3])
 
 static void view_fit_add(ViewFit *f, double x, double y)
 {
+    f->xMin = f->n == 0 || x < f->xMin ? x : f->xMin;
+    f->xMax = f->n == 0 || x > f->xMax ? x : f->xMax;
     f->n++;
     f->x += x;
     f->y += y;
@@ -43,27 +47,50 @@ static void view_fit_add(ViewFit *f, double x, double y)
     f->yy += y * y;
 }
 
-bool view_fit_of(const ViewFit *f, double *base, double *slope, double *r2)
+/* the R^2 that n unrelated points pass in one run of twenty: from Student's
+   t at 97.5 % with n - 2 degrees of freedom, its expansion about the normal
+   (within 0.3 % from 4 degrees on) */
+static double view_fit_chance(uint32_t n)
+{
+    const double v = (double)n - 2.0;
+    const double t = 1.959964 + 2.372270 / v + 2.822500 / (v * v) + 2.555850 / (v * v * v);
+
+    return t * t / (t * t + v);
+}
+
+int view_fit_of(const ViewFit *f, double *base, double *slope, double *r2, double *chance)
 {
     const double n = (double)f->n;
-    const double sxx = n * f->xx - f->x * f->x, syy = n * f->yy - f->y * f->y,
-                 sxy = n * f->xy - f->x * f->y;
+    double se;
 
-    /* no spread: a player standing still says nothing of either */
-    if (f->n < VIEW_BLOCK_FIT_MIN || sxx <= 1e-6 * n * f->xx || syy <= 1e-6 * n * f->yy) {
-        return false;
+    *base = *slope = *r2 = *chance = 0.0;
+    if (f->n < VIEW_BLOCK_FIT_MIN) {
+        return VIEW_FIT_FEW;
+    }
+    const double sxx = f->xx - f->x * f->x / n, syy = f->yy - f->y * f->y / n,
+                 sxy = f->xy - f->x * f->y / n;
+
+    if (!(f->x > 0.0) || !(sxx > 0.0) || sqrt(sxx / n) < VIEW_FIT_MIN_SPREAD * (f->x / n)) {
+        return VIEW_FIT_SPREAD;
     }
     *slope = sxy / sxx;
     *base = (f->y - *slope * f->x) / n;
-    *r2 = sxy * sxy / (sxx * syy);
-    return true;
+    if (!rd_perf_rank_fit_spread(f->n, f->x, f->y, f->xx, f->xy, f->yy, *slope, *base, &se)) {
+        return VIEW_FIT_SPREAD;
+    }
+    *r2 = syy > 0.0 ? sxy * sxy / (sxx * syy) : 0.0;
+    *chance = view_fit_chance(f->n);
+    return *r2 > *chance && *slope > 0.0 ? VIEW_FIT_GOOD : VIEW_FIT_CHANCE;
 }
 
-void view_stage_add(ViewStage *s, int stage, const ViewList0 *l)
+void view_stage_add(ViewStage *s, int stage, uint64_t settings, const ViewList0 *l)
 {
-    if (s->stage != stage) {
+    if (!s->open || s->stage != stage || s->settings != settings) {
         memset(s, 0, sizeof *s);
+        s->open = true;
         s->stage = stage;
+        s->settings = settings;
+        return;
     }
     if (l->timed) {
         view_fit_add(&s->tris, l->tris / 1000.0, l->ms);
@@ -134,14 +161,22 @@ static void view_models(Out *o, const RdLedgerBlock *m)
     view_put(o, " (no GPU time is measured a model)");
 }
 
-static void view_follows(Out *o, const char *what, const char *unit, const ViewFit *f)
+static void view_follows(Out *o, const char *what, const char *in, const char *unit,
+                         const ViewFit *f)
 {
-    double base, slope, r2;
+    double base, slope, r2, chance;
 
-    if (view_fit_of(f, &base, &slope, &r2)) {
+    switch (view_fit_of(f, &base, &slope, &r2, &chance)) {
+    case VIEW_FIT_GOOD:
         view_put(o, " %s R^2 %.2f (%.2f ms + %.3f ms %s)", what, r2, base, slope, unit);
-    } else {
-        view_put(o, " %s no spread", what);
+        break;
+    case VIEW_FIT_CHANCE:
+        view_put(o, " %s no relation shown (R^2 %.2f%s; chance alone reaches %.2f)", what, r2,
+                 slope > 0.0 ? "" : ", falling", chance);
+        break;
+    default:
+        view_put(o, " %s varied too little to tell (%.2f to %.2f%s)", what, f->xMin, f->xMax, in);
+        break;
     }
 }
 
@@ -163,19 +198,21 @@ static void view_list0(Out *o, const ViewList0 *l, const ViewStage *s)
         view_put(o, " (%.0f draws without one)", l->noBox);
     }
     if (l->targetMpx > 0.0) {
-        view_put(o, " on a target of %.2f Mpx", l->targetMpx);
+        view_put(o, " on a target of %.2f Mpx (the game's own 1x pixels, whatever the resolution)",
+                 l->targetMpx);
     }
     if (!l->timed) {
         return;
     }
     view_put(o, "; vertices against pixels: not measured");
     if (s != NULL && s->tris.n >= VIEW_BLOCK_FIT_MIN) {
-        view_put(o, ", a fit over this stage's %u blocks:", s->tris.n);
-        view_follows(o, "triangles", "a thousand", &s->tris);
+        view_put(o, ", a fit over %u blocks of this stage and these settings:", s->tris.n);
+        view_follows(o, "triangles", "k", "a thousand", &s->tris);
         view_put(o, ",");
-        view_follows(o, "boxes", "a Mpx", &s->boxes);
+        view_follows(o, "boxes", " Mpx", "a Mpx", &s->boxes);
     } else {
-        view_put(o, ", no fit under %u blocks of this stage", VIEW_BLOCK_FIT_MIN);
+        view_put(o, ", no fit under %u blocks of this stage and these settings",
+                 VIEW_BLOCK_FIT_MIN);
     }
 }
 

@@ -24,7 +24,8 @@ static CpuWhoThread *cpu_who_add(CpuWhoRead *r, uint64_t id, int role)
             return NULL;
         }
     }
-    if (r->n >= CPU_WHO_THREADS) {
+    /* many pipeline workers leave room for the render and sound threads */
+    if (r->n >= (role == CPU_WHO_COMPILE ? CPU_WHO_THREADS - 6 : CPU_WHO_THREADS)) {
         return NULL;
     }
     t = &r->t[r->n++];
@@ -86,7 +87,8 @@ static void cpu_who_search(const char *task, CpuWhoRead *out)
     }
 }
 
-void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoRead *out)
+void cpu_who_read(const char *proc, uint64_t game, const CpuWhoRead *prev, bool search,
+                  CpuWhoRead *out)
 {
     char path[400], buf[512];
     struct timespec ts;
@@ -97,7 +99,7 @@ void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoR
     out->atMs = ico_thread_now_ms();
     out->cores = (int)sysconf(_SC_NPROCESSORS_ONLN);
     snprintf(path, sizeof(path), "%s/self/task", proc);
-    (void)cpu_who_add(out, (uint64_t)thread_stat_tid(), CPU_WHO_GAME);
+    (void)cpu_who_add(out, game != 0 ? game : (uint64_t)thread_stat_tid(), CPU_WHO_GAME);
     for (int i = 0; prev != NULL && i < prev->n; i++) {
         (void)cpu_who_add(out, prev->t[i].id, prev->t[i].role);
     }
@@ -119,12 +121,16 @@ void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoR
         out->haveProcess = true;
         out->processNs = (uint64_t)ts.tv_sec * 1000000000ull + (uint64_t)ts.tv_nsec;
     }
-    snprintf(path, sizeof(path), "%s/stat", proc);
-    n = cpu_who_head(path, buf, sizeof(buf));
-    if (n < 0) {
-        out->machine.err = errno != 0 ? errno : EIO;
+    if (prev != NULL && prev->machine.err != 0) {
+        out->machine.err = prev->machine.err; /* refused once: not asked again */
     } else {
-        (void)cpu_who_parse_stat(buf, (size_t)n, sysconf(_SC_CLK_TCK), &out->machine);
+        snprintf(path, sizeof(path), "%s/stat", proc);
+        n = cpu_who_head(path, buf, sizeof(buf));
+        if (n < 0) {
+            out->machine.err = errno != 0 ? errno : EIO;
+        } else {
+            (void)cpu_who_parse_stat(buf, (size_t)n, sysconf(_SC_CLK_TCK), &out->machine);
+        }
     }
     out->tookMs = ico_thread_now_ms() - out->atMs;
 }
@@ -243,12 +249,14 @@ static bool cpu_who_thread_run(uint64_t id, uint64_t *ns)
     return ok;
 }
 
-void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoRead *out)
+void cpu_who_read(const char *proc, uint64_t game, const CpuWhoRead *prev, bool search,
+                  CpuWhoRead *out)
 {
     FILETIME a, b, k, u;
     int n = 0;
 
     (void)proc;
+    (void)game;
     memset(out, 0, sizeof(*out));
     out->atMs = ico_thread_now_ms();
     out->cores = ico_thread_cpu_count();
@@ -285,7 +293,8 @@ void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoR
 #include <time.h>
 #include <unistd.h>
 
-void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoRead *out)
+void cpu_who_read(const char *proc, uint64_t game, const CpuWhoRead *prev, bool search,
+                  CpuWhoRead *out)
 {
     thread_act_array_t list = NULL;
     mach_msg_type_number_t n = 0;
@@ -293,6 +302,7 @@ void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoR
     struct timespec ts;
 
     (void)proc;
+    (void)game;
     (void)prev;
     (void)search; /* the list is one call and carries the names: always */
     memset(out, 0, sizeof(*out));
@@ -348,9 +358,11 @@ void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoR
 
 #else
 
-void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoRead *out)
+void cpu_who_read(const char *proc, uint64_t game, const CpuWhoRead *prev, bool search,
+                  CpuWhoRead *out)
 {
     (void)proc;
+    (void)game;
     (void)prev;
     (void)search;
     (void)cpu_who_add;
@@ -361,15 +373,52 @@ void cpu_who_read(const char *proc, const CpuWhoRead *prev, bool search, CpuWhoR
 
 #endif
 
-size_t cpu_who_block(bool say, char *out, size_t cap)
+/* the log thread's last reading; lock held for a copy alone */
+static struct {
+    int lock, on; /* __atomic */
+    CpuWhoRead read;
+} s_whoTick;
+
+static void cpu_who_tick_lock(void)
 {
-    static CpuWhoRead s_last, s_now;
+    while (__atomic_exchange_n(&s_whoTick.lock, 1, __ATOMIC_ACQUIRE) != 0) {}
+}
+
+static void cpu_who_tick_unlock(void)
+{
+    __atomic_store_n(&s_whoTick.lock, 0, __ATOMIC_RELEASE);
+}
+
+void cpu_who_tick(const char *proc, uint64_t game, CpuWhoNames names, const void *list)
+{
+    static CpuWhoRead s_prev, s_next; /* the log thread's */
+    const char *name;
+    uint64_t id = 0;
+
+    for (int i = 0; names != NULL && (name = names(list, i, &id)) != NULL; i++) {
+        const int role = cpu_who_role(name);
+
+        if (role >= 0 && id != game) {
+            (void)cpu_who_add(&s_prev, id, role);
+        }
+    }
+    cpu_who_read(proc, game, &s_prev, false, &s_next);
+    s_next.ticked = true;
+    s_prev = s_next;
+    cpu_who_tick_lock();
+    s_whoTick.read = s_next;
+    cpu_who_tick_unlock();
+    __atomic_store_n(&s_whoTick.on, 1, __ATOMIC_RELEASE);
+}
+
+/* the reading made here, where no tick makes it */
+static void cpu_who_read_here(const CpuWhoRead *last, CpuWhoRead *now)
+{
     static unsigned s_block, s_missingFor, s_missing;
     unsigned missing = (1u << CPU_WHO_RENDER) | (1u << CPU_WHO_SOUND);
-    size_t n = 0;
 
-    for (int i = 0; i < s_last.n; i++) {
-        missing &= ~(1u << s_last.t[i].role);
+    for (int i = 0; i < last->n; i++) {
+        missing &= ~(1u << last->t[i].role);
     }
     if ((missing & ~s_missing) != 0) {
         s_missingFor = 0; /* one more went missing: looked for at once */
@@ -377,12 +426,28 @@ size_t cpu_who_block(bool say, char *out, size_t cap)
     s_missing = missing;
     s_missingFor = missing != 0 ? s_missingFor + 1u : 0u;
     s_block++;
-    cpu_who_read("/proc", &s_last, cpu_who_search_due(s_block, s_missingFor), &s_now);
+    cpu_who_read("/proc", 0, last, cpu_who_search_due(s_block, s_missingFor), now);
+}
+
+size_t cpu_who_block(bool say, char *out, size_t cap)
+{
+    static CpuWhoRead s_last, s_now;
+    static bool s_refusalSaid;
+    size_t n = 0;
+
+    if (__atomic_load_n(&s_whoTick.on, __ATOMIC_ACQUIRE)) {
+        cpu_who_tick_lock();
+        s_now = s_whoTick.read;
+        cpu_who_tick_unlock();
+    } else {
+        cpu_who_read_here(&s_last, &s_now);
+    }
     if (cap > 0) {
         out[0] = '\0';
     }
     if (say) {
-        n = cpu_who_text(&s_last, &s_now, out, cap);
+        n = cpu_who_text(&s_last, &s_now, !s_refusalSaid, out, cap);
+        s_refusalSaid = s_refusalSaid || (n > 0 && !s_now.machine.have);
     }
     s_last = s_now;
     return n;

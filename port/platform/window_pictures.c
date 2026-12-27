@@ -110,8 +110,9 @@ static int shot_press_take(ShotWrite *w, ShotHeld *held)
     if (w->frame != NULL && !rd_dump_prev_frame_mem(&w->before, &w->beforeLen)) {
         w->before = NULL;
         w->beforeLen = 0;
-    } else if (w->frameFile) {
-        w->beforeFile = rd_dump_prev_frame(w->prev);
+    }
+    if (w->before == NULL && (w->frame != NULL || w->frameFile)) {
+        w->beforeFile = rd_dump_prev_frame(w->prev); /* none: at once */
     }
     held->before = shot_ms_since(&t);
     if (rd_read_display_here(NULL, &tw, &th) && (w->px = malloc((size_t)tw * th * 4)) != NULL &&
