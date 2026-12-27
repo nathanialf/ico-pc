@@ -1,0 +1,401 @@
+/* settings_state_key_test.c: what the Save state and Load state shortcuts do
+ * (port/platform/window_shortcuts.c over settings_states_key.c) by where the
+ * game is, over the shared fixture (settings_fixture.h) with the real rules
+ * of where a state can be saved (port/game/state_rules.c) and a host of the
+ * test's that counts what is asked and what is refused.
+ *
+ * The table: play, the pause menu, Options, the Save states page, the title,
+ * a scene, a movie, the disc and the card busy, a room change, Permadeath,
+ * photo mode, a test room, save states off.  In play a save is the pause
+ * menu, one save there, play again, with no button of play acting on the
+ * menu; busy for a moment is waited for, busy for long is refused with its
+ * notice; what a pause does not end is refused without a pause.  A button
+ * pressed again, a second shortcut on the way and both in one step give one
+ * save.  A pause menu that does not come gives a notice.  CPU only. */
+#include "settings_fixture.h"
+#include "settings_states_key.h"
+#include "shortcuts.h"
+#include "state.h"
+#include "state_rules.h"
+#include "popup.h"
+#include "../../platform/window_shortcuts.h"
+
+enum {
+    SAVE = 1u << (ICO_T_STATE_SAVE - ICO_T_SHORTCUT_FIRST),
+    LOAD = 1u << (ICO_T_STATE_LOAD - ICO_T_SHORTCUT_FIRST),
+    PAGE = 1u << (ICO_T_STATES_PAGE - ICO_T_SHORTCUT_FIRST)
+};
+
+/* ------------------------------------------------------- the test's host */
+
+static IcoStateConds s_c; /* what the game shows; layout and pause filled per use */
+static int s_saveWaits;   /* a save asked for, its poll not come */
+static int s_saves, s_loads;
+static IcoStateResult s_refused; /* the last refusal shown, OK none */
+static int s_notices;
+static int s_savedLayout;
+static int s_loadWaits;
+
+static void conds(IcoStateConds *c)
+{
+    const IcoRegionInfo *rg = ico_region_cur();
+    *c = s_c;
+    c->layout = current_layout_id;
+    c->layout_pause = rg->layout_pause;
+    c->layout_count = LT_GAME_LAYOUT_COUNT;
+    c->stage = stage_no;
+    c->stage_title = rg->stage_title;
+    c->paused = current_layout_id != rg->layout_play;
+}
+
+static void refuse(IcoStateResult r)
+{
+    s_refused = r;
+    s_notices++;
+}
+
+/* the host step's end: ico_state_host_poll */
+static void poll(void)
+{
+    IcoStateConds c;
+    IcoStateResult r;
+
+    s_loadWaits = 0;
+    if (!s_saveWaits) {
+        return;
+    }
+    s_saveWaits = 0;
+    conds(&c);
+    r = ico_state_conditions(&c, 1, NULL);
+    if (r != ICO_STATE_OK) {
+        refuse(r);
+        return;
+    }
+    s_saves++;
+    s_savedLayout = current_layout_id;
+}
+
+static int hostRefused(void)
+{
+    IcoStateConds c;
+    IcoStateResult r;
+
+    conds(&c);
+    r = ico_state_conditions(&c, 0, NULL);
+    if (r == ICO_STATE_OK || r == ICO_STATE_CARD_BUSY || r == ICO_STATE_DISC_BUSY) {
+        return 0;
+    }
+    refuse(r);
+    return 1;
+}
+
+static int hostReady(void)
+{
+    IcoStateConds c;
+
+    conds(&c);
+    return ico_state_conditions(&c, 1, NULL) == ICO_STATE_OK;
+}
+
+static void hostSave(void)
+{
+    s_saveWaits = 1;
+}
+
+static int hostWaiting(void)
+{
+    return s_saveWaits;
+}
+
+static const UiStateKeyHost kKey = {hostRefused, hostReady, hostSave, hostWaiting};
+
+static int s_again;
+
+void ico_state_request_load_key(int slot, int pressed_again)
+{
+    s_again = pressed_again;
+    CHECK(slot == 1, "the Load state shortcut is slot 1 (%d)", slot);
+    s_loads++;
+    s_loadWaits = 1;
+}
+
+int ico_state_request_waiting(void)
+{
+    return s_saveWaits || s_loadWaits;
+}
+
+/* the page's host: there, so its shortcut has a page */
+static void list(UiStateSlotInfo out[UI_STATES_SLOTS])
+{
+    memset(out, 0, sizeof(UiStateSlotInfo) * UI_STATES_SLOTS);
+}
+
+static int request(int action, int slot, int *refusal)
+{
+    (void)action;
+    (void)slot;
+    *refusal = 0;
+    return 0;
+}
+
+static int canSave(void)
+{
+    return 1;
+}
+
+static void closed(void) {}
+
+static const UiStatesHost kPage = {list, request, canSave, closed};
+
+/* ------------------------------------------------------------- helpers */
+
+static void start(int stage)
+{
+    ui_settings_set_states_host(&kPage);
+    ui_state_key_set_host(&kKey);
+    memset(&s_c, 0, sizeof s_c);
+    s_c.available = 1;
+    s_c.disc_idle = 1;
+    s_saveWaits = s_loadWaits = s_saves = s_loads = s_notices = 0;
+    s_refused = ICO_STATE_OK;
+    enable_game_pause = 1;
+    stage_no = stage;
+    ui_popup_reset();
+    useConfig("version = 1\n");
+    fakeTables();
+    lt_ext_reset();
+    ui_settings_reset();
+    memset(pad, 0, sizeof(pad));
+    pad[0].ana[0] = pad[0].ana[1] = pad[0].ana[2] = pad[0].ana[3] = 128;
+    ui_set_language(UI_LANG_EN);
+    init_layout_texture(2);
+    settle(fxLayout(54), 4);
+}
+
+/* one pump: the presses, Start as la_game_loop takes it (unless the room
+   ignores it), the game's step, the poll */
+static int s_startIgnored;
+
+static int pump(unsigned bits, unsigned positional, int inPlay, int flags)
+{
+    int tapped = 0;
+
+    window_shortcuts_tick();
+    if (bits != 0) {
+        tapped = window_shortcuts_act(bits, positional, inPlay);
+    }
+    if (tapped && !s_startIgnored) {
+        lt_switch_layout(fxLayout(57));
+    }
+    frame(flags);
+    poll();
+    return tapped;
+}
+
+static void pumps(int n)
+{
+    for (int i = 0; i < n; i++) {
+        (void)pump(0, 0, 0, 0);
+    }
+}
+
+static void toPause(void)
+{
+    lt_switch_layout(fxLayout(57));
+    CHECK(settle(fxLayout(57), 40), "the pause menu");
+}
+
+/* --------------------------------------------------------------- tests */
+
+static void testPlay(void)
+{
+    const int play = fxLayout(54), pause = fxLayout(57);
+    const int resumes = s_resumes;
+
+    start(11);
+    CHECK(pump(SAVE, 0, 1, 0) == 1, "in play: Start tapped");
+    CHECK(ui_state_key_busy(), "on its way");
+    pumps(200);
+    CHECK(s_saves == 1 && s_savedLayout == pause, "one save, on the pause menu (%d, layout %d)",
+          s_saves, s_savedLayout);
+    CHECK(current_layout_id == play && s_resumes == resumes + 1 && !ui_state_key_busy(),
+          "and play again (%d, %d resumes)", current_layout_id, s_resumes - resumes);
+    CHECK(s_notices == 0, "no refusal");
+    /* a face button in play does it too */
+    CHECK(pump(SAVE, SAVE, 1, 0) == 1, "a face button in play");
+    pumps(200);
+    CHECK(s_saves == 2 && current_layout_id == play, "saves (%d)", s_saves);
+}
+
+/* the player goes on pressing: nothing on the menu acts, one save */
+static void testHands(void)
+{
+    const int play = fxLayout(54), pause = fxLayout(57);
+    int other = 0;
+
+    start(11);
+    (void)pump(SAVE, 0, 1, 0);
+    for (int i = 0; i < 200; i++) {
+        (void)pump(i % 3 == 0 ? SAVE | LOAD | PAGE : 0, 0, i == 0 || current_layout_id == play,
+                   i % 2 ? lt_ext_confirm_button() : 0x4000 /* Down */);
+        other |= current_layout_id != play && current_layout_id != pause;
+        if (s_saves == 1 && !ui_state_key_busy()) {
+            break;
+        }
+    }
+    CHECK(!other && current_layout_id != ui_settings_page_layout(UI_PAGE_MAIN),
+          "no choice was made on the menu");
+    CHECK(s_saves == 1 && s_loads == 0, "one save, no load (%d, %d)", s_saves, s_loads);
+    pumps(60);
+    CHECK(current_layout_id == play, "play (%d)", current_layout_id);
+
+    /* both in one step: the save alone */
+    start(11);
+    (void)pump(SAVE | LOAD, 0, 1, 0);
+    CHECK(s_loads == 0, "Save and Load together: no load");
+    pumps(200);
+    CHECK(s_saves == 1 && s_loads == 0, "one save (%d, %d)", s_saves, s_loads);
+}
+
+static void testMenus(void)
+{
+    const int pause = fxLayout(57);
+
+    start(11);
+    toPause();
+    CHECK(pump(SAVE, 0, 0, 0) == 0 && s_saves == 1 && s_savedLayout == pause,
+          "the pause menu: saved at once (%d)", s_saves);
+    pumps(100);
+    CHECK(current_layout_id == pause, "and the menu stays (%d)", current_layout_id);
+    CHECK(pump(SAVE | LOAD, SAVE | LOAD, 0, 0) == 0 && s_saves == 1 && s_loads == 0,
+          "a face button there keeps its menu job");
+    (void)pump(LOAD, 0, 0, 0);
+    CHECK(s_loads == 1, "Load there");
+    /* the pages over the pause menu */
+    pauseToMain();
+    CHECK(settle(ui_settings_page_layout(UI_PAGE_MAIN), 60), "Options");
+    (void)pump(SAVE, 0, 0, 0);
+    CHECK(s_saves == 2, "Options: saved (%d)", s_saves);
+    toPause();
+    (void)pump(PAGE, 0, 0, 0);
+    CHECK(settle(ui_settings_page_layout(UI_PAGE_STATES), 60), "the Save states page");
+    (void)pump(SAVE, 0, 0, 0);
+    CHECK(s_saves == 3 && s_notices == 0, "the Save states page: saved (%d)", s_saves);
+}
+
+/* a refusal without a pause: Start is not tapped, the notice's reason */
+static void refusedAt(const char *what, int inPlay, IcoStateResult want)
+{
+    s_notices = 0;
+    s_refused = ICO_STATE_OK;
+    const int tapped = pump(SAVE, 0, inPlay, 0);
+    pumps(100);
+    CHECK(!tapped && s_notices == 1 && s_refused == want && s_saves == 0,
+          "%s: one notice (%d), reason %d (want %d), no save (%d), Start %d", what, s_notices,
+          (int)s_refused, (int)want, s_saves, tapped);
+}
+
+static void testRefused(void)
+{
+    const int play = fxLayout(54);
+
+    start(11);
+    s_c.locked = 1;
+    refusedAt("Permadeath in play", 1, ICO_STATE_PERMADEATH);
+    start(11);
+    s_c.available = 0;
+    refusedAt("save states off", 1, ICO_STATE_OFF);
+    start(11);
+    s_c.unused = 1;
+    refusedAt("a test room", 1, ICO_STATE_PHOTO);
+    start(11);
+    s_c.movie = 1;
+    refusedAt("a movie", 1, ICO_STATE_MOVIE);
+    start(11);
+    s_c.stage_switch = 1;
+    refusedAt("a room change", 1, ICO_STATE_STAGE_SWITCH);
+    start(11);
+    refusedAt("a scene, where Start is not the pause", 0, ICO_STATE_NOT_PAUSED);
+    start(11);
+    enable_game_pause = 0;
+    refusedAt("play that cannot be paused", 1, ICO_STATE_NOT_PAUSED);
+    start(11);
+    toPause();
+    s_c.photo = 1;
+    refusedAt("photo mode", 0, ICO_STATE_PHOTO);
+    start(ico_region_cur()->stage_title);
+    refusedAt("the title", 0, ICO_STATE_NOT_PAUSED);
+
+    /* the pause menu does not come: a notice, and nothing is left waiting */
+    start(11);
+    s_startIgnored = 1;
+    CHECK(pump(SAVE, 0, 1, 0) == 1, "Start tapped");
+    pumps(UI_STATE_KEY_TICKS + 5);
+    s_startIgnored = 0;
+    CHECK(s_notices == 1 && s_refused == ICO_STATE_NOT_PAUSED && !ui_state_key_busy() &&
+              current_layout_id == play,
+          "a room that takes no Start: a notice (%d, %d)", s_notices, (int)s_refused);
+    toPause();
+    pumps(20);
+    CHECK(s_saves == 0 && current_layout_id == fxLayout(57),
+          "a later pause is the player's own (%d saves)", s_saves);
+}
+
+static void testBusy(void)
+{
+    const int play = fxLayout(54);
+
+    /* the disc reads for a moment: waited for on the menu */
+    start(11);
+    s_c.disc_idle = 0;
+    CHECK(pump(SAVE, 0, 1, 0) == 1, "the disc busy: the pause first");
+    pumps(45);
+    CHECK(s_saves == 0 && s_notices == 0, "waited for (%d, %d)", s_saves, s_notices);
+    s_c.disc_idle = 1;
+    pumps(60);
+    CHECK(s_saves == 1 && s_notices == 0 && current_layout_id == play, "then saved (%d)", s_saves);
+    /* for good: refused, and play again */
+    start(11);
+    s_c.card_busy = 1;
+    (void)pump(SAVE, 0, 1, 0);
+    pumps(200);
+    CHECK(s_saves == 0 && s_notices == 1 && s_refused == ICO_STATE_CARD_BUSY &&
+              current_layout_id == play && !ui_state_key_busy(),
+          "the card busy for long: its notice, and play (%d, %d)", s_notices, (int)s_refused);
+}
+
+static void testLoad(void)
+{
+    start(11);
+    CHECK(pump(LOAD, 0, 1, 0) == 0 && s_loads == 1, "Load in play: at once, no pause (%d)",
+          s_loads);
+    CHECK(s_again, "a key can be pressed again on the menu");
+    (void)pump(LOAD, LOAD, 1, 0);
+    CHECK(s_loads == 2 && !s_again, "a face button in play loads, but cannot there");
+    s_loads = 1;
+    /* a second press before its poll */
+    s_loadWaits = 1;
+    CHECK(window_shortcuts_act(LOAD, 0, 1) == 0 && s_loads == 1, "one load at a time (%d)",
+          s_loads);
+    CHECK(window_shortcuts_act(SAVE, 0, 1) == 0 && !ui_state_key_busy(), "no save over it");
+    s_loadWaits = 0;
+}
+
+int main(int argc, char **argv)
+{
+    snprintf(s_dir, sizeof(s_dir), "%s", argc > 1 ? argv[1] : ".");
+    setEnv("LC_ALL", NULL);
+    setEnv("LANG", "en_GB.UTF-8");
+    if (argc > 2) {
+        CHECK(ico_region_select(argv[2]) == 0, "the %s region", argv[2]);
+    }
+    testPlay();
+    testHands();
+    testMenus();
+    testRefused();
+    testBusy();
+    testLoad();
+    printf("settings_state_key_test%s%s: %s\n", argc > 2 ? " " : "", argc > 2 ? argv[2] : "",
+           failures ? "failed" : "ok");
+    return failures ? 1 : 0;
+}

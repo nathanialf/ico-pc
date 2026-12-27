@@ -2218,12 +2218,14 @@ What a player sees:
 - **Saving** is done from the pause menu (its Save states row, or the Save state shortcut for slot 1:
   F5 by default, [INPUT.md](INPUT.md#the-shortcuts)) and only while nothing else is under way: no stage change, no memory card save or load,
   no disc read in flight, no movie, not photo mode, the Extras credits or the music gallery. The
-  shortcut away from the pause menu says to pause first. A popup says "State saved to slot N" once the file
+  shortcut in play opens the pause menu, saves and goes back to play, and keeps the state it
+  replaced (the page's Bring back). A popup says "State saved to slot N" once the file
   is written; the slot shows the picture of the frame shown after the save (the pause menu in it),
   the area and the play time.
 - **Loading** works from the pause menu and from the title (Options > Extras > Save states), or the Load state
   shortcut (F9 by default) for slot 1, under the same conditions but the pause. The game comes back exactly where it was,
-  on the pause menu. A state saved by another version of the program that cannot be translated,
+  on the pause menu. The shortcut pressed again before the game goes on returns to the moment the
+  load replaced ([PLATFORM.md](PLATFORM.md#the-save-state-and-load-state-shortcuts)). A state saved by another version of the program that cannot be translated,
   from another disc or on another platform is refused (or continues from its checkpoint, as
   [PLATFORM.md](PLATFORM.md#save-states) words it), and so is a damaged file; the game goes on. A
   state whose memory fails the checks after it is put back is undone the same way. A setting

@@ -277,6 +277,11 @@ static int collect_add(Collect *c, const char *path)
         if (strstr(rel, "/dump-") != NULL) {
             return 0;
         }
+        /* nor do the state the Save state shortcut replaced and the picture
+           of the moment before a load (state.h): not the player's slots */
+        if (strstr(rel, "/slot1-replaced.") != NULL || strstr(rel, "/undo.png") != NULL) {
+            return 0;
+        }
         const char *slug = rel + 7, *sl = strchr(slug, '/');
         if (sl != NULL) {
             list_add(c->discs, sizeof(c->discs), slug, (size_t)(sl - slug));

@@ -161,14 +161,15 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 
 #include <SDL3/SDL.h>
 #include "rhi.h"
-#include "rhi_start_note.h" /* the backends' reasons in the failed-start box */
-#include "start_box.h"      /* that box's text */
-#include "video_start.h"    /* SDL's video with a second try (issue 244) */
-#include "modelpack.h"      /* model packs */
-#include "settings.h"       /* port/ui: Display > Model pack's "None installed" */
-#include "texpack.h"        /* PCSX2 texture packs */
-#include "texpack_export.h" /* Options > Extras > Export textures */
-#include "backup_host.h"    /* Options > Extras > Back up your data */
+#include "rhi_start_note.h"      /* the backends' reasons in the failed-start box */
+#include "start_box.h"           /* that box's text */
+#include "video_start.h"         /* SDL's video with a second try (issue 244) */
+#include "modelpack.h"           /* model packs */
+#include "settings.h"            /* port/ui: Display > Model pack's "None installed" */
+#include "settings_states_key.h" /* the Save state shortcut's host */
+#include "texpack.h"             /* PCSX2 texture packs */
+#include "texpack_export.h"      /* Options > Extras > Export textures */
+#include "backup_host.h"         /* Options > Extras > Back up your data */
 #include "window_host.h"
 #include "window_switch.h" /* ico_window_switch_end_text */
 #include "start_screen.h"  /* the first-run window's look */
@@ -2125,13 +2126,15 @@ static void remove_old_lettering(void)
 #endif
 
 /* Save states' [dev] keys (state.h ico_state_dev_set): state_save_at and
-   state_load_at "<tick>:<slot>", state_hash_at and state_dump_at "<tick>";
+   state_load_at "<tick>:<slot>" (a load's third field, ":<tick>": the load is
+   the shortcut's, pressed again there), state_hash_at and state_dump_at "<tick>";
    a value that does not parse is logged and left off. */
 static void setup_state_dev(const IcoIni *ini)
 {
     static const char *const keys[3] = {"state_save_at", "state_load_at", "state_hash_at"};
     unsigned int tick[3] = {0, 0, 0};
     int slot[3] = {0, 0, 0};
+    unsigned int back = 0;
     int i;
 
     for (i = 0; i < 3; i++) {
@@ -2140,12 +2143,14 @@ static void setup_state_dev(const IcoIni *ini)
         if (v == NULL || v[0] == '\0') {
             continue;
         }
-        if (ico_state_parse_at(v, &tick[i], i < 2 ? &slot[i] : NULL) != 0) {
+        if ((i == 1 ? ico_state_parse_load_at(v, &tick[i], &slot[i], &back)
+                    : ico_state_parse_at(v, &tick[i], i < 2 ? &slot[i] : NULL)) != 0) {
             fprintf(stderr, "state: [dev] %s = \"%s\" is not %s; ignored\n", keys[i], v,
                     i < 2 ? "<Main tick>:<slot 1-4>" : "a Main tick");
         }
     }
     ico_state_dev_set(tick[0], slot[0], tick[1], slot[1], tick[2]);
+    ico_state_dev_set_back(back);
     {
         const char *v = ico_ini_get(ini, "state_dump_at");
         unsigned int dump = 0;
@@ -2212,6 +2217,7 @@ static void states_list(UiStateSlotInfo out[UI_STATES_SLOTS])
         out[i].play_frames = in[i].play_frames;
         out[i].stage_no = in[i].stage_no;
         out[i].saved_at = in[i].saved_at;
+        out[i].replaced = in[i].replaced;
         snprintf(out[i].png_path, sizeof out[i].png_path, "%s", in[i].png_path);
     }
 }
@@ -2229,7 +2235,8 @@ static int states_request(int action, int slot, int *refusal_str)
         *refusal_str = UI_STR_STATES_OFF;
         return -1;
     }
-    if (action != UI_STATES_ACT_DELETE && ico_difficulty_states_locked()) {
+    if ((action == UI_STATES_ACT_SAVE || action == UI_STATES_ACT_LOAD) &&
+        ico_difficulty_states_locked()) {
         /* a Permadeath journey: the poll would refuse it the same
            (ico_state_conditions); said at once, nothing requested, in the
            save's or the load's words */
@@ -2248,6 +2255,8 @@ static int states_request(int action, int slot, int *refusal_str)
         ico_state_request_save(slot);
     } else if (action == UI_STATES_ACT_LOAD) {
         ico_state_request_load(slot);
+    } else if (action == UI_STATES_ACT_BACK) {
+        ico_state_request_restore(slot);
     } else {
         ico_state_request_delete(slot);
     }
@@ -2284,6 +2293,12 @@ static int states_other_version(char *body, size_t n)
     return 0;
 }
 
+/* the completion callback's actions past the page's (state.h) */
+enum { STATES_DONE_BACK = 3, STATES_DONE_RESTORE = 4 };
+
+/* the loaded notice with the way back in it: three lines to read */
+#define STATES_BACK_HOLD_S 6
+
 static void states_done(int action, int slot, IcoStateResult r, const char *detail, void *user)
 {
     static const int ok_str[3] = {UI_STR_STATES_SAVED, UI_STR_STATES_LOADED, UI_STR_STATES_DELETED};
@@ -2295,6 +2310,21 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
 
     (void)user;
     (void)detail; /* the log's (state_host.c done); no box names a detail */
+    if (action == STATES_DONE_BACK || action == STATES_DONE_RESTORE) {
+        if (r != ICO_STATE_OK) {
+            snprintf(body, sizeof body, "%s", ui_str((UiStrId)state_refusal_str(r)));
+        } else if (action == STATES_DONE_BACK) {
+            snprintf(body, sizeof body, "%s", ui_str(UI_STR_STATES_WENT_BACK));
+        } else {
+            snprintf(body, sizeof body, ui_str(UI_STR_STATES_BROUGHT_BACK), slot);
+        }
+        fprintf(stderr, "state: box (%s): %s\n",
+                action == STATES_DONE_BACK ? "the way back" : "bring back",
+                r == ICO_STATE_OK ? "done" : "the refusal");
+        s_states_from = "a key";
+        (void)ui_popup_push(ui_str(UI_STR_STATES), body);
+        return;
+    }
     ico_state_last_refusal(&f);
     via = action == UI_STATES_ACT_LOAD && ico_state_last_load_checkpoint(version, sizeof version);
     /* one box per request, chosen without the game (state_checkpoint.h
@@ -2318,6 +2348,12 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
         if (r == ICO_STATE_NOT_PAUSED && action == UI_STATES_ACT_LOAD) {
             /* a checkpoint load asked for in play (F9): the pause first */
             snprintf(body, sizeof body, "%s", ui_str(UI_STR_STATES_PAUSE_FIRST_LOAD));
+        } else if (action == UI_STATES_ACT_SAVE &&
+                   (r == ICO_STATE_NOT_PAUSED || r == ICO_STATE_MOVIE || r == ICO_STATE_PHOTO)) {
+            /* the Save state shortcut where the game has no pause to save in:
+               a scene, a movie, the title, photo mode, a test room (in play
+               it pauses by itself) */
+            snprintf(body, sizeof body, "%s", ui_str(UI_STR_STATES_NOT_HERE));
         } else if (r == ICO_STATE_PERMADEATH && action == UI_STATES_ACT_SAVE) {
             /* a save the poll refused on a Permadeath journey: the save's words */
             snprintf(body, sizeof body, "%s", ui_str(UI_STR_DIFF_STATES_SAVE_LOCKED));
@@ -2338,7 +2374,26 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
                 box_names[b], s_states_from);
     }
     s_states_from = "a key";
+    if (action == UI_STATES_ACT_LOAD && r == ICO_STATE_OK && ico_state_last_load_kept()) {
+        /* a load by the shortcut: how to go back, held a little longer */
+        const size_t at = strlen(body);
+
+        snprintf(body + at, sizeof body - at, "\n%s", ui_str(UI_STR_STATES_BACK_HOW));
+        (void)ui_popup_push_held(ui_str(UI_STR_STATES), body, STATES_BACK_HOLD_S);
+        return;
+    }
     (void)ui_popup_push(ui_str(UI_STR_STATES), body);
+}
+
+/* The Save state shortcut's host (port/ui/settings_states_key.h): slot 1 */
+static int state_key_refused(void)
+{
+    return ico_state_save_key_refused(1);
+}
+
+static void state_key_save(void)
+{
+    ico_state_request_save_key(1);
 }
 #endif
 
@@ -2412,6 +2467,12 @@ static void setup_states(const IcoIni *ini)
 
     ico_state_set_done_callback(states_done, NULL);
     ui_settings_set_states_host(&host);
+    {
+        static const UiStateKeyHost key = {state_key_refused, ico_state_save_key_ready,
+                                           state_key_save, ico_state_request_waiting};
+
+        ui_state_key_set_host(&key);
+    }
     /* Options > Extras > Back up your data / Restore from a backup */
     ico_backup_host_install();
 #endif

@@ -487,14 +487,18 @@ Delivery, as for the hint:
   press edges; player two's step works on a copy of the bindings and is never noted, so the second
   controller never fires a shortcut.
 - The window's main pump takes the latch after `ico_input_sdl_update`
-  (`port/platform/window_host.c` (`shortcut_dispatch`); [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)).
+  (`port/platform/window_host.c` (`shortcut_dispatch`), which hands it to
+  `port/platform/window_shortcuts.c` (`window_shortcuts_act`); [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)).
 
 The rules: nothing while `ui_settings_shortcut_blocked` gives a reason (Remap controls waiting for
 a press or in the ticks after one, the touch layout editor, the game's Button configuration
 screen); outside play (`ico_start_opens_pause` 0) a press whose bit is positional is dropped, so a
-face button or d-pad direction given to a shortcut keeps its menu meaning in the menus; Save state
-and Load state then go to `ico_state_request_save(1)` / `ico_state_request_load(1)`, whose own
-rules and notices decide; the two pages go to `ui_settings_states_key` /
+face button or d-pad direction given to a shortcut keeps its menu meaning in the menus; one save or
+load at a time (while a save in play is under way or a request waits for its poll every other press
+is dropped, and of two presses in one step Save state goes first); Save state then goes to
+`ui_state_key_press` (`port/ui/settings_states_key.h`: in play the pause menu, the save there and
+play again) and Load state to `ico_state_request_load_key(1, ...)`, whose own rules and notices
+decide ([PLATFORM.md](PLATFORM.md#the-save-state-and-load-state-shortcuts)); the two pages go to `ui_settings_states_key` /
 `ui_settings_achievements_key`, and when that asks for Start (in play) the window taps it through
 the Escape latch (below). On Android the pages open as on a computer (a controller's button, or a
 hardware keyboard's key).

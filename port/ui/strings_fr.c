@@ -1011,5 +1011,13 @@ const char *const
     [UI_STR_OPT_STAGE_KEEP] = "Garder les réglages entre les zones",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "Les valeurs changées dans Stage Setting (menu de débogage) restent quand la zone suivante se charge. Désactiver cette option les oublie.",
+    [UI_STR_STATES_BACK_HOW] =
+        "Pour revenir où vous étiez, appuyez\nmaintenant à nouveau sur Charger l'état.",
+    [UI_STR_STATES_WENT_BACK] = "Retour où vous étiez",
+    [UI_STR_STATES_NOT_HERE] = "Impossible d'enregistrer un état ici",
+    [UI_STR_STATES_ACT_BACK] = "Remettre",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "Remet l'état que le raccourci Sauvegarder l'état a remplacé. L'état actuel est gardé de la même façon.",
+    [UI_STR_STATES_BROUGHT_BACK] = "L'emplacement %d a retrouvé son état précédent",
 };
 /* clang-format on */

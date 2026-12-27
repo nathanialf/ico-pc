@@ -1949,3 +1949,15 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   code with a made-up frame: the press returns while another thread makes the zip, the entries, their order
   and bytes, one dump a press, what comes later added after it, the notice after both, a frame too large to
   copy, a tick before that cannot be copied, a zip that cannot be written (`window_pictures`; the window build).
+- `settings_state_key_test.c` (`settings_state_key`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`,
+  `_jun26`): what the Save state and Load state shortcuts do by where the game is
+  (`window_shortcuts.c`, `settings_states_key.c`) with the real rules of `state_rules.c`: play, the
+  pause menu, Options, the Save states page, the title, a scene, a movie, a room change, the disc and
+  the card busy, Permadeath, photo mode, a test room, off; key repeat and two shortcuts in one step.
+- `state_keys_test.c` (`state_keys`): the way back after a load by the shortcut: when it is open,
+  and the kept moment put back byte for byte over a game of the test's (`state_kept.inc`).
+- `state_replaced_test.c` (`state_replaced`): the state the Save state shortcut replaced, kept by
+  the writer and swapped back with its picture; `state_load_at`'s three fields.
+- `state_roundtrip_headless.cmake` MODE back (`state_roundtrip_headless_back`): the headless game
+  loads as the shortcut does, goes back, plays 40 ticks on, and the hash equals a run's that never
+  loaded. Needs the disc image; skipped without it and on a sanitizer build.

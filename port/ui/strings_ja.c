@@ -993,4 +993,12 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "エリア設定を次のエリアでも保持",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "デバッグメニューのStage Settingで変えた値を、次のエリアでもそのまま使います。オフにすると、次のエリアから元の値に戻ります。",
+    [UI_STR_STATES_BACK_HOW] =
+        "元の場面に戻るには、今すぐもう一度\n「ステートを読み込み」を押してください。",
+    [UI_STR_STATES_WENT_BACK] = "元の場面に戻りました",
+    [UI_STR_STATES_NOT_HERE] = "ここではステートを保存できません",
+    [UI_STR_STATES_ACT_BACK] = "元に戻す",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "ショートカットの保存で置きかわったステートを元に戻します。今のステートも同じように残ります。",
+    [UI_STR_STATES_BROUGHT_BACK] = "スロット%dを前のステートに戻しました",
 };

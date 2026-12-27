@@ -14,7 +14,8 @@
  * Never in a backup: the logs, ico-pc.ini (it names this device's disc
  * image and folders), the pipeline caches, the dumps, the extracted game
  * data, the texture and model packs, a save state's developer dumps
- * (states/<slug>/dump-*) and files still being written (*.tmp, *.part).
+ * (states/<slug>/dump-*) and files still being written (*.tmp, *.part),
+ * and states/<slug>/slot1-replaced.* and undo.png (state.h).
  *
  * A restore is two steps. ico_backup_restore checks the zip and unpacks it
  * into ICO_BACKUP_STAGING_PART in the user folder, then renames that to

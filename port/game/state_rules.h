@@ -89,6 +89,17 @@ int ico_state_settings_line(int slot, const char *saved_keys, const char *now_ke
    value. */
 int ico_state_parse_at(const char *s, unsigned int *tick, int *slot);
 
+/* state_load_at's value: ico_state_parse_at's "<tick>:<slot>" (*back 0), or
+   "<tick>:<slot>:<back tick>" (state.h ico_state_dev_set_back).  0, or -1
+   with all three 0. */
+int ico_state_parse_load_at(const char *s, unsigned int *tick, int *slot, unsigned int *back);
+
+/* The state the Save state shortcut replaced (ICO_STATE_SLOT_REPLACED) and
+   the slot's own change places, each with its picture; a slot with none
+   takes it.  0; -1 when there is none to put back, -2 when the files could
+   not be moved (as they were). */
+int ico_state_swap_replaced(const char *dir, int slot);
+
 /* The thumbnail: w x h RGBA (pitch w * 4) box-filtered to dw x dh RGBA
    (dw, dh at least 1, dw at most w; a dh above h repeats rows), alpha set
    opaque. */

@@ -126,6 +126,13 @@ static int texel(const char *name)
     return v;
 }
 
+static const char *name(const char *file)
+{
+    static char path[700];
+    snprintf(path, sizeof path, "%s/%s", s_dir, file);
+    return path;
+}
+
 static void step(void)
 {
     thumb_poll();
@@ -239,6 +246,35 @@ int main(int argc, char **argv)
     settle();
     shot_join();
     CHECK(s_shot.state == SHOT_NONE, "a loaded slot without a picture: none");
+
+    /* a state loaded in play comes up on the pause menu: that is no pause
+       the player opened, so no picture of the menu is taken */
+    clean();
+    current_layout_id = PLAY;
+    step();
+    current_layout_id = PAUSE;
+    const int asked = s_asked;
+    shot_from_slot(1);
+    settle();
+    CHECK(s_asked == asked, "a load in play asks for no picture of the menu (%d)", s_asked - asked);
+
+    /* the pause picture beside the moment a load replaces, and back */
+    clean();
+    pauseAsked();
+    answer(picture(44));
+    CHECK(!shot_settled(), "a save waits for it");
+    settle();
+    CHECK(shot_settled() && shot_move(name("undo.png")) && texel("undo.png") == 44 &&
+              texel("pause.png") == -1,
+          "moved beside the moment (%d)", texel("undo.png"));
+    CHECK(!shot_move(name("undo.png")) && texel("undo.png") == -1,
+          "none: nothing, and not an older one");
+    current_layout_id = PLAY;
+    step();
+    current_layout_id = PAUSE;
+    shot_none("back at a moment");
+    step();
+    CHECK(s_asked == asked + 1 && s_shot.state == SHOT_NONE, "none, and none asked for");
     clean();
     return ico_check_summary("state_shot");
 }

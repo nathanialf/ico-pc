@@ -1,0 +1,305 @@
+/* state_keys_test.c: the Load state shortcut's way back (../state_keys.h)
+ * and the moment it goes back to (../state_kept.inc, the code state_host.c
+ * includes) over a game of the test's, a few bytes, a room, a pause flag.
+ *
+ * The rules: a press loads; pressed again while the game has not gone on
+ * from the load it goes back, however long the pause lasts; once the game
+ * went on (or the room changed) it loads again, however soon; a bounce does
+ * neither; a load from a checkpoint has its ten seconds of the new room.
+ * The moment: every byte comes back, the pause picture with it; from the
+ * title nothing is kept, a page's load keeps nothing and lets an older
+ * moment go, no memory leaves the load to go on without one, and nothing is
+ * left in the folder.  CPU only. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "../../test/ico_check.h"
+#include "host_config.h"
+#include "host_fs.h"
+#include "state.h"
+#include "state_file.h"
+#include "state_keys.h"
+#include "state_rules.h"
+
+/* ------------------------------------------------- what state_host.c has */
+
+enum { SEC_GAME, SEC_SYMS, SEC_COUNT };
+
+typedef struct Copy {
+    void *p[SEC_COUNT];
+    uint64_t n[SEC_COUNT];
+} Copy;
+
+enum { TITLE = 1 };
+
+static unsigned char s_game[64];
+static int stage_no;
+static int s_paused, s_switch, s_no_memory;
+static double s_ms = 5000.0;
+static IcoStateHeader s_now;
+static char s_dir[512];
+static int s_frees;
+
+#define ico_thread_now_ms() (s_ms)
+#define ico_host_main_ticks() (7u)
+#define ico_host_vsync_count() (7u)
+#define ico_gs_play_frames() (7u)
+
+const char *ico_state_dir(void)
+{
+    return s_dir;
+}
+
+static int copy_live(Copy *c, const uint64_t *cap)
+{
+    (void)cap;
+    memset(c, 0, sizeof *c);
+    if (s_no_memory) {
+        return -1;
+    }
+    c->p[SEC_GAME] = malloc(sizeof s_game);
+    c->n[SEC_GAME] = sizeof s_game;
+    memcpy(c->p[SEC_GAME], s_game, sizeof s_game);
+    return 0;
+}
+
+static void copy_free(Copy *c)
+{
+    for (int i = 0; i < SEC_COUNT; i++) {
+        free(c->p[i]);
+    }
+    memset(c, 0, sizeof *c);
+    s_frees++;
+}
+
+static const IcoStateHeader *now_header(void)
+{
+    return &s_now;
+}
+
+static void sample(IcoStateConds *c)
+{
+    memset(c, 0, sizeof *c);
+    c->paused = s_paused;
+    c->stage = stage_no;
+    c->stage_title = TITLE;
+    c->stage_switch = s_switch;
+}
+
+/* state_shot.inc's three, on a pause picture that is a file or not */
+static int s_from, s_none;
+
+static void shot_from_slot(int slot)
+{
+    s_from = slot;
+}
+
+static void shot_none(const char *why)
+{
+    (void)why;
+    s_none++;
+}
+
+static int shot_move(const char *to)
+{
+    char p[700];
+    snprintf(p, sizeof p, "%s/pause.png", s_dir);
+    return ico_rename_replace(p, to) == 0;
+}
+
+#include "../state_kept.inc"
+
+/* ------------------------------------------------------------- the test's */
+
+static int there(const char *name)
+{
+    char p[700];
+    unsigned long long size;
+    long long mtime;
+    snprintf(p, sizeof p, "%s/%s", s_dir, name);
+    return ico_path_kind(p, &size, &mtime) == 0;
+}
+
+static void picture(void)
+{
+    char p[700];
+    snprintf(p, sizeof p, "%s/pause.png", s_dir);
+    FILE *f = fopen(p, "wb");
+    if (f != NULL) {
+        fputs("x", f);
+        fclose(f);
+    }
+}
+
+/* perform_load's order: the moment kept, the memory replaced, then the rest;
+   a loaded state is on the pause menu */
+static void load(int slot)
+{
+    if (slot == ICO_STATE_SLOT_KEPT) {
+        Copy stage;
+        const IcoStateHeader h = s_kept.h;
+        CHECK(kept_stage(&stage) == ICO_STATE_OK && stage.p[SEC_SYMS] != NULL,
+              "every section is there");
+        kept_before_load(1);
+        memcpy(s_game, stage.p[SEC_GAME], sizeof s_game);
+        copy_free(&stage);
+        stage_no = h.stage_no;
+        s_paused = 0;
+        shot_after_load(slot);
+        kept_after_load(1);
+        return;
+    }
+    kept_before_load(0);
+    memset(s_game, 0x40 + slot, sizeof s_game);
+    stage_no = 20 + slot;
+    s_paused = 1;
+    shot_after_load(slot);
+    kept_after_load(0);
+}
+
+/* the Load state shortcut, as perform_load_key */
+static IcoStateKeyDoes key(void)
+{
+    const IcoStateKeyDoes d = ico_state_load_key_does(&s_back, s_kept.held, s_ms);
+    if (d == ICO_STATE_KEY_LOADS) {
+        s_key_load = 1;
+        load(1);
+        s_key_load = 0;
+    } else if (d == ICO_STATE_KEY_GOES_BACK) {
+        load(ICO_STATE_SLOT_KEPT);
+    }
+    return d;
+}
+
+static void after(double ms)
+{
+    s_ms += ms;
+    kept_poll();
+}
+
+static void play(int stage)
+{
+    stage_no = stage;
+    s_paused = 0;
+    s_switch = 0;
+    for (size_t i = 0; i < sizeof s_game; i++) {
+        s_game[i] = (unsigned char)(i * 7 + (size_t)stage);
+    }
+    kept_poll();
+    s_ms += 10000.0;
+}
+
+static void testMoment(void)
+{
+    unsigned char was[sizeof s_game];
+
+    play(5);
+    memcpy(was, s_game, sizeof was);
+    CHECK(key() == ICO_STATE_KEY_LOADS && stage_no == 21 && s_from == 1, "the first press loads");
+    CHECK(ico_state_last_load_kept(), "and keeps the moment");
+    s_key_again = 0;
+    CHECK(!ico_state_last_load_kept() && s_kept.held,
+          "a face button cannot be pressed again on the menu: kept, not told");
+    s_key_again = 1;
+    after(100.0);
+    CHECK(key() == ICO_STATE_KEY_NOTHING && stage_no == 21, "a bounce does nothing");
+    after(300000.0);
+    CHECK(ico_state_last_load_kept(), "still open after five minutes of pause");
+    CHECK(key() == ICO_STATE_KEY_GOES_BACK && stage_no == 5 && memcmp(was, s_game, sizeof was) == 0,
+          "pressed again: the moment, every byte");
+    CHECK(s_none == 1 && !ico_state_last_load_kept(), "a moment in play has no pause picture");
+    after(1000.0);
+    CHECK(key() == ICO_STATE_KEY_LOADS && stage_no == 21, "and again: the slot");
+
+    /* a retry: the game went on, a moment later the slot again */
+    s_paused = 0;
+    after(700.0);
+    CHECK(!s_kept.held && !s_back.open, "the game went on: the moment is let go");
+    memset(s_game, 1, sizeof s_game);
+    CHECK(key() == ICO_STATE_KEY_LOADS && s_game[0] == 0x41, "a quick retry loads, one press");
+    s_paused = 0;
+    after(1000.0);
+}
+
+static void testPicture(void)
+{
+    play(6);
+    s_paused = 1;
+    picture();
+    CHECK(key() == ICO_STATE_KEY_LOADS && there("undo.png") && !there("pause.png"),
+          "loaded from the pause menu: its picture kept beside the moment");
+    after(1000.0);
+    s_from = 0;
+    CHECK(key() == ICO_STATE_KEY_GOES_BACK && s_from == ICO_STATE_SLOT_KEPT,
+          "and it comes back with it");
+    kept_drop("the game closes");
+    CHECK(!there("undo.png"), "nothing is left in the folder");
+}
+
+static void testNotKept(void)
+{
+    play(TITLE);
+    CHECK(key() == ICO_STATE_KEY_LOADS && !ico_state_last_load_kept(), "from the title: none");
+    after(1000.0);
+    CHECK(key() == ICO_STATE_KEY_LOADS, "so the next press loads");
+
+    play(7);
+    s_no_memory = 1;
+    CHECK(key() == ICO_STATE_KEY_LOADS && stage_no == 21 && !ico_state_last_load_kept(),
+          "no memory: the load goes on without a way back");
+    s_no_memory = 0;
+
+    play(8);
+    (void)key();
+    CHECK(ico_state_last_load_kept(), "kept");
+    const int frees = s_frees;
+    load(3); /* the Save states page's */
+    CHECK(!s_kept.held && !s_back.open && s_frees == frees + 1, "a page's load lets it go");
+    after(1000.0);
+    CHECK(key() == ICO_STATE_KEY_LOADS && stage_no == 21, "the shortcut is slot 1's again");
+    kept_drop("the test ends");
+}
+
+static void testRules(void)
+{
+    IcoStateBack b;
+    IcoStateBackSeen in = {1, 9, TITLE, 0, 0.0};
+
+    memset(&b, 0, sizeof b);
+    CHECK(ico_state_load_key_does(&b, 0, 0.0) == ICO_STATE_KEY_LOADS, "the program's first press");
+    ico_state_back_opened(&b, 0, 9, 1000.0);
+    in.now_ms = 1100.0;
+    CHECK(ico_state_back_step(&b, &in) == NULL && b.open, "on the loaded pause");
+    in.stage_switch = 1;
+    CHECK(ico_state_back_step(&b, &in) != NULL && !b.open, "a room change closes it");
+    CHECK(ico_state_back_step(&b, &in) == NULL, "once");
+
+    /* a checkpoint's load: the old room, the change, the new room */
+    ico_state_back_opened(&b, 1, 0, 10000.0);
+    in = (IcoStateBackSeen){0, 9, TITLE, 0, 10010.0};
+    CHECK(ico_state_back_step(&b, &in) == NULL && b.stage == 0, "before the change: not the room");
+    in.stage_switch = 1;
+    CHECK(ico_state_back_step(&b, &in) == NULL, "the change under way");
+    in = (IcoStateBackSeen){0, 12, TITLE, 0, 20000.0};
+    CHECK(ico_state_back_step(&b, &in) == NULL && b.stage == 12, "the room stands");
+    in.now_ms = 20000.0 + ICO_STATE_BACK_MS - 1.0;
+    CHECK(ico_state_back_step(&b, &in) == NULL && b.open, "ten seconds of it");
+    in.now_ms += 2.0;
+    CHECK(ico_state_back_step(&b, &in) != NULL && !b.open, "then closed");
+    ico_state_back_opened(&b, 1, 0, 0.0);
+    in = (IcoStateBackSeen){0, 9, TITLE, 0, ICO_STATE_BACK_ROOM_MS + 1.0};
+    CHECK(ico_state_back_step(&b, &in) != NULL, "a room that never comes");
+}
+
+int main(int argc, char **argv)
+{
+    snprintf(s_dir, sizeof s_dir, "%s", argc > 1 ? argv[1] : ".");
+    s_key_again = 1;
+    testRules();
+    testMoment();
+    testPicture();
+    testNotKept();
+    return ico_check_summary("state_keys");
+}

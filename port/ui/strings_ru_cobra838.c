@@ -1072,4 +1072,13 @@ const char *const ui_strings_ru_cobra838[UI_STR_COUNT] = {
     [UI_STR_STATS_WAY_DIRECT] = NULL,  /* "direct, timed" */
     [UI_STR_STATS_WAY_STEPS] = NULL,   /* "two steps, timed" */
     [UI_STR_STATS_WAY_NEVER] = NULL,   /* "direct, can't be timed" */
+    /* ---- new since v0.12.8: English until translated ---- */
+    /* "To go back to where you were,\npress Load state again now." */
+    [UI_STR_STATES_BACK_HOW] = NULL,
+    [UI_STR_STATES_WENT_BACK] = NULL, /* "Back to where you were" */
+    [UI_STR_STATES_NOT_HERE] = NULL,  /* "A state cannot be saved here" */
+    [UI_STR_STATES_ACT_BACK] = NULL,  /* "Bring back" */
+    /* "Puts back the state the Save state shortcut replaced. The one here now is kept the same way." */
+    [UI_STR_STATES_ACT_BACK_NOTE] = NULL,
+    [UI_STR_STATES_BROUGHT_BACK] = NULL, /* "Slot %d has its earlier state again" */
 };

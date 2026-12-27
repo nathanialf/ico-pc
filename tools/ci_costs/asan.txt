@@ -1807,6 +1807,13 @@ settings_stages 0.38
 settings_stages_cn 0.04
 settings_stages_jpn 0.06
 settings_stages_kor 0.07
+settings_state_key 1.0  # estimate: a pure CPU test, near settings_states
+settings_state_key_aug6 1.0  # estimate: a pure CPU test, near settings_states
+settings_state_key_cn 1.0  # estimate: a pure CPU test, near settings_states
+settings_state_key_jpn 1.0  # estimate: a pure CPU test, near settings_states
+settings_state_key_jun26 1.0  # estimate: a pure CPU test, near settings_states
+settings_state_key_kor 1.0  # estimate: a pure CPU test, near settings_states
+settings_state_key_ntsc 1.0  # estimate: a pure CPU test, near settings_states
 settings_states 2.50
 settings_states_aug6 1.40
 settings_states_cn 0.20
@@ -1882,6 +1889,7 @@ state_format 0.26
 state_frames 0.05
 state_guard 0.01
 state_host 0.06
+state_keys 0.05  # estimate: a pure CPU test
 state_shot 0.05  # estimate: a pure CPU test
 state_legacy 4.00
 state_legacy_gate 1.30
@@ -1905,7 +1913,9 @@ state_recover_py_refuse 0.06
 state_recover_py_win 0.03
 state_registry 0.01
 state_reloc 0.02
+state_replaced 0.05  # estimate: a pure CPU test
 state_roundtrip_headless 0.00
+state_roundtrip_headless_back 0.00  # estimate: skipped without the disc image, as its siblings
 state_roundtrip_headless_settings 0.00
 state_verdicts 0.05
 steam_shortcut 0.09

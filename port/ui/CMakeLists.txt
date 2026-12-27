@@ -110,7 +110,7 @@ set(_ui_sources
 # whose typedef.h has unprototyped declarations the port warnings reject
 ico_include_dirs(common _ico_ui_game_incs)
 set_source_files_properties(layout_ext.c menu_font.c menu_text.c menu_text_discs.c place_line.c popup.c settings.c start_lettering.c ui_fps_text.c
-                            settings_newgame.c settings_states.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
+                            settings_newgame.c settings_states.c settings_states_key.c settings_pause_rows.c settings_step.c ui_list.c settings_ra.c
                             settings_kb2.c settings_remap.c settings_wrap.c settings_dumps.c settings_journey.c
                             ui_hint.c gallery.c photo_ui.c ui_mouse.c touch_ui.c ui_fps.c
                             touch_edit_ui.c subtitle_text.c PROPERTIES
@@ -149,7 +149,8 @@ function(ico_ui_settings name)
     # Extras' Back up your data and Restore from a backup (settings_backup.c)
     # Extras' Add to the applications menu (settings_desktop.c)
     # the bug-report dumps folder by its full path (settings_dumps.c)
-    # the Save states page's cards, actions and F6 latch (settings_states.c)
+    # the Save states page's cards, actions and F6 latch (settings_states.c),
+    # the Save state shortcut in play (settings_states_key.c)
     # the pause menu's port rows' places, its Achievements row and the
     # Achievements page's shortcut (settings_pause_rows.c)
     # Extras > Unused content's host (settings_unused.c)
@@ -177,7 +178,7 @@ function(ico_ui_settings name)
     # hook, over port/game's tables: subtitles_ru_bobttz.c, subtitles_ru_cobra838.c,
     # subtitles_pt_br.c)
     target_sources(${name} PRIVATE settings.c settings_graphics.c settings_backup.c settings_desktop.c settings_dumps.c
-                                   settings_states.c settings_pause_rows.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_dev_rows.c settings_journey.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
+                                   settings_states.c settings_states_key.c settings_pause_rows.c settings_unused.c settings_variants.c settings_zoom_keep.c settings_dev_rows.c settings_journey.c settings_stages.c settings_light.c settings_ra.c settings_upscale.c settings_step.c settings_audio.c ui_list.c
                                    settings_newgame.c settings_difficulty.c settings_pads.c settings_kb2.c settings_remap.c settings_wrap.c settings_language.c ui_hint.c gallery.c photo_ui.c ui_mouse.c ui_mouse_geom.c
                                    ui_lang.c touch_edit_ui.c subtitle_text.c
                                    "${CMAKE_SOURCE_DIR}/port/game/subtitles_ru_bobttz.c"
@@ -283,6 +284,13 @@ ico_settings_test(settings_extras_test test/settings_extras_test.c)
 # host and a fake Continue screen; Extras has no Save states row (the other discs' runs: the pause
 # rows, Extras and the prompt on their numbers)
 ico_settings_test(settings_states_test test/settings_states_test.c)
+# settings_state_key_test: the Save state and Load state shortcuts by where the
+# game is (settings_states_key.c, port/platform/window_shortcuts.c) with the
+# rules of where a state can be saved (port/game/state_rules.c)
+ico_settings_test(settings_state_key_test test/settings_state_key_test.c)
+target_sources(settings_state_key_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform/window_shortcuts.c"
+                                               "${CMAKE_SOURCE_DIR}/port/game/state_rules.c")
+target_include_directories(settings_state_key_test PRIVATE "${CMAKE_SOURCE_DIR}/port/game")
 # settings_extra_test: more Settings menu tests; each settings test file
 # stays well under the source size cap (tools/check_no_rom.sh), so new
 # settings tests go in settings_extra_test.c or, once it is near the cap, in
@@ -394,6 +402,8 @@ if(ICO_RUN_TESTS)
                  COMMAND settings_extras_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
         add_test(NAME settings_states_${_slug}
                  COMMAND settings_states_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
+        add_test(NAME settings_state_key_${_slug}
+                 COMMAND settings_state_key_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
         # the marks on the disc's pages
         add_test(NAME settings_marks_${_slug}
                  COMMAND settings_marks_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
@@ -417,6 +427,9 @@ if(ICO_RUN_TESTS)
                          settings_extras_ntsc settings_extras_aug6 settings_extras_jun26
                          settings_states settings_states_jpn settings_states_kor settings_states_cn
                          settings_states_ntsc settings_states_aug6 settings_states_jun26
+                         settings_state_key settings_state_key_jpn settings_state_key_kor
+                         settings_state_key_cn settings_state_key_ntsc settings_state_key_aug6
+                         settings_state_key_jun26
                          settings_adapter settings_adapter_jpn settings_adapter_kor settings_adapter_cn
                          settings_step settings_step_jpn settings_step_kor settings_step_cn
                          settings_backup settings_backup_jpn settings_backup_kor settings_backup_cn

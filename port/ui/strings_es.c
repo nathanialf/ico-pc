@@ -999,5 +999,13 @@ const char *const ui_strings_es[UI_STR_COUNT] =
     [UI_STR_OPT_STAGE_KEEP] = "Mantener los ajustes entre zonas",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "Los valores que cambias en Stage Setting (menú de depuración) siguen al cargar la zona siguiente. Al desactivarlo se olvidan.",
+    [UI_STR_STATES_BACK_HOW] =
+        "Para volver a donde estabas,\npulsa Cargar estado otra vez ahora.",
+    [UI_STR_STATES_WENT_BACK] = "De vuelta a donde estabas",
+    [UI_STR_STATES_NOT_HERE] = "Aquí no se puede guardar un estado",
+    [UI_STR_STATES_ACT_BACK] = "Recuperar",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "Recupera el estado que reemplazó el atajo Guardar estado. El actual se conserva del mismo modo.",
+    [UI_STR_STATES_BROUGHT_BACK] = "La ranura %d tiene de nuevo su estado anterior",
 };
 /* clang-format on */

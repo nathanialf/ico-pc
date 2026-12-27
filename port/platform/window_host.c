@@ -56,7 +56,8 @@
 #include "sched.h"
 #include "settings.h"
 #include "settings_journey.h"
-#include "shortcuts.h"        /* the shortcuts' presses: shortcut_dispatch */
+#include "shortcuts.h"
+#include "window_shortcuts.h" /* the shortcuts' presses: shortcut_dispatch */
 #include "start_music_host.h" /* the start-up screen's music */
 #include "startup_retry.h"
 #include "texpack.h"
@@ -5622,59 +5623,22 @@ void ico_window_close(void)
 }
 
 /* The shortcuts pressed in this pump's input step (port/input/shortcuts.h;
-   the main pump only): nothing while Remap controls captures, in the touch
-   layout editor or on the game's Button configuration screen
-   (ui_settings_shortcut_blocked); outside play a face button or d-pad
-   source keeps its menu meaning (the menus read those by position), so
-   such a press is dropped there; Save state and Load state ask for slot 1
-   (state.h: the save states' own rules and notices decide), the two pages
-   go through their keys as F6 did (in play the window taps Start, the
-   pause menu opens the page). Each dropped press: `shortcut: <name>
-   ignored: <why>`, the first 8 then every 100th. */
+   the main pump only): window_shortcuts.h acts on them; Start tapped when
+   one needs the pause menu first */
 static void shortcut_dispatch(void)
 {
-    static unsigned long s_ignored;
     unsigned positional;
     const unsigned bits = ico_shortcuts_take(&positional);
     IcoCaptureState c;
 
+    window_shortcuts_tick();
     if (bits == 0) {
         return;
     }
     capture_state(&c);
-    const int inPlay = ico_start_opens_pause(&c);
-    const char *blocked = ui_settings_shortcut_blocked();
-    for (int n = 0; n < ICO_T_SHORTCUTS; n++) {
-        const char *why = blocked;
-
-        if (!(bits & (1u << n))) {
-            continue;
-        }
-        if (why == NULL) {
-            why = ico_shortcut_menu_reason(n, inPlay, (positional & (1u << n)) != 0);
-        }
-        if (why != NULL) {
-            if (ico_shortcuts_line_due(++s_ignored)) {
-                fprintf(stderr, "shortcut: %s ignored: %s\n", ico_shortcut_title(n), why);
-            }
-            continue;
-        }
-        switch (ICO_T_SHORTCUT_FIRST + n) {
-        case ICO_T_STATE_SAVE:
-            ico_state_request_save(1);
-            break;
-        case ICO_T_STATE_LOAD:
-            ico_state_request_load(1);
-            break;
-        default:
-            if ((ICO_T_SHORTCUT_FIRST + n == ICO_T_STATES_PAGE
-                     ? ui_settings_states_key
-                     : ui_settings_achievements_key)(inPlay)) {
-                ico_input_escape(1, &c);
-                ico_input_escape(0, NULL);
-            }
-            break;
-        }
+    if (window_shortcuts_act(bits, positional, ico_start_opens_pause(&c))) {
+        ico_input_escape(1, &c);
+        ico_input_escape(0, NULL);
     }
 }
 

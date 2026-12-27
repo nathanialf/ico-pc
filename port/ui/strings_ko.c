@@ -1003,4 +1003,12 @@ const char *const
                 [UI_STR_OPT_STAGE_KEEP] = "다음 구역에서도 스테이지 설정 유지",
                 [UI_STR_OPT_STAGE_KEEP_NOTE] =
                     "디버그 메뉴의 Stage Setting에서 변경한 값이 다음 구역에서도 유지됩니다. 끄면 다음 구역부터 원래 값으로 돌아갑니다.",
+                [UI_STR_STATES_BACK_HOW] =
+                    "있던 곳으로 돌아가려면 지금\n상태 불러오기를 한 번 더 누르세요.",
+                [UI_STR_STATES_WENT_BACK] = "있던 곳으로 돌아왔습니다",
+                [UI_STR_STATES_NOT_HERE] = "여기서는 상태를 저장할 수 없습니다",
+                [UI_STR_STATES_ACT_BACK] = "되돌리기",
+                [UI_STR_STATES_ACT_BACK_NOTE] =
+                    "단축키 저장으로 교체된 이전 상태를 되돌립니다. 지금 상태도 같은 방식으로 보관됩니다.",
+                [UI_STR_STATES_BROUGHT_BACK] = "슬롯 %d에 이전 상태가 돌아왔습니다",
 };

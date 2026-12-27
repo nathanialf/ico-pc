@@ -2,10 +2,15 @@
 
 ## New
 
+- The Save state shortcut (F5 at first) now works while you play: the game pauses for a moment, saves to slot 1 and goes on by itself. Before, it only told you to pause first.
+- Loaded a state by mistake? Press the Load state shortcut (F9 at first) again while the game is still paused after the load, and you are back where you were, even if you had not saved. Once you go on playing, one press loads slot 1 again as always.
+- When the Save state shortcut replaces the state in slot 1, the older one is kept. Choose Bring back on slot 1 of the Save states page to get it back.
+- A controller's face button given to Save state now saves during play.
 - On a Chromebook that draws with its graphics chip through OpenGL, the pause menu says which way the 3D scenes are drawn and whether the game has timed it.
 
 ## Fixed
 
+- After a state was loaded during play, a state saved in that same pause could get a picture with the pause menu in it.
 - Android save states made with v0.12.8 resume where they were saved. Until version 1.0 a state from another version may still go back to its last checkpoint.
 - On some Chromebooks, with OpenGL ES, the game could settle on a slow way of sending textures to the graphics chip while it was starting, and stay slow until it was closed. It now keeps checking while you play and changes over when the other way is quicker.
 - In the model viewer, animated models such as Yorda, the guards and the shadows ran slower than still ones, most of all on Chromebooks: the frame number on screen made the game send new text to the graphics chip on every step. Numbers that change all the time, here and in the frame rate counter, play time and progress notes, no longer do that once each digit has been shown.

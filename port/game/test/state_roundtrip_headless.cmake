@@ -1,7 +1,7 @@
 # port/game/test/state_roundtrip_headless.cmake: the save states' tests in
 # the headless program, run as
 #   cmake -DICO_PC=<headless ico_pc> -DISO=<disc image> -DPAD=<pad script>
-#         -DDIR=<work folder> -DMODE=<roundtrip|settings> [-DSANITIZE=<list>]
+#         -DDIR=<work folder> -DMODE=<roundtrip|settings|back> [-DSANITIZE=<list>]
 #         [-DPYTHON=<python3> -DTOOL=<tools/state_region_diff.py> -DMAP=<ico_pc.map>]
 #         -P state_roundtrip_headless.cmake
 # Each run copies the headless program into an empty folder (its
@@ -45,6 +45,15 @@
 # ignore_demo_camera 1 -> ..."), no "state: refused" and the run to its
 # last tick.
 #
+# MODE back (state_roundtrip_headless_back): the Load state shortcut and its
+# way back. The first run saves slot 1 at 440 and plays to 700, where
+# [dev] state_load_at=700:1:455 loads it as the shortcut does (the moment at
+# 700, in play, kept) and presses again at 455, still on the pause menu: the
+# run is back at 700 and goes on to 740, where the hash is logged. The
+# second run makes the same save and never loads. Passes when the hashes at
+# 740 are the same (the moment came back exactly), the first log has the
+# keep, the load and the way back, and neither has a "state: refused".
+#
 # Skipped without the disc image and on a sanitizer build (save states are
 # off there by design, port/game/state_host.c).
 
@@ -52,8 +61,10 @@ cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/chec
 set(_name "state_roundtrip_headless")
 if(MODE STREQUAL "settings")
     set(_name "state_roundtrip_headless_settings")
+elseif(MODE STREQUAL "back")
+    set(_name "state_roundtrip_headless_back")
 elseif(NOT MODE STREQUAL "roundtrip")
-    message(FATAL_ERROR "${_name}: MODE is roundtrip or settings, not \"${MODE}\"")
+    message(FATAL_ERROR "${_name}: MODE is roundtrip, settings or back, not \"${MODE}\"")
 endif()
 if(SANITIZE)
     message("${_name}: skipped (a sanitizer build, -fsanitize=${SANITIZE}: save states are off)")
@@ -195,6 +206,44 @@ if(MODE STREQUAL "roundtrip")
         file(REMOVE_RECURSE ${_dumps})
     endif()
     message("${_name}: ${_saved}\n${_loaded}\n${_h1} (twice)\n${_masked}")
+elseif(MODE STREQUAL "back")
+    set(_hash 740)
+    foreach(_run back plain)
+        set(_dev "state_save_at=${_save}:1\nstate_hash_at=${_hash}\n")
+        if(_run STREQUAL "back")
+            string(APPEND _dev "state_load_at=${_end}:1:455\n")
+        endif()
+        state_run("${DIR}/${_run}" "${_dev}" "${_config}" 760 _text)
+        set(_log "${DIR}/${_run}/logs/ico-pc.log")
+        state_common("${_text}" "${_log}" _bad)
+        string(REGEX MATCHALL "state: refused [^\n]*" _refused "${_text}")
+        foreach(_r IN LISTS _refused)
+            string(APPEND _bad "\n  ${_r}")
+        endforeach()
+        string(REGEX MATCHALL "state: hash [0-9a-f]+ of arena\\+gdata\\+gbss at tick ${_hash}"
+               _h_${_run} "${_text}")
+        list(LENGTH _h_${_run} _n)
+        if(NOT _n EQUAL 1)
+            string(APPEND _bad "\n  ${_n} \"state: hash\" lines at ${_hash}, not 1 (${_log})")
+        endif()
+        if(_run STREQUAL "back")
+            foreach(_line "state: the moment before the load kept in memory \\(stage ${_stage}, Main tick ${_end}, in play\\)"
+                    "state: loaded slot 1 \\(saved at Main tick ${_save}"
+                    "state: back at the moment the last load replaced \\(stage ${_stage}, Main tick ${_end}\\)")
+                if(NOT _text MATCHES "${_line}")
+                    string(APPEND _bad "\n  no \"${_line}\" line (${_log})")
+                endif()
+            endforeach()
+        endif()
+    endforeach()
+    if(NOT _h_back STREQUAL _h_plain)
+        string(APPEND _bad "\n  the hashes differ: \"${_h_back}\" after the way back,"
+               " \"${_h_plain}\" without a load")
+    endif()
+    if(_bad)
+        message(FATAL_ERROR "${_name}: ${_bad}")
+    endif()
+    message("${_name}: ${_h_back} (after the way back and without a load)")
 else()
     # the save: the first run, with two simulation keys set, stops 20
     # ticks after it

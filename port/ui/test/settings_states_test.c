@@ -836,6 +836,27 @@ static void testActions(void)
     CHECK(s_requests == 0 && s_sounds[2] > neg, "Cross on an empty slot: nothing asked (%d)",
           s_requests);
     s_canSave = 1;
+
+    /* the Save state shortcut replaced slot 1's state: a fourth action, with
+       its note, asked at once (it can be put back the same way); slot 4 has
+       none */
+    s_slots[0].replaced = 1;
+    moveTo(sl, 0);
+    idle(40);
+    for (int k = 0; k < 4 && strcmp(txt(c[0][2]), "Bring back") != 0; k++) {
+        press(0x2000);
+    }
+    CHECK(strcmp(txt(c[0][2]), "Bring back") == 0, "slot 1: \"%s\"", txt(c[0][2]));
+    const int asked = s_requests;
+    press(lt_ext_confirm_button());
+    CHECK(s_requests == asked + 1 && s_reqAct == UI_STATES_ACT_BACK && s_reqSlot == 1,
+          "Bring back: asked at once (%d, action %d, slot %d)", s_requests - asked, s_reqAct,
+          s_reqSlot);
+    moveTo(sl, 3);
+    for (int k = 0; k < 4; k++) {
+        CHECK(strcmp(txt(c[3][2]), "Bring back") != 0, "slot 4 offers none");
+        press(0x2000);
+    }
 }
 
 /* Load asks at once; Save over a slot in use and Delete ask twice within
@@ -1159,6 +1180,14 @@ static void testStatusFits(void)
         }
         s_slots[3].loadable = 1;
         s_slots[3].refusal_str = 0;
+        /* the fourth action's note */
+        s_slots[3].replaced = 1;
+        idle(40);
+        for (int k = 0; k < 4 && strcmp(txt(c[3][2]), ui_str(UI_STR_STATES_ACT_BACK)) != 0; k++) {
+            press(0x2000);
+        }
+        statusFits(ln, "Bring back", c[0], date, ui_str(UI_STR_STATES_ACT_BACK_NOTE));
+        s_slots[3].replaced = 0;
         idle(40);
         /* a Permadeath journey's */
         ico_difficulty_reset();
@@ -1184,7 +1213,7 @@ static void testStatusFits(void)
     }
     ico_opt_set_ui_language(-1);
     ui_set_language(UI_LANG_EN);
-    CHECK(s_fitChecked == UI_LANG_TABLES * 16, "every status text was measured (%d)", s_fitChecked);
+    CHECK(s_fitChecked == UI_LANG_TABLES * 17, "every status text was measured (%d)", s_fitChecked);
 }
 
 /* Every page's note on this disc in every language, wrapped as its row

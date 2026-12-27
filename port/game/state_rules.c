@@ -110,11 +110,13 @@ int ico_state_slot_path(char *out, size_t size, const char *dir, int slot, const
     if (size > 0) {
         out[0] = '\0';
     }
-    if (slot < 1 || slot > ICO_STATE_SLOT_SWITCH || dir == NULL || dir[0] == '\0') {
+    if (slot < 1 || slot > ICO_STATE_SLOT_REPLACED || dir == NULL || dir[0] == '\0') {
         return -1;
     }
-    n = slot == ICO_STATE_SLOT_SWITCH ? snprintf(out, size, "%s/renderer-switch%s", dir, ext)
-                                      : snprintf(out, size, "%s/slot%d%s", dir, slot, ext);
+    n = slot == ICO_STATE_SLOT_SWITCH     ? snprintf(out, size, "%s/renderer-switch%s", dir, ext)
+        : slot == ICO_STATE_SLOT_KEPT     ? snprintf(out, size, "%s/undo%s", dir, ext)
+        : slot == ICO_STATE_SLOT_REPLACED ? snprintf(out, size, "%s/slot1-replaced%s", dir, ext)
+                                          : snprintf(out, size, "%s/slot%d%s", dir, slot, ext);
     if (n < 0 || (size_t)n >= size) {
         if (size > 0) {
             out[0] = '\0';
@@ -149,6 +151,11 @@ void ico_state_list_dir(const char *dir, const IcoStateHeader *now,
 
         memset(s, 0, sizeof *s);
         s->why_not = ICO_STATE_EMPTY;
+        /* the state the Save state shortcut replaced in slot 1, by its header */
+        s->replaced =
+            i == 0 && h != NULL &&
+            ico_state_slot_path(path, sizeof path, dir, ICO_STATE_SLOT_REPLACED, ".ics") == 0 &&
+            ico_state_file_read_header(path, h) == ICO_STATE_OK;
         if (h == NULL || ico_state_slot_path(path, sizeof path, dir, i + 1, ".ics") != 0) {
             continue;
         }
@@ -226,6 +233,74 @@ int ico_state_parse_at(const char *s, unsigned int *tick, int *slot)
     *tick = (unsigned int)t;
     if (slot != NULL) {
         *slot = (int)n;
+    }
+    return 0;
+}
+
+int ico_state_parse_load_at(const char *s, unsigned int *tick, int *slot, unsigned int *back)
+{
+    const char *c = s != NULL ? strchr(s, ':') : NULL;
+    char first[32];
+
+    *back = 0;
+    c = c != NULL ? strchr(c + 1, ':') : NULL;
+    if (c == NULL) {
+        return ico_state_parse_at(s, tick, slot);
+    }
+    *tick = 0;
+    *slot = 0;
+    if ((size_t)(c - s) >= sizeof first) {
+        return -1;
+    }
+    memcpy(first, s, (size_t)(c - s));
+    first[c - s] = '\0';
+    if (ico_state_parse_at(c + 1, back, NULL) != 0) {
+        return -1;
+    }
+    if (ico_state_parse_at(first, tick, slot) != 0) {
+        *back = 0;
+        return -1;
+    }
+    return 0;
+}
+
+int ico_state_swap_replaced(const char *dir, int slot)
+{
+    static const char *const exts[2] = {".ics", ".png"};
+    char now[1100], old[1100], mid[1120];
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        int had, back;
+
+        if (ico_state_slot_path(now, sizeof now, dir, slot, exts[i]) != 0 ||
+            ico_state_slot_path(old, sizeof old, dir, ICO_STATE_SLOT_REPLACED, exts[i]) != 0) {
+            return i == 0 ? -1 : 0;
+        }
+        snprintf(mid, sizeof mid, "%s.swap.tmp", now);
+        had = file_exists(now);
+        back = file_exists(old);
+        if (i == 0 && !back) {
+            return -1;
+        }
+        if (had && ico_rename_replace(now, mid) != 0) {
+            if (i == 0) {
+                return -2;
+            }
+            continue;
+        }
+        if (back && ico_rename_replace(old, now) != 0) {
+            if (had) {
+                (void)ico_rename_replace(mid, now);
+            }
+            if (i == 0) {
+                return -2;
+            }
+            continue;
+        }
+        if (had) {
+            (void)ico_rename_replace(mid, old);
+        }
     }
     return 0;
 }

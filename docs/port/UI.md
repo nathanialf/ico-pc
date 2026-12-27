@@ -2306,7 +2306,9 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   line's baseline is on line 226, under the screen's edge (issue 257). A slot not in use reads `UI_STR_STATES_EMPTY`; one that is in use
   but cannot load is greyed (`lt_ext_set_dim`) and, with the cursor on it, the status line gives the
   host's `refusal_str` (a `%s` and the colon before it cut off, `statesPlain`).
-- **Actions**: Save (only where `can_save()`), Load and Delete (only on a slot in use), stepped
+- **Actions**: Save (only where `can_save()`), Load and Delete (only on a slot in use) and Bring
+  back (`UI_STATES_ACT_BACK`, only where `replaced`: the state the Save state shortcut replaced in
+  slot 1; at once, as it can be put back the same way; its note is the status line), stepped
   by Left and Right in that order (`statesStepAct`; the arrows show while two or more apply); the
   choice is kept per slot while it is still possible. Cross (`statesPerform`) asks the host
   (`request`): 0 is accepted (the result is the host's popup, and the cards are listed again at

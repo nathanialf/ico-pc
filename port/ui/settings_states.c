@@ -13,8 +13,9 @@
  * last card's date ends on line 190; the status line below it is the other
  * pages' note row, two lines of text inside the screen): the slot's picture
  * (an image row, 72 x 54), "Slot N" (selectable) with the action at the
- * right (Save | Load | Delete, stepped by Left and Right; Save only where
- * the host says saves are allowed, Load and Delete only on a slot in use),
+ * right (Save | Load | Delete | Bring back, stepped by Left and Right; Save
+ * only where the host says saves are allowed, Load and Delete only on a slot
+ * in use, Bring back where the Save state shortcut replaced a state),
  * the area and the play time, and the date.  Up and Down move between the
  * cards, Cross does the action; Save over a slot in use and Delete ask for
  * a second Cross within two seconds (the status line says so).  The
@@ -57,6 +58,7 @@ extern void NEGATIVE_SE(void);
 static UiStatesHost s_statesHost;
 static int s_statesHostSet;
 
+#define STATES_ACTS (UI_STATES_ACT_BACK + 1)
 #define ST_CONFIRM_SECONDS 2
 #define ST_STATUS_LINES 2  /* the status line's room: a note row's two lines */
 #define ST_RELIST_TICKS 30 /* the listing is cheap; the picture appears a few frames after a save */
@@ -280,17 +282,19 @@ static void statesList(void)
 
 static int statesActAvail(int slot, int act)
 {
-    return act == UI_STATES_ACT_SAVE ? statesCanSave() : s_stInfo[slot].present != 0;
+    return act == UI_STATES_ACT_SAVE   ? statesCanSave()
+           : act == UI_STATES_ACT_BACK ? s_stInfo[slot].replaced != 0
+                                       : s_stInfo[slot].present != 0;
 }
 
 /* the action the slot shows: the one chosen if it is still possible, else
-   the first possible one (Save, Load, Delete); -1 when there is none */
+   the first possible one (Save, Load, Delete, Bring back); -1 when there is none */
 static int statesActOf(int slot)
 {
     if (s_stAct[slot] >= 0 && statesActAvail(slot, s_stAct[slot])) {
         return s_stAct[slot];
     }
-    for (int a = UI_STATES_ACT_SAVE; a <= UI_STATES_ACT_DELETE; a++) {
+    for (int a = UI_STATES_ACT_SAVE; a < STATES_ACTS; a++) {
         if (statesActAvail(slot, a)) {
             return a;
         }
@@ -301,7 +305,7 @@ static int statesActOf(int slot)
 static int statesActCount(int slot)
 {
     int n = 0;
-    for (int a = UI_STATES_ACT_SAVE; a <= UI_STATES_ACT_DELETE; a++) {
+    for (int a = UI_STATES_ACT_SAVE; a < STATES_ACTS; a++) {
         n += statesActAvail(slot, a);
     }
     return n;
@@ -311,6 +315,7 @@ static int statesActStr(int act)
 {
     return act == UI_STATES_ACT_SAVE   ? UI_STR_STATES_ACT_SAVE
            : act == UI_STATES_ACT_LOAD ? UI_STR_STATES_ACT_LOAD
+           : act == UI_STATES_ACT_BACK ? UI_STR_STATES_ACT_BACK
                                        : UI_STR_STATES_ACT_DELETE;
 }
 
@@ -318,8 +323,8 @@ static int statesActStr(int act)
 static void statesStepAct(int slot, int dir)
 {
     int a = statesActOf(slot);
-    for (int k = 0; k < 3 && a >= 0; k++) {
-        a = stepIndex(a, 3, dir);
+    for (int k = 0; k < STATES_ACTS && a >= 0; k++) {
+        a = stepIndex(a, STATES_ACTS, dir);
         if (statesActAvail(slot, a)) {
             s_stAct[slot] = a;
             return;
@@ -476,6 +481,8 @@ void ui__states_refresh(int cur)
         }
         snprintf(buf, sizeof(buf), ui_str(UI_STR_STATES_CONFIRM), w);
         statesStatus(buf);
+    } else if (on >= 0 && statesActOf(on) == UI_STATES_ACT_BACK) {
+        statesStatus(ui_str(UI_STR_STATES_ACT_BACK_NOTE));
     } else if (on >= 0 && s_stInfo[on].present && s_stInfo[on].refusal_str > 0) {
         statesPlain(s_stInfo[on].refusal_str, buf, sizeof(buf));
         statesStatus(buf);

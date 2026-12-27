@@ -497,18 +497,18 @@ A change takes effect the next time you start the game.
   **Player** row: press Left or Right on it to switch between Ico's controls
   and Yorda's keys.
   Under the heading **Shortcuts**, before the hint row, are four actions of
-  their own: **Save state** (F5 at first: saves to slot 1 from the pause
-  menu), **Load state** (F9: loads slot 1), **Save states page** (F6: opens
+  their own: **Save state** (F5 at first: saves to slot 1), **Load state**
+  (F9: loads slot 1; pressed again right after a load it takes you back), **Save states page** (F6: opens
   the [Save states](#save-states) page) and **Achievements page** (no key at
   first: opens the [Achievements](#achievements) page). Give one any key, a
   mouse button or a controller button; none of them is on a controller at
-  first. Load state and the two pages work in play and in the pause menu.
-  Save state works only in the pause menu, as F5 always has: in play the
-  game says to pause first. A face button or a d-pad direction given to a
+  first. All four work in play and in the pause menu; [Save
+  states](#the-save-state-and-load-state-shortcuts) has what the first two
+  do. A face button or a d-pad direction given to a
   shortcut works during play only, because in the menus it keeps its usual
-  job; so a face button or a d-pad direction can never save a state: give
-  Save state a key, a shoulder button, a stick click or another button
-  instead. Nothing happens while this page waits for a press. Giving a shortcut's key to
+  job. So a face button can save and load during play, but it cannot take
+  you back after a load, which is done on the pause menu: for that give Load
+  state a key, a shoulder button, a stick click or another button. Nothing happens while this page waits for a press. Giving a shortcut's key to
   another action leaves the shortcut without one instead of swapping. Only
   the first player's controller uses them. **Reset to defaults** puts F5, F9
   and F6 back.
@@ -1527,9 +1527,10 @@ you saved.
 
 Choose a slot and press Left or Right to pick **Save**, **Load** or
 **Delete**, then press the confirm button. Saving over a slot that is in
-use, and deleting, ask you to press again within two seconds. Saving is
-only possible from the pause menu, so from the title screen the page only
-loads and deletes. A slot that cannot be loaded (it was saved on another
+use, and deleting, ask you to press again within two seconds. Slot 1 can
+also offer **Bring back** (see
+[the shortcuts](#the-save-state-and-load-state-shortcuts)). There is
+nothing to save on the title screen, so there the page does not offer Save. A slot that cannot be loaded (it was saved on another
 disc, for example) is greyed, and the line under the cards says why. A
 setting never stops a state from loading: it loads with the settings you
 have now, whatever they were when it was saved. The one it keeps is **Video
@@ -1537,10 +1538,8 @@ mode**: a state saved in the other of 50 Hz and 60 Hz plays in its own until
 you restart the game. A state keeps the journey's [Difficulty](#difficulty) with it:
 loading one brings back the difficulty and the knock-down count it was
 saved with. On a journey with Permadeath on, save states are off: none can be
-saved or loaded, and a state made on such a journey never loads. After a load the game is back on the pause menu, on **Save states**. On
-a computer, F5 saves to slot 1 and F9 loads it; both are rows of
-[Remap controls](#controls), where they can have another key or a
-controller button. On Windows and Android a
+saved or loaded, and a state made on such a journey never loads. After a load the game is back on the pause menu, on **Save states**.
+On Windows and Android a
 state carries over to a later version of the game when the part of the game
 it was saved in has not changed and the game can be sure it resumes it
 exactly. On Linux, the Steam Deck and Mac count on a state resuming where it
@@ -1568,10 +1567,44 @@ checkpoint the game cannot find, has nothing to continue from; the message
 then says so. A state made before states kept
 their difficulty takes the gameplay rows it was made with as its difficulty.
 Your
-achievements keep counting as before and are not taken back by a load. The
-states are kept in the `states` folder of your
+achievements keep counting as before and are not taken back by a load, nor
+by going back after one. The states are kept in the `states` folder of your
 [user folder](PORTABLE_MODE.md#where-your-saves-are), apart from your memory
 card saves.
+
+### The Save state and Load state shortcuts
+
+Both use slot 1. On a keyboard they are F5 and F9 at first; both are rows of
+[Remap controls](#controls), where they can have another key or a controller
+button (on a phone too, with a controller).
+
+**Save state** works in play and in the pause menu, and never asks first. In
+play the pause menu opens for a moment, the state is saved, and the game goes
+on by itself. If the disc or the memory card is busy just then, it waits
+about a second before giving up. Where the game cannot be paused (during a
+scene or a movie, on the title screen, in photo mode) nothing is saved and a
+message says so. On a journey with Permadeath on nothing is saved either.
+
+When slot 1 already held a state, that older state is kept aside. To get it
+back, open the **Save states** page, choose slot 1 and press Left or Right
+until it says **Bring back**. The two states change places, so choosing it
+again undoes that too. One older state is kept: the next Save state replaces
+it. Deleting slot 1 deletes both. The kept state is not one of the four
+slots, and a [backup](#extras) leaves it out.
+
+**Load state** loads slot 1 at once, with no question, so trying a hard part
+again is always one press. If you pressed it by mistake, **press it again
+while the game is still paused after the load**: you are back where you were,
+even if you had not saved. There is no hurry, as it works for as long as you
+stay in that pause; the message after the load says so. Once you go on
+playing, Load state loads slot 1 again, and the moment from before the load
+is gone. It is also gone when you close the game or load a state from the
+Save states page. If the state continued from its last checkpoint instead,
+the game comes back in play, and you have ten seconds to press Load state
+again.
+
+Loading from the Save states page works as before and cannot be taken back:
+the page shows each state's picture, area and date before you choose.
 
 ## Photo mode
 

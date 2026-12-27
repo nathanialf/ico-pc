@@ -538,11 +538,14 @@ typedef struct UiStateSlotInfo {
     int stage_no;             /* for ui__settings_area_name */
     long long saved_at;       /* time(NULL) */
     char png_path[260];       /* "" when none */
+    int replaced;             /* the state the Save state shortcut replaced here is kept
+                                 (slot 1 alone): Bring back is offered */
 } UiStateSlotInfo;
 
 #define UI_STATES_ACT_SAVE 0
 #define UI_STATES_ACT_LOAD 1
 #define UI_STATES_ACT_DELETE 2
+#define UI_STATES_ACT_BACK 3 /* the state the shortcut replaced back in the slot */
 
 typedef struct UiStatesHost {
     /* fills out[0..UI_STATES_SLOTS-1] */

@@ -709,7 +709,9 @@ themselves are [PLATFORM.md](PLATFORM.md#save-states).
     same check, keeping the verdict per slot with the file's size and time so a rebuild of the
     list does not read it again (`slot_permadeath`).
   - The port writes no state on its own: every state comes from `perform_save` (the page, the
-    hotkey, `[dev] state_save_at`), which the conditions above gate.
+    shortcut, `[dev] state_save_at`), which the conditions above gate. The moment a load by the
+    shortcut keeps is a copy in memory made past the load's own refusals, so none is made or gone
+    back to on such a journey.
 - **Section sizes of another build's state**: its reg and audio sections lack the FRESH blocks
   it was saved without, so the read takes their sizes as bounds (`LoadCtx.xb`) and
   `check_sizes` checks the exact sum from the translation's offsets.

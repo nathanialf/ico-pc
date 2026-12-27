@@ -951,6 +951,40 @@ state without one loads as before). Another disc, a Permadeath journey and the m
 stay refused. The way, the table of the released builds and the log lines:
 [SAVES.md](SAVES.md#loading-a-state-from-its-checkpoint).
 
+#### The Save state and Load state shortcuts
+
+- **Save state in play** (`port/ui/settings_states_key.c`): what a pause does not end is refused
+  with its notice and no pause (`ico_state_save_key_refused`); else the window taps Start, the
+  pause menu's proc takes the pad while the flow is on (`ui__state_key_pause`, from
+  `ui__ach_key_pause`), waits up to `UI_STATE_KEY_TICKS` (60) for `ico_state_save_key_ready` (the
+  disc, the card, the last save's file, the pause picture), asks for the save, and once the poll has
+  made the copy closes the menu as Back does. So the state is taken at the paused point every save
+  has: the threads wait where they wait in any pause, and nothing in the file differs. A pause menu
+  that does not come within 60 ticks: the save is asked for all the same, for its refusal.
+- **The state replaced** (`ico_state_request_save_key`, slot 1): the writer renames the old file to
+  `slot1-replaced.ics` once the new one is written whole, just before it takes the place
+  (`ico_state_file_keep_old`), the picture with it. `ico_state_request_restore` swaps the two (the
+  page's Bring back, action 4). Delete of slot 1 removes it; a page's save leaves it; it is in no
+  listing and no backup.
+- **The way back** (`ico_state_request_load_key`; rules `port/game/state_keys.h`, the moment
+  `port/game/state_kept.inc`): past every refusal and before anything changes, a load by the
+  shortcut copies the live memory as a save does and holds it. The request made again while the
+  way back is open puts it back through `perform_load` (slot `ICO_STATE_SLOT_KEPT`, reported as
+  action 3), checks and all. It is open until the game goes on: `systemStatus[5]` 0, another stage
+  or a stage switch; after a load from a checkpoint, which comes back in play, for 10 s of the new
+  room. A press within 0.6 s of a load or a way back is a bounce. No fixed time while paused: a
+  timed offer would turn a quick retry into a way back to the death. In memory and not a file, so a
+  load waits for no write and nothing outlives the run; the moment is let go when the way back
+  closes, on another load, when the system is low on memory and at the end, and a load that finds
+  no memory for it goes on without one. From the title nothing is kept. The pause picture that went
+  with it waits as `undo.png` (not in a backup, removed at the next start if a crash left it).
+- **The lines**: `state: the moment before the load kept in memory (stage N, Main tick N, in
+  play|paused): N ms`, `state: the moment before the load is let go: <why>`, `state: back at the
+  moment the last load replaced (...)`, `state: slot 1: the state it held is kept (...)`,
+  `state: slot 1: the state it held before the shortcut's save is back`, `state: Load state pressed
+  again within 0.6 s of a load: nothing done`, and `shortcut: Save state in play: ...`,
+  `shortcut: Save state done: back to the game`, `shortcut: Save state given up: <why>`.
+
 **Delete** removes `slot<n>.ics` and `slot<n>.png`. **The listing** (`ico_state_list`) reads the
 four headers and checks each against this run (`loadable`, `why_not`; a slot of another build of
 this format is checked through its `syms` section, [Across versions](SAVE_STATE_VERSIONS.md#across-versions); a slot it
@@ -960,6 +994,8 @@ simulation keys.
 
 **The [dev] keys** (`main_host.c` reads them, `ico_state_dev_set`): `state_save_at = "<tick>:<slot>"`
 and `state_load_at = "<tick>:<slot>"` save and load once when the Main tick reaches the value
+(a third field, `"<tick>:<slot>:<back>"`, makes the load the Load state shortcut's and presses it
+again at the first tick from `<back>` on after it)
 (the save under the same conditions as any other, so the game must be paused);
 `state_hash_at = "<tick>"` logs `state: hash <xxh3-64> of arena+gdata+gbss at tick N` each time the
 tick reaches it (again after a load brought the tick back), and `state_dump_at = "<tick>"` writes
@@ -1357,9 +1393,9 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   (`port/input/shortcuts.h`), and `shortcut_dispatch` (`port/platform/window_host.c`, the main pump
   only, right after `ico_input_sdl_update`) acts on them: nothing while
   `ui_settings_shortcut_blocked` gives a reason; outside play a press from a face or d-pad source
-  only is dropped (the menus keep those by position); Save state and Load state ask for slot 1
-  (`ico_state_request_save(1)`, `ico_state_request_load(1)`: latched and done at the next quiescent
-  point, [Saving and loading](#saving-and-loading)). The pages: `window_host.c` asks
+  only is dropped (the menus keep those by position); Save state and Load state use slot 1
+  ([their section](#the-save-state-and-load-state-shortcuts)). What each press does is
+  `port/platform/window_shortcuts.c` (`window_shortcuts_act`), free of SDL. The pages: `window_host.c` asks
   `ico_start_opens_pause` (`port/input/mouse_look.h`: play on the play layout itself, not a scene's,
   where Start skips the scene) and hands the answer to `ui_settings_states_key` (`port/ui/settings.c`)
   or `ui_settings_achievements_key` (`port/ui/settings_pause_rows.c`), which latch the press as the
@@ -1374,10 +1410,8 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   (`enable_game_pause` 0) and on any other screen; on Android it works as elsewhere. The lines (the
   ignored ones and the others each the first 8, then every 100th): `shortcut: <Name> ignored: <why>`
   from the dispatch (`Remap controls is waiting for a press`, `the touch layout editor is open`, `a
-  face button or the d-pad keeps its menu meaning outside play`, for Save state with `, and Save
-  state saves only from the pause menu: give Save state a key or another button`: the save's own
-  rule, `state_rules.c`, refuses it in play, so such a source never saves;
-  `ico_shortcut_menu_reason`, `shortcuts.c`, ctest `shortcuts`, ...), and the Save states page's
+  face button or the d-pad keeps its menu meaning outside play` from `ico_shortcut_menu_reason`,
+  `shortcuts.c`, ctest `shortcuts`; `a state is being saved or loaded`; ...), and the Save states page's
   own: `shortcut: Save states page in play: Start pressed, the pause menu first`, `shortcut: Save
   states page opened`, `shortcut: Save states page closed (back to the game)`, `shortcut: Save
   states page ignored: <save states are off|photo mode is open|on the title (...)|the game cannot

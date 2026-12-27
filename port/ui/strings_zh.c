@@ -949,4 +949,11 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "換區域時保留場景設定",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "在除錯選單的 Stage Setting 中改過的數值，載入下一個區域後仍會保留。關閉後，下一個區域會使用原本的數值。",
+    [UI_STR_STATES_BACK_HOW] = "若要回到讀取之前，\n請現在再按一次讀取狀態。",
+    [UI_STR_STATES_WENT_BACK] = "已回到讀取之前",
+    [UI_STR_STATES_NOT_HERE] = "這裡無法儲存狀態",
+    [UI_STR_STATES_ACT_BACK] = "復原",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "復原被儲存狀態快速鍵取代的狀態。目前的狀態也會以相同方式保留。",
+    [UI_STR_STATES_BROUGHT_BACK] = "欄位 %d 已恢復為先前的狀態",
 };
