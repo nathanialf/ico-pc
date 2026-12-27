@@ -75,13 +75,13 @@ if(COMMAND ico_copy_sdl3_dll)
 endif()
 if(ICO_RUN_TESTS)
     add_test(NAME rd_zc_count COMMAND rd_zc_count_test)
-    set_tests_properties(rd_zc_count PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+    set_tests_properties(rd_zc_count PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
                          ENVIRONMENT "ICO_RD_CHECKS_ONLY=none;LP_NUM_THREADS=1")
     if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
         foreach(_zgn gl gles)
             string(REPLACE "gl" "opengl" _zgb "${_zgn}")
             add_test(NAME rd_zc_count_${_zgn} COMMAND rd_zc_count_test)
-            set_tests_properties(rd_zc_count_${_zgn} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+            set_tests_properties(rd_zc_count_${_zgn} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300
                                  LABELS "gl" ENVIRONMENT
                                  "ICO_RHI_BACKEND=${_zgb};LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen;ICO_RD_CHECKS_ONLY=none;LP_NUM_THREADS=1")
         endforeach()

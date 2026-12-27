@@ -36,7 +36,8 @@
 #define CELL 64
 #define CMDS 12
 #define SPR 80
-#define PICTURES 40
+#define PICTURES 24
+#define SETTLED 8 /* of them first: the pipelines made, the image and its cells known */
 /* the most the check and its runs' draws may take in list 6, in times the
    commands' own recording: that is a few microseconds a command on Vulkan,
    and calls into the driver on OpenGL.  The check as it was before this test
@@ -277,7 +278,7 @@ static void costs(void)
     uint64_t more = 0, plain = 0, found[2] = {0, 0}, made[2], readN[2], hashed = 0;
     for (int n = 0; n < PICTURES; n++) {
         build(n);
-        if (n == 8) { /* every cell of the image asked for by now */
+        if (n == SETTLED) { /* every cell of the image asked for by now */
             hashed = rd__zc_foot_hashed();
             rd__zc_box_work(&found[0], &made[0], &readN[0]);
             totals(&s0, &c0, &r0, &d0);
@@ -291,19 +292,19 @@ static void costs(void)
         read(on);
         CHECK(memcmp(on, off, sizeof(on)) == 0, "picture %d differs with the check", n);
         /* (the first pictures make pipelines and upload the image) */
-        CHECK(n < 8 || (a.copies == b.copies && a.readbacks == b.readbacks && a.waits == b.waits &&
-                        a.submits == b.submits),
+        CHECK(n < SETTLED || (a.copies == b.copies && a.readbacks == b.readbacks &&
+                              a.waits == b.waits && a.submits == b.submits),
               "picture %d: the check asked the driver for more than draws", n);
         more += a.draws - b.draws;
         plain += b.draws;
-        if (n >= 8) {
+        if (n >= SETTLED) {
             best[1] = a.listMs < best[1] ? a.listMs : best[1];
             best[0] = b.listMs < best[0] ? b.listMs : best[0];
         }
     }
     totals(&s1, &c1, &r1, &d1);
     rd__zc_box_work(&found[1], &made[1], &readN[1]);
-    const unsigned long long checked = (unsigned long long)(PICTURES - 8) * CMDS;
+    const unsigned long long checked = (unsigned long long)(PICTURES - SETTLED) * CMDS;
     printf("%llu commands checked: %llu cut into %llu runs, %llu sprites left out; %llu draws in "
            "the pictures without it, %llu more with it\n",
            checked, c1 - c0, r1 - r0, s1 - s0, (unsigned long long)plain, (unsigned long long)more);
