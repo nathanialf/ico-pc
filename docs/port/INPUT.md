@@ -416,8 +416,8 @@ same on every platform and live as config text, parsed by the same code as a pla
 
 The rows live in `[input.kb]`, `[input.mouse]` and `[input.pad]`, one key per target name (`l2`,
 `r2`, `l1`, `r1`, `triangle`, `circle`, `cross`, `square`, `select`, `l3`, `r3`, `start`, `up`,
-`right`, `down`, `left`, `lstick_up` .. `rstick_right`, `hint`, an action: see below, and the four
-shortcuts `state_save`, `state_load`, `states_page`, `achievements_page`: [The
+`right`, `down`, `left`, `lstick_up` .. `rstick_right`, `hint`, an action: see below, and the five
+shortcuts `state_save`, `quick_save`, `state_load`, `states_page`, `achievements_page`: [The
 shortcuts](#the-shortcuts)), the value a name, a comma list or an
 array of names, or `"none"`; `[input.kb]` also has `walk`. `[input.kb2]` holds Yorda's keys (her
 rows' target names, the d-pad's and `walk`, keys only, every row empty by default) and `[input] keyboard_p2`
@@ -461,14 +461,18 @@ apart from `bindings.c` so that a build without `config.toml` does not pull in t
 
 ### The shortcuts
 
-Four targets after `hint` are actions of the port, not pad buttons (`port/input/input.h`,
-`ICO_T_SHORTCUT_FIRST` .. `ICO_T_SHORTCUT_FIRST + ICO_T_SHORTCUTS - 1`): `state_save` (save
-states' slot 1), `state_load` (slot 1), `states_page` (the Save states page) and
+Five targets after `hint` are actions of the port, not pad buttons (`port/input/input.h`,
+`ICO_T_SHORTCUT_FIRST` .. `ICO_T_SHORTCUT_FIRST + ICO_T_SHORTCUTS - 1`): `state_save` (on the
+pause menu), `quick_save` (in play too), `state_load` (all three save states' slot 1, one constant:
+`port/platform/state.h` `ICO_STATE_SHORTCUT_SLOT`), `states_page` (the Save states page) and
 `achievements_page` (the Achievements page). Their defaults are `[input.kb]` `state_save = "F5"`,
-`state_load = "F9"` and `states_page = "F6"`; the Achievements page has none, and no shortcut has a
+`quick_save = "F7"`, `state_load = "F9"` and `states_page = "F6"`; the Achievements page has none, and no shortcut has a
 mouse or gamepad default (`default_text`). Options > Controls > Remap controls lists them under the
 heading "Shortcuts" ([UI.md](UI.md)). A file that never changed them gains no line: the writer
 writes a row only when it differs from the default or the file names it (`ico_input_write_bindings`).
+`quick_save` came later than the other rows: a file with no `kb.quick_save` line that gives F7 to
+another action, to `walk` or to Yorda's keys keeps that, and the row has no key
+(`port/input/input_config.c` `quick_save_default`: `input: quick save has no key: ...`).
 Yorda's keys have no shortcut rows (`ico_kb2_row_read` refuses them: `input: ignoring
 "kb2.state_save" ...`).
 
@@ -487,20 +491,25 @@ Delivery, as for the hint:
   press edges; player two's step works on a copy of the bindings and is never noted, so the second
   controller never fires a shortcut.
 - The window's main pump takes the latch after `ico_input_sdl_update`
-  (`port/platform/window_host.c` (`shortcut_dispatch`); [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)).
+  (`port/platform/window_host.c` (`shortcut_dispatch`), which hands it to
+  `port/platform/window_shortcuts.c` (`window_shortcuts_act`); [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)).
 
 The rules: nothing while `ui_settings_shortcut_blocked` gives a reason (Remap controls waiting for
 a press or in the ticks after one, the touch layout editor, the game's Button configuration
 screen); outside play (`ico_start_opens_pause` 0) a press whose bit is positional is dropped, so a
-face button or d-pad direction given to a shortcut keeps its menu meaning in the menus; Save state
-and Load state then go to `ico_state_request_save(1)` / `ico_state_request_load(1)`, whose own
-rules and notices decide; the two pages go to `ui_settings_states_key` /
+face button or d-pad direction given to a shortcut keeps its menu meaning in the menus; one save or
+load at a time (while a save in play is under way or a request waits for its poll every other press
+is dropped, and of two saves or loads in one step the first row's acts alone); Save state then goes
+to `ico_state_request_save`, refused off the pause menu with a notice that names Quick save; Quick
+save goes to `ui_state_key_press` (`port/ui/settings_states_key.h`: in play a pause of a
+few ticks with the menu not drawn, the save there and play again) and Load state to `ico_state_request_load_key`, whose own rules and notices
+decide ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)); the two pages go to `ui_settings_states_key` /
 `ui_settings_achievements_key`, and when that asks for Start (in play) the window taps it through
 the Escape latch (below). On Android the pages open as on a computer (a controller's button, or a
 hardware keyboard's key).
 
-The log lines: `input: shortcuts: save state F5, load state F9, save states page F6, achievements
-page none` at start and after a remap that changed them is saved (keys by name, `mouse <button>`,
+The log lines: `input: shortcuts: save state F5, quick save F7, load state F9, save states page F6,
+achievements page none` at start and after a remap that changed them is saved (keys by name, `mouse <button>`,
 `pad <source>`, several joined by ` / `; written only when the text changed:
 `ico_shortcuts_log`); `input: shortcut <name> pressed (<keyboard|mouse|pad> <source>) (<n> this
 run)` for each press; `shortcut: <Name> ignored: <why>` for a press dropped by the rules above; the

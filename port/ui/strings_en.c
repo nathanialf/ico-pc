@@ -1047,6 +1047,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_ACH_FROM_ACCOUNT] = ("Unlocked from your RetroAchievements account."),
     [UI_STR_REMAP_SHORTCUTS] = ("Shortcuts"),
     [UI_STR_REMAP_STATE_SAVE] = ("Save state"),
+    [UI_STR_REMAP_QUICK_SAVE] = ("Quick save"),
     [UI_STR_REMAP_STATE_LOAD] = ("Load state"),
     [UI_STR_REMAP_STATES_PAGE] = ("Save states page"),
     [UI_STR_REMAP_ACH_PAGE] = ("Achievements page"),
@@ -1066,4 +1067,13 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "Keep stage settings between areas",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "Values you change in the Debug menu's Stage Setting stay when the next area loads. Turning this off forgets them.",
+    [UI_STR_STATES_LOADED_BACK] = "Slot %d loaded. Press again to go back.",
+    [UI_STR_STATES_BACK_HOW] = "Press again to go back.",
+    [UI_STR_STATES_WENT_BACK] = "Back to where you were",
+    [UI_STR_STATES_NOT_HERE] = "A state cannot be saved here",
+    [UI_STR_STATES_QUICK_HINT] = "Quick save saves while you play.",
+    [UI_STR_STATES_ACT_BACK] = "Bring back",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "Puts back the state Quick save replaced. The one here now is kept the same way.",
+    [UI_STR_STATES_BROUGHT_BACK] = "Slot %d has its earlier state again",
 };

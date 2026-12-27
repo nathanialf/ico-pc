@@ -1307,14 +1307,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   switching the movement off, Left turning it off; `settings_test.c`'s Developer page lists seven
   rows, Back included; `settings_discs_test.c` shows the row on every disc with Developer mode
   and walks Remap controls to its end: after the right stick's Right the Shortcuts heading passed
-  and its four rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
+  and its five rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
   defaults straight after Achievements page on ntsc, aug6 and jun26 (`settings_discs`,
   `settings_discs_<slug>`); `strings_complete_test.c` checks the three new strings, and the
-  shortcuts' five, in the eight tables. `settings_test.c`'s `testRemapShortcuts` (`settings` and
-  each disc's): the page's order (24 pad rows, the heading, the four shortcuts, the hint where the
-  disc has hints, Reset, Back), every target once, the five labels within the 180-unit label
-  column in the eight languages, the cursor passing the heading both ways, F7 captured for
-  Achievements page and written as `achievements_page = "F7"`, Square clearing Save state
+  shortcuts' six, in the eight tables. `settings_test.c`'s `testRemapShortcuts` (`settings` and
+  each disc's): the page's order (24 pad rows, the heading, the five shortcuts, the hint where the
+  disc has hints, Reset, Back), every target once, the six labels within the 180-unit label
+  column in the eight languages, the cursor passing the heading both ways, F8 captured for
+  Achievements page and written as `achievements_page = "F8"`, Square clearing Save state
   (`state_save = "none"`), Reset putting F5 back.
 - `settings_extra_test.c`'s `testScroll` (the Options window, [UI.md](UI.md#the-window)): Controls
   from the pause menu, with a touch screen, opens at the top with the down mark only (Effects and Display fit in the window and do not scroll); Down on the window's last row scrolls one
@@ -1404,7 +1404,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `ui_test.c`, its popups block (`ui`, `ui_jpn`, `ui_kor`, `ui_cn`): the shortened popup
   messages (the save states' checkpoint and other-version messages, the refused check, the
   restore and backup answers, the Steam failure's body) in every language, each line within the
-  panel at the body's size, and the Graphics driver's unreadable answer, a title, at the title's;
+  panel at the body's size (the save states' loaded message with its few words on going back on one
+  line), and the Graphics driver's unreadable answer, a title, at the title's;
   issue 243's start notice (`soft_notice.h`), each cause in every language, kept whole, each line within the panel and its title at the title's size; and a popup
   held for a time of its own (`ui_popup_push_held`): 10 s outlasts the usual 4 s, holds to one
   vsync short of 10 s, the plain one queued after it then holds 4 s, and 0 s holds the usual
@@ -1949,3 +1950,31 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   code with a made-up frame: the press returns while another thread makes the zip, the entries, their order
   and bytes, one dump a press, what comes later added after it, the notice after both, a frame too large to
   copy, a tick before that cannot be copied, a zip that cannot be written (`window_pictures`; the window build).
+- `settings_state_key_test.c` (`settings_state_key`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`,
+  `_jun26`): what the five shortcuts do by where the game is
+  (`window_shortcuts.c`, `settings_states_key.c`) with the real rules of `state_rules.c`: play, the
+  pause menu, Options, the Save states page, the title, a scene, a movie, a room change, the disc and
+  the card busy, Permadeath, photo mode, a test room, off; key repeat and two shortcuts in one step.
+  Every button and stick held through Quick save's pause: no choice, no cursor move, no sound, no menu
+  drawn, the menu standing three ticks, its fades the game's again after. The loaded notice
+  (`states_notice.c`) against the rules of `state_keys.c`: a load, Start, a load, loads in a row, and a
+  checkpoint load's, whose offer is up exactly while the press goes back. The state Quick save makes
+  holds the game's own fades (`testSavedFades`).
+- `state_keys_test.c` (`state_keys`): the way back after a load by the shortcut: when it is open,
+  and the kept moment put back byte for byte over a game of the test's (`state_kept.inc`): no copy
+  made for it beside the load's own, none kept on a device with too little available, a checkpoint
+  load's picture and when its way back opens; and by their text `perform_load` (it hands its backup
+  over at the right place), `perform_load_key`, `perform_save`'s order, the low-memory signal and the
+  main loop's word to the notice.
+- `settings_states_test.c`'s `quickSave` (`settings_states` and its disc runs): "Quick save" once on
+  the page, on slot 1's last line, empty and in use, from the pause menu and the title, in every
+  language.
+- `state_replaced_test.c` (`state_replaced`): the state the Quick save shortcut replaced, kept by
+  the writer and swapped back with its picture; each rename failed in turn, and the program ended at
+  each, with both states there and back in their places after `ico_state_swap_recover`; a whole Quick
+  save and a whole Bring back ended at every file they touch, the next start too, for every mix of
+  states with and without a picture: each state keeps its own;
+  `state_load_at`'s three fields.
+- `state_roundtrip_headless.cmake` MODE back (`state_roundtrip_headless_back`): the headless game
+  loads as the shortcut does and goes back, the hash of that moment equals the one before the load, and
+  the run plays on for 60 ticks. Needs the disc image; skipped without it and on a sanitizer build.

@@ -1,7 +1,7 @@
 # port/game/test/state_roundtrip_headless.cmake: the save states' tests in
 # the headless program, run as
 #   cmake -DICO_PC=<headless ico_pc> -DISO=<disc image> -DPAD=<pad script>
-#         -DDIR=<work folder> -DMODE=<roundtrip|settings> [-DSANITIZE=<list>]
+#         -DDIR=<work folder> -DMODE=<roundtrip|settings|back> [-DSANITIZE=<list>]
 #         [-DPYTHON=<python3> -DTOOL=<tools/state_region_diff.py> -DMAP=<ico_pc.map>]
 #         -P state_roundtrip_headless.cmake
 # Each run copies the headless program into an empty folder (its
@@ -45,6 +45,16 @@
 # ignore_demo_camera 1 -> ..."), no "state: refused" and the run to its
 # last tick.
 #
+# MODE back (state_roundtrip_headless_back): the Load state shortcut and its
+# way back. The run saves slot 1 at 440 and plays to 700, where the hash is
+# logged and [dev] state_load_at=700:1:455 loads the state as the shortcut
+# does (the moment at 700, in play, kept) and presses again at 455, still on
+# the pause menu: the run is back at 700, where the hash is logged again, and
+# plays on to 760. Passes when the two hashes are the same (the moment came
+# back exactly), the log has the keep, the load and the way back, and no
+# "state: refused". Both hashes are of one run: two runs do not reach a tick
+# with the same bytes, the disc's reads being on threads of the host's.
+#
 # Skipped without the disc image and on a sanitizer build (save states are
 # off there by design, port/game/state_host.c).
 
@@ -52,8 +62,10 @@ cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/chec
 set(_name "state_roundtrip_headless")
 if(MODE STREQUAL "settings")
     set(_name "state_roundtrip_headless_settings")
+elseif(MODE STREQUAL "back")
+    set(_name "state_roundtrip_headless_back")
 elseif(NOT MODE STREQUAL "roundtrip")
-    message(FATAL_ERROR "${_name}: MODE is roundtrip or settings, not \"${MODE}\"")
+    message(FATAL_ERROR "${_name}: MODE is roundtrip, settings or back, not \"${MODE}\"")
 endif()
 if(SANITIZE)
     message("${_name}: skipped (a sanitizer build, -fsanitize=${SANITIZE}: save states are off)")
@@ -108,9 +120,15 @@ function(state_common text log bad)
     set(${bad} "${_b}" PARENT_SCOPE)
 endfunction()
 
+# The one word that may differ: GsBase.c's copy of the host's count of camera
+# cuts, which a load adds to and never takes back
+set(_host_words --except gsbCullCutSerial)
+
 # The two dumps of the hash's tick compared (tools/state_region_diff.py):
-# its report appended to <bad>, or why there is none
-function(state_diff bad)
+# its report appended to <bad>, or why there is none; <same> 1 when only a
+# host's word differs
+function(state_diff bad same)
+    set(${same} 0 PARENT_SCOPE)
     set(_b "${${bad}}")
     file(GLOB _d1 "${DIR}/states/*/dump-${_end}-1")
     file(GLOB _d2 "${DIR}/states/*/dump-${_end}-2")
@@ -124,8 +142,11 @@ function(state_diff bad)
     else()
         get_filename_component(_exe "${ICO_PC}" NAME)
         execute_process(COMMAND "${PYTHON}" -I "${TOOL}" "${_d1}" "${_d2}" "${MAP}"
-                                --elf "${DIR}/${_exe}" --max 10
+                                --elf "${DIR}/${_exe}" --max 10 ${_host_words}
                         OUTPUT_VARIABLE _out ERROR_VARIABLE _err RESULT_VARIABLE _rc)
+        if(_rc EQUAL 0)
+            set(${same} 1 PARENT_SCOPE)
+        endif()
         string(STRIP "${_out}${_err}" _out)
         string(APPEND _b "\n  ${_out}\n  (the dumps: ${_d1}, ${_d2})")
     endif()
@@ -136,8 +157,11 @@ file(REMOVE_RECURSE "${DIR}")
 set(_config "[video]\nvideo_mode = \"60hz\"\n")
 set(_bad "")
 
-if(MODE STREQUAL "roundtrip")
+if(MODE STREQUAL "roundtrip" OR MODE STREQUAL "back")
     set(_dev "state_save_at=${_save}:1\nstate_load_at=${_end}:1\n")
+    if(MODE STREQUAL "back")
+        set(_dev "state_save_at=${_save}:1\nstate_load_at=${_end}:1:455\n")
+    endif()
     string(APPEND _dev "state_hash_at=${_end}\nstate_dump_at=${_end}\n")
     state_run("${DIR}" "${_dev}" "${_config}" 760 _text)
     set(_log "${DIR}/logs/ico-pc.log")
@@ -156,6 +180,14 @@ if(MODE STREQUAL "roundtrip")
     elseif(NOT CMAKE_MATCH_1 EQUAL _save)
         string(APPEND _bad "\n  the state was saved at Main tick ${CMAKE_MATCH_1}, not ${_save}")
     endif()
+    if(MODE STREQUAL "back")
+        foreach(_line "state: the moment before the load kept in memory \\(stage ${_stage}, Main tick ${_end}, in play\\)"
+                "state: back at the moment the last load replaced \\(stage ${_stage}, Main tick ${_end}\\)")
+            if(NOT _text MATCHES "${_line}")
+                string(APPEND _bad "\n  no \"${_line}\" line")
+            endif()
+        endforeach()
+    endif()
     string(REGEX MATCHALL "state: refused [^\n]*" _refused "${_text}")
     foreach(_r IN LISTS _refused)
         string(APPEND _bad "\n  ${_r}")
@@ -172,12 +204,15 @@ if(MODE STREQUAL "roundtrip")
         string(FIND "${_text}" "${_h2}" _at2 REVERSE)
         string(FIND "${_text}" "state: loaded slot 1 " _atl)
         if(NOT _h1 STREQUAL _h2)
-            string(APPEND _bad "\n  the hashes differ: \"${_h1}\" before the load, \"${_h2}\" after")
+            set(_why "\n  the hashes differ: \"${_h1}\" before the load, \"${_h2}\" after")
             string(REGEX MATCHALL "state: hash masked [^\n]*" _masked "${_text}")
             foreach(_m IN LISTS _masked)
-                string(APPEND _bad "\n  ${_m}")
+                string(APPEND _why "\n  ${_m}")
             endforeach()
-            state_diff(_bad)
+            state_diff(_why _same)
+            if(NOT _same)
+                string(APPEND _bad "${_why}")
+            endif()
         endif()
         if(_loaded AND NOT (_at1 LESS _atl AND _atl LESS _at2))
             string(APPEND _bad "\n  the hash lines are not one before the load and one after it")
@@ -194,7 +229,12 @@ if(MODE STREQUAL "roundtrip")
     if(_dumps)
         file(REMOVE_RECURSE ${_dumps})
     endif()
-    message("${_name}: ${_saved}\n${_loaded}\n${_h1} (twice)\n${_masked}")
+    if(_h1 STREQUAL _h2)
+        set(_after "(the same after)")
+    else()
+        set(_after "before the load, \"${_h2}\" after: they differ by gsbCullCutSerial alone, which is left out (the port's own count, _host_words)")
+    endif()
+    message("${_name}: ${_saved}\n${_loaded}\n${_h1} ${_after}\n${_masked}")
 else()
     # the save: the first run, with two simulation keys set, stops 20
     # ticks after it

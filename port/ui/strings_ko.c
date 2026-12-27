@@ -984,6 +984,7 @@ const char *const
                 [UI_STR_ACH_FROM_ACCOUNT] = ("RetroAchievements 계정에서 가져왔습니다."),
                 [UI_STR_REMAP_SHORTCUTS] = ("단축키"),
                 [UI_STR_REMAP_STATE_SAVE] = ("상태 저장"),
+                [UI_STR_REMAP_QUICK_SAVE] = ("빠른 저장"),
                 [UI_STR_REMAP_STATE_LOAD] = ("상태 불러오기"),
                 [UI_STR_REMAP_STATES_PAGE] = ("저장 상태 화면"),
                 [UI_STR_REMAP_ACH_PAGE] = ("업적 화면"),
@@ -1003,4 +1004,13 @@ const char *const
                 [UI_STR_OPT_STAGE_KEEP] = "다음 구역에서도 스테이지 설정 유지",
                 [UI_STR_OPT_STAGE_KEEP_NOTE] =
                     "디버그 메뉴의 Stage Setting에서 변경한 값이 다음 구역에서도 유지됩니다. 끄면 다음 구역부터 원래 값으로 돌아갑니다.",
+                [UI_STR_STATES_LOADED_BACK] = "슬롯 %d 불러옴. 다시 누르면 돌아갑니다.",
+                [UI_STR_STATES_BACK_HOW] = "다시 누르면 돌아갑니다.",
+                [UI_STR_STATES_WENT_BACK] = "있던 곳으로 돌아왔습니다",
+                [UI_STR_STATES_NOT_HERE] = "여기서는 상태를 저장할 수 없습니다",
+                [UI_STR_STATES_QUICK_HINT] = "빠른 저장은 게임 중에도 저장합니다.",
+                [UI_STR_STATES_ACT_BACK] = "되돌리기",
+                [UI_STR_STATES_ACT_BACK_NOTE] =
+                    "빠른 저장을 하기 전의 상태를 되돌립니다. 지금 상태도 같은 방식으로 보관됩니다.",
+                [UI_STR_STATES_BROUGHT_BACK] = "슬롯 %d에 이전 상태가 돌아왔습니다",
 };

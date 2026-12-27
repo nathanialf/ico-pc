@@ -974,6 +974,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_ACH_FROM_ACCOUNT] = ("RetroAchievementsのアカウントから解除されました。"),
     [UI_STR_REMAP_SHORTCUTS] = ("ショートカット"),
     [UI_STR_REMAP_STATE_SAVE] = ("ステートを保存"),
+    [UI_STR_REMAP_QUICK_SAVE] = ("クイックセーブ"),
     [UI_STR_REMAP_STATE_LOAD] = ("ステートを読み込み"),
     [UI_STR_REMAP_STATES_PAGE] = ("セーブステート画面"),
     [UI_STR_REMAP_ACH_PAGE] = ("実績画面"),
@@ -993,4 +994,13 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "エリア設定を次のエリアでも保持",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "デバッグメニューのStage Settingで変えた値を、次のエリアでもそのまま使います。オフにすると、次のエリアから元の値に戻ります。",
+    [UI_STR_STATES_LOADED_BACK] = "スロット%dを読み込みました。もう一度押すと戻ります。",
+    [UI_STR_STATES_BACK_HOW] = "もう一度押すと戻ります。",
+    [UI_STR_STATES_WENT_BACK] = "元の場面に戻りました",
+    [UI_STR_STATES_NOT_HERE] = "ここではステートを保存できません",
+    [UI_STR_STATES_QUICK_HINT] = "クイックセーブならプレイ中に保存できます。",
+    [UI_STR_STATES_ACT_BACK] = "元に戻す",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "クイックセーブで置きかわったステートを元に戻します。今のステートも同じように残ります。",
+    [UI_STR_STATES_BROUGHT_BACK] = "スロット%dを前のステートに戻しました",
 };

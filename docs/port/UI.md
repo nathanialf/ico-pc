@@ -223,7 +223,7 @@ tables in step and within the `MAX_ROWS` (22, 23 in an rc build) budget of a pag
 | Graphics driver | Driver, Add a driver, Add from the drivers folder (`UI_OPT_GPU_ADD_FILE`, stepped over `fileName(i)`, shown while `fileCount()` is above 0, Cross calls `installFileBegin`), Remove this driver, Back (Android) |
 | Developer | Developer mode, Dump textures, Dump models, Debug menu (`UI_OPT_VAR_DEBUG_MENU`, a press row; the dump rows and Debug menu only with Developer mode on), Keep stage settings between areas (`UI_OPT_STAGE_KEEP`, [developer] keep_stage_settings) and Free movement (`UI_OPT_FREE_MOVEMENT`, [developer] free_movement, with Developer mode on, every disc), Back |
 | Audio | Volume, Music, Effects, Voice, Output, Device, Music while the game prepares, Back; a note under Music while the game prepares. Volume (`[audio] volume`, the Master volume) and Music are also the start-up music's volumes ([AUDIO.md](AUDIO.md#the-start-up-screens-music)) |
-| Controls | Remap (a list: the pad rows, the Shortcuts heading and its four rows, Ask Yorda for a hint last on the discs with hints: `REMAP_HINTS` in `settings.c`, `ui__remap_items` in `settings_remap.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
+| Controls | Remap (a list: the pad rows, the Shortcuts heading and its five rows, Ask Yorda for a hint last on the discs with hints: `REMAP_HINTS` in `settings.c`, `ui__remap_items` in `settings_remap.c`), Button configuration, Vibration, Light bar (`UI_OPT_LIGHT_BAR`, `[input] light_bar`, Off / On, shown only while a pad with an RGB light is connected: `ui_settings_set_light_query`, which the window build serves with `ico_input_sdl_light_present`, kept in `settings_light.c`; title and pause, every device; note `UI_STR_LIGHT_BAR_NOTE`),Button pictures (`[input] button_pictures`, every disc, title and pause), Trigger stages (`[input] trigger_stages`, Off / On, every disc, title and pause, only while a controller with an analog trigger is connected: [Trigger stages](#trigger-stages)), Hold type, Zoom type (`[gameplay] zoom_type`, every disc, title and pause), Camera reset (`[gameplay] camera_reset`, every disc, title and pause), Look at Yorda (`[gameplay] yorda_look`, Off / Hold / Toggle, every disc, title and pause), Stick fix, Invert camera left/right and up/down (`UI_OPT_CAMERA_INVERT_X`, `UI_OPT_CAMERA_INVERT_Y`, `[input] camera_invert_x` and `camera_invert_y`, Off / On, every camera input: controller, touch, mouse and keys, every disc and device, phones without a controller included, title and pause, one note `UI_STR_CAMERA_INVERT_NOTE` under each; no Invert mouse up/down row, its `mouse_invert_y` read as `camera_invert_y`), the mouse camera's five rows (not on Android), Circle back, Keyboard for player 2 (`[input] keyboard_p2`, Off / On, every disc, title and pause), Touch screen (a link, with a touch screen only), Back |
 | Touch screen (`UI_PAGE_TOUCH`) | Touch controls, Touch size, Touch opacity, Edit layout (`UI_OPT_TOUCH_EDIT`), Snap to grid, Grid size, Reset layout, Reset all layouts, Back |
 | Edit layout (`UI_PAGE_TOUCH_LAYOUT`) | no shown rows: the editor's own screen ([The touch layout editor](#the-touch-layout-editor)) |
 | Gameplay | Stick fix, Door fix, Second memory card (`UI_OPT_SECOND_CARD`, `[gameplay] second_memory_card`, its note `UI_STR_OPT_SECOND_CARD_NOTE`; the step calls `ico_opt_set_second_memory_card`, whose listener puts the card in at once), Film effect, Players, Light sword colour (`UI_OPT_VAR_SWORD_COLOUR`: Original, Red; hidden on ntsc, aug6 and jun26, `ui__variant_shown`), Stick (`UI_OPT_VAR_WEAPON`: Original, Insect net), Chains (`UI_PAGE_CHAINS`), Cutscenes (`UI_PAGE_CUTSCENES`), Difficulty (a link to `UI_PAGE_CUSTOMIZE`, shown from the pause menu only: `optShown` hides it while `onTitle()`), Back: the three links before Back as Controls' Touch screen; eleven rows once the game is cleared, the window's nine slots scroll. The rows a journey's difficulty holds are Customize's (below) |
@@ -1314,6 +1314,13 @@ lines and the box it had. `ui_popup_title` gives the title as pushed, `ui_popup_
 its call site makes it, in every language with the disc's lettering: the box inside the screen,
 every line inside the box across and down, the text whole.
 
+`ui_popup_push_tagged` queues one of a kind: another of the kind, shown or waiting, is withdrawn
+first, and `ui_popup_withdraw` takes the kind back (it counts as gone at once and leaves the queue at
+the next `ui_popup_vsync`, the drawing thread perhaps still reading it). The save states' notices use
+it (`port/ui/states_notice.c`): the loaded one names what the Load state shortcut does, so
+`ui_states_notice_tick` withdraws it when that changes, and brings the offer once the way back
+opens. The last argument of `ui_popup_push_tagged` holds a popup for a time of its own, as `ui_popup_push_held` below.
+
 `ui_popup_push_held` queues one held for a time of its own (`ui_popup_push` is it with 4 s). The
 notice after F12 (above, 8 s), the start guard's, and the start's notice that the processor draws
 every picture (issue 243), held 20 s
@@ -1381,8 +1388,8 @@ a Settings list page reports them through `ui_settings_page_marks` like any page
 
 The Remap page (`UI_PAGE_REMAP`) lists Ico's 24 pad targets in `kRemapPadOrder`
 (`port/ui/settings_remap.c`), then the heading "Shortcuts" (`UI_STR_REMAP_SHORTCUTS`, the list's
-`heading` callback `remapHeading`: shown, never selected, the cursor passes it), the four shortcuts
-(Save state, Load state, Save states page, Achievements page: [INPUT.md](INPUT.md#the-shortcuts)),
+`heading` callback `remapHeading`: shown, never selected, the cursor passes it), the five shortcuts
+(Save state, Quick save, Load state, Save states page, Achievements page: [INPUT.md](INPUT.md#the-shortcuts)),
 Ask Yorda for a hint last on the discs with hints, then Reset to defaults and Back, with the
 keyboard and mouse in one column and the gamepad in the other. One mapping from an item to a target
 or the heading, Reset or Back (`ui__remap_item`, `ui__remap_items`, `ui__remap_heading`: after the
@@ -1390,7 +1397,7 @@ Player row and Yorda's view, which the kb2 calls take first, and no heading in Y
 `remapFill`, `remapInput` and `remapHeading`. Cross starts a capture (`ui_remap_capture_start`:
 the next key, mouse button or gamepad source is bound by `ico_bindings_assign`; a shortcut row that
 loses its source is left empty, not swapped), Square clears a row (`port/ui/settings.c`
-(`remapFill`, `remapInput`)). Reset to defaults puts F5, F9 and F6 back on the shortcuts.
+(`remapFill`, `remapInput`)). Reset to defaults puts F5, F7, F9 and F6 back on the shortcuts.
 
 With Controls > Keyboard for player 2 on (`[input] keyboard_p2`, [INPUT.md](INPUT.md#the-keyboard-for-player-2)),
 the page gains a first row, Player, whose value is Ico or Yorda; Left, Right or Cross on it
@@ -2268,6 +2275,11 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   while Remap controls waits for a press or is in the ticks after one
   (`ui__settings_capture_phase`), while the touch layout editor's page is current, and on the
   game's Button configuration screen (`layout_key_config`); NULL otherwise.
+- **Quick save's pause** (`settings_states_key.c`): the pause layout stands for three ticks with
+  `lt_ext_set_hidden` on, which leaves out the text rows of `layout_ext.c`, the game's own rows and
+  the full-screen backdrop (`lt_ext_hides`, asked by the renderer for each keyed list 11 sprite,
+  `rd_set_screen_hide_fn`), and with the cursor and the pad held
+  ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)).
 - **Entry by the shortcut** (`ui_settings_states_key`, the Save states page row of Remap
   controls, F6 by default: [INPUT.md](INPUT.md#the-shortcuts), [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)):
   the press is latched (`settings_states.c` `s_stKeyAt`, the flip it came at); in play the window taps Start first. The
@@ -2287,12 +2299,13 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
 - **Cards** (`buildStatesPage`): the header, then four cards `ST_PITCH` (41) field lines apart from
   line `ST_Y0` (36): an image row 72 x 54 at x 40 (`lt_ext_add_image`; the picture drawn at its own
   shape inside it, centred: `lt_ext_image_fit`, a 16:9 picture as wide as the tile with bands above
-  and below, nothing stretched), the label "Slot N" at
-  x 124 (24 em, the only stop: the page's `rows[]` are these four, `UI_OPT_STATE_SLOT`, the action
+  and below, nothing stretched), the label "Slot N" at x 124 (24 em, the only stop: the page's `rows[]` are these four, `UI_OPT_STATE_SLOT`, the action
   row their value row), the action word centred between the Options pages' arrows (`STEP_X`,
   `ARROW_*`: the pointer's roles are the value rows'), the area and play time 13 lines under the
   label (`ui__settings_area_name`, `ui__settings_play_time`: the save screen's own, in the note size) and the date 22
-  lines under it (`%Y-%m-%d %H:%M`, local time). The last card's date ends on line 190; the status
+  lines under it (`%Y-%m-%d %H:%M`, local time). `ICO_STATE_SHORTCUT_SLOT`'s card has
+  `UI_STR_REMAP_QUICK_SAVE` after the date, or alone there while the slot is empty (`statesQuick`: no
+  stop, never greyed). The last card's date ends on line 190; the status
   line under it is the other pages' note row (`NOTE_Y` 196, 30 high), where a text of two lines
   ends above the screen's last line (225): its capitals start on line 200 and its second line's
   descenders end on 219 in the European lettering and 221 in the Korean, the tallest. Every text
@@ -2306,7 +2319,9 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   line's baseline is on line 226, under the screen's edge (issue 257). A slot not in use reads `UI_STR_STATES_EMPTY`; one that is in use
   but cannot load is greyed (`lt_ext_set_dim`) and, with the cursor on it, the status line gives the
   host's `refusal_str` (a `%s` and the colon before it cut off, `statesPlain`).
-- **Actions**: Save (only where `can_save()`), Load and Delete (only on a slot in use), stepped
+- **Actions**: Save (only where `can_save()`), Load and Delete (only on a slot in use) and Bring
+  back (`UI_STATES_ACT_BACK`, only where `replaced`: the state the Quick save shortcut replaced in
+  slot 1; at once, as it can be put back the same way; its note is the status line), stepped
   by Left and Right in that order (`statesStepAct`; the arrows show while two or more apply); the
   choice is kept per slot while it is still possible. Cross (`statesPerform`) asks the host
   (`request`): 0 is accepted (the result is the host's popup, and the cards are listed again at

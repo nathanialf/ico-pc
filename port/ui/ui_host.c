@@ -18,6 +18,7 @@
 #endif
 
 #include "font.h"
+#include "layout_hide.h"
 #include "photo_ui.h"
 #include "popup.h"
 #include "settings.h"
@@ -65,6 +66,14 @@ static void hostOverlayTop(const RdOverlayCtx *ctx, void *user)
     if (ico_video_show_fps()) {
         ui_fps_draw_overlay(ctx);
     }
+}
+#endif
+
+#ifdef ICO_RD
+/* a hidden menu's sprites (layout_hide.h) */
+static bool hostHides(const void *obj, RdSpace space)
+{
+    return lt_ext_hides(obj, space == RD_SPACE_FULLFRAME) != 0;
 }
 #endif
 
@@ -127,6 +136,7 @@ void ui_host_init(void)
     ui__set_record_hook(gif_HostFlush);
     rd_set_present_overlay(hostOverlay, NULL);
     rd_set_present_overlay_top(hostOverlayTop, NULL);
+    rd_set_screen_hide_fn(hostHides);
 #endif
     ui_popup_set_dev_test(truthy(getenv("ICO_UI_POPUP_TEST")));
 #ifdef ICO_UI_HAVE_SDL
@@ -156,6 +166,7 @@ void ui_host_shutdown(void)
 #ifdef ICO_RD
     rd_set_present_overlay(NULL, NULL);
     rd_set_present_overlay_top(NULL, NULL);
+    rd_set_screen_hide_fn(NULL);
 #endif
 #ifdef ICO_UI_HAVE_SDL
     ui_settings_set_quit_handler(NULL);

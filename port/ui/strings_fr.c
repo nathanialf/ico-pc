@@ -993,6 +993,7 @@ const char *const
             [UI_STR_ACH_FROM_ACCOUNT] = ("Débloqué depuis votre compte RetroAchievements."),
             [UI_STR_REMAP_SHORTCUTS] = ("Raccourcis"),
             [UI_STR_REMAP_STATE_SAVE] = ("Sauvegarder l'état"),
+            [UI_STR_REMAP_QUICK_SAVE] = ("Sauvegarde rapide"),
             [UI_STR_REMAP_STATE_LOAD] = ("Charger l'état"),
             [UI_STR_REMAP_STATES_PAGE] = ("Page des états sauvegardés"),
             [UI_STR_REMAP_ACH_PAGE] = ("Page des succès"),
@@ -1011,5 +1012,14 @@ const char *const
     [UI_STR_OPT_STAGE_KEEP] = "Garder les réglages entre les zones",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "Les valeurs changées dans Stage Setting (menu de débogage) restent quand la zone suivante se charge. Désactiver cette option les oublie.",
+    [UI_STR_STATES_LOADED_BACK] = "Emplacement %d chargé. Appuyez à nouveau pour revenir.",
+    [UI_STR_STATES_BACK_HOW] = "Appuyez à nouveau pour revenir.",
+    [UI_STR_STATES_WENT_BACK] = "Retour où vous étiez",
+    [UI_STR_STATES_NOT_HERE] = "Impossible d'enregistrer un état ici",
+    [UI_STR_STATES_QUICK_HINT] = "Sauvegarde rapide enregistre pendant le jeu.",
+    [UI_STR_STATES_ACT_BACK] = "Remettre",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "Remet l'état que Sauvegarde rapide a remplacé. L'état actuel est gardé de la même façon.",
+    [UI_STR_STATES_BROUGHT_BACK] = "L'emplacement %d a retrouvé son état précédent",
 };
 /* clang-format on */

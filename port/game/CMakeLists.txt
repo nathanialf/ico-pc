@@ -1111,7 +1111,7 @@ endif()
 # decisions that need no game (state_rules.h).  Both in the program, either
 # build (the renderer's part of a load under ICO_RD's twin, !ICO_HEADLESS).
 if(TARGET ico_pc)
-    target_sources(ico_pc PRIVATE state_host.c state_rules.c state_ready.c capsule.c)
+    target_sources(ico_pc PRIVATE state_host.c state_rules.c state_keys.c state_ready.c capsule.c)
 endif()
 
 # state_host: the conditions (each refusal reachable), the result texts, the
@@ -1138,6 +1138,30 @@ target_link_libraries(state_host_test PRIVATE ico_platform)
 if(ICO_RUN_TESTS)
     add_test(NAME state_host COMMAND state_host_test "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
+
+# state_keys: the Load state shortcut's way back (state_keys.c) and the moment
+# it goes back to (state_kept.inc) over a game of the test's; state_replaced:
+# the state the Quick save shortcut replaced in slot 1, kept and put back, with
+# the writer and the rules compiled in so the file moves can fail in the test.
+# CPU only.
+foreach(_t state_keys state_replaced)
+    add_executable(${_t}_test test/${_t}_test.c state_keys.c state_rules.c)
+    target_include_directories(${_t}_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+    target_compile_options(${_t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+    target_link_libraries(${_t}_test PRIVATE ico_platform)
+    if(ICO_RUN_TESTS)
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_t}")
+        add_test(NAME ${_t} COMMAND ${_t}_test "${CMAKE_CURRENT_BINARY_DIR}/${_t}")
+    endif()
+endforeach()
+target_compile_definitions(state_keys_test PRIVATE
+    ICO_STATE_HOST_SRC="${CMAKE_SOURCE_DIR}/port/game/state_host.c"
+    ICO_MAIN_HOST_SRC="${CMAKE_SOURCE_DIR}/port/platform/main_host.c")
+target_sources(state_replaced_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform/state_file.c")
+target_compile_definitions(state_replaced_test PRIVATE ico_rename_replace=test_rename_replace
+                                                       ico_remove=test_remove
+                                                       ico_fopen=test_fopen
+                                                       ico_fsync=test_fsync)
 
 # state_shot: a save's picture and the pause picture (state_shot.inc) over a
 # renderer of the test's: a save while the pause picture is still asked for.
@@ -1313,14 +1337,16 @@ endif()
 # first differing symbols from the two dumps of the hash's tick). state_roundtrip_headless_settings: a state saved by one
 # run with two simulation keys set loads in a second without them (never
 # refused for a setting): the one line naming both, the two fix-ups logged,
-# the run to its end. The disc image is needed; save states are off on a
+# the run to its end. state_roundtrip_headless_back: the Load state shortcut
+# pressed again goes back to the kept moment, which hashes as it did before
+# the load. The disc image is needed; save states are off on a
 # sanitizer build; both skipped then (cmake -P cannot exit 77 at CMake 3.25,
 # so the skip is the message). Game runs, so alone.
 if(TARGET ico_pc AND ICO_HEADLESS AND ICO_RUN_TESTS)
-    foreach(_mode roundtrip settings)
+    foreach(_mode roundtrip settings back)
         set(_test state_roundtrip_headless)
-        if(_mode STREQUAL "settings")
-            set(_test state_roundtrip_headless_settings)
+        if(NOT _mode STREQUAL "roundtrip")
+            set(_test state_roundtrip_headless_${_mode})
         endif()
         add_test(NAME ${_test}
                  COMMAND "${CMAKE_COMMAND}" "-DICO_PC=$<TARGET_FILE:ico_pc>" "-DISO=${ICO_DISC_IMAGE}"

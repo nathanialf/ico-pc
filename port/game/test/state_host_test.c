@@ -257,7 +257,12 @@ static void test_paths(void)
     /* the renderer switch's own slot (state.h): its own file name, never a fifth slot<n> */
     CHECK(ico_state_slot_path(p, sizeof p, "d", ICO_STATE_SLOT_SWITCH, ".ics") == 0);
     CHECK_STR(p, "d/renderer-switch.ics");
-    CHECK(ico_state_slot_path(p, sizeof p, "d", ICO_STATE_SLOT_SWITCH + 1, ".ics") == -1 &&
+    /* the shortcuts' two: their own names, never a fifth slot<n> */
+    CHECK(ico_state_slot_path(p, sizeof p, "d", ICO_STATE_SLOT_KEPT, ".png") == 0);
+    CHECK_STR(p, "d/undo.png");
+    CHECK(ico_state_slot_path(p, sizeof p, "d", ICO_STATE_SLOT_REPLACED, ".ics") == 0);
+    CHECK_STR(p, "d/slot1-replaced.ics");
+    CHECK(ico_state_slot_path(p, sizeof p, "d", ICO_STATE_SLOT_REPLACED + 1, ".ics") == -1 &&
           p[0] == '\0');
     CHECK(ico_state_slot_path(p, sizeof p, "", 1, ".ics") == -1 && p[0] == '\0');
     CHECK(ico_state_slot_path(p, 8, "dir", 1, ".ics") == -1 && p[0] == '\0');

@@ -1009,6 +1009,7 @@ const char *const
             [UI_STR_ACH_FROM_ACCOUNT] = ("Von deinem RetroAchievements-Konto übernommen."),
             [UI_STR_REMAP_SHORTCUTS] = ("Kurzbefehle"),
             [UI_STR_REMAP_STATE_SAVE] = ("Zustand speichern"),
+            [UI_STR_REMAP_QUICK_SAVE] = ("Schnellspeichern"),
             [UI_STR_REMAP_STATE_LOAD] = ("Zustand laden"),
             [UI_STR_REMAP_STATES_PAGE] = ("Seite Spielzustände"),
             [UI_STR_REMAP_ACH_PAGE] = ("Seite Erfolge"),
@@ -1028,4 +1029,13 @@ const char *const
             [UI_STR_OPT_STAGE_KEEP] = "Stage-Werte in neuen Gebieten behalten",
             [UI_STR_OPT_STAGE_KEEP_NOTE] =
                 "Im Debug-Menü unter Stage Setting geänderte Werte bleiben, wenn das nächste Gebiet lädt. Ausschalten vergisst sie.",
+            [UI_STR_STATES_LOADED_BACK] = "Platz %d geladen. Zum Zurückkehren erneut drücken.",
+            [UI_STR_STATES_BACK_HOW] = "Zum Zurückkehren erneut drücken.",
+            [UI_STR_STATES_WENT_BACK] = "Zurück an der Stelle von vorher",
+            [UI_STR_STATES_NOT_HERE] = "Hier kann kein Zustand gespeichert werden",
+            [UI_STR_STATES_QUICK_HINT] = "Schnellspeichern speichert beim Spielen.",
+            [UI_STR_STATES_ACT_BACK] = "Zurückholen",
+            [UI_STR_STATES_ACT_BACK_NOTE] =
+                "Holt den Zustand zurück, den Schnellspeichern ersetzt hat. Der jetzige wird ebenso aufbewahrt.",
+            [UI_STR_STATES_BROUGHT_BACK] = "Platz %d hat wieder seinen früheren Zustand",
 };

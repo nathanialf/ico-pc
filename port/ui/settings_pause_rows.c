@@ -18,9 +18,10 @@
 
 #include "settings.h"
 #include "settings_states.h" /* ui__settings_built */
-#include "photo_mode.h"      /* ico_photo_active */
-#include "layout_ext.h"      /* the game's layout calls: current_layout_id, lt_switch_layout */
-#include "../core/region.h"  /* ico_region_cur: the running disc's layouts and title stage */
+#include "settings_states_key.h"
+#include "photo_mode.h"     /* ico_photo_active */
+#include "layout_ext.h"     /* the game's layout calls: current_layout_id, lt_switch_layout */
+#include "../core/region.h" /* ico_region_cur: the running disc's layouts and title stage */
 
 extern int frame_count;        /* common/src/main.c: one a flip, a Main tick */
 extern int stage_no;           /* common/src/main.c: the stage running, 1 the title */
@@ -176,8 +177,14 @@ int ui__ach_key_take(void)
     return 0;
 }
 
+/* the pause menu's proc, its fade-in done: the Quick save shortcut's step,
+   then this page's latch */
 void ui__ach_key_pause(int pageLayout)
 {
+    ui__state_key_pause();
+    if (ui_state_key_busy()) {
+        return;
+    }
     if (s_achRow < 0 || pageLayout < 0 || !ui__ach_key_take()) {
         return;
     }

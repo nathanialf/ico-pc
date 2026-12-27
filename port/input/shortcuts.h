@@ -1,9 +1,9 @@
 /*
  * port/input/shortcuts.h
  *
- * The four shortcuts of Options > Controls > Remap controls (input.h
- * ICO_T_SHORTCUT_FIRST: Save state, Load state, Save states page,
- * Achievements page) between the binding step and the window's dispatch:
+ * The five shortcuts of Options > Controls > Remap controls (input.h
+ * ICO_T_SHORTCUT_FIRST: Save state, Quick save, Load state, Save states
+ * page, Achievements page) between the binding step and the window's dispatch:
  * the device layer (input_sdl.c) notes IcoBindings shortcut_down and
  * shortcut_pad_positional after each step of player 1's sources (the
  * keyboard, the mouse and the first controller; player 2's pad never), a
@@ -40,10 +40,10 @@ unsigned long ico_shortcuts_presses(int n);
    100th */
 int ico_shortcuts_line_due(unsigned long count);
 /* The shortcut's name in the log: "save state" (lower case, the input
-   lines) or "Save state" (title, the shortcut: lines); "?" past the four */
+   lines) or "Save state" (title, the shortcut: lines); "?" past the five */
 const char *ico_shortcut_log_name(int n);
 const char *ico_shortcut_title(int n);
-/* The shortcuts' sources as one text: "save state F5, load state F9, save
+/* The shortcuts' sources as one text: "save state F5, quick save F7, load state F9, save
    states page F6, achievements page none" (keys by name, "mouse <button>",
    "pad <source>", joined by " / " within one shortcut) */
 void ico_shortcuts_text(const IcoBindings *b, char *buf, size_t size);

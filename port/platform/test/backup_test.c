@@ -113,6 +113,10 @@ static const char *const kLeft[][2] = {
     {"user/dumps/frame-1.rddump", "dump"},
     {"user/textures/SCES-50760/replacements/a.png", "pack"},
     {"user/states/pal/dump-100-0/arena.bin", "dev dump"},
+    /* the Quick save shortcut's replaced state, a load's kept picture */
+    {"user/states/pal/slot1-replaced.ics", "ICS1 the state before"},
+    {"user/states/pal/slot1-replaced.png", "PNG before"},
+    {"user/states/pal/undo.png", "PNG kept"},
     {"user/states/pal/slot3.ics.tmp", "a write in flight"},
 };
 

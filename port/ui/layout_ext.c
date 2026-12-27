@@ -971,9 +971,27 @@ int lt_ext_is_text_row(const LtProperty *e)
     return lt_ext_is_port_prop(e) || ui_menu_text_item_of(e) != NULL;
 }
 
+static int s_hidden; /* lt_ext_set_hidden */
+
+void lt_ext_set_hidden(int on)
+{
+    s_hidden = on;
+}
+
+int lt_ext_hides(const void *obj, int fullFrame)
+{
+    const LtProperty *e = (const LtProperty *)obj;
+
+    return s_hidden && (fullFrame || lt_ext_is_port_prop(e) ||
+                        (e >= lt_ext_prop(0) && e <= lt_ext_prop(LT_GAME_PROPERTY_COUNT - 1)));
+}
+
 void lt_ext_draw_text_row(const LtProperty *e, const int box[4], const int uv[4],
                           const unsigned char rgba[4], int glow)
 {
+    if (s_hidden) {
+        return;
+    }
     if (lt_ext_is_port_prop(e)) {
         lt_ext_draw_row(e, box, rgba, glow);
         return;

@@ -79,6 +79,10 @@ typedef struct IcoStateSlotInfo {
        being worked out on a thread: listed from its header, loadable; a
        Load waits for the verdict (state_host.c) */
     int pending;
+    /* slot 1 alone: the state the Quick save shortcut replaced there last is
+       kept (ICO_STATE_SLOT_REPLACED), and ico_state_request_restore puts it
+       back */
+    int replaced;
 } IcoStateSlotInfo;
 
 /* 1 when save states work on this build and start-up (game_data_range
@@ -93,6 +97,45 @@ const char *ico_state_off_reason(void);
 void ico_state_request_save(int slot);
 void ico_state_request_load(int slot);
 void ico_state_request_delete(int slot);
+/* The two shortcuts' requests (port/platform/window_shortcuts.c), latched
+   the same way.
+   Save: as ico_state_request_save, but the state the slot held is kept
+   (slot 1: ICO_STATE_SLOT_REPLACED) for ico_state_request_restore.
+   Load: the moment the game is at is kept in memory just before the load
+   replaces it (port/game/state_kept.inc), and the same request made again
+   while the way back is open (port/game/state_keys.h) puts that moment
+   back instead of loading: reported as action 3, slot ICO_STATE_SLOT_KEPT.
+   pressed_again 0: the button cannot be pressed again on the pause menu the
+   load comes back on (a face button keeps its menu meaning there), so the
+   notice does not say so; the moment is kept all the same, for a key. */
+void ico_state_request_save_key(int slot);
+void ico_state_request_load_key(int slot, int pressed_again);
+/* The state the Quick save shortcut replaced in slot 1 back in the slot, the
+   one there now kept in its place (files alone, nothing loads): action 4. */
+void ico_state_request_restore(int slot);
+/* 1 while a request waits for its poll */
+int ico_state_request_waiting(void);
+/* The Quick save shortcut in play, before it pauses the game: 1 when no
+   state can be made here for a reason a pause does not end (reported
+   through the completion callback as a refused save), else 0 */
+int ico_state_save_key_refused(int slot);
+/* ... and on the pause menu: 1 when a save asked for now is made at once,
+   with the picture of the game before the menu */
+int ico_state_save_key_ready(void);
+/* 1 when the save asked for last was the Quick save shortcut's */
+int ico_state_save_was_key(void);
+
+/* The way back from the last load by the shortcut, for the notice that names
+   it: OPEN while the same press goes back; COMING while it is kept but a load
+   is refused (a checkpoint's room still loading, the disc busy); NONE with no
+   moment kept, or a button that cannot be pressed again there */
+typedef enum IcoStateWay {
+    ICO_STATE_WAY_NONE,
+    ICO_STATE_WAY_COMING,
+    ICO_STATE_WAY_OPEN
+} IcoStateWay;
+
+IcoStateWay ico_state_way_back(void);
 /* The host loop calls this once per step right after ico_host_step (the
    quiescent point).  Performs the latched request; the result goes to the
    completion callback below. */
@@ -131,8 +174,8 @@ int ico_state_last_load_checkpoint(char *saved_version, size_t n);
    is written by state_host.c itself).  `detail` is a short UTF-8 text with
    the specifics (the key that differs, the other build's commit, the slot)
    or "". */
-typedef void (*IcoStateDoneFn)(int action /* 0 save, 1 load, 2 delete */, int slot,
-                               IcoStateResult result, const char *detail, void *user);
+typedef void (*IcoStateDoneFn)(int action /* 0 save, 1 load, 2 delete, 3 back, 4 restore */,
+                               int slot, IcoStateResult result, const char *detail, void *user);
 void ico_state_set_done_callback(IcoStateDoneFn fn, void *user);
 /* the callback set (NULL none) and its user, so a caller that sets its own
    can hand each result on (an rc build's remote, window_remote.c) */
@@ -180,5 +223,19 @@ void ico_state_dev_set_dump(unsigned int dump_tick);
    completion callback's slot), never listed (ico_state_list fills slots 1
    to ICO_STATE_SLOTS). */
 #define ICO_STATE_SLOT_SWITCH (ICO_STATE_SLOTS + 1)
+/* The slot of the three shortcuts: Save state, Quick save and Load state */
+#define ICO_STATE_SHORTCUT_SLOT 1
+/* The moment a load by the shortcut replaced: held in memory until the game
+   goes on from the load or closes, never a state file; undo.png is the pause
+   picture that went with it.  The completion callback's slot for the way
+   back. */
+#define ICO_STATE_SLOT_KEPT (ICO_STATE_SLOTS + 2)
+/* The state the Quick save shortcut replaced in slot 1
+   (slot1-replaced.ics, .png): never listed as a slot, not in a backup. */
+#define ICO_STATE_SLOT_REPLACED (ICO_STATE_SLOTS + 3)
+/* [dev] state_load_at = "<tick>:<slot>:<back>": the load is the Load state
+   shortcut's, pressed again at the first tick from <back> on after it (the
+   way back; state_roundtrip_headless_back).  0 = off. */
+void ico_state_dev_set_back(unsigned int back_tick);
 
 #endif /* ICO_PLATFORM_STATE_H */

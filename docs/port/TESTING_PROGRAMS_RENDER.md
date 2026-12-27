@@ -1060,7 +1060,8 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   set's end starts from its first key, a batch of 2 is made 4; the whole set with no stop reports
   none. 77 without a device. The window's half (the activity file's line across starts) is
   `diag_test`'s and `pipe_resume_test`'s.
-- `rd_filter_test.c`: the model viewer's draw filter on synthetic keys (`rd_filter`).
+- `rd_filter_test.c`: the model viewer's draw filter on synthetic keys, and the menus' sprites left out
+  of list 11 (`rd_set_screen_hide_fn`) (`rd_filter`).
 - `rd_icon_pass_test.c`: the title's icon pass (`rd_set_icon_pass`) recorded without a device: on,
   the UI and full-frame screen prims (also a world prim drawn as UI space) and the deferred text are
   not recorded while the world draws are, and both copies of the frame head clear to the pass's

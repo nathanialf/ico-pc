@@ -1111,9 +1111,19 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     /* "Watch the ending credits again. Start leaves them and comes back here." */
     [UI_STR_EXTRAS_CREDITS_NOTE] = NULL,
     /* ---- new since v0.12.8: English until translated ---- */
-    [UI_STR_STATS_WAY] = NULL,         /* "3D scenes" */
-    [UI_STR_STATS_WAY_UNTIMED] = NULL, /* "direct, not timed yet" */
-    [UI_STR_STATS_WAY_DIRECT] = NULL,  /* "direct, timed" */
-    [UI_STR_STATS_WAY_STEPS] = NULL,   /* "two steps, timed" */
-    [UI_STR_STATS_WAY_NEVER] = NULL,   /* "direct, can't be timed" */
+    [UI_STR_STATS_WAY] = NULL,          /* "3D scenes" */
+    [UI_STR_STATS_WAY_UNTIMED] = NULL,  /* "direct, not timed yet" */
+    [UI_STR_STATS_WAY_DIRECT] = NULL,   /* "direct, timed" */
+    [UI_STR_STATS_WAY_STEPS] = NULL,    /* "two steps, timed" */
+    [UI_STR_STATS_WAY_NEVER] = NULL,    /* "direct, can't be timed" */
+    [UI_STR_STATES_LOADED_BACK] = NULL, /* "Slot %d loaded. Press again to go back." */
+    [UI_STR_STATES_BACK_HOW] = NULL,    /* "Press again to go back." */
+    [UI_STR_STATES_WENT_BACK] = NULL,   /* "Back to where you were" */
+    [UI_STR_STATES_NOT_HERE] = NULL,    /* "A state cannot be saved here" */
+    [UI_STR_STATES_ACT_BACK] = NULL,    /* "Bring back" */
+    /* "Puts back the state Quick save replaced. The one here now is kept the same way." */
+    [UI_STR_STATES_ACT_BACK_NOTE] = NULL,
+    [UI_STR_STATES_BROUGHT_BACK] = NULL, /* "Slot %d has its earlier state again" */
+    [UI_STR_REMAP_QUICK_SAVE] = NULL,    /* "Quick save" */
+    [UI_STR_STATES_QUICK_HINT] = NULL,   /* "Quick save saves while you play." */
 };

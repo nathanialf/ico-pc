@@ -315,8 +315,8 @@ static void testTables(void)
             }
         }
     }
-    /* Remap controls' shortcuts: the heading and the four rows (Save state,
-       Load state, Save states page, Achievements page), the eight tables in
+    /* Remap controls' shortcuts: the heading and the five rows (Save state,
+       Quick save, Load state, Save states page, Achievements page), the eight tables in
        their own words; the community tables English (NULL) or the
        translator's words */
     for (int id = UI_STR_REMAP_SHORTCUTS; id <= UI_STR_REMAP_ACH_PAGE; id++) {

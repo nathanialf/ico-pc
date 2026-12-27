@@ -29,7 +29,7 @@ static const char *const target_names[ICO_T_COUNT] = {
     "up", "right", "down", "left", "lstick_up", "lstick_down", "lstick_left", "lstick_right",
     "rstick_up", "rstick_down", "rstick_left", "rstick_right", "hint",
     /* the shortcuts (input.h ICO_T_SHORTCUT_FIRST) */
-    "state_save", "state_load", "states_page", "achievements_page"};
+    "state_save", "quick_save", "state_load", "states_page", "achievements_page"};
 
 /* gamepad sources by position (input.h ICO_GP_*) */
 static const char *const gp_names[ICO_GP_COUNT] = {
@@ -221,6 +221,7 @@ static const char default_text[] = "[input]\n"
                                    "start = \"Enter\"\n"
                                    "select = \"Backspace\"\n"
                                    "state_save = \"F5\"\n"
+                                   "quick_save = \"F7\"\n"
                                    "state_load = \"F9\"\n"
                                    "states_page = \"F6\"\n"
                                    "\n"

@@ -360,6 +360,9 @@ static void shot_copy(void *arg)
    writer), so the next save in the same pause keeps the game as loaded */
 static void shot_from_slot(int slot)
 {
+    /* the load, not the player, brought the pause menu up: the next poll
+       takes no picture of it (the menu would be in it) */
+    s_shot.last = current_layout_id;
     if (s_shot.state == SHOT_ARMED) {
         rd_capture_shot_cancel();
     }
@@ -401,8 +404,57 @@ static void shot_forget(const char *why)
     }
     snprintf(s_shot.why, sizeof s_shot.why, "%s", why);
 }
+
+/* the pause picture to path (over what is there): 1, else 0 and nothing at
+   path; one still being written is waited for */
+static int shot_move(const char *path)
+{
+    if (s_shot.state == SHOT_WRITING) {
+        shot_join();
+        free(s_shot.px);
+        s_shot.px = NULL;
+        s_shot.state = s_shot.ok && !s_shot.stale ? SHOT_READY : SHOT_NONE;
+    }
+    if (s_shot.state != SHOT_READY || ico_rename_replace(s_shot.path, path) != 0) {
+        (void)ico_remove(path);
+        return 0;
+    }
+    s_shot.state = SHOT_NONE;
+    return 1;
+}
+
+/* the game as it is now has no pause picture, and none is to be taken of
+   the menu it may be on */
+static void shot_none(const char *why)
+{
+    s_shot.last = current_layout_id;
+    shot_forget(why);
+}
+
+/* 1 when a save now has all the picture it will get: none is asked for or
+   being written */
+static int shot_settled(void)
+{
+    return s_shot.state != SHOT_ARMED && s_shot.state != SHOT_WRITING;
+}
 #else
 static void shot_poll(void) {}
+
+static int shot_move(const char *path)
+{
+    (void)path;
+    return 0;
+}
+
+static void shot_none(const char *why)
+{
+    (void)why;
+}
+
+static int shot_settled(void)
+{
+    return 1;
+}
 
 static void shot_from_slot(int slot)
 {

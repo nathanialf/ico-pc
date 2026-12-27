@@ -931,6 +931,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_ACH_FROM_ACCOUNT] = ("已從你的 RetroAchievements 帳號解鎖。"),
     [UI_STR_REMAP_SHORTCUTS] = ("快速鍵"),
     [UI_STR_REMAP_STATE_SAVE] = ("儲存狀態"),
+    [UI_STR_REMAP_QUICK_SAVE] = ("快速儲存"),
     [UI_STR_REMAP_STATE_LOAD] = ("讀取狀態"),
     [UI_STR_REMAP_STATES_PAGE] = ("存檔狀態畫面"),
     [UI_STR_REMAP_ACH_PAGE] = ("成就畫面"),
@@ -949,4 +950,12 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_STAGE_KEEP] = "換區域時保留場景設定",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "在除錯選單的 Stage Setting 中改過的數值，載入下一個區域後仍會保留。關閉後，下一個區域會使用原本的數值。",
+    [UI_STR_STATES_LOADED_BACK] = "已讀取欄位 %d。再按一次即可返回。",
+    [UI_STR_STATES_BACK_HOW] = "再按一次即可返回。",
+    [UI_STR_STATES_WENT_BACK] = "已回到讀取之前",
+    [UI_STR_STATES_NOT_HERE] = "這裡無法儲存狀態",
+    [UI_STR_STATES_QUICK_HINT] = "快速儲存可在遊戲中儲存。",
+    [UI_STR_STATES_ACT_BACK] = "復原",
+    [UI_STR_STATES_ACT_BACK_NOTE] = "復原被快速儲存取代的狀態。目前的狀態也會以相同方式保留。",
+    [UI_STR_STATES_BROUGHT_BACK] = "欄位 %d 已恢復為先前的狀態",
 };

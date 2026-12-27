@@ -89,6 +89,49 @@ int ico_state_settings_line(int slot, const char *saved_keys, const char *now_ke
    value. */
 int ico_state_parse_at(const char *s, unsigned int *tick, int *slot);
 
+/* state_load_at's value: ico_state_parse_at's "<tick>:<slot>" (*back 0), or
+   "<tick>:<slot>:<back tick>" (state.h ico_state_dev_set_back).  0, or -1
+   with all three 0. */
+int ico_state_parse_load_at(const char *s, unsigned int *tick, int *slot, unsigned int *back);
+
+/* The state the Quick save shortcut replaced (ICO_STATE_SLOT_REPLACED) and
+   the slot's own change places, each with its picture; a slot with none
+   takes it.  0; -1 when there is none to put back, -2 when the files could
+   not be moved (as they were, or as ico_state_swap_recover puts them). */
+int ico_state_swap_replaced(const char *dir, int slot);
+
+/* What a Bring back or a Quick save cut short left (the program ended, or a
+   file could not be moved), put where it belongs: called at the start,
+   before a swap and before a save that keeps.  The rule: the state left
+   between its two places (slot<n>.ics.swap.tmp) goes back into the slot when
+   the slot has none, else beside it as the one kept; with both taken it
+   stays under its name and nothing is moved.  A slot emptied by a save that
+   did not end has the replaced state again.  The pictures follow their
+   states: a line written before the first file moves (slot<n>.ics.move.tmp,
+   removed last) names each state and picture by its contents, so it does not
+   matter where the program ended.  No writer may be at work.
+   1: something was put back (a line says what); 0: nothing left; -1: a state
+   still lies between. */
+int ico_state_swap_recover(const char *dir, int slot);
+
+/* The picture of the state a Quick save replaces, while the new one's is
+   written to the slot's name: ASIDE before the writer starts; then, as the write
+   ended, KEPT (with the state kept), GONE (the state could not be kept) or
+   BACK (the save failed: the slot has its state and picture as before).
+   0, or -1 when the file could not be moved. */
+typedef enum IcoStatePicture {
+    ICO_STATE_PICTURE_ASIDE,
+    ICO_STATE_PICTURE_KEPT,
+    ICO_STATE_PICTURE_GONE,
+    ICO_STATE_PICTURE_BACK
+} IcoStatePicture;
+
+int ico_state_picture_aside(const char *dir, int slot, IcoStatePicture where);
+
+/* The slot was deleted: the state its shortcut replaced goes with it, and
+   what was left between them */
+void ico_state_slot_clear(const char *dir, int slot);
+
 /* The thumbnail: w x h RGBA (pitch w * 4) box-filtered to dw x dh RGBA
    (dw, dh at least 1, dw at most w; a dh above h repeats rows), alpha set
    opaque. */

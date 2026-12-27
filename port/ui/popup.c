@@ -35,6 +35,8 @@ typedef struct Popup {
     char body[UI_POPUP_TEXT];
     int holdSeconds; /* ui_popup_push_held's, else UI_POPUP_HOLD_SECONDS */
     int wall;        /* ui_popup_push_held's: timed by the clock when there is one */
+    int tag;         /* ui_popup_push_tagged's, 0 none */
+    int gone;        /* withdrawn: never drawn again, out of the queue at the next vsync */
 } Popup;
 
 static Popup s_queue[UI_POPUP_QUEUE];
@@ -157,7 +159,7 @@ static void wrapSpaces(char *s, float size)
     }
 }
 
-static int push(const char *title, const char *body, int seconds, int wall)
+static int push(const char *title, const char *body, int seconds, int wall, int tag)
 {
     if (s_count == UI_POPUP_QUEUE) {
         return -1;
@@ -172,6 +174,8 @@ static int push(const char *title, const char *body, int seconds, int wall)
     wrapSpaces(p->body, BODY_SIZE);
     p->holdSeconds = seconds > 0 ? seconds : UI_POPUP_HOLD_SECONDS;
     p->wall = wall;
+    p->tag = tag;
+    p->gone = 0;
     if (s_count == 0) {
         s_age = 0;
         s_wallOn = 0;
@@ -182,12 +186,54 @@ static int push(const char *title, const char *body, int seconds, int wall)
 
 int ui_popup_push(const char *title, const char *body)
 {
-    return push(title, body, UI_POPUP_HOLD_SECONDS, 0);
+    return push(title, body, UI_POPUP_HOLD_SECONDS, 0, 0);
 }
 
 int ui_popup_push_held(const char *title, const char *body, int seconds)
 {
-    return push(title, body, seconds, seconds > 0);
+    return push(title, body, seconds, seconds > 0, 0);
+}
+
+int ui_popup_push_tagged(const char *title, const char *body, int tag, int seconds)
+{
+    (void)ui_popup_withdraw(tag);
+    return push(title, body, seconds, seconds > 0, tag);
+}
+
+/* marked, not moved: the presenter may be drawing the queue's head on its
+   own thread (dropWithdrawn takes them out where ui_popup_vsync drops an old one) */
+int ui_popup_withdraw(int tag)
+{
+    int n = 0;
+    for (int i = 0; tag != 0 && i < s_count; i++) {
+        Popup *p = &s_queue[(s_head + i) % UI_POPUP_QUEUE];
+        if (p->tag == tag && !p->gone) {
+            p->gone = 1;
+            n++;
+        }
+    }
+    return n;
+}
+
+/* the withdrawn popups out of the queue; a new head one starts its slide */
+static void dropWithdrawn(void)
+{
+    int kept = 0;
+    const int headGone = s_count > 0 && s_queue[s_head].gone;
+    for (int i = 0; i < s_count; i++) {
+        const Popup *from = &s_queue[(s_head + i) % UI_POPUP_QUEUE];
+        if (!from->gone) {
+            if (kept != i) {
+                s_queue[(s_head + kept) % UI_POPUP_QUEUE] = *from;
+            }
+            kept++;
+        }
+    }
+    s_count = kept;
+    if (headGone) {
+        s_age = 0;
+        s_wallOn = 0;
+    }
 }
 
 void ui_popup_set_clock(uint64_t (*nowNs)(void))
@@ -206,7 +252,12 @@ void ui_popup_reset(void)
 
 int ui_popup_active(void)
 {
-    return s_count > 0;
+    for (int i = 0; i < s_count; i++) {
+        if (!s_queue[(s_head + i) % UI_POPUP_QUEUE].gone) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void ui_popup_set_vsync_hz(int hz)
@@ -237,6 +288,7 @@ static int headHold(void)
 
 void ui_popup_vsync(void)
 {
+    dropWithdrawn();
     if (s_count == 0) {
         return;
     }
@@ -305,12 +357,18 @@ typedef struct Panel {
     float alpha;
 } Panel;
 
+/* the popup on screen, NULL none */
+static const Popup *headShown(void)
+{
+    return s_count > 0 && !s_queue[s_head].gone ? &s_queue[s_head] : NULL;
+}
+
 static int panel(Panel *pn)
 {
-    if (s_count == 0) {
+    const Popup *p = headShown();
+    if (p == NULL) {
         return 0;
     }
-    const Popup *p = &s_queue[s_head];
     float ta, td, ba, bd;
     /* the menus' text (menu_font.h), measured as its
        strips lay it out */
@@ -358,7 +416,8 @@ static int panel(Panel *pn)
 int ui_popup_has_title(const char *title)
 {
     for (int i = 0; title != NULL && i < s_count; i++) {
-        if (strcmp(s_queue[(s_head + i) % UI_POPUP_QUEUE].asked, title) == 0) {
+        const Popup *p = &s_queue[(s_head + i) % UI_POPUP_QUEUE];
+        if (!p->gone && strcmp(p->asked, title) == 0) {
             return 1;
         }
     }
@@ -367,17 +426,17 @@ int ui_popup_has_title(const char *title)
 
 const char *ui_popup_title(void)
 {
-    return s_count > 0 ? s_queue[s_head].asked : "";
+    return headShown() != NULL ? headShown()->asked : "";
 }
 
 const char *ui_popup_title_shown(void)
 {
-    return s_count > 0 ? s_queue[s_head].title : "";
+    return headShown() != NULL ? headShown()->title : "";
 }
 
 const char *ui_popup_body(void)
 {
-    return s_count > 0 ? s_queue[s_head].body : "";
+    return headShown() != NULL ? headShown()->body : "";
 }
 
 int ui_popup_panel(float rect[4])

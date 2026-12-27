@@ -479,6 +479,7 @@ static void encode_prefix(unsigned char *p, const IcoStateHeader *h, const IcoSt
 typedef struct Job {
     char path[PATH_BYTES];
     char tmp[PATH_BYTES + 8];
+    char old[PATH_BYTES]; /* where the file replaced goes (ico_state_file_keep_old), "" nowhere */
     IcoStateHeader h;
     IcoStateSection s[ICO_STATE_MAX_SECTIONS];
     char names[ICO_STATE_MAX_SECTIONS][ICO_STATE_NAME_BYTES];
@@ -580,7 +581,7 @@ static void writer(void *arg)
     FILE *f = NULL;
     uint64_t at = prefix;
     double sync0;
-    int i;
+    int i, moved = 0;
 
     (void)arg;
     if (!prepared) {
@@ -627,10 +628,19 @@ static void writer(void *arg)
         goto done;
     }
     f = NULL;
+    if (job.old[0] != '\0') {
+        /* the file this one replaces keeps its bytes under the other name;
+           with none there (or no move) the rename below is as always */
+        moved = ico_rename_replace(job.path, job.old) == 0;
+    }
     if (ico_rename_replace(job.tmp, job.path) != 0) {
+        if (moved) {
+            (void)ico_rename_replace(job.old, job.path);
+        }
         job_fail("cannot rename the file into place");
         goto done;
     }
+    job.res.kept_old = moved;
     job.res.file_bytes = at;
 done:
     if (f != NULL) {
@@ -649,6 +659,18 @@ done:
     ico_mutex_unlock(job_mu);
 }
 
+/* ico_state_file_keep_old's path for the next write, "" none */
+static char keep_old[PATH_BYTES];
+
+void ico_state_file_keep_old(const char *to)
+{
+    if (to == NULL || strlen(to) >= sizeof keep_old) {
+        keep_old[0] = '\0';
+        return;
+    }
+    memcpy(keep_old, to, strlen(to) + 1);
+}
+
 IcoStateResult ico_state_file_write(const char *path, const IcoStateHeader *h,
                                     const IcoStateSection *s, int n)
 {
@@ -659,8 +681,12 @@ IcoStateResult ico_state_file_write_with(const char *path, const IcoStateHeader 
                                          const IcoStateSection *s, int n, IcoStatePrepareFn prepare,
                                          void *user)
 {
+    char old[PATH_BYTES];
     int i;
 
+    /* for this write alone, whatever becomes of it */
+    memcpy(old, keep_old, sizeof old);
+    keep_old[0] = '\0';
     if (job_mu == NULL) {
         job_mu = ico_mutex_create();
         if (job_mu == NULL) {
@@ -683,6 +709,7 @@ IcoStateResult ico_state_file_write_with(const char *path, const IcoStateHeader 
     memset(&job, 0, sizeof job);
     snprintf(job.path, sizeof job.path, "%s", path);
     snprintf(job.tmp, sizeof job.tmp, "%s.tmp", path);
+    memcpy(job.old, old, sizeof job.old);
     job.h = *h;
     job.h.keys[sizeof job.h.keys - 1] = '\0';
     job.n = n;

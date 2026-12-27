@@ -1082,7 +1082,12 @@ be loaded is greyed and the line under the cards gives the reason:
 - **Could not load it; play goes on.** The file is damaged,
   or the game found something wrong in it. Your game carries on as it was.
   Try another slot.
-- **Pause the game to save a state.** Saving only works from the pause menu.
+- **Pause the game to save a state.** The Save state shortcut and the Save
+  states page save from the pause menu. The Quick save shortcut saves while
+  you play.
+- **A state cannot be saved here.** The game cannot be paused at this
+  moment (a scene, a movie, the title screen, photo mode). Try again when you
+  can play.
 - **Not now: the game is loading or saving.** Wait a moment and try again
   (for example while a room changes, the memory card is working or a movie
   plays).

@@ -999,6 +999,7 @@ const char *const
                 [UI_STR_ACH_FROM_ACCOUNT] = ("Sbloccato dal tuo account RetroAchievements."),
                 [UI_STR_REMAP_SHORTCUTS] = ("Scorciatoie"),
                 [UI_STR_REMAP_STATE_SAVE] = ("Salva stato"),
+                [UI_STR_REMAP_QUICK_SAVE] = ("Salvataggio rapido"),
                 [UI_STR_REMAP_STATE_LOAD] = ("Carica stato"),
                 [UI_STR_REMAP_STATES_PAGE] = ("Pagina Stati salvati"),
                 [UI_STR_REMAP_ACH_PAGE] = ("Pagina Obiettivi"),
@@ -1017,5 +1018,14 @@ const char *const
     [UI_STR_OPT_STAGE_KEEP] = "Mantieni i valori tra le aree",
     [UI_STR_OPT_STAGE_KEEP_NOTE] =
         "I valori cambiati in Stage Setting (menu di debug) restano quando si carica l'area successiva. Disattivando l'opzione si perdono.",
+    [UI_STR_STATES_LOADED_BACK] = "Slot %d caricato. Premi di nuovo per tornare indietro.",
+    [UI_STR_STATES_BACK_HOW] = "Premi di nuovo per tornare indietro.",
+    [UI_STR_STATES_WENT_BACK] = "Di nuovo dov'eri",
+    [UI_STR_STATES_NOT_HERE] = "Qui non si può salvare uno stato",
+    [UI_STR_STATES_QUICK_HINT] = "Salvataggio rapido salva mentre giochi.",
+    [UI_STR_STATES_ACT_BACK] = "Ripristina",
+    [UI_STR_STATES_ACT_BACK_NOTE] =
+        "Rimette lo stato sostituito da Salvataggio rapido. Quello attuale viene conservato allo stesso modo.",
+    [UI_STR_STATES_BROUGHT_BACK] = "Lo slot %d ha di nuovo lo stato precedente",
 };
 /* clang-format on */

@@ -2,10 +2,16 @@
 
 ## New
 
+- Quick save, a new shortcut (F7 at first): it saves to slot 1 while you play. The picture stands still for a moment and the game goes on by itself, without the pause menu. F5 still saves in the pause menu, and during play its message now names Quick save.
+- The Save states page marks slot 1 with Quick save, the slot that Quick save writes and Load state loads.
+- Loaded a state by mistake? Press the Load state shortcut (F9 at first) again while the game is still paused after the load, and you are back where you were, even if you had not saved. A short message after the load says so. Once you go on playing, one press loads slot 1 again as always.
+- When Quick save replaces the state in slot 1, the older one is kept. Choose Bring back on slot 1 of the Save states page to get it back.
+- Quick save has its own row under Shortcuts in Options > Controls > Remap controls, for another key, a mouse button or any controller button. If you had already given F7 to something else, that stays and Quick save starts without a key.
 - On a Chromebook that draws with its graphics chip through OpenGL, the pause menu says which way the 3D scenes are drawn and whether the game has timed it.
 
 ## Fixed
 
+- After a state was loaded during play, a state saved in that same pause could get a picture with the pause menu in it.
 - Android save states made with v0.12.8 resume where they were saved. Until version 1.0 a state from another version may still go back to its last checkpoint.
 - On some Chromebooks, with OpenGL ES, the game could settle on a slow way of sending textures to the graphics chip while it was starting, and stay slow until it was closed. It now keeps checking while you play and changes over when the other way is quicker.
 - In the model viewer, animated models such as Yorda, the guards and the shadows ran slower than still ones, most of all on Chromebooks: the frame number on screen made the game send new text to the graphics chip on every step. Numbers that change all the time, here and in the frame rate counter, play time and progress notes, no longer do that once each digit has been shown.

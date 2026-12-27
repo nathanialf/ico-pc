@@ -162,6 +162,7 @@ typedef struct IcoStateWriteResult {
     int n_sections;
     IcoStateSectionInfo sections[ICO_STATE_MAX_SECTIONS]; /* raw and packed sizes */
     uint64_t file_bytes;
+    int kept_old;      /* ico_state_file_keep_old's: the file replaced is there now */
     double write_ms;   /* on the writer thread, deflate and sync included, prepare not */
     double prepare_ms; /* IcoStatePrepareFn's, 0 without one */
     double sync_ms;    /* of write_ms: the sync to the disk */
@@ -185,6 +186,12 @@ typedef int (*IcoStatePrepareFn)(void *user, IcoStateSection *s, int n, char *wh
 IcoStateResult ico_state_file_write_with(const char *path, const IcoStateHeader *h,
                                          const IcoStateSection *s, int n, IcoStatePrepareFn prepare,
                                          void *user);
+/* For the next write alone: the file it replaces, if there is one, is moved
+   to `to` (over what is there) once the new one is written whole, just
+   before it takes the place; a write that fails leaves both as they were.
+   NULL: not kept.  A move that fails does not stop the write: the result's
+   kept_old says whether it is there. */
+void ico_state_file_keep_old(const char *to);
 /* 1 while a write runs or its result waits to be collected. */
 int ico_state_file_busy(void);
 /* Collects a finished write without waiting: 1 and *out (when not NULL);

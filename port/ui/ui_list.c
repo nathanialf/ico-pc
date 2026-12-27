@@ -270,7 +270,9 @@ static void skipHeading(UiList *l, LtProp *lay)
     if (d < l->offset) {
         l->offset = d < shown ? 0 : d;
     } else if (d >= l->offset + shown) {
-        l->offset = d >= n - shown ? n - shown : d - shown + 1;
+        /* down past a heading it stays in view over its first item; up past
+           the first one the list wraps to its last window */
+        l->offset = l->lastDir > 0 || d < n - shown ? d - shown + 1 : n - shown;
     }
     lay->curItem = l->label[d - l->offset];
 }

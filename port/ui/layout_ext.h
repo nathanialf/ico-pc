@@ -34,6 +34,7 @@
 
 #include <stdint.h>
 
+#include "layout_hide.h"    /* lt_ext_set_hidden, lt_ext_hides */
 #include "layout_texture.h" /* LtProp, LtProperty, texLayout, texProperty */
 
 #ifdef __cplusplus
