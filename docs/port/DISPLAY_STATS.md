@@ -66,9 +66,16 @@ or while the GPU's time is not known, `; N steps half a period late past their p
 brackets after `failed F` when there were any; a block shown under 0.9 of what its times allow, or
 with the allowance dropped in it, has a line of its own after the perf scene line, `held under the
 times: 30.0 a second shown where the times allow 48.5 (18.5 under) over 10.0 s; the present
-allowance was dropped for 10.0 s of it; steps with no picture: 295 by the present allowance (2.95 s
+allowance was dropped for 10.0 s of it (100 %); steps with no picture: 295 by the present allowance (2.95 s
 left in them), 5 by the step rule (0.05 s), 0 with the picture before not done by the step's end
-(0.00 s), 0 by the slow present's guard (0.00 s); most by the present allowance`,
+(0.00 s), 0 by the slow present's guard (0.00 s); most by the present allowance`, then the block's
+drops by what decided them (`; 3 drops: 2 by a quarter of the steps late, 1 by game time lost`) and
+the last drop, of this block or before it, with its numbers (`; the last drop, 4.0 s before, by 9 of
+the last 32 steps with a further picture late past the presents' waits (22.2 ms late, waits 0.0 ms
+of the presents' calls 8.9 ms, pictures of 24.5 ms; of the try's first 277 steps 2 late: a burst
+after a clean run); tried again after 1.0 s on time`; the try's steps before its last 32, and how
+many of them ended half a period late; `, but game time lost 9.2 s before` when that alone kept
+the doubled wait),
 `port/platform/further_held.c` (`further_held_text`), the steps of the timer path alone), the longest [replay](ARCHITECTURE.md#terms) and the replay count with how many
 were over their interval (the larger of the refresh and the picture interval in force), the slow
 steps, the frame rate option (with `(held to the display's X Hz)` while a cap above the refresh
@@ -109,10 +116,15 @@ apart from the drops)
   display[, the fence waits included: OpenGL]; GPU span G ms a replay); back to H after W steps
   on time: a probe` (K and Lx, Px: the late step that armed it; H `not held` on the timer
   path, `n a step` under the lock; the OpenGL words where the display's wait is the whole wait,
-  below; W the [probe's wait](DISPLAY_ALLOWANCE.md#the-rule));
+  below; W the [probe's wait](DISPLAY_ALLOWANCE.md#the-rule)); on the timer path what decided it follows, `; dropped by ...`
+  (`pace_budget_drop_text`): `2 late steps within 60 that the presents' waits or slow build-up
+  account for`, `N of the last 32 steps with a further picture late past the presents' waits`, `a
+  step 100 ms late or more, game time lost`, or `a late step in the first 4 of a new try`, each with
+  the lateness, the waits, the calls, the GPU's time a picture and when it is tried again;
 - a failed probe: `window: presents held to A a step: the step ended L ms late after P
   presents, the probe failed after K steps (the last present ...; GPU span G ms a replay); next
-  probe after W steps[ (read as a load: not doubled)|, sooner if the GPU has the time]` (K
+  probe after W steps[ (a burst after a clean run: not doubled)|
+  (read as a load: not doubled)|, sooner if the GPU has the time]` (K
   steps since the probe's climb, W the wait, doubled but for the first of the last words; both on
   the timer path, the second while the GPU's figure is trusted);
 - a climb: `window: presents back to H (where they started) after S steps: a probe (GPU span G ms
