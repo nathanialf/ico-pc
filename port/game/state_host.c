@@ -4035,7 +4035,6 @@ static void perform_load(int slot)
     IcoStateXlate xl;
     IcoStateMiss miss;
     int xb = 0;
-    int guard_found = 0;
     char path[ICO_PATH_MAX];
     char detail[512];
     const char *what = "";
@@ -4048,6 +4047,7 @@ static void perform_load(int slot)
     double t0;
     int moved;
     int header_ok = 0;
+    int guard_found = 0;
     int i;
 
     (void)live_tex;
