@@ -361,7 +361,7 @@ static unsigned long long file_print(const char *path)
     return h != 0 ? h : 1;
 }
 
-static void move_path(char *out, size_t n, const SwapPaths *s)
+static void move_record_path(char *out, size_t n, const SwapPaths *s)
 {
     snprintf(out, n, "%s.move.tmp", s->now);
 }
@@ -371,7 +371,7 @@ static void move_begin(int op, const SwapPaths *s, const SwapPaths *p)
     char path[1130];
     FILE *f;
 
-    move_path(path, sizeof path, s);
+    move_record_path(path, sizeof path, s);
     f = ico_fopen(path, "wb");
     if (f == NULL) {
         return; /* nothing can be written: the save that follows says so */
@@ -387,7 +387,7 @@ static void move_end(const SwapPaths *s)
 {
     char path[1130];
 
-    move_path(path, sizeof path, s);
+    move_record_path(path, sizeof path, s);
     if (state_file_there(path)) {
         (void)ico_remove(path);
     }
@@ -401,7 +401,7 @@ static int move_read(const SwapPaths *s, MoveRecord *m)
     int ok = 0;
 
     memset(m, 0, sizeof *m);
-    move_path(path, sizeof path, s);
+    move_record_path(path, sizeof path, s);
     f = ico_fopen(path, "rb");
     if (f == NULL) {
         return 0;
