@@ -16,6 +16,7 @@
 - On Chromebooks, and on Linux when the game runs through Wayland, Vertical sync could switch itself off while the game was starting with OpenGL or OpenGL ES. Menus and light scenes then ran far above your screen's refresh rate for nothing. It now stays on.
 - On a Chromebook that draws with its graphics chip, leaving full screen with the full screen key gave a window as large as the screen, and Windowed kept that size from then on. The window now gets its normal size. A window you snap to one side keeps the size ChromeOS gives it.
 - The check that skips invisible smoke, dust and spray does less work. The picture is the same.
+- Pressing F12, or saving a picture for a bug report, no longer stops the game for seconds while the files are written.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
 - Extras > Models: some motion names showed a question mark in place of a bracket or a number.
 
