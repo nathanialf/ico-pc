@@ -2249,7 +2249,11 @@ same pass, the same shaders and pipelines. A picture with a fog command is armed
 as before.
 
 A picture without such a draw has no cracks to close and gets no pass: a film, a menu or loading
-screen that draws no VU mesh into SCENE, a kept picture (lists 11 and 12 alone). Nor does a frame
+screen that draws no VU mesh into SCENE, a kept picture (lists 11 and 12 alone). Nor does the model
+viewer's, which has no fog either (`RdFrame.filtered`: the draw filter was on as the frame closed,
+[RENDER.md](RENDER.md)): one object over a plain background is no room, and the pass over the whole
+screen cost a phone at the window's resolution 1.4 ms of GPU time a picture and more (55 pictures a
+second to 50.6). A hairline gap between two pieces of a model stays there. Nor does a frame
 the port makes itself (`gamePicture`: number 0, or any frame while a start-up check runs): the
 start-up checks, the probes and the rate card draw VU meshes without a fog, and are read back or
 timed for those draws alone. The bench's rows, the live checks and the comparisons timed in play

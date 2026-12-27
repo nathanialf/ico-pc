@@ -22,6 +22,10 @@
  *             not counted as without fog
  *   bench     that picture's bench row without the fog: no fill either, as the
  *             row says; its baseline row the fog's own
+ *   object    the pieces as one object under the draw filter (rd.h
+ *             rd_set_draw_filter: the model viewer's picture): no fill, the
+ *             bytes of the fill switched off, and the same picture filled
+ *             again once the filter is off
  *   film      the pieces as screen triangles, no VU draw: a picture without a
  *             room, no fill pass
  *   keep      a kept picture (lists 11 and 12 alone): no fill pass
@@ -533,6 +537,24 @@ int main(int argc, char **argv)
     }
     rd_bench_switches_restore();
     rd_bench_frame_free(&bench);
+
+    /* the pieces' key names object 1; the filter keeps both */
+    const void *const own[1] = {(const void *)(uintptr_t)1};
+    off = take(PLAIN, false);
+    rd_set_draw_filter(true, own, 1);
+    on = take(PLAIN, true);
+    rd_set_draw_filter(false, NULL, 0);
+    compare(&off, &on, &diff, &bad, &depth);
+    d0 = dots(&on);
+    printf("object: %d dots, %u fill passes, %llu without fog; %d texels are not the fill off's\n",
+           d0, on.fills, (unsigned long long)on.noFog, diff);
+    CHECK(d0 >= 20 && diff == 0, "the filter does not keep the pieces, or the picture changed");
+    CHECK(on.fills == 0 && on.noFog == 0 && on.late == 0, "a picture of one object is filled");
+    drop(&off);
+    drop(&on);
+    on = take(PLAIN, true);
+    CHECK(on.fills == 1 && on.noFog == 1 && dots(&on) == 0, "the room after it is not filled");
+    drop(&on);
 
     Shot film = take(FILM, true);
     d0 = dots(&film);

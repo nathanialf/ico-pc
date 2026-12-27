@@ -19,6 +19,10 @@
  * films, the menus, the loading screens and a paused picture's lists 11 and
  * 12 have none, and get no pass.
  *
+ * Nor does the model viewer's (RdFrame.filtered, the draw filter on): one
+ * object over a plain background, no room whose pieces could part, for a pass
+ * over the whole screen.  A gap inside a model stays there, as it always did.
+ *
  * And only the game's pictures (gamePicture): the port's own frames, the
  * start-up checks', the probes' and the rate card's, draw VU meshes into
  * SCENE too, are read back or timed for what they draw, and have no fog. */
@@ -70,13 +74,13 @@ static bool scan(const RdFrame *f, int first)
     return false;
 }
 
-/* f is a picture of the game's: its number is given where the game records
+/* f is a picture of a room of the game's (not of one object alone): its number is given where the game records
  * (rd_begin_frame, 1 and up; a dump, a bench row or a live check carries
  * it), so a frame the port builds itself has 0; a check may number its
  * frames or replay a copy of the game's, so none while one runs */
 static bool gamePicture(const RdFrame *f)
 {
-    return f->number != 0u && rd__check_running() < 0;
+    return f->number != 0u && !f->filtered && rd__check_running() < 0;
 }
 
 void rd__crack_nofog_scan(const RdFrame *f, int keep)
