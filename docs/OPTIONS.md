@@ -1612,8 +1612,8 @@ deletes both. The kept state is not one of the four slots, and a
 again is always one press. If you pressed it by mistake, **press it again
 while the game is still paused after the load**: you are back where you were,
 even if you had not saved. There is no hurry, as it works for as long as you
-stay in that pause; the message after the load says so, and goes away as soon
-as you play on. From then on Load state loads slot 1 again, and the moment
+stay in that pause; a short message after the load says so.
+Once you play on, the message is gone and Load state loads slot 1 again, and the moment
 from before the load is gone. It is also gone when you close the game or load
 a state from the Save states page. That page does not show it: only Load
 state brings it back. On a device that is short of memory the load works as
