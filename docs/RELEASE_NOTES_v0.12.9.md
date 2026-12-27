@@ -25,7 +25,7 @@
 - Crackling sound on computers with few processor cores: the game now switches to larger pieces of sound sooner when sound keeps being lost, and no longer forgets to do it. On those computers sounds come slightly later.
 - With Options > Effects > Fog off, the Enhanced preset above 1x left rows of small bright dots where two pieces of a room meet. They are now closed the way they are with Fog on. With MSAA a few can still show, as with Fog on. The Original preset is unchanged.
 - On arm64 Linux, loading a save state made before the game was last closed could end the game. It now loads, and so do states saved with earlier versions, some of them from their last checkpoint.
-- On computers where each graphics call is slow, such as some Chromebooks, the game could stop for 0.1 to 0.5 seconds now and then while playing, when it made room for a busier scene. It now makes only the room it needs, so this should happen far less.
+- On computers where each graphics call is slow, such as some Chromebooks, the game could stop for 0.1 to 0.5 seconds now and then while playing, when it made room for a busier scene. It now makes only the room it needs and no longer stops to do it. Other short stops on such computers remain.
 - Pressing F12, or saving a picture for a bug report, no longer stops the game for seconds while the files are written.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
 - Extras > Models: some motion names showed a question mark in place of a bracket or a number.
