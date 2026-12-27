@@ -44,7 +44,8 @@
  *      Music 100 %, 50 % and 60 %, and 30 % and 100 %; neither clips.
  *   5. a start and the refills when several driver ticks fall between two
  *      renders: output devices of 10 to 170 ms a call, and a game that steps
- *      two to six vsyncs at once.  The file's blocks are numbered (each 28
+ *      two to six vsyncs at once, also at its full speed in uneven bursts as
+ *      slow pictures make it.  The file's blocks are numbered (each 28
  *      samples of one value, a sequence without a period), so what is heard
  *      is held against the file block by block, and every start against the
  *      plain run sample by sample.  The voices have played before and stand
@@ -827,14 +828,20 @@ static void test_level_against_start_music(void)
    calls, so several driver ticks can fall between two renders. */
 static struct {
     int period, burst;
-    long tick;       /* vsyncs since dev_begin */
-    long next;       /* the next call's time, frames */
-    int frames;      /* captured since dev_begin */
-    int begun[4];    /* the captured frame a voice's last key-on sounds from, -1 */
-    int old_half[4]; /* where the sound before stood then */
-    int stood[3];    /* the starts that found it in half 1, 2 */
+    int left, bursts; /* vsyncs still to come of this burst, bursts so far */
+    long now;         /* this burst's time, frames */
+    long tick;        /* vsyncs since dev_begin */
+    long next;        /* the next call's time, frames */
+    int frames;       /* captured since dev_begin */
+    int begun[4];     /* the captured frame a voice's last key-on sounds from, -1 */
+    int old_half[4];  /* where the sound before stood then */
+    int stood[3];     /* the starts that found it in half 1, 2 */
     int16_t cap[2 * 48000 * 4];
 } D;
+
+/* `burst` of a game whose pictures are slow and uneven: it runs its full 60
+   vsyncs, 30 steps, a second, in bursts of 2 to 6 vsyncs, one a picture */
+#define SLOW_PICTURES 0
 
 static int half_of(int v)
 {
@@ -849,6 +856,8 @@ static void dev_begin(int period, int burst, int phase)
     D.period = period;
     D.burst = burst;
     D.tick = 0;
+    D.left = D.bursts = 0;
+    D.now = 0;
     D.next = phase;
     D.frames = 0;
     memset(D.begun, 0xFF, sizeof D.begun);
@@ -856,10 +865,17 @@ static void dev_begin(int period, int burst, int phase)
 
 static void dev_vsync(void)
 {
-    const long now = D.tick / D.burst * D.burst * 960;
+    static const int k_slow[] = {4, 2, 6, 3, 5, 4, 6, 2};
     int v;
 
-    for (; D.next <= now; D.next += D.period) {
+    if (D.left == 0) {
+        D.left = D.burst != SLOW_PICTURES ? D.burst : k_slow[D.bursts % 8];
+        D.bursts++;
+        /* stepped once the picture before has taken that long */
+        D.now += D.left * (D.burst != SLOW_PICTURES ? 960 : 800);
+    }
+    D.left--;
+    for (; D.next <= D.now; D.next += D.period) {
         for (v = 0; v < 4; v++) {
             if ((spu2_voices_starting(0) >> v & 1u) != 0) {
                 D.begun[v] = D.frames;
@@ -1099,6 +1115,8 @@ static void test_start_against_period(void)
         {480, 3, "10 ms, three vsyncs at once"},
         {480, 6, "10 ms, six vsyncs at once"},
         {4410, 2, "92 ms, two vsyncs at once"},
+        {480, SLOW_PICTURES, "10 ms, 30 steps a second in bursts of 2 to 6 vsyncs"},
+        {2205, SLOW_PICTURES, "46 ms, 30 steps a second in bursts of 2 to 6 vsyncs"},
     };
 
     static const char *const k_role[] = {"alone", "with a second one opened after",
