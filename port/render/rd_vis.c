@@ -1872,9 +1872,13 @@ static bool batchesOut(const VisWalk *w, const RdCmd *c, const RdStateBlock *st,
 {
     const RdMeshRec *m = rd__mesh_rec(c->u[0]);
     const RdTargetRec *tc = rd__target_rec(st->color);
-    const RdVisBox *bb = m && tc ? hizBatchBoxes(c->u[0], m) : NULL;
-    if (!bb || entryOf(c->u[0], m)->again == s_vis.walks) {
-        return false; /* no boxes kept, or a stream written for this picture */
+    const VisEntry *e = m && tc && m->streamSerial != 0 ? entryOf(c->u[0], m) : NULL;
+    if (!e || e->again == s_vis.walks) {
+        return false; /* a stream written for this picture: no boxes made for one use */
+    }
+    const RdVisBox *bb = hizBatchBoxes(c->u[0], m);
+    if (!bb) {
+        return false;
     }
     const uint8_t *pay = w->f->payload + c->u[1];
     RdVuPayload p;

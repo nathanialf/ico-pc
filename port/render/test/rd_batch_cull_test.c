@@ -335,7 +335,7 @@ static void room(void)
     static const float o[MESHES][3] = {
         {-HX, -HY, -HZ}, {-HX, HY, -HZ}, {-HX, -HY, -HZ}, {HX, -HY, -HZ}, {-2, -1.5f, -4}};
     static const float u[MESHES][3] = {
-        {2 * HX, 0, 0}, {2 * HX, 0, 0}, {0, 2 * HY, 0}, {0, 2 * HY, 0}, {4, 4}};
+        {2 * HX, 0, 0}, {2 * HX, 0, 0}, {0, 2 * HY, 0}, {0, 2 * HY, 0}, {4, 0, 0}};
     static const float v[3] = {0, 0, 2 * HZ}, tv[3] = {0, 0, 8};
     static const char *const n[MESHES] = {"floor", "ceiling", "left", "right", "table"};
     for (int k = 0; k < 2; k++) {
