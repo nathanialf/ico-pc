@@ -459,6 +459,9 @@ void rd__vu_skin_end(void);
 void rd__vu_skin_harvest(void);
 /* the ring bytes a replay's check can add (rd__estimate_ring) */
 uint64_t rd__vu_skin_ring_bytes(void);
+/* a new ring took over in the middle of the picture (rd_ring.h): its checks
+ * and twins so far, whose blocks are in the old one, are dropped */
+void rd__vu_skin_ring_moved(void);
 /* the 10 s summary's line (rd_interp.c presentLog) */
 void rd__vu_skin_block(void);
 /* rd_perf.c rd__perf_collect_gpu: the replay (g_rd.replayCounter's number

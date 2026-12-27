@@ -1,0 +1,18 @@
+# rd_upload_ring_fit: what each fixture writes into the upload ring against
+# its estimate (rd_ring.h).
+#
+# the first picture's textures and meshes nearly alone
+fx-issue91-1358
+# code 32 and 36 meshes, the fog, the shadows
+fx-gate
+# skinned meshes
+fx-loss95
+# the most VU commands
+fx-vu-plain-0300
+fx-mali-slow541
+# 2D commands: the sandstorm, the title, the water's rings
+fx-deja
+fx-title-0300
+fx-ripple-13782
+# the paused scene, drawn from the held one
+fx-mobile-164 paused

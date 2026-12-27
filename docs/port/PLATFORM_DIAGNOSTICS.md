@@ -2335,9 +2335,19 @@ is known). A block holds 2048 records and 2048 intervals; more are counted (`; N
 - The display line (`rd: display: scene ...`) once more when the frame's width first changes by
   itself (`rd_diag_notes.c`): `..., frame 688 GS wide (...), border closed (written again: the
   frame's width changed from 512)`.
-- The upload ring's grow line names the ring it replaces: `rd: the upload ring of frame slot 1
-  grows to 64 MB (this frame needs 32 MB; the 32 MB ring it replaces was made 41.2 s before, last
-  used 0.08 s before for 31 MB)`.
+- The upload ring's grow line, one a growth (the first 40 of a run, then every 20th): `rd: the
+  upload ring of frame slot 1 grows to 8 MB in 0.4 ms (this frame needs 4210 KB; the 4 MB ring it
+  replaces was made 41.2 s before, last used 0.08 s before for 3 MB); the slot's last picture wrote
+  1250 KB; the estimate in KB: 2D 9, blocks 620, lists 180, streams 21, meshes 2400, textures 0, the
+  rest 250`. The time is the render thread's, around the calls that make the ring; `in the middle of
+  a picture` after the size is a growth the estimate did not foresee ([WORK_BUFFERS.md](WORK_BUFFERS.md),
+  "What the ring is sized by"). The shrink line has its time too; where a ring takes long to make, `the
+  upload ring of frame slot 1 stays at 64 MB (300 replays needed at most 2100 KB): the last ring took
+  110.0 ms to make here` stands in its place.
+- The 10 s block's ring line: `window: upload ring: 12 MB held over 2 frame slots; the most a picture
+  wrote 1250 KB, the most estimated 2140 KB (0 pictures past it); 0 growths (0 in the middle of a
+  picture), 0.0 ms in all, the longest 0.0 ms`. A film's pictures are in it: what they write is the
+  overlay's and the filter's bytes (the film's own go through buffers of `rd_video.c`).
 - The performance hints' refusal says the rate the system gave (`perf_hint.c`
   `perf_hint_refused_text`): `window: performance hints: off (the system refused the session:
   APerformanceHint_createSession answered none for 3 threads in 0.67 ms; the system's update rate

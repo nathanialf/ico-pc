@@ -62,6 +62,8 @@
  * the texture uploads and frame f's fog table are recorded here instead,
  * v0.11.2's order, and ~0 is returned */
 uint64_t rd__upload_late_reserve(const RdFrame *f, int keep);
+/* the window win reserved again, in the ring that took over since (rd_ring.h) */
+uint64_t rd__upload_late_window(uint64_t win);
 /* the texture uploads and the fog's table of frame f, into the window
  * rd__upload_late_reserve gave (win); nothing after a wide reserve */
 void rd__upload_late(const RdFrame *f, int keep, uint64_t win);

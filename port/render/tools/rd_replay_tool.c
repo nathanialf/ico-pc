@@ -627,6 +627,7 @@
 #include "rd_upload_late.h"
 #include "rd_jitter.h"
 #include "rd_layer.h"
+#include "rd_ring.h"       /* --stats: the upload ring's line */
 #include "rd_aura_paste.h" /* --stats: the aura's paste split */
 #include "rd_late_pass.h"  /* --stats: the late passes on SCENE */
 #include "rd_lamps.h"      /* --stats: the lamps' glow for less */
@@ -3371,6 +3372,19 @@ int main(int argc, char **argv)
         /* the record rd__perf_end just closed (rd_perf_pop hands it out only
          * once its timestamps are in, RHI_FRAMES_IN_FLIGHT replays later) */
         const RdPerfRecord *pr = &g_rdPerf;
+        {
+            char ring[400];
+            RdRingCounts rn;
+            rd__ring_counts(&rn);
+            if (rd_ring_block(ring, sizeof ring) > 0) {
+                printf("%s: stats: %s; this picture's estimate %llu KB for %llu KB written; this "
+                       "run: %u made larger, %u in the middle of a picture, %u pictures past "
+                       "their estimate, at most %.3f of one written\n",
+                       dump, ring, (unsigned long long)(rd__ring_terms_sum(rd__ring_terms()) >> 10),
+                       (unsigned long long)(pr->uploadBytes >> 10), rn.grown, rn.mid, rn.past,
+                       rn.use);
+            }
+        }
         printf("%s: stats: %u draws, %u passes, %u bind groups (%u uniform, %u texture), %u bind "
                "group binds, %u pipeline binds, %llu ring bytes, %u barriers, %u copies, %u "
                "dispatches; screen prims %u draws merged into %u\n",

@@ -58,6 +58,7 @@
 #include <string.h>
 #include "../fmv/rd_video.h"
 #include "rd_internal.h"
+#include "rd_ring.h"
 #include "rd_tex_need.h"
 #include "shader_consts.h"
 #include "shaders_gen.h"
@@ -642,6 +643,7 @@ static int presentVideo(const RdVideoPicture *pics, uint32_t w, uint32_t h, uint
     if (s_warm.warming) {
         return 0; /* nothing shown: warmVideo waits for the device */
     }
+    rd__ring_end(rd__ring_at()); /* the overlay's and the filter's bytes, in the 10 s line */
     if (out.window) {
         rhi_present();
     }
