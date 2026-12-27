@@ -118,6 +118,11 @@ second-source guard, the layers word).
   split over the list; at each setting without the local read at least one split, each by the band's snapshot (its
   once line in the run's log) and shading at most a quarter of SCENE's rows (the rows the paste
   shades with the split and without, printed). No device: SKIP.
+- `rd_aura_local_test.c` (`rd_aura_local`, its twin `_gles_tiler`; `rd_aura_local.cmake`): the
+  aura's paste on the local read, whole and as its band, by `fx_local_ps` against by
+  `fx_local_straight_aura_ps` over the synthetic scene of `rd_aura_frame.c` at 2x and 3x: every
+  texel of SCENE the same, nine in ten or more of the paste's texels by the entry, its check passed
+  and, with another colour, refused; at 1x nothing taken.
 - `rd_aura_band_test.c` (`rd_aura_band` and its twins `_nouint`, `_mali`, `_local`, `_gl`,
   `_gl43_buffer_copies`, `_gles`, `_gles_tiler`; `rd_aura_band.cmake`): the aura's chain built in
   memory (`rd_aura_frame.c`: no fixture), at Original 1x and Enhanced 2x at 4:3 and 16:9, the paste

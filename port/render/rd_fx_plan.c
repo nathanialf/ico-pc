@@ -95,6 +95,7 @@
 #include "rd_aura_lerp.h"  /* the moved paste by its own entry */
 #include "rd_mask_spec.h"
 #include "rd_mblur_local.h"
+#include "rd_aura_local.h"
 #include "rd_glow_straight.h" /* the paste, the mask, the constant fold over their inside */
 #include "rd_paste_spec.h"
 #include "rd_perf_hooks.h"
@@ -538,8 +539,15 @@ static bool fxDraw(Replay *r, const RdFxDraw *x, const RdPipeKeyInt *key, uint32
     /* the paste, the mask and the constant fold with their inside by a
      * straight-line entry where its gate takes the sprite, the rest by the
      * entry bound above (rd_glow_straight.c) */
-    if (local || !rd__glow_straight_draw(r, cl, &cb, drawKey, x->tc,
-                                         s_clip.on ? s_clip.rect : r->sc, du, g2)) {
+    const RhiRect clip = s_clip.on ? s_clip.rect : r->sc;
+    if (local) {
+        /* the aura's paste, whole or its band, by its straight-line entry on
+         * the local read, fx_local_ps beside it (rd_aura_local.c) */
+        if (kind != FX_LOCAL || post != RD_POST_AURA || !x->textured ||
+            !rd__aura_local_draw(r, cl, &cb, drawKey, pipe, x->tc, clip, du, g2)) {
+            rd__replay_draw(cl, 3, 0, 1);
+        }
+    } else if (!rd__glow_straight_draw(r, cl, &cb, drawKey, x->tc, clip, du, g2)) {
         rd__replay_draw(cl, 3, 0, 1);
     }
     if (local) {
@@ -1142,6 +1150,7 @@ uint32_t rd__fx_enumerate(RdPipeKeyInt *out, uint32_t max, uint32_t n)
     /* the motion blur on the local read by its own entry (rd_mblur_local.c) */
     if (local && dstForms) {
         n = rd__mblur_local_keys(out, max, n);
+        n = rd__aura_local_keys(out, max, n); /* and the aura's paste (rd_aura_local.c) */
     }
     /* the glow's paste by its own entry (rd_paste_spec.c): fx_paste_ps's
      * twin of the premultiplied add at Z ALWAYS without the Z write, where

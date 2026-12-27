@@ -1782,6 +1782,7 @@ void rd__scene_aa_note(void)
  *   VOLUME_PAIRS    the volumes' shared side quads at SCENE's scale (the snap)
  *   FOG_ZTEST       the fog's Z test by the depth test at SCENE's own size and scale (after
  *                   FOG_STRAIGHT, of whose entry it is a form)
+ *   AURA_LOCAL      the aura's paste's own entry on the local read at SCENE's scale
  * The start's own round is at play's size wherever the window knows the
  * game's first frame before it makes the renderer (the platform's
  * window_start_frame: the display options' width, the boot's video mode's
@@ -1794,7 +1795,7 @@ static const RdCheckId kSceneRerun[] = {
     RD_CHECK_MBG,          RD_CHECK_FOG,        RD_CHECK_MSAA_SHADOW,  RD_CHECK_AA0_PAIRS,
     RD_CHECK_AA0_QUADS,    RD_CHECK_FOG_FILL,   RD_CHECK_FOG_STRAIGHT, RD_CHECK_COUNT_STRAIGHT,
     RD_CHECK_MBLUR_AXIS,   RD_CHECK_TAIL_DEPTH, RD_CHECK_GLOW_BOX,     RD_CHECK_VOLUME_BOUNDS,
-    RD_CHECK_VOLUME_PAIRS, RD_CHECK_FOG_ZTEST,
+    RD_CHECK_VOLUME_PAIRS, RD_CHECK_FOG_ZTEST,  RD_CHECK_AURA_LOCAL,
 };
 
 static void rerunMark(int on); /* at the end */

@@ -442,6 +442,8 @@ rd_aura_band_gles_tiler 3  # estimate
 rd_aura_band_local 3  # estimate
 rd_aura_band_mali 3  # estimate
 rd_aura_band_nouint 3  # estimate
+rd_aura_local 4  # estimate
+rd_aura_local_gles_tiler 4  # estimate
 rd_aura_box_ab 821.69
 rd_aura_cost_ab 113.96
 rd_aura_lerp 0.05

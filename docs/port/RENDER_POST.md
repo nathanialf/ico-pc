@@ -2736,6 +2736,30 @@ X % of SCENE's rows, K KB copied a paste), K read whole (why)` (when any aura pa
 synthetic chain, the start-up check) check it
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
 
+### The aura's paste on the local read
+
+`port/render/rd_aura_local.c`, `fx_local_straight_aura_ps` (`port/shaders/fx_straight.hlsl`,
+`ICO_FX_DST_LOCAL=1 ICO_FX_STRAIGHT=3`). Where SCENE is read inside the pass (Vulkan's local read,
+OpenGL ES's framebuffer fetch) the paste was drawn by `fx_local_ps`, the general module: the loops
+of a source above 1x, the wrap modes, DATE, the alpha test and every blend, chosen at each texel.
+Without the local read `fx_straight_aura_ps` draws it
+([RENDER_PERF_2.md](RENDER_PERF_2.md)). One phone runs the first on OpenGL ES and the second on
+Vulkan, and its paste over the whole picture took 16.4 ms and 4.0 ms. The entry is the second with
+its destination by the local read: one block, no loop, no branch, four loads.
+
+It draws the texels whose four taps lie inside the source (`rd__fx_straight_inside`), `fx_local_ps`
+the rects beside them in the same pass; the paste's band goes the same way. Taken only for the
+paste's own state, format, blend and test, one sample a texel, SCENE above 1x; else `fx_local_ps`
+draws it whole and the log says why once. One pipeline, made at start with the local read's others
+(`rd__fx_enumerate`) where the check passed; none on a device without the local read.
+
+The start-up check `aura local` replays `rd_aura_frame.c`'s paste over cells of every alpha by both
+and compares every byte of SCENE, at SCENE's own size and again where the size changes: `rd: aura
+local: on (self-test passed ...)` or `off (self-test failed at texel ...)`. The 10 s line: `window:
+aura local: N of M aura pastes on the local read by fx_local_straight_aura_ps (T texels, R beside it
+by fx_local_ps), K by fx_local_ps whole: <why>`. `rd_aura_local` and `rd_aura_local_gles_tiler` hold
+the bytes and the counts. What the entry saves on a phone's OpenGL ES is not measured.
+
 ### The fill inside the reduction
 
 Tried and removed: a reader snapshots SCENE after list 7 in every slow scene

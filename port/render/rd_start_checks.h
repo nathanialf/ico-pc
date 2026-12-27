@@ -166,6 +166,8 @@ typedef enum RdCheckId {
     RD_CHECK_AURA_BAND,      /* the aura's paste by its band alone where there is no local read
                                 (rd_aura_band.c): on SCENE, its own frame; makes nothing of its
                                 own */
+    RD_CHECK_AURA_LOCAL,     /* the aura's paste on the local read by its own entry
+                                (rd_aura_local.c): on SCENE at its own scale, its own frame */
     RD_CHECK_COUNT
 } RdCheckId;
 

@@ -148,6 +148,7 @@
 #include "rd_mblur_gather.h"
 #include "rd_soft_fold.h"
 #include "rd_mblur_local.h"
+#include "rd_aura_local.h"
 #include "rd_reduce_spec.h"
 #include "rd_const_spec.h"
 #include "rd_fog_early.h" /* the fog with SCENE's depth bound: its keys */
@@ -650,7 +651,7 @@ bool rd__fs_has_no_dual(uint8_t fs)
 bool rd__fs_local_read(uint8_t fs)
 {
     return fs == RD_FS_FOG_LOCAL || fs == RD_FS_DATE_STENCIL || fs == RD_FS_FX_LOCAL ||
-           fs == RD_FS_FX_LOCAL_MBLUR; /* fx_local_mblur_ps (rd_mblur_local.c) */
+           fs == RD_FS_FX_LOCAL_MBLUR || fs == RD_FS_AURA_LOCAL; /* their own entries */
 }
 
 static RdBlendPath keyBlendPath(const RdPipeKeyInt *k)
@@ -1465,6 +1466,9 @@ static void keyFsName(const RdPipeKeyInt *k, char *out, size_t size)
                                                    : rd__fs_name(k->fs);
     if (k->fs == RD_FS_FX_LOCAL_MBLUR) {
         f = RD_MBLUR_LOCAL_NAME; /* rd_mblur_local.c */
+    }
+    if (k->fs == RD_FS_AURA_LOCAL) {
+        f = RD_AURA_LOCAL_NAME; /* rd_aura_local.c */
     }
     if (k->fs == RD_FS_SPRITE_FLAT) {
         f = RD_FLAT_HW_NAME; /* rd_flat_hw.c */
@@ -5232,6 +5236,7 @@ RdKeyFamily rd__pipe_key_family(const RdPipeKeyInt *k)
     case RD_FS_FX_MBLUR_GATHER:
     case RD_FS_FX_LOCAL:
     case RD_FS_FX_LOCAL_MBLUR:
+    case RD_FS_AURA_LOCAL:
     case RD_FS_FX_AURA_ROWS:
     case RD_FS_FX_AURA_SUM:
     case RD_FS_AA0_ROWS9: /* the softening's rows into ROWS (rd_aa0_rows.c) */

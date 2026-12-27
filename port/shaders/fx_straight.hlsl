@@ -20,6 +20,9 @@
 //   fx_straight_mblur_ps  (ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2) the motion
 //       blur's fx_mblur_ps: the same flags, an RGB24 texel under TEXA mode 0
 //       (word 0x100); ALPHA (Cs - Cd) FIX + Cd (0x64); COLCLAMP 1.
+//   fx_local_straight_aura_ps  (ICO_FX_DST_LOCAL=1 ICO_FX_STRAIGHT=3) the first
+//       with SCENE read by the local read in the open pass (fx_dest), beside
+//       fx_local_ps (port/render/rd_aura_local.c).
 // Each: the GS bilinear's four taps as four Loads at offsets (0, 0), (1, 0),
 // (0, 1), (1, 1) from the first; PABE and FBA read from the DrawCB as
 // arithmetic (no branch).
@@ -32,8 +35,9 @@
 // compares the split (this entry inside, the replaced entry beside it) with
 // the replaced entry drawn whole, byte for byte (rd__fx_straight_selftest).
 #if !defined(ICO_FX_STRAIGHT) || (ICO_FX_STRAIGHT == 1 && !defined(ICO_FX_BLEND)) ||              \
-    (ICO_FX_STRAIGHT == 2 && !defined(ICO_FX_MBLUR))
-#error "fx_straight.hlsl: ICO_FX_STRAIGHT=1 with ICO_FX_BLEND=1, or 2 with ICO_FX_MBLUR=1"
+    (ICO_FX_STRAIGHT == 2 && !defined(ICO_FX_MBLUR)) ||                                            \
+    (ICO_FX_STRAIGHT == 3 && !defined(ICO_FX_DST_LOCAL))
+#error "fx_straight.hlsl: ICO_FX_STRAIGHT=1 with ICO_FX_BLEND=1, 2 with ICO_FX_MBLUR=1, 3 with ICO_FX_DST_LOCAL=1"
 #endif
 #include "fx_sprite.hlsl"
 
@@ -115,5 +119,12 @@ float4 fx_straight_aura_ps(float4 pos : SV_Position) : SV_Target0
 float4 fx_straight_mblur_ps(float4 pos : SV_Position) : SV_Target0
 {
     return fxs_bilinear(pos, TEXFMT_RGB24 << 8, 0x64u, FXS_MBLUR_FLAGS);
+}
+#endif
+
+#if ICO_FX_STRAIGHT == 3
+float4 fx_local_straight_aura_ps(float4 pos : SV_Position) : SV_Target0
+{
+    return fxs_bilinear(pos, TEXFMT_RGBA32 << 8, 0x44u, FXS_AURA_FLAGS);
 }
 #endif

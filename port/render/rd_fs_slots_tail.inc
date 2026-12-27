@@ -37,3 +37,5 @@ RD_FS_ADR_MB_D1,         /* adreno_mb_d1_ps */
     /* fog_straight_ps without its Z test's discard, the pipeline's depth test
        GEQUAL in its place (rd_fog_ztest.h) */
     RD_FS_FOG_ZTEST, /* fog_straight_zt_ps */
+    /* the aura's paste on the local read by a straight-line entry (rd_aura_local.h) */
+    RD_FS_AURA_LOCAL, /* fx_local_straight_aura_ps */
