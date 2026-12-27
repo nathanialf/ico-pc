@@ -76,7 +76,8 @@ alpha stays the grid's.
   FIFO). `PACE_PROBE_WAIT` (120) steps on time after a drop (the 60-step hold among them) the
   allowance goes straight back to where it started (n under the lock, unbound on the timer path)
   whatever the GPU figure says, and is watched. A drop while watched (a failed probe) doubles the
-  wait before the next (240, 480, then `PACE_PROBE_WAIT_MAX`, 960 steps, 16 s at 60); a probe that
+  wait before the next (240, 480, then `PACE_PROBE_WAIT_MAX`, 960 steps, 16 s at 60), unless a burst
+  ended it after a clean run (below); a probe that
   holds sets it back to 120. An isolated late step while held pauses the count to the probe and
   does not start it again (a drop does)
   (`pace_rate_test` `testFifoHeldHitches`: held at one a step with the wait at 16 s and a hitch
@@ -152,7 +153,7 @@ alpha stays the grid's.
   counts the steps not counted (`N steps half a period late past their presents' own waits`), the
   latest one's lateness and its presents' calls, and how many had calls of half a period or more (a
   long hand-over; the rest woke late or stepped long); a drop's line
-  says what its step's presents held, and `held under the times` names the rule that kept a block
+  says what its step's presents held and what decided it, and `held under the times` names the rule that kept a block
   under its times ([DISPLAY_STATS.md](DISPLAY_STATS.md)).
 - **A load on the timer path**: a probe that fails with a step of the game's own of a period or
   more (its time less its waits for a picture's reads) within 60 steps of its late steps, and three
@@ -161,6 +162,62 @@ alpha stays the grid's.
   beside long steps do not read so, the next in-between being late as well
   (`testFifoOverloadLong`: every closing step 17 or 20 ms, or one of 20 ms every 45 steps, 40 rate
   changes in ten minutes as without them).
+- **A probe that a burst ended after a clean run is made again soon**: 60 steps on time after it
+  (`PACE_PROBE_SOON`, the hold alone, one second) and not twice the wait. All of these must hold:
+  - the drop was decided by a quarter of the last 32 steps late past the presents' own waits, not by
+    waits the window measured nor by lost game time;
+  - of all the probe's steps before its last 32, those with no in-between too, at most 1 in 20 ended
+    half a period late (`PACE_PROBE_CLEAN`), and there were 60 of them or more
+    (`PACE_PROBE_CLEAN_MIN`). A long stall leaves the steps after it late, and those are given no
+    in-between: counted by the steps with one, a stall looks cheap;
+  - no step with an in-between ended 100 ms late or more (game time lost) in the last 1920 steps
+    (`PACE_PROBE_LOST_FOR`, 32 s: the longest wait and a whole probe), or none since a probe held.
+    It ends because under bursts every few seconds no probe ever holds: one stop at a stage's load
+    would keep the doubled waits for the rest of the play. In 756 mixes of bursts and stops that only the
+    in-betweens make, the game loses 0.51 frames a second at worst with 960 steps, 0.12 with 1920
+    and with no end; of 12 cells of bursts after one stop all 12 gain, 2 with no end. The drop's
+    line says when this alone refused the quick probe (`but game time lost 9.2 s before`).
+
+  In every other case the wait doubles to 16 s as before. The first drop after quiet play is not a
+  probe's: its probe comes after 120 steps, 2 s, as before. What drops the in-betweens is unchanged
+  but for one thing: the probe after a clean run's burst has a wait under 120 steps, so it does not
+  start with the rule that one late step in its first 4 drops it; it takes two, or the quarter, as
+  a first probe does. It is judged where the presents' waits are measured, which the window always does on the timer
+  path; not under the lock, nor paced by the GPU.
+
+  Why: a probe is watched 16 s, so another program's burst of a second fell in most of them, each
+  doubled the wait, and play stood at 30 for 16 s after a second's trouble. The model
+  (`pace_rate_test` `testTwoCores`: two processors, G 13 to 25 ms, five minutes; the ranges are over
+  five picture times; before: each failed probe doubles the wait):
+
+  | What holds the game thread now and then | pictures shown, of those with no allowance: before | now | time held at 30: before | now | longest hold: before | now |
+  |---|---|---|---|---|---|---|
+  | bursts of 0.5 s every 9 s | 57 to 80 % | 95 to 98 % | 82 to 88 % | 12 % | 16 to 25 s | 2.1 s |
+  | bursts of 1 s every 13 s | 70 to 85 % | 96 to 98 % | 62 % | 11 % | 17 s | 2.5 s |
+  | the same and two stops of 200 ms every 40 s, whatever is drawn | 70 to 85 % | 96 to 98 % | 62 % | 11 % | 17 s | 2.5 s |
+
+  The range: the gain is largest with bursts 5 to 20 s apart. Closer together (2 to 3 s) most
+  probes meet a burst within their first second or two, and long holds mostly remain; further apart
+  a probe outlasts the space between two and the doubled waits were rare already. A burst of six
+  seconds is an overload while it lasts: the longest hold is 4.9 s, as before. No log shows how far
+  apart such bursts come on a player's machine.
+
+  What it may not cost, against the doubled waits (`testTrySweep`, ctest `pace_sweep`: 324 cells of
+  four minutes; in-betweens held unseen or by measured waits, 1 in 20 to 1 in 2, bursts, stops,
+  mixes): a freeze (50 ms or more between two pictures), game speed, or more than 40 late steps a
+  minute, 60 where the in-betweens hold the thread 12 ms (the mean of ten draws where one is over). A late step is the worse harm, a hold at 30 the lesser. In-betweens that hold the thread
+  themselves are late all through a probe, or by waits the window measures, so their cells give the
+  doubled waits' numbers. The exceptions: where 1 in 5
+  to every one of the in-betweens holds the thread 12 ms unseen, at 13 ms a picture, the late steps
+  come in clusters with clean runs between, which reads as bursts: 67 to 88 late steps a minute
+  where 26 to 52 were, with no freeze, for 55 to 60 pictures a second where 38 to 60 were; and 1 in
+  5 holding it 28 ms, at 25 ms a picture, 159 where 123 were.
+
+  Stops of 0.1 s and more: when they come whatever is drawn (a buffer replaced, another program), the
+  game's speed is the same with any wait, and with none. When only an in-between makes them, each
+  one tried costs game time, and holding at 30 is what keeps the speed: that is why lost game time
+  keeps the doubled waits for 32 s or until a probe has held. (With such stops of 500 ms every 7 s a quick probe
+  gave 26.3 steps' worth a second where the doubled waits give 28.8.)
 - **The GPU figure decides no climb.** It overstates the cost (the timed replay's stamp span holds
   the GPU's idle waits for the CPU), and a picture need not fit in one step: the GPU draws while
   the game steps. A gate on it (`K x G + step < period`) held issue 126's GTX 750 Ti (12 to 15 ms,

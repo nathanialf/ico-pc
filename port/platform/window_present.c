@@ -775,7 +775,7 @@ static void budget_lines(const PaceBudget *b, unsigned drops, unsigned climbs, u
                                s_pres.fenceHoldsDisplay,
                                true,
                                window_disc_wait_ns()};
-    char t[512];
+    char t[1024];
 
     if (b->drops != drops) {
         pace_budget_event_text(b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
@@ -1162,9 +1162,13 @@ static FurtherHeld s_further;
 
 void window_further_line(double shownFps, double expectFps)
 {
-    char t[640];
+    const PaceBudget *const b = &s_pres.budget;
+    char t[1400], why[400];
 
-    if (further_held_text(&s_further, shownFps, expectFps, t, sizeof(t)) != 0) {
+    pace_budget_drop_text(b, why, sizeof(why));
+    if (further_held_text(&s_further, shownFps, expectFps, b->drops != 0 ? why : NULL,
+                          s_pres.budgetDropAt != 0 ? SDL_GetTicksNS() - s_pres.budgetDropAt : 0, t,
+                          sizeof(t)) != 0) {
         fprintf(stderr, "window: %s\n", t);
     }
     window_further_drop();
@@ -1604,6 +1608,10 @@ void window_present_pace(int hz)
                                refresh, s_pres.displayWaitNs, s_pres.gpuNs, s_pres.stepNs,
                                window_disc_wait_ns());
         further_held_step(&s_further, period, !asMade && s_pres.budget.allow != PACE_ALLOW_NONE);
+        if (!asMade && s_pres.budget.drops != drops) {
+            further_held_drop(&s_further, s_pres.budget.dropWhy);
+            s_pres.budgetDropAt = now;
+        }
         if (!asMade) {
             /* as made the allowance holds nothing: its drop, climb and
                pace lines would say it did (its 10 s part says what it measured) */

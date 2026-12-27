@@ -1678,7 +1678,7 @@ void pace_budget_reset(PaceBudget *b, unsigned max)
     *b = (PaceBudget){0};
     b->allow = b->max = b->lowest = max;
     b->probeWait = PACE_PROBE_WAIT;
-    b->sinceLong = b->sinceOptional = UINT_MAX;
+    b->sinceLong = b->sinceOptional = b->sinceLost = UINT_MAX;
 }
 
 void pace_budget_reset_unbound(PaceBudget *b, unsigned max)
@@ -1688,7 +1688,7 @@ void pace_budget_reset_unbound(PaceBudget *b, unsigned max)
     b->allow = b->lowest = PACE_ALLOW_NONE;
     b->unbind = true;
     b->probeWait = PACE_PROBE_WAIT;
-    b->sinceLong = b->sinceOptional = UINT_MAX;
+    b->sinceLong = b->sinceOptional = b->sinceLost = UINT_MAX;
 }
 
 bool pace_budget_allows(const PaceBudget *b, bool newFrame)
@@ -1756,9 +1756,13 @@ static bool budget_gpu_has_time(const PaceBudget *b, uint64_t gpuNs, uint64_t st
 /* a step on time after the hold: whether the probe is due (pace_policy.h
    PaceBudget), the steps on time the probe's wait less the hold; on the
    timer path every PACE_ALLOW_CLIMB_STEP of them when the GPU has the time
-   by a figure no failed probe has shown wrong */
+   by a figure no failed probe has shown wrong, and with the hold itself
+   after a probe a burst ended after a clean run (PACE_PROBE_SOON) */
 static bool budget_probe_due(const PaceBudget *b, bool gpuHasTime)
 {
+    if (b->probeWait <= PACE_PROBE_SOON) {
+        return true;
+    }
     if (b->onTime >= PACE_ALLOW_CLIMB_STEP && b->onTime + PACE_ALLOW_HOLD >= b->probeWait) {
         return true;
     }
@@ -1785,6 +1789,8 @@ static void budget_probe(PaceBudget *b, bool gpuHasTime)
                                               : 0;
     b->probeLeft = b->unbind ? PACE_PROBE_WAIT_MAX : PACE_ALLOW_CLIMB_STEP;
     b->probeSteps = 0;
+    b->probeLateBits = 0;
+    b->probeLate = 0;
     b->probeFigure = gpuHasTime;
     b->onTime = 0;
 }
@@ -1896,10 +1902,33 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     }
     if (b->probeLeft > 0) {
         b->probeSteps++;
+        /* every step, those a long one left late with no in-between too */
+        const bool halfLate = periodNs > 0 && lateNs >= periodNs / 2;
+
+        b->probeLateBits = b->probeLateBits << 1 | (halfLate ? 1u : 0u);
+        b->probeLate += halfLate ? 1u : 0u;
+    }
+    if ((b->optional > 0 || behindOne) && b->resyncNs != 0 && lateNs >= b->resyncNs) {
+        b->sinceLost = 0;
+    } else if (b->sinceLost < UINT_MAX) {
+        b->sinceLost++;
     }
     /* the game's own step a period or longer: late whatever the presents did */
     b->sinceLong = own >= periodNs ? 0 : b->sinceLong < UINT_MAX ? b->sinceLong + 1 : UINT_MAX;
     if (late && !rare && b->arm > 0 && lowers) {
+        /* what decided it, for the log (pace_budget_drop_text) */
+        b->dropWhy = !b->heldTimed || !whole                     ? PACE_DROP_LATE
+                     : b->resyncNs != 0 && lateNs >= b->resyncNs ? PACE_DROP_LOST
+                     : ownLate                                   ? PACE_DROP_SHARE
+                     : b->probeLeft > 0 && b->probeWait > PACE_PROBE_WAIT &&
+                             b->probeSteps <= PACE_PROBE_FIRST
+                         ? PACE_DROP_FIRST
+                         : PACE_DROP_HELD;
+        b->dropOwn = (unsigned)__builtin_popcount(b->ownLateBits);
+        b->dropGpuNs = gpuNs;
+        b->dropCallNs = b->callNs;
+        b->dropRun = b->probeSteps > PACE_OWN_LATE_OF ? b->probeSteps - PACE_OWN_LATE_OF : 0;
+        b->dropRunLate = b->probeLate - (unsigned)__builtin_popcount(b->probeLateBits);
         /* the second late step while armed: the lateness lasts.  One below
            this step's presents, or with new frames only in it the arming
            step's; held */
@@ -1930,9 +1959,22 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             b->probeFailed = b->probeSteps;
             b->probeLeft = 0;
             b->probesFailed++;
-            b->probeByGame = b->unbind && b->sinceLong < b->dropAgo + PACE_ALLOW_HOLD &&
+            /* or when a burst ended it after a clean run: what made its last
+               steps late is not shown to be the in-betweens' cost, so it is
+               made again soon */
+            const bool burst = whole && b->dropWhy == PACE_DROP_SHARE &&
+                               b->dropRun >= PACE_PROBE_CLEAN_MIN &&
+                               b->dropRunLate * PACE_PROBE_CLEAN <= b->dropRun;
+            const bool lost = b->sinceLost < PACE_PROBE_LOST_FOR;
+
+            b->probeFitted = burst && !lost;
+            b->dropLostNs = burst && lost ? b->sinceLost * periodNs : 0;
+            b->probeByGame = !b->probeFitted && b->unbind &&
+                             b->sinceLong < b->dropAgo + PACE_ALLOW_HOLD &&
                              b->armFine >= PACE_PROBE_FINE && b->excused < PACE_PROBE_EXCUSES;
-            if (b->probeByGame) {
+            if (b->probeFitted) {
+                b->probeWait = PACE_PROBE_SOON;
+            } else if (b->probeByGame) {
                 b->excused++;
             } else {
                 b->figureWrong = b->figureWrong || b->probeFigure;
@@ -1944,7 +1986,9 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             b->arm = b->allow <= b->probeFrom ? 0 : PACE_ALLOW_HOLD;
         } else {
             b->probeFailed = 0;
+            b->probeFitted = false;
         }
+        b->dropWaitNs = (pacedGpu ? PACE_ALLOW_HOLD : b->probeWait) * periodNs;
         b->hold = PACE_ALLOW_HOLD;
         b->armFine = 0;
         b->onTime = 0;
@@ -1991,6 +2035,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             b->probeWait = PACE_PROBE_WAIT;
             b->figureWrong = false;
             b->excused = 0;
+            b->sinceLost = UINT_MAX;
             b->probesHeld++;
         }
         if (b->hold > 0) {
@@ -2130,8 +2175,61 @@ static double ms_of(uint64_t ns)
     return (double)ns / 1e6;
 }
 
-int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits *w, char *out,
-                           unsigned size)
+const char *pace_drop_name(PaceDrop why)
+{
+    static const char *const names[PACE_DROPS] = {"late steps", "waits of the presents",
+                                                  "a quarter of the steps late", "game time lost",
+                                                  "the first steps of a new try"};
+
+    return (unsigned)why < PACE_DROPS ? names[why] : "";
+}
+
+int pace_budget_drop_text(const PaceBudget *b, char *out, unsigned size)
+{
+    char why[128], fit[144] = "";
+
+    switch (b->dropWhy) {
+    case PACE_DROP_HELD:
+        snprintf(why, sizeof(why),
+                 "2 late steps within %u that the presents' waits or slow build-up account for",
+                 PACE_ALLOW_HOLD);
+        break;
+    case PACE_DROP_SHARE:
+        snprintf(why, sizeof(why),
+                 "%u of the last %u steps with a further picture late past the presents' "
+                 "waits",
+                 b->dropOwn, PACE_OWN_LATE_OF);
+        break;
+    case PACE_DROP_LOST:
+        snprintf(why, sizeof(why), "a step %.0f ms late or more, game time lost",
+                 ms_of(b->resyncNs));
+        break;
+    case PACE_DROP_FIRST:
+        snprintf(why, sizeof(why), "a late step in the first %u of a new try", PACE_PROBE_FIRST);
+        break;
+    default:
+        snprintf(why, sizeof(why), "2 late steps within %u", PACE_ALLOW_HOLD);
+        break;
+    }
+    if (b->probeFailed != 0) {
+        const int n = snprintf(
+            fit, sizeof(fit), "; of the try's first %u steps %u late%s", b->dropRun, b->dropRunLate,
+            b->probeFitted || b->dropLostNs != 0 ? ": a burst after a clean run" : "");
+
+        if (b->dropLostNs != 0 && n > 0 && (unsigned)n < sizeof(fit)) {
+            snprintf(fit + n, sizeof(fit) - (unsigned)n, ", but game time lost %.1f s before",
+                     ms_of(b->dropLostNs) / 1e3);
+        }
+    }
+    return snprintf(out, size,
+                    "by %s (%.1f ms late, waits %.1f ms of the presents' calls %.1f ms, pictures "
+                    "of %.1f ms%s); tried again after %.1f s on time",
+                    why, ms_of(b->dropLateNs), ms_of(b->dropHeldNs), ms_of(b->dropCallNs),
+                    ms_of(b->dropGpuNs), fit, ms_of(b->dropWaitNs) / 1e3);
+}
+
+static int event_text(const PaceBudget *b, int kind, const PaceBudgetWaits *w, char *out,
+                      unsigned size)
 {
     char home[24], to[24];
     const bool pacedGpu = b->paced && w->gpuNs > 0;
@@ -2178,7 +2276,8 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
                             "steps%s",
                             b->allow, ms_of(b->dropLateNs), b->dropPresents, b->probeFailed, waits,
                             b->probeWait,
-                            b->probeByGame                 ? " (read as a load: not doubled)"
+                            b->probeFitted   ? " (a burst after a clean run: not doubled)"
+                            : b->probeByGame ? " (read as a load: not doubled)"
                             : b->unbind && !b->figureWrong ? ", sooner if the GPU has the time"
                                                            : "");
         } else {
@@ -2202,6 +2301,20 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
                     "presents back to %s (where they started) after %u steps: a probe (%s %.1f ms "
                     "a replay, step %.1f ms, period %.1f ms)",
                     home, b->sinceDrop, gpu, ms_of(w->gpuNs), ms_of(w->stepNs), ms_of(w->periodNs));
+}
+
+int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits *w, char *out,
+                           unsigned size)
+{
+    char why[400];
+    const int n = event_text(b, kind, w, out, size);
+
+    if (kind != PACE_BUDGET_TEXT_DROP || b->dropWhy == PACE_DROP_LATE || n < 0 ||
+        (unsigned)n >= size) {
+        return n;
+    }
+    pace_budget_drop_text(b, why, sizeof(why));
+    return n + snprintf(out + n, size - (unsigned)n, "; dropped %s", why);
 }
 
 int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dropsAt,

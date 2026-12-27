@@ -477,13 +477,37 @@ static void testLoadText(void)
        file; back where it was when there is no writer */
     static const char *const saves[] = {
         "(void)ico_state_swap_recover(",
+        "(void)ico_state_picture_orphan(ico_state_dir(), slot);",
         "ico_state_file_keep_old(s_save.keeps ? old : NULL);",
         "replaced_picture(slot, ICO_STATE_PICTURE_ASIDE);",
         "r = ico_state_file_write_with(",
         "replaced_picture(slot, ICO_STATE_PICTURE_BACK);",
         "s_save.slot = slot;",
-        "shot_to_slot(slot);",
+        "shot_to_slot(slot, keep, ui_state_key_busy());",
     };
+    /* a load waits for Quick save's picture; Quick save's own pause does not
+       (what it does wait for names no picture but the last save's) */
+    static const char *const loads[] = {
+        "(req >> 8) - 1 == REQ_LOAD_KEY) && thumb_holds_load(req & 0xFF)) {",
+        "return;",
+        "req = __atomic_exchange_n(&s_req, 0, __ATOMIC_ACQ_REL);",
+        "perform_load(req & 0xFF);",
+        "perform_load_key(req & 0xFF);",
+    };
+    static const char *const waits[] = {
+        "ico_state_conditions(&c, 1, NULL)",
+        "s_save.slot != 0 || ico_state_file_busy()",
+        "s_thumb.slot != 0 ? \"the last save's picture\" : NULL;",
+    };
+    /* a state not written, a slot deleted: no picture of it later */
+    static const char *const fails[] = {
+        "if (w->result == ICO_STATE_OK) {",
+        "} else {\n        thumb_failed(s_save.keeps);",
+        "replaced_picture(s_save.slot, ICO_STATE_PICTURE_BACK);",
+    };
+    static const char *const deletes[] = {"if (s_thumb.slot == slot) {", "thumb_drop();",
+                                          "ico_remove(path)"};
+    static const char *const closes[] = {"collect_save(1);", "thumb_owed_end();", "shot_join();"};
     static const char *const signal[] = {"kept_drop(\"the system is low on memory\");",
                                          "anchor_release(\"the system is low on memory\");",
                                          "kept_drop(\"the system is low on memory\");"};
@@ -501,6 +525,20 @@ static void testLoadText(void)
             sizeof keyed / sizeof keyed[0]);
     inOrder(t, "\nstatic void perform_save(int slot, int keep)\n{", saves,
             sizeof saves / sizeof saves[0]);
+    inOrder(t, "\nvoid ico_state_host_poll(void)\n{", loads, sizeof loads / sizeof loads[0]);
+    inOrder(t, "\nstatic void save_finished(const IcoStateWriteResult *w)\n{", fails,
+            sizeof fails / sizeof fails[0]);
+    inOrder(t, "\nstatic void perform_delete(int slot)\n{", deletes,
+            sizeof deletes / sizeof deletes[0]);
+    inOrder(t, "\nstatic void flush_at_exit(void)\n{", closes, sizeof closes / sizeof closes[0]);
+    {
+        static const char head[] = "\nconst char *ico_state_save_key_waits(void)\n{";
+        const char *from = strstr(t, head), *end = from ? strstr(from, "\n}\n") : NULL;
+        const char *shot = from ? strstr(from, "s_shot") : NULL;
+
+        inOrder(t, head, waits, sizeof waits / sizeof waits[0]);
+        CHECK(end != NULL && (shot == NULL || shot > end), "its own picture is not waited for");
+    }
     inOrder(t, "\nstatic void anchor_poll(void)\n{", signal, sizeof signal / sizeof signal[0]);
     /* the notice hears of the way back once a host step, right after the poll
        that may have closed it */

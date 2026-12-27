@@ -7,7 +7,8 @@
  * most triangles, and what is known of the main scene list's GPU time.  One
  * line, by the rule the "perf ranked" line prints by (port/render/
  * rd_perf_rank.h RdPerfRankVerdict.below: the presents or the game under
- * 95 % of their rate; no threshold of its own), at most VIEW_BLOCK_LINES a
+ * 95 % of their rate, which is what the player asked for and the display can
+ * show: slow_judge.h slow_judge_block_hz; no threshold of its own), at most VIEW_BLOCK_LINES a
  * run, the last of which says so.
  *
  * Every figure says what it is:

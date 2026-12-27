@@ -31,6 +31,8 @@ static int s_step;
 static int s_at;     /* the flip the step began at */
 static int s_began;  /* the press's flip */
 static int s_inPlay; /* play stands again, at flip s_at */
+static int s_waited; /* ticks on the menu before the save could be asked for */
+static const char *s_waitedFor;
 static unsigned s_lines;
 
 /* the first 8 lines, then every 100th */
@@ -56,7 +58,7 @@ static void quick_save_over(void)
 
 void ui_state_key_set_host(const UiStateKeyHost *host)
 {
-    s_hosted = host != NULL && host->refused != NULL && host->ready != NULL && host->save != NULL &&
+    s_hosted = host != NULL && host->refused != NULL && host->waits != NULL && host->save != NULL &&
                host->waiting != NULL;
     if (s_hosted) {
         s_host = *host;
@@ -83,6 +85,8 @@ int ui_state_key_press(int startOpensPause)
     }
     quick_save_step(KEY_PAUSING);
     s_began = frame_count;
+    s_waited = 0;
+    s_waitedFor = "nothing";
     lt_set_fade_mode(FADE_NONE); /* the menu stands at the next tick */
     if (quick_save_line()) {
         fprintf(stderr, "shortcut: Quick save in play: Start pressed, the pause menu first\n");
@@ -111,8 +115,8 @@ void ui_state_key_tick(void)
             if (quick_save_line()) {
                 fprintf(stderr,
                         "shortcut: Quick save done: back in the game %d ticks after the "
-                        "press\n",
-                        frame_count - s_began);
+                        "press; %d of them waited for %s\n",
+                        frame_count - s_began, s_waited, s_waitedFor);
             }
             quick_save_over();
         }
@@ -150,9 +154,14 @@ void ui__state_key_pause(void)
         lt_set_fade_mode(FADE_GAME); /* the state holds the menu as any pause has it */
     }
     if (s_step == KEY_PAUSED) {
-        if (s_host.ready() || frame_count - s_at > UI_STATE_KEY_WAIT_TICKS) {
+        const char *what = s_host.waits();
+
+        if (what == NULL || frame_count - s_at > UI_STATE_KEY_WAIT_TICKS) {
             s_host.save();
             quick_save_step(KEY_ASKED);
+        } else {
+            s_waited++;
+            s_waitedFor = what;
         }
         return;
     }

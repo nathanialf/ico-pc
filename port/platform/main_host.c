@@ -2468,7 +2468,7 @@ static void setup_states(const IcoIni *ini)
     ico_state_set_done_callback(states_done, NULL);
     ui_settings_set_states_host(&host);
     {
-        static const UiStateKeyHost key = {state_key_refused, ico_state_save_key_ready,
+        static const UiStateKeyHost key = {state_key_refused, ico_state_save_key_waits,
                                            state_key_save, ico_state_request_waiting};
 
         ui_state_key_set_host(&key);

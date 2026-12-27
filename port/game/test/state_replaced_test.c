@@ -391,7 +391,8 @@ static void newPicture(void)
 
 /* perform_save's and save_finished's order (state_host.c; state_keys_test.c
    holds its text to it); when: the new picture lands before the state's file
-   is written, after it, or once the old one's is settled */
+   is written, after it, once the old one's is settled, or never (3: the
+   program ended while it was still being read; Quick save does not wait) */
 static void quickSave(int when)
 {
     (void)ico_state_swap_recover(s_dir, 1);
@@ -486,8 +487,8 @@ static void testEnds(void)
 
     s_ends = 1;
 
-    for (int c = 0; c < 64; c++) {
-        const int swap = c >= 48, when = swap ? 0 : c / 16;
+    for (int c = 0; c < 80; c++) {
+        const int swap = c >= 64, when = swap ? 0 : c / 16;
 
         s_picA = c & 1;
         s_picB = (c >> 1) & 1;
@@ -560,6 +561,25 @@ static void testPicture(void)
     clean();
 }
 
+/* a Quick save into an empty slot whose state failed left its picture: the
+   next save's state must not be seen with it, whenever the program ends */
+static void testOrphan(void)
+{
+    clean();
+    CHECK(ico_state_picture_orphan(s_dir, 1) == 0, "an empty slot: nothing");
+    put("slot1.png", "of no state");
+    put("slot2.png", "another slot");
+    CHECK(ico_state_picture_orphan(s_dir, 1) == 1 && is("slot1.png", NULL) &&
+              is("slot2.png", "another slot"),
+          "the picture without a state goes, no other");
+    put("slot1.ics", "state");
+    put("slot1.png", "its own");
+    CHECK(ico_state_picture_orphan(s_dir, 1) == 0 && is("slot1.png", "its own"),
+          "a state's own stays");
+    (void)ico_remove(at("slot2.png"));
+    clean();
+}
+
 static void testParse(void)
 {
     unsigned int t = 9, b = 9;
@@ -584,6 +604,7 @@ int main(int argc, char **argv)
     testCut();
     testEnds();
     testPicture();
+    testOrphan();
     testParse();
     return ico_check_summary("state_replaced");
 }

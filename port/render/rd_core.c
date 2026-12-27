@@ -585,6 +585,7 @@ void rd__frame_reset(RdFrame *f)
     f->cullDropCount = 0;
     f->closed = 0;
     f->waitStage = 0;
+    f->filtered = 0;
     f->texMark = 0;
     f->keep = 0;
     f->number = 0;
@@ -3182,6 +3183,7 @@ void rd_end_frame(int keep)
     }
     f->keep = keep ? 1 : 0;
     f->paused = s_pausedFn && s_pausedFn() ? 1u : 0u; /* the paused scene's hold (rd_hold.h) */
+    f->filtered = rd__draw_filter_on() ? 1u : 0u;     /* no room in it (rd_crack_nofog.c) */
     /* before its present, which at Frame rate Original is made from here */
     f->waitStage = s_playFn && s_playFn() ? RD_WAIT_PLAY : RD_WAIT_SHOWN;
     if (f->cut) {
@@ -3606,6 +3608,11 @@ void rd_draw_filter_open(bool open)
 bool rd_draw_filter_keeps(RdKey key)
 {
     return !s_filter.on || s_filter.open || (key != 0 && filterHas(key >> 16));
+}
+
+bool rd__draw_filter_on(void)
+{
+    return s_filter.on;
 }
 
 bool rd__draw_filter_pass(RdKey key)
