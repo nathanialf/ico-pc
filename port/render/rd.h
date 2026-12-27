@@ -1799,6 +1799,13 @@ void rd_set_draw_filter(bool on, const void *const *objs, uint32_t n);
 void rd_draw_filter_open(bool open);
 bool rd_draw_filter_keeps(RdKey key);
 
+/* The menus' sprites left out where they are recorded: fn is asked for each
+ * rd_screen_prims in list 11 (the layouts') in RD_SPACE_UI or
+ * RD_SPACE_FULLFRAME that has a key, with the key's object; true leaves it
+ * out.  Nothing else is asked about.  NULL (the default): all recorded */
+typedef bool (*RdScreenHideFn)(const void *obj, RdSpace space);
+void rd_set_screen_hide_fn(RdScreenHideFn fn);
+
 /* ------------------------------------------------- the title's icon pass
  * The application icon is the title lettering's "I", cut out of two title
  * frames drawn with nothing but the letter over a black, then a white

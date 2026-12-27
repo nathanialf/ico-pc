@@ -3613,10 +3613,21 @@ bool rd__draw_filter_pass(RdKey key)
     return key != 0 && filterHas(key >> 16);
 }
 
+static RdScreenHideFn s_screenHide; /* rd_set_screen_hide_fn */
+
+void rd_set_screen_hide_fn(RdScreenHideFn fn)
+{
+    s_screenHide = fn;
+}
+
 void rd_screen_prims(RdPrim type, const RdScreenVtx *v, uint32_t count, RdSpace space, int uvFixed,
                      RdKey key)
 {
     if (!v || count == 0 || (unsigned)type > RD_PRIM_SPRITES) {
+        return;
+    }
+    if (s_screenHide && key != 0 && (space == RD_SPACE_UI || space == RD_SPACE_FULLFRAME) &&
+        rd_current_list() == 11 && s_screenHide((const void *)(uintptr_t)(key >> 16), space)) {
         return;
     }
     if ((g_rd.spaceOverride > 0 ? g_rd.spaceOverride - 1 : (int)space) == RD_SPACE_WORLD

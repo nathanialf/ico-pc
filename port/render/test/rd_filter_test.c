@@ -75,13 +75,14 @@ static void grid(RdKey key)
     rd_draw_vu_grid(&d, key);
 }
 
-/* the draws of the open frame's list 3 with this key */
+/* the draws of the open frame's current list with this key */
 static int count(RdKey key)
 {
     const RdFrame *f = rd__rec_frame();
+    const int l = rd_current_list();
     int n = 0;
-    for (uint32_t i = 0; f && i < f->lists[3].count; i++) {
-        const RdCmd *c = &f->lists[3].cmds[i];
+    for (uint32_t i = 0; f && i < f->lists[l].count; i++) {
+        const RdCmd *c = &f->lists[l].cmds[i];
         if (!rd__cmd_is_state(c->type) && c->keyLo == (uint32_t)key &&
             c->keyHi == (uint32_t)(key >> 32)) {
             n++;
@@ -100,6 +101,15 @@ static int worldDraws(RdKey key)
     shadowTris(key);
     grid(key);
     return count(key) - before;
+}
+
+static int s_asked0;
+
+static bool hideB(const void *obj, RdSpace space)
+{
+    (void)space;
+    s_asked0 += obj == NULL;
+    return obj == (const void *)&kObjB;
 }
 
 int main(void)
@@ -160,6 +170,29 @@ int main(void)
     rd_set_draw_filter(true, own, 1);
     CHECK(worldDraws(c0) == 0, "rd_set_draw_filter closes the window");
     rd_set_draw_filter(false, NULL, 0);
+
+    /* the menus' sprites left out (rd_set_screen_hide_fn): list 11, UI and
+       full-screen, by the key's object */
+    rd_set_screen_hide_fn(hideB);
+    rd_select_list(11);
+    screen(RD_SPACE_UI, b0);
+    screen(RD_SPACE_FULLFRAME, b0);
+    screen(RD_SPACE_UI, c0);
+    CHECK(count(b0) == 0 && count(c0) == 1, "hidden: that object's sprites alone (%d, %d)",
+          count(b0), count(c0));
+    screen(RD_SPACE_UI, 0);
+    CHECK(count(0) == 1 && s_asked0 == 0, "a sprite without a key is not asked about");
+    rd_set_screen_hide_fn(NULL);
+    screen(RD_SPACE_UI, b0);
+    CHECK(count(b0) == 1, "and recorded again");
+    rd_set_screen_hide_fn(hideB);
+    rd_select_list(3);
+    {
+        const int n = count(b0);
+        screen(RD_SPACE_UI, b0);
+        CHECK(count(b0) == n + 1, "another list's stay");
+    }
+    rd_set_screen_hide_fn(NULL);
     rd_end_frame(0);
     rd_shutdown();
     if (failures == 0) {
