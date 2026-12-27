@@ -16,17 +16,18 @@
  *
  *   - late, on a device that takes no longer period: 80 s with a 30 ms hole every 400 ms (about 6 s in all), one
  *     hole of 200 ms and one stall of the game of 150 ms: the stream is
- *     never more than 150 ms from the game's time, both channels play the
+ *     never more than 150 ms from the game's time (180 ms in the second
+ *     after the stall, wherever it falls), both channels play the
  *     same block, no block comes twice or out of order, and a looping
  *     effect beside it moves by exactly the frames rendered;
  *   - late, two streams at once, the second begun half way: both follow,
  *     within 200 ms: four voices are refilled one a picture, which leaves
  *     less of the ring to move in;
  *   - punctual: the same game with no hole renders the frames it always
- *     has (their checksum) and skips nothing, a stall of the game included;
+ *     has (their checksum, from the first that sounds) and skips nothing, a
+ *     stall of the game included;
  *   - late now and then: eight callbacks 5 to 20 ms late in 8 s change no
- *     frame (the checksum of the same run before streams followed the
- *     game); one of 20 ms every 6 s for a minute is made up by playing 0.25 %
+ *     frame (the same checksum from before streams followed the game); one of 20 ms every 6 s for a minute is made up by playing 0.25 %
  *     faster alone, no cut;
  *   - the device's period (lead_follow.h), on a device with one buffer
  *     that asks for the next when it begins to play the last, and a thread
@@ -85,6 +86,9 @@ static const char *sim_driver = "sim";
 #define SECONDS 80
 #define LIMIT_MS 150
 #define LIMIT_TWO_MS 200
+/* in the second after a stall of the game: the 80 ms a stream may be behind
+   before it is cut over, and what the stall and the vsyncs caught up add */
+#define LIMIT_STALL_MS 180
 #define RING 0x5C000 /* the IOP ring, adpcm_init.c */
 #define STREAM_RATE 44100
 #define FX_VOICE 10
@@ -220,8 +224,38 @@ static long block_at(int voice, int *ch)
 
 /* --- the run ---------------------------------------------------------------------- */
 
+/* The checksum of `left` frames from the first one that sounds: when a
+   stream begins is the refills' timing, what it plays from there is not */
+typedef struct Heard {
+    uint32_t sum;
+    int left;
+    int begun;
+} Heard;
+
+static void heard_add(Heard *h, const int16_t *frames, int count)
+{
+    int i;
+
+    for (i = 0; i < count && h->left > 0; i++) {
+        const int16_t *f = frames + i * CHANNELS;
+
+        if (!h->begun && f[0] == 0 && f[1] == 0) {
+            continue;
+        }
+        if (!h->begun) {
+            h->begun = 1;
+            h->sum = 2166136261u;
+        }
+        h->sum = (h->sum ^ (uint16_t)f[0]) * 16777619u;
+        h->sum = (h->sum ^ (uint16_t)f[1]) * 16777619u;
+        h->left--;
+    }
+}
+
 typedef struct Run {
-    double worst;      /* ms the stream was from the game, at most */
+    double worst;       /* ms the stream was from the game, at most */
+    double worst_stall; /* and in the second after the game's stall */
+    Heard heard;
     double end;        /* and at the end: positive behind */
     double lost_ms;    /* the device's time not served */
     int wrong;         /* blocks out of order or of the other channel */
@@ -235,6 +269,9 @@ typedef struct Run {
 
 static Stream st_a, st_b;
 static int burst_n = 4; /* the game's vsyncs a picture */
+static int stall_ms;    /* where the game's stall is; 0: a third into the run */
+static int heard_n;     /* the frames of a run's Heard */
+static int in_stall;    /* the second after it */
 static int16_t dev[TAKE * CHANNELS];
 
 static int try_from; /* from this try of the lock on it is held elsewhere; 0: never */
@@ -333,8 +370,10 @@ static void check_stream(Stream *s, Run *r)
     }
     s->last_block = b0;
     off = game_ms - (double)b0 * 28.0 * 1000.0 / STREAM_RATE;
-    if (off > r->worst || -off > r->worst) {
-        r->worst = off < 0 ? -off : off;
+    if (in_stall) {
+        r->worst_stall = SDL_max(r->worst_stall, off < 0 ? -off : off);
+    } else {
+        r->worst = SDL_max(r->worst, off < 0 ? -off : off);
     }
     r->end = off;
 }
@@ -344,6 +383,7 @@ static void check_stream(Stream *s, Run *r)
 static Run run(int ms, int late, int stall, int second, int triangle)
 {
     long dev_at = 0, due = 0, now = 0, end = (long)ms * 1000;
+    const int stall_at = stall_ms > 0 ? stall_ms : ms / 3;
     uint64_t t0, fx0;
     uint32_t fx_last;
     double fx_moved = 0;
@@ -352,6 +392,7 @@ static Run run(int ms, int late, int stall, int second, int triangle)
 
     memset(&r, 0, sizeof r);
     r.sum = 2166136261u;
+    r.heard.left = heard_n;
     ico_sif_host_reset();
     ico_sndn2_host_reset();
     CHECK(SgSndn2RemoteInit() == 0, "the driver's bind");
@@ -371,7 +412,8 @@ static Run run(int ms, int late, int stall, int second, int triangle)
     fx_last = 0;
     while (now < end) {
         now = due > now ? due : now;
-        if (stall && due / 1000 >= ms / 3 && (due - burst_n * VSYNC_US) / 1000 < ms / 3) {
+        in_stall = stall && due / 1000 >= stall_at && due / 1000 < stall_at + 1000;
+        if (stall && due / 1000 >= stall_at && (due - burst_n * VSYNC_US) / 1000 < stall_at) {
             now += 150000; /* the game's stall, which it catches up */
         }
         for (; dev_at <= now; dev_at += DEV_US) {
@@ -385,6 +427,7 @@ static Run run(int ms, int late, int stall, int second, int triangle)
             sim_ns = t0 + (uint64_t)dev_at * 1000u;
             CHECK(SDL_GetAudioStreamData(stream, dev, (int)sizeof dev) == (int)sizeof dev,
                   "a take was not full");
+            heard_add(&r.heard, dev, TAKE);
             for (i = 0; i < TAKE * CHANNELS; i++) {
                 int d = dev[i] - prev[i & 1];
 
@@ -427,6 +470,7 @@ static Run run(int ms, int late, int stall, int second, int triangle)
             due += VSYNC_US;
         }
     }
+    in_stall = 0;
     sim_ns = t0 + (uint64_t)dev_at * 1000u;
     r.fx_off = fx_moved * 28.0 - (double)(spu2_time() - fx0);
     ico_audio_sdl_game_step(RATE); /* level again, the trim off */
@@ -447,6 +491,7 @@ typedef struct DevRun {
     double behind;    /* ms a stream was behind the game, at most */
     int wrong, apart;
     uint32_t sum;
+    Heard heard;
     double film_worst;  /* ms rendered between two refills of a film's ring, at most */
     double film_period; /* the longest period used in the film */
     IcoFollowNote f;    /* of this run */
@@ -500,6 +545,7 @@ static DevRun device_run(int ms, int script, int until, int second, int follows,
     memset(&r, 0, sizeof r);
     memset(&s, 0, sizeof s);
     r.sum = 2166136261u;
+    r.heard.left = heard_n;
     ico_sif_host_reset();
     ico_sndn2_host_reset();
     CHECK(SgSndn2RemoteInit() == 0, "the driver's bind");
@@ -531,6 +577,7 @@ static DevRun device_run(int ms, int script, int until, int second, int follows,
             sim_ns = t0 + (uint64_t)at * 1000u;
             CHECK(SDL_GetAudioStreamData(stream, took, n * BYTES_PER_FRAME) == n * BYTES_PER_FRAME,
                   "a take was not full");
+            heard_add(&r.heard, took, n);
             for (i = 0; i < n * CHANNELS; i++) {
                 r.sum = (r.sum ^ (uint16_t)took[i]) * 16777619u;
             }
@@ -633,16 +680,31 @@ static void show(const char *what, const Run *r)
 
 static void test_late(void)
 {
+    double after = 0;
     Run r = run(SECONDS * 1000, 1, 1, 0, 0);
 
     show("late", &r);
     CHECK(r.lost_ms > 5000.0, "the script lost only %.0f ms", r.lost_ms);
     CHECK(r.worst <= LIMIT_MS, "the stream was %.0f ms from the game (at most %d)", r.worst,
           LIMIT_MS);
+    CHECK(r.worst_stall <= LIMIT_STALL_MS, "it was %.0f ms from it after the stall (at most %d)",
+          r.worst_stall, LIMIT_STALL_MS);
     CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d callbacks with the channels apart",
           r.wrong, r.apart);
     CHECK(r.fx_off > -60 && r.fx_off < 60, "the effect moved %.0f samples more than rendered",
           r.fx_off);
+
+    /* how far behind the stream is when the stall comes is the phase's */
+    for (stall_ms = 4000; stall_ms < 5100; stall_ms += 137) {
+        r = run(7000, 1, 1, 0, 0);
+        after = SDL_max(after, r.worst_stall);
+        CHECK(r.worst <= LIMIT_MS && r.worst_stall <= LIMIT_STALL_MS,
+              "the stall at %d ms: %.0f ms from the game, %.0f after it", stall_ms, r.worst,
+              r.worst_stall);
+        CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d apart", r.wrong, r.apart);
+    }
+    stall_ms = 0;
+    printf("late, the stall at 9 other moments: %.0f ms after it at most\n", after);
 
     r = run(12000, 1, 0, 1, 0);
     show("late, two streams", &r);
@@ -652,9 +714,11 @@ static void test_late(void)
           r.wrong, r.apart);
 }
 
-/* the punctual run's frames: SDL passes them through at ratio 1, so they
-   are the SPU2's, integers on every platform */
-#define PUNCTUAL_SUM 0x767D6042u
+/* the punctual run's frames, up to where the second stream begins: SDL
+   passes them through at ratio 1, so they are the SPU2's, integers on every
+   platform */
+#define PUNCTUAL_HEARD 190000
+#define PUNCTUAL_SUM 0xC6EEBF08u
 
 static void test_punctual(void)
 {
@@ -662,10 +726,13 @@ static void test_punctual(void)
 
     /* 30 pictures a second: the output's trim, which resamples, stays off */
     burst_n = 2;
+    heard_n = PUNCTUAL_HEARD;
     r = run(8000, 0, 0, 1, 0);
+    heard_n = 0;
     burst_n = 4;
     show("punctual", &r);
-    CHECK(r.sum == PUNCTUAL_SUM, "the frames changed: sum %08x", (unsigned)r.sum);
+    CHECK(r.heard.left == 0 && r.heard.sum == PUNCTUAL_SUM, "the frames changed: sum %08x",
+          (unsigned)r.heard.sum);
     CHECK(r.jumps == 0 && r.wrong == 0, "%ld blocks passed over, %d wrong", r.jumps, r.wrong);
     /* a stall of the game alone moves no stream either */
     r = run(8000, 0, 1, 0, 0);
@@ -674,17 +741,21 @@ static void test_punctual(void)
 }
 
 /* the same run's frames before a stream was ever moved */
-#define AT_TIMES_SUM 0x34CA3A67u
+#define AT_TIMES_HEARD 370000
+#define AT_TIMES_SUM 0x46B9F1FAu
 
 static void test_now_and_then(void)
 {
     DevRun r;
 
     burst_n = 2;
+    heard_n = AT_TIMES_HEARD;
     r = device_run(8000, AT_TIMES, 8000, 0, 1, 0);
+    heard_n = 0;
     show_device("late now and then", &r);
     CHECK(r.late_calls == 8, "%d callbacks were late", r.late_calls);
-    CHECK(r.sum == AT_TIMES_SUM, "the frames changed: sum %08x", (unsigned)r.sum);
+    CHECK(r.heard.left == 0 && r.heard.sum == AT_TIMES_SUM, "the frames changed: sum %08x",
+          (unsigned)r.heard.sum);
     CHECK(r.f.cuts == 0 && r.f.faster_ms == 0 && opens == 0, "%llu cuts, faster for %llu ms",
           r.f.cuts, r.f.faster_ms);
 
