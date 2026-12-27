@@ -3,6 +3,7 @@
 # Preprocesses the file with the protector on as this system (accepted), then
 # as a system it does not know (refused by that message).
 #   cmake -DCC=<compiler> -DSRC=<state_reloc.c> -P state_guard_place.cmake
+cmake_policy(VERSION 3.10) # a -P script: every CMake reads it alike (tools/check_cmake_policy.py)
 set(cmd "${CC}" -E -fstack-protector-strong "${SRC}")
 execute_process(COMMAND ${cmd} RESULT_VARIABLE rc OUTPUT_QUIET ERROR_VARIABLE err)
 if(NOT rc STREQUAL "0")
