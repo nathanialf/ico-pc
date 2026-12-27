@@ -1593,7 +1593,7 @@ static void lead_failed(void)
 {
     lead.tries++;
     lead.want = 0;
-    lead.l.no_help = 1; /* no further try with this device */
+    lead.l.off = 1; /* no further try with this device */
     lead.film_from = 0;
     lead.phase = LEAD_RETRIES;
     lead.from_ns = SDL_GetTicksNS();
@@ -1659,7 +1659,7 @@ static void lead_adopt(void)
             lead_frames * 1000.0 / RATE);
     if (longer && period_ns < lead.was_ns + lead.was_ns / 8) {
         /* a device that sets its own period */
-        lead.l.no_help = 1;
+        lead.l.off = 1;
         ico_lead_took(&lead.l, 0);
         lead_hint(0);
         fprintf(stderr, "audio: the device keeps its own period; it stays at this one\n");
@@ -1762,7 +1762,8 @@ static int lead_size(Uint64 now)
         lead.l.dropped = 0;
     }
     if (!film && lead.film_from > lead.l.size) {
-        return lead.film_from;
+        /* or more, asked for before the film or in it: one open, not two */
+        return i > lead.film_from ? i : lead.film_from;
     }
     /* a shorter one waits for a film's end, but for the film's own limit */
     return film && i < lead.l.size && lead.l.size <= most ? lead.l.size : i;
@@ -1784,6 +1785,11 @@ static void lead_say(int to, Uint64 waited, int quiet)
                 "audio: the film is over: the output opens again with %d ms a callback, as before "
                 "it; every sound comes about %.0f ms later (%s)\n",
                 ico_lead_ms[to], (is - was) * 1.5, after);
+    } else if (to > lead.l.size && lead.film_from != 0) {
+        fprintf(stderr,
+                "audio: the film is over: the output opens again with %d ms a callback, as asked "
+                "for before it; every sound comes about %.0f ms later (%s)\n",
+                ico_lead_ms[to], (is - was) * 1.5, after);
     } else if (to > lead.l.size) {
         fprintf(stderr,
                 "audio: the device's thread keeps coming late (up to %.0f ms; its period is %.0f "
@@ -1794,7 +1800,10 @@ static void lead_say(int to, Uint64 waited, int quiet)
         fprintf(stderr,
                 "audio: %s: the output opens again with %.0f ms a callback; every sound comes "
                 "about %.0f ms sooner (%s)\n",
-                lead.l.no_help                 ? "the longer period did not help"
+                lead.l.no_help && lead.l.useless == 0
+                    ? "the longer period did not help, one more try if sound goes on being lost"
+                : lead.l.no_help
+                    ? "the longer period did not help again, so no further try on this device"
                 : P_LOAD(pull_film) && to != 0 ? "a film plays"
                                                : "the device's thread has long been punctual",
                 is, (was - is) * 1.5, after);
@@ -1861,8 +1870,13 @@ static void lead_step(void)
         lead.want = 0;
     }
     if (want > lead.l.size && want != lead.want) {
+        const Uint64 waited = now - lead.from_ns;
+
+        /* raised by the window that ends as the limit is reached, or in the
+           longer wait of a step down: none left */
         fprintf(stderr, "audio: %d ms a callback is asked for, at a quiet moment or in %d s\n",
-                ico_lead_ms[want], (int)((LEAD_SEEK_UP_NS - (now - lead.from_ns)) / 1000000000u));
+                ico_lead_ms[want],
+                waited < LEAD_SEEK_UP_NS ? (int)((LEAD_SEEK_UP_NS - waited) / 1000000000u) : 0);
     }
     lead.want = want;
     limit = want > lead.l.size ? LEAD_SEEK_UP_NS : P_LOAD(pull_film) ? 0 : LEAD_SEEK_DOWN_NS;

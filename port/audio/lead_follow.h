@@ -30,8 +30,9 @@
  * A longest size that still loses three quarters of what the two windows
  * behind the last request did is no help: of the worse one's in the second
  * bad window in a row, of the lesser one's from the third on, as a freak
- * does not come three times.  Then back to the device's own for good (until
- * another device).
+ * does not come three times.  Then back to the device's own, and the rule
+ * begins again: the losses are not of the same load, and a heavy stretch can
+ * look like it.  The second time for good (until another device).
  * A window in which the program itself did what keeps the thread from its
  * processor for a while (IcoLead.busy) is no bad window whatever it lost:
  * such a moment passes, and the longer period would stay.
@@ -73,7 +74,8 @@ typedef struct IcoLead {
     int off;           /* no longer asked (refused, or no help) */
     int up;            /* the longer size asked for, 0: none */
     int dropped;       /* one that was asked for and is no longer needed, for the log */
-    int no_help;       /* back to the device's own */
+    int no_help;       /* the longest is no use: back to the device's own */
+    int useless;       /* how often it went back for that; at 2 `off` */
     int halves;        /* of this window with a late callback: bits */
     unsigned busy;     /* what the program did in this window, any bits (the caller's) */
     int lowered;       /* since the last step up */

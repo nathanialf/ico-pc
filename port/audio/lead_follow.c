@@ -25,7 +25,7 @@ void ico_lead_took(IcoLead *l, int size)
         l->lowered = 0;
         l->quiet_ns = quiet < 8u * ICO_LEAD_QUIET_NS ? 2u * quiet : quiet;
     }
-    if (size == 0 && l->no_help) {
+    if (size == 0 && l->no_help && ++l->useless >= 2) {
         l->off = 1;
     }
     l->no_help = 0;

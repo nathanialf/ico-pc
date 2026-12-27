@@ -1145,7 +1145,19 @@ static void test_request_stands(void)
     static const Away third[] = {{1, 9, 5, 100, 0, 0}, {11, 9, 8, 25, 0, 0}, {21, 9, 8, 25, 0, 0}};
     static const Away two[] = {{1, 9, 5, 100, 0, 0}, {11, 9, 5, 100, 0, 0}};
     static const Away always[] = {{1, 1, 1, 60, 1, 1000}};
+    static const Away worse[] = {{1, 9, 8, 25, 0, 0}, {11, 9, 8, 25, 0, 0}, {21, 9, 5, 90, 0, 0}};
+    static const Away more[] = {
+        {1, 9, 5, 60, 0, 0}, {11, 9, 5, 60, 0, 0}, {41, 8, 5, 150, 0, 0}, {51, 8, 5, 150, 0, 0}};
     AwayRun r;
+
+    /* raised by the window that ends as the wait's limit is reached */
+    log_block();
+    r = away_run("two windows of 25 ms, then one of 90", worse, 3, 60);
+    log_block();
+    CHECK(r.opens == 1 && r.period_ms > 99, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
+    CHECK(strstr(logged, "audio: 30 ms a callback is asked for, at a quiet moment or in 10 s") &&
+              strstr(logged, "audio: 100 ms a callback is asked for, at a quiet moment or in 0 s"),
+          "the wait left at a request is not the log's");
 
     r = away_run("a window of 100 ms, then two of 25", third, 3, 60);
     CHECK(r.opens == 1 && r.period_ms > 99, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
@@ -1168,8 +1180,20 @@ static void test_request_stands(void)
     away_film = 22;
     away_film_s = 18;
     r = away_run("two bad windows, then a film of 18 s", two, 2, 60);
-    away_film = away_film_s = 0;
     CHECK(r.opens == 2 && r.period_ms > 99, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
+
+    /* 70 ms in use and 100 asked for: one step after the film, not two */
+    away_film = 65;
+    away_film_s = 15;
+    log_block();
+    r = away_run("100 ms asked for at 70, then a film of 15 s", more, 4, 120);
+    log_block();
+    away_film = away_film_s = 0;
+    CHECK(r.opens == 3 && r.period_ms > 99, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
+    CHECK(strstr(logged,
+                 "the film is over: the output opens again with 100 ms a callback, as asked "
+                 "for before it") != NULL,
+          "the log does not say why");
 }
 
 /* `l` at one window more, `lost` ms lost in it with ten callbacks later than
@@ -1195,6 +1219,8 @@ static int lead_window(IcoLead *l, uint64_t *t, uint64_t over[ICO_LEAD_SIZES], i
 /* When the longest size is given up for good. */
 static void test_given_up(void)
 {
+    static const Away hopeless[] = {{1, 1, 1, 400, 1, 1000}};
+    AwayRun r;
     uint64_t over[ICO_LEAD_SIZES], t;
     IcoLead l;
     int64_t total;
@@ -1242,6 +1268,34 @@ static void test_given_up(void)
     (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
     for (n = 1; n <= 30 && lead_window(&l, &t, over, &total, 200) != 0; n++) {}
     CHECK(n == 31, "given up after %d windows", n);
+
+    /* a stretch that loses far more than the two behind the request: back to
+       the device's own, and the rule goes on; the second time for good */
+    LEAD_FRESH();
+    for (i = 0; i < 2; i++) {
+        lead_window(&l, &t, over, &total, 304);
+        CHECK(lead_window(&l, &t, over, &total, 318) == ICO_LEAD_SIZES - 1, "round %d: no request",
+              i + 1);
+        ico_lead_took(&l, ICO_LEAD_SIZES - 1);
+        (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
+        lead_window(&l, &t, over, &total, 1762);
+        CHECK(lead_window(&l, &t, over, &total, 1762) == 0, "round %d: not given up", i + 1);
+        ico_lead_took(&l, 0);
+        CHECK(l.off == i, "round %d: off %d", i + 1, l.off);
+        (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
+    }
+    for (i = 0; i < 4; i++) {
+        CHECK(lead_window(&l, &t, over, &total, 318) == 0, "asked for again after the second time");
+    }
+
+    /* 400 ms late every second with sound playing: there and back twice */
+    log_block();
+    r = away_run("a thread no period helps", hopeless, 1, 950);
+    log_block();
+    CHECK(r.opens == 4 && r.period_ms < 11, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
+    CHECK(strstr(logged, "did not help, one more try if sound goes on being lost: the") != NULL &&
+              strstr(logged, "did not help again, so no further try on this device: the") != NULL,
+          "the log does not tell the first time from the second");
 #undef LEAD_FRESH
 }
 
@@ -1376,7 +1430,8 @@ static void test_period(void)
     /* the cut's 80 ms and the longest hole's 100 on top, at most */
     CHECK(r.wrong == 0 && r.behind <= 180, "%d wrong, a stream %.0f ms behind", r.wrong, r.behind);
 
-    /* no help at the longest size: asked for until it is done */
+    /* no help at the longest size, the second time: asked for until it is done */
+    l.useless = 1;
     l.size = ICO_LEAD_SIZES - 1;
     l.up_most = l.up_least = 48000;
     for (i = 1; i <= 250; i++) {
