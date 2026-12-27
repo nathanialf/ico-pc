@@ -936,6 +936,19 @@ void rd__plain_replay_begin(void)
     s_pd.listCap = s_pd.listUsed = 0;
 }
 
+void rd__plain_ring_moved(void)
+{
+    if (s_pd.cmdReplay != g_rd.replayCounter) {
+        return;
+    }
+    joinAll(); /* the workers write into the old ring */
+    for (uint32_t i = 0; i < s_pd.nCmd; i++) {
+        s_pd.cmds[i].nVar = 0; /* its draws left: the render thread's own builds */
+    }
+    s_pd.listOff = ~0ull;
+    s_pd.listCap = 0;
+}
+
 /* a draw of the command reserved in the ring: false (nothing reserved)
    when it cannot be */
 /* where the reserves come from: the ring (rd__ring_alloc, its t5 place),

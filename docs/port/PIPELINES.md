@@ -1644,7 +1644,7 @@ The list is made only where its form allows it:
 The device copy and the ring hold it right after the original (`rd__mesh_index_bytes`,
 `rd__mesh_write_indices`), so the original's offset, which everything else reads, is unchanged.
 A list made for a mesh whose device copy lacks it marks the copy for upload again. The ring's
-estimate (`rd__estimate_ring`) counts each mesh by `rd__mesh_ring_bytes`, which counts the shared
+estimate (`rd__estimate_ring`) counts each mesh it uploads by `rd__mesh_ring_bytes`, which counts the shared
 list wherever the upload may write it (one made, or one this replay's consideration will make),
 so the estimate covers the writes by construction. The hide and later marks are made at the
 mesh's creation and never change; the build records, per batch, whether a kick carries one, so a

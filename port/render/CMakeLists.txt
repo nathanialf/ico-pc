@@ -261,7 +261,8 @@ add_library(ico_render STATIC
     rd_vu_skin_trace.c # its stamps, the search of a wrong copy (pure)
     rd_vu_skin_selftest.c # its start-up probe on the device
     rd_window.c
-    rd_upload.c # the upload ring and the uploads before a replay's first pass
+    rd_ring.c # the upload ring's size
+    rd_upload.c # the uploads before a replay's first pass
     rd_velocity.c # the scene's motion vectors: each VU draw's previous transform, VELOCITY
     rd_upscale.c # the upscale point: the render/display scale split, the marker's replay, UPSCALED
     rd_upscale_capture.c # F12's upscaler pictures

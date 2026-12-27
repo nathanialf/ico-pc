@@ -1319,6 +1319,17 @@ rd_upload_queue_none_gl 7.2  # estimate: 1.2 s on a 20-thread PC (linux-x64, gcc
 rd_upload_queue_none_gles 9.0  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_queue_send_gles 9.0  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_queue_storage_gles 9.0  # estimate: 1.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring 19.2  # estimate: 3.2 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_ab 96.0  # estimate: 16 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_ab_gl 120.0  # estimate: 20 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_ab_gles 114.0  # estimate: 19 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_ab_native 30  # estimate: 5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_fit 102  # estimate: 17 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_gl 19.8  # estimate: 3.3 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_gles 27.0  # estimate: 4.5 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_small 12.6  # estimate: 2.1 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_small_gl 16.2  # estimate: 2.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
+rd_upload_ring_small_gles 20.4  # estimate: 3.4 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upload_trial_ab 34.2  # estimate: 5.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 rd_upscale 17.25
 rd_upscale_gl 35.33
@@ -1713,6 +1724,7 @@ rhi_vk_vk10 7.74
 rhi_vk_vk10_nod32f 8.59
 rhi_vk_vk10bare 6.80
 rhi_vk_vk11 8.89
+ring_reads_check 16.2  # estimate: 2.7 s on a 20-thread PC (linux-x64, gcc) x 6 for the sanitizers
 robust_persist 0.01
 save 0.27
 save_aug6 0.49

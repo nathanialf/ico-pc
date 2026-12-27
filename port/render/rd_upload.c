@@ -1,10 +1,7 @@
-/* rd_upload.c: what a replay uploads before its first pass, and the upload
- * ring it takes it from.
+/* rd_upload.c: what a replay uploads before its first pass, from the upload
+ * ring (rd_ring.c sizes it; rd_replay.c rd__ring_alloc hands out its bytes).
  *
- * The ring: one upload buffer a frame slot (g_rd.ring), sized for the frame
- * before its list is begun (rd__estimate_ring, rd__texture_ring_bytes) and
- * grown, never shrunk, by rd__ensure_ring; rd_replay.c rd__ring_alloc hands
- * out its bytes.  The uploads: dirty game textures and their levels, texture
+ * The uploads: dirty game textures and their levels, texture
  * pack replacements (rd__upload_dirty_textures), the static meshes into the
  * device arena (rd__upload_meshes), and the first clear of a target with a
  * new texture (rd__clear_new_targets).  Everything is recorded into the
@@ -19,7 +16,6 @@
 #include "rd_cpu_phase.h"   /* a release candidate's split of the begin */
 #include "rd_arena_guard.h" /* a rewrite into a fresh range */
 #include "rd_plain_draw.h"
-#include "rd_diag_notes.h" /* the grow line's words */
 #include "rd_layer.h"
 #include "rd_mblur_axis.h" /* the motion blur's table, uploaded with the picture's */
 #include "rd_live_held.h"  /* the live check's held bytes written back */
@@ -269,97 +265,6 @@ static uint64_t textureBytes(bool wholeRects)
     return total;
 }
 
-uint64_t rd__estimate_ring(const RdFrame *f, int keep, bool look)
-{
-    const uint64_t align = rhi_limits()->uniformAlign;
-    const uint64_t pitchA = rhi_limits()->copyRowPitchAlign;
-    uint64_t total = 64 * 1024; /* the vertex pre-pass's DrawCB among it */
-    /* with PRIM.AA1 anywhere in the frame, room for every
-     * screen command's AA1 geometry too (at most 7 vertices per expanded
-     * vertex, 21 per vertex of a triangle strip) */
-    int hasAa1 = f->startState.aa1 != 0;
-    for (int l = rd__first_list(keep); l < RD_LIST_COUNT && !hasAa1; l++) {
-        for (uint32_t i = 0; i < f->lists[l].count && !hasAa1; i++) {
-            hasAa1 = f->lists[l].cmds[i].type == RDC_AA1;
-        }
-    }
-    for (int l = rd__first_list(keep); l < RD_LIST_COUNT; l++) {
-        const RdCmdList *cl = &f->lists[l];
-        for (uint32_t i = 0; i < cl->count; i++) {
-            const RdCmd *c = &cl->cmds[i];
-            if (look) {
-                rd__tex_need_cmd(c); /* a changed texture it samples (rd_tex_need.h) */
-            }
-            total += 4 * align;
-            if (c->type == RDC_SCREEN) {
-                total += (uint64_t)c->u[1] * 6 * sizeof(IcoSpriteVertex) + 16;
-                /* a triangle command's planes: at most 3 vertices a vertex */
-                total += (uint64_t)c->u[1] * 3 * sizeof(IcoSpritePlaneVertex) + 16;
-                if (hasAa1) {
-                    total += (uint64_t)c->u[1] * 21 * sizeof(IcoSpriteAa1Vertex) + 16;
-                }
-            } else if (c->type == RDC_SHADOW_STRIP) {
-                /* the triangles, or a strip's 3 (n - 2) */
-                total += ((uint64_t)c->u[0] * 3 + c->u[3]) * sizeof(IcoSpriteVertex) + 64;
-            } else if (c->type == RDC_SHADOW_RESOLVE) {
-                total += (RD_SHADOW_RESOLVE_PASSES + 1) * (sizeof(IcoDrawCB) + align);
-            } else if (c->type == RDC_POST_STUB && c->b[0] == RD_POST_FOG) {
-                /* the fog: the sprite, the LUT upload, two DrawCBs */
-                total += 6 * sizeof(IcoSpriteVertex) + 16 + 256 * 4 + pitchA +
-                         rhi_limits()->copyOffsetAlign + 2 * (sizeof(IcoDrawCB) + align);
-            } else if (c->type >= RDC_MESH && c->type <= RDC_PARTICLES) {
-                /* VU draws: per pass DrawCB + VuCB, the bones, the stream and
-                 * the indices (a mesh drawn twice is counted twice) */
-                RdVuPayload p;
-                memcpy(&p, f->payload + c->u[1], sizeof(p));
-                const uint64_t passes = 4 * (2 * (uint64_t)(p.batchCount ? p.batchCount : 1) + 1);
-                total += passes * (sizeof(IcoDrawCB) + sizeof(IcoVuCB) + 2 * align);
-                total += sizeof(IcoVuBoneCB) + align + (uint64_t)p.streamQw * 16 + align;
-                /* the vertex pre-pass's VuCB (rd_replay_vu.c rd__vu_prepass) */
-                total += sizeof(IcoVuCB) + align;
-                /* its batches (g_rd.vuPreBatch, rd_replay_vu_passes.inc preBatchDraw):
-                 * a table entry for each of the command's at most five
-                 * stage draws, and at worst a batch (its DrawCB) each */
-                total += 5 * 16 + 16 + 5 * (sizeof(IcoDrawCB) + align);
-                total += (uint64_t)p.batchCount * (p.vertsPerBatch + 1) * 12 + 16;
-                /* the draw merge (g_rd.vuMerge, rd_replay_vu.c vuDraw): a
-                 * table entry each of the command's draws and its run's
-                 * table, and its index list once more in its run's (a
-                 * grid's from its shape, a mesh's at most its whole list) */
-                total += (passes / 4u + 1u) * 32u + 256u;
-                if (c->type != RDC_PARTICLES && (c->u[3] & RD_VU_PREV) != 0u) {
-                    /* the velocity (rd_velocity.h; rd_replay_vu.c "the
-                     * velocity pass"): the second record's VuCB, bones,
-                     * stream and batch entry, a VuCB a velocity draw, the
-                     * pass's DrawCB */
-                    total += sizeof(IcoVuCB) + sizeof(IcoVuBoneCB) + (uint64_t)p.streamQw * 16 +
-                             4 * align + 32;
-                    total += (passes / 4u + 1u) * (sizeof(IcoVuCB) + align) + sizeof(IcoDrawCB);
-                }
-                total += (uint64_t)p.batchCount * (p.vertsPerBatch + 1) * 12 + 16;
-                if (c->type == RDC_GRID) {
-                    /* the native draw's shared list (rd_vtx_pos.h) */
-                    total += rd__vtx_pos_grid_ring_bytes(p.batchCount, p.vertsPerBatch);
-                }
-                const RdMeshRec *m = c->type <= RDC_SKINNED ? rd__mesh_rec(c->u[0]) : NULL;
-                if (m) {
-                    /* its upload: stream, marks and index lists, the shared
-                       vertices' list wherever the upload below may write it
-                       (rd_vu_share.h: the same count the writes take) */
-                    total += rd__mesh_ring_bytes(m, c, &p, align);
-                    total += (uint64_t)m->indexCount * 4 + 16; /* its run's copy */
-                    /* the tests' plain draw's corners and lists (rd_plain_draw.h) */
-                    total += rd__plain_ring_bytes(m->indexCount);
-                }
-            }
-        }
-    }
-    rd__tex_need_end();
-    /* the skin check's probes and copies (rd_vu_skin_check.c rd__vu_skin_end) */
-    return total + rd__texture_ring_bytes() + rd__vu_skin_ring_bytes() +
-           rd__mblur_axis_ring_bytes(); /* the motion blur's table (rd_mblur_axis.c) */
-}
-
 static void takeKept(void);
 
 uint64_t rd__texture_ring_bytes(void)
@@ -372,99 +277,6 @@ uint64_t rd__texture_ring_bytes(void)
        counted whole (a decode or a draw's mip use can widen it), and the
        window's alignment (rd__upload_late_reserve) */
     return textureBytes(true) + 256u;
-}
-
-uint64_t g_rdRingFailOver; /* rd_internal.h: a test's refusal of larger rings */
-
-/* each slot's ring: when it was made, when last asked for (the grow
-   line's words, rd_diag_notes.h) */
-static RdRingNote s_ringNote[RHI_FRAMES_IN_FLIGHT];
-
-static bool newRing(uint64_t cap)
-{
-    if (g_rdRingFailOver && cap > g_rdRingFailOver) {
-        return false;
-    }
-    const RhiBuffer b = rhi_create_buffer(&(RhiBufferDesc){
-        cap,
-        RHI_BUF_VERTEX | RHI_BUF_INDEX | RHI_BUF_UNIFORM | RHI_BUF_STORAGE_READ | RHI_BUF_COPY_SRC,
-        RHI_MEM_UPLOAD, "rd ring"});
-    uint8_t *map = b.id ? rhi_map_buffer(b) : NULL;
-    if (!map) {
-        if (b.id) {
-            rhi_destroy_buffer(b);
-        }
-        return false;
-    }
-    if (g_rd.ring[rd__ring_slot()].id) {
-        rhi_destroy_buffer(
-            g_rd.ring[rd__ring_slot()]); /* deferred: this slot's last use may be in flight */
-    }
-    g_rd.ring[rd__ring_slot()] = b;
-    g_rd.ringMap[rd__ring_slot()] = map;
-    g_rd.ringCap[rd__ring_slot()] = cap;
-    rd_ring_note_made(&s_ringNote[rd__ring_slot()], rd__now_ms());
-    return true;
-}
-
-/* The slot's ring of at least `need` bytes: a new one is made before the
-   old one goes, so when it cannot be had (issue 87: a full PCIe BAR
-   window) the old ring stays and the next frame that fits draws */
-bool rd__ensure_ring(uint64_t need)
-{
-    const uint32_t slot = rd__ring_slot();
-    const uint64_t have = g_rd.ringCap[slot];
-
-    if (have >= need) {
-        /* a ring that grew for a stage change's burst (68 MB needed, 128 MB
-           held) stays in video memory for good, which a 1 GB card pays for
-           in fence waits (issue 126): after RD_RING_SHRINK_REPLAYS replays
-           in a row of this slot needing under a quarter of it, it is
-           remade at half (newRing's deferred destroy covers the old one's
-           frames in flight) */
-        rd_ring_note_use(&s_ringNote[slot], rd__now_ms(), need); /* two stores a replay */
-        if (need >= have / 4u) {
-            g_rd.ringSmall[slot] = 0;
-        } else if (++g_rd.ringSmall[slot] >= RD_RING_SHRINK_REPLAYS) {
-            g_rd.ringSmall[slot] = 0;
-            if (have / 2u >= RD_RING_SHRINK_FLOOR && newRing(have / 2u)) {
-                rd__log("the upload ring of frame slot %d shrinks to %llu MB (needed under %llu "
-                        "MB for %u replays)",
-                        (int)slot, (unsigned long long)(g_rd.ringCap[slot] >> 20),
-                        (unsigned long long)((have / 4u) >> 20), RD_RING_SHRINK_REPLAYS);
-            }
-        }
-        return true;
-    }
-    g_rd.ringSmall[slot] = 0;
-    uint64_t cap = g_rd.ringCap[rd__ring_slot()] ? g_rd.ringCap[rd__ring_slot()] : 4u << 20;
-    while (cap < need) {
-        cap *= 2;
-    }
-    /* a frame that uploads many pack replacements at once (a
-       stage change) can need a ring of hundreds of MB; the large sizes are
-       named in the log, and the ring shrinks again when the need stays low
-       (above) */
-    const uint64_t exact = (need + (1u << 20) - 1) & ~(uint64_t)((1u << 20) - 1);
-    const RdRingNote old = s_ringNote[slot]; /* the ring it replaces (rd_diag_notes.h) */
-    if (!newRing(cap) && !(exact < cap && newRing(exact))) {
-        rd_ring_note_use(&s_ringNote[slot], rd__now_ms(), need);
-        rd__log("the upload ring of frame slot %d could not grow to %llu MB (this frame needs "
-                "%llu MB; it keeps %llu MB)",
-                (int)rd__ring_slot(), (unsigned long long)(cap >> 20),
-                (unsigned long long)(need >> 20),
-                (unsigned long long)(g_rd.ringCap[rd__ring_slot()] >> 20));
-        return false;
-    }
-    if (g_rd.ringCap[rd__ring_slot()] >= (64ull << 20)) {
-        char was[128];
-        (void)rd_ring_note_text(&old, have, rd__now_ms(), was, sizeof was);
-        rd__log("the upload ring of frame slot %d grows to %llu MB (this frame needs %llu MB%s)",
-                (int)rd__ring_slot(), (unsigned long long)(g_rd.ringCap[rd__ring_slot()] >> 20),
-                (unsigned long long)(need >> 20), was);
-    }
-    rd_ring_note_use(&s_ringNote[slot], rd__now_ms(), need);
-    return true;
 }
 
 /* The alpha scans of the textures as uploaded (rd_tex.h rdtex_alpha_scan,
@@ -929,6 +741,11 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
     uploadDummy(); /* the dummy's first upload stays first in the list */
     rd_cpu_mark_begin(RD_CPU_UB_RING);
     return win;
+}
+
+uint64_t rd__upload_late_window(uint64_t win)
+{
+    return win == ~0ull ? win : rd__ring_alloc(s_lateBytes, 256);
 }
 
 void rd__upload_late(const RdFrame *f, int keep, uint64_t win)

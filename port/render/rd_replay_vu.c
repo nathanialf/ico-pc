@@ -83,7 +83,7 @@
  * drawn at all (vuRunLost).  rd__vu_prepass_shutdown forgets it. */
 static uint32_t s_zeroBonesFor;
 
-static uint64_t s_zeroBones;
+static uint64_t s_zeroBones; /* in the ring of that replay (rd__vu_ring_moved forgets it) */
 
 static uint64_t ringCopy(const void *data, uint64_t size, uint64_t align)
 {
@@ -433,7 +433,7 @@ bool rd__vu_ring_index(uint64_t off, uint64_t size, uint32_t *out)
  * gets a group of its own bound at its offset, vu_draw.x 0. */
 /* every arena chunk and the ring, twice: the draws' groups and the record
    passes' under the stores (VuEntry.pre) */
-#define RD_VU_GROUPS (2 * (RD_MESH_CHUNKS + 2))
+#define RD_VU_GROUPS (2 * (RD_MESH_CHUNKS + 4)) /* and a ring made mid-picture (rd_ring.h) */
 
 typedef struct VuEntry {
     uint32_t epoch, buffer, rec, ring;
@@ -904,6 +904,16 @@ static void vuRunLost(uint32_t n, const char *why)
 }
 
 static void plainFlush(Replay *r);
+
+/* rd_replay.c: the ring bytes the held run takes when it is drawn */
+uint64_t rd__replay_vu_held(void)
+{
+    uint64_t b = 0;
+    for (uint32_t i = 0; i < s_run.n; i++) {
+        b += s_run.d[i].count * 4u + sizeof(IcoVuCB) + rhi_limits()->uniformAlign + 16u;
+    }
+    return b;
+}
 
 void rd__replay_vu_flush(Replay *r)
 {
@@ -2492,7 +2502,8 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
         /* the stream and its mark bytes after it, as in the arena */
         const uint64_t vb = (uint64_t)m->vertexCount * m->qwPerVertex * 16;
         const uint64_t mb = (uint64_t)rd__mesh_mark_qw(m) * 16;
-        if (m->replaySeen != g_rd.replayCounter) {
+        if (m->replaySeen != g_rd.replayCounter || m->ringId != g_rd.ring[rd__ring_slot()].id) {
+            m->ringId = g_rd.ring[rd__ring_slot()].id;
             m->ringStream = rd__ring_alloc((vb + mb) ? (vb + mb) : 16, ua);
             if (m->ringStream != ~0ull) {
                 memcpy(g_rd.ringMap[rd__ring_slot()] + m->ringStream, m->stream, vb);
@@ -2704,6 +2715,7 @@ typedef struct VuPre {
      * replay's plan; cmpN 0: none, its draws read their own lists) */
     uint8_t list;
     uint32_t cmpFirst, cmpN;
+    uint32_t ring; /* the ring src's bones and stream are in (vuPreAgain) */
     /* the zero-area cull's lattice word for its rule stage (rd_vu_zero.h;
      * vu_tri.w of its rule stage's draw), 0 none, and why none */
     uint32_t zeroWord;
@@ -3850,6 +3862,7 @@ static void vuPrepassRun(const RdFrame *f, int keep)
                 continue;
             }
             e->cmd = c;
+            e->ring = g_rd.ring[rd__ring_slot()].id;
             e->slotC = ~0u;
             e->list = (uint8_t)l;
             const uint32_t picture = (uint32_t)c->b[3] | ((uint32_t)c->b[6] << 8);
@@ -5051,7 +5064,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     const VuPre *pre = vuPreFind(c);
     VuSource local;
     const VuSource *src = pre ? &pre->src : &local;
-    if (!pre && !vuSource(f, c, &local)) {
+    if (pre ? !vuPreAgain(f, pre) : !vuSource(f, c, &local)) {
         return;
     }
     if (pre && pre->count) {

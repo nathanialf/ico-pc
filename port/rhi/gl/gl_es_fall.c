@@ -255,8 +255,10 @@ void gl_es_fall_buffer_made(GlBuffer *b, uint32_t id)
 /* ------------------------------------------------------------ buffers */
 bool gl_es_fall_buffer_make(GlBuffer *b, uint64_t size)
 {
-    /* the GPU's copy starts equal to the CPU's (zeros), as a mapped buffer
-       starts in memory the renderer then writes */
+    /* the GPU's copy starts without contents, as a mapped buffer's memory
+       does: every byte a draw or copy reads is sent before the read
+       (fall_cpu_read), and sending a large buffer's zeros here held the game
+       up on a driver where each transfer is slow */
     const bool cpu = b->memory == RHI_MEM_UPLOAD || b->memory == RHI_MEM_READBACK;
     if (cpu) {
         b->shadow = calloc(1, (size_t)size);
@@ -267,7 +269,7 @@ bool gl_es_fall_buffer_make(GlBuffer *b, uint64_t size)
     const GLenum usage = b->memory == RHI_MEM_UPLOAD     ? GL_DYNAMIC_DRAW
                          : b->memory == RHI_MEM_READBACK ? GL_STREAM_READ
                                                          : GL_STATIC_DRAW;
-    glf.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, b->shadow, usage);
+    glf.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, NULL, usage);
     b->mapped = b->shadow;
     return true;
 }
