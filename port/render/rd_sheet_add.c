@@ -444,7 +444,7 @@ static int32_t texMax(const RdStateBlock *st)
     const RdTexRec *t = rd__tex_rec(st->tex);
     int32_t mx = -1;
     if (t && t->kind == RD_TEXKIND_IMAGE && t->pixels && !t->replacement && !t->refused &&
-        t->format == RD_TEXEL_RGBA8 && t->src == RD_TEXSRC_RGBA32 && t->gsLevels <= 1u &&
+        t->format == RD_TEXEL_RGBA8 && t->src == RD_TEXSRC_RGBA32 && !rd__tex_own_levels(t) &&
         t->sheetScale == 0u && t->w != 0u && t->h != 0u &&
         !(t->mipLevels > 1u && t->mipBuiltBoost != 0u)) {
         const uint8_t *p = t->pixels;

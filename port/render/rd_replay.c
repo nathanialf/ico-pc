@@ -1951,7 +1951,8 @@ int rd__mip_boost(const RdTexRec *t, uint8_t *ref)
  * rises). */
 static void noteMipUse(RdTexRec *t, const RdDrawState *d)
 {
-    if (t->replacement || t->gsLevels > 1 || d->tcc != RD_TCC_RGBA || rd__tex_chain_levels(t) < 2) {
+    if (t->replacement || rd__tex_own_levels(t) || d->tcc != RD_TCC_RGBA ||
+        rd__tex_chain_levels(t) < 2) {
         return; /* GS levels are uploaded as they are: no coverage to keep */
     }
     uint8_t use = t->mipUse, ref = t->mipRef;
@@ -2367,10 +2368,11 @@ static int drawGsLevels(const Replay *r, const DrawSetup *ds)
         t->mipLevels < 2) {
         return 0;
     }
-    if (t->gsLevels < 2) {
+    if (t->gsLevels < 2 || t->gsReduced) {
         /* the Original preset: a texture whose TIM2 levels are reductions of
-         * its base (RdTexRec.gsLevels 0) at the GS's level too, over the
-         * chain built from the base (rd_upload.c rd__tex_levels_scan).  PCSX2 draws the title's
+         * its base (RdTexRec.gsReduced), or has none, at the GS's level too,
+         * over those levels, or the chain built from the base
+         * (rd_upload.c rd__tex_levels_scan).  PCSX2 draws the title's
          * castle (TEX1 MXL 1 to 3, K -10.3 to -11.9) at levels 1 to 3, where
          * level 0 had every brick sharp */
         return g_rd.settings.preset == RD_PRESET_ORIGINAL && rd_tex1_mipmapped(r->st.tex1Lod)

@@ -534,8 +534,9 @@ RdTex rdtex_find(uint32_t id, uint32_t gen, int texa)
     return (RdTex){0};
 }
 
-/* Authored levels: a TIM2's further levels are drawn at the GS's level only
- * when they are pictures of their own, not reductions of the base.  The
+/* Authored levels: a TIM2's further levels are drawn at the GS's level in
+ * every preset only when they are pictures of their own, not reductions of
+ * the base (those are the Original preset's levels, RdTexRec.gsReduced).  The
  * test is the brightness: each level's mean (R + G + B) / 3 over its texels
  * against the mean of the level above over the texels it reduces from (the
  * mean of its 2x2 box reduction), as (b + 1) / (a + 1) either way up; past
@@ -608,7 +609,7 @@ static void logAuthored(const char *name, int authored, double worst, uint32_t l
     rd__log("textures: \"%s\" %u mipmap levels, brightness ratio %.2f: %s", name ? name : "?",
             levels, worst,
             authored ? "authored, drawn at the GS's level"
-                     : "reductions of the base, the base alone kept");
+                     : "reductions of the base, drawn at the GS's level in the Original preset");
 }
 
 /* ------------------------------------------------------ the stores
@@ -763,9 +764,8 @@ void rdtex__job_run(RdTexJob *j)
         levels++;
     }
     j->levels = levels;
-    /* only authored levels take the GS's level; reductions of the base keep
-       the texture as the base alone (one level; the Enhanced filter's box
-       mips) */
+    /* authored levels take the GS's level in every preset; reductions of
+       the base in the Original preset alone (RdTexRec.gsReduced) */
     j->authored = (uint8_t)(levels > 1 && levelsAuthored(j->px, j->pw, j->ph, j->chain, levels,
                                                          j->im, &j->worst));
 }
@@ -792,8 +792,8 @@ void rdtex__job_finish(RdTexJob *j)
         /* the levels as stored now, in one step: a store of the same texels
            and levels again uploads nothing; stored as one level, GS levels
            an earlier store gave the same texture go */
-        const bool gs = j->n >= 2 && j->chain && j->authored;
-        rd__tex_set_levels(t, gs ? j->chain : NULL, gs ? j->levels : 0);
+        const bool gs = j->n >= 2 && j->chain && j->levels > 1;
+        rd__tex_set_levels(t, gs ? j->chain : NULL, gs ? j->levels : 0, !j->authored);
     }
     if (j->n >= 2 && j->chain && j->levels > 1) {
         logAuthored(j->name, j->authored, j->worst, j->levels);

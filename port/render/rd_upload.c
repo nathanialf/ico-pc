@@ -49,7 +49,7 @@ uint8_t rd__tex_chain_levels(const RdTexRec *t)
     if (t->replacement) {
         return t->mipLevels; /* texture packs: the image's own levels, whatever the filter */
     }
-    if (t->gsLevels > 1 && t->gsChain) {
+    if (rd__tex_own_levels(t)) {
         return t->gsLevels; /* the TIM2's own levels, whatever the filter */
     }
     if ((!g_rd.filterUpgrade && g_rd.settings.preset != RD_PRESET_ORIGINAL) ||
@@ -82,11 +82,20 @@ static uint8_t texLevels(const RdTexRec *t)
         }
     }
     const uint8_t n = rd__tex_chain_levels(t);
-    if (s_all || g_rd.filterUpgrade || t->replacement || (t->gsLevels > 1 && t->gsChain)) {
+    if (s_all || g_rd.filterUpgrade || t->replacement || (rd__tex_own_levels(t) && !t->gsReduced)) {
         return n;
     }
     const uint8_t need = t->gsNeed ? t->gsNeed : 1;
     return need < n ? need : n;
+}
+
+/* its uploaded mips are not the ones the settings in force ask for: the
+   disc's own for the Original preset, built from the base for the others
+   (RdTexRec.gsReduced) */
+static bool otherMips(const RdTexRec *t, uint8_t levels)
+{
+    return levels > 1 && t->mipLevels > 1 && !t->replacement &&
+           (t->mipOwn != 0) != rd__tex_own_levels(t);
 }
 
 /* What a game texture's next upload does: its levels and whether a sheet's
@@ -103,7 +112,7 @@ static bool texNext(const RdTexRec *t, TexNext *x)
 {
     x->levels = texLevels(t);
     x->baked = (uint8_t)rd__sheet_baked(t);
-    x->remake = t->rhi.id && (t->sheetBaked != x->baked ||
+    x->remake = t->rhi.id && (t->sheetBaked != x->baked || otherMips(t, x->levels) ||
                               (t->dirty ? t->mipLevels != x->levels : t->mipLevels < x->levels));
     return t->dirty || x->remake;
 }
@@ -124,7 +133,7 @@ static void levelsNeed(uint32_t id, uint32_t tex1Lod)
         return;
     }
     rd__tex_levels_hint(t, tex1Lod);
-    if (!t->dirty && t->rhi.id && t->mipLevels < texLevels(t)) {
+    if (!t->dirty && t->rhi.id && (t->mipLevels < texLevels(t) || otherMips(t, texLevels(t)))) {
         /* its levels made before this picture's draws */
         rd__hold_tex_changed(t, RD_HOLD_TEX_LEVELS);
         g_rd.texDirtyCount++;
@@ -535,7 +544,8 @@ static bool uploadMips(RdTexRec *t, uint8_t levels, RdTexAlphaScan *scan)
     uint8_t *chain = NULL;
     const uint8_t *src;
     uint32_t n;
-    if (t->gsLevels > 1 && t->gsChain) {
+    t->mipOwn = rd__tex_own_levels(t) ? 1u : 0u;
+    if (t->mipOwn) {
         /* the TIM2's own levels (rdtex_store_levels), as the GS has them:
            no box filter, no alpha coverage kept */
         src = t->gsChain;

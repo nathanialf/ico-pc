@@ -69,8 +69,9 @@
  *            L 0 and 1, K positive and negative): each strip has the
  *            colour of the level the GS formula picks, rounded or blended,
  *            never past MXL, level 0 when magnified or not mipmapped; a
- *            picture whose levels are reductions of its base keeps no GS
- *            levels and draws the bytes of its base alone under a TEX1
+ *            picture whose levels are reductions of its base draws them at
+ *            the GS's level in the Original preset, not a box average of
+ *            the base, and the bytes of its base alone under a TEX1
  *            that does not mipmap; and the PCSX2 oracle's forest light
  *            shaft (TEX1 MMIN 5, MXL 2, K -110, Q 0.002873: LOD 1.568)
  *            draws levels 1 and 2 blended, as PCSX2's software renderer
@@ -1548,10 +1549,11 @@ static void testGsLod(void)
     static const uint8_t authored[3][2][4] = {{{30, 10, 10, 0x80}, {30, 10, 10, 0x80}},
                                               {{0, 200, 0, 0x80}, {0, 200, 0, 0x80}},
                                               {{0, 0, 240, 0x80}, {0, 0, 240, 0x80}}};
-    /* reductions: a red and black checker, then its 2x2 box (half red) */
+    /* reductions: a red and black checker, then the disc's own half red, a
+       little darker than its 2x2 box (120) */
     static const uint8_t reduced[3][2][4] = {{{240, 0, 0, 0x80}, {0, 0, 0, 0x80}},
-                                             {{120, 0, 0, 0x80}, {120, 0, 0, 0x80}},
-                                             {{120, 0, 0, 0x80}, {120, 0, 0, 0x80}}};
+                                             {{104, 0, 0, 0x80}, {104, 0, 0, 0x80}},
+                                             {{104, 0, 0, 0x80}, {104, 0, 0, 0x80}}};
     static const double qs[10] = {2.0, 0.9, 0.72, 0.69, 0.6, 0.5, 0.4, 0.33, 0.25, 0.125};
     RdTex t = gsLodStore(9001, authored, "gs lod authored");
     CHECK(rd__tex_rec(t.id) && rd__tex_rec(t.id)->gsLevels == 3,
@@ -1628,15 +1630,16 @@ static void testGsLod(void)
             }
         }
     }
-    /* levels that are reductions of the base: no GS levels kept; under a
-       TEX1 that mipmaps the Original preset draws them at the GS's level
-       too, over the chain built from the base (PCSX2 draws the title's
-       castle at levels 1 to 3): the magnified strip (Q 2, LOD -1) is the
-       base's bytes as under a TEX1 that does not mipmap, the strips at a
-       LOD of 1 or more the checker's box average, 120 */
+    /* levels that are reductions of the base: kept as the Original preset's;
+       under a TEX1 that mipmaps it draws them at the GS's level too (PCSX2
+       draws the title's castle at levels 1 to 3): the magnified strip (Q 2,
+       LOD -1) is the base's bytes as under a TEX1 that does not mipmap, the
+       strips at a LOD of 1 or more the disc's level, 104, not the box
+       average of the base, 120, which a texture without levels gets */
     RdTex red = gsLodStore(9002, reduced, "gs lod reduced");
-    CHECK(rd__tex_rec(red.id) && rd__tex_rec(red.id)->gsLevels == 0,
-          "gs lod: reductions of the base keep no GS levels");
+    CHECK(rd__tex_rec(red.id) && rd__tex_rec(red.id)->gsLevels == 3 &&
+              rd__tex_rec(red.id)->gsReduced,
+          "gs lod: reductions of the base kept as the Original preset's levels");
     static uint8_t base[8 * 8 * 4];
     for (int i = 0; i < 64; i++) {
         memcpy(base + i * 4, reduced[0][((i % 8) + (i / 8)) & 1], 4);
@@ -1649,9 +1652,14 @@ static void testGsLod(void)
     if (img) {
         memcpy(ref, img, (size_t)w * h * 4);
     }
-    gsLodStrips(red, gsTex1(5, 0, 0, 0), 1, qs, 10);
-    img = readTarget(RD_TARGET_WORK1, &w2, &h2);
-    if (img && w == w2 && h == h2) {
+    for (int k = 0; k < 2; k++) {
+        const int want = k ? 120 : 104;
+        gsLodStrips(k ? one : red, gsTex1(5, 0, 0, 0), 1, qs, 10);
+        img = readTarget(RD_TARGET_WORK1, &w2, &h2);
+        if (!img || w != w2 || h != h2) {
+            CHECK(0, "gs lod: read the reductions' strips");
+            continue;
+        }
         int bad = 0;
         for (int i = 0; i < 10; i++) {
             const int y = 7 + 8 * i;
@@ -1660,13 +1668,11 @@ static void testGsLod(void)
             if (qs[i] >= 1.0) {
                 bad += memcmp(p, q, 4) != 0;
             } else if (qs[i] <= 0.5) {
-                bad += abs((int)p[0] - 120) > 1 || p[1] != 0 || p[2] != 0;
+                bad += abs((int)p[0] - want) > 1 || p[1] != 0 || p[2] != 0;
             }
         }
-        CHECK(bad == 0,
-              "gs lod: reductions of the base at the GS's level (%d of the strips differ)", bad);
-    } else {
-        CHECK(0, "gs lod: read the reductions' strips");
+        CHECK(bad == 0, "gs lod: %s at the GS's level (%d of the strips differ)",
+              k ? "levels built from the base" : "the disc's reductions of the base", bad);
     }
     rd_destroy_texture(one);
     rdtex_drop(9001);

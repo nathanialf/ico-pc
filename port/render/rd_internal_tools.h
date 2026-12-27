@@ -83,12 +83,13 @@ bool rd__read_texture_at(RdReadSite site, RdTex t, void *dst, size_t dstSize, ui
  * an older dump is "pal", RdDumpInfo.region); 13 RD_TARGET_WORK3_HELD, a
  * 19th fixed target (the glow held between ticks); 14 RdFrame.hasTickCams
  * and tickCams after the meshes (a blended present's frame, rd.h
- * rd_dump_blended_arm); 17 RDC_UPSCALE_POINT.
+ * rd_dump_blended_arm); 17 RDC_UPSCALE_POINT; 18 an image's target word 1:
+ * its GS levels are reductions of its base (RdTexRec.gsReduced).
  * rd__dump_frame writes this version; rd__load_frame reads 3 to it, and a
  * dump before 10 loads as the 4:3 frame (aspect 4/3, wExact 512, cullW 512).
  * A dump holds the picture as drawn at its width: a replay can crop it to a
  * narrower aspect, never widen it (rd_replay_tool). */
-#define RD_DUMP_VERSION 17u
+#define RD_DUMP_VERSION 18u
 #define RD_DUMP_REGION_BYTES 8
 bool rd__dump_frame(const RdFrame *f, const char *path);
 /* the same dump of f in memory (malloc'd: the caller frees *buf), in the

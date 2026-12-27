@@ -770,17 +770,22 @@ typedef struct RdTexRec {
      * run puts the largest destination-read shader through the device) */
     uint8_t sheetShader;
     /* The GS mipmap levels of a game texture whose TEX1 asks for mipmapping
-     * and whose levels are authored (rdtex_store_levels): gsLevels counts
-     * them with the base (0 or 1: none), gsChain holds levels 1.. as RGBA8
-     * one after the other, level l max(w >> l, 1) x max(h >> l, 1) texels.
-     * These are the TIM2's own pictures, not reductions of the base: some
-     * textures keep a dark base and brighter small levels on purpose, so the
-     * GS's choice of level by distance fades them (the fog puffs, the light
-     * shafts, the mists).  Textures whose levels are reductions keep none
-     * and draw from the base alone.  Uploaded
-     * as the texture's mips whatever the filter option (uploadMips) and
-     * sampled at the GS's level (DF_GS_LOD) */
+     * (rdtex_store_levels): gsLevels counts them with the base (0 or 1:
+     * none), gsChain holds levels 1.. as RGBA8 one after the other, level l
+     * max(w >> l, 1) x max(h >> l, 1) texels.  Authored levels
+     * (gsReduced 0) are pictures of their own, not reductions of the base:
+     * some textures keep a dark base and brighter small levels on purpose,
+     * so the GS's choice of level by distance fades them (the fog puffs, the
+     * light shafts, the mists); they are uploaded as the texture's mips
+     * whatever the filter option (uploadMips) and sampled at the GS's level
+     * (DF_GS_LOD).  gsReduced: the disc's reductions of the base (the walls,
+     * the floors): the levels of the Original preset,
+     * sampled at the GS's level there; the other presets draw from the base
+     * and the mips built from it.  rd__tex_own_levels: whether gsChain is
+     * what the settings in force upload */
     uint8_t gsLevels;
+    uint8_t gsReduced;
+    uint8_t mipOwn; /* the uploaded mips are gsChain's, not built from the base */
     uint8_t gsNeed; /* the levels the Original preset's draws reach, base included
                      * (rd__tex_levels_scan, sticky), 0 none seen */
     uint8_t *gsChain;
@@ -800,10 +805,13 @@ RdTexRec *rd__tex_rec(uint32_t id);
 bool rd__tex_take_pixels(RdTex tex, uint8_t *px);
 /* Gives an image texture its GS levels (RdTexRec.gsLevels, gsChain): levels
  * counts the base, chain holds levels 1.. as RGBA8, level l
- * max(w >> l, 1) x max(h >> l, 1) texels (copied).  levels 0 or 1 (or a
+ * max(w >> l, 1) x max(h >> l, 1) texels (copied); reduced: they are
+ * reductions of the base (RdTexRec.gsReduced).  levels 0 or 1 (or a
  * null chain) takes them away.  The texture is uploaded again when they
  * change. */
-void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels);
+void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels, bool reduced);
+/* the levels t's mips hold in the settings in force are gsChain's */
+bool rd__tex_own_levels(const RdTexRec *t);
 /* The bytes of levels 1..levels-1 of a w x h image's GS chain. */
 size_t rd__gs_chain_bytes(uint32_t w, uint32_t h, uint32_t levels);
 /* An image texture of format (RD_TEXEL_*), texels copied from px

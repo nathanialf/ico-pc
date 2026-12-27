@@ -404,7 +404,7 @@ static int32_t stTexBox(const RdTexRec *t, const RdStateBlock *st, double s0, do
     }
     const int ws = st->ds.wrap.s, wt = st->ds.wrap.t;
     uint32_t mx = 0;
-    const int levels = t->gsLevels > 1u ? t->gsLevels : 1;
+    const int levels = rd__tex_own_levels(t) ? t->gsLevels : 1;
     const uint8_t *chain = t->gsChain;
     for (int l = 0; l < levels; l++) {
         const uint32_t w = t->w >> l ? t->w >> l : 1u, h = t->h >> l ? t->h >> l : 1u;
@@ -752,7 +752,7 @@ static bool stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
     d->prelit = p.prog == RD_PROG_PRELIT && qpv == RD_VU_QW_PRELIT;
     const uint32_t stQw = qpv == RD_VU_QW_PRELIT ? 1u : 2u; /* ST: prelit 1, lit 2 */
     const RdTexRec *tex = st->ds.texEnabled ? rd__tex_rec(st->tex) : NULL;
-    d->gsLevels = tex ? tex->gsLevels : 0;
+    d->gsLevels = tex && rd__tex_own_levels(tex) ? tex->gsLevels : 0;
     d->uv[0] = d->uv[2] = 1e30;
     d->uv[1] = d->uv[3] = -1e30;
     d->emptyMil = -1;
@@ -787,7 +787,7 @@ static bool stCand(StModel *m, int l, uint32_t idx, const RdCmd *c, const RdStat
     d->rev2Bound = -1;
     if (!d->prelit) {
         d->rev2Why = 2;
-    } else if (tex && tex->gsLevels > 1u) {
+    } else if (tex && rd__tex_own_levels(tex)) {
         d->rev2Why = 1;
     } else {
         int32_t tm = tex ? stTexBox(tex, st, 0.0, 1.0, 0.0, 1.0, 20) : -2;

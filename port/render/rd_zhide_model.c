@@ -480,7 +480,7 @@ static bool texBoxAlpha(const RdTexRec *t, const RdStateBlock *st, double s0, do
     }
     RdTexAlphaScan scan;
     rdtex_alpha_scan_begin(&scan);
-    const int levels = t->gsLevels > 1u ? t->gsLevels : 1;
+    const int levels = rd__tex_own_levels(t) ? t->gsLevels : 1;
     const uint8_t *chain = t->gsChain;
     for (int l = 0; l < levels; l++) {
         const uint32_t w = t->w >> l ? t->w >> l : 1u, h = t->h >> l ? t->h >> l : 1u;

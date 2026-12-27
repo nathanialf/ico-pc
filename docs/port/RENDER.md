@@ -562,8 +562,12 @@ needed and keeps it until the content changes (`port/render/rd_tex.h`; decoded o
 - **update**: a new generation of the same size and format re-expands into the same rd texture;
   otherwise the old one is retired and destroyed two `rdtex_frame_tick` calls later. A slot loaded
   with another picture is dropped first ([GS.md](GS.md#textures)).
-- **levels**: a mipmapped TEX1 stores the TIM2's own levels when they are authored pictures
-  (`rdtex_store_levels`, `RDTEX_AUTHORED_RATIO`), sampled at the GS's level; otherwise the
+- **levels**: a mipmapped TEX1 stores the TIM2's own levels (`rdtex_store_levels`). Levels that are
+  pictures of their own (`RDTEX_AUTHORED_RATIO`: fog, light shafts, mists) are sampled at the GS's
+  level in every preset. The others are reductions of the base, which the disc draws up to half
+  again as bright or as dark as an average of it (335 of the 348 different mipmapped pictures of the
+  European disc): the Original preset's levels, at the GS's level (`RdTexRec.gsReduced`,
+  `rd__tex_own_levels`). For the other presets, and for a texture that stores no levels, the
   replay builds the further levels by a 2x2 box, colour weighted by alpha, with alpha coverage
   kept for alpha-tested textures (`port/render/rd_upload.c` (`uploadMips`);
   `port/render/rd_tex.h` (`rdtex_build_mip_chain`, `rdtex_keep_alpha_coverage`)).
@@ -2610,7 +2614,7 @@ the present; see [DEVICE_TABLE.md](DEVICE_TABLE.md).
 ## Dumps and the replay tool
 
 A [.rddump](ARCHITECTURE.md#terms) is the in-memory frame, little-endian, versioned by
-`RD_DUMP_VERSION` (15): the frame's native size and aspect, the disc it was drawn on (its region
+`RD_DUMP_VERSION` (18): the frame's native size and aspect, the disc it was drawn on (its region
 slug (`pal`, `jpn` or `kor`), version 12; an older dump is the European disc's), its camera, start and end states, the
 13 lists, the payload, the textures and temporary targets it references, its VU meshes and tick
 cameras, and (version 15) the EE's facing tables of the meshes that have one, a bit a vertex,
@@ -2623,7 +2627,9 @@ VuPrevCB whose header does not match its draw's is dropped at load. `rd_replay_t
 draws the motion vectors from them and `--velocity-dump PNG` writes VELOCITY as a picture.
 Version 17 adds no section: list 12 carries the upscale point's marker before the reduction
 ([The upscale point](#the-upscale-point)); a version 3 to 16 dump has none and replays with
-nothing upscaled (`--upscale-test` then counts no marker). Target
+nothing upscaled (`--upscale-test` then counts no marker). Version 18 adds no section: an image's
+target word is 1 where its GS levels are the disc's reductions of its base; an older dump carries no
+such levels, so the Original preset draws it over levels built from the base, as it was drawn. Target
 contents are not written: a frame that reads a retained target replays from what the loading
 context holds. Loading creates the textures and targets anew and rewrites every id, and gives the VU
 draws recorded without card verdicts theirs ([VU1_PROGRAMS.md](VU1_PROGRAMS.md#the-card-test)), so

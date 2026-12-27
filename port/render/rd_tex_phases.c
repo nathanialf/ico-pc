@@ -336,7 +336,7 @@ static uint32_t deviceBytes(const RdTexRec *t, uint8_t levels)
 
 static void contentKey(const RdTexRec *t, uint64_t *px, uint64_t *chain)
 {
-    const bool gs = t->gsLevels > 1 && t->gsChain;
+    const bool gs = rd__tex_own_levels(t);
     *px = xxh3_64(t->pixels, (size_t)t->w * t->h * 4u);
     *chain = gs ? xxh3_64(t->gsChain, rd__gs_chain_bytes(t->w, t->h, t->gsLevels)) : 0u;
 }
@@ -437,7 +437,7 @@ bool rd__tex_phases_find(RdTexRec *t, uint8_t levels, RdTexAlphaScan *scan, bool
     /* without an RHI texture too (made again in another layout): the key is
        what `made` files the upload under */
     uint8_t boost = 0, ref = 0;
-    if (levels > 1 && !(t->gsLevels > 1 && t->gsChain)) {
+    if (levels > 1 && !rd__tex_own_levels(t)) {
         boost = (uint8_t)rd__mip_boost(t, &ref);
         ref = boost ? ref : 0u;
     }
@@ -466,6 +466,7 @@ bool rd__tex_phases_find(RdTexRec *t, uint8_t levels, RdTexAlphaScan *scan, bool
         t->rhi = a->rhi;
         t->state = RHI_STATE_SHADER_READ;
         t->mipLevels = levels;
+        t->mipOwn = rd__tex_own_levels(t) ? 1u : 0u; /* the chain is in the key */
         *scan = a->scan;
         *scanned = a->scanned;
         p->cur = (int)i;

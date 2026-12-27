@@ -1727,7 +1727,13 @@ size_t rd__gs_chain_bytes(uint32_t w, uint32_t h, uint32_t levels)
 
 bool g_rdLevelsNoMemory; /* rd_internal.h: a test's */
 
-void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
+bool rd__tex_own_levels(const RdTexRec *t)
+{
+    return t->gsLevels > 1 && t->gsChain &&
+           (!t->gsReduced || g_rd.settings.preset == RD_PRESET_ORIGINAL);
+}
+
+void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels, bool reduced)
 {
     rd__texlock_wait();
     RdTexRec *t = rd__tex_rec(tex.id);
@@ -1736,10 +1742,13 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
     }
     if (!chain || levels < 2) {
         if (t->gsLevels > 1 || t->gsChain) {
+            const bool shown = rd__tex_own_levels(t);
             free(t->gsChain);
             t->gsChain = NULL;
-            t->gsLevels = 0;
-            texDirtyAll(t);
+            t->gsLevels = t->gsReduced = 0;
+            if (shown) {
+                texDirtyAll(t);
+            }
         }
         return;
     }
@@ -1752,21 +1761,26 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
         levels = full;
     }
     const size_t bytes = rd__gs_chain_bytes(t->w, t->h, levels);
-    if (t->gsChain && t->gsLevels == levels && memcmp(t->gsChain, chain, bytes) == 0) {
+    if (t->gsChain && t->gsLevels == levels && t->gsReduced == (reduced ? 1u : 0u) &&
+        memcmp(t->gsChain, chain, bytes) == 0) {
         return; /* the same levels again: nothing to upload */
     }
     uint8_t *copy = g_rdLevelsNoMemory ? NULL : malloc(bytes);
     if (!copy) {
         /* no memory: the base alone, never the levels of an earlier picture
            under this one's base */
-        rd__tex_set_levels(tex, NULL, 0);
+        rd__tex_set_levels(tex, NULL, 0, false);
         return;
     }
     memcpy(copy, chain, bytes);
+    const bool shown = rd__tex_own_levels(t);
     free(t->gsChain);
     t->gsChain = copy;
     t->gsLevels = (uint8_t)levels;
-    texDirtyAll(t);
+    t->gsReduced = reduced ? 1u : 0u;
+    if (shown || rd__tex_own_levels(t)) { /* else no upload of these settings holds them */
+        texDirtyAll(t);
+    }
 }
 
 void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
