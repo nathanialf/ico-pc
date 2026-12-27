@@ -248,19 +248,6 @@ int ico_fiber_image_regs(const IcoFiberImage *img, size_t *off);
    (ico_fiber_in_slot gives it), or -1 with the slot free again and nothing
    else changed. */
 int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateReloc *r);
-/* The stack guard of the process that saved the n images, for a state whose
-   record has none (arm64 Linux before v0.12.9: saved by a program with
-   guarded frames that did not say so).  Every suspended fiber here holds
-   guard_now where a guarded frame keeps it; the saving process's fiber of
-   the same slot, paused in the same call, holds its own guard at the same
-   offset from the slot's start.  A word counts once a slot, in live frames
-   of both only, and not when its upper 16 bits are 0 (an address, a small
-   number).  Returns how many slots hold the word found and *old, or 0 when
-   fewer than ICO_FIBER_GUARD_SLOTS do or another word comes near it (the
-   caller refuses the exact resume).  Not on Android, whose states carry
-   the record. */
-#define ICO_FIBER_GUARD_SLOTS 3
-int ico_fiber_guard_find(const IcoFiberImage *saved, int n, uint64_t guard_now, uint64_t *old);
 /* Drops a slot's fiber without running anything of it (a load replaces
    every live fiber): decommits the slot and frees it. No-op on a free
    slot. */

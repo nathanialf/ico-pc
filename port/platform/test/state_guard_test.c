@@ -33,7 +33,7 @@
  *                       every guarded frame returns through its check.
  *   --load-unrecorded F the same with the guard's record cleared, as arm64
  *                       Linux programs before v0.12.9 wrote it: the guard is
- *                       found in the saved fibers (ico_fiber_guard_find).
+ *                       found in the saved fibers (ico_state_proc_settle).
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -41,6 +41,7 @@
 #include <string.h>
 
 #include "fiber.h"
+#include "state_proc.h"
 #include "state_reloc.h"
 
 static int fails;
@@ -506,6 +507,10 @@ static int run_load(const char *path, int unrecorded)
 {
     RunHead was, now;
     IcoFiberImage img[RUN_SLOTS];
+    IcoStateProcIn in;
+    char detail[256] = "";
+    int found = 0;
+    uint64_t recorded;
     IcoStateReloc r;
     uint64_t n[ICO_RELOC_VALUES];
     FILE *f = fopen(path, "rb");
@@ -531,38 +536,30 @@ static int run_load(const char *path, int unrecorded)
         printf("FAIL: %s is not a whole save\n", path);
         return 1;
     }
+    recorded = was.proc.stack_guard;
     run_head(&now);
 #if GUARDED
     /* two processes: the test is of nothing if they share a guard */
     CHECK(was.proc.stack_guard != 0 && was.proc.stack_guard != now.proc.stack_guard);
 #endif
-#ifndef __ANDROID__
     if (unrecorded) {
-        const uint64_t want = was.proc.stack_guard;
-        uint64_t old = 1;
-
-        /* no fiber here to compare with: nothing is found */
-        CHECK(ico_fiber_guard_find(img, RUN_SLOTS, now.proc.stack_guard, &old) == 0 && old == 0);
-        CHECK(run_start() == 0);
-        /* too few fibers to be sure of it */
-        CHECK(ico_fiber_guard_find(img, ICO_FIBER_GUARD_SLOTS - 1, now.proc.stack_guard, &old) ==
-                  0 &&
-              old == 0);
         was.proc.stack_guard = 0;
-        CHECK(ico_fiber_guard_find(img, RUN_SLOTS, now.proc.stack_guard, &was.proc.stack_guard) ==
-              (GUARDED ? RUN_SLOTS : 0));
-        CHECK(was.proc.stack_guard == want);
+        CHECK(run_start() == 0);
+    }
+    in.need = ico_state_proc_needs();
+    in.guard_now = now.proc.stack_guard;
+    in.fiber = img;
+    in.n_fiber = RUN_SLOTS;
+    if (ico_state_proc_settle(&in, &was.proc, 0, &found, detail, sizeof detail) != 0) {
+        printf("FAIL: %s\n", detail);
+        return 1;
+    }
+    CHECK(found == (unrecorded && GUARDED));
+    CHECK(was.proc.stack_guard == recorded || !GUARDED);
+    if (unrecorded) {
         for (k = 0; k < RUN_SLOTS; k++) {
             ico_fiber_slot_discard(RUN_FIRST + k);
         }
-    }
-#else
-    (void)unrecorded;
-#endif
-    if (ico_state_proc_check(ico_state_proc_needs(), was.proc.tls_base, was.proc.stack_guard) !=
-        0) {
-        printf("FAIL: the save lacks a value this program needs\n");
-        return 1;
     }
     memset(&r, 0, sizeof r);
     r.range[ICO_RELOC_MODULE].lo = was.image_lo;

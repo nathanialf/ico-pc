@@ -86,6 +86,7 @@ target_sources(ico_platform PRIVATE
     state_syms.c
     state_legacy.c
     state_held.c
+    state_proc.c
     state_xbuild.c
     sys_cell.c
     linux_clocks.c
@@ -239,6 +240,9 @@ endif()
 # real fiber's registers and frame, which of them this build needs by its
 # compiler's flags, and the refusal of a state without them (state_reloc.c,
 # fiber.c)
+# state_proc: a load's step for the two values (state_proc.c): the guard found
+# in the saved threads and each rule that refuses a word, the refusal naming
+# what is missing, state_host.c's use of it read as text
 # state_port: save states across versions (state_syms.c, code_hash.c,
 # state_xbuild.c, state_reloc.c, state_file.c): two synthetic builds' symbol
 # files and code, the masked code hashes, the translation of every word and
@@ -356,7 +360,7 @@ endif()
 # than the display settles after the hold; one that keeps changing at the
 # bound; the display's mode in either orientation; the lines' words
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
-          gpu_hang diag_patience state_fiber state_frames state_guard state_port state_name state_leftover state_registry pipeline_skip
+          gpu_hang diag_patience state_fiber state_frames state_guard state_proc state_port state_name state_leftover state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
           perf_secs pace_rate settle_size)
@@ -375,6 +379,7 @@ if(UNIX)
     target_link_libraries(pace_rate_test PRIVATE m)
 endif()
 # state_name's jump-table cases are the package gate's too (test/jump_rule_cases.txt)
+target_compile_definitions(state_proc_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_compile_definitions(state_name_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 # state_name's test_legacy_judge, state_leftover's test_judge: the package's check of a release's states
 # (state_legacy_judge.c, not in the game: the probe and these tests only)

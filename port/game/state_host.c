@@ -49,6 +49,7 @@
 #include "state_hash.h"
 #include "state_port.h"
 #include "state_registry.h"
+#include "state_proc.h" /* the saving process's values at a load */
 #include "state_reloc.h"
 #include "state_ready.h"
 #include "state_rules.h"
@@ -3996,6 +3997,28 @@ static void load_refused(int slot, const char *path, const IcoStateHeader *saved
     load_checkpoint(slot, path, saved, r, detail, other);
 }
 
+/* The staged state's thread pointer and stack guard (state_proc.h): 0 with
+   both in its ranges (*found: the guard was found, not recorded), or -1
+   with detail. */
+static int settle_proc(Copy *stage, const IcoSchedImage *img, int slot, int *found, char *detail,
+                       size_t n)
+{
+    StateRanges *rg = (StateRanges *)stage->p[SEC_RANGES];
+    IcoStateProc now, saved = {rg->tls_base, rg->stack_guard};
+    IcoStateProcIn in;
+
+    ico_state_proc_read(&now); /* the game thread, which resumes every fiber */
+    in.need = ico_state_proc_needs();
+    in.guard_now = now.stack_guard;
+    in.fiber = img->fibers;
+    in.n_fiber = img->n_fibers;
+    if (ico_state_proc_settle(&in, &saved, slot, found, detail, n) != 0) {
+        return -1;
+    }
+    rg->stack_guard = saved.stack_guard;
+    return 0;
+}
+
 static void perform_load(int slot)
 {
     static IcoStateHeader saved;
@@ -4012,6 +4035,7 @@ static void perform_load(int slot)
     IcoStateXlate xl;
     IcoStateMiss miss;
     int xb = 0;
+    int guard_found = 0;
     char path[ICO_PATH_MAX];
     char detail[512];
     const char *what = "";
@@ -4145,30 +4169,13 @@ static void perform_load(int slot)
         r = ICO_STATE_PERMADEATH;
         snprintf(detail, sizeof detail, "%s", "the state was saved on a Permadeath journey");
     }
-#ifndef __ANDROID__
-    /* saved by an arm64 Linux program before v0.12.9, which guarded its
-       frames and did not record the guard: taken from the saved threads */
-    if (r == ICO_STATE_OK && rg->stack_guard == 0 &&
-        (ico_state_proc_needs() & ICO_STATE_PROC_GUARD) != 0) {
-        StateRanges *own = (StateRanges *)stage.p[SEC_RANGES];
-
-        ico_state_proc_read(&proc);
-        i = ico_fiber_guard_find(img.fibers, img.n_fibers, proc.stack_guard, &own->stack_guard);
-        fprintf(stderr,
-                i > 0 ? "state: slot %d has no stack guard record: its own guard found in %d of "
-                        "its threads\n"
-                      : "state: slot %d has no stack guard record and none was found in its "
-                        "threads (%d): it cannot resume exactly\n",
-                slot, i > 0 ? i : img.n_fibers);
-    }
-#endif
     /* a state without the saving process's thread pointer or stack guard
        where this program's frames hold them: its fibers would resume with
-       another process's values, so it is refused before anything changes */
+       another process's values, so it is refused before anything changes
+       (an older arm64 Linux state's guard is found in its threads first) */
     if (r == ICO_STATE_OK &&
-        ico_state_proc_check(ico_state_proc_needs(), rg->tls_base, rg->stack_guard) != 0) {
+        settle_proc(&stage, &img, slot, &guard_found, detail, sizeof detail) != 0) {
         r = ICO_STATE_OTHER_BUILD;
-        snprintf(detail, sizeof detail, "no thread-pointer record");
     }
     if (r == ICO_STATE_OK && rg->pobj_bytes != 0) {
         pobj_new = dup_bytes(stage.p[SEC_POBJ], (size_t)rg->pobj_bytes);
@@ -4309,6 +4316,9 @@ static void perform_load(int slot)
     }
     memset(&k, 0, sizeof k);
     if (moved) {
+        if (guard_found) {
+            ico_state_proc_threads_only(&rel);
+        }
         scan_all(&rel, pobj_new, pobj_new != NULL ? (size_t)rg->pobj_bytes : 0, &k);
     }
     /* another build's word in live memory without a translation (anywhere

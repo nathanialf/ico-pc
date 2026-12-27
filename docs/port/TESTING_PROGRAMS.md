@@ -979,10 +979,16 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   (`state_guard`). With real values, two processes (`state_guard_runs`, `state_guard_runs.cmake`):
   one run suspends fibers inside guarded functions and saves them, a second restores and resumes
   them to the end, so every guarded frame returns through its check, and a third does the same with
-  the guard's record cleared, found again by `ico_fiber_guard_find` (nothing is found without
-  running fibers or with fewer than three). In a build without a guard they pass with nothing to
+  the guard's record cleared, found again by `ico_state_proc_settle`. In a build without a guard they pass with nothing to
   rewrite. `state_guard_place` (Linux): `state_reloc.c` preprocessed with the protector on is
   accepted here and refused by its `#error` as a system it does not know.
+- `state_proc_test.c`: a load's step for the two values (`port/platform/state_proc.h`), on real
+  suspended fibers with a made-up guard and saved images with edited words: the guard is found with
+  every rule met and refused by each alone (two threads, one that disagrees, a second candidate,
+  threads paused deeper here, -1, pairs of numbers and floats, an address, a low byte that is not
+  0); the refusal names what is missing; a found guard is off for the memory's scan; and
+  `perform_load`'s text calls the step on the staged fibers before the values are set and takes its
+  refusal (`state_proc`).
 - `state_port_test.c`: save states across versions ([SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions)),
   with two synthetic builds of one program (each an image in memory with its own code, texts, data,
   game data ranges and blocks at other places, and its own nm table); nothing of the game starts.
