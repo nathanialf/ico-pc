@@ -5308,7 +5308,6 @@ void window_pace_log(Uint64 now)
                                     s_blockKind,
                                     s_pres.paceHz,
                                     !rd_interpolation_active(),
-                                    dm != NULL ? (double)dm->refresh_rate : 0.0,
                                     s_pres.stepCpuCount ? s_pres.stepCpuSumMs / s_pres.stepCpuCount
                                                         : 0.0,
                                     s_blockReadWaits,

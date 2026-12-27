@@ -78,6 +78,7 @@
 #include "../save/state_checkpoint.h"
 #include "../save/state_verdicts.h"
 #include "../ui/settings.h"
+#include "../ui/settings_states_key.h" /* ui_state_key_busy: a Quick save from play */
 #include "achievements.h"
 #include "capsule.h"
 #include "difficulty.h"
@@ -1341,16 +1342,9 @@ static void save_finished(const IcoStateWriteResult *w)
         }
         done(0, s_save.slot, ICO_STATE_OK, "");
     } else {
+        thumb_failed(s_save.keeps); /* its writer is out of the way */
         if (s_save.keeps) {
-            /* the slot still holds the old state: its own picture back,
-               once the new one's writer is out of the way */
-            if (s_thumb.th != NULL) {
-                ico_thread_join(s_thumb.th);
-                s_thumb.th = NULL;
-            }
-            s_thumb.slot = s_thumb.copy = 0;
-            free(s_thumb.px);
-            s_thumb.px = NULL;
+            /* the slot still holds the old state: its own picture back */
             replaced_picture(s_save.slot, ICO_STATE_PICTURE_BACK);
         }
         done(0, s_save.slot, w->result, w->why);
@@ -1387,6 +1381,7 @@ static void flush_at_exit(void)
         s_thumb.th = NULL;
     }
 #ifndef ICO_HEADLESS
+    thumb_owed_end();
     shot_join();
 #endif
 }
@@ -1507,6 +1502,9 @@ static void perform_save(int slot, int keep)
         if (s_save.keeps) {
             (void)ico_state_swap_recover(ico_state_dir(), slot);
         }
+        /* a picture left without its state (a save whose file failed as the
+           program ended) is not the new state's */
+        (void)ico_state_picture_orphan(ico_state_dir(), slot);
         ico_state_file_keep_old(s_save.keeps ? old : NULL);
         if (s_save.keeps) {
             /* before the writer can move anything: a program that ends from
@@ -1530,7 +1528,7 @@ static void perform_save(int slot, int keep)
        (the window asks ico_state_wants_thumbnail after this poll's step) */
     s_thumb.slot = slot;
     s_thumb.polls = 0;
-    shot_to_slot(slot);
+    shot_to_slot(slot, keep, ui_state_key_busy());
 #endif
     s_save.host_ms = ico_thread_now_ms() - start;
 }
@@ -4626,13 +4624,7 @@ static void perform_delete(int slot)
     if (s_thumb.slot == slot) {
         /* the picture still to come for this slot is dropped first, so no
            .png is left behind the delete (review finding 11) */
-        if (s_thumb.th != NULL) {
-            ico_thread_join(s_thumb.th);
-            s_thumb.th = NULL;
-        }
-        free(s_thumb.px);
-        s_thumb.px = NULL;
-        s_thumb.slot = 0;
+        thumb_drop();
         fprintf(stderr, "state: slot %d's picture still to come dropped (the slot is deleted)\n",
                 slot);
     }
@@ -4852,13 +4844,26 @@ int ico_state_save_was_key(void)
     return s_save_key;
 }
 
-int ico_state_save_key_ready(void)
+const char *ico_state_save_key_waits(void)
 {
     IcoStateConds c;
 
     sample(&c);
-    return ico_state_conditions(&c, 1, NULL) == ICO_STATE_OK && s_save.slot == 0 &&
-           s_thumb.slot == 0 && !ico_state_file_busy() && shot_settled();
+    switch (ico_state_conditions(&c, 1, NULL)) {
+    case ICO_STATE_OK:
+        break;
+    case ICO_STATE_DISC_BUSY:
+        return "the disc";
+    case ICO_STATE_CARD_BUSY:
+        return "the memory card";
+    default:
+        return "the game's state";
+    }
+    if (s_save.slot != 0 || ico_state_file_busy()) {
+        return "the last state file's write";
+    }
+    /* this save's own picture is not waited for (state_shot.inc) */
+    return s_thumb.slot != 0 ? "the last save's picture" : NULL;
 }
 
 static struct {
@@ -5233,6 +5238,10 @@ void ico_state_host_poll(void)
     if (s_dev.save_tick != 0 || s_dev.load_tick != 0 || s_dev.hash_tick != 0 ||
         s_dev.dump_tick != 0) {
         dev_poll();
+    }
+    req = __atomic_load_n(&s_req, __ATOMIC_ACQUIRE);
+    if (((req >> 8) - 1 == 1 || (req >> 8) - 1 == REQ_LOAD_KEY) && thumb_holds_load(req & 0xFF)) {
+        return; /* the load stays asked for until the picture is written */
     }
     req = __atomic_exchange_n(&s_req, 0, __ATOMIC_ACQ_REL);
     if (req == 0) {

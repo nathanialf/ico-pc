@@ -13,8 +13,9 @@
  * pointer and plays no sound.  With nothing to wait for the game stands for
  * four ticks: the layouts change at a tick's end and their first tick comes
  * after it, into the menu and out again, and the save is made between.  What
- * makes it longer is what a save needs: the picture of the game written, the
- * disc and the memory card at rest.
+ * makes it longer is what a save needs: the disc and the memory card at rest,
+ * the save before it written.  The state's picture is not waited for: it is
+ * the frame before the menu, read and written while the game goes on.
  *
  * The host (main_host.c over port/game/state_host.c) knows the rules, makes
  * the state and shows the notices; without one the shortcut does nothing.
@@ -32,8 +33,9 @@ typedef struct UiStateKeyHost {
     /* before the pause: 1 when no state can be made for a reason a pause
        does not end (its notice shown), so the game is not paused for it */
     int (*refused)(void);
-    /* on the pause menu: 1 when a save asked for now is made at once */
-    int (*ready)(void);
+    /* on the pause menu: NULL when a save asked for now is made at once, else
+       what it waits for, a text that stays, for the log */
+    const char *(*waits)(void);
     /* asks for the save; the result is the host's notice, a refusal's too */
     void (*save)(void);
     /* 1 until the save asked for was made or refused */
@@ -45,7 +47,7 @@ void ui_state_key_set_host(const UiStateKeyHost *host);
 /* Ticks the pause menu has to come up after Start's tap (two steps long,
    mouse_look.h): past them the game did not take it */
 #define UI_STATE_KEY_PAUSE_TICKS 10
-/* Ticks the menu waits for ready (the disc, the card, the picture), about a
+/* Ticks the menu waits (the disc, the card, the last save), about a
    second, before the save is asked for all the same, its refusal then shown */
 #define UI_STATE_KEY_WAIT_TICKS 30
 

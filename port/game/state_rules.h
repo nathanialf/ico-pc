@@ -128,6 +128,11 @@ typedef enum IcoStatePicture {
 
 int ico_state_picture_aside(const char *dir, int slot, IcoStatePicture where);
 
+/* A picture in the slot without a state (a save whose state failed or never
+   came, the program ending there) is removed, before a save puts a state
+   there: 1 removed, 0 none, -1 when it could not be. */
+int ico_state_picture_orphan(const char *dir, int slot);
+
 /* The slot was deleted: the state its shortcut replaced goes with it, and
    what was left between them */
 void ico_state_slot_clear(const char *dir, int slot);

@@ -47,7 +47,6 @@ typedef struct WindowPerfBlock {
     SceneKind kind;   /* the block's dominant layout kind */
     int paceHz;       /* the simulation's rate (50 or 60; 0 none yet) */
     bool original;    /* Frame rate Original (no interpolation) */
-    double displayHz; /* the display's refresh (the target with interpolation) */
     double stepCpuMs; /* the game thread's CPU a vsync step (half a game tick) */
     /* its waits for a picture's reads in the block (rd_thread.h) */
     unsigned readWaits;

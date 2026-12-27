@@ -644,6 +644,20 @@ int ico_state_picture_aside(const char *dir, int slot, IcoStatePicture where)
     return rc;
 }
 
+int ico_state_picture_orphan(const char *dir, int slot)
+{
+    char state[1100], picture[1100];
+
+    if (ico_state_slot_path(state, sizeof state, dir, slot, ".ics") != 0 ||
+        ico_state_slot_path(picture, sizeof picture, dir, slot, ".png") != 0) {
+        return -1;
+    }
+    if (state_file_there(state) || !state_file_there(picture)) {
+        return 0;
+    }
+    return ico_remove(picture) == 0 ? 1 : -1;
+}
+
 void ico_state_slot_clear(const char *dir, int slot)
 {
     static const char *const exts[2] = {".ics", ".png"};
