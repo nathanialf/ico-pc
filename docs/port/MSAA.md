@@ -150,7 +150,7 @@ before the per-sample fog. Without MSAA and under the Original preset or at 1x n
 
 Before the change, on lavapipe with the existing `rd_replay_tool --enhanced --stats`, the corpus
 room `lightning/rd-00300.rddump`: at 2x `crack fill on: 1 passes, 104 pixels filled` without
-anti-aliasing and `0 passes, 0 pixels filled ... 1 fogged replays above 1x not filled` with
+anti-aliasing and `0 passes, 0 pixels filled ... 1 replays above 1x not filled` with
 `--aa msaa4` (`not drawn on SCENE at scale 2x2: MSAA is asked for ...`, the epoch closed at list
 3); at 4x 324 and 0; `queen/rd-00200.rddump` 19 and 0 at 2x, 66 and 0 at 4x. `--aa msaa2` draws as
 off on lavapipe (it offers 4 samples only).
@@ -218,6 +218,7 @@ make either module offers no MSAA count, the supersampling ones stay (`port/rend
 | `msaa: msaa_resolve_ps was not made on this device ...` | start-up, a module missing |
 | `rd: crack fill: on above 1x (...); [dev] crack_fill = false turns it off (drawn after the MSAA resolve)` | the first fill on the resolved picture (`port/render/rd_crack_fill.c`); the 10 s summary adds `; A after the MSAA resolve`, `rd_replay_tool --stats` `; F fills after the MSAA resolve` |
 | `rd: crack fill: not drawn on SCENE at scale SXxSY: the MSAA epoch is still open at the fog (...) (reported once)` | a fog inside the open epoch |
+| `rd: crack fill: not drawn on SCENE at scale SXxSY: the MSAA epoch is still open after lists 4-6 (...) (reported once)` | the same in a picture without fog |
 
 ## Tests
 

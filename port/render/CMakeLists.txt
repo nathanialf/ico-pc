@@ -199,7 +199,8 @@ add_library(ico_render STATIC
     rd_blur_texels.c # the texels a staticBlur sprite reads (rd_replay.c blurSnapArea's helpers)
     rd_const_read.c # a sprite whose source holds only its clear drawn in that colour
     rd_core.c
-    rd_crack_fill.c # above 1x: the pixels no draw covered between drawn ones, before the fog
+    rd_crack_fill.c # above 1x: the pixels no draw covered between drawn ones
+    rd_crack_nofog.c # and which pictures without fog take that fill
     rd_crt.c # the CRT filter at present time
     rd_fsr1.c # Upscaling: FSR 1.0 (AMD FidelityFX Super Resolution 1.0) at present time
     rd_jitter.c # the scene's sub-pixel jitter after the GS's snap (a temporal upscaler's; [dev] jitter_test)
@@ -1907,7 +1908,7 @@ if(ICO_RUN_TESTS)
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/crack_resolved_msaa${_s}"
                          "-DNEED=rd: msaa: ${_s} samples"
                          "-DEXPECT=${_crk_on} 2x2, reach 1x1 ${_crk_tail} \\(drawn after the MSAA resolve\\)"
-                         "-DEXPECT2=stats: crack fill on: 1 passes, [1-9][0-9]* pixels filled \\(1 replays counted; scale 2x2, reach 1x1 texels; 0 fogged replays above 1x not filled; 1 fills after lists 4-6; 1 fills after the MSAA resolve; 0 fills in the aura's paste pass; 0 fills after the glow's alpha\\)"
+                         "-DEXPECT2=stats: crack fill on: 1 passes, [1-9][0-9]* pixels filled \\(1 replays counted; scale 2x2, reach 1x1 texels; 0 replays above 1x not filled; 1 fills after lists 4-6; 1 fills after the MSAA resolve; 0 fills in the aura's paste pass; 0 fills after the glow's alpha\\)"
                          "-DDENY=rd: crack fill: not drawn on SCENE" -P "${_crk}")
         set_tests_properties(rd_crack_resolved_msaa${_s} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
                                                                      TIMEOUT 600)
@@ -3766,6 +3767,8 @@ include(rd_start_frame.cmake)
 include(rd_switch_mem.cmake)
 # a capture's character draws in words (rd_shot_draws.c; issue 243)
 include(rd_shot_draws.cmake)
+# the crack fill in a picture without fog (rd_crack_nofog_test.c)
+include(rd_crack_nofog.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

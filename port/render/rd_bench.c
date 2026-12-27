@@ -45,6 +45,7 @@
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
+#include "rd_crack_nofog.h"
 #include "rd_crack_straight.h"
 #include "rd_fog_straight.h"
 #include "rd_sprite_straight.h"
@@ -407,6 +408,7 @@ void rd_bench_switches_restore(void)
     rd__log_repeat_quiet(true);
     switchesRestore();
     rd__log_repeat_quiet(false);
+    rd__crack_nofog_bench(false);
 }
 
 static void switchesRestore(void)
@@ -3819,6 +3821,8 @@ uint32_t rd_bench_apply(RdBenchFrame *b, const RdBenchVariant *v)
 {
     rd_bench_settle();
     rd_bench_switches_restore();
+    /* a row without the fog is without the crack fill the fog arms */
+    rd__crack_nofog_bench(b->classCount[RD_BENCH_C_FOG] != 0);
     if (rd__why_fake_mode() != RD_WHY_FAKE_NONE) {
         whyFakeTarget(&b->f);
     }

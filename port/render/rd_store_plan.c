@@ -27,7 +27,8 @@
  *     (rd__crack_fill_may) touches SCENE's depth again at the start of the
  *     next list from 7 on, where the fill reads it (as the command before:
  *     the passes begun up to there keep the store, and the last store's
- *     cut does not take the pass open there, PlanDepth.late);
+ *     cut does not take the pass open there, PlanDepth.late); a picture
+ *     without fog that takes the fill (rd_crack_nofog.c) the same;
  *   - a command the plan does not know: every depth.
  * A copy, an exact blend and a clear touch none (a clear only writes).
  * The walk counts the same ordinals (g_rdStoreOrd), and a pass begun while
@@ -80,10 +81,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "rd_alpha_drop.h" /* the composites' alpha passes: its scan */
-#include "rd_zero_cut.h"   /* lists 4-6's zero work: its scan */
-#include "rd_sheet_add.h"  /* lists 4-6's additive sheets within 2 levels: its scan */
-#include "rd_fog_early.h"  /* the fog's depth copy: its scan */
+#include "rd_alpha_drop.h"  /* the composites' alpha passes: its scan */
+#include "rd_zero_cut.h"    /* lists 4-6's zero work: its scan */
+#include "rd_sheet_add.h"   /* lists 4-6's additive sheets within 2 levels: its scan */
+#include "rd_crack_nofog.h" /* the crack fill without a fog: its scan and verdict */
+#include "rd_fog_early.h"   /* the fog's depth copy: its scan */
 #include "rd_lamps.h"
 #include "rd_layer.h"
 #include "rd_replay.h"
@@ -100,6 +102,7 @@ uint32_t g_rdStoreOrd;
 
 #define PLAN_DEPTHS 64
 #define PLAN_NONE UINT32_MAX
+#define PLAN_POST_FILL 0xFFu  /* lastPost: the crack fill's read, no command's own */
 #define PLAN_AFTER UINT32_MAX /* PlanDepth.last: touched after the replay */
 
 typedef struct PlanDepth {
@@ -388,7 +391,7 @@ static void planLate(uint32_t ord, int l, uint32_t i)
         return;
     }
     s_plan.curType = RDC_POST_STUB;
-    s_plan.curPost = RD_POST_FOG;
+    s_plan.curPost = PLAN_POST_FILL;
     s_plan.curList = (int8_t)l;
     s_plan.curCmd = i;
     planTouch(s_plan.lateTarget, ord - 1u, l, true);
@@ -410,7 +413,7 @@ static void planLateAfter(uint32_t ord, int l, uint32_t i)
         if (p->last != PLAN_AFTER && p->last < ord) {
             p->last = ord;
             p->lastType = RDC_POST_STUB;
-            p->lastPost = RD_POST_FOG;
+            p->lastPost = PLAN_POST_FILL;
             p->lastList = (int8_t)l;
             p->lastCmd = i;
         }
@@ -431,10 +434,11 @@ static void planLateAfter(uint32_t ord, int l, uint32_t i)
 
 void rd__store_plan_scan(const RdFrame *f, int keep)
 {
-    rd__layer_scan(f, keep);      /* the display layer's plan (rd_layer.c; the upscaler only) */
-    rd_cpu_mark(RD_CPU_U_LAYER);  /* the upload's phases (rd_cpu_phase.c) */
-    rd__fades_fold_scan(f, keep); /* the sprites the reduction draws (rd_fades_fold.c) */
-    rd__soft_fold_scan(f, keep);  /* and the softening's composites (rd_soft_fold.c) */
+    rd__crack_nofog_scan(f, keep); /* the crack fill without a fog to arm it (the walk reads it) */
+    rd__layer_scan(f, keep);       /* the display layer's plan (rd_layer.c; the upscaler only) */
+    rd_cpu_mark(RD_CPU_U_LAYER);   /* the upload's phases (rd_cpu_phase.c) */
+    rd__fades_fold_scan(f, keep);  /* the sprites the reduction draws (rd_fades_fold.c) */
+    rd__soft_fold_scan(f, keep);   /* and the softening's composites (rd_soft_fold.c) */
     rd_cpu_mark(RD_CPU_U_FADES);
     rd__shadow_merge_scan_begin(); /* the resets the volumes' merge looks for */
     /* one walk of the lists for the passes' areas (after the fold, whose
@@ -515,11 +519,16 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
      * fill's read where the walk may draw it at the latest */
     RdLateScan late;
     rd__late_pass_scan_begin(&late);
+    bool noFog = plan && rd__crack_nofog_wanted(); /* armed at the start of list 7 */
     int l = rd__first_list(keep);
     for (; l < RD_LIST_COUNT; l++) {
         const RdCmdList *list = &f->lists[l];
         for (uint32_t i = 0; i < list->count; i++, ord++) {
             const RdCmd *c = &list->cmds[i];
+            if (noFog && l >= RD_CRACK_LATE_LIST) {
+                s_plan.lateTarget = RD_TARGET_SCENE + 1u; /* as the walk (rd_crack_nofog.h) */
+                noFog = false;
+            }
             if (plan && l >= RD_CRACK_LATE_LIST && s_plan.lateTarget &&
                 rd__late_pass_scan(&late, f, c, &st, ord, l, i)) {
                 planLate(ord, l, i); /* the fill before command ord, or in its pass */
@@ -626,6 +635,9 @@ void rd__store_plan_scan(const RdFrame *f, int keep)
                 break;
             }
         }
+    }
+    if (noFog) {
+        s_plan.lateTarget = RD_TARGET_SCENE + 1u; /* nothing from list 7 on: the walk's end */
     }
     if (plan && s_plan.lateTarget && !late.held) {
         planLate(ord, l - 1, 0); /* held to the walk's end (rd__crack_fill_late) */
@@ -841,7 +853,9 @@ static const char *cmdWords(uint8_t type, uint8_t post)
     case RDC_SHADOW_RESOLVE:
         return "the shadow resolve";
     case RDC_POST_STUB:
-        return post == RD_POST_FOG ? "the fog" : "a post sprite";
+        return post == RD_POST_FOG      ? "the fog"
+               : post == PLAN_POST_FILL ? "the crack fill"
+                                        : "a post sprite";
     default:
         return "a command";
     }

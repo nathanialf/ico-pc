@@ -434,7 +434,8 @@ sprites differ in colour between the ticks, so they still cross-fade.
 ## The crack fill after lists 4-6
 
 The crack filler is described in [RENDER_POST.md](RENDER_POST.md#crack-filling-above-1x). SCENE's own fog
-arms it (`rd__crack_fill` from `doFog`) and the walk draws it from the start of list 7 on, the
+arms it (`rd__crack_fill` from `doFog`; in a picture without fog the walk itself at the start of list 7,
+`rd_crack_nofog.c`, [Without fog](RENDER_POST.md#without-fog)) and the walk draws it from the start of list 7 on, the
 same replay only, where `rd__crack_fill_place` puts it (`rd__crack_fill_at` before each command of
 the list loop in `port/render/rd_replay.c`: after the glow's `cleanUpFB` with RGB alone, or as the
 first draw of the aura's paste pass, else before the first command that may read or write SCENE;
@@ -1168,7 +1169,7 @@ touches its depth or stencil:
 - a draw whose texture is a target's depth view (`RD_VIEW_DEPTH`);
 - the three shadow commands (the stencil count and the volumes' Z test);
 - the fog: the state's depth, the colour target's and a depth view the texture names; a fog that may
-  arm the crack fill (`rd__crack_fill_may`) touches SCENE's depth again from list 7 on, at the first
+  arm the crack fill (`rd__crack_fill_may`), or a picture without fog that takes it, touches SCENE's depth again from list 7 on, at the first
   command `rd__crack_fill_place` does not let the fill wait past (or the walk's end), as the command
   before it (the fill reads the depth there; the walk may draw it earlier, never later), so every
   pass begun up to there keeps the store, and the last store's cut (below) does not take the pass
@@ -1276,7 +1277,7 @@ where the replay has it, else the first depth with a pass:
 
     rd: store plan: nothing dropped (frame N): SCENE's depth last touched by the fog in list L at command K; M passes began after it with the depth bound (P in all): kept for an effects program ([video] effects_depth) (C so far)
 
-The last touch is the command's type, its list and its index in the list (`not touched in the
+The last touch is the command's type (`the crack fill` for the fill's read), its list and its index in the list (`not touched in the
 frame` without one); the passes counted are those begun after it with the depth bound; the reason
 is the first of those passes' (the drop's own order): `stencil live (a shadow window open on it)`,
 `kept for an effects program` (the present's read for ReShade or vkBasalt, the one reason that

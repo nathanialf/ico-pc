@@ -270,7 +270,7 @@ void rd__blur_strength_counts(uint64_t *drawn, uint8_t *fix, uint8_t *fixEff);
  * rd__crack_fill_wait      waits for the GPU and reads the count in flight
  * rd__crack_fill_counts    since rd_init: replays filled, replays counted,
  *                          the pixels those filled, the last and the
- *                          largest count, the fogged replays above 1x not
+ *                          largest count, the replays above 1x not
  *                          filled, the filled ones drawn after lists 4-6
  *                          (of them in the aura's paste pass, after the
  *                          glow's alpha), after the MSAA resolve, the last
@@ -285,6 +285,7 @@ typedef struct RdCrackCounts {
     uint64_t afterMsaa;  /* of the filled, drawn on the MSAA resolve's picture */
     uint64_t pasted;     /* of the late, drawn first in the aura's paste pass */
     uint64_t afterAlpha; /* of the late, RGB alone after the glow's alpha sprites */
+    uint64_t noFog;      /* of the filled, in a picture without fog (rd_crack_nofog.c) */
     uint32_t last, max;
     float sx, sy;
     uint32_t rx, ry;

@@ -4510,7 +4510,7 @@ int main(int argc, char **argv)
         RdCrackCounts cc;
         rd__crack_fill_counts(&cc);
         printf("%s: stats: crack fill %s: %u passes, %llu pixels filled (%llu replays counted; "
-               "scale %.4gx%.4g, reach %ux%u texels; %llu fogged replays above 1x not filled; "
+               "scale %.4gx%.4g, reach %ux%u texels; %llu replays above 1x not filled; "
                "%llu fills after lists 4-6; %llu fills after the MSAA resolve; %llu fills in "
                "the aura's paste pass; %llu fills after the glow's alpha)\n",
                dump, cc.enabled ? "on" : "off", pr->crackFillPasses, (unsigned long long)cc.pixels,

@@ -2053,7 +2053,8 @@ the seams of walls and floors (issue 26: rows of them on a doorway's edge and a 
 4K).
 
 Under the Enhanced preset, with SCENE's scale above 1 on either axis, SCENE's own fog arms the fill
-(`doFog` calls `rd__crack_fill`) and the walk draws it after lists 4-6, from the start of list 7
+(`doFog` calls `rd__crack_fill`), or in a picture without fog the room's own draws do
+(`rd__crack_fill_no_fog`, [below](#without-fog)), and the walk draws it after lists 4-6, from the start of list 7
 on where `rd__crack_fill_place` puts it (`rd__crack_fill_at` before each command of the list loop,
 `port/render/rd_crack_fill.c`; [its place](#the-fills-place-after-list-7)): the pass open there ends
 with SCENE's colour copied into its snapshot texture (`rd__replay_take_snap`; swapped with it where the start-up self-test passed, [below](#the-crack-fills-snapshot-by-the-swap)), and one triangle is
@@ -2210,13 +2211,15 @@ in G), which is copied into a readback buffer and summed once the GPU is past th
   not drawn under the Original preset; ...`, `rd: crack fill: off ([dev] crack_fill = false,
   ICO_RD_CRACK_FILL=0)`: at the start and whenever SCENE is made
   again or the state changes (one line for each change);
-- `rd: crack fill: T replays filled (scale SXxSY; reach RXxRY texels; not counted in the game[; F after lists 4-6[, K of them in the aura's paste pass][, G after the glow's alpha]][; A after the MSAA resolve])`
+- `rd: crack fill: T replays filled (scale SXxSY; reach RXxRY texels; not counted in the game[; F after lists 4-6[, K of them in the aura's paste pass][, G after the glow's alpha]][; A after the MSAA resolve][; W in a picture without fog])`
   in the 10 s summary (`rd__crack_fill_block`, `rd_interp.c` `presentLog`), when it filled; when
   counting, `rd: crack fill: N pixels filled over M replays counted of T filled (max K a replay;
   scale SXxSY; reach RXxRY texels)`;
 - `rd: crack fill: not drawn on SCENE at scale SXxSY: <why> (reported once)`, once a run for each
   reason (MSAA, no sampleable depth, its pipelines missing, no memory for the colour's copy), and
-  for the last three `rd: crack fill: N fogged replays above 1x not filled (...)` in the 10 s summary;
+  for the last three `rd: crack fill: N replays above 1x not filled (...)` in the 10 s summary;
+- once a run: `rd: crack fill: a picture without fog (Fog off, or a room that has none): armed by
+  the room's own draws, after lists 4-6 as with fog (reported once)`;
 - once a run: `rd: crack fill: drawn as the first draw of the aura's paste pass on SCENE (the
   paste's own pass, its draw after it), not in a pass of its own (reported once)` and `rd: crack
   fill: drawn after the glow's sprites that write SCENE's alpha alone (staticBlur.c cleanUpFB), its
@@ -2226,9 +2229,37 @@ in G), which is copied into a readback buffer and summed once the GPU is past th
   not write every texel's alpha: the fill before it, in its own pass (...)`, the first 8 then every
   100th;
 - `--stats`: `<dump>: stats: crack fill on|off: P passes, N pixels filled (M replays counted;
-  scale SXxSY, reach RXxRY texels; S fogged replays above 1x not filled; F fills after lists 4-6;
+  scale SXxSY, reach RXxRY texels; S replays above 1x not filled; F fills after lists 4-6;
   A fills after the MSAA resolve; K fills in the aura's paste pass; G fills after the glow's
   alpha)` (P counts the fill's own passes: 0 for a fill in the paste's pass).
+
+### Without fog
+
+The fill reads SCENE's colour and depth after lists 4-6 and nothing of the fog's, so a picture
+without a fog has it too: with `Options > Effects > Fog` off, and in a stage whose record has no fog,
+`ico2/seki/src/ZFog.c` `fog_DrawFog` returns before it records anything, and the cracks would be
+rows of dots of the background's colour.
+
+`port/render/rd_crack_nofog.c` decides once a replay, before the store plan's scan, from the
+recorded lists (`rd__crack_nofog_scan`): the fill may run (Enhanced, above 1x, the switch on), lists
+0 to 6 hold no fog command, and a mesh, a skinned mesh or a grid draws into SCENE with its depth
+written. The walk then arms the fill at the start of list 7 (`rd__crack_fill_no_fog`), and the store
+plan keeps SCENE's depth for its read. From there on everything is as with fog: the same places, the
+same pass, the same shaders and pipelines. A picture with a fog command is armed by the fog alone,
+as before.
+
+A picture without such a draw has no cracks to close and gets no pass: a film, a menu or loading
+screen that draws no VU mesh into SCENE, a kept picture (lists 11 and 12 alone). Nor does a frame
+the port makes itself (`gamePicture`: number 0, or any frame while a start-up check runs): the
+start-up checks, the probes and the rate card draw VU meshes without a fog, and are read back or
+timed for those draws alone. The bench's rows, the live checks and the comparisons timed in play
+replay the game's own frames, so both sides of each take the fill; a bench row that leaves a frame's
+fog out leaves the fill out with it, as its name says (`rd__crack_nofog_bench`). In a room without
+fog the fill costs what it costs in a room with it: no pass of its own where the aura's or the
+glow's paste takes it, else one pass over SCENE's colour with one draw (two or more where a
+straight-line entry takes the inside). Tests: `rd_crack_nofog`, its `_gl` and `_gles` twins,
+`rd_crack_nofog_tiler`, `rd_crack_nofog_poison`, `rd_crack_nofog_checks` (the start-up checks and
+the rate card).
 
 ### The crack fill's snapshot by the swap
 

@@ -118,6 +118,28 @@ its x/y window (1024..3071, set by `prim_InitParticleByPartition`) or its w outs
 (`port/render/vu1_ref/vu1_particle.c`; `port/shaders/vu_particle.hlsl`;
 `ico2/seki/src/Primitive.c` (`prim_InitParticleByPartition`)).
 
+### What the GPU's cut changes
+
+A triangle the GPU cuts (a corner behind the eye, or past a z plane) is not the PS2's byte for byte,
+under the Original preset either; every other triangle takes its GS corners as they are.
+
+- **The PS2** cuts at its own six planes, the guard band's among them, and `DrawScissorPolygon`
+  divides and truncates each point of the fan to 1/16 pixel (`port/render/vu1_ref/vu1_scissor.c`).
+  An edge runs between two truncated points, so it is under 1/16 pixel off on each axis along its
+  whole length.
+- **The port** gives a corner in front of the eye its truncated GS position and the one behind it
+  its clip-space position (`vu_corner_cut_position`). The edge runs through the truncated corner and
+  the exact projection of the other. The corner's truncation turns the edge about that projection,
+  so the error grows with the distance from it and has no fixed bound where the two lie close
+  together.
+- **How far apart** the edges lie on the picture: over 100,000 edges with random corners (a model of
+  the two rules, not the game's rooms), median 0.004 GS pixel, 0.018 at 90 %, 0.06 at 99 %, 0.18 at
+  99.9 %, the worst 2.2. In a room two pieces that share no corner on their common edge can so show
+  gaps in the same places as the PS2, but of other lengths.
+- **Colours and texture coordinates**: the PS2 blends them in clip space at the cut points and
+  linearly on the screen between them; the GPU extends the screen's line through the corner behind
+  the eye ([PIPELINES.md](PIPELINES.md) measured an alpha past its corners' from it on lavapipe).
+
 ## VU memory in the shaders
 
 Each draw carries VU1 data memory 0..35 as the program reads it, `VuCB.vu_mem`
@@ -265,8 +287,9 @@ The PS2's rule, in this order (`port/shaders/vu_common.hlsli` (`vu_region_rule`,
 3. Its GPU-clipped extent lies wholly beside the camera's picture (GS 2048 -+ 256 across, by the
    native height): drawn, clipped. This happens only on a frame wider than 4:3.
 4. It reaches into the picture, [out of the box](ARCHITECTURE.md#terms) (`VU_F_EXTENDED` clear): not
-   drawn, as the PS2 does not draw it. At 4:3 the frame is the picture, so under this rule the
-   picture is the PS2's byte for byte.
+   drawn, as the PS2 does not draw it. At 4:3 the frame is the picture, so this rule draws the
+   triangles the PS2 draws; the pixels at the edge of a triangle the GPU cuts can differ
+   ([below](#what-the-gpus-cut-changes)).
 5. It reaches into the picture in any other state (the Enhanced [preset](ARCHITECTURE.md#terms), a
    wider [native frame](ARCHITECTURE.md#terms) or a [scene scale](ARCHITECTURE.md#terms) above 1),
    every vertex in front of the eye: drawn, clipped, unless it belongs to a card, a free-standing
