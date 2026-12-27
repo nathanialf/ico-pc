@@ -71,11 +71,12 @@ typedef struct IcoAudioStreamStats {
     unsigned int stream_carried;
     unsigned int opens_on_full;
     /* the streams whose key-on was rendered; of them, the ones that took
-       more than a tick; and the halves of a voice's ring that began to play
-       before their fill */
+       more than a tick; and how often a stream waited in silence because a
+       half of its ring was not refilled, and for how long */
     unsigned int starts;
     unsigned int starts_held;
     unsigned int refills_short;
+    unsigned int waited_ms;
 } IcoAudioStreamStats;
 
 void ico_audio_stream_stats(IcoAudioStreamStats *out);
@@ -98,7 +99,8 @@ void sw_keyon(uint32_t voice); /* the queued KEYON keyed `voice` on */
 void sw_played(uint32_t voice, uint32_t bytes);
 void sw_stop(uint32_t voice); /* 0x43 for `voice`, before its key-off */
 void sw_tick(void);           /* start of each driver tick */
-void sw_refill_short(void);   /* a voice plays a half whose fill waits */
+/* a stream waited `frames` for a refill since the last tick */
+void sw_refill_short(int frames);
 void sw_page_full(void);
 /* a packet past the full page's 255th, carried (cmd: its command) */
 void sw_carried(int cmd);

@@ -64,7 +64,7 @@ static IcoAudioStreamStats stats;
 
 /* since the last 10 s line (ico_audio_stream_block_text) */
 static struct {
-    unsigned int starts, held, refills_short;
+    unsigned int starts, held, refills_short, waited;
     int ticks_max;
 } block;
 
@@ -347,10 +347,12 @@ static void start_note(int ticks)
     }
 }
 
-void sw_refill_short(void)
+void sw_refill_short(int frames)
 {
     stats.refills_short++;
+    stats.waited_ms += (unsigned)frames / 48u;
     block.refills_short++;
+    block.waited += (unsigned)frames;
 }
 
 int ico_audio_stream_block_text(char *out, size_t size)
@@ -361,8 +363,8 @@ int ico_audio_stream_block_text(char *out, size_t size)
     }
     snprintf(out, size,
              "; streamed sounds: %u started, %u of them held for the device's render (%d driver "
-             "ticks at most); a refill ran short %u times",
-             block.starts, block.held, block.ticks_max, block.refills_short);
+             "ticks at most); a refill ran short %u times, %u ms of silence for it",
+             block.starts, block.held, block.ticks_max, block.refills_short, block.waited / 48u);
     memset(&block, 0, sizeof block);
     return 1;
 }

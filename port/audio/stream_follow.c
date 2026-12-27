@@ -116,6 +116,11 @@ void ico_follow_moved(int slot, int frames)
     __atomic_fetch_add(&N.moves, 1u, __ATOMIC_RELAXED);
 }
 
+void ico_follow_waited(int slot, int frames)
+{
+    A[slot].moved -= frames;
+}
+
 void ico_follow_publish(void)
 {
     faster_all += (uint64_t)faster_for;

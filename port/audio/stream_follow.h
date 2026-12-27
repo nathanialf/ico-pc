@@ -68,6 +68,9 @@ void ico_follow_start(int slot, const IcoAudioClock *c, uint64_t time);
 int ico_follow_due(int slot, const IcoAudioClock *c, uint64_t time, unsigned pitch, unsigned *add);
 /* It moved on by `frames`. */
 void ico_follow_moved(int slot, int frames);
+/* It waited `frames` in silence for a refill (stream.c stops): that much
+   later than the game, and made up like the device's lost time. */
+void ico_follow_waited(int slot, int frames);
 /* After the streams of a callback: the note below is this callback's. */
 void ico_follow_publish(void);
 void ico_follow_reset(void);

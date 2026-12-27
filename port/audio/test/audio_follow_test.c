@@ -21,8 +21,8 @@
  *     same block, no block comes twice or out of order, and a looping
  *     effect beside it moves by exactly the frames rendered;
  *   - late, two streams at once, the second begun half way: both follow,
- *     within 200 ms: four voices are refilled one a picture, which leaves
- *     less of the ring to move in;
+ *     within 200 ms: the refills of four voices take a tick each, which
+ *     leaves less of the ring to move in;
  *   - punctual: the same game with no hole renders the frames it always
  *     has (their checksum, from the first that sounds) and skips nothing, a
  *     stall of the game included;
@@ -719,6 +719,8 @@ static void test_late(void)
    platform */
 #define PUNCTUAL_HEARD 190000
 #define PUNCTUAL_SUM 0xC6EEBF08u
+/* and all of it, two streams in the mix; this one moves with their starts */
+#define PUNCTUAL_TWO_SUM 0xA93B36CDu
 
 static void test_punctual(void)
 {
@@ -733,6 +735,7 @@ static void test_punctual(void)
     show("punctual", &r);
     CHECK(r.heard.left == 0 && r.heard.sum == PUNCTUAL_SUM, "the frames changed: sum %08x",
           (unsigned)r.heard.sum);
+    CHECK(r.sum == PUNCTUAL_TWO_SUM, "the two streams' frames changed: sum %08x", (unsigned)r.sum);
     CHECK(r.jumps == 0 && r.wrong == 0, "%ld blocks passed over, %d wrong", r.jumps, r.wrong);
     /* a stall of the game alone moves no stream either */
     r = run(8000, 0, 1, 0, 0);

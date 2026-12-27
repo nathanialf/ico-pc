@@ -52,6 +52,11 @@
  *      anywhere in their ring; one stream, or two at once.  Then the close
  *      at the file's length, a save state made at each tick of a start and
  *      loaded later, and the log's words and counts of all this.
+ *   6. a render, or a gap between two ticks, longer than a half of the ring:
+ *      the refill cannot be there in time, and the stream waits in silence
+ *      and goes on: every block of the file once and in order, both channels
+ *      together, the silence as long as the log says; also from a save state
+ *      made while it waits.
  *
  * Exit status 0 when every check passes.
  */
@@ -71,6 +76,7 @@
 #include "sif_host.h"
 #include "sndn2_host.h"
 #include "spu2.h"
+#include "spu2_internal.h"
 #include "spu2_sd.h"
 #include "start_music.h"
 #include "state_port.h"
@@ -842,6 +848,9 @@ static struct {
 /* `burst` of a game whose pictures are slow and uneven: it runs its full 60
    vsyncs, 30 steps, a second, in bursts of 2 to 6 vsyncs, one a picture */
 #define SLOW_PICTURES 0
+/* a game that steps every vsync alone and stands still for 30 of them after
+   every 24th, never caught up */
+#define STALLS (-1)
 
 static int half_of(int v)
 {
@@ -868,7 +877,10 @@ static void dev_vsync(void)
     static const int k_slow[] = {4, 2, 6, 3, 5, 4, 6, 2};
     int v;
 
-    if (D.left == 0) {
+    if (D.left == 0 && D.burst == STALLS) {
+        D.left = 1;
+        D.now += ++D.bursts % 24 == 0 ? 31 * 960 : 960;
+    } else if (D.left == 0) {
         D.left = D.burst != SLOW_PICTURES ? D.burst : k_slow[D.bursts % 8];
         D.bursts++;
         /* stepped once the picture before has taken that long */
@@ -1070,8 +1082,9 @@ static void test_start_log(void)
     CHECK(start_case(480, 1, 1, ALONE, 0));
     CHECK(strstr(lines[0], "; started by driver tick 1 after its key-on)") != NULL);
     CHECK(ico_audio_stream_block_text(text, sizeof text) == 1);
-    CHECK(strcmp(text, "; streamed sounds: 1 started, 0 of them held for the device's render (0 "
-                       "driver ticks at most); a refill ran short 0 times") == 0);
+    CHECK(strcmp(text,
+                 "; streamed sounds: 1 started, 0 of them held for the device's render (0 "
+                 "driver ticks at most); a refill ran short 0 times, 0 ms of silence for it") == 0);
     nlines = 0;
     CHECK(start_case(480, 6, 1, ALONE, 0));
     printf("   log: %s\n", lines[0]);
@@ -1165,6 +1178,122 @@ static void test_start_against_period(void)
     quiet_lines = 0;
 }
 
+/* --- 6. a refill that cannot be there in time ------------------------------------- */
+
+/* What was heard from `from` on: the file's blocks once each and in order,
+   with blocks of silence between.  Returns those, -1 for a wrong block. */
+static int waits_heard(int from)
+{
+    int at, ch, silent = 0;
+    uint32_t k = 0;
+
+    for (at = from; at + 28 <= D.frames; at += 28) {
+        int file = 1, none = 1;
+
+        for (ch = 0; ch < 2; ch++) {
+            /* past the interpolation from the block before */
+            const double v = D.cap[2 * (at + 16) + ch] / 512.0;
+
+            /* the envelope is up from block 64 on */
+            file &= k < 64 || __builtin_fabs(v - block_value(ch, k)) <= 0.1;
+            none &= __builtin_fabs(v) <= 0.1;
+        }
+        if (file) {
+            k++;
+        } else if (none) {
+            silent++;
+        } else {
+            printf("   block %u is wrong, after %d of silence\n", k, silent);
+            return -1;
+        }
+    }
+    return silent;
+}
+
+/* A stream over five halves; `save`: a state made after so many ticks and
+   loaded 45 later, 0 for none. */
+static int waits_case(int period, int burst, int role, int save)
+{
+    const int v = role == SECOND ? 2 : 0;
+    uint8_t *copy = NULL;
+    IcoAudioStreamStats a, b;
+    int t, silent = -1;
+
+    ico_audio_stream_stats(&a);
+    dev_begin(period, burst, 1);
+    if (role == SECOND) {
+        open_stream_by(SILENT_FILE, 0, dev_vsync);
+    }
+    open_stream_by(BLOCK_FILE, 0, dev_vsync);
+    for (t = 1;
+         t < 400 && (D.begun[v] < 0 || D.frames < D.begun[v] + 5 * HALF_FRAMES || copy != NULL);
+         t++) {
+        dev_vsync();
+        if (t == save) {
+            copy = state_copy(NULL, 0);
+        }
+        if (copy != NULL && t == save + 45) {
+            state_copy(copy, 1);
+            free(copy);
+            copy = NULL;
+            ico_sndn2_host_loaded();
+        }
+    }
+    CHECK(copy == NULL && t < 400);
+    game_vsync(); /* counts the last render's */
+    ico_audio_stream_stats(&b);
+    if (D.begun[v] >= 0) {
+        silent = waits_heard(D.begun[v]);
+    }
+    if (save == 0) {
+        const int ms = (int)(b.waited_ms - a.waited_ms);
+        const int n = (int)(b.refills_short - a.refills_short);
+
+        printf("   %d frames a call, %d vsyncs at once%s: %d waits, %d ms; this stream %d ms %d\n",
+               period, burst, role == SECOND ? ", beside another" : "", n, ms, silent * 28 / 48);
+        CHECK(n > 0);
+        /* the log's time is the silence heard; beside another it has both */
+        CHECK(role == SECOND || (ms <= silent * 28 / 48 && ms + n >= silent * 28 / 48));
+    }
+    for (t = 0; t < 2; t++) {
+        if (adpcmStream[t].used != 0) {
+            soundDataClose(adpcmObj[t]);
+        }
+    }
+    run(6);
+    return silent;
+}
+
+static void test_waits(void)
+{
+    static const int k_save[] = {21, 22, 23, 41, 42, 43, 61, 62};
+    char text[192];
+    size_t i;
+    int role, heard;
+
+    printf("6. a half of the ring and more between two ticks\n");
+    quiet_lines = 1;
+    (void)ico_audio_stream_block_text(text, sizeof text);
+    for (role = ALONE; role <= SECOND; role += SECOND - ALONE) {
+        CHECK(waits_case(8160, 16, role, 0) > 0);
+        CHECK(waits_case(8160, 20, role, 0) > 0);
+        CHECK(waits_case(480, 30, role, 0) > 0);
+        CHECK(waits_case(480, STALLS, role, 0) > 0);
+    }
+    /* the reference renderer waits the same */
+    heard = waits_case(8160, 20, ALONE, 0);
+    spu2_set_exact(1);
+    CHECK(waits_case(8160, 20, ALONE, 0) == heard);
+    spu2_set_exact(0);
+    CHECK(ico_audio_stream_block_text(text, sizeof text) == 1);
+    CHECK(strstr(text, "ran short 0 times") == NULL && strstr(text, ", 0 ms") == NULL);
+    printf("   10 s line: %s\n", text);
+    for (i = 0; i < sizeof k_save / sizeof k_save[0]; i++) {
+        CHECK(waits_case(8160, 20, ALONE, k_save[i]) > 0);
+    }
+    quiet_lines = 0;
+}
+
 int main(void)
 {
     clock_t c0 = clock();
@@ -1175,6 +1304,7 @@ int main(void)
     test_long_stream();
     test_level_against_start_music();
     test_start_against_period();
+    test_waits();
     ico_audio_stream_status(hb, sizeof hb);
     printf("heartbeat part after the close: %s\n", hb);
     printf("adpcm_stream_test: %d checks, %s, %.2f s\n", checks, failures ? "FAILED" : "ok",

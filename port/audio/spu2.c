@@ -399,11 +399,33 @@ static void voice_load_block(voice *v)
     v->pos = 0;
 }
 
+/* Where a stream's voice waits (spu2_voice_stop_at): the address + 1, 0 for
+   none, and the silent blocks it played there.  Not in a save state: the
+   streams' driver sets it again. */
+static uint32_t stop_at[SPU2_CORES][SPU2_VOICES];
+static uint32_t waited[SPU2_CORES][SPU2_VOICES];
+
+/* The voice is at a block's end and its next block is the one it waits for:
+   a block of silence in place, and the place, the flags and the decoder's
+   history stay for when it goes on. */
+static int voice_waits(const core *c, int vi, voice *v)
+{
+    const uint32_t stop = stop_at[c - S.c][vi];
+
+    if (stop == 0 ||
+        ((v->flags & ADPCM_FLAG_LOOP_END) ? v->lsax : (v->cur + 8) & SPU2_ADDR_MASK) + 1 != stop)
+        return 0;
+    memset(v->buf, 0, sizeof v->buf);
+    v->pos = 0;
+    waited[c - S.c][vi]++;
+    return 1;
+}
+
 static int16_t voice_fetch(core *c, int vi)
 {
     voice *v = &c->v[vi];
 
-    if (v->pos >= ADPCM_BLOCK_SAMPLES) {
+    if (v->pos >= ADPCM_BLOCK_SAMPLES && !voice_waits(c, vi, v)) {
         if (v->flags & ADPCM_FLAG_LOOP_END) {
             c->endx |= 1u << vi;
             v->cur = v->lsax;
@@ -1388,6 +1410,7 @@ static struct {
     int hazard;
     /* the voices as they were, for a hazard */
     voice snap[SPU2_CORES][SPU2_VOICES];
+    uint32_t snap_waited[SPU2_CORES][SPU2_VOICES];
     uint32_t snap_endx[SPU2_CORES];
     uint16_t snap_noise[SPU2_CORES];
     int32_t snap_noise_timer[SPU2_CORES];
@@ -1475,7 +1498,7 @@ static uint32_t chunk_skip(core *c, voice *v, uint32_t bit, uint32_t count, int 
     while (done < count) {
         uint32_t take;
 
-        if (v->pos >= ADPCM_BLOCK_SAMPLES) {
+        if (v->pos >= ADPCM_BLOCK_SAMPLES && !voice_waits(c, (int)(v - c->v), v)) {
             int mute = 0;
 
             if (v->flags & ADPCM_FLAG_LOOP_END) {
@@ -1715,20 +1738,22 @@ static void voice_chunk(core *c, int vi, int n, uint32_t non, uint32_t pmon, con
             k -= w.len - 4 - w.idx;
             for (i = 0; i < 4; i++)
                 w.s[i] = w.s[w.len - 4 + i];
-            if (v->flags & ADPCM_FLAG_LOOP_END) {
-                c->endx |= bit;
-                v->cur = v->lsax;
-                if (!(v->flags & ADPCM_FLAG_LOOP_REPEAT)) {
-                    /* code 1: end + mute */
-                    l.phase = ENV_RELEASE;
-                    l.env = 0;
-                    l.env_counter = 0;
-                    einc = adsr_quiet_inc(l.phase, l.env, adsr1, adsr2);
+            if (!voice_waits(c, vi, v)) {
+                if (v->flags & ADPCM_FLAG_LOOP_END) {
+                    c->endx |= bit;
+                    v->cur = v->lsax;
+                    if (!(v->flags & ADPCM_FLAG_LOOP_REPEAT)) {
+                        /* code 1: end + mute */
+                        l.phase = ENV_RELEASE;
+                        l.env = 0;
+                        l.env_counter = 0;
+                        einc = adsr_quiet_inc(l.phase, l.env, adsr1, adsr2);
+                    }
+                } else {
+                    v->cur = (v->cur + 8) & SPU2_ADDR_MASK;
                 }
-            } else {
-                v->cur = (v->cur + 8) & SPU2_ADDR_MASK;
+                chunk_load_block(v);
             }
-            chunk_load_block(v);
             memcpy(&w.s[4], v->buf, sizeof v->buf);
             w.len = 4 + ADPCM_BLOCK_SAMPLES;
             w.idx = k;
@@ -1761,6 +1786,7 @@ static int render_chunk(int16_t *out, int n)
             F.wr_hi[F.wr_count++] = F.plan[ci].end;
         }
         memcpy(F.snap[ci], c->v, sizeof c->v);
+        memcpy(F.snap_waited[ci], waited[ci], sizeof waited[ci]);
         F.snap_endx[ci] = c->endx;
         F.snap_noise[ci] = c->noise;
         F.snap_noise_timer[ci] = c->noise_timer;
@@ -1819,6 +1845,7 @@ hazard:
         core *c = &S.c[ci];
 
         memcpy(c->v, F.snap[ci], sizeof c->v);
+        memcpy(waited[ci], F.snap_waited[ci], sizeof waited[ci]);
         c->endx = F.snap_endx[ci];
         c->noise = F.snap_noise[ci];
         c->noise_timer = F.snap_noise_timer[ci];
@@ -1861,6 +1888,7 @@ static void skip_listen(core *c, int ci, int vi, int sign)
 {
     const voice keep = c->v[vi];
     const uint32_t endx = c->endx;
+    const uint32_t blocks = waited[ci][vi];
     uint32_t mix[4];
     int f, k;
 
@@ -1877,6 +1905,7 @@ static void skip_listen(core *c, int ci, int vi, int sign)
     }
     c->v[vi] = keep;
     c->endx = endx;
+    waited[ci][vi] = blocks;
 }
 
 int spu2_voice_skip(const uint32_t voices[2], int frames)
@@ -1929,10 +1958,25 @@ void spu2_voice_faster(int core_no, int vi, unsigned add)
     faster[core_no & 1][vi] = (uint8_t)(add > 255 ? 255 : add);
 }
 
+void spu2_voice_stop_at(int core_no, int vi, int on, uint32_t addr)
+{
+    stop_at[core_no & 1][vi] = on ? ((addr >> 1) & SPU2_ADDR_MASK) + 1 : 0;
+}
+
+uint32_t spu2_voice_waited(int core_no, int vi)
+{
+    const uint32_t n = waited[core_no & 1][vi];
+
+    waited[core_no & 1][vi] = 0;
+    return n * ADPCM_BLOCK_SAMPLES;
+}
+
 void spu2_voice_skip_clear(void)
 {
     skip_fade.n = skip_fade.at = 0;
     memset(faster, 0, sizeof faster);
+    memset(stop_at, 0, sizeof stop_at);
+    memset(waited, 0, sizeof waited);
 }
 
 void spu2_get_stats(spu2_stats *st)
