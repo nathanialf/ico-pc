@@ -2379,7 +2379,7 @@ static void states_done(int action, int slot, IcoStateResult r, const char *deta
     s_states_from = "a key";
     if (action == UI_STATES_ACT_LOAD && r == ICO_STATE_OK) {
         /* a load by the shortcut: the same press goes back */
-        ui_states_notice_loaded(slot, via ? body : NULL, ico_state_last_load_kept());
+        ui_states_notice_loaded(slot, via ? body : NULL, ico_state_way_back());
         return;
     }
     ui_states_notice(body);
@@ -3086,7 +3086,7 @@ static int host_main(int argc, char **argv)
            a latched save, load or delete runs here (state.h) */
         ico_state_host_poll();
 #ifndef ICO_HEADLESS
-        ui_states_notice_tick(ico_state_last_load_kept());
+        ui_states_notice_tick(ico_state_way_back());
 #endif
         if (ico_host_vsync_count() == 1) {
             ico_diag_milestone("first vsync done");

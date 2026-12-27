@@ -627,7 +627,7 @@ static void testPopups(void)
     /* a popup withdrawn by its kind (ui_popup_withdraw): showing, it is gone
        at once and the next one starts from its slide; waiting, it never
        shows; a second of a kind takes the first one's place */
-    ui_popup_push_tagged("kind", "1", 7);
+    ui_popup_push_tagged("kind", "1", 7, 0);
     ui_popup_push("other", "z");
     for (int i = 0; i < ui_popup_slide_vsyncs() + 5; i++) {
         ui_popup_vsync();
@@ -639,9 +639,9 @@ static void testPopups(void)
     ui_popup_vsync();
     CHECK(strcmp(ui_popup_title(), "other") == 0 && ui_popup_panel(r) && r[0] > 600.0f,
           "the next one starts from its slide (%g)", r[0]);
-    ui_popup_push_tagged("kind", "2", 7);
+    ui_popup_push_tagged("kind", "2", 7, 0);
     ui_popup_push("last", "z");
-    ui_popup_push_tagged("kind", "3", 7);
+    ui_popup_push_tagged("kind", "3", 7, 0);
     {
         int shows = 0, was = 0;
         for (int i = 0; i < 4 * (2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs()); i++) {
@@ -653,7 +653,7 @@ static void testPopups(void)
         }
         CHECK(shows == 1 && !ui_popup_active(), "one of a kind shows (%d)", shows);
     }
-    ui_popup_push_tagged("kind", "4", 7);
+    ui_popup_push_tagged("kind", "4", 7, 0);
     CHECK(ui_popup_withdraw(7) == 1 && !ui_popup_active(), "alone: none is left");
     ui_popup_reset();
     /* a popup held for a time of its own (ui_popup_push_held, issue 243's

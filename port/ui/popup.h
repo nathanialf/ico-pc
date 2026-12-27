@@ -69,8 +69,9 @@ int ui_popup_push(const char *title, const char *body);
 int ui_popup_push_held(const char *title, const char *body, int seconds);
 /* As ui_popup_push, for a notice that is true only for a while: tag (above
    0) names its kind, and any popup of that kind still showing or waiting is
-   withdrawn first, so there is never more than one. */
-int ui_popup_push_tagged(const char *title, const char *body, int tag);
+   withdrawn first, so there is never more than one.  seconds as
+   ui_popup_push_held's (0: UI_POPUP_HOLD_SECONDS, in vsyncs). */
+int ui_popup_push_tagged(const char *title, const char *body, int tag, int seconds);
 /* The popups of that kind, showing or waiting, are gone at once (no slide
    out; the next one waiting starts at the next vsync): how many. */
 int ui_popup_withdraw(int tag);

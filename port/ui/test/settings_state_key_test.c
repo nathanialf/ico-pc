@@ -44,6 +44,7 @@ static int s_saves, s_loads;
 static IcoStateResult s_refused; /* the last refusal shown, OK none */
 static int s_notices;
 static int s_savedLayout;
+static int s_probe, s_probed; /* poll: the fades a save would hold */
 static int s_loadWaits;
 
 static void conds(IcoStateConds *c)
@@ -83,6 +84,12 @@ static void poll(void)
     }
     s_saves++;
     s_savedLayout = current_layout_id;
+    if (s_probe) {
+        /* what a state made now holds of the menu's fades, by what the game's
+           own switch away does with it (the game is not used after this) */
+        lt_switch_layout(ico_region_cur()->layout_play);
+        s_probed = lt_fade_status();
+    }
 }
 
 static int hostRefused(void)
@@ -533,6 +540,30 @@ static void testSaveState(void)
           "the title: refused");
 }
 
+/* the state Quick save makes holds the game's own fades between its menus,
+   not the switch without them that the flow uses around the save */
+static void testSavedFades(void)
+{
+    enum { FADES = 3, NONE = 5 }; /* layout_texture.c fadeState, leaving a layout */
+
+    start(11);
+    toPause();
+    lt_set_fade_mode(1);
+    lt_switch_layout(ico_region_cur()->layout_play);
+    CHECK(lt_fade_status() == NONE, "the switch without fades shows (%d)", lt_fade_status());
+    lt_set_fade_mode(0);
+
+    start(11);
+    s_probe = 1;
+    s_probed = -1;
+    for (int i = 0; i < 60 && s_saves == 0; i++) {
+        pump(i == 0 ? QUICK : 0, 0, current_layout_id == ico_region_cur()->layout_play, 0);
+    }
+    s_probe = 0;
+    CHECK(s_saves == 1 && s_probed == FADES, "saved with the menu's fades (%d, %d saves)", s_probed,
+          s_saves);
+}
+
 /* the loaded notice (states_notice.h) through the way back's rules
    (state_keys.h), a press, a pause and a play at a time: what it says is what
    the press does, whatever is shown or waiting */
@@ -547,16 +578,36 @@ static int saysBack(void)
     return strcmp(ui_popup_body(), want) == 0;
 }
 
+static int s_room = 12, s_change, s_refuses; /* the room, its change under way, a load refused */
+
+static IcoStateWay way(void)
+{
+    return s_held ? ico_state_back_way(&s_way, s_change || s_refuses) : ICO_STATE_WAY_NONE;
+}
+
+/* the notice of a load that continued from a checkpoint, with the offer */
+static int ckptSaysBack(void)
+{
+    return strncmp(ui_popup_body(), "The words\n", 10) == 0 &&
+           strstr(ui_popup_body(), ui_str(UI_STR_STATES_BACK_HOW)) != NULL;
+}
+
+static uint64_t clockNs(void)
+{
+    return (uint64_t)(s_ms * 1e6);
+}
+
 static void wayStep(int paused)
 {
-    const IcoStateBackSeen in = {paused, 12, 1, 0, s_ms};
+    const IcoStateBackSeen in = {paused, s_room, 1, s_change, s_change || s_refuses, s_ms};
 
     if (ico_state_back_step(&s_way, &in) != NULL) {
         s_held = 0;
     }
-    ui_states_notice_tick(s_way.open && s_held);
+    ui_states_notice_tick(way());
     ui_popup_vsync();
-    CHECK(!saysBack() || (s_way.open && s_held), "the notice never outlives the way back");
+    CHECK((!saysBack() && !ckptSaysBack()) || way() == ICO_STATE_WAY_OPEN,
+          "the notice says so only while the press goes back (%.0f)", s_ms);
     s_ms += 20.0;
 }
 
@@ -574,13 +625,87 @@ static IcoStateKeyDoes f9(void)
     if (d == ICO_STATE_KEY_LOADS) {
         s_held = 1;
         ico_state_back_opened(&s_way, 0, 12, s_ms);
-        ui_states_notice_loaded(1, NULL, 1);
+        ui_states_notice_loaded(1, NULL, way());
     } else if (d == ICO_STATE_KEY_GOES_BACK) {
         s_held = 0;
         ico_state_back_taken(&s_way, s_ms);
         ui_states_notice(ui_str(UI_STR_STATES_WENT_BACK));
     }
     return d;
+}
+
+/* a load that continues from a checkpoint: what happened at once, the offer
+   when its room stands and a load is not refused there, up until the way back
+   closes */
+static void testCheckpointNotice(void)
+{
+    int shown = 0, first = -1, last = -1;
+
+    ui_popup_reset();
+    ui_popup_set_clock(clockNs);
+    s_ms += 1000.0;
+    s_held = 1;
+    s_change = 0;
+    ico_state_back_opened(&s_way, 1, 0, s_ms);
+    ui_states_notice_loaded(1, "The words", way());
+    wayStep(1);
+    CHECK(strcmp(ui_popup_body(), "The words") == 0, "no offer as the room change begins (\"%s\")",
+          ui_popup_body());
+    s_change = 1;
+    wayRun(0, 6000);
+    CHECK(!ui_popup_active(), "a slow change: the words had their time");
+    s_change = 0;
+    s_refuses = 1;
+    s_room = 13;
+    wayRun(0, 1000);
+    CHECK(!ui_popup_active(), "the room is there, a load still refused: nothing said");
+    s_refuses = 0;
+    for (int i = 0; i < 800; i++) {
+        const int open = (wayStep(0), way() == ICO_STATE_WAY_OPEN);
+
+        CHECK(open == ckptSaysBack(), "step %d: open %d, \"%s\"", i, open, ui_popup_body());
+        if (ckptSaysBack()) {
+            shown++;
+            first = first < 0 ? i : first;
+            last = i;
+        }
+    }
+    CHECK(first == 0 && last - first + 1 == shown && shown * 20 >= (int)ICO_STATE_BACK_MS,
+          "from the first moment to the last, in one piece (%d to %d, %d)", first, last, shown);
+    CHECK(UI_STATES_BACK_SECONDS * 1000.0 > ICO_STATE_BACK_MS, "held longer than that");
+    CHECK(!ui_popup_active(), "and gone with it");
+    /* refused for a moment while it is up: gone, and back */
+    s_held = 1;
+    ico_state_back_opened(&s_way, 1, 0, s_ms);
+    ui_states_notice_loaded(1, "The words", way());
+    s_change = 1;
+    wayRun(0, 100);
+    s_change = 0;
+    wayRun(0, 1000);
+    CHECK(ckptSaysBack(), "up");
+    s_refuses = 1;
+    wayRun(0, 100);
+    CHECK(!ui_popup_active(), "a press would be refused: gone");
+    s_refuses = 0;
+    wayRun(0, 100);
+    CHECK(ckptSaysBack(), "and up again");
+    s_room = 14;
+    wayRun(0, 100);
+    CHECK(!ui_popup_active(), "the player left the room: gone");
+    /* on the pause menu a notice that had its time does not come again */
+    s_held = 1;
+    s_room = 12;
+    ico_state_back_opened(&s_way, 0, 12, s_ms);
+    ui_states_notice_loaded(1, NULL, way());
+    wayRun(1, 6000);
+    CHECK(!ui_popup_active(), "had its time");
+    s_refuses = 1;
+    wayRun(1, 100);
+    s_refuses = 0;
+    wayRun(1, 100);
+    CHECK(!ui_popup_active(), "and is not said again");
+    ui_popup_set_clock(NULL);
+    s_held = 0;
 }
 
 static void testNotice(void)
@@ -615,23 +740,17 @@ static void testNotice(void)
     CHECK(!ui_popup_active(), "none waits to be shown in play");
     /* loads whose button cannot be pressed again on the menu: no offer, and
        one notice however many */
-    ui_states_notice_loaded(1, NULL, 0);
-    ui_states_notice_loaded(1, NULL, 0);
-    ui_states_notice_loaded(1, NULL, 0);
+    ui_states_notice_loaded(1, NULL, ICO_STATE_WAY_NONE);
+    ui_states_notice_loaded(1, NULL, ICO_STATE_WAY_NONE);
+    ui_states_notice_loaded(1, NULL, ICO_STATE_WAY_NONE);
     CHECK(!saysBack(), "no offer");
-    ui_states_notice_tick(0);
+    ui_states_notice_tick(ICO_STATE_WAY_NONE);
     CHECK(ui_popup_active(), "it stays");
     for (int i = 0; i < 2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs() + 1; i++) {
         ui_popup_vsync();
     }
     CHECK(!ui_popup_active(), "one, not three");
-    /* a load that continued from a checkpoint: its notice, with the offer */
-    ui_states_notice_loaded(1, "The words", 1);
-    CHECK(strncmp(ui_popup_body(), "The words\n", 10) == 0 &&
-              strstr(ui_popup_body(), ui_str(UI_STR_STATES_BACK_HOW)) != NULL,
-          "both (\"%s\")", ui_popup_body());
-    ui_states_notice_tick(0);
-    CHECK(!ui_popup_active(), "withdrawn too");
+    testCheckpointNotice();
 }
 
 /* the two pages' rows: from play through the pause menu, no save, no load */
@@ -666,6 +785,7 @@ int main(int argc, char **argv)
     testBusy();
     testLoad();
     testSaveState();
+    testSavedFades();
     testNotice();
     testPages();
     printf("settings_state_key_test%s%s: %s\n", argc > 2 ? " " : "", argc > 2 ? argv[2] : "",

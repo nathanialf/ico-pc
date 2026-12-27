@@ -4,7 +4,7 @@
  * state_rules.h and host_fs.h, has state_shot.inc's
  * shot_from_slot, shot_none and shot_move, and declares Copy with copy_live and copy_free, SEC_COUNT and SEC_SYMS, sample, now_header and
  * s_now, ico_gs_play_frames, the clocks, copy_rest and live_bytes, the
- * device's memory (ico_diag_device_memory) and memory_short.
+ * device's memory (ico_diag_device_memory).
  *
  * Held in memory, not written: the way back is open only while the game has
  * not gone on from the load (state_keys.h), so it never outlives the run,
@@ -53,19 +53,16 @@ static void kept_drop(const char *why)
    known against it, or why not.  What holding it must not cost is the next
    load, which reads its state into memory and copies the game before it
    changes anything, both as large as the moment, so as much must still be
-   free beside it; and the system must not be asking for memory.  own: how
-   much of the moment is still to be allocated.  The figures are the device's
-   at this moment (Linux, Android: MemAvailable; unknown elsewhere, where a
-   failed allocation decides). */
+   free beside it.  own: how much of the moment is still to be allocated.
+   The figures are the device's at this moment (Linux, Android: MemAvailable;
+   unknown elsewhere, where a failed allocation decides).  The system's
+   low-memory signal is not asked here: it lets a held moment go at the next
+   poll (anchor_poll), and a later load goes by what is available then. */
 static int kept_room(uint64_t bytes, uint64_t own, char *why, size_t n)
 {
     const uint64_t want = own + 2 * bytes;
     long avail = -1, total = -1;
 
-    if (memory_short()) {
-        snprintf(why, n, "the system is low on memory");
-        return 0;
-    }
     if (ico_diag_device_memory(&avail, &total) == 0 && avail >= 0 &&
         (uint64_t)avail * 1024u < want) {
         snprintf(why, n, "%ld MB available of %ld MB, and it needs %llu MB with the next load's",
@@ -268,6 +265,7 @@ static void kept_poll(void)
     in.stage = c.stage;
     in.stage_title = c.stage_title;
     in.stage_switch = c.stage_switch;
+    in.refused = ico_state_conditions(&c, 0, NULL) != ICO_STATE_OK;
     in.now_ms = ico_thread_now_ms();
     why = ico_state_back_step(&s_back, &in);
     if (why != NULL) {
@@ -275,7 +273,13 @@ static void kept_poll(void)
     }
 }
 
-int ico_state_last_load_kept(void)
+IcoStateWay ico_state_way_back(void)
 {
-    return s_back.open && s_kept.held && __atomic_load_n(&s_key_again, __ATOMIC_ACQUIRE);
+    IcoStateConds c;
+
+    if (!s_back.open || !s_kept.held || !__atomic_load_n(&s_key_again, __ATOMIC_ACQUIRE)) {
+        return ICO_STATE_WAY_NONE;
+    }
+    sample(&c);
+    return ico_state_back_way(&s_back, ico_state_conditions(&c, 0, NULL) != ICO_STATE_OK);
 }

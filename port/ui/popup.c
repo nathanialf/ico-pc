@@ -194,10 +194,10 @@ int ui_popup_push_held(const char *title, const char *body, int seconds)
     return push(title, body, seconds, seconds > 0, 0);
 }
 
-int ui_popup_push_tagged(const char *title, const char *body, int tag)
+int ui_popup_push_tagged(const char *title, const char *body, int tag, int seconds)
 {
     (void)ui_popup_withdraw(tag);
-    return push(title, body, UI_POPUP_HOLD_SECONDS, 0, tag);
+    return push(title, body, seconds, seconds > 0, tag);
 }
 
 /* marked, not moved: the presenter may be drawing the queue's head on its

@@ -53,11 +53,11 @@ const char *ico_state_back_step(IcoStateBack *b, const IcoStateBackSeen *in)
         }
     } else if (b->stage == 0) {
         /* the checkpoint's room is still loading: it stands once its change
-           was seen and is over */
+           was seen and is over, and a press there could go back */
         if (in->stage_switch) {
             b->switched = 1;
         }
-        if (b->switched && !in->stage_switch && in->stage > in->stage_title) {
+        if (b->switched && !in->stage_switch && !in->refused && in->stage > in->stage_title) {
             b->stage = in->stage;
             b->since = in->now_ms;
         } else if (in->now_ms - b->since > ICO_STATE_BACK_ROOM_MS) {
@@ -72,4 +72,12 @@ const char *ico_state_back_step(IcoStateBack *b, const IcoStateBackSeen *in)
         b->open = 0;
     }
     return why;
+}
+
+IcoStateWay ico_state_back_way(const IcoStateBack *b, int refused)
+{
+    if (!b->open) {
+        return ICO_STATE_WAY_NONE;
+    }
+    return refused || (b->checkpoint && b->stage == 0) ? ICO_STATE_WAY_COMING : ICO_STATE_WAY_OPEN;
 }

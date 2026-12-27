@@ -124,9 +124,18 @@ int ico_state_save_key_refused(int slot);
 int ico_state_save_key_ready(void);
 /* 1 when the save asked for last was the Quick save shortcut's */
 int ico_state_save_was_key(void);
-/* 1 when the last load that succeeded kept the moment it replaced, the way
-   back is open and the button that loaded can take it: the notice says how */
-int ico_state_last_load_kept(void);
+
+/* The way back from the last load by the shortcut, for the notice that names
+   it: OPEN while the same press goes back; COMING while it is kept but a load
+   is refused (a checkpoint's room still loading, the disc busy); NONE with no
+   moment kept, or a button that cannot be pressed again there */
+typedef enum IcoStateWay {
+    ICO_STATE_WAY_NONE,
+    ICO_STATE_WAY_COMING,
+    ICO_STATE_WAY_OPEN
+} IcoStateWay;
+
+IcoStateWay ico_state_way_back(void);
 /* The host loop calls this once per step right after ico_host_step (the
    quiescent point).  Performs the latched request; the result goes to the
    completion callback below. */

@@ -1214,12 +1214,6 @@ static unsigned s_list_gen; /* a save, a load or a delete since the listing */
 #include "state_shot.inc"
 static int s_anchor_low; /* the system is low on memory (atomic; ico_state_anchor_low_memory) */
 
-/* the signal came and no poll has acted on it yet */
-static int memory_short(void)
-{
-    return __atomic_load_n(&s_anchor_low, __ATOMIC_ACQUIRE);
-}
-
 /* the moment a load by the shortcut replaces (s_kept, s_back) */
 #include "state_kept.inc"
 
