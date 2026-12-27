@@ -326,10 +326,83 @@ int ico_state_reloc_values_on(const IcoStateReloc *r)
 
 /* --- the process's values ---------------------------------------------------- */
 
-#if defined(__APPLE__)
+/* Where this build's frames get their guard from (GUARD_WORD: the guard as
+   the compiler's prologue reads it).  Decided by what the compiler says of
+   its own flags, so a compiler that guards by default is seen too. */
+#if defined(__SSP__) || defined(__SSP_STRONG__) || defined(__SSP_ALL__) || defined(__SSP_EXPLICIT__)
+#define GUARD_BUILD 1
+#endif
+
+#if defined(__ANDROID__) && defined(__aarch64__)
+/* bionic's TLS_SLOT_STACK_GUARD (slot 5 on arm64), read below through the
+   thread pointer: what the prologue loads from [TPIDR_EL0, #0x28] */
+#elif defined(__APPLE__)
 /* libSystem's guard (Libc's stack_protector.c: an array whose first word
    the compiler's frames hold), random per process; no header declares it */
 extern uintptr_t __stack_chk_guard;
+#define GUARD_WORD ((uint64_t)__stack_chk_guard)
+#elif defined(GUARD_BUILD)
+#define GUARD_CHECKED 1
+#if defined(__linux__) && defined(__x86_64__)
+/* the thread control block's stack_guard (glibc's tcbhead_t, bionic's slot
+   5 and musl's canary are one word) */
+static uint64_t guard_word(void)
+{
+    uint64_t g;
+
+    __asm__ volatile("movq %%fs:0x28, %0" : "=r"(g));
+    return g;
+}
+
+#define GUARD_WORD guard_word()
+#elif (defined(__linux__) && defined(__aarch64__)) || defined(__MINGW32__)
+/* the C library's global (glibc: ld-linux-aarch64.so.1's, random per
+   process; MinGW: its run time's); no header declares it */
+extern uintptr_t __stack_chk_guard;
+#define GUARD_WORD ((uint64_t)__stack_chk_guard)
+#else
+#error                                                                                             \
+    "state_reloc.c: this build guards its stack frames (__SSP__) and save states do not know where the guard is: add its place here, or states die when a later run loads them"
+#endif
+#endif
+
+#if defined(__SANITIZE_ADDRESS__)
+#define GUARD_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define GUARD_ASAN 1
+#endif
+#endif
+
+#ifdef GUARD_CHECKED
+/* 1 when a guarded frame of this build holds g: the words from the end of a
+   character array up, where the compiler puts the guard.  g comes as its
+   complement, so that no argument in this frame is the word looked for.
+   The address sanitizer moves the array off the frame: taken as it is. */
+static __attribute__((noinline)) int frame_holds(uint64_t not_g)
+{
+#ifdef GUARD_ASAN
+    (void)not_g;
+    return 1;
+#else
+    volatile char buf[24];
+    uintptr_t at = (uintptr_t)buf;
+    const volatile uint64_t *w;
+    size_t i;
+
+    for (i = 0; i < sizeof buf; i++) {
+        buf[i] = 0;
+    }
+    __asm__ volatile("" : "+r"(at)); /* past the array's end, by design */
+    w = (const volatile uint64_t *)((at + 7u) & ~(uintptr_t)7u);
+    for (i = 0; i < 8; i++) {
+        if (~w[i] == not_g) {
+            return 1;
+        }
+    }
+    return 0;
+#endif
+}
 #endif
 
 void ico_state_proc_read(IcoStateProc *out)
@@ -342,39 +415,40 @@ void ico_state_proc_read(IcoStateProc *out)
         __asm__ volatile("mrs %0, tpidr_el0" : "=r"(tp));
         out->tls_base = (uint64_t)tp;
 #if defined(__ANDROID__)
-        /* bionic's TLS_SLOT_STACK_GUARD (slot 5 on arm64): what the
-           protector's prologue loads from [TPIDR_EL0, #0x28] */
         if (tp != 0) {
             out->stack_guard = (uint64_t)((const volatile uintptr_t *)tp)[5];
         }
 #endif
     }
-#elif defined(__APPLE__)
-    out->stack_guard = (uint64_t)__stack_chk_guard;
+#endif
+#if defined(GUARD_CHECKED)
+    /* a compiler option can move the guard (-mstack-protector-guard): the
+       word counts only when a frame of this build holds it */
+    {
+        const uint64_t g = GUARD_WORD;
+
+        out->stack_guard = g != 0 && frame_holds(~g) ? g : 0;
+    }
+#elif defined(GUARD_WORD)
+    out->stack_guard = GUARD_WORD;
 #endif
 }
 
-unsigned ico_state_proc_needs(const char *tag)
+unsigned ico_state_proc_needs(void)
 {
-    if (tag == NULL) {
-        return 0;
-    }
-    if (strcmp(tag, "android-arm64") == 0) {
-        return ICO_STATE_PROC_TLS | ICO_STATE_PROC_GUARD;
-    }
-    if (strcmp(tag, "linux-arm64") == 0) {
-        return ICO_STATE_PROC_TLS;
-    }
-    if (strncmp(tag, "macos-", 6) == 0 || strncmp(tag, "ios-", 4) == 0) {
-        return ICO_STATE_PROC_GUARD;
-    }
-    return 0;
+    unsigned need = 0;
+
+#if defined(__aarch64__) && (defined(__linux__) || defined(__ANDROID__))
+    need |= ICO_STATE_PROC_TLS;
+#endif
+#if (defined(__ANDROID__) && defined(__aarch64__)) || defined(GUARD_WORD)
+    need |= ICO_STATE_PROC_GUARD;
+#endif
+    return need;
 }
 
-int ico_state_proc_check(const char *tag, uint64_t tls_base, uint64_t stack_guard)
+int ico_state_proc_check(unsigned need, uint64_t tls_base, uint64_t stack_guard)
 {
-    const unsigned need = ico_state_proc_needs(tag);
-
     if ((need & ICO_STATE_PROC_TLS) != 0 && tls_base == 0) {
         return -1;
     }

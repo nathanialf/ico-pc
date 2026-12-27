@@ -704,27 +704,38 @@ pinned) and `pobjImageTables`' host block (POBJ). A word matches a range when `l
   bound: when elsewhere, a load continues from the checkpoint>), the arena at 0x.. (...), the fiber
   pool at 0x.. (...)`.
 - The saving process's own values. Two words a suspended fiber holds are no address in any
-  range: the game thread's thread pointer and the stack guard. The Android build compiles with
+  range: the game thread's thread pointer and the stack guard. Which builds guard their frames is
+  the compiler's choice, not the platform's: the released Android, macOS, iOS and arm64 Linux
+  programs do (the NDK's flags, Apple's clang, and Ubuntu's gcc, which guards by default), the
+  released x86-64 Linux and Windows programs do not (Debian's gcc and MinGW), and the same source
+  built on Ubuntu for x86-64 does. The Android build compiles with
   the stack protector (the NDK's flags; [GAME_CODE.md](GAME_CODE.md)), and clang keeps the thread
   pointer (`TPIDR_EL0`) in a callee-saved register across the switch to read the guard through
   it when the frame returns (`ico_fiber_yield`: `mrs x20, TPIDR_EL0`, `ldr x8, [x20, #0x28]`
   before `_mco_switch` and again after it); every protected frame also holds the guard's value
-  (bionic's thread slot at `TPIDR_EL0 + 0x28`; on Apple the global `__stack_chk_guard`, random
-  per process). Within one process both are the same at the save and the load; in a later
+  (bionic's thread slot at `TPIDR_EL0 + 0x28`; on Apple, arm64 Linux and MinGW the global
+  `__stack_chk_guard`; on x86-64 Linux the word at `%fs:0x28`; random per process). Within one process both are the same at the save and the load; in a later
   process they differ, and the first resumed fiber reads through the old thread pointer (a
   fault) or finds a guard that is not this process's (`stack corruption detected`). The ranges
   section records both from the game thread at the save (`ico_state_proc_read`: arm64 Linux
-  and Android the thread pointer, Android the guard word beside it, Apple the guard, 0
-  otherwise), and the load sets them as two exact-match rewrites, old word to new word
+  and Android the thread pointer; the guard on Android and Apple, and wherever the compiler's
+  `__SSP__` macros say the build has one; 0 otherwise), and the load sets them as two exact-match rewrites, old word to new word
   (`ico_state_reloc_set_values`): `ico_state_reloc_word` checks them before the ranges, so they
   apply to the fibers' callee-saved registers and stack words, the scheduler's table and every
   scanned region, each rewrite counted per value. A value is off when its old or new word is 0
   or the two are equal. Exact 64-bit matches only: a thread pointer or a random guard is not a
-  game word by accident. `ico_state_proc_check` refuses a state whose record lacks a value its
-  platform needs (`android-arm64` both, `linux-arm64` the thread pointer, `macos-*` and `ios-*`
-  the guard) before anything changes (`ICO_STATE_OTHER_BUILD`, detail `no thread-pointer
-  record`). x86-64 reads the guard from `%fs:0x28` at each use and the desktop builds have no
-  protector, so both values are 0 there.
+  game word by accident. `ico_state_proc_check` refuses a state whose record lacks a value this
+  program needs (`ico_state_proc_needs`, from the same macros) before anything changes
+  (`ICO_STATE_OTHER_BUILD`, detail `no thread-pointer record`). A guarded build whose guard's
+  place `state_reloc.c` does not know does not compile, and outside Android and Apple the word
+  counts only when a guarded frame of the program holds it (`-mstack-protector-guard` can move
+  it); otherwise the start line says so and every state continues from its checkpoint. A state
+  whose record has no guard though its program guarded its frames (an older arm64 Linux
+  program's) would end this run on the first guarded return (`*** stack smashing detected ***`),
+  so its guard is found in the saved threads (`ico_fiber_guard_find`): the word that the fibers
+  of at least three slots hold where the running threads of the same slots hold this process's
+  guard. The log says how many held it, or that none was found and the state continues from its
+  checkpoint.
 - `ico_state_image_range` finds the image in this process: on Windows the module's headers and
   sections, up to the end of the last section that is not discardable (the DWARF sections and
   `.reloc`, which `SizeOfImage` maps and nothing points into, are left out; the read-only ranges

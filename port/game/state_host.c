@@ -356,8 +356,20 @@ static void init(void)
             "relocatable image",
 #endif
             ico_arena_pinned() ? "pinned" : "not pinned",
-            ico_fiber_pool_pinned() ? "pinned" : "not pinned",
-            proc_words(ico_state_proc_needs(ico_state_platform_tag())), s_dir);
+            ico_fiber_pool_pinned() ? "pinned" : "not pinned", proc_words(ico_state_proc_needs()),
+            s_dir);
+#ifndef __ANDROID__
+    {
+        IcoStateProc pv;
+
+        ico_state_proc_read(&pv);
+        if (ico_state_proc_check(ico_state_proc_needs(), pv.tls_base, pv.stack_guard) != 0) {
+            fprintf(stderr, "state: this build guards its stack frames and the guard is not where "
+                            "they are known to take it from: every state continues from its "
+                            "checkpoint\n");
+        }
+    }
+#endif
     {
         /* what a load in a later run can move (ico_state_reloc_ambiguous):
            a range whose addresses' upper half is below the bound continues
@@ -4133,11 +4145,28 @@ static void perform_load(int slot)
         r = ICO_STATE_PERMADEATH;
         snprintf(detail, sizeof detail, "%s", "the state was saved on a Permadeath journey");
     }
+#ifndef __ANDROID__
+    /* saved by an arm64 Linux program before v0.12.9, which guarded its
+       frames and did not record the guard: taken from the saved threads */
+    if (r == ICO_STATE_OK && rg->stack_guard == 0 &&
+        (ico_state_proc_needs() & ICO_STATE_PROC_GUARD) != 0) {
+        StateRanges *own = (StateRanges *)stage.p[SEC_RANGES];
+
+        ico_state_proc_read(&proc);
+        i = ico_fiber_guard_find(img.fibers, img.n_fibers, proc.stack_guard, &own->stack_guard);
+        fprintf(stderr,
+                i > 0 ? "state: slot %d has no stack guard record: its own guard found in %d of "
+                        "its threads\n"
+                      : "state: slot %d has no stack guard record and none was found in its "
+                        "threads (%d): it cannot resume exactly\n",
+                slot, i > 0 ? i : img.n_fibers);
+    }
+#endif
     /* a state without the saving process's thread pointer or stack guard
-       where this platform's frames hold them: its fibers would resume with
+       where this program's frames hold them: its fibers would resume with
        another process's values, so it is refused before anything changes */
     if (r == ICO_STATE_OK &&
-        ico_state_proc_check(saved.platform, rg->tls_base, rg->stack_guard) != 0) {
+        ico_state_proc_check(ico_state_proc_needs(), rg->tls_base, rg->stack_guard) != 0) {
         r = ICO_STATE_OTHER_BUILD;
         snprintf(detail, sizeof detail, "no thread-pointer record");
     }

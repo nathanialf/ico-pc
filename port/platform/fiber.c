@@ -1001,6 +1001,83 @@ int ico_fiber_image_rewritten(const IcoFiberImage *img, size_t *off, size_t *n)
     return 0;
 }
 
+#ifndef __ANDROID__
+/* Read word by word, not through the sanitizer's checks (lowest_used). */
+#ifdef ICO_FIBER_ASAN
+__attribute__((no_sanitize_address))
+#endif
+int ico_fiber_guard_find(const IcoFiberImage *saved, int n, uint64_t guard_now, uint64_t *old)
+{
+    struct {
+        uint64_t w;
+        int slots, last;
+    } seen[64];
+
+    int n_seen = 0, best = -1, next = 0, i, j;
+
+    *old = 0;
+    if (guard_now == 0) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        const IcoFiberImage *in = &saved[i];
+        const uint64_t saved_sp = ico_fiber_image_sp(in);
+        IcoFiberImage live;
+        uint64_t off, end;
+
+        if (saved_sp < in->slot_base || ico_fiber_slot_save((int)in->slot, &live) != 0) {
+            continue;
+        }
+        /* the live frames of both, as offsets in the slot */
+        off = ico_fiber_image_sp(&live) - live.slot_base;
+        if (saved_sp - in->slot_base > off) {
+            off = saved_sp - in->slot_base;
+        }
+        off = (off + 7u) & ~(uint64_t)7u;
+        end = (uint64_t)in->stack_off + in->stack_bytes;
+        if (off < in->stack_off || off < live.stack_off ||
+            end != (uint64_t)live.stack_off + live.stack_bytes) {
+            continue;
+        }
+        for (; off + 8 <= end; off += 8) {
+            const char *lp = (const char *)live.stack + (off - live.stack_off);
+            const char *sp = (const char *)in->stack + (off - in->stack_off);
+            const uint64_t w = *(const volatile uint64_t *)(const void *)sp;
+
+            if (*(const volatile uint64_t *)(const void *)lp != guard_now || (w >> 48) == 0) {
+                continue;
+            }
+            for (j = 0; j < n_seen && seen[j].w != w; j++) {}
+            if (j == n_seen) {
+                if (n_seen == (int)(sizeof seen / sizeof seen[0])) {
+                    continue;
+                }
+                seen[n_seen].w = w;
+                seen[n_seen].slots = 0;
+                seen[n_seen++].last = -1;
+            }
+            if (seen[j].last != i) {
+                seen[j].last = i;
+                seen[j].slots++;
+            }
+        }
+    }
+    for (j = 0; j < n_seen; j++) {
+        if (best < 0 || seen[j].slots > seen[best].slots) {
+            next = best < 0 ? 0 : seen[best].slots;
+            best = j;
+        } else if (seen[j].slots > next) {
+            next = seen[j].slots;
+        }
+    }
+    if (best < 0 || seen[best].slots < ICO_FIBER_GUARD_SLOTS || seen[best].slots < 2 * next) {
+        return 0;
+    }
+    *old = seen[best].w;
+    return seen[best].slots;
+}
+#endif
+
 #if defined(__aarch64__)
 _Static_assert(sizeof(_mco_ctxbuf) == ICO_FIBER_IMAGE_REGS_BYTES,
                "fiber.h's register area is minicoro's arm64 _mco_ctxbuf");
@@ -1215,6 +1292,15 @@ int ico_fiber_slot_restore(int slot, const IcoFiberImage *in, const IcoStateRelo
     (void)in;
     (void)r;
     return -1;
+}
+
+int ico_fiber_guard_find(const IcoFiberImage *saved, int n, uint64_t guard_now, uint64_t *old)
+{
+    (void)saved;
+    (void)n;
+    (void)guard_now;
+    *old = 0;
+    return 0;
 }
 
 #endif

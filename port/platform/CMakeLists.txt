@@ -236,8 +236,9 @@ endif()
 # relocation words (fiber.c, state_reloc.c)
 # state_guard: save states' two process values (the thread pointer and the
 # stack guard) rewritten old -> new by exact match in words, a scan and a
-# real fiber's registers and frame, and the per-platform refusal of a state
-# without them (state_reloc.c, fiber.c)
+# real fiber's registers and frame, which of them this build needs by its
+# compiler's flags, and the refusal of a state without them (state_reloc.c,
+# fiber.c)
 # state_port: save states across versions (state_syms.c, code_hash.c,
 # state_xbuild.c, state_reloc.c, state_file.c): two synthetic builds' symbol
 # files and code, the masked code hashes, the translation of every word and
@@ -379,6 +380,18 @@ target_compile_definitions(state_name_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURC
 # (state_legacy_judge.c, not in the game: the probe and these tests only)
 target_sources(state_name_test PRIVATE state_legacy_judge.c)
 target_sources(state_leftover_test PRIVATE state_legacy_judge.c)
+# state_guard_runs: fibers saved in one run and resumed in two later ones;
+# state_guard_place: a guard of unknown place does not compile
+if(ICO_RUN_TESTS)
+    add_test(NAME state_guard_runs COMMAND ${CMAKE_COMMAND} -DTEST=$<TARGET_FILE:state_guard_test>
+        -DDIR=${CMAKE_CURRENT_BINARY_DIR}/state_guard_runs
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/test/state_guard_runs.cmake")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_test(NAME state_guard_place COMMAND ${CMAKE_COMMAND} -DCC=${CMAKE_C_COMPILER}
+            -DSRC=${CMAKE_CURRENT_SOURCE_DIR}/state_reloc.c
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/test/state_guard_place.cmake")
+    endif()
+endif()
 # diag_test's own link map beside it: its crash cases check the symbol
 # lines against it, as a player's ico_pc.map is read beside ico_pc
 if(NOT APPLE AND NOT WIN32)

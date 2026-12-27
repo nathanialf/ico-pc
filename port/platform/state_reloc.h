@@ -30,7 +30,8 @@
  *           through it when the frame returns.
  *   GUARD   the stack guard: the word every protected frame holds and
  *           compares on return (Android: bionic's thread slot at the thread
- *           pointer + 0x28; Apple: __stack_chk_guard).
+ *           pointer + 0x28; Apple, arm64 Linux and MinGW: the global
+ *           __stack_chk_guard; x86-64 Linux: %fs:0x28).
  *
  * A later process has other values, so a frame resumed with the old ones
  * reads through an old thread pointer (a fault) or finds a guard that is
@@ -218,24 +219,30 @@ int ico_state_reloc_values_on(const IcoStateReloc *r);
 
 typedef struct IcoStateProc {
     uint64_t tls_base;    /* arm64 Linux and Android: TPIDR_EL0; else 0 */
-    uint64_t stack_guard; /* Android arm64: the word at TPIDR_EL0 + 0x28;
-                             Apple: __stack_chk_guard; else 0 */
+    uint64_t stack_guard; /* the guard this build's frames hold (0: this
+                             build has none, or it is not where
+                             state_reloc.c looks for it) */
 } IcoStateProc;
 
 /* The calling thread's values (a save records the game thread's: the one
    that runs every fiber). */
 void ico_state_proc_read(IcoStateProc *out);
 
-/* Which values a state made on platform `tag` (state_file.h's platform
-   tags) must carry: android-arm64 both, linux-arm64 the thread pointer,
-   macos-* and ios-* the guard, every other tag none. */
+/* Which values a state must carry to resume in this program, as the
+   compiler built it and not by the platform's name: arm64 Linux and Android
+   the thread pointer; the guard wherever the compiler's own macros
+   (__SSP__, __SSP_STRONG__, __SSP_ALL__) say that it guards frames, and
+   always on Android and Apple.  A distribution's compiler may guard by
+   default (Ubuntu's does, Debian's does not), so one platform's builds
+   differ.  A build with a guard whose place state_reloc.c does not know
+   does not compile (#error there). */
 #define ICO_STATE_PROC_TLS 1u
 #define ICO_STATE_PROC_GUARD 2u
-unsigned ico_state_proc_needs(const char *tag);
+unsigned ico_state_proc_needs(void);
 
-/* 0, or -1 when a value `tag` needs is 0 (a state without the record,
+/* 0, or -1 when a value of `need` is 0 (a state without the record,
    which a load refuses before it changes anything). */
-int ico_state_proc_check(const char *tag, uint64_t tls_base, uint64_t stack_guard);
+int ico_state_proc_check(unsigned need, uint64_t tls_base, uint64_t stack_guard);
 
 /* A typed fix-up: *w is known to be an address in range `which` (a saved
    return address, stack pointer, function pointer) or 0.  A nonzero *w is

@@ -974,10 +974,15 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   a scan over a synthetic region rewrites every old word with exact counts and leaves the rest
   alone; a real fiber holding both values in live locals and in its frame is saved, destroyed and
   restored with the values on and resumes with the new ones (its other words as they were), and
-  with old equal to new or no record nothing changes; `ico_state_proc_check` per platform tag
-  (Android refuses a record without either value, Linux arm64 without the thread pointer, macOS
-  and iOS without the guard, the rest need none); `ico_state_proc_read` on the host
-  (`state_guard`).
+  with old equal to new or no record nothing changes; `ico_state_proc_check` per set of values,
+  and `ico_state_proc_needs` and `ico_state_proc_read` against the compiler's own flags
+  (`state_guard`). With real values, two processes (`state_guard_runs`, `state_guard_runs.cmake`):
+  one run suspends fibers inside guarded functions and saves them, a second restores and resumes
+  them to the end, so every guarded frame returns through its check, and a third does the same with
+  the guard's record cleared, found again by `ico_fiber_guard_find` (nothing is found without
+  running fibers or with fewer than three). In a build without a guard they pass with nothing to
+  rewrite. `state_guard_place` (Linux): `state_reloc.c` preprocessed with the protector on is
+  accepted here and refused by its `#error` as a system it does not know.
 - `state_port_test.c`: save states across versions ([SAVE_STATE_VERSIONS.md](SAVE_STATE_VERSIONS.md#across-versions)),
   with two synthetic builds of one program (each an image in memory with its own code, texts, data,
   game data ranges and blocks at other places, and its own nm table); nothing of the game starts.

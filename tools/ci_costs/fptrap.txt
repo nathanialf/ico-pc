@@ -1889,6 +1889,8 @@ state_fiber_guard 0.09
 state_format 0.11
 state_frames 0.00
 state_guard 0.00
+state_guard_place 0.05  # estimate: 0.03 s measured locally
+state_guard_runs 0.05  # estimate: 0.01 s measured locally
 state_host 0.01
 state_shot 0.05  # estimate: a pure CPU test
 state_legacy 0.30
