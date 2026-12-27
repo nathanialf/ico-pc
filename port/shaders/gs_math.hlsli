@@ -322,6 +322,16 @@ GS_FN uint gs_fold_ch(uint s, uint ch, uint cd, int r)
     return (uint)(((((cs - (int)cd) * k) + r) >> 7) + (int)cd);
 }
 
+// The same in one multiply-add and a shift a channel, the step's share worked
+// out once a draw: keep = 128 - k, add = Cs k + r.  Cd is 128 Cd >> 7, and
+// taking it under the shift moves no bit of the sum's floor, so
+// (((Cs - Cd) k + r) >> 7) + Cd is (Cd keep + add) >> 7 for every value
+// (ctest rd_fades_fold walks them all).
+GS_FN uint gs_fold_mad(uint cd, int keep, int add)
+{
+    return (uint)(((int)cd * keep + add) >> 7);
+}
+
 // Whether step i of a fold applies to texel row y: meta holds the steps'
 // count in bits 0..2 and, in bit 4 + i, that step i covers the bars only:
 // the rows below bars & 0xFFFF and from bars >> 16 on (texel rows of the

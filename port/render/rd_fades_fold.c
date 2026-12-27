@@ -95,6 +95,10 @@
  *     been), the bars' rows SCENE's texel rows the bars covered (their
  *     corners snapped to whole GS pixels on a scaled target, as rd_replay.c
  *     snapAxis draws them: rd_fx_plan.c fxAxisCovers's mapping).
+ * A step that changes no texel is left out of the plan the reduction runs
+ * (rd__fades_fold_thin): in play the run is the fade at rest (factor 0) and
+ * the brightness, so one step of two; its cost at scale 1 is four lerps a
+ * pixel.
  * SCENE itself then holds the picture without the sprites (its pass dump
  * differs by design); DISPLAY, the present and every later frame read
  * DISPLAY.  A reduction that does not take the fold (a way this file does
@@ -557,12 +561,95 @@ const char *rd__fades_fold_plan(const RdFrame *f, int keep, const RdFadesFoldEnv
     return NULL;
 }
 
+/* step i covers every row step m covers: all of them, or the bars' (the
+ * plan holds one pair of bars) */
+static bool foldStepCovers(const RdFadesFold *p, uint32_t i, uint32_t m)
+{
+    return ((p->meta >> (4u + i)) & 1u) == 0u || ((p->meta >> (4u + m)) & 1u) != 0u;
+}
+
+uint32_t rd__fades_fold_thin(RdFadesFold *p)
+{
+    const uint32_t n = p->n;
+    if (n < 2u || n > RD_FADES_FOLD_STEPS) {
+        return 0;
+    }
+    /* the steps the colour needs */
+    bool keep[RD_FADES_FOLD_STEPS] = {false};
+    int lastFull = -1;
+    for (uint32_t m = 0; m < n; m++) {
+        const bool bar = ((p->meta >> (4u + m)) & 1u) != 0u;
+        keep[m] = (p->steps[m] >> 24) != 0u;
+        for (uint32_t i = m + 1u; i < n && keep[m]; i++) {
+            keep[m] = !((p->steps[i] >> 24) == 0x80u && foldStepCovers(p, i, m));
+        }
+        if (bar && p->scaled) {
+            keep[m] = true; /* above 1x a bar's edge picks how its rows are sampled */
+        }
+        if (!bar) {
+            lastFull = (int)m;
+        }
+    }
+    /* the alpha a row ends with: the last whole-frame step's between the
+       bars, the last step's in them */
+    const uint32_t inBars = (p->alphas >> (8u * (n - 1u))) & 255u;
+    const uint32_t between = lastFull >= 0 ? (p->alphas >> (8u * (uint32_t)lastFull)) & 255u : 0u;
+    int kept = -1, keptFull = -1;
+    for (uint32_t m = 0; m < n; m++) {
+        if (keep[m]) {
+            kept = (int)m;
+            keptFull = ((p->meta >> (4u + m)) & 1u) == 0u ? (int)m : keptFull;
+        }
+    }
+    if (lastFull >= 0 && keptFull < 0) {
+        keep[lastFull] = true;
+        keptFull = lastFull;
+        kept = lastFull > kept ? lastFull : kept;
+    }
+    if (kept == keptFull && lastFull != (int)n - 1 && (keptFull < 0 || inBars != between)) {
+        keep[n - 1u] = true; /* the bars' own alpha, by the bar step that writes it */
+        kept = (int)n - 1;
+    }
+    RdFadesFold t = *p;
+    t.n = 0;
+    t.alphas = 0;
+    t.meta = p->meta & 8u;
+    memset(t.steps, 0, sizeof(t.steps));
+    memset(t.sides, 0, sizeof(t.sides));
+    for (uint32_t m = 0; m < n; m++) {
+        if (!keep[m]) {
+            continue;
+        }
+        const uint32_t al = (int)m == keptFull ? between
+                            : (int)m == kept   ? inBars
+                                               : (p->alphas >> (8u * m)) & 255u;
+        t.steps[t.n] = p->steps[m];
+        t.alphas |= al << (8u * t.n);
+        t.sides[t.n] = p->sides[m];
+        t.meta |= ((p->meta >> (4u + m)) & 1u) << (4u + t.n);
+        t.n++;
+    }
+    t.meta |= t.n;
+    if ((t.meta & 0xF0u) == 0u) {
+        t.bars = 0xFFFF0000u; /* no bar left: every row the same */
+    }
+    *p = t;
+    return n - t.n;
+}
+
 /* this replay's fold (rd__fades_fold_scan) */
 static RdFadesFold s_fold;
 static uint32_t s_applied; /* the reduction sprites that took it in this replay */
 /* since the last 10 s line: reductions at scale 1 with steps, those whose
  * steps' factors were all 0 */
 static uint64_t s_blkSteps, s_blkIdle;
+
+/* since then too, over every scale: the folds by the steps that change the
+ * picture, the steps planned and those run, the reductions by who drew them */
+enum { BY_GS, BY_HW, BY_OTHER, BY_COUNT };
+
+static uint64_t s_blkLive[RD_FADES_FOLD_STEPS + 1], s_blkPlanned, s_blkRun, s_blkBy[BY_COUNT];
+static bool idleOff(void);
 
 /* the frame number of the replay planned (the log lines) */
 static uint32_t s_frame;
@@ -684,6 +771,28 @@ void rd__fades_fold_scan(const RdFrame *f, int keep)
     s_fold = plan;
     s_fold.replay = g_rd.replayCounter;
     g_rdPerf.fadesFolded = plan.sprites;
+    RdFadesFold thin = plan;
+    const uint32_t dropped = rd__fades_fold_thin(&thin);
+    uint32_t live = 0;
+    for (uint32_t i = 0; i < thin.n && i < RD_FADES_FOLD_STEPS; i++) {
+        live += (thin.steps[i] >> 24) != 0u;
+    }
+    if (dropped != 0u && !idleOff()) {
+        s_fold = thin;
+        s_fold.replay = g_rd.replayCounter;
+    }
+    __atomic_fetch_add(&s_blkLive[live], 1u, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_blkPlanned, plan.n, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_blkRun, s_fold.n, __ATOMIC_RELAXED);
+    static bool saidThin; /* once a run */
+    if (dropped != 0u && !saidThin) {
+        saidThin = true;
+        rd__log("fades fold: %u of %u steps change no texel (a factor of 0, or under a later step "
+                "that replaces the picture; frame %u): %s (reported once)",
+                dropped, plan.n, f->number,
+                idleOff() ? "run all the same (ICO_RD_FOLD_IDLE=0)"
+                          : "left out of the reduction, the same bytes");
+    }
     static bool s_logged;
     if (!s_logged) {
         s_logged = true;
@@ -834,6 +943,28 @@ void rd__fades_fold_line(void)
 {
     const uint64_t n = __atomic_exchange_n(&s_blkSteps, 0, __ATOMIC_RELAXED);
     const uint64_t idle = __atomic_exchange_n(&s_blkIdle, 0, __ATOMIC_RELAXED);
+    uint64_t live[RD_FADES_FOLD_STEPS + 1], by[BY_COUNT], folds = 0;
+    for (int i = 0; i <= RD_FADES_FOLD_STEPS; i++) {
+        live[i] = __atomic_exchange_n(&s_blkLive[i], 0, __ATOMIC_RELAXED);
+        folds += live[i];
+    }
+    for (int i = 0; i < BY_COUNT; i++) {
+        by[i] = __atomic_exchange_n(&s_blkBy[i], 0, __ATOMIC_RELAXED);
+    }
+    const uint64_t planned = __atomic_exchange_n(&s_blkPlanned, 0, __ATOMIC_RELAXED);
+    const uint64_t run = __atomic_exchange_n(&s_blkRun, 0, __ATOMIC_RELAXED);
+    if (folds != 0u) {
+        fprintf(stderr,
+                "window: fades fold: %llu pictures' last pass with 0 steps that change it %llu, 1 "
+                "%llu, 2 %llu, 3 %llu, 4 %llu (%llu steps recorded, %llu run%s); drawn by the GS "
+                "sprite at scale 1 %llu, the hardware sprite above it %llu, the soft fold or the "
+                "present %llu\n",
+                (unsigned long long)folds, (unsigned long long)live[0], (unsigned long long)live[1],
+                (unsigned long long)live[2], (unsigned long long)live[3],
+                (unsigned long long)live[4], (unsigned long long)planned, (unsigned long long)run,
+                idleOff() ? ": ICO_RD_FOLD_IDLE=0" : "", (unsigned long long)by[BY_GS],
+                (unsigned long long)by[BY_HW], (unsigned long long)by[BY_OTHER]);
+    }
     if (n == 0u) {
         return;
     }
@@ -858,6 +989,7 @@ void rd__fades_fold_fx(IcoDrawCB *cb, uint8_t kind, const RdTargetRec *src)
     }
     s_applied++;
     __atomic_fetch_add(&s_blkSteps, 1u, __ATOMIC_RELAXED);
+    __atomic_fetch_add(&s_blkBy[BY_GS], 1u, __ATOMIC_RELAXED);
     IcoDrawCB plain = *cb;
     if (rd__fades_fold_idle(&s_fold, &plain)) {
         __atomic_fetch_add(&s_blkIdle, 1u, __ATOMIC_RELAXED);
@@ -905,6 +1037,7 @@ void rd__fades_fold_screen(const Replay *r, const RdDrawPass *dp, const DrawSetu
     cb->aux1[1] = s_fold.alphas;
     cb->aux1[2] = s_fold.bars;
     s_applied++;
+    __atomic_fetch_add(&s_blkBy[BY_HW], 1u, __ATOMIC_RELAXED);
 }
 
 bool rd__fades_fold_present(uint32_t ord, bool take, RdFadesFold *out)
@@ -917,6 +1050,7 @@ bool rd__fades_fold_present(uint32_t ord, bool take, RdFadesFold *out)
     }
     if (take) {
         s_applied++; /* the steps reach the picture through the present */
+        __atomic_fetch_add(&s_blkBy[BY_OTHER], 1u, __ATOMIC_RELAXED);
     }
     return true;
 }

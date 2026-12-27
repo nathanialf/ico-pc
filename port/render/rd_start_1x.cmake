@@ -95,3 +95,42 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
         set_tests_properties(rd_fades_fold_idle_ab PROPERTIES ENVIRONMENT "${_dc_env}")
     endif()
 endif()
+
+# rd_fades_fold_thin_ab, _gl, _gles (test/rd_fades_fold_thin_ab.cmake): the fades
+# fold with the steps that change no texel left out against every step run, on
+# lists/fades_fold_thin.txt, byte for byte
+if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
+    foreach(_fft ab gl gles)
+        if(NOT _fft STREQUAL "ab" AND NOT (ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl))
+            continue()
+        endif()
+        set(_fft_api "")
+        set(_fft_env "${_dc_env}")
+        set(_fft_labels "")
+        if(_fft STREQUAL "gl")
+            set(_fft_api -DAPI=gl)
+            set(_fft_labels gl)
+            set(_fft_env "ICO_RHI_BACKEND=opengl;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        elseif(_fft STREQUAL "gles")
+            set(_fft_api -DAPI=gles)
+            set(_fft_labels "gl;gles")
+            set(_fft_env "ICO_RHI_BACKEND=opengles;ICO_GL_EXPECT_CONTEXT=es3.2;LIBGL_ALWAYS_SOFTWARE=1;SDL_VIDEO_DRIVER=offscreen")
+        endif()
+        file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/fades_fold_thin_${_fft}")
+        add_test(NAME rd_fades_fold_thin_${_fft}
+                 COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                         -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool>
+                         "-DFIXTURES=${ICO_FIXTURE_DIR}" "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                         "-DLIST=${ICO_FIXTURE_DIR}/lists/fades_fold_thin.txt"
+                         "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/fades_fold_thin_${_fft}" ${_fft_api}
+                         -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_fades_fold_thin_ab.cmake")
+        set_tests_properties(rd_fades_fold_thin_${_fft} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:"
+                             TIMEOUT 1200)
+        if(_fft_labels)
+            set_tests_properties(rd_fades_fold_thin_${_fft} PROPERTIES LABELS "${_fft_labels}")
+        endif()
+        if(_fft_env)
+            set_tests_properties(rd_fades_fold_thin_${_fft} PROPERTIES ENVIRONMENT "${_fft_env}")
+        endif()
+    endforeach()
+endif()

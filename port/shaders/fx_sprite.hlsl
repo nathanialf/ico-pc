@@ -507,26 +507,45 @@ uint4 fx_texel_at(int x, int y)
 // the steps in g_aux0, the count and bar steps in g_blend.x, the alphas in
 // g_blend.y, the bars' rows in g_blend.z; the reduction does not blend), so
 // every tap the filter weighs is the texel the two passes read.  TEXA
-// leaves SCENE's RGBA32 texels as they are.
+// leaves SCENE's RGBA32 texels as they are.  No loop: in play one step runs
+// (rd__fades_fold_thin leaves out those that change nothing), and the four
+// texels' part of a step is a multiply-add and a shift a channel
+// (gs_fold_mad), with a factor of 0 on a row it does not cover.
+void fx_fold_step(uint s, uint i, uint al, bool bar0, bool bar1, inout uint4 a, inout uint4 b,
+                  inout uint4 c, inout uint4 d)
+{
+    const bool band = ((g_blend.x >> (4u + i)) & 1u) != 0u;
+    const bool on0 = !band || bar0, on1 = !band || bar1;
+    const int r = (g_blend.x & 8u) != 0u ? 64 : 0;
+    const int k = int(s >> 24), k0 = on0 ? k : 0, k1 = on1 ? k : 0;
+    const int3 cs = int3(int(s & 255u), int((s >> 8) & 255u), int((s >> 16) & 255u));
+    const int3 add0 = cs * k0 + r, add1 = cs * k1 + r;
+    const int keep0 = 128 - k0, keep1 = 128 - k1;
+    a = uint4(gs_fold_mad(a.r, keep0, add0.r), gs_fold_mad(a.g, keep0, add0.g),
+              gs_fold_mad(a.b, keep0, add0.b), on0 ? al : a.a);
+    b = uint4(gs_fold_mad(b.r, keep0, add0.r), gs_fold_mad(b.g, keep0, add0.g),
+              gs_fold_mad(b.b, keep0, add0.b), on0 ? al : b.a);
+    c = uint4(gs_fold_mad(c.r, keep1, add1.r), gs_fold_mad(c.g, keep1, add1.g),
+              gs_fold_mad(c.b, keep1, add1.b), on1 ? al : c.a);
+    d = uint4(gs_fold_mad(d.r, keep1, add1.r), gs_fold_mad(d.g, keep1, add1.g),
+              gs_fold_mad(d.b, keep1, add1.b), on1 ? al : d.a);
+}
+
 void fx_fold4(inout uint4 a, inout uint4 b, inout uint4 c, inout uint4 d, int y0, int y1)
 {
-    const uint meta = g_blend.x, alphas = g_blend.y, bars = g_blend.z;
-    const int r = (meta & 8u) != 0u ? 64 : 0;
-    [loop] for (uint i = 0u; i < (meta & 7u); i++) {
-        // step i without a dynamic index into the constant block (FXC)
-        const uint s = i == 0u ? g_aux0.x : (i == 1u ? g_aux0.y : (i == 2u ? g_aux0.z : g_aux0.w));
-        const uint al = (alphas >> (8u * i)) & 255u;
-        if (gs_fold_applies(i, meta, bars, y0)) {
-            a = uint4(gs_fold_ch(s, 0u, a.r, r), gs_fold_ch(s, 1u, a.g, r),
-                      gs_fold_ch(s, 2u, a.b, r), al);
-            b = uint4(gs_fold_ch(s, 0u, b.r, r), gs_fold_ch(s, 1u, b.g, r),
-                      gs_fold_ch(s, 2u, b.b, r), al);
-        }
-        if (gs_fold_applies(i, meta, bars, y1)) {
-            c = uint4(gs_fold_ch(s, 0u, c.r, r), gs_fold_ch(s, 1u, c.g, r),
-                      gs_fold_ch(s, 2u, c.b, r), al);
-            d = uint4(gs_fold_ch(s, 0u, d.r, r), gs_fold_ch(s, 1u, d.g, r),
-                      gs_fold_ch(s, 2u, d.b, r), al);
+    const uint n = g_blend.x & 7u, alphas = g_blend.y, bars = g_blend.z;
+    const int top = int(bars & 0xFFFFu), bottom = int(bars >> 16);
+    const bool bar0 = y0 < top || y0 >= bottom, bar1 = y1 < top || y1 >= bottom;
+    [branch] if (n > 0u) {
+        fx_fold_step(g_aux0.x, 0u, alphas & 255u, bar0, bar1, a, b, c, d);
+    }
+    [branch] if (n > 1u) {
+        fx_fold_step(g_aux0.y, 1u, (alphas >> 8) & 255u, bar0, bar1, a, b, c, d);
+        [branch] if (n > 2u) {
+            fx_fold_step(g_aux0.z, 2u, (alphas >> 16) & 255u, bar0, bar1, a, b, c, d);
+            [branch] if (n > 3u) {
+                fx_fold_step(g_aux0.w, 3u, alphas >> 24, bar0, bar1, a, b, c, d);
+            }
         }
     }
 }

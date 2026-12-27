@@ -856,6 +856,19 @@ the reduction is drawn without them, the same bytes (reported once)`) and each 1
 (their steps left out of the draw)`. Tests: `rd_fades_fold`, `rd_fades_fold_idle_ab`,
 `rd_fades_fold_idle_ab_gles`.
 
+Where only some steps change nothing, those alone are left out, at every scale
+(`rd__fades_fold_thin`, in the plan before anything reads it): a step of factor 0, and one under a
+later step of factor 128 over its rows. In play the run is the fade at rest and the brightness, so
+one step of two is left. Each step also sets its rows' alpha, so the last whole-frame step kept takes
+the last one's, and the last bar step the bars'; a bar step whose alpha nothing else gives stays,
+and above 1x every bar step stays (a bar's edge decides how its rows are sampled). At scale 1 a step
+is a multiply-add and a shift a channel (`gs_fold_mad`, the same integer as `gs_fold_ch` for every
+colour, factor and rounding) with no loop. The log says once how many steps were left out, and each
+10 s: `window: fades fold: 300 pictures' last pass with 0 steps that change it 0, 1 300, 2 0, 3 0, 4 0
+(600 steps recorded, 300 run); drawn by the GS sprite at scale 1 300, the hardware sprite above it 0,
+the soft fold or the present 0`. `ICO_RD_FOLD_IDLE=0` runs every step (`rd_fades_fold`,
+`rd_fades_fold_thin_ab`, `_gl`, `_gles`).
+
 ctest `rd_fades_fold` (the step against the GS blend, rd_gsbase's fade, brightness and letterbox
 cases stepped texel by texel against the sprites' bytes, the plan on recorded frames) and
 `rd_fades_fold_ab` (the fade fixtures with and without the fold,

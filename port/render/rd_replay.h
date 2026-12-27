@@ -574,6 +574,15 @@ const char *rd__fades_fold_plan(const RdFrame *f, int keep, const RdFadesFoldEnv
 void rd__fades_fold_scan(const RdFrame *f, int keep);
 bool rd__fades_fold_skip(uint32_t ord);
 void rd__fades_fold_fx(IcoDrawCB *cb, uint8_t kind, const RdTargetRec *src);
+/* The steps of p that change no texel left out, the same bytes from the rest:
+ * a step of factor 0 gives back each colour ((Cs - Cd) * 0 + 64 >> 7 is 0),
+ * and one under a later step of factor 0x80 over its rows is replaced whole.
+ * Every step sets its rows' alpha, so the last whole-frame step kept takes
+ * the last one's of p and the last bar step the bars' (kept for that alone
+ * where no other is left).  Above 1x the bar steps all stay: a bar's edge
+ * decides how its rows are sampled (sprite.hlsl sprite_fold).  At least one
+ * step stays.  Returns how many were left out (0: p unchanged). */
+uint32_t rd__fades_fold_thin(RdFadesFold *p);
 /* true where the steps of p leave every texel's colour as it is (each over
  * the whole frame with a factor of 0, as a fade's sprite at rest) and cb, the
  * reduction's DrawCB at scale 1, now holds the draw without them: the same

@@ -280,6 +280,12 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   `port/render/test/fixtures/lists/fades_fold_idle.txt`, every target byte for byte under both blends.
   `rd_fades_fold_idle_ab_gles` (`rd_gles.cmake`, labels `gl` and `gles`): the same on llvmpipe's
   OpenGL ES, as a desktop's GPU and as a phone's, where the reduction moves to `fx_plain_ps`.
+- `rd_fades_fold_thin_ab.cmake`: the fades fold with the steps that change no texel left out against
+  every step run (`ICO_RD_FOLD_IDLE=0`) on the frame of `lists/fades_fold_thin.txt` (the fade at rest,
+  then the brightness): one step of two run, by the log's line, and every target and the present the
+  same bytes, alpha too, at Original 1x, Enhanced 2x and the phone's setting on lavapipe
+  (`rd_fades_fold_thin_ab`), Original 1x and Enhanced 2x on llvmpipe (`rd_fades_fold_thin_gl`,
+  `rd_fades_fold_thin_gles`). SKIP without a device.
 - `rd_fades_fold_ab.cmake`: the fixtures of `port/render/test/fixtures/lists/fades_fold.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): the PowerVR phone's F12 frame, issue 106's drained
   room, issue 164's paused frame, a 4:3 capture; the path ran: each fixture's declared

@@ -654,6 +654,9 @@ rd_fades_fold 0.19
 rd_fades_fold_ab 908.05
 rd_fades_fold_idle_ab 77  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fades_fold_idle_ab_gles 40  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_thin_ab 90  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_thin_gl 50  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_thin_gles 50  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fastps 0.00
 rd_fastps_ab 93.95
 rd_fastps_ab_gl 78.87
