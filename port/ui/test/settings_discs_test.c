@@ -360,8 +360,8 @@ static void checkTitleRows(const Expect *e)
 }
 
 /* Controls > Remap controls: the right stick's last direction, the
-   "Shortcuts" heading (the cursor skips it, both ways), Save state, Load
-   state, Save states page, Achievements page, then Ask Yorda for a hint on
+   "Shortcuts" heading (the cursor skips it, both ways), Save state, Quick
+   save, Load state, Save states page, Achievements page, then Ask Yorda for a hint on
    the discs with hints, then Reset to defaults and Back; the other discs go
    from the Achievements page straight to Reset */
 static const char *curText(int remapL)
@@ -382,9 +382,9 @@ static void checkHintRemap(const Expect *e)
     }
     CHECK(strcmp(curText(remapL), "Right stick right") == 0,
           "%s: the 24th row is the right stick's Right (\"%s\")", e->slug, curText(remapL));
-    static const char *const kAfter[] = {"Save state", "Load state", "Save states page",
-                                         "Achievements page"};
-    for (int i = 0; i < 4; i++) {
+    static const char *const kAfter[] = {"Save state", "Quick save", "Load state",
+                                         "Save states page", "Achievements page"};
+    for (int i = 0; i < 5; i++) {
         press(0x4000);
         CHECK(strcmp(curText(remapL), kAfter[i]) == 0, "%s: then %s (\"%s\")", e->slug, kAfter[i],
               curText(remapL));
