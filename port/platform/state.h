@@ -119,9 +119,10 @@ int ico_state_request_waiting(void);
    state can be made here for a reason a pause does not end (reported
    through the completion callback as a refused save), else 0 */
 int ico_state_save_key_refused(int slot);
-/* ... and on the pause menu: 1 when a save asked for now is made at once,
-   with the picture of the game before the menu */
-int ico_state_save_key_ready(void);
+/* ... and on the pause menu: what a save asked for now would still be refused
+   or held up for, in words for the log, or NULL: it is made at once.  Its
+   picture, of the game before the menu, comes after it. */
+const char *ico_state_save_key_waits(void);
 /* 1 when the save asked for last was the Quick save shortcut's */
 int ico_state_save_was_key(void);
 

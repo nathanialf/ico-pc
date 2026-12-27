@@ -373,6 +373,9 @@ typedef struct RdFrame {
     /* not dumped: the game paused when the frame closed (rd_end_frame,
      * rd_set_paused_source; the paused scene's hold, rd_hold.h) */
     uint32_t paused;
+    /* not dumped: the draw filter was on as the frame closed (rd.h
+     * rd_set_draw_filter): one object alone, no room (rd_crack_nofog.c) */
+    uint32_t filtered;
     /* not dumped: RdWaitStage of a present of it (rd_present_parts.h) */
     uint32_t waitStage;
     /* not dumped: a number no other close in the process had (rd_end_frame;
@@ -3496,6 +3499,7 @@ RdCmd *rd__push(uint8_t type);
 /* The draw filter's test for one world draw (rd.h
    rd_set_draw_filter); learns the key's object while the filter is open */
 bool rd__draw_filter_pass(RdKey key);
+bool rd__draw_filter_on(void);
 RdFrame *rd__rec_frame(void);
 /* Frame rate Original's picture kept back until the next frame is open
  * (rd_thread.h "the next frame"): whether there is one, and its hand-over
