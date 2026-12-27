@@ -9,6 +9,11 @@
 #ifndef ICO_PLATFORM_WINDOW_SHORTCUTS_H
 #define ICO_PLATFORM_WINDOW_SHORTCUTS_H
 
+#include "mouse_look.h" /* IcoCaptureState */
+
+/* The game's state for the pointer's capture and Escape: a Quick save's own
+   short pause is play, so the pointer stays taken through it */
+void window_shortcuts_play(IcoCaptureState *c);
 /* Once a pump, before the presses: a save in play under way goes on */
 void window_shortcuts_tick(void);
 /* The presses taken (ico_shortcuts_take's bits and positional bits); inPlay:

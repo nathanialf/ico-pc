@@ -13,12 +13,18 @@
  * menu; busy for a moment is waited for, busy for long is refused with its
  * notice; what a pause does not end is refused without a pause.  A button
  * pressed again, a second shortcut on the way and both in one step give one
- * save.  A pause menu that does not come gives a notice.  CPU only. */
+ * save.  A pause menu that does not come gives a notice.  Everything held
+ * through the pause: no choice, no cursor move, no sound, no menu drawn.
+ *
+ * The loaded notice: while it says the press goes back the press does, and
+ * loads in a row leave one.  CPU only. */
 #include "settings_fixture.h"
 #include "settings_states_key.h"
 #include "shortcuts.h"
 #include "state.h"
+#include "state_keys.h"
 #include "state_rules.h"
+#include "states_notice.h"
 #include "popup.h"
 #include "../../platform/window_shortcuts.h"
 
@@ -271,6 +277,82 @@ static void testHands(void)
     CHECK(s_saves == 1 && s_loads == 0, "one save (%d, %d)", s_saves, s_loads);
 }
 
+/* the pause menu's own proc (la_game_pause): Start, confirm on its row and
+   Back leave it */
+static int s_menuTook;
+
+static int pauseProc(int first, int item)
+{
+    (void)first;
+    (void)item;
+    s_menuTook += lt_fade_status() == 2 && pad[0].flags != 0;
+    return -1;
+}
+
+/* everything held through the short pause: no choice, no cursor, no sound,
+   nothing of the menu drawn, and the game stands four ticks; then the menu is
+   as the game has it, its fade too */
+static void testHeld(void)
+{
+    const int play = fxLayout(54), pause = fxLayout(57);
+    int fade[2], stood = 0, drawn = 0, hid = 0;
+
+    for (int round = 0; round < 2; round++) {
+        start(11);
+        texLayout[pause].proc = pauseProc;
+        s_menuTook = 0;
+        lt_switch_layout(pause);
+        for (fade[round] = 0;
+             !(current_layout_id == pause && lt_fade_status() == 2) && fade[round] < 100;
+             fade[round]++) {
+            frame(0);
+        }
+        /* the test's menu does take them */
+        frame(0);
+        frame(lt_ext_confirm_button());
+        CHECK(s_menuTook == 1, "a pause by hand takes a button (%d)", s_menuTook);
+        CHECK(!lt_ext_hides(&texProperty[fxRow(295)], 0) && !lt_ext_hides(&s_menuTook, 1),
+              "and is drawn");
+        lt_switch_layout(play);
+        CHECK(settle(play, 60), "play");
+        if (round == 1) {
+            break;
+        }
+        const int cursor = texLayout[pause].defaultItem;
+        s_menuTook = s_menuSounds = 0;
+        for (int stick = 0; stick < 4; stick++) {
+            stood = 0;
+            /* each edge of the stick, and the d-pad, on every tick */
+            pad[0].ana[2] = stick == 0 ? 0 : stick == 1 ? 255 : 128;
+            pad[0].ana[3] = stick == 2 ? 0 : stick == 3 ? 255 : 128;
+            const int all = lt_ext_confirm_button() | 0x10 | 0x40 | 0x800 | 0x4000;
+            (void)pump(QUICK, 0, 1, all);
+            for (int i = 0; i < 60 && ui_state_key_busy(); i++) {
+                const int menu = current_layout_id == pause;
+                pump(0, 0, 0, all);
+                stood += menu;
+                if (menu) {
+                    drawn +=
+                        !lt_ext_hides(&texProperty[fxRow(295)], 0) || !lt_ext_hides(&s_menuTook, 1);
+                    hid++;
+                    CHECK(texLayout[pause].curItem == cursor, "the cursor stays (%d, %d)",
+                          texLayout[pause].curItem, cursor);
+                }
+            }
+            CHECK(s_saves == stick + 1 && current_layout_id == play && !ui_state_key_busy(),
+                  "saved, and play (%d)", s_saves);
+            CHECK(stood == 3, "the menu stood for %d ticks", stood);
+        }
+        CHECK(s_menuTook == 0, "no button reached the menu (%d)", s_menuTook);
+        CHECK(s_menuSounds == 0, "no menu sound (%d)", s_menuSounds);
+        CHECK(drawn == 0 && hid > 0, "the menu is not drawn (%d of %d)", drawn, hid);
+        CHECK(!lt_ext_hides(&texProperty[fxRow(295)], 0), "drawn again after");
+    }
+    CHECK(fade[1] == fade[0] && fade[0] > 3, "the menu's fade is the game's again (%d, %d)",
+          fade[0], fade[1]);
+    pad[0].ana[2] = pad[0].ana[3] = 128;
+}
+
 static void testMenus(void)
 {
     const int pause = fxLayout(57);
@@ -344,7 +426,7 @@ static void testRefused(void)
     start(11);
     s_startIgnored = 1;
     CHECK(pump(QUICK, 0, 1, 0) == 1, "Start tapped");
-    pumps(UI_STATE_KEY_TICKS + 5);
+    pumps(UI_STATE_KEY_PAUSE_TICKS + 5);
     s_startIgnored = 0;
     CHECK(s_notices == 1 && s_refused == ICO_STATE_NOT_PAUSED && !ui_state_key_busy() &&
               current_layout_id == play,
@@ -363,7 +445,7 @@ static void testBusy(void)
     start(11);
     s_c.disc_idle = 0;
     CHECK(pump(QUICK, 0, 1, 0) == 1, "the disc busy: the pause first");
-    pumps(45);
+    pumps(UI_STATE_KEY_WAIT_TICKS - 5);
     CHECK(s_saves == 0 && s_notices == 0, "waited for (%d, %d)", s_saves, s_notices);
     s_c.disc_idle = 1;
     pumps(60);
@@ -427,6 +509,107 @@ static void testSaveState(void)
           "the title: refused");
 }
 
+/* the loaded notice (states_notice.h) through the way back's rules
+   (state_keys.h), a press, a pause and a play at a time: what it says is what
+   the press does, whatever is shown or waiting */
+static IcoStateBack s_way;
+static double s_ms;
+static int s_held;
+
+static int saysBack(void)
+{
+    char want[UI_POPUP_TEXT];
+    snprintf(want, sizeof want, ui_str(UI_STR_STATES_LOADED_BACK), 1);
+    return strcmp(ui_popup_body(), want) == 0;
+}
+
+static void wayStep(int paused)
+{
+    const IcoStateBackSeen in = {paused, 12, 1, 0, s_ms};
+
+    if (ico_state_back_step(&s_way, &in) != NULL) {
+        s_held = 0;
+    }
+    ui_states_notice_tick(s_way.open && s_held);
+    ui_popup_vsync();
+    CHECK(!saysBack() || (s_way.open && s_held), "the notice never outlives the way back");
+    s_ms += 20.0;
+}
+
+static void wayRun(int paused, int ms)
+{
+    for (int i = 0; i < ms / 20; i++) {
+        wayStep(paused);
+    }
+}
+
+static IcoStateKeyDoes f9(void)
+{
+    const IcoStateKeyDoes d = ico_state_load_key_does(&s_way, s_held, s_ms);
+
+    if (d == ICO_STATE_KEY_LOADS) {
+        s_held = 1;
+        ico_state_back_opened(&s_way, 0, 12, s_ms);
+        ui_states_notice_loaded(1, NULL, 1);
+    } else if (d == ICO_STATE_KEY_GOES_BACK) {
+        s_held = 0;
+        ico_state_back_taken(&s_way, s_ms);
+        ui_states_notice(ui_str(UI_STR_STATES_WENT_BACK));
+    }
+    return d;
+}
+
+static void testNotice(void)
+{
+    start(11);
+    memset(&s_way, 0, sizeof s_way);
+    s_ms = 5000.0;
+    /* F9 by mistake, Start, F9 */
+    CHECK(f9() == ICO_STATE_KEY_LOADS, "loads");
+    wayRun(1, 1000);
+    CHECK(saysBack(), "the notice says how to go back (\"%s\")", ui_popup_body());
+    wayStep(0);
+    CHECK(!ui_popup_active(), "the game goes on: gone at that step");
+    wayRun(0, 1000);
+    CHECK(f9() == ICO_STATE_KEY_LOADS, "the press loads again");
+    wayRun(1, 1000);
+    CHECK(saysBack(), "and says so again");
+    /* pressed again there: back, one notice, the new one */
+    CHECK(f9() == ICO_STATE_KEY_GOES_BACK, "goes back");
+    wayStep(0);
+    wayStep(0);
+    CHECK(strcmp(ui_popup_body(), ui_str(UI_STR_STATES_WENT_BACK)) == 0,
+          "what happened, at once (\"%s\")", ui_popup_body());
+    ui_popup_reset();
+    s_ms += 1000.0;
+    /* a hard part tried again and again: a load, Start, play, a load */
+    for (int i = 0; i < 6; i++) {
+        CHECK(f9() == ICO_STATE_KEY_LOADS, "try %d loads", i);
+        wayRun(1, 400);
+        wayRun(0, 800);
+    }
+    CHECK(!ui_popup_active(), "none waits to be shown in play");
+    /* loads whose button cannot be pressed again on the menu: no offer, and
+       one notice however many */
+    ui_states_notice_loaded(1, NULL, 0);
+    ui_states_notice_loaded(1, NULL, 0);
+    ui_states_notice_loaded(1, NULL, 0);
+    CHECK(!saysBack(), "no offer");
+    ui_states_notice_tick(0);
+    CHECK(ui_popup_active(), "it stays");
+    for (int i = 0; i < 2 * ui_popup_slide_vsyncs() + ui_popup_hold_vsyncs() + 1; i++) {
+        ui_popup_vsync();
+    }
+    CHECK(!ui_popup_active(), "one, not three");
+    /* a load that continued from a checkpoint: its notice, with the offer */
+    ui_states_notice_loaded(1, "The words", 1);
+    CHECK(strncmp(ui_popup_body(), "The words\n", 10) == 0 &&
+              strstr(ui_popup_body(), ui_str(UI_STR_STATES_BACK_HOW)) != NULL,
+          "both (\"%s\")", ui_popup_body());
+    ui_states_notice_tick(0);
+    CHECK(!ui_popup_active(), "withdrawn too");
+}
+
 /* the two pages' rows: from play through the pause menu, no save, no load */
 static void testPages(void)
 {
@@ -453,11 +636,13 @@ int main(int argc, char **argv)
     }
     testPlay();
     testHands();
+    testHeld();
     testMenus();
     testRefused();
     testBusy();
     testLoad();
     testSaveState();
+    testNotice();
     testPages();
     printf("settings_state_key_test%s%s: %s\n", argc > 2 ? " " : "", argc > 2 ? argv[2] : "",
            failures ? "failed" : "ok");

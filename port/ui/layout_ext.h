@@ -94,6 +94,14 @@ int lt_ext_set_size(int index, float size);
 /* Greys a port row (its colour at half, whatever the cursor does): the
    "locked" style of Settings > Extras.  Cleared by lt_ext_reset. */
 int lt_ext_set_dim(int index, int dim);
+/* The menu on screen not drawn while on (the Quick save shortcut's pause,
+   settings_states_key.h): lt_ext_draw_text_row draws nothing, and
+   lt_ext_hides says 1 for what the game's own drawing of a layout is keyed
+   by (GifHost.h gif_HostDrawKey: a row's texProperty entry), and for a
+   full-frame sprite (the menu's dark backdrop); the presenter's recorder
+   asks it (rd.h rd_set_screen_hide_fn). */
+void lt_ext_set_hidden(int on);
+int lt_ext_hides(const void *obj, int fullFrame);
 /* whether a port row is greyed (tests) */
 int lt_ext_row_dim(int index);
 /* Marks a port row as one of the title screen's (settings.c: Options and

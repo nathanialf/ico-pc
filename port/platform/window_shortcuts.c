@@ -12,6 +12,14 @@
 #include "shortcuts.h"
 #include "state.h"
 
+void window_shortcuts_play(IcoCaptureState *c)
+{
+    if (ui_state_key_busy()) {
+        c->layout = ICO_CAPTURE_LAYOUT_PLAY;
+        c->paused = 0;
+    }
+}
+
 void window_shortcuts_tick(void)
 {
     ui_state_key_tick();

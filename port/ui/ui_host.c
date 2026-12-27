@@ -68,6 +68,14 @@ static void hostOverlayTop(const RdOverlayCtx *ctx, void *user)
 }
 #endif
 
+#ifdef ICO_RD
+/* a hidden menu's sprites (layout_ext.h lt_ext_set_hidden) */
+static bool hostHides(const void *obj, RdSpace space)
+{
+    return lt_ext_hides(obj, space == RD_SPACE_FULLFRAME) != 0;
+}
+#endif
+
 static void sync(void)
 {
     UiGsFrame f;
@@ -127,6 +135,7 @@ void ui_host_init(void)
     ui__set_record_hook(gif_HostFlush);
     rd_set_present_overlay(hostOverlay, NULL);
     rd_set_present_overlay_top(hostOverlayTop, NULL);
+    rd_set_screen_hide_fn(hostHides);
 #endif
     ui_popup_set_dev_test(truthy(getenv("ICO_UI_POPUP_TEST")));
 #ifdef ICO_UI_HAVE_SDL
@@ -156,6 +165,7 @@ void ui_host_shutdown(void)
 #ifdef ICO_RD
     rd_set_present_overlay(NULL, NULL);
     rd_set_present_overlay_top(NULL, NULL);
+    rd_set_screen_hide_fn(NULL);
 #endif
 #ifdef ICO_UI_HAVE_SDL
     ui_settings_set_quit_handler(NULL);

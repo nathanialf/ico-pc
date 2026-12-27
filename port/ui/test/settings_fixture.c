@@ -232,8 +232,11 @@ void ExecuteSEPackage(struct GObj *gobj, int id)
     (void)id;
 }
 
+int s_menuSounds; /* the menus' own sounds (a cursor moved, a choice) */
+
 int soundSeDefPlay(int no, unsigned int a, float *b, int c)
 {
+    s_menuSounds++;
     (void)no;
     (void)a;
     (void)b;

@@ -101,6 +101,7 @@ set(_ui_sources
     popup.c
     soft_notice.c
     start_lettering.c
+    states_notice.c
     ui_fps_text.c
     ${_ui_string_srcs}
     ${_ui_font_srcs}
@@ -286,9 +287,11 @@ ico_settings_test(settings_extras_test test/settings_extras_test.c)
 ico_settings_test(settings_states_test test/settings_states_test.c)
 # settings_state_key_test: the Save state and Load state shortcuts by where the
 # game is (settings_states_key.c, port/platform/window_shortcuts.c) with the
-# rules of where a state can be saved (port/game/state_rules.c)
+# rules of where a state can be saved (port/game/state_rules.c); the loaded
+# notice (states_notice.c) with the rules of the way back (state_keys.c)
 ico_settings_test(settings_state_key_test test/settings_state_key_test.c)
 target_sources(settings_state_key_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform/window_shortcuts.c"
+                                               "${CMAKE_SOURCE_DIR}/port/game/state_keys.c"
                                                "${CMAKE_SOURCE_DIR}/port/game/state_rules.c")
 target_include_directories(settings_state_key_test PRIVATE "${CMAKE_SOURCE_DIR}/port/game")
 # settings_extra_test: more Settings menu tests; each settings test file

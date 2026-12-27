@@ -3,9 +3,18 @@
  *
  * The Quick save shortcut in play (Remap controls' Quick save row, F7 at
  * first): the pause menu opened as Start opens it, the state asked for on it
- * once its fade-in is done (the same paused point as a save by hand: the
- * game's threads wait where they wait in any pause), then back into the game
- * as the pause menu's Back goes.  The menu takes no button meanwhile.
+ * once it stands (the same paused point as a save by hand: the game's threads
+ * wait where they wait in any pause), then back into the game as the pause
+ * menu's Back goes.
+ *
+ * The player sees the game's picture stand still, not the menu: it opens and
+ * closes without its fades (layout_texture.h lt_set_fade_mode) and is not
+ * drawn (layout_ext.h lt_ext_set_hidden).  It takes no button, stick or
+ * pointer and plays no sound.  With nothing to wait for the game stands for
+ * four ticks: the layouts change at a tick's end and their first tick comes
+ * after it, into the menu and out again, and the save is made between.  What
+ * makes it longer is what a save needs: the picture of the game written, the
+ * disc and the memory card at rest.
  *
  * The host (main_host.c over port/game/state_host.c) knows the rules, makes
  * the state and shows the notices; without one the shortcut does nothing.
@@ -33,10 +42,12 @@ typedef struct UiStateKeyHost {
 
 void ui_state_key_set_host(const UiStateKeyHost *host);
 
-/* Ticks the pause menu has to come up, and ticks the menu waits for ready
-   (the disc, the card, the picture) before the save is asked for all the
-   same, its refusal then shown */
-#define UI_STATE_KEY_TICKS 60
+/* Ticks the pause menu has to come up after Start's tap (two steps long,
+   mouse_look.h): past them the game did not take it */
+#define UI_STATE_KEY_PAUSE_TICKS 10
+/* Ticks the menu waits for ready (the disc, the card, the picture), about a
+   second, before the save is asked for all the same, its refusal then shown */
+#define UI_STATE_KEY_WAIT_TICKS 30
 
 /* The shortcut pressed; startOpensPause: play, where Start pauses
    (mouse_look.h ico_start_opens_pause).  1: the caller taps Start and the

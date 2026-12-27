@@ -3214,6 +3214,7 @@ static void capture_state(IcoCaptureState *c)
     c->movie = mpegPlay != 0;
     c->viewer = ico_mv_active != 0;
     c->credits = ico_credits_active();
+    window_shortcuts_play(c);
 }
 
 static int capture_mode(void)
