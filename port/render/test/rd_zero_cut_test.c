@@ -354,7 +354,11 @@ static void runsSame(void)
         for (uint32_t k = 0; k < n; k++) {
             const int32_t x = (int32_t)(rnd() % spread) + (int32_t)(k / 9u) * 11;
             const int32_t y = (int32_t)(rnd() % spread);
-            const int32_t r[4] = {x, y, x + 60, y + 50}, b[4] = {x + 9, y + 7, x + 40, y + 31};
+            /* one size of sprite, or each its own with its own live box */
+            const int32_t w = round % 2 ? 60 : 8 + (int32_t)(rnd() % 160u);
+            const int32_t h = round % 2 ? 50 : 8 + (int32_t)(rnd() % 160u);
+            const int32_t r[4] = {x, y, x + w, y + h};
+            const int32_t b[4] = {x + w / 7, y + h / 8, x + w - w / 3, y + h - h / 4};
             memcpy(rect[k], r, sizeof(r));
             memcpy(bx[k], b, sizeof(b));
             live[k] = (uint8_t)((rnd() % 5u) != 0u);

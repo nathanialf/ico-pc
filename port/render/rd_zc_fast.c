@@ -212,41 +212,195 @@ bool rd_zc_live_box_fast(const RdZcFoot *f, const uint16_t thr[256], int32_t i0,
     return true;
 }
 
-/* ------------------------------------------------------ the kept answers */
+/* ------------------------------------------------------ the kept cells */
 
-/* the live boxes last worked out (rd_zc_fast.h): direct-mapped, a fixed
-   44 KB; an entry answers only for the whole key it was made from */
-typedef struct ZcAnswer {
+/* What one footprint box of one table answers under one rule and grey, at
+   every alpha at once (rd_zc_fast.h).  A sprite of a game's particle command
+   reads one of a few cells of its image at a grey of 128, its alpha the only
+   thing that changes from sprite to sprite and from picture to picture, and
+   a footprint live at an alpha is live at every larger one: so one pass over
+   the cell, each footprint's least live alpha, gives every alpha's box.
+   Made at a key's second asking (the first is a scan at its own alpha: a
+   sprite whose texels never come again pays for no table); a whole image's
+   at its first (256 steps).  ZC_CELL_SETS sets of ZC_CELL_WAYS, the least
+   recently used of its set put out; allocated at the first use, freed with
+   the tables (rd__zc_foot_drop_all) */
+#define ZC_CELL_SETS 64u
+#define ZC_CELL_WAYS 4u
+#define ZC_CELL_SPAN 4112 /* origins a side at most: four repeats of 1024 texels and the rims */
+
+typedef struct ZcCell {
     uint32_t serial; /* RdZcFoot.serial; 0: empty */
     int32_t in[4];   /* i0, j0, i1, j1; the whole image: all 0 with whole set */
-    uint8_t rule[5]; /* blend, fix, tcc, grey, alpha */
-    uint8_t whole, live;
-    int32_t box[4];
-} ZcAnswer;
+    uint8_t rule[4]; /* blend, fix, tcc, grey */
+    uint8_t whole, made;
+    uint16_t least;     /* the least alpha any footprint is live at, 256 none */
+    uint32_t used;      /* the clock of its last use */
+    int16_t at[256][4]; /* the live box at each alpha from least on, less i0, j0 */
+} ZcCell;
 
-#define ZC_ANSWERS 1024u
-
-static ZcAnswer s_ans[ZC_ANSWERS];
+static ZcCell *s_cells; /* ZC_CELL_SETS x ZC_CELL_WAYS, NULL: none yet */
+static uint32_t s_cellClock;
 static uint64_t s_ansFound, s_ansMade;
-
-static uint32_t answerAt(const ZcAnswer *k)
-{
-    uint32_t h = k->serial * 0x9E3779B1u + k->whole;
-    for (int n = 0; n < 4; n++) {
-        h = (h ^ (uint32_t)k->in[n]) * 0x85EBCA6Bu;
-        h ^= h >> 15;
-    }
-    for (int n = 0; n < 5; n++) {
-        h = (h ^ k->rule[n]) * 0x01000193u;
-    }
-    return (h ^ (h >> 16)) & (ZC_ANSWERS - 1u);
-}
 
 void rd__zc_box_work(uint64_t *found, uint64_t *made, uint64_t *read)
 {
     *found = s_ansFound;
     *made = s_ansMade;
     *read = s_read;
+}
+
+/* k's cell: the kept one, or the one put out for it (its made 0); NULL: no
+   memory */
+static ZcCell *cellOf(const ZcCell *k)
+{
+    if (!s_cells) {
+        s_cells = calloc((size_t)ZC_CELL_SETS * ZC_CELL_WAYS, sizeof(*s_cells));
+        if (!s_cells) {
+            return NULL;
+        }
+    }
+    uint32_t h = k->serial * 0x9E3779B1u + k->whole;
+    for (int n = 0; n < 4; n++) {
+        h = (h ^ (uint32_t)k->in[n]) * 0x85EBCA6Bu;
+        h ^= h >> 15;
+    }
+    for (int n = 0; n < 4; n++) {
+        h = (h ^ k->rule[n]) * 0x01000193u;
+    }
+    ZcCell *set = &s_cells[((h ^ (h >> 16)) & (ZC_CELL_SETS - 1u)) * ZC_CELL_WAYS], *old = set;
+    for (uint32_t w = 0; w < ZC_CELL_WAYS; w++) {
+        ZcCell *e = &set[w];
+        if (e->serial == k->serial && e->whole == k->whole &&
+            memcmp(e->in, k->in, sizeof(k->in)) == 0 &&
+            memcmp(e->rule, k->rule, sizeof(k->rule)) == 0) {
+            e->used = ++s_cellClock;
+            return e;
+        }
+        old = e->serial == 0u || (old->serial != 0u && e->used < old->used) ? e : old;
+    }
+    old->serial = 0;
+    return old;
+}
+
+/* the least alpha a footprint (fc, fa) is live at under the rule and grey,
+   256 none: rd_zc_live's arithmetic turned round, the term min((Cs F) >> 7,
+   255) nonzero from Cs F = 128 on.  req[fc]: 128 times the least F that does,
+   0 none */
+static void leastF(const uint8_t rule[4], uint32_t req[256])
+{
+    for (uint32_t c = 0; c < 256u; c++) {
+        const uint32_t cs = (c * rule[3]) >> 7 > 255u ? 255u : (c * rule[3]) >> 7;
+        req[c] = cs == 0u ? 0u : (128u + cs - 1u) / cs * 128u;
+    }
+}
+
+static uint32_t leastAlpha(const uint8_t rule[4], uint32_t req, uint32_t fa)
+{
+    if (req == 0u) {
+        return 256u;
+    }
+    if (rule[0] != RD_BLEND_CS_AS_ADD_CD && rule[0] != RD_BLEND_CD_SUB_CS_AS) {
+        return (uint32_t)rule[1] * 128u >= req ? 0u : 256u; /* FIX: at every alpha or at none */
+    }
+    if (rule[2] != RD_TCC_RGBA) {
+        return req / 128u; /* the sprite's alpha is F */
+    }
+    if (fa == 0u) {
+        return 256u;
+    }
+    const uint32_t a = (req + fa - 1u) / fa;
+    return a > 255u ? 256u : a;
+}
+
+uint32_t rd_zc_least_alpha(const RdZcRule *r, uint32_t grey, uint32_t mtc, uint32_t mta)
+{
+    const uint8_t rule[4] = {r->blend, r->fix, r->tcc, (uint8_t)grey};
+    uint32_t req[256];
+    leastF(rule, req);
+    return leastAlpha(rule, req[mtc], mta);
+}
+
+/* cell e's answers at every alpha from f; false: its box is past the span
+   (asked again by scan) */
+static bool cellMake(ZcCell *e, const RdZcFoot *f)
+{
+    uint32_t req[256];
+    leastF(e->rule, req);
+    uint32_t least = 256;
+    if (e->whole) {
+        for (uint32_t c = 0; c < 256u; c++) {
+            if (f->wholeFa[c] >= 0) {
+                const uint32_t a = leastAlpha(e->rule, req[c], (uint32_t)f->wholeFa[c]);
+                least = a < least ? a : least;
+            }
+        }
+        e->least = (uint16_t)least;
+        e->made = 1;
+        return true;
+    }
+    static uint16_t col[ZC_CELL_SPAN];
+    const int32_t nx = e->in[2] - e->in[0] + 1, ny = e->in[3] - e->in[1] + 1;
+    if (nx <= 0 || ny <= 0 || nx > ZC_CELL_SPAN || ny > ZC_CELL_SPAN) {
+        return false;
+    }
+    /* first the edges at each least alpha alone, then for that alpha and all
+       below it */
+    for (int a = 0; a < 256; a++) {
+        e->at[a][0] = e->at[a][1] = INT16_MAX;
+        e->at[a][2] = e->at[a][3] = -1;
+    }
+    for (int32_t i = 0; i < nx; i++) {
+        col[i] = 256;
+    }
+    const size_t W = ((size_t)f->w + 1u) * 2u;
+    const bool rep = f->wrapS != RD_WRAP_CLAMP;
+    for (int32_t j = 0; j < ny; j++) {
+        const uint8_t *row = f->ff + classOf(e->in[1] + j, f->h, f->wrapT) * W;
+        uint32_t c = classOf(e->in[0], f->w, f->wrapS), rowLeast = 256;
+        for (int32_t i = 0; i < nx; i++) {
+            const uint32_t a = leastAlpha(e->rule, req[row[2u * c]], row[2u * c + 1u]);
+            rowLeast = a < rowLeast ? a : rowLeast;
+            col[i] = a < col[i] ? (uint16_t)a : col[i];
+            c = !rep ? classOf(e->in[0] + i + 1, f->w, f->wrapS) : c == f->w ? 1u : c + 1u;
+        }
+        if (rowLeast < 256u) {
+            int16_t *b = e->at[rowLeast];
+            b[1] = b[1] > (int16_t)j ? (int16_t)j : b[1];
+            b[3] = (int16_t)j;
+            least = rowLeast < least ? rowLeast : least;
+        }
+    }
+    s_read += (uint64_t)nx * (uint64_t)ny;
+    for (int32_t i = 0; i < nx; i++) {
+        if (col[i] < 256u) {
+            int16_t *b = e->at[col[i]];
+            b[0] = b[0] > (int16_t)i ? (int16_t)i : b[0];
+            b[2] = (int16_t)i;
+        }
+    }
+    for (int a = 1; a < 256; a++) {
+        int16_t *b = e->at[a];
+        const int16_t *p = e->at[a - 1];
+        b[0] = p[0] < b[0] ? p[0] : b[0];
+        b[1] = p[1] < b[1] ? p[1] : b[1];
+        b[2] = p[2] > b[2] ? p[2] : b[2];
+        b[3] = p[3] > b[3] ? p[3] : b[3];
+    }
+    e->least = (uint16_t)least;
+    e->made = 1;
+    return true;
+}
+
+size_t rd__zc_cells_bytes(void)
+{
+    return s_cells ? (size_t)ZC_CELL_SETS * ZC_CELL_WAYS * sizeof(*s_cells) : 0u;
+}
+
+static void cellsFree(void)
+{
+    free(s_cells);
+    s_cells = NULL;
 }
 
 /* rd_zero_cut.c's, the same arithmetic */
@@ -283,7 +437,7 @@ static void axisCut(int32_t a, int32_t b, float sa, float sb, uint32_t n, int32_
 }
 
 /* what a sprite's footprints are asked with: the thresholds at hand (thr),
-   or its rule, the thresholds worked out only where no answer is kept */
+   or its rule, answered from its kept cell */
 typedef struct ZcAsk {
     const uint16_t *thr;
     const RdZcRule *rule;
@@ -298,34 +452,53 @@ static bool ask(const RdZcFoot *f, const ZcAsk *a, bool whole, const int32_t in[
         return whole ? wholeLive(f, a->thr)
                      : rd_zc_live_box_fast(f, a->thr, in[0], in[1], in[2], in[3], out);
     }
-    ZcAnswer k;
-    memset(&k, 0, sizeof(k));
+    ZcCell k;
     k.serial = f->serial;
     k.whole = whole;
+    memset(k.in, 0, sizeof(k.in));
     if (!whole) {
         memcpy(k.in, in, sizeof(k.in));
     }
-    k.rule[0] = a->rule->blend;
-    k.rule[1] = a->rule->fix;
-    k.rule[2] = a->rule->tcc;
+    /* the rule as far as the term reads it: added or subtracted alike, FIX or
+       the texel's and the sprite's alpha */
+    const bool as =
+        a->rule->blend == RD_BLEND_CS_AS_ADD_CD || a->rule->blend == RD_BLEND_CD_SUB_CS_AS;
+    k.rule[0] = as ? RD_BLEND_CS_AS_ADD_CD : RD_BLEND_CS_FIX_ADD_CD;
+    k.rule[1] = as ? 0u : a->rule->fix;
+    k.rule[2] = as ? a->rule->tcc : 0u;
     k.rule[3] = a->grey;
-    k.rule[4] = a->alpha;
-    ZcAnswer *e = &s_ans[answerAt(&k)];
-    if (e->serial == k.serial && e->whole == k.whole && memcmp(e->in, k.in, sizeof(k.in)) == 0 &&
-        memcmp(e->rule, k.rule, sizeof(k.rule)) == 0) {
-        s_ansFound++;
-    } else {
+    ZcCell *e = cellOf(&k);
+    bool made = e != NULL && e->serial != 0u && e->made != 0u;
+    s_ansFound += made;
+    s_ansMade += !made;
+    if (e != NULL && !made) {
+        /* a key asked before, or a whole image: every alpha worked out */
+        const bool again = e->serial != 0u;
+        e->serial = k.serial;
+        e->whole = k.whole;
+        memcpy(e->in, k.in, sizeof(k.in));
+        memcpy(e->rule, k.rule, sizeof(k.rule));
+        e->made = 0;
+        e->used = s_cellClock;
+        made = (again || whole) && cellMake(e, f);
+    }
+    if (!made) {
         uint16_t thr[256];
         rd_zc_thresholds(a->rule, a->grey, a->alpha, thr);
-        k.live = whole ? wholeLive(f, thr)
-                       : rd_zc_live_box_fast(f, thr, in[0], in[1], in[2], in[3], k.box);
-        *e = k;
-        s_ansMade++;
+        return whole ? wholeLive(f, thr)
+                     : rd_zc_live_box_fast(f, thr, in[0], in[1], in[2], in[3], out);
     }
-    if (e->live && !whole) {
-        memcpy(out, e->box, sizeof(e->box));
+    if (a->alpha < e->least) {
+        return false;
     }
-    return e->live != 0u;
+    if (!whole) {
+        const int16_t *b = e->at[a->alpha];
+        out[0] = in[0] + b[0];
+        out[1] = in[1] + b[1];
+        out[2] = in[0] + b[2];
+        out[3] = in[1] + b[3];
+    }
+    return true;
 }
 
 static int spriteCut(const RdZcFoot *f, const ZcAsk *a, const RdZcSprite *s, bool minified,
@@ -452,13 +625,69 @@ static int keptOldest(void)
     return at;
 }
 
+/* which table a texture's texels at a stamp had (RdTexRec.texels: a number
+   given once, moved by every change), so the hash and the compare are done
+   once a change and not at every command */
+typedef struct ZcStamp {
+    uint64_t texels; /* 0: empty */
+    uint32_t serial; /* the table's RdZcFoot.serial (put out: no table has it) */
+    uint8_t wrapS, wrapT;
+} ZcStamp;
+
+#define ZC_STAMPS 16u
+
+static ZcStamp s_stamp[ZC_STAMPS];
+static uint32_t s_stampAt;
+static uint64_t s_hashed; /* the texels' bytes read for a table since the start */
+
+uint64_t rd__zc_foot_hashed(void)
+{
+    return s_hashed;
+}
+
+static const RdZcFoot *footOf(const RdZcImage *t);
+
+const RdZcFoot *rd__zc_foot_of_texels(const RdZcImage *t, uint64_t texels)
+{
+    if (texels == 0u) {
+        return footOf(t);
+    }
+    for (uint32_t n = 0; n < ZC_STAMPS; n++) {
+        const ZcStamp *q = &s_stamp[n];
+        if (q->texels != texels || q->wrapS != t->wrapS || q->wrapT != t->wrapT) {
+            continue;
+        }
+        for (int k = 0; k < ZC_FOOT_KEPT; k++) {
+            RdZcFoot *f = &s_kept[k].foot;
+            if (f->ff && f->serial == q->serial && f->w == t->w && f->h == t->h) {
+                s_kept[k].used = ++s_clock;
+                s_found++;
+                return f;
+            }
+        }
+        s_stamp[n].texels = 0; /* put out since */
+    }
+    const RdZcFoot *f = footOf(t);
+    if (f) {
+        s_stamp[s_stampAt] = (ZcStamp){texels, f->serial, t->wrapS, t->wrapT};
+        s_stampAt = (s_stampAt + 1u) % ZC_STAMPS;
+    }
+    return f;
+}
+
 const RdZcFoot *rd__zc_foot_of(const RdZcImage *t)
+{
+    return footOf(t);
+}
+
+static const RdZcFoot *footOf(const RdZcImage *t)
 {
     if (!t->px || t->w == 0u || t->h == 0u || (uint64_t)t->w * t->h > ZC_FOOT_MAX_TEXELS) {
         return NULL;
     }
     const size_t bytes = (size_t)t->w * t->h * 4u;
     const uint64_t hash = zcHash(t->px, bytes);
+    s_hashed += bytes;
     /* a table of the same size, wrap and hash whose texels are these bytes */
     for (int k = 0; k < ZC_FOOT_KEPT; k++) {
         RdZcFoot *f = &s_kept[k].foot;
@@ -513,6 +742,8 @@ void rd__zc_foot_drop_all(void)
         keptFree(&s_kept[k]);
     }
     s_keptBytes = 0;
+    memset(s_stamp, 0, sizeof(s_stamp));
+    cellsFree();
 }
 
 void rd__zc_foot_kept(uint32_t *count, size_t *bytes)

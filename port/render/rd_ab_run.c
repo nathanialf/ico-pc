@@ -16,7 +16,10 @@
 #include "rd_onepass.h"
 #include "rd_perf_clock.h"
 #include "rd_pp_judge_run.h" /* the VU pre-pass timed in play, a rule of its own */
+#include "rd_start_checks.h" /* rd__checks_idle */
 #include "rd_vu_zero.h"
+#include "rd_zc_judge.h" /* the zero cut's sprite check timed in play, its own rule too */
+#include "rd_zero_cut.h" /* rd__zc_judged */
 
 static RdAb s_ab;
 static bool s_made;
@@ -146,6 +149,11 @@ static void allow(void)
     s_allowed = allowed;
 }
 
+bool rd__ab_held(void)
+{
+    return s_ab.held;
+}
+
 bool rd__ab_in_game(void)
 {
     return __atomic_load_n(&s_scene, __ATOMIC_ACQUIRE) != 0u;
@@ -168,6 +176,7 @@ void rd__ab_begin(RdPerfRecord *r)
     if (lost) {
         rd_ab_stop(&s_ab, lost);
         rd__ppj_stop(lost, true);
+        rd__zcj_lost();
         /* the occlusion test's verdicts too (rd_occ_pay.h) */
         rd__occ_pay_forget("the graphics device was lost");
     }
@@ -181,10 +190,14 @@ void rd__ab_begin(RdPerfRecord *r)
     rd__ppj_begin(r, s_stage,
                   __atomic_load_n(&s_scenery, __ATOMIC_ACQUIRE) != 0 ||
                       __atomic_load_n(&s_title, __ATOMIC_ACQUIRE) != 0,
-                  s_ab.mode, s_ab.t.active);
-    rd_ab_hold(&s_ab, rd__ppj_busy());
+                  s_ab.mode, s_ab.t.active || rd__zcj_busy());
+    rd_ab_hold(&s_ab, rd__ppj_busy() || rd__zcj_busy());
     const RdAbTag tag = rd_ab_begin(&s_ab, s_stage, rd__now_ms(), r->keep != 0);
     s_off = tag.off & s_allowed;
+    /* the zero cut's sprite check last: one thing timed at a time */
+    rd__zcj_begin(r, s_stage, __atomic_load_n(&s_scenery, __ATOMIC_ACQUIRE) != 0,
+                  s_ab.mode == RD_AB_AUTO && rd__zc_judged() && rd__checks_idle(),
+                  rd__ppj_busy() || s_ab.t.active);
 #if ICO_DIAG179
     if (s_benchOn >= 0) {
         s_off = (uint8_t)(s_allowed & ~(1u << s_benchOn)); /* the test build's step */
@@ -204,6 +217,7 @@ void rd__ab_begin(RdPerfRecord *r)
 void rd__ab_end(void)
 {
     rd__ppj_end();
+    rd__zcj_end();
     s_open = false;
 }
 
@@ -219,6 +233,7 @@ void rd__ab_collect(const RdPerfRecord *r)
         rd__occ_pay_forget("the GPU reset after a hang");
     }
     rd__ppj_collect(r);
+    rd__zcj_collect(r); /* a clock restart spoils its own picture there, no more */
     /* the measure: the scene's GPU work alone (rd_ab.h rd_ab_scene_ms): the
        present's pass and the display wait before it are left out on both
        arms alike (the same stamps on either: the arm changes the pre-pass
@@ -244,6 +259,7 @@ void rd__ab_renderer(void)
     }
     s_open = false;
     rd__ppj_renderer();
+    rd__zcj_renderer();
     rd_ab_forget(&s_ab, "a Graphics API switch");
     drain();
     ledger();

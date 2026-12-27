@@ -37,17 +37,28 @@ static bool s_made;
 static RdOccPayWin s_win;
 static bool s_winStage;                  /* s_win.stage holds a record's stage */
 static char s_lastLine[RD_OCC_PAY_LINE]; /* the last decision line logged */
-static uint32_t s_forgetSeen;            /* the asks taken (rd__occ_pay_block) */
+static uint32_t s_forgetSeen;            /* the asks taken (closeWindow) */
+static int32_t s_runStage = NO_STAGE;    /* the last records' stage, all in its play */
+static double s_runMs;                   /* its first one popped at */
+static bool s_own;                       /* the window is one of the stage's own first ones */
+static double s_ownMs;                   /* and began then */
+
+static void newWindow(void)
+{
+    memset(&s_win, 0, sizeof(s_win));
+    s_win.play = true;
+    s_win.stage = -1;
+    s_winStage = false;
+}
 
 static void made(void)
 {
     if (!s_made) {
         s_made = true;
         rd_occ_pay_init(&s_pay);
-        memset(&s_win, 0, sizeof(s_win));
-        s_win.play = true;
-        s_win.stage = -1;
-        s_winStage = false;
+        newWindow();
+        s_runStage = NO_STAGE;
+        s_own = false;
     }
 }
 
@@ -127,9 +138,55 @@ static void publish(void)
     }
 }
 
+/* the window's end: the decision (its line logged), a new window */
+static void closeWindow(void)
+{
+    char line[RD_OCC_PAY_LINE];
+    const uint32_t ask = __atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE);
+    if (ask != s_forgetSeen) {
+        /* the basis changed in this window: every verdict forgotten, the
+           window (replays of both sides of the change) not measured */
+        s_forgetSeen = ask;
+        if (rd_occ_pay_forget(&s_pay, __atomic_load_n(&s_forgetWhy, __ATOMIC_ACQUIRE), line,
+                              sizeof(line))) {
+            rd__log("%s", line);
+            snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
+        }
+        s_win.play = false;
+    }
+    const int change = rd_occ_pay_window(&s_pay, &s_win, line, sizeof(line));
+    if (change != RD_OCC_PAY_SAME && line[0]) {
+        rd__log("%s", line);
+        snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
+    }
+    publish();
+    newWindow();
+}
+
 void rd__occ_pay_add(const RdPerfRecord *r)
 {
     made();
+    const uint8_t both = RD_OCC_PAY_REC_RULE | RD_OCC_PAY_REC_PLAY;
+    const bool play = (r->occPay & both) == both && r->abStage >= 0;
+    const double now = rd__now_ms();
+    if (!play || r->abStage != s_runStage) {
+        s_runStage = play ? r->abStage : NO_STAGE;
+        s_runMs = now;
+        s_own = false;
+    }
+    if (play && !s_own && now - s_runMs >= RD_OCC_PAY_SETTLE_MS &&
+        rd_occ_pay_first(&s_pay, r->abStage)) {
+        newWindow(); /* what came before is not measured */
+        s_own = s_win.own = true;
+        s_ownMs = now;
+    } else if (s_own && now - s_ownMs >= RD_OCC_PAY_BLOCK_MS) {
+        closeWindow();
+        s_own = s_win.own = rd_occ_pay_first(&s_pay, r->abStage);
+        s_ownMs = now;
+        if (!s_own && s_pay.on) {
+            s_win.play = false; /* the rest of this block is no whole window: not measured */
+        }
+    }
     s_win.replays++;
     if (!(r->occPay & RD_OCC_PAY_REC_RULE)) {
         s_win.play = false;
@@ -161,29 +218,13 @@ void rd__occ_pay_add(const RdPerfRecord *r)
 void rd__occ_pay_block(char *out, size_t cap, size_t *at)
 {
     made();
-    char line[RD_OCC_PAY_LINE];
-    const uint32_t ask = __atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE);
-    if (ask != s_forgetSeen) {
-        /* the basis changed in this window: every verdict forgotten, the
-           window (replays of both sides of the change) not measured */
-        s_forgetSeen = ask;
-        if (rd_occ_pay_forget(&s_pay, __atomic_load_n(&s_forgetWhy, __ATOMIC_ACQUIRE), line,
-                              sizeof(line))) {
-            rd__log("%s", line);
-            snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
-        }
-        s_win.play = false;
+    if (__atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE) != s_forgetSeen) {
+        s_runStage = NO_STAGE; /* the stage begins anew */
+        s_own = false;
     }
-    const int change = rd_occ_pay_window(&s_pay, &s_win, line, sizeof(line));
-    if (change != RD_OCC_PAY_SAME && line[0]) {
-        rd__log("%s", line);
-        snprintf(s_lastLine, sizeof(s_lastLine), "%s", line);
+    if (!s_own) {
+        closeWindow();
     }
-    publish();
-    memset(&s_win, 0, sizeof(s_win));
-    s_win.play = true;
-    s_win.stage = -1;
-    s_winStage = false;
     if (out && at && *at < cap) {
         *at += rd_occ_pay_state_text(&s_pay, out + *at, cap - *at);
     }

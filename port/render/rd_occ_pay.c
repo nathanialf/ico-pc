@@ -71,6 +71,7 @@ static void keep(RdOccPay *p)
     if (p->leftOut) {
         k->leftOut = true;
         k->due = p->on;
+        k->look = p->look;
         k->since = p->since;
         k->made = p->last;
     }
@@ -85,11 +86,14 @@ static int enter(RdOccPay *p, int32_t stage, char *line, size_t cap)
     const bool wasOut = p->leftOut;
     p->stage = stage;
     p->costly = 0;
+    p->settled = false;
+    p->look = false;
     if (inTable(stage) && p->kept[stage].leftOut) {
         const RdOccPayKept k = p->kept[stage];
         p->on = k.due;
         p->leftOut = true;
         p->since = k.since;
+        p->look = k.look;
         p->last = k.made;
         p->restores++;
         char nums[256], when[96];
@@ -97,8 +101,9 @@ static int enter(RdOccPay *p, int32_t stage, char *line, size_t cap)
         if (k.due) {
             snprintf(when, sizeof(when), "measured again in its next window of play");
         } else {
-            snprintf(when, sizeof(when), "measured again after %u more windows of play",
-                     RD_OCC_PAY_RECHECK - k.since);
+            const uint32_t left = RD_OCC_PAY_RECHECK - k.since;
+            snprintf(when, sizeof(when), "measured again after %u more window%s of play", left,
+                     left == 1u ? "" : "s");
         }
         snprintf(buf, sizeof(buf),
                  "cull: the occlusion test left out in stage %d again, the verdict kept from "
@@ -161,6 +166,7 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
         }
         p->on = true;
         p->leftOut = false;
+        p->settled = false;
         p->costly = 0;
         p->since = 0;
     }
@@ -185,9 +191,11 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     numbers(&m, nums, sizeof(nums));
     if (p->leftOut) {
         /* the measure's window */
-        p->since = 0;
+        p->since = p->look ? 2u : 0u; /* the look's two windows count: the next no later */
+        p->look = false;
         if (m.verdict == RD_OCC_PAY_V_PAYS) {
             p->leftOut = false;
+            p->settled = true;
             p->costly = 0;
             snprintf(buf, sizeof(buf),
                      "cull: the occlusion test back on in stage %d: measured again %s: within %.0f "
@@ -210,6 +218,7 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     }
     if (m.verdict != RD_OCC_PAY_V_COSTS) {
         p->costly = 0;
+        p->settled = true;
         return change;
     }
     p->costly++;
@@ -218,15 +227,18 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     }
     p->on = false;
     p->leftOut = true;
+    p->settled = false;
     p->costly = 0;
-    p->since = 0;
+    p->look = w->own;
+    p->since = w->own ? RD_OCC_PAY_RECHECK - 1u : 0u;
+    const uint32_t wait = RD_OCC_PAY_RECHECK - p->since;
     snprintf(buf, sizeof(buf),
              "cull: the occlusion test left out in stage %d: it cost more than %.0f times what it "
-             "saved in %u windows of play in a row; in the last %s; %s %u windows of play%s",
+             "saved in %u windows of play in a row; in the last %s; %s %u window%s of play%s",
              (int)p->stage, RD_OCC_PAY_OFF_RATIO, RD_OCC_PAY_WINDOWS, nums,
              inTable(p->stage) ? "kept for the run, measured again after"
                                : "measured again in another stage or after",
-             RD_OCC_PAY_RECHECK, inTable(p->stage) ? " in this stage" : "");
+             wait, wait == 1u ? "" : "s", inTable(p->stage) ? " in this stage" : "");
     put(line, cap, buf);
     p->leftOuts++;
     return RD_OCC_PAY_LEFT_OUT;
@@ -253,8 +265,9 @@ size_t rd_occ_pay_state_text(const RdOccPay *p, char *out, size_t cap)
     } else if (p->leftOut) {
         n = snprintf(out, cap,
                      "; occlusion test: left out in stage %d (%s; measured again after %u more "
-                     "windows of play)",
-                     (int)p->stage, last, RD_OCC_PAY_RECHECK - p->since);
+                     "window%s of play)",
+                     (int)p->stage, last, RD_OCC_PAY_RECHECK - p->since,
+                     RD_OCC_PAY_RECHECK - p->since == 1u ? "" : "s");
     } else {
         n = snprintf(out, cap,
                      "; occlusion test: on in stage %d (%s; %u of %u costly windows in a row)",
@@ -290,6 +303,17 @@ bool rd_occ_pay_left_out_in(const RdOccPay *p, int32_t stage)
     return inTable(stage) && p->kept[stage].leftOut && !p->kept[stage].due;
 }
 
+bool rd_occ_pay_first(const RdOccPay *p, int32_t stage)
+{
+    if (stage < 0) {
+        return false;
+    }
+    if (stage == p->stage) {
+        return p->leftOut ? p->look : !p->settled;
+    }
+    return !inTable(stage) || !p->kept[stage].leftOut || p->kept[stage].look;
+}
+
 bool rd_occ_pay_forget(RdOccPay *p, const char *why, char *line, size_t cap)
 {
     if (line && cap) {
@@ -303,6 +327,8 @@ bool rd_occ_pay_forget(RdOccPay *p, const char *why, char *line, size_t cap)
     p->on = true;
     p->leftOut = false;
     p->stage = -1; /* the next window's stage is entered as never seen */
+    p->settled = false;
+    p->look = false;
     p->costly = 0;
     p->since = 0;
     if (out == 0u) {

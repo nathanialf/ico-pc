@@ -25,6 +25,12 @@
  *   - rd__occ_pay_forget: every stage runs the test at once, the next
  *     block's line, that block's window not measured (one costly block
  *     after it is still on), a test's start taking a pending ask;
+ *   - the stage's own first windows, at 20, 60 and 144 pictures a second: a
+ *     costly test gone 22 s into the stage wherever the blocks fall, never
+ *     before two blocks' time; a stage that hides nothing at first and pays
+ *     from 4 or 12 s on keeps it; one that pays from 25 s on has it back
+ *     within three windows; one that never pays is measured again on the
+ *     blocks' schedule; one kept on by a measure is the blocks' alone;
  *   - the table's last row kept over a stage change, the first number past
  *     it forgotten as before the table. */
 #include "rd_occ_pay.h"
@@ -44,6 +50,13 @@ void rd__log(const char *fmt, ...)
     va_start(ap, fmt);
     vsnprintf(s_log, sizeof(s_log), fmt, ap);
     va_end(ap);
+}
+
+static double s_now;
+
+double rd__now_ms(void)
+{
+    return s_now;
 }
 
 static const uint8_t ALL = RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE;
@@ -358,8 +371,128 @@ static void checkBounds(void)
     CHECK(rd__occ_pay_runs(last, true), "bounds: a test's start clears the table");
 }
 
+/* a stage entered enterMs into a block, played at fps for playS seconds: its
+   test costs until paysMs of play, then pays; costly again from costsMs on.
+   When the test was first left out and first back on after that, in s of the
+   stage's play, -1 never */
+typedef struct Stage {
+    double fps, enterMs, paysMs, costsMs, playS;
+} Stage;
+
+static void playStage(const Stage *g, double *out, double *back)
+{
+    fresh();
+    *out = *back = -1.0;
+    const double t0 = s_now, enter = t0 + g->enterMs;
+    double blockAt = t0 + 10000.0;
+    const RdPerfRecord other = bridge(21, ALL);
+    for (double t = t0; t < enter + g->playS * 1000.0; t += 1000.0 / g->fps) {
+        s_now = t;
+        if (t >= blockAt) {
+            char st[512];
+            size_t at = 0;
+            rd__occ_pay_block(st, sizeof(st), &at);
+            blockAt += 10000.0;
+        }
+        if (t < enter) {
+            rd__occ_pay_add(&other);
+            continue;
+        }
+        const double in = t - enter;
+        RdPerfRecord r = in >= g->paysMs && in < g->costsMs ? paying(22) : bridge(22, ALL);
+        const bool runs = rd__occ_pay_runs(22, true);
+        if (!runs) {
+            r.occPay &= (uint8_t)~RD_OCC_PAY_REC_RAN;
+            r.cullHizMs = 0.0;
+            r.cullOccluded = 0;
+        }
+        rd__occ_pay_add(&r);
+        if (!runs && *out < 0.0) {
+            *out = in / 1000.0;
+        } else if (runs && *out >= 0.0 && *back < 0.0) {
+            *back = in / 1000.0;
+        }
+    }
+    s_now += 1000.0;
+}
+
+/* the stage's own first windows, wherever the blocks fall */
+static void checkFirst(void)
+{
+    static const double kFps[3] = {20.0, 60.0, 144.0};
+    const double never = 1e12;
+    for (int f = 0; f < 3; f++) {
+        for (double enter = 500.0; enter < 10000.0; enter += 3000.0) {
+            double out, back;
+            Stage g = {kFps[f], enter, never, never, 60.0};
+            playStage(&g, &out, &back);
+            CHECK(out >= 20.0 && out <= 22.5, "%.0f fps: costly: left out at %.1f s", g.fps, out);
+            /* it hides nothing at first */
+            for (int k = 0; k < 2; k++) {
+                g.paysMs = k ? 12000.0 : 4000.0;
+                g.playS = 60.0;
+                playStage(&g, &out, &back);
+                CHECK(out < 0.0, "%.0f fps: pays from %.0f s on: left out at %.1f s", g.fps,
+                      g.paysMs / 1000.0, out);
+            }
+            /* it pays only after it was left out: back within three windows */
+            g.paysMs = 25000.0;
+            g.playS = 90.0;
+            playStage(&g, &out, &back);
+            CHECK(out > 0.0 && back > out && back <= 25.0 + 30.0 &&
+                      strstr(s_log, "back on in stage 22") != NULL,
+                  "%.0f fps: pays from 25 s on: out at %.1f s, back at %.1f s: %s", g.fps, out,
+                  back, s_log);
+        }
+        /* kept on at 12 s, costly from 13 s on: two whole blocks, no less */
+        for (double enter = 500.0; enter < 10000.0; enter += 3000.0) {
+            double out, back;
+            const Stage g = {kFps[f], enter, 0.0, 13000.0, 60.0};
+            playStage(&g, &out, &back);
+            CHECK(out >= 13.0 + 18.0, "%.0f fps: costly from 13 s on: left out at %.1f s", g.fps,
+                  out);
+        }
+        printf("  %.0f fps: gone after 20 to 22.5 s, kept where it pays from 4 or 12 s on, back "
+               "where it pays from 25 s on\n",
+               kFps[f]);
+    }
+}
+
+/* a first look that finds it costly still: then the blocks' schedule, the
+   second measure no later than 18 windows from the first "out" */
+static void checkSecond(void)
+{
+    fresh();
+    const RdPerfRecord on = bridge(22, ALL),
+                       off = bridge(22, RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE);
+    const double t0 = s_now;
+    double turned[4] = {0};
+    int n = 0;
+    bool was = true;
+    for (int i = 0; i < 20 * 240 && n < 4; i++) {
+        s_now = t0 + 50.0 * i;
+        if (i % 200 == 199) {
+            char st[512];
+            size_t at = 0;
+            rd__occ_pay_block(st, sizeof(st), &at);
+        }
+        const bool runs = rd__occ_pay_runs(22, true);
+        if (runs != was) {
+            turned[n++] = (s_now - t0) / 1000.0;
+            was = runs;
+        }
+        rd__occ_pay_add(runs ? &on : &off);
+    }
+    CHECK(n == 4 && turned[1] - turned[0] <= 10.5 && turned[2] - turned[1] <= 10.5 &&
+              turned[3] - turned[0] >= 160.0 && turned[3] - turned[0] <= 180.5,
+          "second: out %.1f, looked at %.1f, out %.1f, measured %.1f s", turned[0], turned[1],
+          turned[2], turned[3]);
+}
+
 int main(void)
 {
+    checkFirst();
+    checkSecond();
     checkControl();
     checkNotMeasured("not in play (a pause)", RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_RULE, false);
     checkNotMeasured("not under the rule", RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_PLAY, false);

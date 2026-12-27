@@ -18,6 +18,11 @@
  *            the second picture of a frame reads no footprint, the first
  *            under half of its cells'; another alpha, grey, rule or table is
  *            not answered from a kept box
+ *   least    rd_zc_least_alpha against rd_zc_live at every alpha, for random
+ *            footprints, greys and the four rules; the kept cells at each of
+ *            the 256 alphas against the reference
+ *   stamp    rd__zc_foot_of_texels: the image hashed once a stamp, a new
+ *            stamp over new bytes another table, over the same bytes the same
  *   moved    60000 sprites moving over the same cells (sub-pixel, flipped,
  *            off the window, minified): the reference's answers, many
  *            of them from a kept box
@@ -408,6 +413,101 @@ static void movedCheck(void)
     }
 }
 
+static void leastCheck(void)
+{
+    uint32_t bad = 0;
+    for (int n = 0; n < 40000; n++) {
+        const RdZcRule r = randRule();
+        const uint32_t grey = rnd() & 0xFFu, mtc = rnd() & 0xFFu, mta = rnd() & 0xFFu;
+        const uint32_t least = rd_zc_least_alpha(&r, grey, mtc, mta);
+        for (uint32_t a = 0; a < 256u; a++) {
+            bad += rd_zc_live(&r, mtc, mta, grey, a) != (a >= least);
+        }
+    }
+    CHECK(bad == 0u);
+    static uint8_t px[24 * 24 * 4];
+    for (size_t k = 0; k < sizeof(px); k++) {
+        px[k] = texel((int)(k & 1u));
+    }
+    const RdZcImage t = {px, 24, 24, RD_WRAP_REPEAT, RD_WRAP_CLAMP};
+    RdZcFoot f;
+    CHECK(rd_zc_foot_build(&f, &t));
+    uint32_t live = 0;
+    for (int n = 0; n < 24; n++) {
+        const RdZcRule r = randRule();
+        RdZcSprite s = {100 * 16, 90 * 16, 160 * 16,
+                        150 * 16, 0.0f,    0.25f,
+                        0.5f,     0.75f,   (uint8_t)(n % 3 ? 128u : rnd() & 0xFFu),
+                        0};
+        for (int twice = 0; twice < 2; twice++) {
+            for (uint32_t a = 0; a < 256u; a++) {
+                s.alpha = (uint8_t)a;
+                int32_t r1[4] = {0}, b1[4] = {0}, r2[4] = {0}, b2[4] = {0};
+                const int v1 = rd_zc_sprite_cut(&t, &r, &s, n % 5 == 0, 0, 0, RD_ZC_PAD, r1, b1);
+                const int v2 =
+                    rd_zc_sprite_cut_kept(&f, &r, &s, n % 5 == 0, 0, 0, RD_ZC_PAD, r2, b2);
+                live += v1 != RD_ZC_DEAD;
+                bad += v1 != v2 || memcmp(r1, r2, sizeof(r1)) != 0 ||
+                       (v1 != RD_ZC_DEAD && memcmp(b1, b2, sizeof(b1)) != 0);
+            }
+        }
+    }
+    printf("least: %u differ (%u of 12288 live)\n", bad, live);
+    CHECK(bad == 0u && live > 1000u);
+    rd_zc_foot_free(&f);
+}
+
+static void stampCheck(void)
+{
+    static uint8_t px[32 * 32 * 4];
+    rd__zc_foot_drop_all();
+    const RdZcImage t = {px, 32, 32, RD_WRAP_CLAMP, RD_WRAP_CLAMP};
+    const uint64_t h0 = rd__zc_foot_hashed();
+    const RdZcFoot *a = rd__zc_foot_of_texels(&t, 71u);
+    const uint32_t serial = a ? a->serial : 0u;
+    for (int n = 0; n < 50; n++) {
+        CHECK(rd__zc_foot_of_texels(&t, 71u) == a);
+    }
+    CHECK(a != NULL && rd__zc_foot_hashed() - h0 == sizeof(px));
+    /* another wrap of the same texels is another table */
+    const RdZcImage w = {px, 32, 32, RD_WRAP_REPEAT, RD_WRAP_CLAMP};
+    CHECK(rd__zc_foot_of_texels(&w, 71u) != a && rd__zc_foot_of_texels(&t, 71u) == a);
+    /* the same bytes under a new stamp; then new bytes */
+    CHECK(rd__zc_foot_of_texels(&t, 72u) == a);
+    px[5] = 9;
+    const RdZcFoot *b = rd__zc_foot_of_texels(&t, 73u);
+    CHECK(b != NULL && b->serial != serial);
+    /* no stamp: hashed at every asking */
+    const uint64_t h1 = rd__zc_foot_hashed();
+    (void)rd__zc_foot_of_texels(&t, 0u);
+    (void)rd__zc_foot_of_texels(&t, 0u);
+    CHECK(rd__zc_foot_hashed() - h1 == 2u * sizeof(px));
+    /* every table dropped: no stamp answers with a freed one */
+    rd__zc_foot_drop_all();
+    const uint64_t h2 = rd__zc_foot_hashed();
+    CHECK(rd__zc_foot_of_texels(&t, 73u) != NULL && rd__zc_foot_hashed() - h2 == sizeof(px));
+    /* a table put out and its slot taken by another image of the same size:
+       the stamp of the first does not answer with the second's */
+    rd__zc_foot_drop_all();
+    px[5] = 1;
+    const RdZcFoot *first = rd__zc_foot_of_texels(&t, 80u);
+    const uint32_t firstSerial = first ? first->serial : 0u;
+    bool taken = false;
+    static uint8_t other[32 * 32 * 4];
+    const RdZcImage o = {other, 32, 32, RD_WRAP_CLAMP, RD_WRAP_CLAMP};
+    for (uint32_t k = 0; k < 4096u && !taken; k++) {
+        memcpy(other, &k, sizeof(k));
+        other[7] = 200;
+        /* (unstamped: the stamps are the first's alone) */
+        const RdZcFoot *f = rd__zc_foot_of(&o);
+        taken = f == first && f->serial != firstSerial;
+    }
+    CHECK(taken);
+    const RdZcFoot *again = rd__zc_foot_of_texels(&t, 80u);
+    CHECK(again != NULL && again != first);
+    rd__zc_foot_drop_all();
+}
+
 static double nowMs(void)
 {
     struct timespec ts;
@@ -495,6 +595,8 @@ int main(int argc, char **argv)
     keptCheck();
     boundCheck();
     answersCheck();
+    leastCheck();
+    stampCheck();
     movedCheck();
     speedCheck();
     if (failures) {

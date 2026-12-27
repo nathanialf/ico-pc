@@ -431,11 +431,7 @@ share was inferred and not measured. Three changes, each with the same answers:
 
 - the live box is found from the edges inward (`rd_zc_live_box_fast`): the first and last live rows
   whole, then of the rows between only the columns outside the box found so far;
-- a live box is kept (`rd_zc_sprite_cut_kept`): 1024 entries of 44 bytes, direct-mapped, each
-  answering only for the same table (by its build's number), footprint box, grey, alpha and rule. A
-  game frame drawn as several pictures asks the same boxes again (at fewer pictures than game
-  frames a second that rarely happens), and the thresholds are worked out
-  only where no answer is kept;
+- a live box is kept (`rd_zc_sprite_cut_kept`; by cell since the section below);
 - the runs (`rd_zc_runs`) sum a run's cost again only where its union box grew, and otherwise add
   the new sprites' areas.
 
@@ -443,12 +439,109 @@ share was inferred and not measured. Three changes, each with the same answers:
 frame's second picture), `rd_zero_cut` holds the runs to the rule summed whole. The `window: zero
 cut:` line ends with the unit's price: `the cut's own CPU: M ms a picture over P that tested a
 particle command, the longest command L ms;
-live boxes: K kept from an earlier sprite, W worked out (F k footprints read); A k areas worked out
-for the runs`. What these changes save on that Chromebook is not measured.
+live boxes: ...; A k areas worked out for the runs`. What these changes save on that Chromebook is
+not measured.
 
-What is left in list 6 on the host (1.85 ms): the live boxes still scanned footprint by footprint
-(`rd_zc_live_box_fast` 0.49 ms a replay in the profile) and the runs' choice (`rd_zc_runs`, cubic
-in a command's live sprites in the worst case).
+**What a checked command cost, and why.** That Chromebook's next log still had about 0.65 ms of list
+6 a checked command against 0.02 for one not checked. The check asks the graphics driver for
+nothing: no call, query, read-back or flush of its own (`rd_zc_count` counts the device's copies,
+read-backs, waits, lists and draws a picture with it and without it: the draws more are the runs
+less the commands, all else the same, on Vulkan, OpenGL and OpenGL ES). The time was arithmetic on
+the render thread, at every command and every picture:
+
+- the image hashed whole and compared whole with the table's copy (256 KB each for the game's
+  256 x 256 particle image);
+- a live box scanned again for each new alpha: the game's sprites are cells of that image at grey
+  128, and their alphas change every picture, so the boxes kept by alpha were seldom found;
+- the choice of the runs, cubic in the sprites, also where one run was the answer.
+
+So, with the same answers:
+
+- a texture's texels carry a stamp (`RdTexRec.texels`, moved by every change of their bytes) and a
+  table is found by it (`rd__zc_foot_of_texels`): an image is hashed once a change;
+- a kept cell (`ZcCell`, 64 sets of 4, 2 KB each) holds a footprint box's live box at every one of
+  the 256 alphas, for one table, grey and rule. A footprint is live from a least alpha on
+  (`rd_zc_least_alpha`, `rd_zc_live`'s arithmetic turned round), so one pass over the footprints
+  gives all 256. A cell is worked out at its second asking; before that a sprite is scanned as before;
+- the runs: a sprite wholly inside a run's box costs its rectangle for good, a choice that cannot
+  be the least any more is given up, and one run is taken at once where two at the sprites' own
+  boxes would not cost less.
+
+`rd_zc_count` on the development PC, 12 commands of 80 sprites (64 of them live) that all move and
+fade, list 6 a command, the quickest picture: 
+
+| | without the check | the check before | now |
+|---|---|---|---|
+| Vulkan (lavapipe) | 0.004 ms | 0.307 ms | 0.055 ms |
+| OpenGL (llvmpipe) | 0.071 to 0.075 ms | 0.369 ms | 0.137 ms |
+| OpenGL ES (llvmpipe) | 0.056 to 0.059 ms | 0.365 ms | 0.110 ms |
+
+Before, a command hashed 256 KB and read 155 600 footprints; now none of either. The same 384
+commands were cut into the same 1536 runs. In that scene the three draws more a command are about
+half of what is left on OpenGL.
+
+On the zero cut's fixtures (`--time 60`, list 6 a replay, software Vulkan; one frame repeated, so
+the boxes kept by alpha were all found before too): `fx-title-0550` 0.334 -> 0.042 ms,
+`fx-mali-17008` 0.320 -> 0.052, `fx-datecut-6100` 0.165 -> 0.032; 0.024, 0.024 and 0.011 with the
+zero cut off. Not measured on a Chromebook.
+
+### The sprite check timed in play
+
+What is left of the check, and the draws more where it splits a command into runs, may still cost
+more than the fill it saves: a draw call is dear where the driver hands it to another machine, and
+the fill is cheap at 1x. `runCost` (a run's price in the choice above, 1/256 of the window's pixels)
+is no measure of either. So the check is timed while the game is played, on every device, stage by
+stage, and left out where it is the dearer (`port/render/rd_zc_judge.{h,c}` the rule, pure;
+`rd_zc_judge_run.c` the renderer's side). Both arms give the same bytes; the FIX 0 meshes stay with
+the zero cut either way.
+
+- *The trial.* 2 s into a stage's scenery (play or a cutscene: the fade is over; the start of
+  `rd_ab.h`'s trials), once 8 pictures in a row had particle commands the check may take and
+  nothing else is being timed (the pre-pass, `rd_ab.h`'s attempts, a start-up check; those wait for
+  it too), the pictures come in pairs, one with the check and one without. Which goes first follows
+  the parity of the bits of the picture's place (with, without, without, with, without, with, with,
+  without, ...): a cost at every second, fourth or eighth picture, as 30 steps a second make at 60,
+  120 and 240 Hz, falls on both arms alike. With the plain order of four, 2 ms at one picture in
+  four had a check that saves 0.05 ms turned off in 168 made-up trials of 400; now in none.
+- *The measure.* A picture costs the render thread's time in lists 4 to 6 plus the GPU's in them;
+  on a tile-based GPU, whose stamps inside a pass say nothing, the scene's whole GPU time. Two
+  neighbours are a pair when both have GPU times and sprites within 10 %.
+- *The answer.* After 8 pairs when all say the same, else after 32: off when the median pair costs
+  more with the check and 22 of the 32 do, on when it costs less and 22 do, else the arm in force
+  stays (the counts of `rd_ab.h`: 22 of 32 come up by chance in about 1 run of 40). It
+  is timed again after 60 s of the stage's scenery. A stage without an answer takes the last one
+  given; before any the check is on.
+- *Where the GPU is the limit.* The sum is the cost, but it does not turn the check off against the
+  GPU: where the GPU's work is the larger part of the trial's pictures (against the render thread's
+  own time, waits left out) and as many pairs as an answer needs say the GPU does less with the
+  check, the check is on, and the line says so. There a millisecond of the GPU is one of the
+  picture, and one of the render thread may be none. The larger of the two times is not taken for
+  the cost: on a handheld at 56 ms of GPU and 43 of render thread, whose render thread takes turns
+  with the game's step, 10 ms of check do cost pictures, and the larger would never show them. In
+  `rd_zc_judge`'s made-up trials a check of 1.2 ms that saves the GPU 1.0 ms is never turned off
+  there; the handheld's check of 10.3 ms that saves the GPU nothing is turned off in 97 % of trials
+  or more, and the rest are timed again a minute later.
+- *What ends a trial with no answer*: the stage or the scenery ends, a save state is loaded, 320
+  pictures without enough pairs. A jump of the GPU's clock costs the pair it falls in and nothing
+  else. A renderer made again forgets the answers and starts with the check on; made again after a
+  lost device it starts with the arm in force, and times anew. No
+  GPU times: no trial, the check stays on, and a line says so.
+- `ICO_RD_ZERO_CUT=0` or `1` and `ICO_RD_AB` set to anything end the timing: the check as set.
+
+The line, one a verdict: `rd: zero cut timed in play, stage 32: 8 pairs (all one way), lists 4-6
+with the sprite check 6.10 ms (render thread 5.80, GPU 0.30), without it 1.20 ms (0.60, 0.60); the
+median pair 4.90 ms dearer with it, 8 of 8, 0 left out: the check is off here from now on`. The 10 s
+line `window: zero cut:` carries the state: `the sprite check timed in play: off in stage 32 (its
+answer; 1 answers of 1 trials); particle commands drawn without the check: N`, and the check's price
+is `M ms a picture over P that tested a particle command, the longest command L ms (C commands of S
+sprites); live boxes: K from a kept cell, W worked out (F k footprints read); A k areas worked out for the runs; the kept cells
+take X MiB`.
+
+Tests: `rd_zc_judge` (the rule), `rd_zc_count`, `_gl`, `_gles` (the calls, the bytes, the time, both
+arms' pictures and a trial in play).
+
+What is left of the check: the runs' choice where a command is split (`rd_zc_runs`, cubic in its
+live sprites in the worst case) and its extra draws.
 
 
 ## The shadow volumes, accounted

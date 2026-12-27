@@ -3876,6 +3876,11 @@ typedef struct RdPerfRecord {
     int32_t ppStage;
     uint16_t ppEpoch;
     uint8_t ppOff, ppUsed, ppUnmade;
+    /* The zero cut's sprite check timed in play (rd_zc_judge.h RdZcjTag, the
+     * same way): zcOff drawn without it, zcSprites the sprites of the
+     * commands it may take, on either arm */
+    uint32_t zcTrial, zcSeq, zcSprites;
+    uint8_t zcOff;
     /* The occlusion test's in-play measure (rd_occ_pay.h, issue 230):
      * occPay's bits RD_OCC_PAY_REC_* (the test ran, the game in play at the
      * replay's start, the replay under the rule), occList0Kept list 0's VU

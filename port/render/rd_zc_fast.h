@@ -72,14 +72,18 @@ int rd_zc_sprite_cut_fast(const RdZcFoot *f, const uint16_t thr[256], const RdZc
                           bool minified, int32_t ox, int32_t oy, int32_t pad, int32_t rect[4],
                           int32_t box[4]);
 
-/* the same answer, the live box kept from an earlier sprite where one had
-   the same table, footprint box, rule, grey and alpha (a puff's cell drawn
-   again: in the same command, in the next picture of the same frame), the
-   thresholds and the footprints read only where none is kept */
+/* the same answer from the kept cells: a footprint box of a table under a
+   rule and grey has its live box at every alpha worked out in one pass, at
+   its second asking (rd_zc_fast.c ZcCell), so a command's sprites, which
+   differ in alpha alone over a few cells of the image, and the pictures
+   after read no footprint */
 int rd_zc_sprite_cut_kept(const RdZcFoot *f, const RdZcRule *r, const RdZcSprite *s, bool minified,
                           int32_t ox, int32_t oy, int32_t pad, int32_t rect[4], int32_t box[4]);
-/* since the start: the sprites answered from a kept box, those worked out,
-   the footprints read for live boxes */
+/* the least alpha at which rd_zc_live(r, mtc, mta, grey, alpha) holds, 256
+   none (the cells' arithmetic) */
+uint32_t rd_zc_least_alpha(const RdZcRule *r, uint32_t grey, uint32_t mtc, uint32_t mta);
+/* since the start: the sprites answered from a kept cell, those that were not
+   (a scan, or the cell worked out), the footprints read */
 void rd__zc_box_work(uint64_t *found, uint64_t *made, uint64_t *read);
 
 #define ZC_FOOT_KEPT 8
@@ -90,9 +94,17 @@ void rd__zc_box_work(uint64_t *found, uint64_t *made, uint64_t *read);
    made from); NULL where it cannot be kept (the caller takes
    rd_zc_sprite_cut) */
 const RdZcFoot *rd__zc_foot_of(const RdZcImage *t);
+/* the same for a texture whose texels carry a stamp (RdTexRec.texels, given
+   once and moved by every change; 0 none): the hash and the compare only at a
+   stamp not seen */
+const RdZcFoot *rd__zc_foot_of_texels(const RdZcImage *t, uint64_t texels);
+/* the bytes of texels hashed for a table since the start */
+uint64_t rd__zc_foot_hashed(void);
 /* every kept table and copy freed (rd_shutdown: the end, a device rebuild,
-   a loss) */
+   a loss), and the cells */
 void rd__zc_foot_drop_all(void);
+/* the kept cells' bytes, 0 before the first */
+size_t rd__zc_cells_bytes(void);
 /* the tables kept now and their bytes (tables and copies) */
 void rd__zc_foot_kept(uint32_t *count, size_t *bytes);
 

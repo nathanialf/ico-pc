@@ -786,6 +786,8 @@ typedef struct RdTexRec {
     uint8_t gsNeed; /* the levels the Original preset's draws reach, base included
                      * (rd__tex_levels_scan, sticky), 0 none seen */
     uint8_t *gsChain;
+    uint64_t texels; /* a number no other texels had: given at the create, moved by every change
+                      * of them (what is worked out from pixels is kept under it, rd_zc_fast.h) */
 } RdTexRec;
 
 /* RdTexRec.mipUse bits */
