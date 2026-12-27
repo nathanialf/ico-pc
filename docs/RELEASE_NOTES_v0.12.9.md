@@ -18,6 +18,7 @@
 - The check that skips invisible smoke, dust and spray does less work. The picture is the same.
 - Crackling sound on computers with few processor cores: the game now switches to larger pieces of sound sooner when sound keeps being lost, and no longer forgets to do it. On those computers sounds come slightly later.
 - With Options > Effects > Fog off, the Enhanced preset above 1x left rows of small bright dots where two pieces of a room meet. They are now closed the way they are with Fog on. With MSAA a few can still show, as with Fog on. The Original preset is unchanged.
+- On arm64 Linux, loading a save state made before the game was last closed could end the game. It now loads, and so do states saved with earlier versions, some of them from their last checkpoint.
 - Pressing F12, or saving a picture for a bug report, no longer stops the game for seconds while the files are written.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
 - Extras > Models: some motion names showed a question mark in place of a bracket or a number.
