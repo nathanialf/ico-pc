@@ -3,17 +3,20 @@
  * game of the test's.  Before it the file includes state_keys.h,
  * state_rules.h and host_fs.h, has state_shot.inc's
  * shot_from_slot, shot_none and shot_move, and declares Copy with copy_live and copy_free, SEC_COUNT and SEC_SYMS, sample, now_header and
- * s_now, ico_gs_play_frames and the clocks.
+ * s_now, ico_gs_play_frames, the clocks, copy_rest and live_bytes, the
+ * device's memory (ico_diag_device_memory) and memory_short.
  *
  * Held in memory, not written: the way back is open only while the game has
  * not gone on from the load (state_keys.h), so it never outlives the run,
  * nothing waits for a file, and no other version ever reads one.  It is a
  * copy like a save's (every section but the symbols record, which only
  * another build needs), taken at the load's own quiescent point, so it goes
- * back through perform_load like any state of this run. */
+ * back through perform_load like any state of this run.  It is the load's own
+ * backup, not a second copy (kept_take); freed when the way back closes. */
 
 static struct {
     int held;
+    int paused;  /* it was taken on the pause menu */
     int picture; /* undo.png is the pause picture that went with it */
     Copy copy;
     IcoStateHeader h;
@@ -46,41 +49,149 @@ static void kept_drop(const char *why)
     fprintf(stderr, "state: the moment before the load is let go: %s\n", why);
 }
 
-/* every refusal of the load is past and nothing has changed yet; back: the
-   load is the way back, its moment handed over already (kept_stage) */
-static void kept_before_load(int back)
+/* Whether the device has the memory for the moment (bytes long): nothing is
+   known against it, or why not.  What holding it must not cost is the next
+   load, which reads its state into memory and copies the game before it
+   changes anything, both as large as the moment, so as much must still be
+   free beside it; and the system must not be asking for memory.  own: how
+   much of the moment is still to be allocated.  The figures are the device's
+   at this moment (Linux, Android: MemAvailable; unknown elsewhere, where a
+   failed allocation decides). */
+static int kept_room(uint64_t bytes, uint64_t own, char *why, size_t n)
 {
-    const double t0 = ico_thread_now_ms();
+    const uint64_t want = own + 2 * bytes;
+    long avail = -1, total = -1;
+
+    if (memory_short()) {
+        snprintf(why, n, "the system is low on memory");
+        return 0;
+    }
+    if (ico_diag_device_memory(&avail, &total) == 0 && avail >= 0 &&
+        (uint64_t)avail * 1024u < want) {
+        snprintf(why, n, "%ld MB available of %ld MB, and it needs %llu MB with the next load's",
+                 avail / 1024, total / 1024, (unsigned long long)(want >> 20));
+        return 0;
+    }
+    return 1;
+}
+
+static uint64_t kept_bytes(const Copy *c)
+{
+    uint64_t n = 0;
+    int i;
+
+    for (i = 0; i < SEC_COUNT; i++) {
+        n += c->n[i];
+    }
+    return n;
+}
+
+static void kept_not(const char *why)
+{
+    fprintf(stderr,
+            "state: the moment before the load is not kept (%s): the load goes on without a way "
+            "back\n",
+            why);
+}
+
+/* what goes with the moment's memory; read before the load changes it */
+static void kept_note(const IcoStateConds *c)
+{
+    (void)now_header();
+    s_kept.h = s_now;
+    s_kept.h.saved_at = (int64_t)time(NULL);
+    s_kept.h.play_frames = ico_gs_play_frames();
+    s_kept.h.stage_no = c->stage;
+    s_kept.h.main_tick = ico_host_main_ticks();
+    s_kept.h.vsync = ico_host_vsync_count();
+    s_kept.paused = c->paused;
+}
+
+static void kept_hold(void)
+{
+    s_kept.held = 1;
+    fprintf(stderr,
+            "state: the moment before the load kept in memory (stage %d, Main tick %u, %s): %.1f "
+            "MB, until the game goes on from the load\n",
+            s_kept.h.stage_no, s_kept.h.main_tick, s_kept.paused ? "paused" : "in play",
+            (double)kept_bytes(&s_kept.copy) / 1048576.0);
+}
+
+/* A load that puts memory back: every refusal is past, backup is its own copy
+   of the game as it is (what a load that fails goes back to), nothing has
+   changed yet.  That copy is the moment: once the load is done it is kept
+   instead of freed (kept_take), so the way back makes no second copy and
+   takes nothing the load needs.  Here the small sections only a state has
+   are added to it.  1: to be kept.  back: the load is the way back, its
+   moment handed over already (kept_stage). */
+static int kept_before_load(Copy *backup, int back)
+{
     IcoStateConds c;
 
     if (back) {
+        return 0;
+    }
+    if (!s_key_load) {
+        return 0;
+    }
+    sample(&c);
+    if (c.stage <= c.stage_title) {
+        return 0; /* no game to go back to */
+    }
+    if (copy_rest(backup) != 0) {
+        kept_not("memory ran out");
+        return 0;
+    }
+    kept_note(&c);
+    return 1;
+}
+
+/* that load is done, what it read freed: its backup becomes the moment */
+static void kept_take(Copy *backup, int keep)
+{
+    char why[160];
+
+    if (!keep) {
         return;
     }
+    if (!kept_room(kept_bytes(backup), 0, why, sizeof why)) {
+        kept_not(why);
+        return;
+    }
+    s_kept.copy = *backup;
+    memset(backup, 0, sizeof *backup);
+    kept_hold();
+}
+
+/* A load that continues from a checkpoint is the game's own, with no backup:
+   a copy of the moment is made, with the pause picture that goes with it */
+static void kept_before_checkpoint(void)
+{
+    const double t0 = ico_thread_now_ms();
+    IcoStateConds c;
+    char why[160];
+    uint64_t bytes;
+
     kept_drop("another load");
     if (!s_key_load) {
         return;
     }
     sample(&c);
     if (c.stage <= c.stage_title) {
-        return; /* no game to go back to */
-    }
-    if (copy_live(&s_kept.copy, NULL) != 0) {
-        fprintf(stderr, "state: the moment before the load could not be kept (memory ran out, or "
-                        "the scheduler is not at rest): the load goes on without a way back\n");
         return;
     }
-    (void)now_header();
-    s_kept.h = s_now;
-    s_kept.h.saved_at = (int64_t)time(NULL);
-    s_kept.h.play_frames = ico_gs_play_frames();
-    s_kept.h.stage_no = c.stage;
-    s_kept.h.main_tick = ico_host_main_ticks();
-    s_kept.h.vsync = ico_host_vsync_count();
-    s_kept.held = 1;
-    fprintf(stderr,
-            "state: the moment before the load kept in memory (stage %d, Main tick %u, %s): %.1f "
-            "ms\n",
-            c.stage, s_kept.h.main_tick, c.paused ? "paused" : "in play", ico_thread_now_ms() - t0);
+    bytes = live_bytes();
+    if (!kept_room(bytes, bytes, why, sizeof why)) {
+        kept_not(why);
+        return;
+    }
+    if (copy_live(&s_kept.copy, NULL) != 0) {
+        kept_not("memory ran out, or the scheduler is not at rest");
+        return;
+    }
+    kept_note(&c);
+    kept_hold();
+    fprintf(stderr, "state: ... copied in %.1f ms\n", ico_thread_now_ms() - t0);
 }
 
 /* the way back's sections, handed over: the moment is no longer held.
@@ -97,6 +208,18 @@ static IcoStateResult kept_stage(Copy *stage)
     return ICO_STATE_OK;
 }
 
+/* the pause picture that goes with the moment, beside it */
+static void kept_picture(void)
+{
+    char path[ICO_PATH_MAX];
+
+    if (s_kept.held) {
+        s_kept.picture = ico_state_slot_path(path, sizeof path, ico_state_dir(),
+                                             ICO_STATE_SLOT_KEPT, ".png") == 0 &&
+                         shot_move(path);
+    }
+}
+
 /* the load is done: the pause menu's pictures.  The game's own before the
    menu goes beside the kept moment and comes back with it. */
 static void shot_after_load(int slot)
@@ -109,13 +232,7 @@ static void shot_after_load(int slot)
         }
         return;
     }
-    if (s_kept.held) {
-        char path[ICO_PATH_MAX];
-
-        s_kept.picture = ico_state_slot_path(path, sizeof path, ico_state_dir(),
-                                             ICO_STATE_SLOT_KEPT, ".png") == 0 &&
-                         shot_move(path);
-    }
+    kept_picture();
     shot_from_slot(slot);
 }
 

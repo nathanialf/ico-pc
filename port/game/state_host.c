@@ -351,6 +351,9 @@ static void init(void)
             (void)ico_remove(left);
         }
     }
+    if (s_on) {
+        (void)ico_state_swap_recover(s_dir, ICO_STATE_SHORTCUT_SLOT);
+    }
     ico_host_at_shutdown(flush_at_exit);
     ico_report_set_capsule(capsule_report);
     fprintf(stderr,
@@ -747,6 +750,35 @@ static int copy_live(Copy *c, uint64_t *cap)
         }
     }
     return 0;
+}
+
+/* a load's backup (the memory, the registry, the scheduler) made a whole
+   state: the sections no roll back needs, small, from the live memory; the
+   symbols record is only another build's.  0, or -1 when memory ran out
+   (the backup is as good as it was) */
+static int copy_rest(Copy *c)
+{
+    size_t pobj_bytes = 0;
+    void **pobj = PObj_GetImageTables(&pobj_bytes);
+    StateRanges *rg;
+
+    (void)sec_dup(c, NULL, SEC_POBJ, pobj, pobj != NULL ? pobj_bytes : 0);
+    rg = (StateRanges *)sec_buf(c, NULL, SEC_RANGES, sizeof *rg);
+    if (rg != NULL) {
+        c->n[SEC_RANGES] = sizeof *rg;
+        fill_ranges(rg, pobj, pobj_bytes);
+    }
+    if (sec_buf(c, NULL, SEC_CKPT, ICO_CKPT_RECORD_BYTES) != NULL) {
+        c->n[SEC_CKPT] = ckpt_record(c->p[SEC_CKPT]);
+    }
+    return c->p[SEC_POBJ] != NULL && rg != NULL && c->p[SEC_CKPT] != NULL ? 0 : -1;
+}
+
+/* the large part of a copy of the live memory */
+static uint64_t live_bytes(void)
+{
+    return (uint64_t)ico_arena_size() + (s_gdata[ICO_GAME_DATA].hi - s_gdata[ICO_GAME_DATA].lo) +
+           (s_gdata[ICO_GAME_BSS].hi - s_gdata[ICO_GAME_BSS].lo) + reg_bytes(0) + reg_bytes(1);
 }
 
 /* --- states of other versions (state_xbuild.h) ------------------------------------ */
@@ -1180,6 +1212,14 @@ static unsigned s_list_gen; /* a save, a load or a delete since the listing */
 /* the save's picture and the pause picture (s_thumb, s_shot, thumb_poll,
    shot_poll) */
 #include "state_shot.inc"
+static int s_anchor_low; /* the system is low on memory (atomic; ico_state_anchor_low_memory) */
+
+/* the signal came and no poll has acted on it yet */
+static int memory_short(void)
+{
+    return __atomic_load_n(&s_anchor_low, __ATOMIC_ACQUIRE);
+}
+
 /* the moment a load by the shortcut replaces (s_kept, s_back) */
 #include "state_kept.inc"
 
@@ -1199,23 +1239,16 @@ static int save_syms(void *user, IcoStateSection *s, int n, char *why, size_t wh
     return 0;
 }
 
-/* The Quick save shortcut's save over a state: the old one's picture goes
-   with it (its file is moved by the writer, ico_state_file_keep_old), before
-   the new picture is written */
-static void replaced_picture(int slot, int back)
-{
-    char now[ICO_PATH_MAX], old[ICO_PATH_MAX];
+/* The Quick save shortcut's save over a state: the old one's picture waits
+   beside the slot (state_rules.h ico_state_picture_aside) while the new one
+   is written over its place, and goes where the old state went once the write
+   has said where that is */
+static int s_no_back; /* the last Quick save could not keep the state it replaced: what an
+                         earlier one kept is not what Bring back would say it is */
 
-    if (ico_state_slot_path(now, sizeof now, ico_state_dir(), slot, ".png") != 0 ||
-        ico_state_slot_path(old, sizeof old, ico_state_dir(), ICO_STATE_SLOT_REPLACED, ".png") !=
-            0) {
-        return;
-    }
-    if (back) {
-        (void)ico_rename_replace(old, now);
-    } else if (ico_rename_replace(now, old) != 0) {
-        (void)ico_remove(old); /* the old state had none: not another's */
-    }
+static void replaced_picture(int slot, IcoStatePicture where)
+{
+    (void)ico_state_picture_aside(ico_state_dir(), slot, where);
 }
 
 static void save_finished(const IcoStateWriteResult *w)
@@ -1287,9 +1320,16 @@ static void save_finished(const IcoStateWriteResult *w)
                     s_save.slot, x->plain, (unsigned long long)x->first_plain, x->plain_section);
         }
         if (s_save.keeps) {
+            s_no_back = !w->kept_old;
+            replaced_picture(s_save.slot,
+                             w->kept_old ? ICO_STATE_PICTURE_KEPT : ICO_STATE_PICTURE_GONE);
             fprintf(stderr,
-                    "state: slot %d: the state it held is kept (the Save "
-                    "states page puts it back)\n",
+                    w->kept_old
+                        ? "state: slot %d: the state it held is kept (the Save states page puts "
+                          "it back)\n"
+                        : "state: slot %d: the state it held could not be kept (its file could "
+                          "not be moved): it is replaced, and the Save states page offers no "
+                          "Bring back\n",
                     s_save.slot);
         }
         done(0, s_save.slot, ICO_STATE_OK, "");
@@ -1304,7 +1344,7 @@ static void save_finished(const IcoStateWriteResult *w)
             s_thumb.slot = s_thumb.copy = 0;
             free(s_thumb.px);
             s_thumb.px = NULL;
-            replaced_picture(s_save.slot, 1);
+            replaced_picture(s_save.slot, ICO_STATE_PICTURE_BACK);
         }
         done(0, s_save.slot, w->result, w->why);
     }
@@ -1457,6 +1497,9 @@ static void perform_save(int slot, int keep)
                        ico_path_kind(s_save.path, &size, &mtime) == 0 &&
                        ico_state_slot_path(old, sizeof old, ico_state_dir(),
                                            ICO_STATE_SLOT_REPLACED, ".ics") == 0;
+        if (s_save.keeps) {
+            (void)ico_state_swap_recover(ico_state_dir(), slot);
+        }
         ico_state_file_keep_old(s_save.keeps ? old : NULL);
     }
     /* the symbols record is made there first (save_syms), not here */
@@ -1468,7 +1511,7 @@ static void perform_save(int slot, int keep)
     }
     s_save.slot = slot;
     if (s_save.keeps) {
-        replaced_picture(slot, 0);
+        replaced_picture(slot, ICO_STATE_PICTURE_ASIDE);
     }
 #ifndef ICO_HEADLESS
     /* the picture: the pause picture's copy, else the next presented frame
@@ -1510,7 +1553,6 @@ static struct {
 } s_anchor;
 
 static int s_anchor_req; /* a write asked for (atomic) */
-static int s_anchor_low; /* the system is low on memory (atomic) */
 static IcoCapsuleSched s_capsched;
 
 static int capsule_path(char *out, size_t n, int set, const char *what)
@@ -3296,6 +3338,7 @@ static void ckpt_done(int ok, int stage, const char *why)
     }
     (void)stage;
     if (s_kept.held) {
+        kept_picture();
         ico_state_back_opened(&s_back, 1, 0, ico_thread_now_ms());
     }
     s_ckpt.loaded = 1;
@@ -3933,7 +3976,7 @@ static void load_checkpoint(int slot, const char *path, const IcoStateHeader *sa
             detail[0] != '\0' ? ": " : "", detail, plan.image_stage, saved->stage_no, plan.source,
             ico_thread_now_ms() - t0);
     ico_ckpt_state_free(&st);
-    kept_before_load(0);
+    kept_before_checkpoint();
     ico_ckpt_live_arm(&ap);
 }
 
@@ -4085,6 +4128,7 @@ static void perform_load(int slot)
     IcoStateXlate xl;
     IcoStateMiss miss;
     int xb = 0;
+    int keep; /* the backup becomes the moment the shortcut goes back to */
     const int kept = slot == ICO_STATE_SLOT_KEPT; /* the way back: from memory, no file */
     char path[ICO_PATH_MAX];
     char detail[512];
@@ -4332,8 +4376,14 @@ static void perform_load(int slot)
     ico_state_reloc_set_log(ico_opt_developer_mode());
     s_thumb.slot = s_thumb.th == NULL ? 0 : s_thumb.slot; /* no picture of the loaded game */
 
-    /* nothing has changed yet: the moment the shortcut's load leaves */
-    kept_before_load(kept);
+    if (!kept) {
+        kept_drop("another load"); /* its memory first: the backup needs as much */
+    }
+    if (s_key_load) {
+        /* RetroAchievements' progress into its block, for the backup to hold
+           once it is the moment kept (as copy_live) */
+        ico_ra_host_state_pack();
+    }
     ico_audio_lock();
 #ifndef ICO_HEADLESS
     live_tex = tex_HostNextSerial();
@@ -4362,6 +4412,8 @@ static void perform_load(int slot)
         done(1, slot, ICO_STATE_BUSY, "no memory for the backup, or the scheduler is not at rest");
         return;
     }
+    /* nothing has changed yet: the moment the shortcut's load leaves */
+    keep = kept_before_load(&backup, kept);
 
     /* the restore */
     put_memory(&stage, xb ? xv.block_off : NULL);
@@ -4512,6 +4564,7 @@ static void perform_load(int slot)
     }
     ico_xb_verdict_free(&xv);
     copy_free(&stage);
+    kept_take(&backup, keep);
     copy_free(&backup);
     s_list_gen++;
     ui_settings_sync_after_state_load();
@@ -4553,14 +4606,7 @@ static void perform_delete(int slot)
     }
     if (slot == ICO_STATE_SHORTCUT_SLOT) {
         /* cleared is cleared: the state its shortcut replaced goes too */
-        if (ico_state_slot_path(path, sizeof path, ico_state_dir(), ICO_STATE_SLOT_REPLACED,
-                                ".ics") == 0) {
-            (void)ico_remove(path);
-        }
-        if (ico_state_slot_path(path, sizeof path, ico_state_dir(), ICO_STATE_SLOT_REPLACED,
-                                ".png") == 0) {
-            (void)ico_remove(path);
-        }
+        ico_state_slot_clear(ico_state_dir(), slot);
     }
     s_list_gen++;
     if (!had) {
@@ -4632,6 +4678,7 @@ void ico_state_list(IcoStateSlotInfo out[ICO_STATE_SLOTS])
         int i, pending = 0;
 
         ico_state_list_dir(ico_state_dir(), now, cache);
+        cache[ICO_STATE_SHORTCUT_SLOT - 1].replaced &= !s_no_back;
         for (i = 0; i < ICO_STATE_SLOTS; i++) {
             if (cache[i].present &&
                 ((!cache[i].loadable && (cache[i].why_not == ICO_STATE_OTHER_BUILD ||
@@ -5052,8 +5099,6 @@ static void dev_dump(unsigned int tick)
             (unsigned long long)res.host_ids, bad ? ": a file could not be written" : "");
 }
 
-/* the value a [dev] tick key waits for is reached at this poll: the first
-   poll at or past it, again after a load brought the tick back below it */
 /* the Load state shortcut: a load that keeps the moment it leaves, or the
    way back to the one the last such load kept (state_keys.h) */
 static void perform_load_key(int slot)
@@ -5077,6 +5122,8 @@ static void perform_load_key(int slot)
     }
 }
 
+/* the value a [dev] tick key waits for is reached at this poll: the first
+   poll at or past it, again after a load brought the tick back below it */
 static int dev_reached(unsigned int at, unsigned int tick, unsigned int last)
 {
     return at != 0 && tick >= at && (last < at || last > tick);

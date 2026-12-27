@@ -1141,7 +1141,8 @@ endif()
 
 # state_keys: the Load state shortcut's way back (state_keys.c) and the moment
 # it goes back to (state_kept.inc) over a game of the test's; state_replaced:
-# the state the Quick save shortcut replaced in slot 1, kept and put back.
+# the state the Quick save shortcut replaced in slot 1, kept and put back, with
+# the writer and the rules compiled in so the file moves can fail in the test.
 # CPU only.
 foreach(_t state_keys state_replaced)
     add_executable(${_t}_test test/${_t}_test.c state_keys.c state_rules.c)
@@ -1153,6 +1154,11 @@ foreach(_t state_keys state_replaced)
         add_test(NAME ${_t} COMMAND ${_t}_test "${CMAKE_CURRENT_BINARY_DIR}/${_t}")
     endif()
 endforeach()
+target_compile_definitions(state_keys_test PRIVATE
+    ICO_STATE_HOST_SRC="${CMAKE_SOURCE_DIR}/port/game/state_host.c")
+target_sources(state_replaced_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform/state_file.c")
+target_compile_definitions(state_replaced_test PRIVATE ico_rename_replace=test_rename_replace
+                                                       ico_remove=test_remove)
 
 # state_shot: a save's picture and the pause picture (state_shot.inc) over a
 # renderer of the test's: a save while the pause picture is still asked for.

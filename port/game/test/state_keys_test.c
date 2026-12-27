@@ -9,7 +9,12 @@
  * The moment: every byte comes back, the pause picture with it; from the
  * title nothing is kept, a page's load keeps nothing and lets an older
  * moment go, no memory leaves the load to go on without one, and nothing is
- * left in the folder.  CPU only. */
+ * left in the folder.  The moment is the load's own backup, handed over, so a
+ * load has no copy to make for it; a device short of memory keeps none.
+ *
+ * And state_host.c's load itself, by its text: it makes its backup, hands it
+ * to the moment before it changes anything and keeps it once it is done.
+ * CPU only. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +42,9 @@ enum { TITLE = 1 };
 static unsigned char s_game[64];
 static int stage_no;
 static int s_paused, s_switch, s_no_memory;
+static int s_copies;         /* copies of the game made */
+static int s_low;            /* the system asks for memory */
+static long s_avail_kb = -1; /* what the device has free (-1: unknown) */
 static double s_ms = 5000.0;
 static IcoStateHeader s_now;
 static char s_dir[512];
@@ -52,26 +60,55 @@ const char *ico_state_dir(void)
     return s_dir;
 }
 
+static int memory_short(void)
+{
+    return s_low;
+}
+
+static int device_memory(long *avail, long *total)
+{
+    *avail = s_avail_kb;
+    *total = s_avail_kb < 0 ? -1 : 4096;
+    return s_avail_kb < 0 ? -1 : 0;
+}
+
+#define ico_diag_device_memory device_memory
+
+/* 3 MB as far as the device is asked, the size a copy says */
+enum { SAID_BYTES = 3 << 20 };
+
+static uint64_t live_bytes(void)
+{
+    return SAID_BYTES;
+}
+
+static int copy_rest(Copy *c)
+{
+    (void)c;
+    return s_no_memory ? -1 : 0;
+}
+
 static int copy_live(Copy *c, const uint64_t *cap)
 {
     (void)cap;
+    s_copies++;
     memset(c, 0, sizeof *c);
     if (s_no_memory) {
         return -1;
     }
     c->p[SEC_GAME] = malloc(sizeof s_game);
-    c->n[SEC_GAME] = sizeof s_game;
+    c->n[SEC_GAME] = SAID_BYTES;
     memcpy(c->p[SEC_GAME], s_game, sizeof s_game);
     return 0;
 }
 
 static void copy_free(Copy *c)
 {
+    s_frees += c->p[SEC_GAME] != NULL;
     for (int i = 0; i < SEC_COUNT; i++) {
         free(c->p[i]);
     }
     memset(c, 0, sizeof *c);
-    s_frees++;
 }
 
 static const IcoStateHeader *now_header(void)
@@ -133,30 +170,53 @@ static void picture(void)
     }
 }
 
-/* perform_load's order: the moment kept, the memory replaced, then the rest;
-   a loaded state is on the pause menu */
+/* perform_load's order: the backup, the moment noted, the memory replaced, the
+   backup kept as the moment or freed, then the rest; a loaded state is on the
+   pause menu */
 static void load(int slot)
 {
-    if (slot == ICO_STATE_SLOT_KEPT) {
-        Copy stage;
-        const IcoStateHeader h = s_kept.h;
+    Copy stage, backup;
+    int keep, no_memory = s_no_memory;
+    const int kept = slot == ICO_STATE_SLOT_KEPT;
+    const IcoStateHeader h = s_kept.h;
+
+    if (kept) {
         CHECK(kept_stage(&stage) == ICO_STATE_OK && stage.p[SEC_SYMS] != NULL,
               "every section is there");
-        kept_before_load(1);
+    } else {
+        kept_drop("another load");
+    }
+    s_no_memory = 0; /* the backup is the load's own need */
+    (void)copy_live(&backup, NULL);
+    s_no_memory = no_memory;
+    keep = kept_before_load(&backup, kept);
+    if (kept) {
         memcpy(s_game, stage.p[SEC_GAME], sizeof s_game);
         copy_free(&stage);
         stage_no = h.stage_no;
         s_paused = 0;
-        shot_after_load(slot);
-        kept_after_load(1);
-        return;
+    } else {
+        memset(s_game, 0x40 + slot, sizeof s_game);
+        stage_no = 20 + slot;
+        s_paused = 1;
     }
-    kept_before_load(0);
-    memset(s_game, 0x40 + slot, sizeof s_game);
-    stage_no = 20 + slot;
-    s_paused = 1;
+    kept_take(&backup, keep);
+    copy_free(&backup);
     shot_after_load(slot);
-    kept_after_load(0);
+    kept_after_load(kept);
+}
+
+/* a load that continues from a checkpoint: armed, then the game's own load
+   begins (ckpt_done); from the shortcut */
+static void loadCheckpoint(void)
+{
+    s_key_load = 1;
+    kept_before_checkpoint();
+    s_key_load = 0;
+    if (s_kept.held) {
+        kept_picture();
+        ico_state_back_opened(&s_back, 1, 0, s_ms);
+    }
 }
 
 /* the Load state shortcut, as perform_load_key */
@@ -256,10 +316,112 @@ static void testNotKept(void)
     CHECK(ico_state_last_load_kept(), "kept");
     const int frees = s_frees;
     load(3); /* the Save states page's */
-    CHECK(!s_kept.held && !s_back.open && s_frees == frees + 1, "a page's load lets it go");
+    CHECK(!s_kept.held && !s_back.open && s_frees == frees + 2,
+          "a page's load lets it go, and its own backup");
     after(1000.0);
     CHECK(key() == ICO_STATE_KEY_LOADS && stage_no == 21, "the shortcut is slot 1's again");
     kept_drop("the test ends");
+}
+
+/* what the way back costs: no copy of its own, and nothing on a device that
+   is short */
+static void testMemory(void)
+{
+    play(9);
+    s_copies = 0;
+    (void)key();
+    CHECK(s_copies == 1 && ico_state_last_load_kept(), "the load's one copy is the moment (%d)",
+          s_copies);
+    s_paused = 0;
+    after(1000.0);
+
+    s_low = 1;
+    play(9);
+    CHECK(key() == ICO_STATE_KEY_LOADS && stage_no == 21 && !ico_state_last_load_kept() &&
+              !s_kept.held,
+          "the system asks for memory: loaded, nothing kept");
+    s_low = 0;
+    /* twice the moment must stay free beside it: the next load's two copies */
+    play(9);
+    s_ms += 1000.0;
+    s_avail_kb = 2 * (SAID_BYTES / 1024) - 1;
+    CHECK(key() == ICO_STATE_KEY_LOADS && !s_kept.held, "a kilobyte short: nothing kept");
+    play(9);
+    s_avail_kb = 2 * (SAID_BYTES / 1024);
+    CHECK(key() == ICO_STATE_KEY_LOADS && ico_state_last_load_kept(), "enough: kept");
+    s_paused = 0;
+    after(1000.0);
+    /* a checkpoint's has the copy still to make */
+    play(9);
+    s_copies = 0;
+    loadCheckpoint();
+    CHECK(!s_kept.held && s_copies == 0, "a checkpoint's: not enough for the copy, none tried");
+    s_avail_kb = 3 * (SAID_BYTES / 1024);
+    loadCheckpoint();
+    CHECK(s_kept.held && s_copies == 1, "enough: copied");
+    s_avail_kb = -1;
+    kept_drop("the test ends");
+}
+
+/* a checkpoint load from the pause menu: its picture waits beside the moment */
+static void testCheckpointPicture(void)
+{
+    play(6);
+    s_paused = 1;
+    picture();
+    loadCheckpoint();
+    CHECK(there("undo.png") && !there("pause.png"), "the pause picture kept beside it");
+    s_from = 0;
+    after(1000.0);
+    CHECK(key() == ICO_STATE_KEY_GOES_BACK && s_from == ICO_STATE_SLOT_KEPT,
+          "and it comes back with it");
+    kept_drop("the test ends");
+}
+
+/* perform_load's text: each call once, in this order */
+static void testLoadText(void)
+{
+    static const char *const calls[] = {
+        "kept_drop(\"another load\")",
+        "backup.p[SEC_ARENA] = dup_bytes(",
+        "keep = kept_before_load(&backup, kept);",
+        "put_memory(&stage,",
+        "ico_sched_state_restore(&img, &rel)",
+        "copy_free(&stage);\n    kept_take(&backup, keep);\n    copy_free(&backup);",
+        "shot_after_load(slot);",
+        "kept_after_load(kept);",
+        "done(1, slot, ICO_STATE_OK, \"\");",
+    };
+    FILE *f = fopen(ICO_STATE_HOST_SRC, "rb");
+    char *t = (char *)calloc(1, 1u << 20);
+    const char *p, *end;
+
+    CHECK(f != NULL && t != NULL, "%s", ICO_STATE_HOST_SRC);
+    if (f == NULL || t == NULL) {
+        free(t);
+        return;
+    }
+    (void)!fread(t, 1, (1u << 20) - 1, f);
+    fclose(f);
+    for (char *q = t, *w = t; (*w = *q) != '\0'; q++) {
+        w += *q != '\r'; /* a checkout with Windows line ends */
+    }
+    p = strstr(t, "\nstatic void perform_load(int slot)\n{");
+    end = p != NULL ? strstr(p, "\n}\n") : NULL;
+    CHECK(end != NULL, "perform_load is there");
+    for (size_t i = 0; end != NULL && i < sizeof calls / sizeof calls[0]; i++) {
+        const char *at = strstr(p, calls[i]);
+
+        CHECK(at != NULL && at < end, "perform_load: \"%s\" after the one before", calls[i]);
+        if (at == NULL || at >= end) {
+            break;
+        }
+        p = at + 1;
+    }
+    /* and its other way, on from a checkpoint */
+    p = strstr(t, "    kept_before_checkpoint();\n    ico_ckpt_live_arm(&ap);");
+    CHECK(p != NULL, "a checkpoint load keeps the moment first");
+    free(t);
 }
 
 static void testRules(void)
@@ -301,5 +463,8 @@ int main(int argc, char **argv)
     testMoment();
     testPicture();
     testNotKept();
+    testMemory();
+    testCheckpointPicture();
+    testLoadText();
     return ico_check_summary("state_keys");
 }
