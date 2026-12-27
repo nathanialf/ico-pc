@@ -285,6 +285,7 @@ typedef struct RdCrackCounts {
     uint64_t afterMsaa;  /* of the filled, drawn on the MSAA resolve's picture */
     uint64_t pasted;     /* of the late, drawn first in the aura's paste pass */
     uint64_t afterAlpha; /* of the late, RGB alone after the glow's alpha sprites */
+    uint64_t noFog;      /* of the filled, in a picture without fog (rd_crack_nofog.c) */
     uint32_t last, max;
     float sx, sy;
     uint32_t rx, ry;

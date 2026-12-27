@@ -133,7 +133,9 @@
  *       (max K a replay; scale SXxSY; reach RXxRY texels[; F after ...]
  *       [; A after ...])
  *       (the same, counting: the tests, the replay tool's --stats)
- *   rd: crack fill: N fogged replays above 1x not filled (...)   (the same)
+ *       ("; W in a picture without fog" after the MSAA part where it was)
+ *   rd: crack fill: N replays above 1x not filled (...)   (the same)
+ *   rd: crack fill: a picture without fog (...): armed ...   (reported once)
  *   rd: crack fill: not drawn ...: <reason> (reported once)   (events)
  *   rd: crack fill: drawn as the first draw of the aura's paste pass ...,
  *       rd: crack fill: drawn after the glow's sprites that write SCENE's
@@ -148,6 +150,7 @@
 #include <string.h>
 
 #include "rd_bench.h"          /* the bench's switch below */
+#include "rd_crack_nofog.h"    /* a picture without fog: whether it takes the fill */
 #include "rd_crack_straight.h" /* the inside by straight-line entries (fullscreenAt) */
 #include "rd_floor.h"          /* the floor rows' quiet switch */
 #include "rd_fog_one.h"        /* the fill in the fog's pass (rd__crack_fill_at_fog) */
@@ -162,7 +165,7 @@
 /* crack_count_ps's block (blit.hlsl CRACK_BLOCK) */
 #define CRACK_BLOCK 16u
 
-enum { SKIP_MSAA, SKIP_DEPTH, SKIP_PIPES, SKIP_MEMORY, SKIP_COUNT };
+enum { SKIP_MSAA, SKIP_DEPTH, SKIP_PIPES, SKIP_MEMORY, SKIP_MSAA_NO_FOG, SKIP_COUNT };
 
 static const char *const kSkipWhy[SKIP_COUNT] = {
     ("the MSAA epoch is still open at the fog (a frame without a shadow: the fog may read the "
@@ -170,6 +173,8 @@ static const char *const kSkipWhy[SKIP_COUNT] = {
     "the scene's depth cannot be sampled on this device",
     "its shaders or pipelines are missing",
     "no memory for the copy of the scene's colour",
+    ("the MSAA epoch is still open after lists 4-6 (a frame without a shadow and without fog: "
+     "the filler runs after the MSAA resolve: DIVERGENCES.md VD-22)"),
 };
 
 /* why the switch is what it is (the state line) */
@@ -193,12 +198,13 @@ static struct {
     bool pending;
     uint32_t pendingReplay, pendingW, pendingH, pendingPitch;
     /* since start */
-    uint64_t filled, counted, pixels, skipped, late, afterMsaa;
+    uint64_t filled, counted, pixels, skipped, late, afterMsaa, noFog;
     uint32_t last, max;
     float sx, sy;
     uint32_t rx, ry;
     /* the 10 s block's (rd__crack_fill_block) */
-    uint64_t bFilled, bCounted, bPixels, bLate, bAfterMsaa, bTap, bGather, bSkip[SKIP_COUNT];
+    uint64_t bFilled, bCounted, bPixels, bLate, bAfterMsaa, bNoFog, bTap, bGather,
+        bSkip[SKIP_COUNT];
     uint32_t bMax;
     bool skipSaid[SKIP_COUNT];
     char noted[448]; /* the last state line */
@@ -224,7 +230,8 @@ static struct {
      * writes SCENE's colour or depth (the lamps plan: the mask skipped, the
      * lamps on WORK2's own depth) */
     bool deferred;
-    bool glow; /* the paste armed is the glow's (the fx plan's premultiplied add) */
+    bool glow;  /* the paste armed is the glow's (the fx plan's premultiplied add) */
+    bool noFog; /* armed without a fog (rd_crack_nofog.c) */
     uint64_t repeats;
     int flushWhy; /* why it is drawn in a pass of its own after all (RD_LATE_WHY_*) */
 } s_late;
@@ -548,6 +555,7 @@ void rd__crack_fill_counts(RdCrackCounts *out)
     out->skipped = s_cf.skipped;
     out->late = s_cf.late;
     out->afterMsaa = s_cf.afterMsaa;
+    out->noFog = s_cf.noFog;
     out->pasted = s_place.pasted;
     out->afterAlpha = s_place.alpha;
     out->sx = s_cf.sx;
@@ -584,6 +592,10 @@ void rd__crack_fill_block(void)
     if (s_cf.bAfterMsaa && at >= 0 && (size_t)at < sizeof(fold)) {
         at += snprintf(fold + at, sizeof(fold) - (size_t)at, "; %llu after the MSAA resolve",
                        (unsigned long long)s_cf.bAfterMsaa);
+    }
+    if (s_cf.bNoFog && at >= 0 && (size_t)at < sizeof(fold)) {
+        at += snprintf(fold + at, sizeof(fold) - (size_t)at, "; %llu in a picture without fog",
+                       (unsigned long long)s_cf.bNoFog);
     }
     /* FILLSWAP: the snapshots the swap took; the copies' reasons */
     uint64_t copied = 0;
@@ -630,15 +642,17 @@ void rd__crack_fill_block(void)
     const uint64_t *k = s_cf.bSkip;
     /* MSAA is a choice (its own line once a run); the others are not */
     if (k[SKIP_DEPTH] | k[SKIP_PIPES] | k[SKIP_MEMORY]) {
-        rd__log("crack fill: %llu fogged replays above 1x not filled (%llu in an open MSAA epoch, "
+        rd__log("crack fill: %llu replays above 1x not filled (%llu in an open MSAA epoch, "
                 "%llu without a sampleable depth, %llu without its pipelines, %llu without memory "
                 "for the colour's copy)",
-                (unsigned long long)(k[SKIP_MSAA] + k[SKIP_DEPTH] + k[SKIP_PIPES] + k[SKIP_MEMORY]),
-                (unsigned long long)k[SKIP_MSAA], (unsigned long long)k[SKIP_DEPTH],
-                (unsigned long long)k[SKIP_PIPES], (unsigned long long)k[SKIP_MEMORY]);
+                (unsigned long long)(k[SKIP_MSAA] + k[SKIP_MSAA_NO_FOG] + k[SKIP_DEPTH] +
+                                     k[SKIP_PIPES] + k[SKIP_MEMORY]),
+                (unsigned long long)(k[SKIP_MSAA] + k[SKIP_MSAA_NO_FOG]),
+                (unsigned long long)k[SKIP_DEPTH], (unsigned long long)k[SKIP_PIPES],
+                (unsigned long long)k[SKIP_MEMORY]);
     }
-    s_cf.bFilled = s_cf.bCounted = s_cf.bPixels = s_cf.bLate = s_cf.bAfterMsaa = s_cf.bTap =
-        s_cf.bGather = 0;
+    s_cf.bFilled = s_cf.bCounted = s_cf.bPixels = s_cf.bLate = s_cf.bAfterMsaa = s_cf.bNoFog =
+        s_cf.bTap = s_cf.bGather = 0;
     s_place.bPasted = s_place.bAlpha = s_place.bBorder = 0;
     s_cf.bMax = 0;
     memset(s_cf.bSkip, 0, sizeof(s_cf.bSkip));
@@ -1259,6 +1273,27 @@ void rd__crack_fill_test_mode(int mode)
     s_fogTestMode = mode;
 }
 
+/* the fill armed on SCENE (tc) for this replay, or why not said */
+static bool arm(const RdTargetRec *tc, int msaa, bool noFog)
+{
+    if (msaa == RD_CRACK_MSAA_OPEN) {
+        skip(noFog ? SKIP_MSAA_NO_FOG : SKIP_MSAA, tc);
+        return false;
+    }
+    if (!tc->withDepth || !tc->depth.id || !tc->depthSampled || !tc->color.id ||
+        tc->format != RHI_FMT_RGBA8_UNORM) {
+        skip(SKIP_DEPTH, tc);
+        return false;
+    }
+    s_late.armed = true;
+    s_late.alpha = s_late.paste = s_late.taken = s_late.deferred = s_late.glow = false;
+    s_late.flushWhy = 0;
+    s_late.replay = g_rd.replayCounter;
+    s_late.resolved = msaa == RD_CRACK_MSAA_RESOLVED;
+    s_late.noFog = noFog;
+    return true;
+}
+
 void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
 {
     harvest(false);
@@ -1270,20 +1305,22 @@ void rd__crack_fill(Replay *r, RdTargetRec *tc, const RdTargetRec *tz, int msaa)
         (rd__fog_exact() && !rd__fog_probe_wanted())) {
         return;
     }
-    if (msaa == RD_CRACK_MSAA_OPEN) {
-        skip(SKIP_MSAA, tc);
+    (void)arm(tc, msaa, false);
+}
+
+void rd__crack_fill_no_fog(void)
+{
+    const RdTargetRec *tc = rd__crack_nofog_wanted() ? sceneRec() : NULL;
+    if (!tc || s_fogTestMode == 2) {
         return;
     }
-    if (!tc->withDepth || !tc->depth.id || !tc->depthSampled || !tc->color.id ||
-        tc->format != RHI_FMT_RGBA8_UNORM) {
-        skip(SKIP_DEPTH, tc);
-        return;
+    harvest(false);
+    static bool s_said;
+    if (arm(tc, rd__replay_crack_msaa(), true) && !s_said) {
+        s_said = true;
+        rd__log("crack fill: a picture without fog (Fog off, or a room that has none): armed by "
+                "the room's own draws, after lists 4-6 as with fog (reported once)");
     }
-    s_late.armed = true;
-    s_late.alpha = s_late.paste = s_late.taken = s_late.deferred = s_late.glow = false;
-    s_late.flushWhy = 0;
-    s_late.replay = g_rd.replayCounter;
-    s_late.resolved = msaa == RD_CRACK_MSAA_RESOLVED;
 }
 
 bool rd__crack_fill_may(const RdStateBlock *st)
@@ -1335,6 +1372,8 @@ static void fillCounted(bool pasted)
     const bool resolved = s_late.resolved;
     s_cf.late++;
     s_cf.bLate++;
+    s_cf.noFog += s_late.noFog;
+    s_cf.bNoFog += s_late.noFog;
     s_cf.afterMsaa += resolved;
     s_cf.bAfterMsaa += resolved;
     if (pasted) {

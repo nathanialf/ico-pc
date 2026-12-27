@@ -199,7 +199,8 @@ add_library(ico_render STATIC
     rd_blur_texels.c # the texels a staticBlur sprite reads (rd_replay.c blurSnapArea's helpers)
     rd_const_read.c # a sprite whose source holds only its clear drawn in that colour
     rd_core.c
-    rd_crack_fill.c # above 1x: the pixels no draw covered between drawn ones, before the fog
+    rd_crack_fill.c # above 1x: the pixels no draw covered between drawn ones
+    rd_crack_nofog.c # and which pictures without fog take that fill
     rd_crt.c # the CRT filter at present time
     rd_fsr1.c # Upscaling: FSR 1.0 (AMD FidelityFX Super Resolution 1.0) at present time
     rd_jitter.c # the scene's sub-pixel jitter after the GS's snap (a temporal upscaler's; [dev] jitter_test)
@@ -3766,6 +3767,8 @@ include(rd_start_frame.cmake)
 include(rd_switch_mem.cmake)
 # a capture's character draws in words (rd_shot_draws.c; issue 243)
 include(rd_shot_draws.cmake)
+# the crack fill in a picture without fog (rd_crack_nofog_test.c)
+include(rd_crack_nofog.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

@@ -602,6 +602,15 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   listed, in that order before the hidden ones, and 15 rows counted. Textures: the counts line, the failed ones by name with why, the replaced ones
   by name, the table bounded at 256. The cost of a busy tick (3000 draws of 300 meshes, 60 box
   drops, 100 skips) over 2000 ticks, printed and under 250 us.
+- `rd_crack_nofog_test.c` (ctest `rd_crack_nofog`, `_gl`, `_gles`, `_tiler` on a tile-based GPU's
+  limits and `_poison` with what the store plan leaves out of memory cleared to another value;
+  `port/render/rd_crack_nofog.cmake`): the crack fill in a picture without fog
+  ([RENDER_POST.md](RENDER_POST.md#without-fog)). Two VU meshes meet on a slanted line and share no
+  corner on it, over a bright background. At Enhanced 2x without fog the background's dots along the
+  line are gone with the fill, each in the colour of a texel beside it, nothing else and no depth
+  changed, in one pass; after the glow's two alpha sprites the same picture; under a fog one fill,
+  the fog's own; none for the same triangles drawn without the VU (a film, a menu) and in a kept
+  picture; under Original at 1x the dots stay. 77 without a device.
 - `rd_switch_mem_test.c` (ctest `rd_switch_mem`, 3 s; Linux with glibc, not under a sanitizer): what
   the process holds over Graphics API switches (issue 243). The renderer made and ended on Vulkan
   (lavapipe) and OpenGL (llvmpipe) in turn, twice, with the start-up pipeline set, through the

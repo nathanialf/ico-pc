@@ -4181,6 +4181,14 @@ static bool fogLocalFor(const Replay *r, uint32_t zid, const RdTargetRec *tz, co
            !s_ms.active && !(s_ms.want > 1u && !s_ms.ended) && g_rd.dstMode == RD_BLEND_EXACT_OFF;
 }
 
+/* the MSAA epoch where the crack fill is armed (rd_replay.h RD_CRACK_MSAA_*) */
+int rd__replay_crack_msaa(void)
+{
+    return s_ms.active  ? RD_CRACK_MSAA_OPEN
+           : s_ms.ended ? RD_CRACK_MSAA_RESOLVED
+                        : RD_CRACK_MSAA_NONE;
+}
+
 static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
 {
     r->dateStNow = 0; /* no DATE here: the passes keep their own tests */
@@ -4257,10 +4265,7 @@ static void doFog(Replay *r, const RdFrame *f, const RdCmd *c)
     /* above 1x the pixels no draw covered between drawn ones: armed here,
      * drawn after lists 4-6 (rd_crack_fill.c); not while the MSAA epoch is
      * open, on the resolved picture once it closed (list 3's shadow count) */
-    rd__crack_fill(r, tc, tz,
-                   s_ms.active  ? RD_CRACK_MSAA_OPEN
-                   : s_ms.ended ? RD_CRACK_MSAA_RESOLVED
-                                : RD_CRACK_MSAA_NONE);
+    rd__crack_fill(r, tc, tz, rd__replay_crack_msaa());
     /* the GS's BITBLT of the Z buffer to 0x2800: the depth in place, its
      * copy, its words or the pass's own depth attachment (g_rd.fogPath);
      * the pass below binds the colour target alone but on the local read,
@@ -5504,6 +5509,9 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
         const RdCmdList *list = &f->lists[l];
         if (l == RD_HOLD_LIST) {
             rd__hold_list(&r, l); /* the paused scene's copy, or its copy back (rd_hold.c) */
+        }
+        if (l == RD_CRACK_LATE_LIST) {
+            rd__crack_fill_no_fog(); /* no fog armed the crack fill (rd_crack_nofog.c) */
         }
         rd__floor_list(l, &r.st); /* the rc bench's floor row (rd_floor.h) */
         /* the rc bench's adreno row (rd_adreno_rows.h): its state, its draw */

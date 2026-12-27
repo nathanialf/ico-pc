@@ -313,7 +313,10 @@ bool rd__blur_smooth_sprite(Replay *r, const RdFrame *f, const RdCmd *c);
  *                   and the fill drawn in it
  *   rd__crack_fill_paste_late  the paste drawn another way: the fill's own
  *                   pass first (why for the log)
- * rd__crack_fill_may (the store plan's scan): a fog under state st may arm it */
+ * rd__crack_fill_may (the store plan's scan): a fog under state st may arm it
+ * rd__replay_crack_msaa (rd_replay.c): RD_CRACK_MSAA_* as the walk stands
+ * rd__crack_fill_no_fog  the walk, at the start of list 7: arms the fill in a
+ *                   picture without fog that takes it (rd_crack_nofog.h) */
 enum {
     RD_CRACK_MSAA_NONE,     /* no MSAA, or the epoch not opened yet: single-sampled */
     RD_CRACK_MSAA_OPEN,     /* the epoch open at the fog (per-sample fog): not drawn */
@@ -333,6 +336,8 @@ bool rd__crack_fill_glow_due(void);
 void rd__crack_fill_in_pass(Replay *r, uint32_t tdId);
 void rd__crack_fill_paste_late(Replay *r, const char *why);
 bool rd__crack_fill_may(const RdStateBlock *st);
+int rd__replay_crack_msaa(void);
+void rd__crack_fill_no_fog(void);
 /* FILLSWAP and CRACKTAP (rd_crack_fill.c): the swap's start-up self-test
  * (rd_fog_path.c, with the other self-tests; true when it passed or had
  * nothing to check), its result (0 not run, 1 passed, 2 failed), and the

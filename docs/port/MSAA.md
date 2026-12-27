@@ -218,6 +218,7 @@ make either module offers no MSAA count, the supersampling ones stay (`port/rend
 | `msaa: msaa_resolve_ps was not made on this device ...` | start-up, a module missing |
 | `rd: crack fill: on above 1x (...); [dev] crack_fill = false turns it off (drawn after the MSAA resolve)` | the first fill on the resolved picture (`port/render/rd_crack_fill.c`); the 10 s summary adds `; A after the MSAA resolve`, `rd_replay_tool --stats` `; F fills after the MSAA resolve` |
 | `rd: crack fill: not drawn on SCENE at scale SXxSY: the MSAA epoch is still open at the fog (...) (reported once)` | a fog inside the open epoch |
+| `rd: crack fill: not drawn on SCENE at scale SXxSY: the MSAA epoch is still open after lists 4-6 (...) (reported once)` | the same in a picture without fog |
 
 ## Tests
 
