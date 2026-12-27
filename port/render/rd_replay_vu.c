@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../core/region.h" /* ico_region: the June 2001 demo draws its own VU programs */
+#include "rd_batch_cull.h"
 #include "rd_glow_source.h"
 #include "rd_later.h" /* the merge builds compiled after the start (OpenGL) */
 #include "rd_internal.h"
@@ -2646,6 +2647,7 @@ static bool vuSource(const RdFrame *f, const RdCmd *c, VuSource *s)
         vcb->mark[1] = p.batchCount >= 2 ? ICO_VU_MARK_JOINED : 0u;
     }
     s->p = p;
+    rd__bc_range(c, &s->p); /* the batches that draw (rd_batch_cull.h) */
     s->m = m;
     s->bonesOff = bonesOff;
     s->streamBuf = streamBuf;
@@ -5126,7 +5128,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         return;
     }
     rd__sprice_tex(c, &ds); /* the rc bench's 1 x 1 texture row (rd_sheet_price.h) */
-    const RdVuPayload p = src->p;
+    RdVuPayload p = src->p;
     RdMeshRec *m = src->m;
     /* the command's VuCB where its source holds it, read in place; copied
        only where the pre-pass's record words go over it (vuPreRecord), and
@@ -5211,9 +5213,11 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
         (c->u[3] & RD_VU_PREV) != 0u && c->type != RDC_PARTICLES) {
         s_vel.noRecord++;
     }
-    const RhiBuffer streamBuf = src->streamBuf, indexBuf = src->indexBuf;
+    const RhiBuffer streamBuf = src->streamBuf;
+    RhiBuffer indexBuf = src->indexBuf;
     const uint64_t streamBufSize = src->streamBufSize, streamOff = src->streamOff;
-    const uint64_t streamSize = src->streamSize, indexOff = src->indexOff;
+    const uint64_t streamSize = src->streamSize;
+    uint64_t indexOff = src->indexOff;
     const uint64_t bonesOff = src->bonesOff;
 
     if (g_rdWin.first && g_rdWin.drawLast) {
@@ -5335,7 +5339,7 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     if (!g2.id) {
         return;
     }
-    const VuIdx mix = {indexBuf, indexOff, m->index, 0, 0, NULL, NULL, 0};
+    VuIdx mix = {indexBuf, indexOff, m->index, 0, 0, NULL, NULL, 0};
     uint32_t last = p.firstBatch + p.batchCount;
     if (last > m->batchCount || p.batchCount == 0) {
         last = m->batchCount;
@@ -5399,6 +5403,16 @@ static void doVuDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     const uint32_t bothOr = ICO_VU_CUT_ONLY | ICO_VU_KICK_ONLY;
     s_cpy.copiesStack++; /* its copy the copying form made */
     const bool onceMarks = (scissorOnce || splitOnce) && !cmdUncut && s_velArm == NULL;
+    /* a batch inside the range left out: the others' lists by themselves */
+    RdMeshRec *const left =
+        rd__bc_view(c, m, !s_plainArm && !(pre && pre->cmpN),
+                    nativeAsks && cmdWhy < 0 && !onceMarks, &indexBuf, &indexOff, &p.batchCount);
+    if (left) {
+        m = left;
+        p.firstBatch = 0;
+        last = p.batchCount;
+        mix = (VuIdx){indexBuf, indexOff, m->index, 0, 0, NULL, NULL, 0};
+    }
     bool refOnly = false; /* the once draw refused: the reference's draws */
     if (p.clip != RD_VU_CLIP_SCISSOR || scissorOnce) {
         const RdVuBatchRec *b0 = &m->batches[p.firstBatch], *b1 = &m->batches[last - 1];

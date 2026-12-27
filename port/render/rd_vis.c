@@ -118,6 +118,7 @@
 #include "rd_occ_pay.h" /* the occlusion test kept where it pays (issue 230) */
 #include "rd_perf_hooks.h"
 #include "rd_tex_decode.h" /* rdtex__settle_jobs */
+#include "rd_batch_cull.h"
 #include "rd_vis.h"
 #include "rd_vis_cost.h" /* the walks' sums for the 10 s line */
 #include "shader_consts.h"
@@ -618,6 +619,9 @@ typedef struct VisEntry {
     RdVisBox *bb;
     uint32_t batchN;
     bool bbTried, bbOk;
+    /* the walk that bounded a stream written over an older one of the mesh
+     * (0: the mesh's first), rd_batch_cull.h */
+    uint32_t again;
     /* a triangle of the mesh carries the later mark (vu_later_out raises
      * its depth), for the marks at laterMarks (markCount bytes) */
     const uint8_t *laterMarks;
@@ -629,6 +633,7 @@ static struct {
     int mode;    /* RD_VIS_*: rd__vis_init's, or a test's */
     int forced;  /* rd__vis_set_mode's, -1 none */
     bool inited; /* rd__vis_init ran (the mode read) */
+    uint32_t walks;
     RdFrame shadow;
     const RdFrame *src;
     RdCmd *cmds[RD_LIST_COUNT];
@@ -694,7 +699,8 @@ static const char *const s_whyNames[RD_VIS_WHY_COUNT] = {"skipped by the stream'
                                                          "one-batch mesh reaches",
                                                          "code 34 reaches",
                                                          "occluded",
-                                                         "kept: may close the MSAA epoch"};
+                                                         "kept: may close the MSAA epoch",
+                                                         "skipped batch by batch"};
 
 /* rd.h RdPerfRecord.cullHizOcc: the occluder candidates' reasons, in this
  * order */
@@ -996,6 +1002,7 @@ static VisEntry *entryOf(uint32_t id, const RdMeshRec *m)
         e->stream == (const void *)m->stream) {
         return e;
     }
+    e->again = e->id == id ? s_vis.walks : 0u;
     e->id = e == &s_vis.scratch ? 0u : id;
     e->serial = m->streamSerial;
     e->vertexCount = m->vertexCount;
@@ -1859,6 +1866,27 @@ static void hizCollect(VisWalk *w, const RdFrame *f, int keep)
     w->n.hizMs += dt;
 }
 
+/* mesh command c, kept whole: its batches one by one (rd_batch_cull.h);
+ * true: none of them draws anything */
+static bool batchesOut(const VisWalk *w, const RdCmd *c, const RdStateBlock *st, const VisDraw *d)
+{
+    const RdMeshRec *m = rd__mesh_rec(c->u[0]);
+    const RdTargetRec *tc = rd__target_rec(st->color);
+    const RdVisBox *bb = m && tc ? hizBatchBoxes(c->u[0], m) : NULL;
+    if (!bb || entryOf(c->u[0], m)->again == s_vis.walks) {
+        return false; /* no boxes kept, or a stream written for this picture */
+    }
+    const uint8_t *pay = w->f->payload + c->u[1];
+    RdVuPayload p;
+    memcpy(&p, pay, sizeof(p));
+    float mem[36][4];
+    memcpy(mem, pay + sizeof(p), sizeof(mem));
+    const uint32_t end = p.firstBatch + p.batchCount;
+    const uint32_t last = end > m->batchCount || p.batchCount == 0 ? m->batchCount : end;
+    const RdVisRect r = rd__vis_rect(st->gsW, st->gsH, tc->w, tc->h);
+    return rd__bc_command(c, m, &p, (const float (*)[4])mem, p.firstBatch, last, &d->box, bb, &r);
+}
+
 static void visWalk(void *user, int list, uint32_t index, const RdCmd *c, const RdStateBlock *st)
 {
     VisWalk *w = user;
@@ -1877,6 +1905,10 @@ static void visWalk(void *user, int list, uint32_t index, const RdCmd *c, const 
     }
     if (v == RD_VIS_KEEP && list == 0 && s_hiz.active) {
         v = hizDraw(w, index, c, st, &d);
+    }
+    if (v == RD_VIS_KEEP && c->type == RDC_MESH && d.have && batchesOut(w, c, st, &d)) {
+        v = RD_VIS_NEAR;
+        s_vis.whyCur = RD_VIS_WHY_SKIP_BATCHES;
     }
     w->n.byVerdict[v]++;
     s_vis.why[s_vis.whyCur]++;
@@ -1967,6 +1999,7 @@ void rd__vis_bench_row(int row, uint32_t dry)
 const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
 {
     s_vis.src = NULL;
+    rd__bc_begin();
     if (f) {
         rd__ledger_picture(f->number); /* the stage's pictures, whatever the mode */
     }
@@ -1984,12 +2017,14 @@ const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
     memset(&w, 0, sizeof(w));
     w.f = f;
     s_vis.nSkip = 0;
+    s_vis.walks = s_vis.walks == UINT32_MAX ? 1u : s_vis.walks + 1u;
     s_cornerDone = s_cornerAll = 0; /* this walk's (the tests' own calls before it dropped) */
     hizCollect(&w, f, keep);
     const bool hizRan = s_hiz.active;
     RdStateBlock st = f->startState;
     rd__walk(f, keep, &st, visWalk, &w);
     s_hiz.active = false;
+    rd__bc_end();
     const RdFrame *out = f;
     if (s_vis.nSkip) {
         /* the shadow: the frame, its lists with a skipped command copied */
@@ -2031,11 +2066,11 @@ const RdFrame *rd__vis_frame(const RdFrame *f, int keep)
             w.noMemory = true;
             w.n.byVerdict[RD_VIS_KEEP] += w.n.skipped;
             w.n.skipped = w.n.frustum = w.n.occluded = 0;
-            s_vis.why[RD_VIS_WHY_KEEP_MESH_1] += s_vis.why[RD_VIS_WHY_SKIP_WHOLE] +
-                                                 s_vis.why[RD_VIS_WHY_SKIP_RANGE] +
-                                                 s_vis.why[RD_VIS_WHY_OCCLUDED];
+            s_vis.why[RD_VIS_WHY_KEEP_MESH_1] +=
+                s_vis.why[RD_VIS_WHY_SKIP_WHOLE] + s_vis.why[RD_VIS_WHY_SKIP_RANGE] +
+                s_vis.why[RD_VIS_WHY_OCCLUDED] + s_vis.why[RD_VIS_WHY_SKIP_BATCHES];
             s_vis.why[RD_VIS_WHY_SKIP_WHOLE] = s_vis.why[RD_VIS_WHY_SKIP_RANGE] = 0;
-            s_vis.why[RD_VIS_WHY_OCCLUDED] = 0;
+            s_vis.why[RD_VIS_WHY_OCCLUDED] = s_vis.why[RD_VIS_WHY_SKIP_BATCHES] = 0;
         }
     }
     if (w.noMemory) {

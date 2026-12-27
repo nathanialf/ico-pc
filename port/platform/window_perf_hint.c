@@ -31,6 +31,9 @@ static void cpu_line(int hint, double targetMs, double cpuMs, double gpuMs, unsi
     l.hintReports = reports;
     (void)rd_vis_cost_text(&l, line, sizeof(line));
     fprintf(stderr, "window: %s\n", line);
+    /* the batches left out of the kept commands (rd_batch_cull.h) */
+    (void)rd__bc_text(line, sizeof(line));
+    fprintf(stderr, "window: %s\n", line);
 }
 
 #ifdef __ANDROID__

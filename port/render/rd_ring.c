@@ -5,6 +5,7 @@
 
 #include "rd_internal.h"
 #include "rd_ring.h"
+#include "rd_batch_cull.h"
 #include "rd_diag_notes.h" /* the grow line's words */
 #include "rd_mblur_axis.h"
 #include "rd_mesh.h"
@@ -221,6 +222,7 @@ static void vuNeed(const RdFrame *f, const RdCmd *c, bool worst, RdRingTerms *t,
         /* its range once more in a merged run (a cut and a kick draw take it
            twice) */
         t->lists += rangeIndices(m, &p) * 4u * (cut && (worst || !native) ? 2u : 1u) + 16u;
+        t->lists += rd__bc_ring_bytes(c); /* its batches left, a list of their own */
         /* the tests' plain draw's corners and lists (rd_plain_draw.h) */
         const uint64_t plain = rd__plain_ring_bytes(m->indexCount);
         blocks += plain;

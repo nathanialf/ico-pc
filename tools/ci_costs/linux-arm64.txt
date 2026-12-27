@@ -455,6 +455,12 @@ rd_aura_paste_ab 755.06
 rd_aura_rows 0.01
 rd_aura_rows_ab 347.59
 rd_aura_rows_sabotage 347.59
+rd_batch_cull 9.20  # estimate: 4.6 s on the build PC (linux-x64, gcc) times 2
+rd_batch_cull_room 12.00  # estimate: 6 s on the build PC (linux-x64, gcc) times 2
+rd_batch_cull_room_gl 12.00  # estimate: 6 s on the build PC (linux-x64, gcc) times 2
+rd_batch_cull_room_gles 12.00  # estimate: 6 s on the build PC (linux-x64, gcc) times 2
+rd_batch_cull_room_gles_ref 12.00  # estimate: 6 s on the build PC (linux-x64, gcc) times 2
+rd_batch_cull_room_ref 12.00  # estimate: 6 s on the build PC (linux-x64, gcc) times 2
 rd_bench 0.00
 rd_bench_ab 500.56
 rd_bench_hist_ab 108.84

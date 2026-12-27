@@ -7,6 +7,8 @@ target_sources(ico_render PRIVATE rd_vis_cost.c)
 # rd_walk_cost.h: the walk's CPU counts (the pre-pass's parts and its
 # pipelines' memo) and their clauses of the same line; pure
 target_sources(ico_render PRIVATE rd_walk_cost.c)
+# rd_batch_cull.h: the batches left out of the kept commands, and its tests
+include(rd_batch_cull.cmake)
 # rd_cmd_skip.h: a VU draw's plan kept by its every input word, and its tests
 include(rd_cmd_skip.cmake)
 # rd_walk_keep.h: a VU pass's DrawCB kept by its every input word, and its tests
