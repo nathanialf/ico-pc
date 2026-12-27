@@ -945,8 +945,9 @@ typedef struct RdMeshRec {
     uint8_t facingWhy;
     uint32_t indexCount;
     RdVuBatchRec *batches;
-    uint32_t lastUsed;   /* g_rd.frameCounter of the last draw recorded */
-    uint32_t replaySeen; /* g_rd.replayCounter of the replay that uploaded it */
+    uint32_t lastUsed;    /* g_rd.frameCounter of the last draw recorded */
+    uint32_t replaySeen;  /* g_rd.replayCounter of the replay that uploaded it */
+    uint32_t ringCounted; /* and of the last whose estimate counted its upload (rd_ring.c) */
     uint64_t ringStream, ringIndex;
     /* the device copy (rd_mesh.c's arena, rd_upload.c
      * rd__upload_meshes): the stream and its marks in the span gpuOff ..
@@ -4240,7 +4241,7 @@ void rd__bind_epoch_next(void);
  * work.  False when the ring cannot be had. */
 bool rd__begin_own_frame(uint64_t ringBytes);
 /* Tests only: a ring larger than this many bytes (0: none) cannot be made,
- * as on a device whose upload memory is full (rd_upload.c rd__ensure_ring). */
+ * as on a device whose upload memory is full (rd_ring.c rd__ensure_ring). */
 extern uint64_t g_rdRingFailOver;
 /* Ring allocation for the frame being replayed. */
 uint64_t rd__ring_alloc(uint64_t size, uint64_t align);
@@ -4327,13 +4328,18 @@ static inline bool rd__date_draw_stencil(uint8_t m)
 RdPipeKeyInt rd__blur_fold_key(const RdStateBlock *s, RhiFormat colorFmt);
 bool rd__stencil_ops_packed(RdStencilWindow *w, uint32_t depth, bool whole, RhiLoadOp depthLoad,
                             RhiLoadOp *stencilLoad, RhiStoreOp *stencilStore);
-/* rd_upload.c, for the replay: the ring a frame needs (its commands, plus
- * rd__texture_ring_bytes), the slot's ring grown to at least `need` (false,
+/* rd_ring.c and rd_upload.c, for the replay: the ring a frame needs (its commands
+ * and the uploads it makes, rd_ring.h), the slot's ring grown to at least `need` (false,
  * keeping the old ring, when it cannot be had), the dirty textures' upload
  * into the replay's list, the static meshes' upload into the device arena,
  * and the first clear of the targets with a new texture. */
 uint64_t rd__estimate_ring(const RdFrame *f, int keep, bool look); /* look: rd__tex_need_begin's */
 bool rd__ensure_ring(uint64_t need);
+/* the room command c about to be replayed can need where the ring has less, 0
+ * where it fits; held: the bytes of the runs held open (drawn before it),
+ * aa1: PRIM.AA1 in force.  The held VU run is drawn before the larger ring
+ * takes over: its bind groups name the ring it was taken for. */
+uint64_t rd__ring_short(const RdFrame *f, const RdCmd *c, bool aa1, uint64_t held);
 /* the shrink rule: a slot whose need stayed under a quarter of its ring for
  * this many replays in a row is remade at half, never under the floor (the
  * start size, 4 MB, is below it: the floor stops shrinking only) */

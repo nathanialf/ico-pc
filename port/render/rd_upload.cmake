@@ -8,6 +8,14 @@
 #                        the draw merge
 #   rd_upload_grow       test/rd_upload_grow.cmake: a texture whose levels grow
 #                        from frame to frame; _gl on OpenGL
+#   rd_upload_ring       rd_ring_test.c: the upload ring's estimate against
+#                        what synthetic pictures write, no ring made anew in
+#                        settled ones; _gl on OpenGL, _gles on OpenGL ES without
+#                        buffer storage, where no byte is sent as a ring is made
+#   rd_upload_ring_small, _gl, _gles  a ring too small in the middle of a
+#                        picture: a larger one takes over, no draw lost
+#   rd_upload_ring_ab, _gl, _gles  the same over fixtures: every target byte
+#                        for byte with a ring that grows in the middle
 #   rd_upload_trial_ab   rd_upload_form_ab's comparison with desktop OpenGL's
 #                        trial in play from the first upload in B
 #   rd_upload_queue_gl   desktop OpenGL's watch in play moves to client memory
@@ -38,14 +46,29 @@ target_include_directories(rd_tex_phases_test PRIVATE "${CMAKE_SOURCE_DIR}/port/
 target_link_libraries(rd_tex_phases_test PRIVATE ico_render)
 ico_copy_sdl3_dll(rd_tex_phases_test)
 
+# rd_upload_ring: test/rd_ring_test.c, the upload ring's size (rd_ring.h)
+add_executable(rd_ring_test test/rd_ring_test.c)
+target_compile_options(rd_ring_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_ring_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(rd_ring_test PRIVATE ico_render)
+if(TARGET ico_rhi_opengl)
+    target_compile_definitions(rd_ring_test PRIVATE RD_RING_TEST_GL=1)
+endif()
+ico_copy_sdl3_dll(rd_ring_test)
+
 # an A/B of test/rd_upload_ab.cmake; ENV its environment, the rest its words
 function(ico_rd_upload_ab name env)
+    set(_uab_list upload)
+    if(name MATCHES "^rd_upload_ring_ab")
+        set(_uab_list upload_ring)
+    endif()
     file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/upload/${name}")
     add_test(NAME ${name}
              COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
                      -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
                      "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
-                     "-DLIST=${ICO_FIXTURE_DIR}/lists/upload.txt"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/${_uab_list}.txt"
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/upload/${name}" ${ARGN}
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_upload_ab.cmake")
     set_tests_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 600)
@@ -75,6 +98,16 @@ if(ICO_RUN_TESTS)
                      "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/upload/grow"
                      -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_upload_grow.cmake")
     set_tests_properties(rd_upload_grow PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 300)
+    add_test(NAME rd_upload_ring COMMAND rd_ring_test)
+    add_test(NAME rd_upload_ring_small COMMAND rd_ring_test --small)
+    set(_ring_small "ICO_RD_FAKE_RING=64")
+    set_tests_properties(rd_upload_ring PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+                         ENVIRONMENT "ICO_RD_CHECKS_ONLY=none")
+    set_tests_properties(rd_upload_ring_small PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+                         ENVIRONMENT "ICO_RD_CHECKS_ONLY=none;${_ring_small}")
+    set(_ring_ab "-DENV_B=ICO_RD_FAKE_RING=1" "-DREPEATS=1" -DONCE=1
+                 "-DREGEX_B=grows to [0-9]+ MB in the middle of a picture")
+    ico_rd_upload_ab(rd_upload_ring_ab "" ${_ring_ab})
     ico_rd_upload_ab(rd_upload_levels_ab "" "-DENV_A=ICO_RD_FAKE_ALL_LEVELS=1"
                      "-DREPEATS=1$<SEMICOLON>2" -DFEWER=1)
     if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)
@@ -82,6 +115,15 @@ if(ICO_RUN_TESTS)
         ico_rd_gl_twin(rd_tex_phases)
         set(_up_env "ICO_RHI_BACKEND=opengl" "LIBGL_ALWAYS_SOFTWARE=1"
                     "SDL_VIDEO_DRIVER=offscreen")
+        foreach(_v "" _small)
+            string(REPLACE "_small" "--small" _word "${_v}")
+            string(REPLACE "--small" "ICO_RD_FAKE_RING=64" _ringenv "${_word}")
+            add_test(NAME rd_upload_ring${_v}_gl COMMAND rd_ring_test ${_word})
+            set_tests_properties(rd_upload_ring${_v}_gl PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
+                                 LABELS "gl"
+                                 ENVIRONMENT "${_up_env};ICO_RD_CHECKS_ONLY=none;${_ringenv}")
+        endforeach()
+        ico_rd_upload_ab(rd_upload_ring_ab_gl "${_up_env}" ${_ring_ab})
         add_test(NAME rd_upload_grow_gl
                  COMMAND "${CMAKE_COMMAND}" -DTEST=$<TARGET_FILE:rd_upload_count_test>
                          "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/upload/grow_gl"
@@ -121,9 +163,13 @@ if(ICO_RUN_TESTS)
                    "ICO_RD_CHECKS_ONLY=none")
         set(_up_copies "ICO_GL_FAKE_NO_EXT=GL_EXT_buffer_storage")
         function(ico_rd_upload_queue_es name word env)
+            set(_ues_test rd_upload_count_test)
+            if(name MATCHES "^rd_upload_ring")
+                set(_ues_test rd_ring_test)
+            endif()
             add_test(NAME ${name}
                      COMMAND "${CMAKE_COMMAND}" -DNAME=${name}
-                             "-DCMD=$<TARGET_FILE:rd_upload_count_test>$<SEMICOLON>${word}" ${ARGN}
+                             "-DCMD=$<TARGET_FILE:${_ues_test}>$<SEMICOLON>${word}" ${ARGN}
                              -P "${CMAKE_SOURCE_DIR}/port/rhi/test/rhi_gles_fall_run.cmake")
             set_tests_properties(${name} PROPERTIES TIMEOUT 120 LABELS "gl;gles"
                                  ENVIRONMENT "${env}")
@@ -143,6 +189,12 @@ if(ICO_RUN_TESTS)
             "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=8"
             "-DREGEX=queue: the check is over.*${_up_moves}"
             "-DFORBID=in play, from the upload buffer.*queue: the check is over")
+        # the upload ring with the buffers' copies: nothing sent as one is made
+        set(_ring_none "-DREGEX=the buffers' copies: 0 bytes sent as they were made")
+        ico_rd_upload_queue_es(rd_upload_ring_gles "" "${_up_es};${_up_copies}" "${_ring_none}")
+        ico_rd_upload_queue_es(rd_upload_ring_small_gles --small
+            "${_up_es};${_up_copies};ICO_RD_FAKE_RING=64" "${_ring_none}")
+        ico_rd_upload_ab(rd_upload_ring_ab_gles "${_up_es};${_up_copies}" ${_ring_ab})
         # nothing waits, but the buffer's bytes take 8 ms to send: counted
         ico_rd_upload_queue_es(rd_upload_queue_send_gles --queue
             "${_up_es};${_up_copies};ICO_GL_FAKE_UPLOAD_QUEUE_MS=0;ICO_GL_FAKE_UPLOAD_SEND_MS=8"

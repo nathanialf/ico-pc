@@ -433,7 +433,7 @@ bool rd__vu_ring_index(uint64_t off, uint64_t size, uint32_t *out)
  * gets a group of its own bound at its offset, vu_draw.x 0. */
 /* every arena chunk and the ring, twice: the draws' groups and the record
    passes' under the stores (VuEntry.pre) */
-#define RD_VU_GROUPS (2 * (RD_MESH_CHUNKS + 2))
+#define RD_VU_GROUPS (2 * (RD_MESH_CHUNKS + 4)) /* and a ring made mid-picture (rd_ring.h) */
 
 typedef struct VuEntry {
     uint32_t epoch, buffer, rec, ring;
@@ -904,6 +904,16 @@ static void vuRunLost(uint32_t n, const char *why)
 }
 
 static void plainFlush(Replay *r);
+
+/* rd_replay.c: the ring bytes the held run takes when it is drawn */
+uint64_t rd__replay_vu_held(void)
+{
+    uint64_t b = 0;
+    for (uint32_t i = 0; i < s_run.n; i++) {
+        b += s_run.d[i].count * 4u + sizeof(IcoVuCB) + rhi_limits()->uniformAlign + 16u;
+    }
+    return b;
+}
 
 void rd__replay_vu_flush(Replay *r)
 {

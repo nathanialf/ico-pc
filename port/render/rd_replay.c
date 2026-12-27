@@ -53,7 +53,7 @@
  *
  * Before the first list the replay sizes and takes its slot's upload ring,
  * uploads the dirty textures and the static meshes, and clears the targets
- * with a new texture: rd_upload.c (rd__estimate_ring, rd__ensure_ring,
+ * with a new texture: rd_ring.c and rd_upload.c (rd__estimate_ring, rd__ensure_ring,
  * rd__upload_dirty_textures, rd__upload_meshes, rd__clear_new_targets).
  */
 #include <assert.h>
@@ -68,6 +68,7 @@
 #include "rd_jitter.h"
 #include "rd_layer.h"
 #include "rd_present_parts.h"
+#include "rd_ring.h"
 #include "rd_passring.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
@@ -361,6 +362,11 @@ uint64_t rd__ring_alloc(uint64_t size, uint64_t align)
     return off;
 }
 
+uint64_t rd__ring_at(void)
+{
+    return s_ringOff;
+}
+
 /* Bind groups are transient (rhi.h: valid in the frame slot
  * they were made in), so the caches below are tagged with the epoch, which
  * every rhi_wait_frame starts anew (rd__wait_frame). */
@@ -395,7 +401,7 @@ void rd__bind_epoch_next(void)
  * ring offset when it binds the group (rd__bind_uniform).  So the frame and
  * draw layouts have one group per replay (per ring buffer, which does not
  * change within one, and per block size), whatever the number of draws. */
-#define RD_DYN_GROUPS 6
+#define RD_DYN_GROUPS 12 /* twice: a ring made mid-picture (rd_ring.h) */
 
 /* keyed by the binding's size too: the CRT pass binds IcoCrtCB through the
  * draw layout, so one layout can carry blocks of two sizes in one replay */
@@ -5121,6 +5127,7 @@ bool rd__begin_own_frame(uint64_t ringBytes)
     s_slot = g_rd.replayCounter % RHI_FRAMES_IN_FLIGHT;
     g_rd.replayCounter++;
     s_ringOff = 0;
+    rd__ring_begin();
     return rd__ensure_ring(ringBytes);
 }
 
@@ -5176,6 +5183,9 @@ bool rd__replay_frame_here(const RdFrame *f, int keep, bool present)
         rd__hold_selftest_end(ok);
     }
     g_rdPerf.uploadBytes = s_ringOff;
+    if (ok) {
+        rd__ring_end(s_ringOff);
+    }
     rd__perf_end();
     const double ms = rd__now_ms() - t0;
     if (ms > s_replayMaxMs) {
@@ -5251,6 +5261,14 @@ static uint32_t replayCmd(Replay *r, const RdFrame *f, int l, uint32_t i, uint32
             r->halfAdded = sceneKeepsHalf(&r->st, l, headHalf);
         }
         return 0;
+    }
+    /* the ring too small for what this command can write: a larger one takes
+       over, with no draw half recorded (rd_ring.h) */
+    const uint64_t room = rd__ring_short(
+        f, c, r->st.aa1 != 0, rd__replay_vu_held() + (uint64_t)r->run.count * r->run.stride);
+    if (room) {
+        rd__replay_vu_flush(r);
+        (void)rd__ring_room(room);
     }
     if (rd__cost_split_break(l, i, c->type, r->passOpen != 0, r->passColor, r->st.color,
                              r->st.ds.test.date != RD_DATE_OFF)) {
@@ -5436,6 +5454,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     g_rdWin.stop = false;
     rhi_set_submit_tag(g_rdPerf.replay, f->number);
     s_ringOff = 0;
+    rd__ring_begin();
     g_rd.deferText = false;
     if (present) {
         /* the overlay before the ring and the uploads (it adds to the
@@ -5443,7 +5462,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
         rd__overlay_collect(f, keep);
     }
     const bool look = rd__tex_need_begin(asked, f, whole); /* the changed textures it draws */
-    if (!rd__ensure_ring(rd__estimate_ring(f, keep, look) + rd__overlay_ring_bytes())) {
+    if (!rd__ensure_ring(rd__estimate_ring(f, keep, look))) {
         rd__log("could not allocate the upload ring");
         return false;
     }
@@ -5470,7 +5489,9 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     rd_cpu_mark(RD_CPU_U_BEGIN);
     rd__join_parts(f, keep); /* the card test over a part's packets (rd_join.c) */
     rd_cpu_mark(RD_CPU_U_JOIN);
+    const uint64_t meshAt = s_ringOff;
     rd__upload_meshes(f, keep);
+    rd__ring_room_prepass(s_ringOff - meshAt);
     rd_cpu_mark(RD_CPU_U_MESHES);
     rd__passring_bytes(s_ringOff);
     rd__store_plan_scan(f, keep); /* before the new targets' clears */
@@ -5603,6 +5624,7 @@ bool rd__camera_probe(const RdCamera *cam, const float p[4], float out[3][4])
     s_slot = g_rd.replayCounter % RHI_FRAMES_IN_FLIGHT;
     g_rd.replayCounter++;
     s_ringOff = 0;
+    rd__ring_begin();
     bool ok = rd__ensure_ring(64 * 1024);
     s_cl = ok ? rhi_begin_commands() : (RhiCommandList){0};
     ok = ok && s_cl.id;

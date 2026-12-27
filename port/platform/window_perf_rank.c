@@ -21,6 +21,7 @@
 #include "rd_perf_split.h"   /* the pre-pass's stage stamp, the shadow levels, the stores */
 #include "rd_perf_tick.h"    /* a tick's first pictures and those between ticks apart */
 #include "rd_overlap.h"      /* the gap in numbers */
+#include "rd_ring.h"         /* the upload ring's size and use */
 #include "rd_tex_need.h"     /* textures changed but not drawn */
 #include "rd_tex_phases.h"   /* palette scrolls drawn from kept states */
 #include "rd.h"              /* rd_vu_prepass_on */
@@ -583,6 +584,10 @@ static void window_perf_rank_block_lines(const WindowPerfBlock *in)
     }
     /* and those no draw samples (rd_tex_need.h) */
     if (rd_tex_need_block(line, sizeof line) > 0) {
+        fprintf(stderr, "window: %s\n", line);
+    }
+    /* the upload ring's size and use (rd_ring.h) */
+    if (rd_ring_block(line, sizeof line) > 0) {
         fprintf(stderr, "window: %s\n", line);
     }
     where_lines(&info, &v);

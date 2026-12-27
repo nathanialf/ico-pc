@@ -19,6 +19,7 @@
 #include "rd_jitter.h"
 #include "rd_layer.h"
 #include "rd_passring.h"
+#include "rd_ring.h"
 #include "rd_reduce_hw.h"
 #include "rd_mblur_spec.h"
 #include "rd_mblur_forms.h"
@@ -450,6 +451,7 @@ void rd__gpu_shutdown(void)
             rhi_destroy_buffer(g_rd.ring[i]);
         }
     }
+    rd__ring_shutdown(); /* those a growth kept, the notes (rd_ring.h) */
     rd__pipeline_cache_clear();
     rd__mesh_gpu_shutdown();    /* the mesh arena */
     rd__vu_prepass_shutdown();  /* the vertex pre-pass's record (rd_replay_vu.c) */
