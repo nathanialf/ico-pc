@@ -1678,7 +1678,7 @@ void pace_budget_reset(PaceBudget *b, unsigned max)
     *b = (PaceBudget){0};
     b->allow = b->max = b->lowest = max;
     b->probeWait = PACE_PROBE_WAIT;
-    b->sinceLong = b->sinceOptional = UINT_MAX;
+    b->sinceLong = b->sinceOptional = b->sinceLost = UINT_MAX;
 }
 
 void pace_budget_reset_unbound(PaceBudget *b, unsigned max)
@@ -1688,7 +1688,7 @@ void pace_budget_reset_unbound(PaceBudget *b, unsigned max)
     b->allow = b->lowest = PACE_ALLOW_NONE;
     b->unbind = true;
     b->probeWait = PACE_PROBE_WAIT;
-    b->sinceLong = b->sinceOptional = UINT_MAX;
+    b->sinceLong = b->sinceOptional = b->sinceLost = UINT_MAX;
 }
 
 bool pace_budget_allows(const PaceBudget *b, bool newFrame)
@@ -1909,7 +1909,9 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
         b->probeLate += halfLate ? 1u : 0u;
     }
     if ((b->optional > 0 || behindOne) && b->resyncNs != 0 && lateNs >= b->resyncNs) {
-        b->lostTry = true;
+        b->sinceLost = 0;
+    } else if (b->sinceLost < UINT_MAX) {
+        b->sinceLost++;
     }
     /* the game's own step a period or longer: late whatever the presents did */
     b->sinceLong = own >= periodNs ? 0 : b->sinceLong < UINT_MAX ? b->sinceLong + 1 : UINT_MAX;
@@ -1960,9 +1962,13 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             /* or when a burst ended it after a clean run: what made its last
                steps late is not shown to be the in-betweens' cost, so it is
                made again soon */
-            b->probeFitted = whole && b->dropWhy == PACE_DROP_SHARE && !b->lostTry &&
-                             b->dropRun >= PACE_PROBE_CLEAN_MIN &&
-                             b->dropRunLate * PACE_PROBE_CLEAN <= b->dropRun;
+            const bool burst = whole && b->dropWhy == PACE_DROP_SHARE &&
+                               b->dropRun >= PACE_PROBE_CLEAN_MIN &&
+                               b->dropRunLate * PACE_PROBE_CLEAN <= b->dropRun;
+            const bool lost = b->sinceLost < PACE_PROBE_LOST_FOR;
+
+            b->probeFitted = burst && !lost;
+            b->dropLostNs = burst && lost ? b->sinceLost * periodNs : 0;
             b->probeByGame = !b->probeFitted && b->unbind &&
                              b->sinceLong < b->dropAgo + PACE_ALLOW_HOLD &&
                              b->armFine >= PACE_PROBE_FINE && b->excused < PACE_PROBE_EXCUSES;
@@ -2029,7 +2035,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
             b->probeWait = PACE_PROBE_WAIT;
             b->figureWrong = false;
             b->excused = 0;
-            b->lostTry = false;
+            b->sinceLost = UINT_MAX;
             b->probesHeld++;
         }
         if (b->hold > 0) {
@@ -2180,7 +2186,7 @@ const char *pace_drop_name(PaceDrop why)
 
 int pace_budget_drop_text(const PaceBudget *b, char *out, unsigned size)
 {
-    char why[128], fit[96] = "";
+    char why[128], fit[144] = "";
 
     switch (b->dropWhy) {
     case PACE_DROP_HELD:
@@ -2206,8 +2212,14 @@ int pace_budget_drop_text(const PaceBudget *b, char *out, unsigned size)
         break;
     }
     if (b->probeFailed != 0) {
-        snprintf(fit, sizeof(fit), "; of the try's first %u steps %u late%s", b->dropRun,
-                 b->dropRunLate, b->probeFitted ? ": a burst after a clean run" : "");
+        const int n = snprintf(
+            fit, sizeof(fit), "; of the try's first %u steps %u late%s", b->dropRun, b->dropRunLate,
+            b->probeFitted || b->dropLostNs != 0 ? ": a burst after a clean run" : "");
+
+        if (b->dropLostNs != 0 && n > 0 && (unsigned)n < sizeof(fit)) {
+            snprintf(fit + n, sizeof(fit) - (unsigned)n, ", but game time lost %.1f s before",
+                     ms_of(b->dropLostNs) / 1e3);
+        }
     }
     return snprintf(out, size,
                     "by %s (%.1f ms late, waits %.1f ms of the presents' calls %.1f ms, pictures "

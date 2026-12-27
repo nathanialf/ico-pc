@@ -170,7 +170,13 @@ alpha stays the grid's.
     half a period late (`PACE_PROBE_CLEAN`), and there were 60 of them or more
     (`PACE_PROBE_CLEAN_MIN`). A long stall leaves the steps after it late, and those are given no
     in-between: counted by the steps with one, a stall looks cheap;
-  - no step with an in-between ended 100 ms late or more (game time lost) since a probe last held.
+  - no step with an in-between ended 100 ms late or more (game time lost) in the last 1920 steps
+    (`PACE_PROBE_LOST_FOR`, 32 s: the longest wait and a whole probe), or none since a probe held.
+    It ends because under bursts every few seconds no probe ever holds: one stop at a stage's load
+    would keep the doubled waits for the rest of the play. In 756 mixes of bursts and stops that only the
+    in-betweens make, the game loses 0.51 frames a second at worst with 960 steps, 0.12 with 1920
+    and with no end; of 12 cells of bursts after one stop all 12 gain, 2 with no end. The drop's
+    line says when this alone refused the quick probe (`but game time lost 9.2 s before`).
 
   In every other case the wait doubles to 16 s as before. The first drop after quiet play is not a
   probe's: its probe comes after 120 steps, 2 s, as before. What drops the in-betweens is unchanged
@@ -196,10 +202,10 @@ alpha stays the grid's.
   seconds is an overload while it lasts: the longest hold is 4.9 s, as before. No log shows how far
   apart such bursts come on a player's machine.
 
-  What it may not cost, against the doubled waits (`testTrySweep`, ctest `pace_sweep`: 315 cells of
+  What it may not cost, against the doubled waits (`testTrySweep`, ctest `pace_sweep`: 324 cells of
   four minutes; in-betweens held unseen or by measured waits, 1 in 20 to 1 in 2, bursts, stops,
-  mixes): a freeze (50 ms or more between two pictures), game speed, or more than 60 late steps a
-  minute. A late step is the worse harm, a hold at 30 the lesser. In-betweens that hold the thread
+  mixes): a freeze (50 ms or more between two pictures), game speed, or more than 40 late steps a
+  minute, 60 where the in-betweens hold the thread 12 ms (the mean of ten draws where one is over). A late step is the worse harm, a hold at 30 the lesser. In-betweens that hold the thread
   themselves are late all through a probe, or by waits the window measures, so their cells give the
   doubled waits' numbers. The exceptions: where 1 in 5
   to every one of the in-betweens holds the thread 12 ms unseen, at 13 ms a picture, the late steps
@@ -210,7 +216,7 @@ alpha stays the grid's.
   Stops of 0.1 s and more: when they come whatever is drawn (a buffer replaced, another program), the
   game's speed is the same with any wait, and with none. When only an in-between makes them, each
   one tried costs game time, and holding at 30 is what keeps the speed: that is why lost game time
-  keeps the doubled waits until a probe has held. (With such stops of 500 ms every 7 s a quick probe
+  keeps the doubled waits for 32 s or until a probe has held. (With such stops of 500 ms every 7 s a quick probe
   gave 26.3 steps' worth a second where the doubled waits give 28.8.)
 - **The GPU figure decides no climb.** It overstates the cost (the timed replay's stamp span holds
   the GPU's idle waits for the CPU), and a picture need not fit in one step: the GPU draws while

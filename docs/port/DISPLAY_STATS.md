@@ -74,7 +74,8 @@ the last drop, of this block or before it, with its numbers (`; the last drop, 4
 the last 32 steps with a further picture late past the presents' waits (22.2 ms late, waits 0.0 ms
 of the presents' calls 8.9 ms, pictures of 24.5 ms; of the try's first 277 steps 2 late: a burst
 after a clean run); tried again after 1.0 s on time`; the try's steps before its last 32, and how
-many of them ended half a period late),
+many of them ended half a period late; `, but game time lost 9.2 s before` when that alone kept
+the doubled wait),
 `port/platform/further_held.c` (`further_held_text`), the steps of the timer path alone), the longest [replay](ARCHITECTURE.md#terms) and the replay count with how many
 were over their interval (the larger of the refresh and the picture interval in force), the slow
 steps, the frame rate option (with `(held to the display's X Hz)` while a cap above the refresh

@@ -181,7 +181,7 @@ int main(void)
     }
 
     /* game time lost: the wait doubles, and a burst's after it too, until a
-       try has held */
+       try has held or 32 s have passed */
     dropped(&b);
     steps(&b, 300, 0);
     steps(&b, 2, 150 * MS);
@@ -193,6 +193,9 @@ int main(void)
     steps(&b, 300, 0);
     steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
     CHECK(b.dropWhy == PACE_DROP_SHARE && b.probeWait == 4 * PACE_PROBE_WAIT);
+    pace_budget_drop_text(&b, t, sizeof t);
+    CHECK(strstr(t, "of the try's first 277 steps 0 late: a burst after a clean run, but game time "
+                    "lost 9.2 s before); tried again after 8.0 s on time") != NULL);
     CHECK(back(&b) == 4 * PACE_PROBE_WAIT);
     steps(&b, PACE_PROBE_WAIT_MAX, 0); /* held */
     steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
@@ -200,6 +203,25 @@ int main(void)
     steps(&b, 300, 0);
     steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
     CHECK(b.dropWhy == PACE_DROP_SHARE && b.probeWait == PACE_PROBE_SOON);
+
+    /* nor past 32 s: one stop, then bursts so close that no try holds */
+    dropped(&b);
+    (void)step(&b, 150 * MS, 0, true);
+    CHECK(b.allow == PACE_ALLOW_NONE);
+    for (unsigned k = 0, since = 0, quick = 0; k < 8; k++) {
+        const unsigned wait = b.probeWait;
+
+        steps(&b, 300, 0);
+        steps(&b, PACE_OWN_LATE_MOST + 1, 15 * MS);
+        since += 300 + PACE_OWN_LATE_MOST + 1;
+        CHECK(b.dropWhy == PACE_DROP_SHARE);
+        quick += since >= PACE_PROBE_LOST_FOR ? 1u : 0u;
+        CHECK(b.probeWait == (quick != 0                       ? PACE_PROBE_SOON
+                              : wait * 2 > PACE_PROBE_WAIT_MAX ? PACE_PROBE_WAIT_MAX
+                                                               : wait * 2));
+        since += back(&b);
+        CHECK(k != 7 || (quick != 0 && quick != 8));
+    }
 
     /* nothing measured: as ever, the wait doubles */
     dropped(&b);

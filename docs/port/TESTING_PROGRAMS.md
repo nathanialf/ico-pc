@@ -1754,9 +1754,8 @@ without the probe: row 1 as before), a relaunch counting nothing in the row but 
   allowance's try after a drop: soon where a burst ended it after a clean run, doubled after late
   steps all through it, measured waits or lost game time ([the rule](DISPLAY_ALLOWANCE.md#the-rule)),
   and the words of each drop's reason.
-- `pace_rate_test.c sweep` (ctest `pace_sweep`; registered there too): that try over 315 cells of
-  what can hold the game thread, against the doubled waits: no cell with more freezes, a slower game
-  or over 60 more late steps a minute, and the bursts' gain in pictures.
+- `pace_rate_test.c sweep` (ctest `pace_sweep`; registered there too): that try over 324 cells
+  against the doubled waits: no more freezes, late steps or lost speed, and the bursts' gain.
 - `further_held_test.c` (ctest `further_held`; `port/platform/further_held.cmake`): the 10 s line that
   names the rule play was held by under the rate its times allow (`port/platform/further_held.h`): a
   block held by the allowance, one at its rate, one with no times, a short buffer, the line word for word.
