@@ -2215,22 +2215,24 @@ Four slots per disc hold a snapshot of the whole running game (`port/platform/st
 [PLATFORM.md](PLATFORM.md#saving-and-loading) has the file, the sequences and the log lines).
 What a player sees:
 
-- **Saving** is done from the pause menu (its Save states row, or for slot 1 the Save state shortcut, F5 by default, or Quick save, F7, [INPUT.md](INPUT.md#the-shortcuts)) and only while nothing else is under way: no stage change, no memory card save or load,
-  no disc read in flight, no movie, not photo mode, the Extras credits or the music gallery. Quick save
-  in play opens the pause menu, saves and goes back to play, and keeps the state it
-  replaced (the page's Bring back). A popup says "State saved to slot N" once the file
-  is written; the slot shows the picture of the frame shown after the save (the pause menu in it),
-  the area and the play time.
-- **Loading** works from the pause menu and from the title (Options > Extras > Save states), or the Load state
-  shortcut (F9 by default) for slot 1, under the same conditions but the pause. The game comes back exactly where it was,
-  on the pause menu. The shortcut pressed again before the game goes on returns to the moment the
-  load replaced ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)). A state saved by another version of the program that cannot be translated,
-  from another disc or on another platform is refused (or continues from its checkpoint, as
-  [PLATFORM.md](PLATFORM.md#save-states) words it), and so is a damaged file; the game goes on. A
-  state whose memory fails the checks after it is put back is undone the same way. A setting
-  never refuses a state: it loads under this run's settings (`port/platform/sim_keys.h`, each
-  key's carry), the differences in one log line; the 50/60 Hz mode it was saved in runs until the
-  next start.
+- **Saving** is done from the pause menu (its Save states row, or for slot 1 the Save state
+  shortcut, F5 by default, or Quick save, F7, [INPUT.md](INPUT.md#the-shortcuts)) and only while
+  nothing else is under way: no stage change, no memory card save or load, no disc read in flight, no
+  movie, not photo mode, the Extras credits or the music gallery. Quick save in play pauses the game
+  with the menu not drawn, saves and goes back to play, and keeps the state it replaced (the page's
+  Bring back). A popup says "State saved to slot N" once the file is written; the slot shows the
+  game's picture without the pause menu, the area and the play time.
+- **Loading** works from the pause menu and from the title (Options > Extras > Save states), or the
+  Load state shortcut (F9 by default) for slot 1, under the same conditions but the pause. The game
+  comes back exactly where it was, on the pause menu. The shortcut pressed again before the game goes
+  on returns to the moment the load replaced
+  ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)). A state saved by
+  another version of the program that cannot be translated, from another disc or on another platform
+  is refused (or continues from its checkpoint, as [PLATFORM.md](PLATFORM.md#save-states) words it),
+  and so is a damaged file; the game goes on. A state whose memory fails the checks after it is put
+  back is undone the same way. A setting never refuses a state: it loads under this run's settings
+  (`port/platform/sim_keys.h`, each key's carry), the differences in one log line; the 50/60 Hz mode
+  it was saved in runs until the next start.
 - **What a load keeps**: the achievements, their counters, the session's and the run's counts
   (fresh, captures, game overs) stay as they were (DIVERGENCES.md GL-17); the options are the
   player's, not the state's (what the restore put back of them in the game is set to this run's

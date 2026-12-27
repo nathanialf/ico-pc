@@ -176,11 +176,11 @@ A few more keys on a computer:
   early. It is for problem reports about slow play.
 - **F7** is **Quick save**, at first: during play it saves a state to slot 1
   and the game goes on by itself. **F5** (**Save state**) saves to the same
-  slot, in the pause menu only. **F9** loads slot 1. Loaded by mistake? Press F9 again while the game is
-  still paused after the load, and you are back where you were. The **Save
-  states** page in the pause menu has four slots, and brings back a state
-  that Quick save replaced.
-  [More about both](OPTIONS.md#the-save-state-quick-save-and-load-state-shortcuts).
+  slot, in the pause menu only. **F9** loads slot 1. Loaded by mistake?
+  Press F9 again while the game is still paused after the load, and you are
+  back where you were. The **Save states** page in the pause menu has four
+  slots, and brings back a state that Quick save replaced.
+  [More about the three](OPTIONS.md#the-save-state-quick-save-and-load-state-shortcuts).
 - **F6** opens the **Save states** page, at first. During play it pauses
   the game first; in the pause menu it opens the page; on the page it takes
   you back to the game. It does nothing on the title screen (use
@@ -189,9 +189,9 @@ A few more keys on a computer:
   like F6: during play it pauses the game and opens the page, and pressed
   again on the page it takes you back to the game.
 
-F5, F7, F9 and F6 are only where they start: each of the five shortcuts is a row under
-**Shortcuts** in **Options > Controls > Remap controls**, where you can give
-it another key, a mouse button or a controller button, or none. None of them
+F5, F7, F9 and F6 are only where they start: each of the five shortcuts is a
+row under **Shortcuts** in **Options > Controls > Remap controls**, where you
+can give it another key, a mouse button or a controller button, or none. None of them
 is on a controller at first. If you give one a face button or a direction on
 the d-pad, it works during play only: in the menus that button keeps its
 usual job. **Quick save** and **Load state** do their work there; **Save

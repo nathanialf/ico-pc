@@ -1404,7 +1404,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `ui_test.c`, its popups block (`ui`, `ui_jpn`, `ui_kor`, `ui_cn`): the shortened popup
   messages (the save states' checkpoint and other-version messages, the refused check, the
   restore and backup answers, the Steam failure's body) in every language, each line within the
-  panel at the body's size, and the Graphics driver's unreadable answer, a title, at the title's;
+  panel at the body's size (the save states' loaded message with its few words on going back on one
+  line), and the Graphics driver's unreadable answer, a title, at the title's;
   issue 243's start notice (`soft_notice.h`), each cause in every language, kept whole, each line within the panel and its title at the title's size; and a popup
   held for a time of its own (`ui_popup_push_held`): 10 s outlasts the usual 4 s, holds to one
   vsync short of 10 s, the plain one queued after it then holds 4 s, and 0 s holds the usual
@@ -1954,13 +1955,20 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`window_shortcuts.c`, `settings_states_key.c`) with the real rules of `state_rules.c`: play, the
   pause menu, Options, the Save states page, the title, a scene, a movie, a room change, the disc and
   the card busy, Permadeath, photo mode, a test room, off; key repeat and two shortcuts in one step.
+  Every button and stick held through Quick save's pause: no choice, no cursor move, no sound, no menu
+  drawn, the menu standing three ticks, its fades the game's again after. The loaded notice
+  (`states_notice.c`) against the rules of `state_keys.c`: a load, Start, a load, and loads in a row.
 - `state_keys_test.c` (`state_keys`): the way back after a load by the shortcut: when it is open,
-  and the kept moment put back byte for byte over a game of the test's (`state_kept.inc`).
+  and the kept moment put back byte for byte over a game of the test's (`state_kept.inc`): no copy
+  made for it beside the load's own, none kept on a device short of memory, a checkpoint load's
+  picture; and `perform_load`'s text, that it hands its backup over at the right place.
 - `settings_states_test.c`'s `quickSave` (`settings_states` and its disc runs): "Quick save" once on
   the page, on slot 1's last line, empty and in use, from the pause menu and the title, in every
   language.
 - `state_replaced_test.c` (`state_replaced`): the state the Quick save shortcut replaced, kept by
-  the writer and swapped back with its picture; `state_load_at`'s three fields.
+  the writer and swapped back with its picture; each rename failed in turn, and the program ended at
+  each, with both states there and back in their places after `ico_state_swap_recover`;
+  `state_load_at`'s three fields.
 - `state_roundtrip_headless.cmake` MODE back (`state_roundtrip_headless_back`): the headless game
   loads as the shortcut does, goes back, plays 40 ticks on, and the hash equals a run's that never
   loaded. Needs the disc image; skipped without it and on a sanitizer build.

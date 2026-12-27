@@ -501,8 +501,8 @@ face button or d-pad direction given to a shortcut keeps its menu meaning in the
 load at a time (while a save in play is under way or a request waits for its poll every other press
 is dropped, and of two saves or loads in one step the first row's acts alone); Save state then goes
 to `ico_state_request_save`, refused off the pause menu with a notice that names Quick save; Quick
-save goes to `ui_state_key_press` (`port/ui/settings_states_key.h`: in play the pause menu, the save there and
-play again) and Load state to `ico_state_request_load_key`, whose own rules and notices
+save goes to `ui_state_key_press` (`port/ui/settings_states_key.h`: in play a pause of a
+few ticks with the menu not drawn, the save there and play again) and Load state to `ico_state_request_load_key`, whose own rules and notices
 decide ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)); the two pages go to `ui_settings_states_key` /
 `ui_settings_achievements_key`, and when that asks for Start (in play) the window taps it through
 the Escape latch (below). On Android the pages open as on a computer (a controller's button, or a

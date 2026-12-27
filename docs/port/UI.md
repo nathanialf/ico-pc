@@ -1314,6 +1314,12 @@ lines and the box it had. `ui_popup_title` gives the title as pushed, `ui_popup_
 its call site makes it, in every language with the disc's lettering: the box inside the screen,
 every line inside the box across and down, the text whole.
 
+`ui_popup_push_tagged` queues one of a kind: another of the kind, shown or waiting, is withdrawn
+first, and `ui_popup_withdraw` takes the kind back (it counts as gone at once and leaves the queue at
+the next `ui_popup_vsync`, the drawing thread perhaps still reading it). The save states' notices use
+it (`port/ui/states_notice.c`): the loaded one names what the Load state shortcut does, so
+`ui_states_notice_tick` withdraws it when that changes.
+
 `ui_popup_push_held` queues one held for a time of its own (`ui_popup_push` is it with 4 s). The
 notice after F12 (above, 8 s), the start guard's, and the start's notice that the processor draws
 every picture (issue 243), held 20 s
@@ -2268,6 +2274,11 @@ tick's shell (`statesProc`); `port/ui/settings_states.c` holds the host, the car
   while Remap controls waits for a press or is in the ticks after one
   (`ui__settings_capture_phase`), while the touch layout editor's page is current, and on the
   game's Button configuration screen (`layout_key_config`); NULL otherwise.
+- **Quick save's pause** (`settings_states_key.c`): the pause layout stands for three ticks with
+  `lt_ext_set_hidden` on, which leaves out the text rows of `layout_ext.c`, the game's own rows and
+  the full-screen backdrop (`lt_ext_hides`, asked by the renderer for each keyed list 11 sprite,
+  `rd_set_screen_hide_fn`), and with the cursor and the pad held
+  ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)).
 - **Entry by the shortcut** (`ui_settings_states_key`, the Save states page row of Remap
   controls, F6 by default: [INPUT.md](INPUT.md#the-shortcuts), [PLATFORM.md](PLATFORM.md#hotkeys-and-dump-zips)):
   the press is latched (`settings_states.c` `s_stKeyAt`, the flip it came at); in play the window taps Start first. The

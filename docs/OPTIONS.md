@@ -1579,41 +1579,47 @@ card saves.
 
 ### The Save state, Quick save and Load state shortcuts
 
-All three use slot 1. On a keyboard they are F5, F7 and F9 at first; each is a row of
-[Remap controls](#controls), where they can have another key or a controller
-button (on a phone too, with a controller).
+All three use slot 1. On a keyboard they are F5, F7 and F9 at first; each is
+a row of [Remap controls](#controls), where they can have another key or a
+controller button (on a phone too, with a controller).
 
 **Save state** saves in the pause menu, at once. During play it saves nothing:
 a message tells you to pause first, or to use Quick save.
 
 **Quick save** works in play and in the pause menu, and never asks first. In
-play the pause menu opens for a moment, the state is saved, and the game goes
-on by itself. If the disc or the memory card is busy just then, it waits
-about a second before giving up. Where the game cannot be paused (during a
+play the picture stands still for a moment while the state is saved, and the
+game goes on by itself. The pause menu does not show, and what you hold down
+goes on in play without touching it. If the disc or the memory card is busy
+just then, the game stands still a little longer, up to about a second, and a
+message says so if it still could not save. Where the game cannot be paused (during a
 scene or a movie, on the title screen, in photo mode) nothing is saved and a
 message says so. On a journey with Permadeath on nothing is saved either.
 
 If F7 already does something else in your settings, it goes on doing that,
 and Quick save has no key until you give it one.
 
-When Quick save finds a state in slot 1, that older state is kept aside. To get it
-back, open the **Save states** page, choose slot 1 and press Left or Right
+When Quick save finds a state in slot 1, that older state is kept aside. To
+get it back, open the **Save states** page, choose slot 1 and press Left or Right
 until it says **Bring back**. The two states change places, so choosing it
 again undoes that too. One older state is kept: the next Quick save replaces
 it. Save state and the Save states page write over slot 1 without keeping the
-older state. Deleting slot 1 deletes both. The kept state is not one of the four
-slots, and a [backup](#extras) leaves it out.
+older state. If the older state cannot be kept (its file cannot be moved),
+the new one is saved all the same and there is no Bring back. Deleting slot 1
+deletes both. The kept state is not one of the four slots, and a
+[backup](#extras) leaves it out.
 
 **Load state** loads slot 1 at once, with no question, so trying a hard part
 again is always one press. If you pressed it by mistake, **press it again
 while the game is still paused after the load**: you are back where you were,
 even if you had not saved. There is no hurry, as it works for as long as you
-stay in that pause; the message after the load says so. Once you go on
-playing, Load state loads slot 1 again, and the moment from before the load
-is gone. It is also gone when you close the game or load a state from the
-Save states page. That page does not show it: only Load state brings it back. If the state continued from its last checkpoint instead,
-the game comes back in play, and you have ten seconds to press Load state
-again.
+stay in that pause; the message after the load says so, and goes away as soon
+as you play on. From then on Load state loads slot 1 again, and the moment
+from before the load is gone. It is also gone when you close the game or load
+a state from the Save states page. That page does not show it: only Load
+state brings it back. On a device that is short of memory the load works as
+always but cannot be taken back; the message then leaves that part out. If
+the state continued from its last checkpoint instead, the game comes back in
+play, and you have ten seconds to press Load state again.
 
 Loading from the Save states page works as before and cannot be taken back:
 the page shows each state's picture, area and date before you choose.

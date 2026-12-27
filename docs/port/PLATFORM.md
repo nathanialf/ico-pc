@@ -958,36 +958,59 @@ stay refused. The way, the table of the released builds and the log lines:
   In play it is refused (`ICO_STATE_NOT_PAUSED`) and the notice names Quick save
   (`ico_state_save_was_key` tells the two apart). It keeps nothing of the slot's old state.
 - **Quick save in play** (`port/ui/settings_states_key.c`): what a pause does not end is refused
-  with its notice and no pause (`ico_state_save_key_refused`); else the window taps Start, the
-  pause menu's proc takes the pad while the flow is on (`ui__state_key_pause`, from
-  `ui__ach_key_pause`), waits up to `UI_STATE_KEY_TICKS` (60) for `ico_state_save_key_ready` (the
-  disc, the card, the last save's file, the pause picture), asks for the save, and once the poll has
-  made the copy closes the menu as Back does. So the state is taken at the paused point every save
-  has: the threads wait where they wait in any pause, and nothing in the file differs. A pause menu
-  that does not come within 60 ticks: the save is asked for all the same, for its refusal.
+  with its notice and no pause (`ico_state_save_key_refused`); else the window taps Start, the save
+  is asked for once `ico_state_save_key_ready` says the disc, the card, the last save's file and the
+  pause picture are done (`UI_STATE_KEY_WAIT_TICKS`, 30, at most), and once the poll has made the
+  copy the menu closes as Back closes it. So the state is taken at the paused point every save has:
+  the threads wait where they wait in any pause, and nothing in the file differs. With nothing to
+  wait for the game stands four ticks: the menu's first tick, the save, the menu's last, play's
+  first; the game's thread steps the layout once a tick, which is the bound. The fades of the pause
+  menu are the game's own switch away for those ticks (`lt_set_fade_mode`, back before the copy, so
+  the state holds it as any pause has it). Nothing of the menu is seen, heard or moved:
+  `lt_ext_set_hidden` leaves its rows and backdrop out of the picture, which is the game's own, and
+  the pad's buttons and the menu's cursor are held while the flow is on (`ui__state_key_pause`). A
+  pause menu that does not come within `UI_STATE_KEY_PAUSE_TICKS` (10): the save is asked for all the
+  same, for its refusal.
 - **The state replaced** (`ico_state_request_save_key`, slot 1): the writer renames the old file to
   `slot1-replaced.ics` once the new one is written whole, just before it takes the place
-  (`ico_state_file_keep_old`), the picture with it. `ico_state_request_restore` swaps the two (the
-  page's Bring back, action 4). Delete of slot 1 removes it; a page's save leaves it; it is in no
-  listing and no backup.
+  (`ico_state_file_keep_old`); `IcoStateWriteResult.kept_old` says whether that worked, which is what
+  the log says, and without it the save goes on and Bring back is not offered. The picture waits as
+  `slot1.png.keep.tmp` until the write's end (`ico_state_picture_aside`). `ico_state_request_restore`
+  swaps the two (the page's Bring back, action 4) through `slot1.ics.swap.tmp`, a failed rename
+  undone. **Cut short** (`ico_state_swap_recover`, at the start and before each swap and Quick save):
+  a state left in `slot1.ics.swap.tmp` goes to the slot when that is empty (the swap is undone), else
+  to `slot1-replaced.ics` when that is empty (it is finished); with both taken it stays, and no swap
+  is made over it. A Quick save that ended between its two renames (`slot1.ics.tmp` there, the slot
+  empty) gives the slot its old state back. No state is ever written over by it. Delete of slot 1
+  removes all of these; a page's save leaves them; they are in no listing and no backup.
 - **The way back** (`ico_state_request_load_key`; rules `port/game/state_keys.h`, the moment
-  `port/game/state_kept.inc`): past every refusal and before anything changes, a load by the
-  shortcut copies the live memory as a save does and holds it. The request made again while the
-  way back is open puts it back through `perform_load` (slot `ICO_STATE_SLOT_KEPT`, reported as
-  action 3), checks and all. It is open until the game goes on: `systemStatus[5]` 0, another stage
-  or a stage switch; after a load from a checkpoint, which comes back in play, for 10 s of the new
-  room. A press within 0.6 s of a load or a way back is a bounce. No fixed time while paused: a
-  timed offer would turn a quick retry into a way back to the death. In memory and not a file, so a
-  load waits for no write and nothing outlives the run; the moment is let go when the way back
-  closes, on another load, when the system is low on memory and at the end, and a load that finds
-  no memory for it goes on without one. From the title nothing is kept. The pause picture that went
-  with it waits as `undo.png` (not in a backup, removed at the next start if a crash left it).
+  `port/game/state_kept.inc`): a load copies the live memory before it changes anything, its own
+  backup; the shortcut's keeps that copy after the load instead of freeing it, so there is no second
+  copy, no time added and no higher peak. The request made again while the way back is open puts it
+  back through `perform_load` (slot `ICO_STATE_SLOT_KEPT`, reported as action 3), checks and all. It
+  is open until the game goes on: `systemStatus[5]` 0, another stage or a stage switch; after a load
+  from a checkpoint, which comes back in play and has no backup (the moment is copied for it), for
+  10 s of the new room. A press within 0.6 s of a load or a way back is a bounce. No fixed time while
+  paused: a timed offer would turn a quick retry into a way back to the death. In memory and not a
+  file, so nothing outlives the run; let go when the way back closes, on another load, when the
+  system is low on memory and at the end.
+- **Its memory** (`kept_room`): not kept when the system has said it is low on memory
+  (`ico_state_anchor_low_memory`) or when what the device has available (`ico_diag_device_memory`) is
+  less than twice the moment, the two copies the next load makes, and the copy itself where one has
+  to be made. The load goes on, and its notice does not offer the way back. From the title nothing is
+  kept. The pause picture that went with it waits as `undo.png` (not in a backup, removed at the next
+  start if a crash left it).
+- **The notices** (`port/ui/states_notice.h`): one at a time; the one that says the same press goes
+  back is withdrawn, shown or waiting, at the step the way back closes.
 - **The lines**: `state: the moment before the load kept in memory (stage N, Main tick N, in
-  play|paused): N ms`, `state: the moment before the load is let go: <why>`, `state: back at the
-  moment the last load replaced (...)`, `state: slot 1: the state it held is kept (...)`,
-  `state: slot 1: the state it held before the shortcut's save is back`, `state: Load state pressed
-  again within 0.6 s of a load: nothing done`, and `shortcut: Quick save in play: ...`,
-  `shortcut: Quick save done: back to the game`, `shortcut: Quick save given up: <why>`.
+  play|paused): ...`, `state: the moment before the load is not kept (<why>): the load goes on
+  without a way back`, `state: the moment before the load is let go: <why>`, `state: back at the
+  moment the last load replaced (...)`, `state: slot 1: the state it held is kept (...)` or `could
+  not be kept (...)`, `state: slot 1: the state it held before the shortcut's save is back`, `state: a
+  Bring back of slot 1 cut short is undone|finished: ...`, `state: a Quick save cut short: ...`,
+  `state: Load state pressed again within 0.6 s of a load: nothing done`, and `shortcut: Quick save in
+  play: ...`, `shortcut: Quick save done: back in the game N ticks after the press`, `shortcut: Quick
+  save given up: <why>`.
 
 **Delete** removes `slot<n>.ics` and `slot<n>.png`. **The listing** (`ico_state_list`) reads the
 four headers and checks each against this run (`loadable`, `why_not`; a slot of another build of

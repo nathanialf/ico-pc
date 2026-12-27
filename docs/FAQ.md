@@ -404,13 +404,13 @@ it. [More](TROUBLESHOOTING.md#the-sound-cuts-out-or-the-game-pauses-briefly-duri
 
 Yes, with a save state. Press Start, choose **Save states** (under Photo
 mode), pick one of the four slots and choose **Save**. On a computer, F7
-(**Quick save**) saves to slot 1 during play, without opening the menu
-yourself; the page marks that slot **Quick save**. The state keeps the game exactly as it
+(**Quick save**) saves to slot 1 during play, without opening the menu; the
+page marks that slot **Quick save**. The state keeps the game exactly as it
 is, and you can load it from the pause menu or from the title screen
 (choose **Continue**, then press **Square** for **Save states**; F9 loads
 slot 1, and pressed again before you go on playing it takes you back to
-where you were). F7, F9, F5 (Save state, in the pause menu) and F6 (the Save states page) can have other keys, or a
-controller button, under **Options > Controls > Remap controls**. It does not replace
+where you were). F7, F9, F5 (Save state, in the pause menu) and F6 (the Save
+states page) can have other keys, or a controller button, under **Options > Controls > Remap controls**. It does not replace
 the game's own save points: those still write to the memory card. Until
 version 1.0, a save state is not guaranteed to resume where you saved it in
 another version of the game: it often does, and when it cannot it continues
