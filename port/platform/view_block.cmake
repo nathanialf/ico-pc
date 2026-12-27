@@ -26,6 +26,8 @@ add_executable(view_block_test test/view_block_test.c view_block.c slow_judge.c
 target_include_directories(view_block_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                    "${CMAKE_SOURCE_DIR}/port/render"
                                                    "${CMAKE_SOURCE_DIR}/port/rhi")
+target_compile_definitions(view_block_test PRIVATE
+    ICO_PERF_RANK_SRC="${CMAKE_CURRENT_SOURCE_DIR}/window_perf_rank.c")
 target_compile_options(view_block_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(NOT WIN32)
     target_link_libraries(view_block_test PRIVATE m)

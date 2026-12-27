@@ -120,6 +120,29 @@ static bool prints(bool original, double displayHz, double capHz, double game, d
     return r.below;
 }
 
+/* the block's line has its rate from there (window_perf_rank.c, which needs a
+   window: read as text) */
+static void used(void)
+{
+    static char t[1 << 17];
+    FILE *f = fopen(ICO_PERF_RANK_SRC, "rb");
+    const size_t n = f != NULL ? fread(t, 1, sizeof t - 1, f) : 0;
+
+    if (f != NULL) {
+        fclose(f);
+    }
+    t[n] = '\0';
+    const char *p = strstr(t, "info.targetFps = ");
+    ok(p != NULL &&
+           strncmp(p,
+                   "info.targetFps = slow_judge_block_hz(in->original, gameRate, "
+                   "window_slow_target_hz());",
+                   strlen("info.targetFps = slow_judge_block_hz(in->original, gameRate, "
+                          "window_slow_target_hz());")) == 0 &&
+           strstr(p + 1, "info.targetFps = ") == NULL,
+       "the ranked line's rate is the rate in force");
+}
+
 static void judged(void)
 {
     ok(!prints(false, 90.0, 60.0, 30.0, 60.0), "Frame rate 60 on 90 Hz at 60.0: nothing");
@@ -226,6 +249,7 @@ int main(void)
     }
     noise();
     judged();
+    used();
     memset(&cam, 0, sizeof cam);
     m.valid = false;
     l.timed = false;
