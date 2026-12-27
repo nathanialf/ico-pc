@@ -1925,7 +1925,7 @@ state_recover_py_refuse 0.04
 state_recover_py_win 0.03
 state_registry 0.00
 state_reloc 0.01
-state_replaced 0.05  # estimate: a pure CPU test
+state_replaced 10.00  # estimate: a Quick save and a Bring back ended at every file, about 10 s on a slow disk
 state_roundtrip_headless 0.19
 state_roundtrip_headless_back 0.19  # estimate: skipped without the disc image, as its siblings
 state_roundtrip_headless_settings 0.19
