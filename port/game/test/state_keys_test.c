@@ -421,6 +421,13 @@ static void testLoadText(void)
     /* and its other way, on from a checkpoint */
     p = strstr(t, "    kept_before_checkpoint();\n    ico_ckpt_live_arm(&ap);");
     CHECK(p != NULL, "a checkpoint load keeps the moment first");
+    CHECK(strstr(t, "    if (s_kept.held) {\n        kept_picture();") != NULL,
+          "and its picture once it is done");
+    /* a Quick save says what its write did with the state it replaced */
+    CHECK(strstr(t, "s_no_back = !w->kept_old;") != NULL &&
+              strstr(t, "w->kept_old ? ICO_STATE_PICTURE_KEPT : ICO_STATE_PICTURE_GONE") != NULL &&
+              strstr(t, ".replaced &= !s_no_back;") != NULL,
+          "the writer's word decides the log, the picture and Bring back");
     free(t);
 }
 

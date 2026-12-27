@@ -5161,9 +5161,16 @@ static void dev_poll(void)
                tick >= s_dev.back_tick && tick < s_dev.load_tick) {
         s_dev.back_done = 1;
         s_back.acted = 0; /* a run faster than real time: no bounce */
-        /* last_tick stays this one: the hash and the dump of load_tick are
-           taken again at the next poll */
         perform_load_key(s_dev.load_slot);
+        /* the moment before the load again: its hash and dump too, before
+           the game goes on from it */
+        s_dev.last_tick = ico_host_main_ticks();
+        if (s_on && s_dev.last_tick == s_dev.hash_tick) {
+            dev_hash(s_dev.last_tick);
+        }
+        if (s_on && s_dev.last_tick == s_dev.dump_tick) {
+            dev_dump(s_dev.last_tick);
+        }
     }
 }
 
