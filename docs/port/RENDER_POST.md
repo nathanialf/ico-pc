@@ -2242,14 +2242,18 @@ rows of dots of the background's colour.
 
 `port/render/rd_crack_nofog.c` decides once a replay, before the store plan's scan, from the
 recorded lists (`rd__crack_nofog_scan`): the fill may run (Enhanced, above 1x, the switch on), lists
-0 to 6 hold no fog command, and a mesh, a skinned mesh or a grid draws into SCENE with its depth
-written. The walk then arms the fill at the start of list 7 (`rd__crack_fill_no_fog`), and the store
+0 to 6 hold no fog command, and two pieces of a room draw into SCENE with their depth written: two
+meshes with their light in their colours (`RD_PROG_PRELIT`, what the rooms are made of), not
+locked to the camera (`RD_VU_VIEW_LOCKED`). The walk then arms the fill at the start of list 7 (`rd__crack_fill_no_fog`), and the store
 plan keeps SCENE's depth for its read. From there on everything is as with fog: the same places, the
 same pass, the same shaders and pipelines. A picture with a fog command is armed by the fog alone,
 as before.
 
-A picture without such a draw has no cracks to close and gets no pass: a film, a menu or loading
-screen that draws no VU mesh into SCENE, a kept picture (lists 11 and 12 alone). Nor does the model
+A picture without two such pieces has no cracks to close and gets no pass: a film, a menu or loading
+screen that draws no VU mesh into SCENE, a kept picture (lists 11 and 12 alone), and the ending
+(stage 63, which has no fog): its room is one black box of a single mesh, its sign and the plane
+behind the sign follow the camera, and the boy is lit. Its materials do write depth, so before this
+rule it had the pass. Nor does the model
 viewer's, which has no fog either (`RdFrame.filtered`: the draw filter was on as the frame closed,
 [RENDER.md](RENDER.md)): one object over a plain background is no room, and the pass over the whole
 screen cost a phone at the window's resolution 1.4 ms of GPU time a picture and more (55 pictures a

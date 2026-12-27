@@ -26,6 +26,9 @@
  *             rd_set_draw_filter: the model viewer's picture): no fill, the
  *             bytes of the fill switched off, and the same picture filled
  *             again once the filter is off
+ *   sign      the pieces locked to the camera over one mesh of a room, a lit
+ *             mesh of a character's beside it: the ending's picture; a room
+ *             of one piece has no gap, so no fill, and the dots stay
  *   film      the pieces as screen triangles, no VU draw: a picture without a
  *             room, no fill pass
  *   keep      a kept picture (lists 11 and 12 alone): no fill pass
@@ -78,9 +81,11 @@ static const uint8_t kGrey[4] = {80, 88, 96, 0x80};
 #define Z_LEFT 10485760.0f  /* 0xA00000 */
 #define Z_RIGHT 10747904.0f /* 0xA40000: two parts of one surface */
 
-enum { PLAIN, PASSES, GLOW, FOG, FILM };
+enum { PLAIN, PASSES, GLOW, FOG, FILM, SIGN };
 
 static RdMesh s_piece[2];
+static RdMesh s_lit;
+static uint8_t s_view; /* RD_VU_VIEW_* of the pieces */
 
 /* a triangle: two corners on the line, one away from it */
 static void corners(int right, double p[3][2])
@@ -133,11 +138,53 @@ static void drawPiece(int right)
     d.prog = RD_PROG_PRELIT;
     d.code = 32;
     d.clip = RD_VU_CLIP_REGION;
+    d.view = s_view;
     d.vu.mem[16][0] = d.vu.mem[17][1] = d.vu.mem[18][2] = 1.0f;
     d.vu.mem[19][0] = d.vu.mem[19][1] = 2048.0f; /* the GS's centre */
     d.vu.mem[19][3] = 1.0f;
     d.batchCount = 1;
     rd_draw_vu_mesh(s_piece[right], &d, RD_KEY(1, (uint32_t)right, 0));
+}
+
+/* a character's mesh: lit, a triangle of no size */
+static void drawLit(void)
+{
+    if (s_lit.id == 0) {
+        float qw[1 + 3 * RD_VU_QW_LIT][4];
+        const RdVuBatchDesc b = {0, 0, 0};
+        const uint32_t tag = 0x8000u | 3u;
+        RdVuMeshDesc m;
+        memset(qw, 0, sizeof(qw));
+        memcpy(&qw[0][0], &tag, 4);
+        for (int k = 0; k < 3; k++) {
+            float *v = qw[1 + k * RD_VU_QW_LIT];
+            v[0] = 200.0f;
+            v[1] = 200.0f;
+            v[2] = Z_LEFT;
+            v[3] = v[6] = v[10] = 1.0f;
+            v[11] = k == 0 ? 0.0f : 1.0f;
+            v[15] = 127.0f;
+        }
+        memset(&m, 0, sizeof(m));
+        m.qw = (const float (*)[4])qw;
+        m.qwCount = 1 + 3 * RD_VU_QW_LIT;
+        m.qwPerVertex = RD_VU_QW_LIT;
+        m.batches = &b;
+        m.batchCount = 1;
+        m.debugName = "cloth";
+        s_lit = rd_create_vu_mesh(&m);
+        CHECK(s_lit.id != 0, "no lit mesh");
+    }
+    RdVuDraw d;
+    memset(&d, 0, sizeof(d));
+    d.prog = RD_PROG_LIT;
+    d.code = 32;
+    d.clip = RD_VU_CLIP_REGION;
+    d.vu.mem[16][0] = d.vu.mem[17][1] = d.vu.mem[18][2] = 1.0f;
+    d.vu.mem[19][0] = d.vu.mem[19][1] = 2048.0f;
+    d.vu.mem[19][3] = 1.0f;
+    d.batchCount = 1;
+    rd_draw_vu_mesh(s_lit, &d, RD_KEY(3, 0, 0));
 }
 
 /* the pieces as the GIF's triangles: what a film or a menu may draw */
@@ -196,6 +243,14 @@ static void frame(int what)
     rd_test_gs(RD_TEST_Z_GEQUAL);
     if (what == FILM) {
         drawFilm();
+    } else if (what == SIGN) {
+        /* the room's one mesh is the left piece, under the two of the sign */
+        drawPiece(0);
+        drawLit();
+        s_view = RD_VU_VIEW_LOCKED;
+        drawPiece(0);
+        drawPiece(1);
+        s_view = RD_VU_VIEW_WORLD;
     } else {
         drawPiece(0);
         drawPiece(1);
@@ -554,6 +609,15 @@ int main(int argc, char **argv)
     drop(&on);
     on = take(PLAIN, true);
     CHECK(on.fills == 1 && on.noFog == 1 && dots(&on) == 0, "the room after it is not filled");
+    drop(&on);
+
+    off = take(SIGN, false);
+    on = take(SIGN, true);
+    compare(&off, &on, &diff, &bad, &depth);
+    d0 = dots(&on);
+    printf("sign: %d dots, %u fill passes, %d texels are not the fill off's\n", d0, on.fills, diff);
+    CHECK(d0 >= 20 && on.fills == 0 && on.late == 0 && diff == 0, "a sign's picture is filled");
+    drop(&off);
     drop(&on);
 
     Shot film = take(FILM, true);

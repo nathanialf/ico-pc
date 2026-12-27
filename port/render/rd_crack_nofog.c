@@ -14,10 +14,12 @@
  * of its copy of the frame (rd__crack_nofog_bench: the row prices the fog
  * with the fill it arms).
  *
- * The gaps come from the VU's 1/16 pixel truncation, so only a picture that
- * draws the world by the VU into SCENE with its depth takes the fill: the
- * films, the menus, the loading screens and a paused picture's lists 11 and
- * 12 have none, and get no pass.
+ * The gaps come from the VU's 1/16 pixel truncation and lie between two
+ * pieces of a room, so only a picture that draws two of them by the VU into
+ * SCENE with its depth takes the fill (roomPiece): the films, the menus, the
+ * loading screens and a paused picture's lists 11 and 12 have none, and get
+ * no pass.  Nor does the ending: its room is one black box of a single mesh,
+ * and its sign and the sign's backing are locked to the camera.
  *
  * Nor does the model viewer's (RdFrame.filtered, the draw filter on): one
  * object over a plain background, no room whose pieces could part, for a pass
@@ -28,6 +30,7 @@
  * SCENE too, are read back or timed for what they draw, and have no fog. */
 #include "rd_crack_nofog.h"
 
+#include "rd_mesh.h" /* RD_VU_VIEW_LOCKED */
 #include "rd_replay.h"
 #include "rd_start_checks.h"
 
@@ -42,11 +45,15 @@ void rd__crack_nofog_bench(bool fog)
     s_nf.benchFog = fog;
 }
 
-/* a room's surfaces: the VU draws, which truncate to the GS's grid */
-static bool world(const RdCmd *c, const RdStateBlock *st)
+/* a piece of a room: a mesh with its light in its colours, placed in the
+ * world.  Every room with play of the European disc has many of those (its
+ * models' packet kind, modelData's pktKind, is 0); the boy, Yorda, the shadows, the cloth and the
+ * lit things of a room are other programs' or grids, and what is locked to the
+ * camera (a sign, a backing) is no room */
+static bool roomPiece(const RdCmd *c, const RdStateBlock *st)
 {
     const uint32_t scene = RD_TARGET_SCENE + 1u;
-    return (c->type == RDC_MESH || c->type == RDC_SKINNED || c->type == RDC_GRID) &&
+    return c->type == RDC_MESH && c->b[0] == RD_PROG_PRELIT && c->b[4] != RD_VU_VIEW_LOCKED &&
            st->color == scene && st->depth == scene && st->ds.zwrite == RD_ZWRITE_ON;
 }
 
@@ -63,21 +70,28 @@ static bool scan(const RdFrame *f, int first)
         }
     }
     RdStateBlock st = f->startState;
+    const RdCmd *one = NULL; /* the first piece: a gap needs another */
     for (int l = first; l < RD_CRACK_LATE_LIST; l++) {
         const RdCmdList *list = &f->lists[l];
         for (uint32_t i = 0; i < list->count; i++) {
-            if (!rd__apply_state(&st, &list->cmds[i]) && world(&list->cmds[i], &st)) {
+            const RdCmd *c = &list->cmds[i];
+            if (rd__apply_state(&st, c) || !roomPiece(c, &st)) {
+                continue;
+            }
+            if (one != NULL &&
+                (c->u[0] != one->u[0] || c->keyLo != one->keyLo || c->keyHi != one->keyHi)) {
                 return true;
             }
+            one = one != NULL ? one : c;
         }
     }
     return false;
 }
 
-/* f is a picture of a room of the game's (not of one object alone): its number is given where the game records
- * (rd_begin_frame, 1 and up; a dump, a bench row or a live check carries
- * it), so a frame the port builds itself has 0; a check may number its
- * frames or replay a copy of the game's, so none while one runs */
+/* f is a picture of the game's, not of one object alone: its number is given
+ * where the game records (rd_begin_frame, 1 and up; a dump, a bench row or a
+ * live check carries it), so a frame the port builds itself has 0; a check may
+ * number its frames or replay a copy of the game's, so none while one runs */
 static bool gamePicture(const RdFrame *f)
 {
     return f->number != 0u && !f->filtered && rd__check_running() < 0;
