@@ -2544,9 +2544,9 @@ them (`port/platform/hotkeys.h`, header comment; `port/platform/window_pictures.
 The press copies what only the game's thread may read (the frame's bytes and the tick before's,
 `rd_dump_frame_mem`; the DISPLAY frame's pixels; `scene.txt`'s text) and a worker writes the files in
 the order they were asked for (`port/platform/shot_work.c`, `port/platform/shot_write.c`): the
-`.png`, the zip, and what is added to that zip later. Before, the press built the zip itself and held
-the game 2.7 s on a two-core machine (issue 243). The frames, the `.png` and `scene.txt` are of the
-press, byte for byte what it wrote then. The log, `scene-ledger.txt` and `pictures.txt` are read as
+`.png`, the zip, and what is added to that zip later. Built by the
+press, the zip held the game 2.7 s on a two-core machine (issue 243). The frames, the `.png` and
+`scene.txt` are of the press. The log, `scene-ledger.txt` and `pictures.txt` are read as
 the worker makes the zip: they can hold what came after the press, and the ledger is the next
 stage's if the stage changed in between. The zip is written beside its place as `.zip.tmp` and renamed when whole
 (`port/platform/dump_zip.c`), so a game ended half way leaves no cut zip. Nothing is dropped: one press, one dump; a press waits only with 8 jobs or 256 MB waiting. The renderer
