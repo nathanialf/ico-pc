@@ -22,13 +22,19 @@
  * ICO_LEAD_FILM while a film plays (its sound ring holds 123 ms, and one
  * callback takes a period of it).
  * A longer size once asked for stays asked for, whatever the windows after
- * it find, until the device has it (ico_lead_took) or no callback was later
- * than the size in use for ICO_LEAD_KEEP_NS.
+ * it find (they only make it longer), a pause and a film included, until the
+ * device has it (ico_lead_took) or no callback was later than the size in
+ * use for ICO_LEAD_KEEP_NS.
  * Down: to the shortest size no callback was later than for ICO_LEAD_QUIET_NS
  * (doubled, up to eight times that, whenever it went up again after that).
- * A longest size that, in each of two bad windows in a row, still loses
- * three quarters of the most a shorter one lost in a bad window is no help:
- * back to the device's own for good (until another device).
+ * A longest size that still loses three quarters of what the two windows
+ * behind the last request did is no help: of the worse one's in the second
+ * bad window in a row, of the lesser one's from the third on, as a freak
+ * does not come three times.  Then back to the device's own for good (until
+ * another device).
+ * A window in which the program itself did what keeps the thread from its
+ * processor for a while (IcoLead.busy) is no bad window whatever it lost:
+ * such a moment passes, and the longer period would stay.
  *
  * The decision only; out_sdl.c measures, picks the moment and opens the
  * device again.  Main thread.
@@ -54,6 +60,7 @@ typedef enum IcoLeadWhy {
     ICO_LEAD_FEW,     /* too few late callbacks */
     ICO_LEAD_KEPT_UP, /* late, but the device lost too little */
     ICO_LEAD_STRETCH, /* late in one half of the window only */
+    ICO_LEAD_BUSY,    /* it would be bad, but for what the program did in it */
     ICO_LEAD_FIRST,   /* bad, the first of the two it takes */
     ICO_LEAD_UP,      /* proof: longer */
     ICO_LEAD_LONGEST, /* proof, and no longer size is left */
@@ -68,12 +75,15 @@ typedef struct IcoLead {
     int dropped;       /* one that was asked for and is no longer needed, for the log */
     int no_help;       /* back to the device's own */
     int halves;        /* of this window with a late callback: bits */
+    unsigned busy;     /* what the program did in this window, any bits (the caller's) */
     int lowered;       /* since the last step up */
     uint64_t quiet_ns; /* before the next step down; 0: ICO_LEAD_QUIET_NS */
     uint64_t window;   /* its start, 0: none yet */
     int64_t lost_at;
-    uint64_t bad;       /* the end of the last bad window, 0: none that counts still */
-    int64_t lost_short; /* the most a bad window lost at a size below the longest */
+    uint64_t bad;              /* the end of the last bad window, 0: none that counts still */
+    int64_t lost_bad;          /* what it lost */
+    int64_t up_most, up_least; /* what the two behind the last request lost */
+    int row;                   /* bad windows in a row, that one the last */
     uint64_t at[ICO_LEAD_SIZES], late[ICO_LEAD_SIZES];    /* over[] at the window's start, and the
                                                              last bad window's callbacks */
     uint64_t seen[ICO_LEAD_SIZES], since[ICO_LEAD_SIZES]; /* over[] and when it last rose */
@@ -83,6 +93,7 @@ typedef struct IcoLead {
     uint64_t said_late;
     int64_t said_lost;
     int said_halves;
+    unsigned said_busy;
     IcoLeadWhy said;
     unsigned found[ICO_LEAD_WHYS]; /* the windows at this size by finding */
 } IcoLead;

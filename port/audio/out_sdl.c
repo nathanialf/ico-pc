@@ -267,6 +267,7 @@ static struct {
     int leave;        /* the device is about to be opened again: fade out */
     uint64_t left_ns; /* when it had faded, 0: not yet */
     int tid;          /* the audio thread's number (Linux) */
+    unsigned busy;    /* ICO_AUDIO_BUSY_* since the last lead_step */
 } P;
 
 /* the totals at the last 10 s line (main thread) */
@@ -1459,6 +1460,14 @@ static struct {
     Uint64 open_ns;   /* and when it did, 0: not noted yet */
 } lead;
 
+/* the kinds of a window not counted that the log has named, this run */
+static unsigned lead_busy_told;
+
+void ico_audio_sdl_busy(unsigned what)
+{
+    (void)__atomic_fetch_or(&P.busy, what, __ATOMIC_ACQ_REL);
+}
+
 static const char *lead_driver(void)
 {
     const char *d = SDL_GetCurrentAudioDriver();
@@ -1717,6 +1726,7 @@ static void lead_device(void)
     device_rate = dev.freq;
     pull_period((int)((long long)frames * RATE / dev.freq));
     P_STORE(P.fresh, 1);
+    lead.l.busy = ICO_AUDIO_BUSY_DEVICE;
     SDL_UnlockAudioStream(stream);
     fprintf(stderr,
             "audio: the output moved to a device with another period: %d frames a callback (%.1f "
@@ -1803,7 +1813,13 @@ static void lead_step(void)
     const Uint64 now = SDL_GetTicksNS();
     Uint64 limit;
     int want, quiet;
+    const unsigned busy = __atomic_exchange_n(&P.busy, 0u, __ATOMIC_ACQ_REL);
 
+    if (busy & ICO_AUDIO_BUSY_RESUME) {
+        /* no step ran while the app was in the background: that time was
+           neither late nor punctual */
+        ico_lead_rest(&lead.l);
+    }
     if (lead.phase >= LEAD_OPENS) {
         lead_waits(now);
         return;
@@ -1823,6 +1839,7 @@ static void lead_step(void)
         }
         return;
     }
+    lead.l.busy |= busy;
     lead_device();
     if (lead.open_ns == 0) {
         lead.open_ns = now;
@@ -1841,6 +1858,11 @@ static void lead_step(void)
         lead.from_ns = now;
         P_STORE(P.loud_ns, now);
         P_STORE(P.seek, 1); /* the callback notes when it was last heard */
+        lead.want = 0;
+    }
+    if (want > lead.l.size && want != lead.want) {
+        fprintf(stderr, "audio: %d ms a callback is asked for, at a quiet moment or in %d s\n",
+                ico_lead_ms[want], (int)((LEAD_SEEK_UP_NS - (now - lead.from_ns)) / 1000000000u));
     }
     lead.want = want;
     limit = want > lead.l.size ? LEAD_SEEK_UP_NS : P_LOAD(pull_film) ? 0 : LEAD_SEEK_DOWN_NS;
@@ -1861,6 +1883,17 @@ static void lead_step(void)
     P_STORE(P.leave, 1);
 }
 
+/* What a window that is not counted had in it, for the log */
+static const char *lead_busy_word(unsigned what)
+{
+    return what & ICO_AUDIO_BUSY_START    ? "the game was starting"
+           : what & ICO_AUDIO_BUSY_RESUME ? "the sound came back from a pause"
+           : what & ICO_AUDIO_BUSY_STATE  ? "a save state was loaded"
+           : what & ICO_AUDIO_BUSY_LOAD   ? "a stage was loaded"
+           : what & ICO_AUDIO_BUSY_DEVICE ? "the sound moved to another device"
+                                          : "graphics pipelines were made";
+}
+
 /* The 10 s line about the period, for a window with late callbacks or a step
    under way: what was measured and why the device is or is not opened again;
    0 with nothing to say, or the same reason as the last one logged. */
@@ -1870,6 +1903,7 @@ static int lead_text(char *out, size_t size)
         "too few to act on",
         "the device made up for them, so its period stays",
         "all in one half of the window, a bad stretch, so its period stays",
+        NULL, /* what the program did, below */
         "a longer period needs a second such window within two minutes",
         "a longer period is asked for",
         "no longer period is allowed",
@@ -1877,7 +1911,7 @@ static int lead_text(char *out, size_t size)
     };
     const IcoLead *l = &lead.l;
     const char *then = found[l->said];
-    char halves[24];
+    char halves[24], busy[96];
 
     if (pull_render == NULL || (l->windows == lead.said && lead.phase == LEAD_IDLE)) {
         return 0;
@@ -1895,10 +1929,21 @@ static int lead_text(char *out, size_t size)
     } else if (lead.phase != LEAD_IDLE) {
         then = "the device is being opened again";
     }
-    if (then == lead.told) {
+    if (then == NULL) {
+        /* once for each kind */
+        const unsigned kind = l->said_busy & ~lead_busy_told;
+
+        if (kind == 0) {
+            return 0;
+        }
+        lead_busy_told |= kind;
+        snprintf(busy, sizeof(busy), "%s in it, so it does not count", lead_busy_word(kind));
+        then = busy;
+    } else if (then == lead.told) {
         return 0;
+    } else {
+        lead.told = then;
     }
-    lead.told = then;
     snprintf(halves, sizeof(halves), "in %d of 2 halves", l->said_halves);
     snprintf(out, size,
              "audio: the device's period: %.1f ms (%d frames at %d Hz, SDL %s; its own %.1f ms); "
@@ -1924,9 +1969,10 @@ static void lead_tail(char *out, size_t size, const char *thread)
 
     n = snprintf(
         out, size,
-        "; windows of 10 s at this period: %u bad, %u late in one half only, %u late with "
-        "little lost, %u clean; %lld ms lost since it began%s",
-        bad, l->found[ICO_LEAD_STRETCH], l->found[ICO_LEAD_KEPT_UP], l->found[ICO_LEAD_FEW],
+        "; windows of 10 s at this period: %u bad, %u not counted, %u late in one half only, %u "
+        "late with little lost, %u clean; %lld ms lost since it began%s",
+        bad, l->found[ICO_LEAD_BUSY], l->found[ICO_LEAD_STRETCH], l->found[ICO_LEAD_KEPT_UP],
+        l->found[ICO_LEAD_FEW],
         (long long)(lead.open_ns != 0 ? (P_LOAD(P.lost) - lead.lost_at) * 1000 / RATE : 0), thread);
     if (n > 0 && (size_t)n < size && lead.phase == LEAD_SEEKS) {
         const int up = lead.want > l->size;
@@ -1971,6 +2017,7 @@ int ico_audio_sdl_reopen(const char *name)
         return -1;
     }
     lead_reset();
+    ico_audio_sdl_busy(ICO_AUDIO_BUSY_DEVICE);
     if (stream != NULL) {
         SDL_DestroyAudioStream(stream);
         stream = NULL;
@@ -2004,6 +2051,7 @@ void ico_audio_sdl_flush(void)
     }
     pause_raw(1);
     pause_raw(0);
+    ico_audio_sdl_busy(ICO_AUDIO_BUSY_STATE);
     fprintf(stderr, "audio: the output's queue dropped after a save state's load\n");
 }
 
@@ -2019,6 +2067,9 @@ void ico_audio_sdl_pause_for(unsigned who, int paused)
         return;
     }
     pause_raw(act == ICO_PAUSE_HOLD_PAUSE);
+    if (act != ICO_PAUSE_HOLD_PAUSE) {
+        ico_audio_sdl_busy(ICO_AUDIO_BUSY_RESUME);
+    }
 }
 
 void ico_audio_sdl_pause(int paused)

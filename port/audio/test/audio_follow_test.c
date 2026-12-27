@@ -42,7 +42,10 @@
  *   - bad windows that come singly, a minute or more apart, and a request
  *     followed by a better window: the longer period within 10 s of the
  *     second bad window, nothing lost after it; one unlucky window, or two
- *     further apart than two minutes: the device is left alone;
+ *     further apart than two minutes: the device is left alone; the request
+ *     stands through a third window, two minutes in the background and a
+ *     film; a bad window with a load, a resume or the like in it does not
+ *     count; the longest period given up only when it is no use;
  *   - a film: 50 ms at most, less rendered between two refills than its
  *     ring holds, the longer period again after it;
  *   - the lock lost between two parts of a long render: a bounded wait;
@@ -74,6 +77,7 @@ static const char *sim_driver = "sim";
 #include "iop_ram.h"
 #include "sif_host.h"
 #include "sound.h"
+#include "../../platform/busy_note.h"
 
 #define TAKE 480
 #define DEV_US 10000
@@ -958,7 +962,10 @@ typedef struct AwayRun {
     double lost_after; /* and since the first open */
 } AwayRun;
 
-static int away_pause; /* the s at which the output is paused for 2 s, 0: never */
+static int away_pause;             /* the s at which the app goes to the background, 0: never */
+static int away_pause_s;           /* for so long; the game does not step there */
+static int away_film, away_film_s; /* a film's sound is open from this s on, for so long */
+static void (*away_event)(void);   /* called once, at 1 s */
 
 /* when a wake at `t` us is served */
 static long away_served(const Away *a, int count, long t)
@@ -995,17 +1002,30 @@ static AwayRun away_run(const char *what, const Away *a, int count, int seconds)
     const uint64_t t0 = sim_ns;
     const long end = seconds * 1000000L;
     long wake = 0, due = 0, plays = -1;
+    int paused = 0, called = 0;
     AwayRun r = {0, -1, 0, 0, 0};
 
     restart(1);
     opens = 0;
     pull_render = loud_render;
     for (; due < end; due += VSYNC_US) {
-        const int paused =
-            away_pause > 0 && due / 1000000 >= away_pause && due / 1000000 < away_pause + 2;
         long at;
 
-        while (stream != NULL && !paused && (at = away_served(a, count, wake)) <= due) {
+        if (away_pause > 0 && !paused && due / 1000000 >= away_pause) {
+            paused = 1;
+            ico_audio_sdl_pause(1);
+            due += away_pause_s * 1000000L;
+            sim_ns = t0 + (uint64_t)due * 1000u;
+            ico_audio_sdl_pause(0);
+            wake = due;
+            plays = -1;
+        }
+        if (away_event != NULL && !called && due >= 1000000) {
+            called = 1;
+            away_event();
+        }
+        ico_audio_sdl_film(due / 1000000 >= away_film && due / 1000000 < away_film + away_film_s);
+        while (stream != NULL && (at = away_served(a, count, wake)) <= due) {
             const int n = (int)(period_ns * 48 / 1000000u);
 
             sim_ns = t0 + (uint64_t)at * 1000u;
@@ -1018,16 +1038,12 @@ static AwayRun away_run(const char *what, const Away *a, int count, int seconds)
             plays = wake + n * 1000L / 48;
         }
         sim_ns = t0 + (uint64_t)due * 1000u;
-        if (paused != (P_LOAD(P.paused) != 0) && stream != NULL) {
-            P_STORE(P.paused, paused);
-            P_STORE(P.fresh, 1);
-        }
         ico_audio_sdl_game_step(ico_audio_host_frames(60, (unsigned)(due / VSYNC_US)));
         sim_opened();
         if (opens > 0 && r.first < 0) {
             r.first = (int)(due / 1000);
         }
-        if (stream == NULL || paused) {
+        if (stream == NULL) {
             wake = due + VSYNC_US;
             plays = -1;
         }
@@ -1035,7 +1051,7 @@ static AwayRun away_run(const char *what, const Away *a, int count, int seconds)
             ico_audio_sdl_log_summary();
         }
     }
-    P_STORE(P.paused, 0);
+    ico_audio_sdl_film(0);
     pull_render = render;
     r.opens = opens;
     r.period_ms = (double)period_ns / 1e6;
@@ -1065,9 +1081,7 @@ static void test_single_windows(void)
     static const Away far[] = {{1, 9, 5, 60, 110, 1000}, {15, 1, 1, 30, 10, 1000}};
     static const Away twice[] = {{1, 9, 5, 60, 80, 90}};
     const uint64_t zero[ICO_LEAD_SIZES] = {0};
-    uint64_t over[ICO_LEAD_SIZES] = {0};
     IcoLead l = {0};
-    int64_t lost = 0;
     AwayRun r;
     int i;
 
@@ -1081,7 +1095,11 @@ static void test_single_windows(void)
     log_block();
     CHECK(strstr(logged, "with sound playing, as no quiet moment came after 10") != NULL,
           "the log does not say how long a quiet moment was waited for");
-    CHECK(strstr(logged, "period: 2 bad, 0 late in one half only, 0 late with little lost, 0 "
+    CHECK(strstr(logged, "audio: 70 ms a callback is asked for, at a quiet moment or in 10 s") !=
+              NULL,
+          "the log does not name the size at the request");
+    CHECK(strstr(logged, "period: 2 bad, 0 not counted, 0 late in one half only, 0 late with "
+                         "little lost, 0 "
                          "clean; ") != NULL &&
               strstr(logged, "; windows of 10 s at this period: 0 bad, ") != NULL,
           "the 10 s line does not count the windows");
@@ -1105,13 +1123,6 @@ static void test_single_windows(void)
     r = away_run("two bad windows, then a punctual thread", twice, 1, 560);
     CHECK(r.opens == 2 && r.period_ms < 11, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
 
-    /* the output paused while the request waits: it stands after the resume */
-    away_pause = 22;
-    r = away_run("two bad windows, then a pause", wait, 2, 40);
-    away_pause = 0;
-    CHECK(r.opens == 1 && r.first >= 24000 && r.first <= 31000, "%d opens, the first after %d ms",
-          r.opens, r.first);
-
     /* a request that cannot be met (a film's limit) ends once no callback was
        late for two minutes, not before */
     l.size = ICO_LEAD_FILM;
@@ -1124,23 +1135,191 @@ static void test_single_windows(void)
         ico_lead_look(&l, (uint64_t)i * 100000000u, zero, 0, ICO_LEAD_FILM);
     }
     CHECK(l.up == 0, "the request stands after %d punctual s", i / 10);
+}
 
-    /* the longest size is given up for good only when two windows in a row
-       lose what the worst at any shorter one did: here 100 ms a window at the
-       device's own, 600 at the next, 200 at the longest */
-    memset(&l, 0, sizeof l);
-    for (i = 1; i <= 701; i++) {
-        const int step = i <= 201 ? 480 : i <= 402 ? 2880 : 960;
+/* A request stands, whole: what comes while it waits only makes it longer. */
+static void test_request_stands(void)
+{
+    static const Away third[] = {{1, 9, 5, 100, 0, 0}, {11, 9, 8, 25, 0, 0}, {21, 9, 8, 25, 0, 0}};
+    static const Away two[] = {{1, 9, 5, 100, 0, 0}, {11, 9, 5, 100, 0, 0}};
+    static const Away always[] = {{1, 1, 1, 60, 1, 1000}};
+    AwayRun r;
 
-        lost += i % 10 == 0 ? step : 0;
-        over[l.size] += i % 10 == 0;
-        ico_lead_look(&l, (uint64_t)i * 100000000u, over, lost, ICO_LEAD_SIZES - 1);
-        if (i == 201 || i == 402) {
-            CHECK(l.up > l.size, "no longer size asked for at %d s", i / 10);
-            ico_lead_took(&l, i == 201 ? 1 : ICO_LEAD_SIZES - 1);
+    r = away_run("a window of 100 ms, then two of 25", third, 3, 60);
+    CHECK(r.opens == 1 && r.period_ms > 99, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
+
+    /* the app in the background, no step meanwhile */
+    away_pause = 22;
+    away_pause_s = 130;
+    r = away_run("two bad windows, then 130 s in the background", two, 2, 180);
+    CHECK(r.opens == 1 && r.period_ms > 99 && r.first >= 152000 && r.first <= 163000,
+          "%d opens, %.0f ms a callback, the first after %d ms", r.opens, r.period_ms, r.first);
+    /* a longer period in use is not taken for one long punctual */
+    away_pause = 60;
+    r = away_run("late every second, 130 s in the background", always, 1, 260);
+    CHECK(r.opens == 1 && r.period_ms > 69, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
+    away_pause = 0;
+
+    /* a film limits the step, not the request */
+    away_film = 22;
+    away_film_s = 18;
+    r = away_run("two bad windows, then a film of 18 s", two, 2, 60);
+    away_film = away_film_s = 0;
+    CHECK(r.opens == 2 && r.period_ms > 99, "%d opens, %.0f ms a callback", r.opens, r.period_ms);
+}
+
+/* `l` at one window more, `lost` ms lost in it with ten callbacks later than
+   any size; the size it asks for */
+static int lead_window(IcoLead *l, uint64_t *t, uint64_t over[ICO_LEAD_SIZES], int64_t *total,
+                       int lost)
+{
+    int size = l->size, i, k;
+
+    for (i = 0; i < 100; i++) {
+        if (i % 10 == 5) {
+            *total += lost * 48 / 10;
+            for (k = 0; k < ICO_LEAD_SIZES; k++) {
+                over[k]++;
+            }
+        }
+        *t += 100000000u;
+        size = ico_lead_look(l, *t, over, *total, ICO_LEAD_SIZES - 1);
+    }
+    return size;
+}
+
+/* When the longest size is given up for good. */
+static void test_given_up(void)
+{
+    uint64_t over[ICO_LEAD_SIZES], t;
+    IcoLead l;
+    int64_t total;
+    int i, n;
+
+#define LEAD_FRESH()                                                                               \
+    (memset(&l, 0, sizeof l), memset(over, 0, sizeof over), total = 0, t = 100000000u,             \
+     (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1))
+
+    /* a freak window behind the request: windows that lose what the usual
+       one did still end it */
+    LEAD_FRESH();
+    lead_window(&l, &t, over, &total, 1440);
+    CHECK(lead_window(&l, &t, over, &total, 700) == ICO_LEAD_SIZES - 1, "no request");
+    ico_lead_took(&l, ICO_LEAD_SIZES - 1);
+    (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
+    for (n = 1; n <= 30 && lead_window(&l, &t, over, &total, 700) != 0; n++) {}
+    printf("a freak, then the longest without use: given up after %d windows\n", n);
+    CHECK(n <= 3, "given up after %d windows", n);
+
+    /* a freak long before the request has no part in it */
+    LEAD_FRESH();
+    lead_window(&l, &t, over, &total, 1440);
+    for (i = 0; i < 14; i++) {
+        t += 10000000000u;
+        ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
+    }
+    lead_window(&l, &t, over, &total, 700);
+    lead_window(&l, &t, over, &total, 700);
+    ico_lead_took(&l, ICO_LEAD_SIZES - 1);
+    (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
+    for (n = 1; n <= 30 && lead_window(&l, &t, over, &total, 700) != 0; n++) {}
+    CHECK(n == 2, "given up after %d windows", n);
+
+    /* a small loss at the device's own, a large one at the next size: the
+       longest, which loses a third of that, is kept */
+    LEAD_FRESH();
+    lead_window(&l, &t, over, &total, 100);
+    lead_window(&l, &t, over, &total, 100);
+    ico_lead_took(&l, 1);
+    (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
+    lead_window(&l, &t, over, &total, 600);
+    lead_window(&l, &t, over, &total, 600);
+    ico_lead_took(&l, ICO_LEAD_SIZES - 1);
+    (void)ico_lead_look(&l, t, over, total, ICO_LEAD_SIZES - 1);
+    for (n = 1; n <= 30 && lead_window(&l, &t, over, &total, 200) != 0; n++) {}
+    CHECK(n == 31, "given up after %d windows", n);
+#undef LEAD_FRESH
+}
+
+static void busy_start(void)
+{
+    ico_audio_host_set_busy(ICO_AUDIO_BUSY_START);
+}
+
+static void busy_load(void)
+{
+    ico_audio_host_set_busy(ICO_AUDIO_BUSY_LOAD);
+}
+
+static void busy_pipelines(void)
+{
+    ico_audio_host_set_busy(ICO_AUDIO_BUSY_PIPELINES);
+}
+
+static void busy_resume(void)
+{
+    ico_audio_sdl_pause(1);
+    ico_audio_sdl_pause(0);
+}
+
+static void busy_device(void)
+{
+    ico_audio_sdl_busy(ICO_AUDIO_BUSY_DEVICE);
+}
+
+/* A bad window with something of the program's own in it is not one of the
+   two; those without are, as ever. */
+static void test_busy(void)
+{
+    static const struct {
+        void (*event)(void);
+        const char *says;
+    } kinds[] = {
+        {busy_start, "the game was starting in it, so it does not count"},
+        {busy_load, "a stage was loaded in it, so it does not count"},
+        {busy_pipelines, "graphics pipelines were made in it, so it does not count"},
+        {busy_resume, "the sound came back from a pause in it, so it does not count"},
+        {ico_audio_sdl_flush, "a save state was loaded in it, so it does not count"},
+        {busy_device, "the sound moved to another device in it, so it does not count"},
+    };
+
+    static const Away two[] = {{1.5, 8, 5, 60, 80, 90}};
+    static const Away on[] = {{1.5, 8, 5, 60, 80, 1000}};
+    IcoBusyNote b = {0};
+    AwayRun r;
+    int i, k;
+
+    log_block();
+    plan_logs = 1;
+    for (k = 0; k < 2; k++) {
+        for (i = 0; i < 6; i++) {
+            away_event = kinds[i].event;
+            r = away_run(kinds[i].says, two, 1, 120);
+            CHECK(r.opens == 0, "%s: %d opens", kinds[i].says, r.opens);
+            log_block();
+            CHECK((strstr(logged, kinds[i].says) != NULL) == (k == 0), "\"%s\" in round %d",
+                  kinds[i].says, k + 1);
+            CHECK(strstr(logged, "0 bad, 1 not counted, ") != NULL, "%s: not in the count",
+                  kinds[i].says);
         }
     }
-    CHECK(!l.no_help, "the longest size was given up");
+    plan_logs = 0;
+    /* the starved machine: its next two windows act */
+    r = away_run("a load in the first window, bad ones every 80 s", on, 1, 400);
+    away_event = NULL;
+    CHECK(r.opens == 1 && r.first >= 170000 && r.first <= 181000 && r.lost_after == 0.0,
+          "%d opens, the first after %d ms, %.0f ms lost after it", r.opens, r.first, r.lost_after);
+
+    /* what the host loop sees */
+    CHECK(ico_busy_note(&b, 0, 0, 0) == ICO_AUDIO_BUSY_START, "before any stage");
+    CHECK(ico_busy_note(&b, 1, 1, 0) == ICO_AUDIO_BUSY_START, "the first stage loads");
+    CHECK(ico_busy_note(&b, 1, 0, 5) == ICO_AUDIO_BUSY_PIPELINES, "the first stage is up");
+    CHECK(ico_busy_note(&b, 1, 0, 5) == 0, "the title");
+    CHECK(ico_busy_note(&b, 1, 1, 5) == ICO_AUDIO_BUSY_LOAD, "it is left");
+    CHECK(ico_busy_note(&b, 17, 1, 5) == ICO_AUDIO_BUSY_LOAD, "the next loads");
+    CHECK(ico_busy_note(&b, 17, 0, 5) == 0, "the next is up");
+    CHECK(ico_busy_note(&b, 18, 0, 5) == ICO_AUDIO_BUSY_LOAD, "a change between two looks");
+    CHECK(ico_busy_note(&b, 18, 0, 0) == ICO_AUDIO_BUSY_PIPELINES, "a new renderer");
 }
 
 static void test_film(void)
@@ -1195,7 +1374,7 @@ static void test_period(void)
 
     /* no help at the longest size: asked for until it is done */
     l.size = ICO_LEAD_SIZES - 1;
-    l.lost_short = 48000;
+    l.up_most = l.up_least = 48000;
     for (i = 1; i <= 250; i++) {
         over[l.size] += i % 5 == 0;
         ico_lead_look(&l, (uint64_t)i * 100000000u, over, (int64_t)i * 480, l.size);
@@ -1349,6 +1528,9 @@ int main(void)
     test_now_and_then();
     test_when();
     test_single_windows();
+    test_request_stands();
+    test_given_up();
+    test_busy();
     test_parts();
     test_period();
     test_film();
