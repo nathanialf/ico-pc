@@ -339,8 +339,9 @@ static void stops(void)
     }
 }
 
-/* What the streams waited since the last tick: for the log, and owed by the
-   stream to the game's time. */
+/* What the streams waited since the last tick, for the log.  Not made up as
+   the device's lost time is: a cut would take the filled part of the ring
+   the next refill needs time for, and the stream would wait again. */
 static void waits_note(void)
 {
     uint32_t slot, k;
@@ -354,7 +355,6 @@ static void waits_note(void)
             continue;
         }
         frames = (int)((uint64_t)n * 4096u / pitch);
-        ico_follow_waited((int)slot, frames);
         for (k = 0; k < slot && !same_stream(k, slot); k++) {}
         if (k == slot) {
             sw_refill_short(frames); /* once a stream */

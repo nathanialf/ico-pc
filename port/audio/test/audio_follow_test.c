@@ -27,8 +27,12 @@
  *     has (their checksum, from the first that sounds) and skips nothing, a
  *     stall of the game included;
  *   - late now and then: eight callbacks 5 to 20 ms late in 8 s change no
- *     frame (the same checksum from before streams followed the game); one of 20 ms every 6 s for a minute is made up by playing 0.25 %
- *     faster alone, no cut;
+ *     frame (the same checksum from before streams followed the game); one
+ *     of 20 ms every 6 s for a minute is made up by playing 0.25 % faster
+ *     alone, no cut;
+ *   - more than a half of the ring between two ticks (170 ms a callback, 3
+ *     pictures a second): the stream waits for its refills under a second in
+ *     all, every block in order, no cut;
  *   - the device's period (lead_follow.h), on a device with one buffer
  *     that asks for the next when it begins to play the last, and a thread
  *     that is kept away for 20 to 100 ms three times a second: opened again
@@ -322,7 +326,7 @@ static void restart(int follows)
     lead_reset();
     lead.l.off = !follows;
     SDL_ClearAudioStream(stream);
-    pull_setup(TAKE);
+    pull_setup(dev_period);
 }
 
 static uint32_t reg_nax(int voice)
@@ -772,6 +776,29 @@ static void test_now_and_then(void)
           r.f.faster_ms);
     CHECK(r.behind <= 80, "the stream was %.0f ms behind", r.behind);
     CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d apart", r.wrong, r.apart);
+}
+
+/* A device of its own 170 ms and 3 pictures a second: more than a half of
+   the ring plays between two ticks.  The stream waits for its refills,
+   which soon leaves it late enough for them, and loses no sound. */
+static void test_waits(void)
+{
+    IcoAudioStreamStats b; /* of this run: the driver's reset clears them */
+    DevRun r;
+
+    dev_period = 8160;
+    own_only = 1;
+    burst_n = 20;
+    r = device_run(40000, AT_TIMES, 0, 0, 1, 0);
+    burst_n = 4;
+    own_only = 0;
+    dev_period = TAKE;
+    ico_audio_stream_stats(&b);
+    show_device("170 ms a callback, 3 pictures a second", &r);
+    printf("  it waited %u ms\n", b.waited_ms);
+    CHECK(b.waited_ms > 0 && b.waited_ms < 1000, "the streams waited %u ms", b.waited_ms);
+    CHECK(r.wrong == 0 && r.apart == 0, "%d wrong blocks, %d apart", r.wrong, r.apart);
+    CHECK(r.f.cuts == 0, "%llu cuts", r.f.cuts);
 }
 
 /* --- the log's lines, stderr in a file ------------------------------------------------- */
@@ -1659,6 +1686,7 @@ int main(void)
     test_late();
     test_punctual();
     test_now_and_then();
+    test_waits();
     test_when();
     test_single_windows();
     test_request_stands();
