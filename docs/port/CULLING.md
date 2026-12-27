@@ -160,7 +160,8 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
 - *The batches of a kept command* (`port/render/rd_batch_cull.c`, whose header holds the argument).
   A room is a few meshes of many batches round the camera, so its commands are kept whole and most
   of their triangles lie behind the eye or beside the picture. Each batch of a code 36 mesh command
-  the tests above keep is tested by its own kept box under the command's own VU memory 16 to 23, the
+  the tests above keep, and of a code 32 one the native draw's region proof refuses (it goes through
+  the vertex pre-pass and the slower shader), is tested by its own kept box under the command's own VU memory 16 to 23, the
   words its shaders read, and against the bound target's own rectangle, so a camera blended between
   two ticks, a wide frame and any scale are the picture's own. A batch is left out when
   - every vertex is past the same one of the clip window's six planes: the program itself rejects
@@ -170,7 +171,11 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
     vertex is in front of the eye or the command's box proves that each one that is not has a clip
     flag. Code 36 draws an unflagged triangle at its GS positions whatever `w` is; with that proof a
     triangle with a corner behind the eye is cut or rejected, never drawn that way, and a cut
-    triangle's corners are code 32's, for which the sides hold at any `w`.
+    triangle's corners are code 32's, for which the sides hold at any `w`;
+  - or, under code 32, every vertex is behind the eye.
+
+  A code 32 command the native draw takes is not tested, and what is left of a refused one stays on
+  its path: the native draw's pixels are within its gate, not the same bytes.
 
   A command with no batch left becomes a NOP like any other skipped one (`skipped batch by batch` in
   the tool's `cull why`). Where the batches left follow one another, the command's range is

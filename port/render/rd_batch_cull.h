@@ -29,10 +29,11 @@
  *     which the sides hold at any w.  The flag is proved over the command's
  *     whole box: a plane's two linear forms g, plus a multiple l >= 0 of the
  *     eye's w, stay above the tolerance, so g > 0 wherever w <= 0;
- *   RD_BC_BEHIND  every vertex behind the eye, in a program that does not
- *     test the clip window's planes.
+ *   RD_BC_BEHIND  code 32: every vertex behind the eye.
  *
- * Only code 36's commands are tested.  Code 34 (X and Y wrap), a mesh with a sheet's appended tiles, a stream
+ * Of code 32 only the commands the native draw's region proof refuses are
+ * tested (the slow path: the pre-pass's records and vu_main_vs); what is
+ * left of them stays on that path, whose pixels are its own.  Code 34 (X and Y wrap), a mesh with a sheet's appended tiles, a stream
  * written again for every picture (its boxes would cost more than they
  * save) and a draw that may close the MSAA epoch are drawn as they were.
  *

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_native.h"
 #include "rd_velocity.h" /* RD_VU_PREV */
 
 static int s_sabotage;
@@ -346,15 +347,29 @@ static bool grow(void **at, uint32_t *cap, uint32_t need, size_t size)
     return true;
 }
 
+/* whether the native draw leaves a code 32 command to the slow path for its
+   place (rd_native.c regionOk: the whole stream's box) */
+static bool slowPath(uint32_t id, const RdMeshRec *m, const float (*mem)[4])
+{
+    RdVisBox b;
+    return !rd_native_draw_on() || rd__native_held() || !rd__vis_mesh_box(id, m, &b) ||
+           !rd__native_region_proof(&mem[16], &b);
+}
+
 bool rd__bc_command(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p, const float (*mem)[4],
                     uint32_t first, uint32_t last, const RdVisBox *whole, const RdVisBox *bb,
                     const RdVisRect *r)
 {
     const bool scissor = p->clip == RD_VU_CLIP_SCISSOR;
-    if (!isOn() || !scissor || m->tiledFrom || first >= last || last > m->batchCount) {
+    if (!isOn() || (!scissor && p->clip != RD_VU_CLIP_REGION) || m->tiledFrom || first >= last ||
+        last > m->batchCount) {
         return false;
     }
     const double t0 = rd__now_ms();
+    if (!scissor && !slowPath(c->u[0], m, mem)) {
+        s.last.ms += rd__now_ms() - t0;
+        return false;
+    }
     const bool flags = p->prog == RD_PROG_PRELIT || p->prog == RD_PROG_LIT;
     const bool rejects = (c->u[3] & RD_VU_PREV) == 0u;
     BcPicture *now = &s.pic[s.cur];

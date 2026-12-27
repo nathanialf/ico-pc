@@ -23,6 +23,7 @@
 #include "rd_batch_cull.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
+#include "rd_native.h"
 #include "rd_vis.h"
 #include "rhi.h"
 #include "shader_consts.h"
@@ -259,7 +260,7 @@ static void rules(void)
 #define BATCH_V (QUADS * 2 * (QUADS + 1))
 #define BATCH_T (QUADS * QUADS * 2)
 /* the codes tested: 36, then 32 */
-#define CODES 1
+#define CODES 2
 #define MESHES 5
 #define ROOM_T (4u * NU * NV * BATCH_T + 18u * BATCH_T) /* a picture draws: 9792 */
 #define W_MAX 1064
@@ -334,7 +335,7 @@ static void room(void)
     static const float o[MESHES][3] = {
         {-HX, -HY, -HZ}, {-HX, HY, -HZ}, {-HX, -HY, -HZ}, {HX, -HY, -HZ}, {-2, -1.5f, -4}};
     static const float u[MESHES][3] = {
-        {2 * HX, 0, 0}, {2 * HX, 0, 0}, {0, 2 * HY, 0}, {0, 2 * HY, 0}, {4, 0, 0}};
+        {2 * HX, 0, 0}, {2 * HX, 0, 0}, {0, 2 * HY, 0}, {0, 2 * HY, 0}, {4, 4}};
     static const float v[3] = {0, 0, 2 * HZ}, tv[3] = {0, 0, 8};
     static const char *const n[MESHES] = {"floor", "ceiling", "left", "right", "table"};
     for (int k = 0; k < 2; k++) {
@@ -354,18 +355,18 @@ typedef struct Pose {
 } Pose;
 
 static const Pose POSES[] = {
-    {"along the room", {0, 0, -11}, 0.0, 0.0, 512, false, {7616, 0}},
-    {"from the middle, half of it behind", {0.5, 0.3, 0}, 0.35, -0.1, 512, false, {2432, 0}},
-    {"at a wall", {4.5, 0.2, 1}, 1.5707963, 0.0, 512, false, {192, 0}},
+    {"along the room", {0, 0, -11}, 0.0, 0.0, 512, false, {7616, 7616}},
+    {"from the middle, half of it behind", {0.5, 0.3, 0}, 0.35, -0.1, 512, false, {2432, 2432}},
+    {"at a wall", {4.5, 0.2, 1}, 1.5707963, 0.0, 512, false, {192, 192}},
     {"along a wall, batches across the near plane",
      {5.95, -2.3, -3},
      0.1,
      0.2,
      512,
      false,
-     {2496, 0}},
-    {"a wide frame", {0.5, 0.3, 0}, 0.35, -0.1, W_MAX, false, {3040, 0}},
-    {"between two ticks", {-1, 0.4, 3}, 2.4, 0.15, 512, true, {3840, 0}},
+     {2496, 2496}},
+    {"a wide frame", {0.5, 0.3, 0}, 0.35, -0.1, W_MAX, false, {3040, 3040}},
+    {"between two ticks", {-1, 0.4, 3}, 2.4, 0.15, 512, true, {3840, 3840}},
     {"away from it, outside", {0, 0, 30}, 0.0, 0.0, 512, false, {0, 0}},
 };
 #define NPOSE ((int)(sizeof(POSES) / sizeof(POSES[0])))
@@ -511,6 +512,9 @@ static void poses(float scale, uint32_t *number)
     for (int k = 0; k < NPOSE; k++) {
         const Pose *p = &POSES[k];
         for (int code = 0; code < CODES; code++) {
+            /* the reference draws each triangle of code 36 twice, the cut and the kick */
+            const uint32_t times = !code && !rd_native_draw_on() ? 2u : 1u;
+            const uint32_t left = p->left[code] * times;
             build(p, code ? RD_VU_CLIP_REGION : RD_VU_CLIP_SCISSOR, ++*number);
             rd__bc_force(0);
             shoot(&off);
@@ -525,9 +529,10 @@ static void poses(float scale, uint32_t *number)
                    (unsigned long long)off.gpuDraws, c.boxes, c.lists, c.ms);
             CHECK(same(&off, &on), "%s, code %d: the picture differs with the test", p->name,
                   code ? 32 : 36);
-            CHECK(on.tris == p->left[code], "%s, code %d: %u triangles drawn, %u stated", p->name,
-                  code ? 32 : 36, on.tris, p->left[code]);
-            CHECK(off.tris == ROOM_T && off.inv >= 28000u && on.inv <= 3u * on.tris,
+            CHECK(on.tris == left, "%s, code %d: %u triangles drawn, %u stated", p->name,
+                  code ? 32 : 36, on.tris, left);
+            CHECK((code || (off.tris == ROOM_T * times && off.inv >= 28000u * times)) &&
+                      on.inv <= 3u * on.tris,
                   "%s: %u triangles and %u invocations without the test, %u with it", p->name,
                   off.tris, off.inv, on.inv);
             CHECK(on.draws <= off.draws && on.gpuDraws <= off.gpuDraws, "%s: more draws", p->name);
