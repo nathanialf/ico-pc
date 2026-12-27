@@ -170,6 +170,8 @@ const char *rd__plain_refusal_name(int reason);
    a command the replay's start does not hand to the workers (its draws
    would not take the plain path: reason), its draws counted */
 void rd__plain_replay_begin(void);
+/* a new ring took over (rd_ring.h): the list block reserved is the old one's */
+void rd__plain_ring_moved(void);
 bool rd__plain_cmd_add(const RdPlainCmd *c);
 void rd__plain_cmd_refuse(int reason, uint32_t draws);
 /* whether the next command's draws can be taken at all (not past

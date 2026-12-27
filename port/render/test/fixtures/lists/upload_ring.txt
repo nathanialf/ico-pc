@@ -1,6 +1,7 @@
 # rd_upload_ring_ab (test/rd_upload_ab.cmake): each fixture replayed with the
 # upload ring it needs and with one that grows in the middle of the picture
-# (ICO_RD_FAKE_RING); every target byte for byte.
+# (ICO_RD_FAKE_RING) and is replaced between draws (ICO_RD_FAKE_RING_EVERY);
+# every target byte for byte.
 #
 # a gate room: code 32 and 36 meshes, the fog, the shadows
 fx-gate

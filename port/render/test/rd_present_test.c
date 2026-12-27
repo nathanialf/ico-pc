@@ -164,6 +164,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_ring.h"
 #include "rd_tone.h"
 #include "rd_submit.h"
 #include "rd_tex.h"
@@ -5483,10 +5484,23 @@ static bool ringFrameOn(uint32_t slot, uint64_t need)
     return rd__begin_own_frame(need);
 }
 
+/* `frames` pictures of `slot` needing `need` bytes; the rings made for them */
+static uint32_t ringFramesMade(uint32_t slot, uint64_t need, uint32_t frames)
+{
+    uint32_t made = 0;
+    for (uint32_t i = 0; i < frames; i++) {
+        const uint32_t id = g_rd.ring[slot].id;
+        CHECK(ringFrameOn(slot, need), "shrink: frame %u of %u", i, frames);
+        made += g_rd.ring[slot].id != id;
+    }
+    return made;
+}
+
 /* issue 126: the ring shrinks.  A slot whose need stays under a quarter of
-   its ring for RD_RING_SHRINK_REPLAYS replays in a row is remade at half;
-   a frame needing a quarter or more, or a growth, starts the count again;
-   16 MB is the floor */
+   its ring for RD_RING_SHRINK_REPLAYS replays in a row is remade once, at
+   the size they need, 16 MB the floor; a frame needing a quarter or more, or
+   a growth, starts the count again.  Calm play after a load makes at most one
+   new ring a slot, and none where making one is slow */
 static void checkRingShrink(void)
 {
     RdSettings s = originalSettings();
@@ -5497,56 +5511,51 @@ static void checkRingShrink(void)
     const uint64_t mb = 1ull << 20;
     const uint32_t slot = 0;
     const uint64_t small = 1u << 20;
-    CHECK(ringFrameOn(slot, 40 * mb), "shrink: a 40 MB frame");
+    const uint32_t row = RD_RING_SHRINK_REPLAYS;
+    g_rdRingMakeMs = 0.1; /* a device where a ring costs little */
+    CHECK(ringFrameOn(slot, 100 * mb), "shrink: a 100 MB frame");
     const uint64_t big = g_rd.ringCap[slot];
-    CHECK(big >= 40 * mb && g_rd.ringSmall[slot] == 0, "shrink: grown to %llu MB, count %u",
+    CHECK(big == 128 * mb && g_rd.ringSmall[slot] == 0, "shrink: grown to %llu MB, count %u",
           (unsigned long long)(big >> 20), g_rd.ringSmall[slot]);
     /* the count: one a small frame, the slot unchanged until the 300th */
-    for (uint32_t i = 1; i < RD_RING_SHRINK_REPLAYS; i++) {
-        CHECK(ringFrameOn(slot, small), "shrink: small frame %u", i);
-    }
-    CHECK(g_rd.ringCap[slot] == big && g_rd.ringSmall[slot] == RD_RING_SHRINK_REPLAYS - 1u,
-          "shrink: after %u small frames the ring is %llu MB (want %llu), count %u",
-          RD_RING_SHRINK_REPLAYS - 1u, (unsigned long long)(g_rd.ringCap[slot] >> 20),
-          (unsigned long long)(big >> 20), g_rd.ringSmall[slot]);
-    const RhiBuffer before = g_rd.ring[slot];
-    CHECK(ringFrameOn(slot, small), "shrink: the 300th small frame");
-    CHECK(g_rd.ringCap[slot] == big / 2 && g_rd.ring[slot].id != before.id &&
+    CHECK(ringFramesMade(slot, small, row - 1u) == 0 && g_rd.ringCap[slot] == big &&
+              g_rd.ringSmall[slot] == row - 1u,
+          "shrink: after %u small frames the ring is %llu MB, count %u", row - 1u,
+          (unsigned long long)(g_rd.ringCap[slot] >> 20), g_rd.ringSmall[slot]);
+    CHECK(ringFramesMade(slot, small, 1) == 1 && g_rd.ringCap[slot] == RD_RING_SHRINK_FLOOR &&
               g_rd.ringMap[slot] != NULL && g_rd.ringSmall[slot] == 0,
-          "shrink: halved to %llu MB (want %llu), count %u",
-          (unsigned long long)(g_rd.ringCap[slot] >> 20), (unsigned long long)((big / 2) >> 20),
-          g_rd.ringSmall[slot]);
+          "shrink: the 300th small frame left %llu MB (want the floor), count %u",
+          (unsigned long long)(g_rd.ringCap[slot] >> 20), g_rd.ringSmall[slot]);
+    uint32_t made = ringFramesMade(slot, small, 4u * row);
+    CHECK(made == 0, "shrink: %u more rings made in calm play", made);
     /* a frame needing a quarter of the ring or more starts the count again */
-    const uint64_t half = g_rd.ringCap[slot];
-    for (uint32_t i = 0; i < 100; i++) {
-        CHECK(ringFrameOn(slot, small), "shrink: small frame before the reset");
-    }
-    CHECK(g_rd.ringSmall[slot] == 100, "shrink: count %u (want 100)", g_rd.ringSmall[slot]);
-    CHECK(ringFrameOn(slot, half / 4), "shrink: a quarter-size frame");
-    CHECK(g_rd.ringSmall[slot] == 0 && g_rd.ringCap[slot] == half,
-          "shrink: a quarter-size frame left count %u, ring %llu MB", g_rd.ringSmall[slot],
+    CHECK(ringFrameOn(slot, 100 * mb) && g_rd.ringCap[slot] == big, "shrink: grown again");
+    CHECK(ringFramesMade(slot, small, 100) == 0 && g_rd.ringSmall[slot] == 100,
+          "shrink: count %u (want 100)", g_rd.ringSmall[slot]);
+    CHECK(ringFramesMade(slot, big / 4, 1) == 0 && g_rd.ringSmall[slot] == 0,
+          "shrink: a quarter-size frame left count %u", g_rd.ringSmall[slot]);
+    /* the size is the most the counted frames needed, with as much again */
+    CHECK(ringFramesMade(slot, 20 * mb, 1) == 0, "shrink: a 20 MB frame");
+    made = ringFramesMade(slot, small, 6u * row);
+    CHECK(made == 1 && g_rd.ringCap[slot] == 64 * mb,
+          "shrink: %u rings made after a 20 MB frame, %llu MB (want one, 64 MB)", made,
           (unsigned long long)(g_rd.ringCap[slot] >> 20));
-    /* a growth does too */
-    for (uint32_t i = 0; i < 50; i++) {
-        CHECK(ringFrameOn(slot, small), "shrink: small frame before the growth");
-    }
-    CHECK(ringFrameOn(slot, half + mb), "shrink: a growth");
-    CHECK(g_rd.ringCap[slot] > half && g_rd.ringSmall[slot] == 0,
+    /* a growth starts it again */
+    CHECK(ringFramesMade(slot, small, 50) == 0 && ringFrameOn(slot, 65 * mb) &&
+              g_rd.ringCap[slot] == big && g_rd.ringSmall[slot] == 0,
           "shrink: after a growth the ring is %llu MB, count %u",
           (unsigned long long)(g_rd.ringCap[slot] >> 20), g_rd.ringSmall[slot]);
-    /* down to the floor and no further */
-    for (int round = 0; round < 6; round++) {
-        for (uint32_t i = 0; i < RD_RING_SHRINK_REPLAYS; i++) {
-            if (!ringFrameOn(slot, small)) {
-                CHECK(0, "shrink: small frame in round %d", round);
-                break;
-            }
-        }
-    }
-    CHECK(g_rd.ringCap[slot] == RD_RING_SHRINK_FLOOR,
-          "shrink: the ring settled at %llu MB (want the %llu MB floor)",
-          (unsigned long long)(g_rd.ringCap[slot] >> 20),
-          (unsigned long long)(RD_RING_SHRINK_FLOOR >> 20));
+    /* a device where a ring is a stop keeps it, unless its memory is small */
+    g_rdRingMakeMs = 100.0;
+    RhiStats st;
+    rhi_get_stats(&st);
+    const bool little = st.videoMemBudget != 0 &&
+                        big - RD_RING_SHRINK_FLOOR >= st.videoMemBudget / RD_RING_SHRINK_PART;
+    made = ringFramesMade(slot, small, 6u * row);
+    CHECK(made == (little ? 1u : 0u),
+          "shrink: %u rings made in calm play where one takes 100 ms (budget %llu MB)", made,
+          (unsigned long long)(st.videoMemBudget >> 20));
+    g_rdRingMakeMs = 0.0;
     rhi_wait_idle();
     rd_shutdown();
 }

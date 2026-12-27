@@ -743,6 +743,11 @@ uint64_t rd__upload_late_reserve(const RdFrame *f, int keep)
     return win;
 }
 
+uint64_t rd__upload_late_window(uint64_t win)
+{
+    return win == ~0ull ? win : rd__ring_alloc(s_lateBytes, 256);
+}
+
 void rd__upload_late(const RdFrame *f, int keep, uint64_t win)
 {
     if (s_lateDone) {

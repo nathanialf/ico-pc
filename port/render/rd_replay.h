@@ -717,6 +717,7 @@ void rd__const_tfx(const uint8_t t[4], const uint8_t col[4], uint32_t flags, uin
 void rd__replay_vu(Replay *r, const RdFrame *f, const RdCmd *c);
 void rd__replay_vu_flush(Replay *r);
 uint64_t rd__replay_vu_held(void); /* the ring bytes the held run takes */
+void rd__vu_ring_moved(void);      /* rd__replay_ring_moved's part of the VU draws */
 void rd__replay_vu_flush_post(Replay *r, int post);
 void rd__vu_prepass(const RdFrame *f, int keep);
 void rd__vu_prepass_shutdown(void);

@@ -300,6 +300,44 @@ static bool vuVelWanted(const RdFrame *f, const RdCmd *c, const RdStateBlock *st
     return rd__velocity_prev(f, c) != NULL;
 }
 
+/* A new ring took over in the middle of the picture (rd_ring.h): t5 is it
+ * from its first byte, and the blocks kept for later draws are written again
+ * where one needs them */
+void rd__vu_ring_moved(void)
+{
+    s_ringBase = 0;
+    s_zeroBonesFor = 0;
+    s_vel.dOff = ~0ull;
+    rd__plain_ring_moved();
+    rd__vu_skin_ring_moved();
+}
+
+/* entry e's bones and stream in the slot's ring: written again from the
+ * command's payload where a new ring took over since the pre-pass; false
+ * when they cannot be */
+static bool vuPreAgain(const RdFrame *f, const VuPre *e)
+{
+    const uint32_t ring = g_rd.ring[rd__ring_slot()].id;
+    if (e->ring == ring) {
+        return true;
+    }
+    VuSource s;
+    if (!vuSource(f, e->cmd, &s)) {
+        return false;
+    }
+    VuPre *w = &s_pre[e - s_pre];
+    w->ring = ring;
+    w->src.bonesOff = s.bonesOff;
+    w->src.streamBuf = s.streamBuf;
+    w->src.streamBufSize = s.streamBufSize;
+    w->src.streamOff = s.streamOff;
+    w->src.streamSize = s.streamSize;
+    w->src.indexBuf = s.indexBuf;
+    w->src.indexOff = s.indexOff;
+    w->src.vcb.mark[3] = s.vcb.mark[3]; /* the bones' place at t5 (the ring builds) */
+    return true;
+}
+
 /* entry e's source with its VuPrevCB's memory, bones and stream; false when
  * the ring cannot hold them */
 static bool vuVelSource(const RdFrame *f, const VuPre *e, VuSource *o)

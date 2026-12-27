@@ -14,8 +14,14 @@
 #                        buffer storage, where no byte is sent as a ring is made
 #   rd_upload_ring_small, _gl, _gles  a ring too small in the middle of a
 #                        picture: a larger one takes over, no draw lost
-#   rd_upload_ring_ab, _gl, _gles  the same over fixtures: every target byte
-#                        for byte with a ring that grows in the middle
+#   rd_upload_ring_ab, _native, _gl, _gles  the same over fixtures: every target byte
+#                        for byte with a ring that grows before the pre-pass
+#                        and is replaced between draws; _native with the
+#                        native draw, which reads the bones as it draws
+#   rd_upload_ring_fit   test/rd_upload_ring_fit.cmake: over fixtures no
+#                        picture writes more than its estimate
+#   ring_reads_check     tools/check_ring_reads.py: no renderer source reads
+#                        the ring's mapping but the diagnostics it lists
 #   rd_upload_trial_ab   rd_upload_form_ab's comparison with desktop OpenGL's
 #                        trial in play from the first upload in B
 #   rd_upload_queue_gl   desktop OpenGL's watch in play moves to client memory
@@ -105,9 +111,23 @@ if(ICO_RUN_TESTS)
                          ENVIRONMENT "ICO_RD_CHECKS_ONLY=none")
     set_tests_properties(rd_upload_ring_small PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 120
                          ENVIRONMENT "ICO_RD_CHECKS_ONLY=none;${_ring_small}")
-    set(_ring_ab "-DENV_B=ICO_RD_FAKE_RING=1" "-DREPEATS=1" -DONCE=1
+    set(_ring_ab "-DENV_B=ICO_RD_FAKE_RING=1$<SEMICOLON>ICO_RD_FAKE_RING_EVERY=11"
+                 "-DREPEATS=1" -DONCE=1 "-DFORBID_A=in the middle of a picture in"
                  "-DREGEX_B=grows to [0-9]+ MB in the middle of a picture")
     ico_rd_upload_ab(rd_upload_ring_ab "" ${_ring_ab})
+    ico_rd_upload_ab(rd_upload_ring_ab_native "" ${_ring_ab} "-DENV_A=ICO_RD_NATIVE_DRAW=1"
+        "-DENV_B=ICO_RD_NATIVE_DRAW=1$<SEMICOLON>ICO_RD_FAKE_RING=1$<SEMICOLON>ICO_RD_FAKE_RING_EVERY=11")
+    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/upload/ring_fit")
+    add_test(NAME rd_upload_ring_fit
+             COMMAND "${CMAKE_COMMAND}" -DTOOL=$<TARGET_FILE:rd_replay_tool>
+                     -DFIXTURE_TOOL=$<TARGET_FILE:rd_fixture_tool> "-DFIXTURES=${ICO_FIXTURE_DIR}"
+                     "-DFIXTURE_HELPERS=${ICO_FIXTURE_HELPERS}"
+                     "-DLIST=${ICO_FIXTURE_DIR}/lists/upload_ring_fit.txt"
+                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/upload/ring_fit"
+                     -P "${CMAKE_CURRENT_SOURCE_DIR}/test/rd_upload_ring_fit.cmake")
+    set_tests_properties(rd_upload_ring_fit PROPERTIES SKIP_REGULAR_EXPRESSION "SKIP:" TIMEOUT 300)
+    add_test(NAME ring_reads_check
+             COMMAND "${Python3_EXECUTABLE}" -I "${CMAKE_SOURCE_DIR}/tools/check_ring_reads.py")
     ico_rd_upload_ab(rd_upload_levels_ab "" "-DENV_A=ICO_RD_FAKE_ALL_LEVELS=1"
                      "-DREPEATS=1$<SEMICOLON>2" -DFEWER=1)
     if(ICO_RHI_OPENGL AND ICO_SHADERS_GLSL AND TARGET ico_rhi_opengl)

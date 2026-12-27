@@ -269,9 +269,7 @@ bool gl_es_fall_buffer_make(GlBuffer *b, uint64_t size)
     const GLenum usage = b->memory == RHI_MEM_UPLOAD     ? GL_DYNAMIC_DRAW
                          : b->memory == RHI_MEM_READBACK ? GL_STREAM_READ
                                                          : GL_STATIC_DRAW;
-    const void *const contents = NULL;
-    glf.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, contents, usage);
-    s.counts.createdBytes += contents ? size : 0u;
+    glf.BufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)size, NULL, usage);
     b->mapped = b->shadow;
     return true;
 }

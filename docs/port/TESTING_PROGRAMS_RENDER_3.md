@@ -672,12 +672,21 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   upload ring's size (`rd_ring.h`) over a synthetic scene, 60 draws of static meshes of 40 batches
   (code 32 and 36), 4 skinned ones. The estimate is at most 3 times what the picture writes and 256
   KB more: the first picture, settled ones, a stage change; no ring is made anew in settled pictures,
-  at most one a frame slot at the stage change. `_small` (`ICO_RD_FAKE_RING=64`: the estimate's
+  at most one a frame slot at the stage change; no picture writes more than its estimate and no ring
+  is made in the middle of one (the tightest is printed). `_small` (`ICO_RD_FAKE_RING=64`: the estimate's
   commands count as 64 KB): the ring grows in the middle of the picture, every draw is made, SCENE is
   that of the pictures after it, and pictures whose larger ring is refused leave no trace in the next
-  that fits. `_gles` runs without buffer storage and wants no byte sent as a buffer is made.
-  `rd_upload_ring_ab`, `_gl`, `_gles` (`rd_upload_ab.cmake` over `lists/upload_ring.txt`): every PNG
-  of the pass dump the same with a ring that grows in the middle. No device: 77, SKIP.
+  that fits; it prints the longest growth's time. `_gles` runs without buffer storage and wants no
+  byte sent as a buffer is made, counted at the driver's `glBufferData`.
+  `rd_upload_ring_ab`, `_native` (the native draw, which reads the bones as it draws), `_gl`,
+  `_gles` (`rd_upload_ab.cmake` over `lists/upload_ring.txt`): every PNG
+  of the pass dump the same with a ring that grows before the pre-pass and is replaced before every
+  11th command (`ICO_RD_FAKE_RING_EVERY=11`), each new ring filled with FF bytes, so a draw that reads
+  a place in the ring nothing wrote again shows. `rd_upload_ring_fit` (`rd_upload_ring_fit.cmake` over
+  `lists/upload_ring_fit.txt`): no picture of the fixtures writes more than its estimate, no ring is
+  made in the middle of one, the tightest fixture printed. `ring_reads_check`
+  (`tools/check_ring_reads.py`): no renderer source reads the ring's mapping but the diagnostics it
+  lists. No device: 77, SKIP.
 - `rd_upload_grow.cmake` (`rd_upload_grow`, `rd_upload_grow_gl`; `rd_upload.cmake`):
   `rd_upload_count_test --grow`, a texture drawn plain, then at MXL 1, at MXL 3, plain, at two MXL in
   one frame and rewritten, against the same with every chain made whole at once

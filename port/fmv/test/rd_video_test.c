@@ -58,6 +58,7 @@
 #include "../fmv/rd_video.h"
 #include "ico_thread.h"
 #include "rd_internal.h"
+#include "rd_ring.h"
 #include "vk/rhi_vk.h"
 
 static int failures;
@@ -1065,6 +1066,14 @@ int main(void)
     testOverlay();
     testLate();
     testLateOrder();
+    /* the films' pictures: what they write into the upload ring is counted */
+    char ring[400];
+    CHECK(rd_ring_block(ring, sizeof(ring)) > 0, "the films' pictures are not in the ring's line");
+    RdRingCounts rn;
+    rd__ring_counts(&rn);
+    printf("%s; at most %.3f of what was asked for\n", ring, rn.use);
+    CHECK(rn.past == 0 && rn.mid == 0 && rn.use > 0.0,
+          "%u films' pictures past the ring's estimate", rn.past);
     rd_video_shutdown();
     if (rhi_backend() == RHI_BACKEND_VULKAN) {
         /* the Vulkan layer's count; the other backends have their own (the

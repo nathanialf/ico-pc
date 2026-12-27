@@ -399,8 +399,9 @@ void rd__bind_epoch_next(void)
  * VuBoneCB are RHI_BIND_UNIFORM_BUFFER_DYNAMIC slots: a group binds the
  * ring at offset 0 with the block's size, and each draw passes its block's
  * ring offset when it binds the group (rd__bind_uniform).  So the frame and
- * draw layouts have one group per replay (per ring buffer, which does not
- * change within one, and per block size), whatever the number of draws. */
+ * draw layouts have one group per ring buffer and block size (one ring a
+ * replay, more where a larger one took over in its middle, rd_ring.h),
+ * whatever the number of draws. */
 #define RD_DYN_GROUPS 12 /* twice: a ring made mid-picture (rd_ring.h) */
 
 /* keyed by the binding's size too: the CRT pass binds IcoCrtCB through the
@@ -461,11 +462,23 @@ typedef struct UniformEntry {
 } UniformEntry;
 
 static UniformEntry s_uniformCache[RD_UNIFORM_CACHE];
+static uint32_t s_uniformRing; /* the ring the entries' offsets are in */
+
+void rd__replay_ring_moved(void)
+{
+    s_ringOff = 0;
+    s_uniformRing = 0; /* its entries are the old ring's */
+    rd__vu_ring_moved();
+}
 
 static uint64_t uniformOffset(RhiBindGroupLayout layout, const void *data, uint32_t size)
 {
     UniformEntry *e = NULL;
     uint32_t h = 0;
+    if (s_uniformRing != g_rd.ring[s_slot].id) {
+        s_uniformRing = g_rd.ring[s_slot].id;
+        memset(s_uniformCache, 0, sizeof(s_uniformCache));
+    }
     if (size <= RD_UNIFORM_CACHE_BYTES) {
         h = rd__hash_words(data, size, layout.id); /* a slot only (rd_hash.c) */
         e = &s_uniformCache[h % RD_UNIFORM_CACHE];
@@ -5485,13 +5498,15 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     /* the texture uploads and the fog's table after the pre-pass (here on
        the wide scopes), their ring bytes here, before t5's base
        (rd_upload_late.h) */
-    const uint64_t lateWin = rd__upload_late_reserve(f, keep);
+    uint64_t lateWin = rd__upload_late_reserve(f, keep);
     rd_cpu_mark(RD_CPU_U_BEGIN);
     rd__join_parts(f, keep); /* the card test over a part's packets (rd_join.c) */
     rd_cpu_mark(RD_CPU_U_JOIN);
     const uint64_t meshAt = s_ringOff;
     rd__upload_meshes(f, keep);
-    rd__ring_room_prepass(s_ringOff - meshAt);
+    if (rd__ring_room_prepass(s_ringOff - meshAt)) {
+        lateWin = rd__upload_late_window(lateWin); /* the same stretch of the new ring */
+    }
     rd_cpu_mark(RD_CPU_U_MESHES);
     rd__passring_bytes(s_ringOff);
     rd__store_plan_scan(f, keep); /* before the new targets' clears */

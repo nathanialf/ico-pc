@@ -28,10 +28,25 @@
 #include "rd_ring.h"
 #include "rhi.h"
 #ifdef RD_RING_TEST_GL
+#include "gl/gl_loader.h"
 #include "gl/rhi_gl.h"
 #endif
 
 static int s_fail;
+
+#ifdef RD_RING_TEST_GL
+/* the driver's glBufferData, and the bytes the calls through it carried */
+static PFNGLBUFFERDATAPROC s_bufferData;
+static uint64_t s_sent;
+static uint32_t s_made;
+
+static void APIENTRY countBufferData(GLenum target, GLsizeiptr size, const void *data, GLenum usage)
+{
+    s_made++;
+    s_sent += data != NULL ? (uint64_t)size : 0u;
+    s_bufferData(target, size, data, usage);
+}
+#endif
 
 #define CHECK(cond, ...)                                                                           \
     do {                                                                                           \
@@ -225,6 +240,13 @@ static void need(void)
         picture(i & 1);
     }
     CHECK(grown() == n, "%u rings made larger after the stage change", grown() - n);
+    RdRingCounts c;
+    rd__ring_counts(&c);
+    printf("a picture wrote at most %.3f of its estimate; %u past it, %u rings made in the middle "
+           "of one\n",
+           c.use, c.past, c.mid);
+    CHECK(c.past == 0, "%u pictures wrote more than estimated (%.3f)", c.past, c.use);
+    CHECK(c.mid == 0, "%u rings made in the middle of a picture", c.mid);
     char line[400];
     CHECK(rd_ring_block(line, sizeof line) > 0 && strstr(line, "the most a picture wrote"),
           "the 10 s line: %s", line);
@@ -238,8 +260,8 @@ static void small(void)
     rd__ring_counts(&n0);
     picture(0);
     rd__ring_counts(&n1);
-    printf("the first picture: %u growths, %u in its middle\n", n1.grown - n0.grown,
-           n1.mid - n0.mid);
+    printf("the first picture: %u growths, %u in its middle, the longest %.2f ms (backend %d)\n",
+           n1.grown - n0.grown, n1.mid - n0.mid, n1.growMaxMs, (int)rhi_backend());
     CHECK(n1.mid > n0.mid, "no growth in the middle of the first picture");
     const uint32_t draws = g_rdPerf.vuDraws;
     memcpy(s_first, sceneNow(), sizeof(s_first));
@@ -287,6 +309,12 @@ int main(int argc, char **argv)
         printf("rd_ring_test: SKIP: no device\n");
         return 77;
     }
+#ifdef RD_RING_TEST_GL
+    s_bufferData = rhi_gl_funcs.BufferData;
+    if (s_bufferData) {
+        rhi_gl_funcs.BufferData = countBufferData;
+    }
+#endif
     for (uint32_t i = 0; i < MESHES; i++) {
         s_mesh[0][i] = strips(RD_VU_QW_PRELIT, i);
         s_mesh[1][i] = strips(RD_VU_QW_PRELIT, 20u + i);
@@ -306,9 +334,10 @@ int main(int argc, char **argv)
         rhi_gl_es_fall_counts(&c);
         if (c.used & RHI_GL_ES_FALL_BUFFERS) {
             printf("the buffers' copies: %llu bytes sent as they were made\n",
-                   (unsigned long long)c.createdBytes);
-            CHECK(c.createdBytes == 0, "%llu bytes sent as the buffers were made",
-                  (unsigned long long)c.createdBytes);
+                   (unsigned long long)s_sent);
+            CHECK(s_made > 0, "no buffer made through the counted call");
+            CHECK(s_sent == 0, "%llu bytes sent as the buffers were made",
+                  (unsigned long long)s_sent);
         }
     }
 #endif

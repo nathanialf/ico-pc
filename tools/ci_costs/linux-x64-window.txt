@@ -1333,6 +1333,8 @@ rd_upload_ring 3.2  # estimate: 3.2 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_ring_ab 16  # estimate: 16 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_ring_ab_gl 20  # estimate: 20 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_ring_ab_gles 19  # estimate: 19 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_ring_ab_native 5  # estimate: 5 s on a 20-thread PC (linux-x64, gcc)
+rd_upload_ring_fit 17  # estimate: 17 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_ring_gl 3.3  # estimate: 3.3 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_ring_gles 4.5  # estimate: 4.5 s on a 20-thread PC (linux-x64, gcc)
 rd_upload_ring_small 2.1  # estimate: 2.1 s on a 20-thread PC (linux-x64, gcc)
@@ -1732,6 +1734,7 @@ rhi_vk_vk10 4.11
 rhi_vk_vk10_nod32f 5.17
 rhi_vk_vk10bare 4.26
 rhi_vk_vk11 2.67
+ring_reads_check 2.7  # estimate: 2.7 s on a 20-thread PC (linux-x64, gcc)
 robust_persist 0.00
 save 0.13
 save_aug6 0.15

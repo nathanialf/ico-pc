@@ -20,13 +20,15 @@
 #include "shader_consts.h"
 
 uint64_t g_rdRingFailOver; /* rd_internal.h: a test's refusal of larger rings */
+double g_rdRingMakeMs;     /* rd_ring.h: a test's time for making a ring */
 
 /* the replay's own blocks (FrameCB, the post effects' DrawCBs, the pre-pass's),
    and what is kept free for them at every command of the walk */
 #define RING_BASE (64u * 1024u)
 /* rings a picture's growths can leave until its slot comes round: each
-   growth at least doubles, so 4 MB to 64 GB */
-#define RING_KEPT 14
+   growth but the tests' (ICO_RD_FAKE_RING_EVERY) at least doubles, so 14
+   would do for 4 MB to 64 GB */
+#define RING_KEPT 32
 
 /* each slot's ring: when it was made, when last asked for (the grow
    line's words, rd_diag_notes.h) */
@@ -37,13 +39,23 @@ static struct {
     uint32_t keptN[RHI_FRAMES_IN_FLIGHT];
     uint64_t used[RHI_FRAMES_IN_FLIGHT]; /* the bytes the slot's last picture wrote */
     RdRingTerms t;                       /* the last estimate */
-    uint64_t need;                       /* and the size asked for it */
     /* the last estimate's pre-pass: the most its entries can write, and the
        most one command of the walk can */
     uint64_t prepass, cmdMax;
-    uint64_t rest; /* the present's overlay and the checks', free until the end */
-    bool refused;  /* a larger ring refused in this picture: not asked for again in it */
+    uint64_t rest;   /* the present's overlay and the checks', free until the end */
+    uint64_t likely; /* the bytes the estimate says are written */
+    uint64_t moved;  /* the bytes this picture wrote into rings a growth left */
+    bool refused;    /* a larger ring refused in this picture: not asked for again in it */
+    bool estimated;  /* this picture's need is rd__estimate_ring's */
+    bool force;      /* the tests' next room is a new ring whatever is left */
+    uint32_t since;  /* commands since the last ring (the tests' ICO_RD_FAKE_RING_EVERY) */
     uint32_t lines;
+    /* the shrink (rd__ensure_ring): the most a slot's pictures needed while
+       they counted, whether it shrank since it last grew, and what the last
+       ring took to make */
+    uint64_t smallMost[RHI_FRAMES_IN_FLIGHT];
+    bool shrunk[RHI_FRAMES_IN_FLIGHT];
+    double makeMs;
     RdRingCounts n;
 } s;
 
@@ -51,7 +63,7 @@ static struct {
 static struct {
     uint64_t cap[RHI_FRAMES_IN_FLIGHT];
     uint64_t peak, est;
-    uint32_t pictures, grown, mid;
+    uint32_t pictures, grown, mid, past;
     uint32_t us, maxUs;
 } s_block;
 
@@ -87,6 +99,25 @@ static uint64_t fakeCommands(void)
         }
     }
     return (uint64_t)fake;
+}
+
+/* the tests' ICO_RD_FAKE_RING_EVERY=<n>: a new ring of the same size takes
+   over before every nth command of the walk, up to the rings a slot keeps; 0
+   none.  Read once a run */
+static uint32_t fakeEvery(void)
+{
+    static int64_t every = -1;
+    if (every < 0) {
+        const char *e = getenv("ICO_RD_FAKE_RING_EVERY");
+        every = e ? (int64_t)strtoul(e, NULL, 10) : 0;
+        if (every) {
+            fprintf(stderr,
+                    "rd: a new upload ring before every %lld commands "
+                    "(ICO_RD_FAKE_RING_EVERY, the tests)\n",
+                    (long long)every);
+        }
+    }
+    return (uint32_t)every;
 }
 
 /* ------------------------------------------------------------ the need */
@@ -293,8 +324,14 @@ uint64_t rd__estimate_ring(const RdFrame *f, int keep, bool look)
     cmds += cmds / 4u; /* what the likely form of a draw does not count: exact
                           blends, snapshots, a second pass pair */
     const uint64_t fake = fakeCommands();
-    s.need = ups + (fake ? fake : cmds);
-    return s.need;
+    s.likely = ups + (fake ? fake : cmds);
+    /* and what the safeguard keeps free: before the last command the most a
+       command can write (rd__ring_short), before the pre-pass the most its
+       entries can (rd__ring_room_prepass), RING_BASE with each */
+    const uint64_t walk = s.likely + RING_BASE + s.cmdMax;
+    const uint64_t pre = g_rd.vuPrepass ? ups + RING_BASE + s.prepass : 0u;
+    s.estimated = true;
+    return fake ? s.likely : walk > pre ? walk : pre;
 }
 
 /* ------------------------------------------------------------ the ring */
@@ -308,15 +345,18 @@ static void destroyKept(uint32_t slot)
 }
 
 /* The slot's ring of cap bytes.  A new one is made before the old one goes.
- * written: the bytes of the picture being recorded, copied over; the old
- * ring is then kept until the slot comes round, as the commands recorded so
- * far read it (0: between pictures, destroyed: deferred past its last use) */
-static bool newRing(uint64_t cap, uint64_t written)
+ * mid: in the middle of a picture.  The old ring is then kept until the slot
+ * comes round, as the commands recorded so far read it, and the new one
+ * starts empty: nothing is copied (the mapping is for writing: a read of it
+ * is undefined on OpenGL and Direct3D 12 and slow on Vulkan), and whatever
+ * remembers a place in the ring forgets it (rd__replay_ring_moved) */
+static bool newRing(uint64_t cap, bool mid)
 {
     const uint32_t slot = rd__ring_slot();
-    if ((g_rdRingFailOver && cap > g_rdRingFailOver) || (written && s.keptN[slot] >= RING_KEPT)) {
+    if ((g_rdRingFailOver && cap > g_rdRingFailOver) || (mid && s.keptN[slot] >= RING_KEPT)) {
         return false;
     }
+    const double t0 = rd__now_ms();
     const RhiBuffer b = rhi_create_buffer(&(RhiBufferDesc){
         cap,
         RHI_BUF_VERTEX | RHI_BUF_INDEX | RHI_BUF_UNIFORM | RHI_BUF_STORAGE_READ | RHI_BUF_COPY_SRC,
@@ -328,9 +368,10 @@ static bool newRing(uint64_t cap, uint64_t written)
         }
         return false;
     }
-    if (written) {
-        memcpy(map, g_rd.ringMap[slot], (size_t)written);
-        rhi_buffer_note_written(b, written);
+    if (fakeCommands() || fakeEvery()) {
+        memset(map, 0xFF, (size_t)cap); /* the tests': a byte read before it is written shows */
+    }
+    if (mid) {
         s.kept[slot][s.keptN[slot]++] = g_rd.ring[slot];
     } else if (g_rd.ring[slot].id) {
         rhi_destroy_buffer(g_rd.ring[slot]); /* deferred: this slot's last use may be in flight */
@@ -339,6 +380,11 @@ static bool newRing(uint64_t cap, uint64_t written)
     g_rd.ringMap[slot] = map;
     g_rd.ringCap[slot] = cap;
     STORE(s_block.cap[slot], cap);
+    if (mid) {
+        s.moved += rd__ring_at();
+        rd__replay_ring_moved();
+    }
+    s.makeMs = rd__now_ms() - t0;
     rd_ring_note_made(&s_note[slot], rd__now_ms());
     return true;
 }
@@ -350,7 +396,7 @@ static unsigned kb(uint64_t b)
 
 /* The slot's ring grown to hold need bytes, doubling (else the size itself,
    where the doubled one cannot be had: issue 87, a full PCIe BAR window) */
-static bool grow(uint64_t need, uint64_t written)
+static bool grow(uint64_t need, bool mid)
 {
     const uint32_t slot = rd__ring_slot();
     const uint64_t have = g_rd.ringCap[slot];
@@ -359,12 +405,12 @@ static bool grow(uint64_t need, uint64_t written)
         cap *= 2;
     }
     const uint64_t exact = (need + (1u << 20) - 1) & ~(uint64_t)((1u << 20) - 1);
-    if (fakeCommands() && !written) {
+    if (fakeCommands() && !mid) {
         cap = (need + 0xFFFFu) & ~(uint64_t)0xFFFFu; /* the tests': no larger than asked */
     }
     const RdRingNote old = s_note[slot];
     const double t0 = rd__now_ms();
-    const bool ok = newRing(cap, written) || (exact < cap && newRing(exact, written));
+    const bool ok = newRing(cap, mid) || (exact < cap && newRing(exact, mid));
     const double ms = rd__now_ms() - t0;
     /* the first 40 lines of a run, then every 20th: a ring that grows is
        rare, one that grows and shrinks for hours must not fill the log */
@@ -380,11 +426,12 @@ static bool grow(uint64_t need, uint64_t written)
         return false;
     }
     s.n.grown++;
-    s.n.mid += written != 0u;
+    s.n.mid += mid;
+    s.shrunk[slot] = false;
     s.n.growMs += ms;
     s.n.growMaxMs = ms > s.n.growMaxMs ? ms : s.n.growMaxMs;
     ADD(s_block.grown, 1u);
-    ADD(s_block.mid, written != 0u);
+    ADD(s_block.mid, mid);
     const uint32_t us = (uint32_t)(ms * 1000.0);
     ADD(s_block.us, us);
     if (us > LOAD(s_block.maxUs)) {
@@ -398,12 +445,37 @@ static bool grow(uint64_t need, uint64_t written)
                 "%llu KB%s); the slot's last picture wrote %u KB; the estimate in KB: 2D %u, "
                 "blocks %u, lists %u, streams %u, meshes %u, textures %u, the rest %u",
                 (int)slot, (unsigned long long)(g_rd.ringCap[slot] >> 20),
-                written ? " in the middle of a picture" : "", ms,
+                mid ? " in the middle of a picture" : "", ms,
                 (unsigned long long)((need + 1023u) >> 10), was, kb(s.used[slot]), kb(t->screen),
                 kb(t->blocks), kb(t->lists), kb(t->streams), kb(t->mesh), kb(t->tex),
                 kb(t->base + t->other));
     }
     return true;
+}
+
+/* The size a slot's ring shrinks to: the pictures counted needed at most
+   `most` bytes, twice that in the start size's doublings, not under the floor */
+static uint64_t shrinkTo(uint64_t most)
+{
+    uint64_t cap = RD_RING_SHRINK_FLOOR;
+    while (cap < most * 2u) {
+        cap *= 2u;
+    }
+    return cap;
+}
+
+/* whether the bytes a shrink frees are worth a new ring in the middle of
+   play: where making a ring costs little here (the last one's time), or
+   where the bytes are a large part of the device's memory budget */
+static bool shrinkPays(uint64_t freed)
+{
+    const double ms = g_rdRingMakeMs > 0.0 ? g_rdRingMakeMs : s.makeMs;
+    if (ms <= RD_RING_SHRINK_MS) {
+        return true;
+    }
+    RhiStats st;
+    rhi_get_stats(&st);
+    return st.videoMemBudget != 0u && freed >= st.videoMemBudget / RD_RING_SHRINK_PART;
 }
 
 /* The slot's ring of at least `need` bytes; when it cannot be had the old
@@ -412,9 +484,13 @@ bool rd__ensure_ring(uint64_t need)
 {
     const uint32_t slot = rd__ring_slot();
     const uint64_t have = g_rd.ringCap[slot];
+    if (!s.estimated) {
+        s.likely = need; /* a picture without a replay: a film's, a start-up check's */
+    }
+    s.estimated = false;
     if (have < need) {
         g_rd.ringSmall[slot] = 0;
-        const bool ok = grow(need, 0);
+        const bool ok = grow(need, false);
         rd_ring_note_use(&s_note[slot], rd__now_ms(), need);
         return ok;
     }
@@ -423,42 +499,75 @@ bool rd__ensure_ring(uint64_t need)
        held) stays in video memory for good, which a 1 GB card pays for in
        fence waits (issue 126): after RD_RING_SHRINK_REPLAYS replays in a row
        of this slot needing, and writing, under a quarter of it, it is remade
-       at half (newRing's deferred destroy covers the old one's frames in
-       flight) */
-    if (need >= have / 4u || s.used[slot] >= have / 4u) {
+       once, at the size they need (newRing's deferred destroy covers the old
+       one's frames in flight), and not again until it has grown.  A new
+       buffer in calm play is a stop where each call is slow, so there the
+       ring is kept (shrinkPays) */
+    const uint64_t most = need > s.used[slot] ? need : s.used[slot];
+    if (most >= have / 4u) {
         g_rd.ringSmall[slot] = 0;
-    } else if (++g_rd.ringSmall[slot] >= RD_RING_SHRINK_REPLAYS) {
-        g_rd.ringSmall[slot] = 0;
-        const double t0 = rd__now_ms();
-        if (have / 2u >= RD_RING_SHRINK_FLOOR && newRing(have / 2u, 0)) {
-            s.n.shrunk++;
-            rd__log("the upload ring of frame slot %d shrinks to %llu MB in %.1f ms (needed under "
-                    "%llu MB for %u replays)",
-                    (int)slot, (unsigned long long)(g_rd.ringCap[slot] >> 20), rd__now_ms() - t0,
-                    (unsigned long long)((have / 4u) >> 20), RD_RING_SHRINK_REPLAYS);
-        }
+        return true;
+    }
+    if (g_rd.ringSmall[slot] == 0u || most > s.smallMost[slot]) {
+        s.smallMost[slot] = most;
+    }
+    if (++g_rd.ringSmall[slot] < RD_RING_SHRINK_REPLAYS) {
+        return true;
+    }
+    g_rd.ringSmall[slot] = 0;
+    const uint64_t to = shrinkTo(s.smallMost[slot]);
+    if (s.shrunk[slot] || to >= have) {
+        return true;
+    }
+    s.shrunk[slot] = true; /* asked once a growth, made or not */
+    if (!shrinkPays(have - to)) {
+        rd__log("the upload ring of frame slot %d stays at %llu MB (%u replays needed at most %u "
+                "KB): the last ring took %.1f ms to make here",
+                (int)slot, (unsigned long long)(have >> 20), RD_RING_SHRINK_REPLAYS,
+                kb(s.smallMost[slot]), g_rdRingMakeMs > 0.0 ? g_rdRingMakeMs : s.makeMs);
+        return true;
+    }
+    const double t0 = rd__now_ms();
+    if (newRing(to, false)) {
+        s.n.shrunk++;
+        rd__log("the upload ring of frame slot %d shrinks from %llu to %llu MB in %.1f ms (%u "
+                "replays needed at most %u KB)",
+                (int)slot, (unsigned long long)(have >> 20), (unsigned long long)(to >> 20),
+                rd__now_ms() - t0, RD_RING_SHRINK_REPLAYS, kb(s.smallMost[slot]));
     }
     return true;
 }
 
+/* a larger ring in the middle of a picture with `need` bytes free.  What the
+   commands still to come read of the old one's bytes (the pre-pass's bones
+   and streams) is written again into the new one, so its room is counted */
+static bool growMid(uint64_t need)
+{
+    s.refused = !grow(rd__ring_at() + need, true);
+    s.since = 0;
+    return !s.refused;
+}
+
 bool rd__ring_room(uint64_t need)
 {
-    const uint64_t at = rd__ring_at(), cap = g_rd.ringCap[rd__ring_slot()];
-    if (at + need <= cap) {
+    const bool force = s.force;
+    s.force = false;
+    if (!force && rd__ring_at() + need <= g_rd.ringCap[rd__ring_slot()]) {
         return true;
     }
-    if (s.refused || at == 0u) {
-        return false;
-    }
-    s.refused = !grow(at + need, at);
-    return !s.refused;
+    return !s.refused && growMid(need);
 }
 
 uint64_t rd__ring_short(const RdFrame *f, const RdCmd *c, bool aa1, uint64_t held)
 {
-    const uint64_t at = rd__ring_at(), cap = g_rd.ringCap[rd__ring_slot()];
-    const uint64_t left = cap > at ? cap - at : 0u;
+    const uint32_t slot = rd__ring_slot();
+    const uint64_t at = rd__ring_at(), cap = g_rd.ringCap[slot];
+    uint64_t left = cap > at ? cap - at : 0u;
     const uint64_t base = RING_BASE + s.rest + held;
+    if (fakeEvery() && ++s.since >= fakeEvery() && s.keptN[slot] < RING_KEPT) {
+        left = 0; /* the tests': as if it were full */
+        s.force = true;
+    }
     if (left >= base + s.cmdMax || c->type == RDC_NOP) {
         return 0; /* any command of the frame fits */
     }
@@ -467,7 +576,7 @@ uint64_t rd__ring_short(const RdFrame *f, const RdCmd *c, bool aa1, uint64_t hel
     const RdMeshRec *m =
         c->type == RDC_MESH || c->type == RDC_SKINNED ? rd__mesh_rec(c->u[0]) : NULL;
     if (m && m->vu && (!m->gpuChunk || m->gpuDirty || m->transient) &&
-        m->replaySeen != g_rd.replayCounter) {
+        (m->replaySeen != g_rd.replayCounter || m->ringId != g_rd.ring[slot].id)) {
         RdVuPayload p;
         memcpy(&p, f->payload + c->u[1], sizeof(p));
         t.mesh = rd__mesh_ring_bytes(m, c, &p, rhi_limits()->uniformAlign);
@@ -476,30 +585,41 @@ uint64_t rd__ring_short(const RdFrame *f, const RdCmd *c, bool aa1, uint64_t hel
     return left >= need || s.refused ? 0u : need;
 }
 
-void rd__ring_room_prepass(uint64_t meshTook)
+bool rd__ring_room_prepass(uint64_t meshTook)
 {
     /* a mesh the arena had no room for is the ring's too */
     const uint64_t mesh = s.t.mesh > meshTook ? s.t.mesh - meshTook : 0u;
+    const uint32_t mid = s.n.mid;
     if (g_rd.vuPrepass) {
         (void)rd__ring_room(RING_BASE + s.rest + s.prepass + mesh);
     }
+    return s.n.mid != mid;
 }
 
 void rd__ring_begin(void)
 {
     destroyKept(rd__ring_slot());
     s.refused = false;
+    s.moved = 0;
+    s.since = 0;
 }
 
 void rd__ring_end(uint64_t used)
 {
+    used += s.moved; /* the rings a growth left, too */
+    if (used > s.likely) {
+        s.n.past++;
+        ADD(s_block.past, 1u);
+    }
+    const double use = s.likely ? (double)used / (double)s.likely : 0.0;
+    s.n.use = use > s.n.use ? use : s.n.use;
     s.used[rd__ring_slot()] = used;
     ADD(s_block.pictures, 1u);
     if (used > LOAD(s_block.peak)) {
         STORE(s_block.peak, used);
     }
-    if (s.need > LOAD(s_block.est)) {
-        STORE(s_block.est, s.need);
+    if (s.likely > LOAD(s_block.est)) {
+        STORE(s_block.est, s.likely);
     }
 }
 
@@ -524,7 +644,8 @@ int rd_ring_block(char *out, size_t size)
         out[0] = '\0';
     }
     const uint32_t n = TAKE(s_block.pictures), grown = TAKE(s_block.grown);
-    const uint32_t mid = TAKE(s_block.mid), us = TAKE(s_block.us), maxUs = TAKE(s_block.maxUs);
+    const uint32_t mid = TAKE(s_block.mid), past = TAKE(s_block.past), us = TAKE(s_block.us),
+                   maxUs = TAKE(s_block.maxUs);
     const uint64_t peak = TAKE(s_block.peak), est = TAKE(s_block.est);
     if (n == 0u) {
         return 0;
@@ -533,10 +654,11 @@ int rd_ring_block(char *out, size_t size)
     for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
         held += LOAD(s_block.cap[i]);
     }
-    return snprintf(out, size,
-                    "upload ring: %u MB held over %u frame slots; the most a picture wrote %u KB, "
-                    "the most asked for %u KB; %u growths (%u in the middle of a picture), %.1f "
-                    "ms in all, the longest %.1f ms",
-                    (unsigned)(held >> 20), (unsigned)RHI_FRAMES_IN_FLIGHT, kb(peak), kb(est),
-                    grown, mid, us / 1000.0, maxUs / 1000.0);
+    return snprintf(
+        out, size,
+        "upload ring: %u MB held over %u frame slots; the most a picture wrote %u KB, "
+        "the most estimated %u KB (%u pictures past it); %u growths (%u in the middle of a picture), %.1f "
+        "ms in all, the longest %.1f ms",
+        (unsigned)(held >> 20), (unsigned)RHI_FRAMES_IN_FLIGHT, kb(peak), kb(est), past, grown, mid,
+        us / 1000.0, maxUs / 1000.0);
 }

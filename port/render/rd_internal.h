@@ -949,6 +949,7 @@ typedef struct RdMeshRec {
     uint32_t replaySeen;  /* g_rd.replayCounter of the replay that uploaded it */
     uint32_t ringCounted; /* and of the last whose estimate counted its upload (rd_ring.c) */
     uint64_t ringStream, ringIndex;
+    uint32_t ringId; /* the ring they are in (rd_ring.h: one can take over in a picture) */
     /* the device copy (rd_mesh.c's arena, rd_upload.c
      * rd__upload_meshes): the stream and its marks in the span gpuOff ..
      * + gpuStreamSpan, the lists (gpuIndexBytes written) in gpuIndexOff ..
@@ -3315,7 +3316,7 @@ typedef struct RdContext {
     uint8_t *ringMap[RHI_FRAMES_IN_FLIGHT];
     uint64_t ringCap[RHI_FRAMES_IN_FLIGHT];
     /* the replays in a row whose need was under a quarter of the slot's ring
-     * (rd__ensure_ring: RD_RING_SHRINK_REPLAYS of them halve it) */
+     * (rd__ensure_ring: RD_RING_SHRINK_REPLAYS of them shrink it) */
     uint32_t ringSmall[RHI_FRAMES_IN_FLIGHT];
     uint32_t replayCounter;
     RdScratch scratch[RD_SCRATCH_COUNT];
@@ -4341,10 +4342,15 @@ bool rd__ensure_ring(uint64_t need);
  * takes over: its bind groups name the ring it was taken for. */
 uint64_t rd__ring_short(const RdFrame *f, const RdCmd *c, bool aa1, uint64_t held);
 /* the shrink rule: a slot whose need stayed under a quarter of its ring for
- * this many replays in a row is remade at half, never under the floor (the
- * start size, 4 MB, is below it: the floor stops shrinking only) */
+ * this many replays in a row is remade once at the size they need, never
+ * under the floor (the start size, 4 MB, is below it: the floor stops
+ * shrinking only); where the last ring took longer than RD_RING_SHRINK_MS to
+ * make (a quarter of a picture at 60 a second), only if the bytes freed are
+ * one part in RD_RING_SHRINK_PART of the device's memory budget or more */
 #define RD_RING_SHRINK_REPLAYS 300u
 #define RD_RING_SHRINK_FLOOR (16ull << 20)
+#define RD_RING_SHRINK_MS 4.0
+#define RD_RING_SHRINK_PART 64u
 void rd__upload_dirty_textures(void);
 /* rd_upload.c: before the ring is sized, the image textures a frame's lists
  * draw with TEX1 mipmapping in the Original preset: the levels they need

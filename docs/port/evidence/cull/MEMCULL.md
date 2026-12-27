@@ -144,7 +144,7 @@ MemAvailable stays flat under the floor.
   split decides which way to look.
 
 Cuts on a device under its floor: only item 1's 48 MB. I found nothing else held for no use whose
-removal is exact and invisible: the upload ring already shrinks to half after 300 replays needing
+removal is exact and invisible: the upload ring already shrinks after 300 replays needing
 under a quarter (`RD_RING_SHRINK_REPLAYS`, rd_ring.c rd__ensure_ring); the frame ring's 3 frames
 are the interpolation's and the dumps'; the slow-scene block is held at most 10 s.
 

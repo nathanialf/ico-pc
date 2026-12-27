@@ -3377,10 +3377,12 @@ int main(int argc, char **argv)
             RdRingCounts rn;
             rd__ring_counts(&rn);
             if (rd_ring_block(ring, sizeof ring) > 0) {
-                printf("%s: stats: %s; this picture's estimate %llu KB for %llu KB written; %u "
-                       "made larger this run\n",
+                printf("%s: stats: %s; this picture's estimate %llu KB for %llu KB written; this "
+                       "run: %u made larger, %u in the middle of a picture, %u pictures past "
+                       "their estimate, at most %.3f of one written\n",
                        dump, ring, (unsigned long long)(rd__ring_terms_sum(rd__ring_terms()) >> 10),
-                       (unsigned long long)(pr->uploadBytes >> 10), rn.grown);
+                       (unsigned long long)(pr->uploadBytes >> 10), rn.grown, rn.mid, rn.past,
+                       rn.use);
             }
         }
         printf("%s: stats: %u draws, %u passes, %u bind groups (%u uniform, %u texture), %u bind "

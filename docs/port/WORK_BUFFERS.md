@@ -2799,19 +2799,22 @@ The rule, per slot (`rd__ensure_ring`, called once a replay with the replay's ne
 - a replay whose need is under a quarter of the slot's capacity, the slot's last picture having
   written under a quarter too, counts one in `g_rd.ringSmall[slot]`;
   a replay that needs a quarter or more, or a growth, sets the count to 0;
-- at `RD_RING_SHRINK_REPLAYS` (300) in a row the slot's ring is remade at half its capacity
-  (`newRing`, whose `rhi_destroy_buffer` of the old ring is deferred, so the frames still in flight
-  keep reading it), and the count starts again; the log says
-  `the upload ring of frame slot N shrinks to M MB (needed under K MB for 300 replays)`;
-- never under `RD_RING_SHRINK_FLOOR` (16 MB): a ring at or near it stays. The start size (4 MB) is
-  below the floor, which stops shrinking only, not the start;
-- a shrink that cannot be made (`newRing` refused) keeps the old ring, and the count still starts
-  again.
+- at `RD_RING_SHRINK_REPLAYS` (300) in a row the slot's ring is remade once, at twice the most those
+  replays needed (rounded up to a doubling of the floor), `RD_RING_SHRINK_FLOOR` (16 MB) at least.
+  The old ring's destruction is deferred, so the frames still in flight keep reading it. The log says
+  `the upload ring of frame slot N shrinks from K to M MB in T ms (300 replays needed at most ...)`;
+- not again until the slot's ring has grown: a load costs calm play at most one new buffer a slot;
+- a new buffer in calm play is itself a stop where each graphics call is slow. Where the last ring
+  took longer than `RD_RING_SHRINK_MS` (4 ms, a quarter of a picture at 60 a second) to make, the
+  ring is kept, with one line that says so, unless the bytes freed are one part in
+  `RD_RING_SHRINK_PART` (64) of the memory budget the device reports or more. A device that reports
+  none (OpenGL) and is slow keeps the ring;
+- a shrink that cannot be made (`newRing` refused) keeps the old ring until the next growth.
 
-300 replays in a row is 5 seconds at 60 replays a second; a stage change's burst is followed by the
-halvings 128, 64, 32, 16 MB over 15 seconds.
-`checkRingShrink` in `port/render/test/rd_present_test.c` runs the rule on a real ring: the count,
-the halving at the 300th, the reset by a quarter-size frame and by a growth, and the floor.
+300 replays in a row is 5 seconds at 60 replays a second. `checkRingShrink` in
+`port/render/test/rd_present_test.c` runs the rule on a real ring: the count, the one step at the
+300th, no second ring in calm play, the reset by a quarter-size frame and by a growth, the floor, and
+the ring kept where making one is slow.
 Whether the card was short of memory is in the log: [RHI.md](RHI.md) (`videoMemBudget`).
 
 ### What the ring is sized by
@@ -2824,7 +2827,9 @@ passes, or for each batch's cut and kick where a code 36 command goes without th
 index list of the command's own batches; a quarter more for what that leaves out. Counting
 the worst case instead (every VU command as a code 36 command drawn a batch at a time in four passes,
 `4 (2 batches + 1)` blocks, with its mesh's upload whether or not the device holds it) asks for 7 to
-18 times what a settled picture writes. Settled replays of the fixtures, Vulkan, KB:
+18 times what a settled picture writes. The ring asked for has room besides for what the safeguard
+below keeps free (the most one command can write, or the pre-pass's entries at their most), so an
+estimate that holds makes no ring in the middle of a picture. Settled replays of the fixtures, Vulkan, KB:
 
 | fixture | the worst case | the estimate | written |
 | --- | --- | --- | --- |
@@ -2839,8 +2844,13 @@ the worst case instead (every VU command as a code 36 command drawn a batch at a
 The likely form can be too little, so a ring that is too small in the middle of a picture is no lost
 draw: before the pre-pass and before each command of the walk `rd__ring_short` asks whether what is
 left holds the most the command can write; where it does not, the held VU run is drawn and a larger
-ring takes over, the bytes written so far copied to the same offsets (every offset kept stays right),
-the old ring kept until its frame slot comes round. A device that refuses the larger ring keeps the
+ring takes over, empty. The commands recorded so far read the old ring, which is kept until its frame
+slot comes round; what remembers a place in the ring forgets it (`rd__replay_ring_moved`: equal
+uniform blocks, the zero bones, t5's base, the skin check's blocks) and a pre-pass entry's bones and
+stream are written again from the command's payload when its draw comes (`vuPreAgain`). No byte is
+read back from a ring: its mapping is for writing, a read of it is undefined on OpenGL with buffer
+storage and on Direct3D 12, and slow in write-combined memory (`tools/check_ring_reads.py` holds the
+renderer's sources to it). A device that refuses the larger ring keeps the
 old one, and what does not fit in it is not drawn in that picture. No growth waits for the GPU. On
 OpenGL ES without buffer storage a buffer is made without contents, no byte of it sent
 (`port/rhi/gl/gl_es_fall.c` `gl_es_fall_buffer_make`).

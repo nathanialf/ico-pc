@@ -1051,6 +1051,8 @@ void rd__vu_skin_reset_seen(uint32_t replay)
  * replay's skinned commands seen so far, the last replay's total, the
  * cursor advanced by the golden ratio of the total after each probe) */
 static SkCheck *s_cur;
+/* the replay whose ring was replaced in its middle: not checked further */
+static uint32_t s_movedReplay;
 static uint32_t s_seenReplay, s_seen;
 static uint64_t s_seenV, s_lastV, s_cursorV;
 static bool s_pickedThis;
@@ -1311,7 +1313,8 @@ void rd__vu_skin_pick(const RdFrame *f, const RdCmd *c, const RdMeshRec *m)
     const uint64_t vBefore = s_seenV;
     s_seenV += m->vertexCount;
     SkSlot *sl = &s_slots[rd__ring_slot()];
-    if (sl->pending || g_rdWin.first || rd__pipeline_gathering() || rd__vu_prepass_running()) {
+    if (sl->pending || g_rdWin.first || rd__pipeline_gathering() || rd__vu_prepass_running() ||
+        s_movedReplay == g_rd.replayCounter) {
         return; /* the slot's last check not read yet; the bisect; a naming replay */
     }
     uint32_t list, index;
@@ -1936,6 +1939,18 @@ static bool slotEnsure(SkSlot *sl, uint32_t cols, uint32_t n)
     sl->rbSize = need;
     sl->rowsOff = rowsOff;
     return true;
+}
+
+void rd__vu_skin_ring_moved(void)
+{
+    SkSlot *sl = &s_slots[rd__ring_slot()];
+    s_movedReplay = g_rd.replayCounter;
+    s_cur = NULL;
+    g_rdSkinArm = g_rdSkinTwin = false;
+    if (!sl->pending) {
+        sl->n = 0;
+        sl->nTwins = 0;
+    }
 }
 
 void rd__vu_skin_end(void)
@@ -3183,7 +3198,7 @@ void rd__vu_skin_shutdown(void)
     s_resetReplay = 0;
     s_cur = NULL;
     g_rdSkinArm = false;
-    s_seenReplay = s_seen = 0;
+    s_movedReplay = s_seenReplay = s_seen = 0;
     s_seenV = s_lastV = s_cursorV = 0;
     memset(&s_target, 0, sizeof(s_target));
     {
