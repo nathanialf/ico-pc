@@ -864,9 +864,18 @@ float4 vu_cut_position(VuVtx v)
 // units, where the gap and the surface both take the fog table's first
 // entry, and a matrix with its near plane at GS Z 0 (vu1_test's M) needs
 // the cut.  The Original preset at 4:3 and 1x (VU_F_EXTENDED clear) keeps
-// the homogeneous form for every corner: its picture is the PS2's byte for
-// byte.  A corner behind the eye or with X or Y saturated keeps it in
-// every state.
+// the homogeneous form for every corner without a GS position.  A corner
+// behind the eye or with X or Y saturated keeps it in every state.
+//
+// A triangle with such a corner is not the PS2's byte for byte, under
+// Original either: SCISSOR_COMMON cuts it at its own planes, its guard band
+// among them, and truncates each cut point to the 12.4 grid as any vertex
+// (vu1_scissor.c), so the PS2's edge runs between two truncated points.
+// Here the edge runs from the truncated corner to the exact projection of
+// the one behind the eye, and nothing truncates where the GPU cuts it.  The
+// two edges are mostly under 1/16 GS pixel apart, more where that projection
+// lies near the corner; a gap along such an edge can be longer or shorter
+// than the PS2's (docs/port/VU1_PROGRAMS.md, "What the GPU's cut changes").
 float4 vu_corner_cut_position(VuVtx v, float4 vtx)
 {
     uint xyOk = v.gx != 2147483647 && v.gx != (int)0x80000000u && v.gy != 2147483647 &&
