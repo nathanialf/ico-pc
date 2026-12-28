@@ -247,15 +247,14 @@ static RdGlowTri s_tri[RD_GLOW_LAYER_TRIS];
    with those before them: RD_GLOW_LAYER_ONE while no two overlap */
 static int layerMesh(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, uint32_t *n)
 {
-    if (c->type == RDC_MESH && rd__mesh_update_kept(c->u[0])) {
-        rd__texlock_wait(); /* rewritten in this tick: its new shape is the one drawn */
-    }
     const RdMeshRec *m = c->type == RDC_MESH ? rd__mesh_rec(c->u[0]) : NULL;
     if (!m || !m->vu || !m->stream || !m->index || !m->qwPerVertex || !st->gsW || !st->gsH ||
         c->u[2] < sizeof(RdVuPayload) + sizeof(RdVuBlock) ||
         (uint64_t)c->u[1] + c->u[2] > f->payloadSize) {
         return RD_GLOW_LAYER_SHAPE;
     }
+    /* a mesh rewritten in this tick: its new shape is the one drawn */
+    const float (*stream)[4] = rd__mesh_game_stream(m);
     RdVuPayload p;
     float mem[36][4];
     memcpy(&p, f->payload + c->u[1], sizeof(p));
@@ -271,7 +270,7 @@ static int layerMesh(const RdFrame *f, const RdCmd *c, const RdStateBlock *st, u
             if (corner > 2u || kick < 2u || kick - 2u + corner >= m->vertexCount) {
                 return RD_GLOW_LAYER_SHAPE;
             }
-            const float *q = m->stream[(size_t)(kick - 2u + corner) * m->qwPerVertex];
+            const float *q = stream[(size_t)(kick - 2u + corner) * m->qwPerVertex];
             /* code 36 reads the vertex's own w (rd_vis.c) */
             if (p.clip == RD_VU_CLIP_SCISSOR && q[3] != 1.0f) {
                 return RD_GLOW_LAYER_SHAPE;

@@ -11,7 +11,8 @@
  *
  * The two most recent closed frames are retained (the current one and the
  * one before it) for the interpolation (rd_interp.c); the frame
- * being recorded takes a third slot (RD_FRAME_RING).
+ * being recorded takes a third slot, and the frames a picture handed over
+ * still reads keep theirs (RD_FRAME_RING, rd__frame_pinned).
  */
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -23,6 +24,7 @@
 #endif
 
 #include <stdarg.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +39,7 @@
 #include "fpenv_scope.h"
 #include "rd_made_outside.h" /* what play makes outside the key cache, named */
 #include "rd_internal.h"
+#include "rd_beside.h"
 #include "rd_glow_source.h"
 #include "rd_loss_test.h"
 #include "rd_shape.h"
@@ -562,7 +565,9 @@ bool rd__apply_state(RdStateBlock *s, const RdCmd *c)
 
 void rd__frame_reset(RdFrame *f)
 {
-    rd__texlock_own(); /* the render thread's reads of a picture ended (rd_thread.h) */
+    if (!rd__beside_on() || rd__frame_pinned(f)) {
+        rd__texlock_own(); /* a picture reads it (rd_begin_frame takes no such slot) */
+    }
     for (int l = 0; l < RD_LIST_COUNT; l++) {
         f->lists[l].count = 0;
     }
@@ -1003,6 +1008,10 @@ RdTargetRec *rd__target_rec(uint32_t id)
         return NULL;
     }
     RdTargetRec *t = &g_rd.targets[slot];
+    if (rd__game_side() && (t->mine || t->gone)) {
+        /* made or freed beside a picture's reads (rd_beside.h) */
+        return t->gen == (id >> 16) && (!t->gone || rd__beside_applying()) ? t : NULL;
+    }
     if (!t->live || t->gen != (id >> 16)) {
         return NULL;
     }
@@ -1278,7 +1287,7 @@ void rd__targets_remake(void)
 void rd__note_scene_pressure(void)
 {
     if (g_rd.hasDevice && (g_rd.sceneSx > 1.0f || g_rd.sceneSy > 1.0f)) {
-        g_rd.scenePressure = true;
+        __atomic_store_n(&g_rd.scenePressure, true, __ATOMIC_RELAXED); /* any thread */
     }
 }
 
@@ -1316,9 +1325,43 @@ uint32_t rd__temp_target_alloc(uint32_t w, uint32_t h, int withDepth, int keepAc
     return rd__temp_target_alloc_ex(w, h, withDepth, keepAcross, 0);
 }
 
+/* A temporary target taken while a picture's reads were open goes live; one
+ * freed there is freed (rd_beside.h; the target's id) */
+static void tempLive(void *data)
+{
+    RdTargetRec *t = rd__target_rec(*(const uint32_t *)data);
+    if (t && t->mine) {
+        t->mine = 0;
+        t->live = 1;
+    }
+}
+
+static void tempFree(uint32_t id);
+
+static void tempFreeLater(void *data)
+{
+    tempFree(*(const uint32_t *)data);
+}
+
+void rd__make_owed_targets(void)
+{
+    for (int i = RD_TARGET_COUNT; i < RD_MAX_TARGETS; i++) {
+        RdTargetRec *t = &g_rd.targets[i];
+        if (t->live && t->owed) {
+            t->owed = 0;
+            /* (made meanwhile where the settings changed) */
+            if (!t->color.id && !rd__target_create_gpu(t, "temp target")) {
+                rd__note_target_pressure(t); /* as rd__temp_target_alloc_ex */
+            }
+        }
+    }
+}
+
 uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int keepAcross, int block)
 {
-    rd__texlock_own();
+    if (rd__game_side() && !rd__beside_on()) {
+        rd__texlock_own();
+    }
     RdTargetRec want;
     memset(&want, 0, sizeof(want));
     want.w = w ? w : 1;
@@ -1331,9 +1374,11 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     /* not the display layer's reserved slots (rd_layer.h), nor the sheets'
      * while asked (rd_sheet_half.h) */
     const int end = rd__sheet_half_temp_end();
+    /* a replay takes targets of its own too (rd_blur_smooth.c) */
+    rd__rec_lock();
     for (int i = RD_TARGET_COUNT; i < end; i++) {
         const RdTargetRec *t = &g_rd.targets[i];
-        if (t->live) {
+        if (t->live || t->mine) {
             continue;
         }
         if (parkedFits(t, &want)) {
@@ -1350,7 +1395,15 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     if (!reuse) {
         pick = empty >= 0 ? empty : other; /* a parked one of another size goes last */
     }
+    if (pick < 0 && rd__game_side() && rd__beside_held()) {
+        /* the ones freed beside a picture's reads are still taken: waited for */
+        rd__rec_unlock();
+        rd__texlock_own();
+        rd__beside_apply();
+        return rd__temp_target_alloc_ex(w, h, withDepth, keepAcross, block);
+    }
     if (pick < 0) {
+        rd__rec_unlock();
         rd__log_once(RD_ONCE_TEMP_FULL, "out of temporary targets (%d)", end - RD_TARGET_COUNT);
         return 0;
     }
@@ -1362,7 +1415,7 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     uint32_t gen = (t->gen + 1) & 0xFFFF;
     *t = want;
     t->gen = gen ? gen : 1;
-    t->live = 1;
+    t->mine = 1; /* not a picture's yet: filled here, live below */
     t->keepAcross = keepAcross ? 1 : 0;
     if (reuse) {
         t->color = keep.color;
@@ -1373,21 +1426,54 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
         t->snap = keep.snap;
         t->snapState = keep.snapState;
         rd__stats_here()->tempReused++;
+    } else if (rd__game_side() && rd__beside_on() && g_rd.hasDevice) {
+        /* its textures at the next replay's start, on the render thread: a
+           graphics call here waits for that thread and the submit thread */
+        t->owed = 1;
     } else if (!rd__target_create_gpu(t, "temp target")) {
         rd__note_target_pressure(t); /* the shadow count, a screen-size alias */
     }
     t->clearPending = 1;
+    if (!rd__game_side()) {
+        t->live = 1;
+        t->mine = 0;
+    }
+    rd__rec_unlock();
     rd__stats_here()->tempTargets++;
-    return (t->gen << 16) | (uint32_t)(pick + 1);
+    uint32_t id = (t->gen << 16) | (uint32_t)(pick + 1);
+    if (rd__game_side()) {
+        uint32_t *op = rd__beside(tempLive, sizeof(id), 0, false);
+        if (op) {
+            *op = id;
+            return id;
+        }
+        tempLive(&id);
+    }
+    return id;
 }
 
 static void texDestroy(RdTex tex);
 
 void rd__temp_target_free(uint32_t id)
 {
-    rd__texlock_own();
     RdTargetRec *t = rd__target_rec(id);
     if (!t || t->named) {
+        return;
+    }
+    uint32_t *op = rd__beside(tempFreeLater, sizeof(id), 0, false);
+    if (op) {
+        *op = id;
+        t->gone = 1;
+        return;
+    }
+    tempFree(id);
+}
+
+/* rd__temp_target_free with nothing reading it */
+static void tempFree(uint32_t id)
+{
+    RdTargetRec *t = rd__target_rec(id);
+    if (!t) {
         return;
     }
     for (int v = 0; v < 3; v++) {
@@ -1399,6 +1485,7 @@ void rd__temp_target_free(uint32_t id)
      * up to RD_TEMP_PARKED of them (more are sizes no frame asks for any
      * more: destroyed) */
     uint32_t parked = 0;
+    rd__rec_lock();
     for (int i = RD_TARGET_COUNT; i < RD_MAX_TARGETS; i++) {
         parked += g_rd.targets[i].parked;
     }
@@ -1424,6 +1511,7 @@ void rd__temp_target_free(uint32_t id)
         t->snap = keep.snap;
         t->snapState = keep.snapState;
     }
+    rd__rec_unlock();
     if (rd__stats_here()->tempTargets) {
         rd__stats_here()->tempTargets--;
     }
@@ -1527,7 +1615,12 @@ RdTexRec *rd__tex_rec(uint32_t id)
         return NULL;
     }
     RdTexRec *t = &g_rd.textures[slot];
-    if (!t->live || t->gen != (id >> 16)) {
+    const bool live = rd__tex_live(t);
+    if (rd__game_side() && (t->mine || t->gone)) {
+        /* made or freed beside a picture's reads (rd_beside.h) */
+        return t->gen == (id >> 16) && (!t->gone || rd__beside_applying()) ? t : NULL;
+    }
+    if (!live || t->gen != (id >> 16)) {
         return NULL;
     }
     return t;
@@ -1539,21 +1632,56 @@ RdTexRec *rd__tex_rec(uint32_t id)
  * renderer */
 static uint32_t s_texGenFloor;
 
-static uint32_t texAlloc(void)
+/* t's record emptied but for its generation (rd__rec_lock held) */
+static void texClear(RdTexRec *t)
 {
-    rd__texlock_own();
-    for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
+    __atomic_store_n(&t->live, 0, __ATOMIC_RELEASE);
+    memset((char *)t + offsetof(RdTexRec, kind), 0, sizeof(*t) - offsetof(RdTexRec, kind));
+}
+
+/* A free slot, its record empty and not live: the game thread's until
+ * texLive (rd__rec_lock held) */
+static uint32_t texTake(void)
+{
+    for (uint32_t i = 0; g_rd.textures && i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
-        if (!t->live) {
+        if (!rd__tex_live(t) && !t->mine) {
             uint32_t gen = ((t->gen ? t->gen : s_texGenFloor) + 1) & 0xFFFF;
-            memset(t, 0, sizeof(*t));
+            texClear(t);
             t->gen = gen ? gen : 1;
-            t->live = 1;
             return (t->gen << 16) | (i + 1);
         }
     }
-    rd__log("out of texture slots (%d)", RD_MAX_TEXTURES);
     return 0;
+}
+
+static RdTexRec *texAt(uint32_t id)
+{
+    return id ? &g_rd.textures[(id & 0xFFFF) - 1] : NULL;
+}
+
+/* A new image texture's record (NULL: none free), to be filled and given to
+ * texLive */
+static RdTexRec *texAlloc(uint32_t *id)
+{
+    for (int pass = 0; pass < 2; pass++) {
+        rd__rec_lock();
+        *id = texTake();
+        RdTexRec *t = texAt(*id);
+        if (t) {
+            t->mine = 1;
+        }
+        rd__rec_unlock();
+        if (t) {
+            return t;
+        }
+        if (!rd__game_side() || !rd__beside_held()) {
+            break;
+        }
+        rd__texlock_wait(); /* the ones freed beside a picture's reads */
+    }
+    rd__log("out of texture slots (%d)", RD_MAX_TEXTURES);
+    return NULL;
 }
 
 /* RdTexRec.texels: the next number (under rd__texlock_wait's rule, as the texels) */
@@ -1577,15 +1705,37 @@ static void texDirtyAll(RdTexRec *t)
     t->dirtyY1 = t->h;
 }
 
+/* A texture texAlloc gave and its caller filled goes live, all of it to
+ * upload (rd_beside.h; the texture's id) */
+static void texLiveNow(void *data)
+{
+    RdTexRec *t = texAt(*(const uint32_t *)data);
+    if (t && t->mine && t->gen == *(const uint32_t *)data >> 16) {
+        t->mine = 0;
+        texDirtyAll(t);
+        __atomic_store_n(&t->live, 1, __ATOMIC_RELEASE);
+    }
+}
+
+static RdTex texLive(uint32_t id, size_t bytes)
+{
+    uint32_t *op = rd__beside(texLiveNow, sizeof(id), bytes, true);
+    if (op) {
+        *op = id;
+    } else {
+        texLiveNow(&id);
+    }
+    return (RdTex){id};
+}
+
 RdTex rd__create_texture_fmt(uint32_t w, uint32_t h, const void *px, uint8_t format, RdTexSrc src,
                              const char *debugName)
 {
     if (!g_rd.inited || w == 0 || h == 0 || format >= RD_TEXEL_COUNT) {
         return (RdTex){0};
     }
-    rd__texlock_wait(); /* texels to upload: after a picture kept back */
-    uint32_t id = texAlloc();
-    RdTexRec *t = rd__tex_rec(id);
+    uint32_t id;
+    RdTexRec *t = texAlloc(&id);
     if (!t) {
         return (RdTex){0};
     }
@@ -1597,7 +1747,7 @@ RdTex rd__create_texture_fmt(uint32_t w, uint32_t h, const void *px, uint8_t for
     t->h = h;
     t->pixels = malloc(bytes);
     if (!t->pixels) {
-        t->live = 0;
+        t->mine = 0;
         return (RdTex){0};
     }
     if (px) {
@@ -1605,9 +1755,8 @@ RdTex rd__create_texture_fmt(uint32_t w, uint32_t h, const void *px, uint8_t for
     } else {
         memset(t->pixels, 0, bytes);
     }
-    texDirtyAll(t);
     snprintf(t->name, sizeof(t->name), "%s", debugName ? debugName : "texture");
-    return (RdTex){id};
+    return texLive(id, bytes);
 }
 
 RdTex rd__create_texture_replacement(struct TexpackImage *img, uint32_t uvW, uint32_t uvH,
@@ -1621,9 +1770,8 @@ RdTex rd__create_texture_replacement(struct TexpackImage *img, uint32_t uvW, uin
     if (!p) {
         return (RdTex){0};
     }
-    rd__texlock_wait();
-    uint32_t id = texAlloc();
-    RdTexRec *t = rd__tex_rec(id);
+    uint32_t id;
+    RdTexRec *t = texAlloc(&id);
     if (!t) {
         free(p);
         return (RdTex){0};
@@ -1640,9 +1788,8 @@ RdTex rd__create_texture_replacement(struct TexpackImage *img, uint32_t uvW, uin
     t->uvH = uvH;
     t->mipLevels = (uint8_t)p->levels;
     t->pending = p;
-    texDirtyAll(t);
     snprintf(t->name, sizeof(t->name), "%s", debugName ? debugName : "replacement");
-    return (RdTex){id};
+    return texLive(id, p->bytes);
 }
 
 void rd__free_pending(RdTexRec *t)
@@ -1676,10 +1823,43 @@ RdTex rd_create_texture(uint32_t w, uint32_t h, const void *rgba8, RdTexA texaMo
     return r;
 }
 
+/* rd_update_texture and rd_update_texture_rect kept (rd_beside.h): the
+ * call's words, then its texels, rows tight */
+typedef struct TexWrite {
+    RdTex tex;
+    uint32_t phases, x, y, w, h;
+} TexWrite;
+
+static void updateTexture(RdTex tex, const void *rgba8, bool phases);
+
+static void updateLater(void *data)
+{
+    const TexWrite *k = data;
+    if (k->w) {
+        rd_update_texture_rect(k->tex, k->x, k->y, k->w, k->h, k + 1);
+    } else {
+        updateTexture(k->tex, k + 1, k->phases != 0);
+    }
+}
+
 static void updateTexture(RdTex tex, const void *rgba8, bool phases)
 {
-    rd__texlock_wait();
     RdTexRec *t = rd__tex_rec(tex.id);
+    if (!t || t->kind != RD_TEXKIND_IMAGE || !rgba8 || t->replacement) {
+        return;
+    }
+    if (rd__beside_would()) {
+        const size_t size = (size_t)t->w * t->h * rd__texel_bytes(t->format);
+        TexWrite *k = rd__beside(updateLater, sizeof(*k) + size, 0, true);
+        if (k) {
+            k->tex = tex;
+            k->phases = phases ? 1 : 0;
+            memcpy(k + 1, rgba8, size);
+            return;
+        }
+    }
+    rd__texlock_wait();
+    t = rd__tex_rec(tex.id); /* as it is after the wait */
     if (!t || t->kind != RD_TEXKIND_IMAGE || !rgba8 || !t->pixels) {
         return; /* a pack replacement has no CPU texels to update */
     }
@@ -1754,7 +1934,9 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels, bool r
             const bool shown = rd__tex_own_levels(t);
             free(t->gsChain);
             t->gsChain = NULL;
-            t->gsLevels = t->gsReduced = 0;
+            /* (rd__tex_zoom_close looks at the two beside a replay that sets them) */
+            __atomic_store_n(&t->gsLevels, 0, __ATOMIC_RELAXED);
+            __atomic_store_n(&t->gsReduced, 0, __ATOMIC_RELAXED);
             if (shown) {
                 texDirtyAll(t);
             }
@@ -1785,8 +1967,8 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels, bool r
     const bool shown = rd__tex_own_levels(t);
     free(t->gsChain);
     t->gsChain = copy;
-    t->gsLevels = (uint8_t)levels;
-    t->gsReduced = reduced ? 1u : 0u;
+    __atomic_store_n(&t->gsReduced, reduced ? 1u : 0u, __ATOMIC_RELAXED);
+    __atomic_store_n(&t->gsLevels, (uint8_t)levels, __ATOMIC_RELAXED);
     if (shown || rd__tex_own_levels(t)) { /* else no upload of these settings holds them */
         texDirtyAll(t);
     }
@@ -1795,10 +1977,9 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels, bool r
 void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
                             const void *px)
 {
-    rd__texlock_wait();
     RdTexRec *t = rd__tex_rec(tex.id);
-    if (!t || t->kind != RD_TEXKIND_IMAGE || !px || !t->pixels || x >= t->w || y >= t->h || !w ||
-        !h) {
+    if (!t || t->kind != RD_TEXKIND_IMAGE || !px || t->replacement || x >= t->w || y >= t->h ||
+        !w || !h) {
         return;
     }
     const uint32_t bpp = rd__texel_bytes(t->format);
@@ -1806,6 +1987,21 @@ void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint3
     const uint32_t cw = w < t->w - x ? w : t->w - x, ch = h < t->h - y ? h : t->h - y;
     const size_t rowBytes = (size_t)cw * bpp;
     const uint8_t *src = px;
+    if (rd__beside_would()) {
+        TexWrite *k = rd__beside(updateLater, sizeof(*k) + rowBytes * ch, 0, true);
+        if (k) {
+            *k = (TexWrite){tex, 0, x, y, cw, ch};
+            for (uint32_t r = 0; r < ch; r++) {
+                memcpy((uint8_t *)(k + 1) + r * rowBytes, src + r * srcPitch, rowBytes);
+            }
+            return;
+        }
+    }
+    rd__texlock_wait();
+    t = rd__tex_rec(tex.id);
+    if (!t || !t->pixels) {
+        return;
+    }
     int changed = 0;
     for (uint32_t r = 0; r < ch; r++) {
         uint8_t *dst = t->pixels + ((size_t)(y + r) * t->w + x) * bpp;
@@ -1836,9 +2032,23 @@ void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint3
     t->dirtyY1 = y + ch > t->dirtyY1 ? y + ch : t->dirtyY1;
 }
 
+static void destroyLater(void *data)
+{
+    texDestroy(*(const RdTex *)data);
+}
+
 void rd_destroy_texture(RdTex tex)
 {
-    rd__texlock_wait();
+    RdTexRec *t = rd__tex_rec(tex.id);
+    if (!t) {
+        return;
+    }
+    RdTex *op = rd__beside(destroyLater, sizeof(tex), 0, true);
+    if (op) {
+        *op = tex;
+        t->gone = 1;
+        return;
+    }
     texDestroy(tex);
 }
 
@@ -1869,43 +2079,45 @@ static void texDestroy(RdTex tex)
     free(t->gsChain);
     rd__free_pending(t); /* a replacement destroyed before its upload */
     rdtex__late_free(t);
-    uint32_t gen = t->gen;
-    memset(t, 0, sizeof(*t));
-    t->gen = gen;
+    rd__rec_lock();
+    texClear(t);
+    rd__rec_unlock();
 }
 
 RdTex rd_target_texture(RdTarget target, RdTexView view)
 {
-    /* under Original a view made already is read beside a picture's walk:
-     * the id, the views and the views' records of the game's targets change
-     * on the game thread alone (the walk makes and frees targets of its own,
-     * rd_blur_smooth.c); one not made yet is looked for again after the wait */
     (void)rd__texlock_first();
-    RdTargetRec *tr = NULL;
-    for (int waited = 0; waited < 2; waited++) {
-        tr = rd__target_rec(target.id);
-        if (!tr || (unsigned)view > RD_VIEW_DEPTH) {
-            return (RdTex){0};
-        }
-        if (tr->viewTex[view] && rd__tex_rec(tr->viewTex[view])) {
-            return (RdTex){tr->viewTex[view]};
-        }
-        if (waited == 0) {
-            rd__texlock_own();
-        }
-    }
-    uint32_t id = texAlloc();
-    RdTexRec *t = rd__tex_rec(id);
-    if (!t) {
+    RdTargetRec *tr = rd__target_rec(target.id);
+    if (!tr || (unsigned)view > RD_VIEW_DEPTH) {
         return (RdTex){0};
     }
-    t->kind = RD_TEXKIND_TARGET;
-    t->target = target.id;
-    t->view = (uint8_t)view;
-    t->src = view == RD_VIEW_RGB24_TA0 ? RD_TEXSRC_RGB24 : RD_TEXSRC_RGBA32;
-    t->w = tr->w;
-    t->h = tr->h;
-    tr->viewTex[view] = id;
+    /* a view is made on either thread (a replay's passes ask for views of
+     * the same targets), live at once: a record without texels, which no
+     * walk of the images looks at */
+    rd__rec_lock();
+    uint32_t id = tr->viewTex[view];
+    if (id == 0 || !rd__tex_rec(id)) {
+        id = texTake();
+        RdTexRec *t = texAt(id);
+        if (t) {
+            t->kind = RD_TEXKIND_TARGET;
+            t->target = target.id;
+            t->view = (uint8_t)view;
+            t->src = view == RD_VIEW_RGB24_TA0 ? RD_TEXSRC_RGB24 : RD_TEXSRC_RGBA32;
+            t->w = tr->w;
+            t->h = tr->h;
+            tr->viewTex[view] = id;
+            __atomic_store_n(&t->live, 1, __ATOMIC_RELEASE);
+        }
+    }
+    rd__rec_unlock();
+    if (id == 0 && rd__game_side() && rd__beside_held()) {
+        rd__texlock_wait(); /* the ones freed beside a picture's reads */
+        return rd_target_texture(target, view);
+    }
+    if (id == 0) {
+        rd__log("out of texture slots (%d)", RD_MAX_TEXTURES);
+    }
     return (RdTex){id};
 }
 
@@ -1926,7 +2138,7 @@ static void initCommon(uint32_t gsW, uint32_t gsH, const RdSettings *settings)
     }
     sceneScaleEnv(&g_rd.settings); /* ICO_RD_SCENE_SCALE (a release candidate's switch) */
     g_rd.textures = calloc(RD_MAX_TEXTURES, sizeof(RdTexRec));
-    g_rd.meshes = calloc(RD_MAX_MESHES, sizeof(RdMeshRec));
+    g_rd.meshes = calloc(RD_MESH_SLOTS, sizeof(RdMeshRec));
     g_rd.recIndex = -1;
     g_rd.lastIndex = -1;
     g_rd.texLevelsFilter = -1;
@@ -2157,6 +2369,8 @@ void rd_shutdown(void)
     rd__thread_local_pause(); /* the tools' render thread ends first */
     s_heldPicture = NULL;
     s_goComes = false;
+    (void)rd_thread_drain(); /* a window's render thread idle, what was kept in place */
+    rd__beside_apply();
     /* the decodes in flight into their textures, the pool's threads
        stopped, before the textures go */
     rdtex__decode_shutdown();
@@ -2821,11 +3035,54 @@ void rd_reset_scene(uint32_t gsWidth, uint32_t gsHeight)
     }
 }
 
+/* The frames neither closed last, nor the one before, nor read by a picture
+ * handed over give up their slots, and the first free slot is the next
+ * frame's: with the pictures keeping up, the three first by turns */
+static int frameSlot(void)
+{
+    const RdFrame *last = rd__last_frame(), *prev = rd__prev_frame();
+    bool looked = false;
+    for (int pass = 0; pass < 2; pass++) {
+        int idx = -1;
+        for (int i = 0; i < RD_FRAME_RING; i++) {
+            RdFrame *f = &g_rd.frames[i];
+            if (f == last || f == prev || rd__frame_pinned(f)) {
+                continue;
+            }
+            if (f->closed) {
+                rd__loss_keep_recycle(
+                    f); /* one the GPU may not have finished, copied (rd_dump.c) */
+                looked = true;
+                rd__frame_reset(f);
+            }
+            idx = idx < 0 ? i : idx;
+        }
+        if (idx >= 0) {
+            static int s_most = 3;
+            if (!looked) {
+                rd__loss_keep_recycle(NULL); /* its copies' own upkeep, once a frame */
+            }
+            rd__frame_reset(&g_rd.frames[idx]);
+            if (idx >= s_most) {
+                s_most = idx + 1;
+                rd__log("frames: %d kept at once (the one recorded, the two closed last and the "
+                        "ones a picture still reads; %d at most)",
+                        s_most, RD_FRAME_RING);
+            }
+            return idx;
+        }
+        rd__texlock_own(); /* every slot read: a picture of an older frame (a tool's) */
+    }
+    return 0;
+}
+
 void rd_begin_frame(void)
 {
-    rd__texlock_own(); /* the picture walked ended: what it left is read below */
-    if (rd__fog_probe_pending() || g_rd.settingsPending || g_rd.scenePressure ||
-        g_rd.recIndex >= 0) {
+    if (!rd__beside_on()) {
+        rd__texlock_own();
+    }
+    if (rd__fog_probe_pending() || g_rd.settingsPending ||
+        __atomic_load_n(&g_rd.scenePressure, __ATOMIC_RELAXED) || g_rd.recIndex >= 0) {
         rd__texlock_wait(); /* what changes below is read by a picture kept back */
     } /* else a slot and temporaries no closed frame uses */
     if (!g_rd.inited) {
@@ -2847,9 +3104,11 @@ void rd_begin_frame(void)
      * (rd__note_scene_pressure): the scale comes down by half here, between
      * frames, and the targets are made again at it.  Targets just made at a
      * new request get their own try first. */
-    if (g_rd.scenePressure) {
-        g_rd.scenePressure = false;
-        if (!recreated && g_rd.hasDevice && (g_rd.sceneSx > 1.0f || g_rd.sceneSy > 1.0f)) {
+    if (__atomic_load_n(&g_rd.scenePressure, __ATOMIC_RELAXED)) {
+        /* noted since the look above: at the next frame, after its wait */
+        const bool now = !rd__reads_open();
+        __atomic_store_n(&g_rd.scenePressure, !now, __ATOMIC_RELAXED);
+        if (now && !recreated && g_rd.hasDevice && (g_rd.sceneSx > 1.0f || g_rd.sceneSy > 1.0f)) {
             const float nx = g_rd.sceneSx * 0.5f < 1.0f ? 1.0f : g_rd.sceneSx * 0.5f;
             const float ny = g_rd.sceneSy * 0.5f < 1.0f ? 1.0f : g_rd.sceneSy * 0.5f;
             rd__log("display: scene %gx%g does not fit this GPU, falling back to %gx%g",
@@ -2865,12 +3124,8 @@ void rd_begin_frame(void)
             g_rd.interpFloor = g_rd.frameCounter + 1;
         }
     }
-    /* the slot after the last closed frame, which is neither it nor
-     * the one before it */
-    int idx = g_rd.lastIndex < 0 ? 0 : (g_rd.lastIndex + 1) % RD_FRAME_RING;
+    const int idx = frameSlot();
     RdFrame *f = &g_rd.frames[idx];
-    rd__loss_keep_recycle(f); /* a frame the GPU may not have finished, copied (rd_dump.c) */
-    rd__frame_reset(f);
     f->number = ++g_rd.frameCounter;
     rd__vu_mesh_sweep_stale(); /* retired meshes no kept frame drew */
     f->startState = g_rd.persistent;
@@ -3119,10 +3374,8 @@ static void originalPicture(const RdFrame *f)
 /* the picture the gate let through: handed over, or replayed here */
 static void originalShow(const RdFrame *f, int busyBy)
 {
-    if (rd__mesh_updates_held()) {
-        rd__texlock_own(); /* rewrites made while f recorded: f draws them */
-        rd__mesh_updates_apply();
-    }
+    /* what was changed while f recorded is put in place as its picture is
+       handed over (rd_thread.c), or before the replay here (settleKept) */
     const double t0 = rd__now_ms();
     const bool busy = busyBy != RD_BUSY_NONE;
     /* rd_last_present_info, as rd_present notes its own: the hand-over
@@ -3190,9 +3443,37 @@ static void markTextures(RdFrame *f, RdStateBlock *s)
     f->texMark = f->keep ? 0u : f->number;
 }
 
+/* The temporaries of a frame closed beside a picture's reads: its own
+ * replay clears them now (RdTargetRec.ahead) */
+static void aheadEnds(void *data)
+{
+    for (const uint32_t *id = data; *id; id++) {
+        RdTargetRec *t = rd__target_rec(*id);
+        if (t) {
+            t->ahead = 0;
+        }
+    }
+}
+
+bool rd__video_shown(void)
+{
+    return __atomic_load_n(&g_rd.videoShown, __ATOMIC_RELAXED) != 0;
+}
+
+void rd__video_shown_set(bool on)
+{
+    if (rd__video_shown() != on) {
+        __atomic_store_n(&g_rd.videoShown, on ? 1 : 0, __ATOMIC_RELAXED);
+    }
+}
+
 void rd_end_frame(int keep)
 {
-    rd__texlock_wait();
+    if (rd__beside_on()) {
+        rd__picture_go();
+    } else {
+        rd__texlock_wait();
+    }
     RdFrame *f = rd__rec_frame();
     if (!f) {
         return;
@@ -3214,10 +3495,14 @@ void rd_end_frame(int keep)
     f->camera.freeCamera = f->freeCamera ? 1 : 0;
     rd__frame_head_resolve(f, f->keep); /* the flip's head in the first replayed list */
     rd__tex_zoom_close(f);              /* K under the view's zoom, by each draw's texture */
-    for (uint32_t i = 0; i < f->tempCount; i++) {
-        RdTargetRec *t = rd__target_rec(f->tempTargets[i]);
-        if (t) {
-            t->ahead = 0;
+    {
+        uint32_t ids[RD_MAX_TEMP_PER_FRAME + 1] = {0};
+        memcpy(ids, f->tempTargets, f->tempCount * sizeof(ids[0]));
+        void *op = f->tempCount ? rd__beside(aheadEnds, sizeof(ids), 0, false) : NULL;
+        if (op) {
+            memcpy(op, ids, sizeof(ids));
+        } else {
+            aheadEnds(ids);
         }
     }
     f->closed = 1;
@@ -3229,7 +3514,7 @@ void rd_end_frame(int keep)
     g_rd.lastIndex = g_rd.recIndex;
     g_rd.recIndex = -1;
     g_rd.stats.bytesPayload = f->payloadSize;
-    g_rd.videoShown = 0;
+    rd__video_shown_set(false);
     closeNote(rd__now_ms() - closeAt);
     /* with interpolation on (either preset) the host presents (rd_present);
      * with it off the frame is replayed and presented once from here */
@@ -3362,18 +3647,32 @@ bool rd_last_frame_native(uint32_t *number, float *aspect, uint32_t *gsW)
 
 const RdFrame *rd__last_frame(void)
 {
+    const RdFrame *last, *prev;
+    if (rd__thread_frames(&last, &prev)) {
+        return last; /* a picture handed over: as at its hand-over */
+    }
     return g_rd.lastIndex >= 0 ? &g_rd.frames[g_rd.lastIndex] : NULL;
 }
 
 const RdFrame *rd__prev_frame(void)
 {
+    const RdFrame *last, *prev;
+    if (rd__thread_frames(&last, &prev)) {
+        return prev;
+    }
     if (g_rd.lastIndex < 0) {
         return NULL;
     }
-    /* the slot before the last closed one in the ring */
-    const RdFrame *f = &g_rd.frames[(g_rd.lastIndex + RD_FRAME_RING - 1) % RD_FRAME_RING];
-    const RdFrame *last = &g_rd.frames[g_rd.lastIndex];
-    return f->closed && f->number < last->number ? f : NULL;
+    /* the one closed before it */
+    last = &g_rd.frames[g_rd.lastIndex];
+    prev = NULL;
+    for (int i = 0; i < RD_FRAME_RING; i++) {
+        const RdFrame *f = &g_rd.frames[i];
+        if (f->closed && f->number < last->number && (!prev || f->number > prev->number)) {
+            prev = f;
+        }
+    }
+    return prev;
 }
 
 /* ------------------------------------------------------------------ lists */

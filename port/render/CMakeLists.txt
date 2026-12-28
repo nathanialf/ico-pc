@@ -223,6 +223,7 @@ add_library(ico_render STATIC
     rd_glow_hold.c # the between-tick presents paste the glow of the tick's first present
     rd_join.c
     rd_local_probe.c # the desktop's local reads: the start-up cost probe
+    rd_beside.c # the game's changes beside a picture's reads (rd_beside.h)
     rd_mesh.c
     rd_occlusion.c # the replay's GPU draw issue and the hidden-draw measurement around it
     rd_msaa.c # the MSAA epoch's resolve pass (the covered-majority rule) and its close line
@@ -658,6 +659,16 @@ target_compile_options(rd_next_frame_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_
 target_include_directories(rd_next_frame_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
                            "${CMAKE_SOURCE_DIR}/port/platform")
 target_link_libraries(rd_next_frame_test PRIVATE ico_render)
+
+# rd_decouple_test: a game step made whole while a picture's reads are held
+# open at 60 (rd_beside.h, rd_thread.h "the hand-over"): no read wait, every
+# picture's bytes as made inside the step, presents left out behind a slow
+# picture, nothing kept at the end.
+add_executable(rd_decouple_test test/rd_decouple_test.c)
+target_compile_options(rd_decouple_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(rd_decouple_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
+                           "${CMAKE_SOURCE_DIR}/port/platform")
+target_link_libraries(rd_decouple_test PRIVATE ico_render)
 
 # start_screen_present_test: the start-up screen drawn by the renderer
 # (port/platform/start_screen_draw.c) through rd_present_blank: the bar's
@@ -1189,7 +1200,7 @@ ico_copy_sdl3_dll(texpack_test texpack_e2e_test texpack_export_test rd_replay_to
                   rd_raw_test rd_debug_test
                   rd_present_test rd_filter_test rd_icon_pass_test rd_icon_hold_test rd_interp_test rd_still_test rd_mirror_test rd_msaa_test rd_mip_test
                   rd_jitter_test rd_upscale_test
-                  rd_perf_test rd_display_change_test rd_next_frame_test rd_set_resume_test rd_boot_present_test rd_crt_test
+                  rd_perf_test rd_display_change_test rd_next_frame_test rd_decouple_test rd_set_resume_test rd_boot_present_test rd_crt_test
                   start_screen_present_test
                   texpack_load_test rd_png_mem_test gsb_cull_test
                   rd_native_test rd_passring_test rd_stream_audit_test rd_alpha_plan_test
@@ -1571,6 +1582,8 @@ if(ICO_RUN_TESTS)
     # under asan the leak check is on: the test keeps the driver mapped to its
     # exit (test/asan_keep_driver.h, CI run 51775412751)
     set_tests_properties(rd_next_frame PROPERTIES SKIP_RETURN_CODE 77 RUN_SERIAL TRUE)
+    add_test(NAME rd_decouple COMMAND rd_decouple_test)
+    set_tests_properties(rd_decouple PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME rd_set_resume COMMAND rd_set_resume_test)
     set_tests_properties(rd_set_resume PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME start_screen_present COMMAND start_screen_present_test)

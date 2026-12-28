@@ -123,6 +123,10 @@ void rd__velocity_keep(const RdFrame *f);
 void rd__velocity_dropped(const RdFrame *f);
 void rd__velocity_closed(const RdFrame *f);
 void rd__velocity_shown(const RdFrame *f);
+/* the game thread, before a present is handed over or made (rd_thread.c,
+ * rd_interp.c rd_present; nothing presents meanwhile): the last cut _closed
+ * noted is the one _shown looks at.  Frames close beside a present */
+void rd__velocity_hand_over(void);
 /* The cut of f as a reason: the plain one (rd_camera_cut, RdCamera.cut 1)
  * CUT, the wall's (the eye went through the stage) CAMERA, none -1 */
 int rd__velocity_cut_why(const RdFrame *f);

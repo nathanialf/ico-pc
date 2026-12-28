@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "rd_beside.h"
+#include "rd_tex_zoom.h"
 #include "rd_internal.h"
 #include "rd_sheet_pages.h"
 #include "rd_hold.h"
@@ -515,11 +517,11 @@ RdTex rdtex_find(uint32_t id, uint32_t gen, int texa)
         s_tc.stats.hits++;
         return e->tex;
     }
-    rd__texlock_wait(); /* the render thread's reads of a picture ended (rd_thread.h) */
+    rd__beside_or_wait(); /* a rewrite of the entry changes the texture beside a picture's reads */
     e = entryOf(id, texa);
     const RdTexRec *r = e && e->gen == gen ? rd__tex_rec(e->tex.id) : NULL;
 
-    if (r != NULL && e->replaced && r->refused) {
+    if (r != NULL && e->replaced && __atomic_load_n(&r->refused, __ATOMIC_RELAXED)) {
         /* the graphics card refused the replacement: the entry is
            forgotten (the release hook hears of it, so the pack does not
            offer that file again) and the caller decodes the game's own */
@@ -840,7 +842,7 @@ void rdtex__late_run(RdTexRec *t)
     t->late = NULL;
     t->unnamed = 0;
     s_late--;
-    s_tc.stats.late++;
+    __atomic_fetch_add(&s_tc.stats.late, 1u, __ATOMIC_RELAXED); /* on either thread */
     const uint8_t fresh = t->fresh; /* the change was counted at its store */
     rdtex__job_run(j);
     rdtex__job_finish(j);
@@ -854,11 +856,80 @@ void rdtex__late_all(void)
     }
 }
 
+/* A store's job goes to its texture's: kept back while no draw names the
+ * texture, or decoded (by a worker, or here) and in the settle order.  At
+ * the store, from the caller's bytes; or beside a picture's reads kept until
+ * they end (rd_beside.h), the bytes copied or the decode begun by then
+ * (RdTexJob.begun) */
+typedef struct StoreCommit {
+    RdTexJob *j;
+    uint32_t hint, tex1Lod; /* the sampler's (rd__tex_levels_hint) */
+} StoreCommit;
+
+static void storeCommit(void *data)
+{
+    const StoreCommit *k = data;
+    RdTexJob *j = k->j;
+    RdTexRec *rec = rd__tex_rec(j->texId);
+    if (rec && k->hint) {
+        rd__tex_levels_hint(rec, k->tex1Lod);
+    }
+    if (rec && j->begun == RDTEX_BEGUN_NOT && j->update && rec->unnamed &&
+        (j->src || copySource(j) == 0)) {
+        lateKeep(rec, j); /* no draw names it: decoded when one does */
+        return;
+    }
+    if (rec) {
+        rdtex__late_free(rec); /* an older store's */
+    }
+    s_tc.stats.decodes++;
+    if (j->begun == RDTEX_BEGUN_EARLY) {
+        s_tc.stats.pooled++;
+        rdtex__decode_join(j);
+        return;
+    }
+    const int pool = rdtex__decode_threads() > 0;
+    const int queued = j->begun == RDTEX_BEGUN_NOT && pool &&
+                       rdtex__decode_pending() < RDTEX_DECODE_QUEUE_MAX &&
+                       (j->src || copySource(j) == 0);
+    if (queued) {
+        s_tc.stats.pooled++;
+    } else {
+        s_tc.stats.fallbacks += (uint32_t)pool;
+        if (j->begun == RDTEX_BEGUN_NOT) {
+            rdtex__job_run(j);
+        }
+    }
+    if (queued || rdtex__decode_pending() > 0) {
+        rdtex__decode_add(j, queued); /* after the jobs before it */
+    } else {
+        rdtex__job_finish(j);
+    }
+}
+
+/* k's job before a picture's reads end: a worker takes it now, or it is
+ * decoded now where no worker can; a texture no draw names keeps its bytes
+ * alone (looked at beside the replay that says so: storeCommit decides) */
+static void storeBegin(RdTexJob *j, const RdTexRec *rec)
+{
+    const bool unnamed = j->update && __atomic_load_n(&rec->unnamed, __ATOMIC_RELAXED) != 0;
+    const bool room =
+        rdtex__decode_threads() > 0 && rdtex__decode_pending() < RDTEX_DECODE_QUEUE_MAX;
+    if ((unnamed || room) && copySource(j) == 0) {
+        if (!unnamed && rdtex__decode_early(j)) {
+            j->begun = RDTEX_BEGUN_EARLY;
+        }
+        return;
+    }
+    rdtex__job_run(j); /* from the caller's bytes */
+    j->begun = RDTEX_BEGUN_RAN;
+}
+
 /* rdtex_store and rdtex_store_levels: n images, the base first */
 static RdTex store(uint32_t id, uint32_t gen, int texa, const RdTexImage *ims, uint32_t n,
                    const RdTexSampler *smp, const char *debugName)
 {
-    rd__texlock_wait();
+    rd__beside_or_wait();
     const RdTexImage *im = &ims[0];
     uint32_t pw = im->padW ? im->padW : im->w;
     uint32_t ph = im->padH ? im->padH : im->h;
@@ -946,7 +1017,6 @@ static RdTex store(uint32_t id, uint32_t gen, int texa, const RdTexImage *ims, u
     e->gen = gen;
     if (smp) {
         e->smp = *smp;
-        rd__tex_levels_hint(rd__tex_rec(e->tex.id), smp->tex1Lod);
     }
     /* the job */
     j->texId = e->tex.id;
@@ -961,27 +1031,31 @@ static RdTex store(uint32_t id, uint32_t gen, int texa, const RdTexImage *ims, u
         const size_t bytes = rd__gs_chain_bytes(pw, ph, j->n);
         j->chain = malloc(bytes ? bytes : 1);
     }
+    const StoreCommit now = {j, smp != NULL, smp ? (uint32_t)smp->tex1Lod : 0u};
     RdTexRec *rec = rd__tex_rec(e->tex.id);
-    if (j->update && rec->unnamed && copySource(j) == 0) {
-        lateKeep(rec, j); /* no draw names it: decoded when one does */
-        rd__ledger_tex_loaded(debugName);
-        return e->tex;
+    if (rec) {
+        rec->own = j->n < 2 ? RD_TEX_OWN_NO : RD_TEX_OWN_UNKNOWN;
     }
-    rdtex__late_free(rec); /* an older store's */
-    s_tc.stats.decodes++;
-    const int pool = rdtex__decode_threads() > 0;
-    const int queued =
-        pool && rdtex__decode_pending() < RDTEX_DECODE_QUEUE_MAX && copySource(j) == 0;
-    if (queued) {
-        s_tc.stats.pooled++;
-    } else {
-        s_tc.stats.fallbacks += (uint32_t)pool;
-        rdtex__job_run(j); /* from the caller's bytes, now */
+    if (rec && rd__beside_would()) {
+        if (j->n >= 2 && j->update && rd__tex_zoom_asks()) {
+            /* a picture stored again and again (a CLUT's scroll): what
+               rd__tex_zoom_close asks of its levels is known now, not after a
+               wait for the replay that settles it */
+            rdtex__job_run(j);
+            j->begun = RDTEX_BEGUN_RAN;
+            rec->own = j->chain && j->levels > 1 && j->authored ? RD_TEX_OWN_YES : RD_TEX_OWN_NO;
+        } else {
+            storeBegin(j, rec);
+        }
     }
-    if (queued || rdtex__decode_pending() > 0) {
-        rdtex__decode_add(j, queued); /* after the jobs before it */
+    /* the texels, the levels and the copy: the change waits with them */
+    StoreCommit *k = rd__beside(storeCommit, sizeof(now),
+                                (size_t)pw * ph * 4 + (j->n >= 2 ? (size_t)pw * ph * 2 : 0), true);
+    if (k) {
+        *k = now;
     } else {
-        rdtex__job_finish(j);
+        StoreCommit c = now;
+        storeCommit(&c);
     }
     rd__ledger_tex_loaded(debugName);
     return e->tex;
@@ -1011,7 +1085,7 @@ const RdTexSampler *rdtex_sampler(uint32_t id, int texa)
 
 void rdtex_drop(uint32_t id)
 {
-    rd__texlock_wait();
+    rd__beside_or_wait();
     for (uint32_t i = 0; i < RDTEX_MAX_ENTRIES; i++) {
         if (s_tc.e[i].used && s_tc.e[i].id == id) {
             freeEntry(&s_tc.e[i]);
@@ -1021,7 +1095,7 @@ void rdtex_drop(uint32_t id)
 
 void rdtex_frame_tick(void)
 {
-    rd__texlock_wait();
+    rd__beside_or_wait();
     uint32_t keep = 0;
 
     s_tc.tick++;
@@ -1111,12 +1185,12 @@ int rdtex_replacement_refused(RdTex t)
 {
     const RdTexRec *r = rd__tex_rec(t.id);
 
-    return r != NULL && r->replacement && r->refused;
+    return r != NULL && r->replacement && __atomic_load_n(&r->refused, __ATOMIC_RELAXED);
 }
 
 RdTex rdtex_create_replacement(TexpackImage *img, uint32_t uvW, uint32_t uvH, const char *debugName)
 {
-    rd__texlock_wait();
+    rd__beside_or_wait();
     if (!g_rd.inited || !img || !img->blob || img->levels == 0 || img->w == 0 || img->h == 0) {
         return (RdTex){0};
     }
@@ -1183,7 +1257,7 @@ int rdtex_replace(uint32_t id, uint32_t gen, int texa, RdTex rep)
 
 void rdtex_revert_replacements(void)
 {
-    rd__texlock_wait();
+    rd__beside_or_wait();
     for (uint32_t i = 0; i < RDTEX_MAX_ENTRIES; i++) {
         if (s_tc.e[i].used && s_tc.e[i].replaced) {
             /* forgotten: the next bind misses (rdtex_find) and decodes the
@@ -1650,7 +1724,7 @@ void rd__set_sheet_shader(bool on)
     g_rd.sheetShader = on;
     for (uint32_t i = 0; g_rd.textures && i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
-        if (t->live && t->kind == RD_TEXKIND_IMAGE && t->format == RD_TEXEL_SHEET &&
+        if (rd__tex_live(t) && t->kind == RD_TEXKIND_IMAGE && t->format == RD_TEXEL_SHEET &&
             rd__sheet_bake_scale(t->sheetScale)) {
             sheetDirtyAll(t);
         }
@@ -1665,7 +1739,7 @@ void rd__set_sheet_bake_2x(bool on)
     g_rd.profile.sheetBake2x = on;
     for (uint32_t i = 0; g_rd.textures && i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
-        if (t->live && t->kind == RD_TEXKIND_IMAGE && t->format == RD_TEXEL_SHEET &&
+        if (rd__tex_live(t) && t->kind == RD_TEXKIND_IMAGE && t->format == RD_TEXEL_SHEET &&
             (t->sheetScale == 2u || t->sheetScale == 3u)) {
             sheetDirtyAll(t);
         }
@@ -1683,6 +1757,26 @@ static void sheetStyleSet(RdTexRec *t, const RdSheetStyle *style)
     t->sheetScale = s->scale > ICO_SHEET_SCALE_MAX ? ICO_SHEET_SCALE_MAX : s->scale ? s->scale : 1;
 }
 
+/* rd__sheet_page_ask and rd_set_texture_sheet_style kept (rd_beside.h) */
+typedef struct SheetSet {
+    RdTex tex;
+    uint8_t ask, given; /* the first; a style was given */
+    RdSheetStyle style;
+} SheetSet;
+
+static void sheetLater(void *data)
+{
+    const SheetSet *k = data;
+    if (!k->ask) {
+        rd_set_texture_sheet_style(k->tex, k->given ? &k->style : NULL);
+        return;
+    }
+    RdTexRec *r = rd__tex_rec(k->tex.id);
+    if (r) {
+        rd__sheet_page_ask(r);
+    }
+}
+
 RdTex rd_create_texture_sheet(uint32_t w, uint32_t h, const uint8_t *coverage,
                               const RdSheetStyle *style, const char *name)
 {
@@ -1691,7 +1785,13 @@ RdTex rd_create_texture_sheet(uint32_t w, uint32_t h, const uint8_t *coverage,
     RdTexRec *r = rd__tex_rec(t.id);
     if (r) {
         sheetStyleSet(r, style);
-        rd__sheet_page_ask(r);
+        SheetSet *k = rd__beside(sheetLater, sizeof(*k), 0, true);
+        if (k) {
+            k->tex = t;
+            k->ask = 1;
+        } else {
+            rd__sheet_page_ask(r);
+        }
     } else if (g_rd.inited && w && h) {
         rdtex_text_upload_failed(name ? name : "sheet", w, h, RD_TEXEL_SHEET,
                                  "no texture slot or memory");
@@ -1784,6 +1884,15 @@ void rd_sheet_rim(const uint8_t *cov, uint32_t w, uint32_t h, uint32_t scale, in
 
 void rd_set_texture_sheet_style(RdTex t, const RdSheetStyle *style)
 {
+    if (rd__beside_would()) {
+        SheetSet *k = rd__beside(sheetLater, sizeof(*k), 0, true);
+        if (k) {
+            k->tex = t;
+            k->given = style != NULL;
+            k->style = style ? *style : k->style;
+            return;
+        }
+    }
     rd__texlock_wait(); /* a page to upload again: after a picture kept back */
     RdTexRec *r = rd__tex_rec(t.id);
     if (r && r->kind == RD_TEXKIND_IMAGE && r->format == RD_TEXEL_SHEET) {

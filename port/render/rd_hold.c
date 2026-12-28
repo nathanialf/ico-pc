@@ -234,7 +234,7 @@ static const char *deviceWhy(void)
     if (rd__upscale_capture_armed()) {
         return "an upscaler capture waiting";
     }
-    if (g_rd.videoShown) {
+    if (rd__video_shown()) {
         return "a video";
     }
     return NULL;

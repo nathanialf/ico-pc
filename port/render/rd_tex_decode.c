@@ -20,12 +20,17 @@ static struct {
     int stop;
     RdTexJob *head, *tail; /* the settle order (the game thread's) */
     RdTexJob *cursor;      /* the first job that may still be queued */
-    uint32_t pending;      /* jobs in the list */
-    uint32_t undone;       /* queued or running */
-    uint32_t sinceSettle;  /* queued since the last settle */
-    uint32_t waitsOver;    /* settles that waited over RDTEX_WAIT_LOG_MS */
-    char logged[96];       /* the last start line (written again only when it changes) */
+    /* the jobs of stores made beside a picture's reads, begun before they
+       join the settle order (rdtex__decode_early), oldest first */
+    RdTexJob *earlyHead, *earlyTail;
+    uint32_t pending;     /* jobs in the two lists */
+    uint32_t undone;      /* queued or running */
+    uint32_t sinceSettle; /* queued since the last settle */
+    uint32_t waitsOver;   /* settles that waited over RDTEX_WAIT_LOG_MS */
+    char logged[96];      /* the last start line (written again only when it changes) */
 } s_dp = {.override = -2};
+
+static int ensureLock(void);
 
 static int autoThreads(int *cpus)
 {
@@ -92,6 +97,9 @@ static void choose(int windowed)
         stopWorkers();
         s_dp.threads = n;
     }
+    if (n > 0) {
+        (void)ensureLock(); /* a job may be queued beside a replay's settle */
+    }
     startLine(line);
 }
 
@@ -118,7 +126,13 @@ int rdtex__decode_threads(void)
 
 uint32_t rdtex__decode_pending(void)
 {
-    return s_dp.pending;
+    if (s_dp.lock == NULL) {
+        return s_dp.pending;
+    }
+    ico_mutex_lock(s_dp.lock); /* the render thread settles meanwhile */
+    const uint32_t n = s_dp.pending;
+    ico_mutex_unlock(s_dp.lock);
+    return n;
 }
 
 /* the first queued job from the cursor on, taken (lock held) */
@@ -135,13 +149,26 @@ static RdTexJob *take(void)
     return j;
 }
 
+/* a worker's next: the settle order's, then the early ones (lock held) */
+static RdTexJob *takeAny(void)
+{
+    RdTexJob *j = take();
+    if (j == NULL) {
+        for (j = s_dp.earlyHead; j && j->state != RDTEX_JOB_QUEUED; j = j->next) {}
+        if (j) {
+            j->state = RDTEX_JOB_RUNNING;
+        }
+    }
+    return j;
+}
+
 static void workerMain(void *arg)
 {
     (void)arg;
     ico_mutex_lock(s_dp.lock);
     for (;;) {
         RdTexJob *j = NULL;
-        while (!s_dp.stop && (j = take()) == NULL) {
+        while (!s_dp.stop && (j = takeAny()) == NULL) {
             ico_cond_wait(s_dp.work, s_dp.lock);
         }
         if (j == NULL) {
@@ -151,17 +178,15 @@ static void workerMain(void *arg)
         rdtex__job_run(j);
         ico_mutex_lock(s_dp.lock);
         j->state = RDTEX_JOB_DONE;
-        s_dp.undone--;
+        s_dp.undone -= j->early ? 0u : 1u;
         ico_cond_broadcast(s_dp.done);
     }
     ico_mutex_unlock(s_dp.lock);
 }
 
-/* the lock, the conditions and the workers, the first time a job is
-   queued; 0 when not even the lock could be made (the job then runs at
-   once).  A worker the system would not start leaves the jobs to the
-   others and to rdtex_settle, which decodes what nobody took. */
-static int ensurePool(void)
+/* the lock and the conditions, before the workers and before another
+   thread than the game's settles; 0 when it could not */
+static int ensureLock(void)
 {
     if (s_dp.lock == NULL) {
         s_dp.lock = ico_mutex_create();
@@ -175,6 +200,18 @@ static int ensurePool(void)
             s_dp.work = s_dp.done = NULL;
             return 0;
         }
+    }
+    return 1;
+}
+
+/* the lock, the conditions and the workers, the first time a job is
+   queued; 0 when not even the lock could be made (the job then runs at
+   once).  A worker the system would not start leaves the jobs to the
+   others and to rdtex_settle, which decodes what nobody took. */
+static int ensurePool(void)
+{
+    if (!ensureLock()) {
+        return 0;
     }
     while (s_dp.running < s_dp.threads) {
         IcoThread *t = ico_thread_create(workerMain, NULL);
@@ -225,6 +262,60 @@ void rdtex__decode_add(RdTexJob *j, int queued)
     }
 }
 
+bool rdtex__decode_early(RdTexJob *j)
+{
+    if (!ensurePool() || s_dp.running == 0) {
+        return false;
+    }
+    j->next = NULL;
+    j->state = RDTEX_JOB_QUEUED;
+    j->early = 1;
+    ico_mutex_lock(s_dp.lock);
+    if (s_dp.earlyTail) {
+        s_dp.earlyTail->next = j;
+    } else {
+        s_dp.earlyHead = j;
+    }
+    s_dp.earlyTail = j;
+    s_dp.pending++;
+    ico_cond_broadcast(s_dp.work);
+    ico_mutex_unlock(s_dp.lock);
+    return true;
+}
+
+void rdtex__decode_join(RdTexJob *j)
+{
+    ico_mutex_lock(s_dp.lock);
+    RdTexJob *before = NULL; /* the stores join in their order: the first */
+    for (RdTexJob *k = s_dp.earlyHead; k && k != j; k = k->next) {
+        before = k;
+    }
+    if (before) {
+        before->next = j->next;
+    } else {
+        s_dp.earlyHead = j->next;
+    }
+    if (s_dp.earlyTail == j) {
+        s_dp.earlyTail = before;
+    }
+    j->next = NULL;
+    j->early = 0;
+    if (s_dp.tail) {
+        s_dp.tail->next = j;
+    } else {
+        s_dp.head = j;
+    }
+    s_dp.tail = j;
+    if (j->state != RDTEX_JOB_DONE) {
+        s_dp.undone++;
+    }
+    if (j->state == RDTEX_JOB_QUEUED && s_dp.cursor == NULL) {
+        s_dp.cursor = j;
+    }
+    s_dp.sinceSettle++;
+    ico_mutex_unlock(s_dp.lock);
+}
+
 void rdtex__settle_jobs(void)
 {
     /* the texels go into textures the render thread may be reading */
@@ -272,7 +363,9 @@ void rdtex__settle_jobs(void)
     const uint32_t decoded = s_dp.sinceSettle;
     RdTexJob *j = s_dp.head;
     s_dp.head = s_dp.tail = NULL;
-    s_dp.pending = 0;
+    for (const RdTexJob *k = j; k; k = k->next) {
+        s_dp.pending--; /* the early ones stay */
+    }
     s_dp.sinceSettle = 0;
     if (s_dp.lock) {
         ico_mutex_unlock(s_dp.lock);

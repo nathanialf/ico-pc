@@ -31,6 +31,7 @@
 #include "thread_stat.h"
 #include "window_clock_trap.h" /* window_clock_trap_ask */
 #include "window_lines.h"      /* window_log_cost_mark */
+#include "window_present.h"    /* g_windowDeadline */
 
 #if defined(__linux__)
 #include <sys/prctl.h> /* PR_GET_NAME */
@@ -1607,6 +1608,22 @@ static uint64_t rt_host_drain(void *u)
     return rt_drain_render(); /* rd_thread_drain waits for the submit thread after it */
 }
 
+/* rd_thread.h RdThreadHost.idle, before a present: the render thread waited
+   for to the end of the step the present is made in.  The deadline is that
+   end on the timer path; under the vsync lock it is when the step was due
+   and moves on after the present (window_present.c) */
+static bool rt_host_idle(void *u)
+{
+    const int hz = g_windowPres.paceHz;
+    const Uint64 period = hz > 0 ? 1000000000ull / (Uint64)hz : 0;
+
+    (void)u;
+    if (s_rt.mode == FM_MODE_SYNC) {
+        return true;
+    }
+    return ico_render_thread_wait_idle(g_windowDeadline + (g_windowPres.lockN != 0 ? period : 0));
+}
+
 /* the submit thread's first call (rd_submit_thread.h): this thread's priority */
 static void rt_submit_begin(void *u)
 {
@@ -1640,7 +1657,8 @@ static void rt_mark_log(const char *line)
 FmMode ico_render_thread_start(void)
 {
     static const RhiCallGuard guard = {NULL, rt_busy, rt_wait, rt_stale};
-    RdThreadHost host = {NULL, rt_host_post, rt_host_drain, false, true, rt_submit_begin};
+    RdThreadHost host = {NULL, rt_host_post,    rt_host_drain, false,
+                         true, rt_submit_begin, rt_host_idle};
     const RhiLimits *l = rhi_limits();
     const char *why = "";
     FmMode mode;
@@ -2265,7 +2283,7 @@ void ico_render_thread_block_line(double stepMs, double stepCpuMs, double pictur
     /* the read waits by what the render thread was doing as each began,
        the frame slots it waited for outside the hand-over and the
        display's waits it made there (rd_thread.h) */
-    char rw[1024], cpu[48];
+    char rw[1536], cpu[48];
 
     *readWaits = tb.readWaits;
     *readWaitMs = tb.readWaitMs;

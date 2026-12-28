@@ -8,11 +8,10 @@
  * picture's walk is held open on the render thread (rd__thread_test_hook).
  *
  *   rate      walk W ms, the step's own work G ms, G < W: a step takes about
- *             the longer of the two.  Handed over at the close (a caller
- *             without rd_frame_go), the next rd_begin_frame waits for the
- *             whole walk and a step takes G + W.  The median step's waits for
- *             the reads are at least 0.5 G shorter, and the frame's opening
- *             waits for nothing
+ *             the longer of the two.  Kept back or handed over at the close
+ *             (a caller without rd_frame_go), the median step's waits for the
+ *             reads are under a quarter of G, and the frame's opening waits
+ *             for nothing
  *   pictures  the window's own gate and pace (pace_policy.h
  *             pace_original_ask), W and T of light and heavy ticks: the
  *             pictures and the game's speed a second not under those of the
@@ -44,6 +43,7 @@
 #include "asan_keep_driver.h"
 #include "ico_thread.h"
 #include "pace_policy.h"
+#include "rd_beside.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_submit_thread.h"
@@ -501,10 +501,10 @@ static void shutDown(void)
         rd_frame_go();
         meshQw(3);
         CHECK(rd_update_vu_mesh(s_mesh[0], (const float (*)[4])s_qw), "shutdown: not rewritten");
-        CHECK(rd__mesh_updates_held(), "shutdown: the rewrite is not kept");
+        CHECK(rd__beside_held(), "shutdown: the rewrite is not kept");
     }
     rd_shutdown();
-    CHECK(!rd__mesh_updates_held(), "shutdown: a mesh's rewrite is left for the next renderer");
+    CHECK(!rd__beside_held(), "shutdown: a mesh's rewrite is left for the next renderer");
     rd__thread_test_hook(NULL);
 }
 
@@ -610,12 +610,14 @@ static void rate(void)
     /* the step's own work runs beside the walk: most of it is saved (the
        waits, not the step's length: a loaded machine's rest of the picture's
        job, the software device's, is waited for too) */
-    CHECK(n.reads < c.reads - 0.5 * GAME_MS,
+    CHECK(n.reads < 0.25 * GAME_MS && c.reads < 0.25 * GAME_MS,
           "rate: a step waits %.1f ms for the reads, handed over at the close %.1f: the game waits "
           "for the walk",
           n.reads, c.reads);
-    CHECK(n.open < WALK_MS / 4.0,
-          "rate: the next frame's opening takes %.1f ms: it waits for the walk", n.open);
+    CHECK(n.open < WALK_MS / 4.0 && c.open < WALK_MS / 4.0,
+          "rate: the next frame's opening takes %.1f ms, %.1f after a hand-over at the close: it "
+          "waits for the walk",
+          n.open, c.open);
 }
 
 /* The pictures and the game's speed: a walk of W ms and a tick of T ms on the
@@ -748,8 +750,10 @@ int main(void)
     resetScene();
     reask();
     evicted(); /* before any other blended picture: its scratch mesh is a new one */
-    waits(true);
-    waits(false);
+    for (int off = 0; off < 2; off++) {
+        waits(true, off != 0);
+        waits(false, off != 0);
+    }
     rate();
     pictures();
     shutDown();

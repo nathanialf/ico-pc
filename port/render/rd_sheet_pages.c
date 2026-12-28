@@ -42,7 +42,7 @@ static uint32_t pagesHeld(const RdTexRec *t, uint64_t *held, uint64_t *up)
     *held = *up = 0;
     for (uint32_t i = 0; g_rd.textures && i < RD_MAX_TEXTURES; i++) {
         const RdTexRec *o = &g_rd.textures[i];
-        if (o != t && o->live && o->kind == RD_TEXKIND_IMAGE && o->sheetFits) {
+        if (o != t && rd__tex_live(o) && o->kind == RD_TEXKIND_IMAGE && o->sheetFits) {
             *held += pageBytes(o);
             *up += pageUploadBytes(o);
             pages++;
@@ -125,7 +125,7 @@ uint32_t rd__sheet_pages_ring_refused(void)
     uint32_t n = 0;
     for (uint32_t i = 0; g_rd.textures && i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
-        if (!t->live || !t->dirty || !rd__sheet_baked(t) || rd__tex_need_waits(t)) {
+        if (!rd__tex_live(t) || !t->dirty || !rd__sheet_baked(t) || rd__tex_need_waits(t)) {
             continue;
         }
         /* a strip's own rectangle takes less than the coverage would */

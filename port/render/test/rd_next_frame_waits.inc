@@ -2,13 +2,28 @@
  *
  *   reask    the close asks the gate again while it answers RD_GATE_WAIT,
  *            with what is busy read anew each time, and makes one picture
- *   waits    a call beside a picture's reads.  With the interpolation on, each
- *            of the calls that may go on beside a walk under Original returns
- *            with the reads ended; under Original each returns with them open.
- *            A pack's texture and mesh and a state load end them at both
+ *   waits    a call beside a picture's reads.  At Original and at 60 every
+ *            one returns with them open, a pack's texture and mesh too
+ *            (rd_beside.h); a state load ends them.  Under ICO_RD_DECOUPLE=0
+ *            the calls of the next frame go on beside a walk under Original
+ *            alone, and the others end the reads at both
  *   evicted  the interpolation on and the mesh registry full: the render
- *            thread's scratch mesh evicts a game's mesh while the game thread
- *            rewrites that mesh, which answers false */
+ *            thread's scratch meshes take none of the game's slots, so the
+ *            oldest mesh is still there and rewritten beside the picture; the
+ *            next mesh made waits for the reads and takes its place */
+
+static void envSet(const char *name, const char *v)
+{
+#ifdef _WIN32
+    _putenv_s(name, v ? v : "");
+#else
+    if (v) {
+        setenv(name, v, 1);
+    } else {
+        unsetenv(name);
+    }
+#endif
+}
 
 static int s_go;      /* the game thread is about to make the call (atomic) */
 static int s_holdAt;  /* the phase held until then */
@@ -234,15 +249,21 @@ static void call(int which)
     }
 }
 
-static void waits(bool original)
+/* off: under ICO_RD_DECOUPLE=0 */
+static void waits(bool original, bool off)
 {
     static const char *const names[CALLS] = {
         "rd_update_vu_mesh",   "rd_draw_vu_mesh",         "rdtex_find",
         "rd_target_texture",   "rd__vu_mesh_sweep_stale", "a texture pack's texture",
         "a model pack's mesh", "rd_drop_vu_meshes",       "rd_begin_frame"};
     static uint8_t px[8 * 8 * 4];
-    const char *mode = original ? "Original" : "60";
-    if (!rd_thread_local_start(RD_THREAD_ON)) {
+    const char *mode = original ? off ? "Original, ICO_RD_DECOUPLE=0" : "Original"
+                       : off    ? "60, ICO_RD_DECOUPLE=0"
+                                : "60";
+    envSet("ICO_RD_DECOUPLE", off ? "0" : NULL);
+    const bool started = rd_thread_local_start(RD_THREAD_ON);
+    envSet("ICO_RD_DECOUPLE", NULL);
+    if (!started) {
         CHECK(0, "waits: the renderer's own thread could not start");
         return;
     }
@@ -285,7 +306,7 @@ static void waits(bool original)
             CHECK(rd_present_post(0.5f), "waits: the present was not made");
         }
         CHECK(untilSet(&s_started), "waits, %s: the picture did not begin", mode);
-        const bool beside = original && i < (int)CALLS_BESIDE;
+        const bool beside = off ? original && i < (int)CALLS_BESIDE : i != CALL_STATE;
         if (!beside) {
             go();
         }
@@ -364,8 +385,12 @@ static void evicted(void)
     static float qw[1 + 3 * QPV][4];
     go();
     const bool made = rd_update_vu_mesh(old, (const float (*)[4])qw);
-    CHECK(!made, "evicted: a mesh evicted in the wait was rewritten");
-    CHECK(!rd_vu_mesh_valid(old), "evicted: the render thread evicted nothing");
+    CHECK(made && rd_vu_mesh_valid(old),
+          "evicted: the oldest mesh was not rewritten: the picture took its slot");
+    const RdMesh next = tiny();
+    CHECK(rd_vu_mesh_valid(next) && !rd_vu_mesh_valid(old),
+          "evicted: a mesh made with the registry full did not take the oldest one's place");
+    rd_destroy_vu_mesh(next);
     rd_discard_frame();
     (void)rd_thread_drain();
     rd__thread_test_hook(NULL);

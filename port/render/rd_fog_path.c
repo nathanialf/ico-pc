@@ -376,7 +376,7 @@ void rd__fog_path_init(void)
     }
     memset(&s_st, 0, sizeof(s_st));
     s_probe.armed = true;
-    s_probe.pending = false;
+    __atomic_store_n(&s_probe.pending, false, __ATOMIC_RELAXED);
 }
 
 /* ----------------------------------------------------- the depth source */
@@ -532,7 +532,7 @@ bool rd__fog_exact(void)
 
 bool rd__fog_probe_pending(void)
 {
-    return s_probe.pending;
+    return __atomic_load_n(&s_probe.pending, __ATOMIC_RELAXED); /* the game thread asks */
 }
 
 static void probeFree(void)
@@ -623,7 +623,7 @@ void rd__fog_probe_record(RhiCommandList cl, const RdTargetRec *tz, uint32_t zid
     s_probe.path = g_rd.fogPath;
     s_probe.d24 = rd__depth_unorm_steps() > 0.0f;
     s_probe.zScale = rd__target_z_scale(zid);
-    s_probe.pending = true;
+    __atomic_store_n(&s_probe.pending, true, __ATOMIC_RELAXED);
 }
 
 void rd__fog_probe_finish(void)
@@ -631,7 +631,7 @@ void rd__fog_probe_finish(void)
     if (!s_probe.pending) {
         return;
     }
-    s_probe.pending = false;
+    __atomic_store_n(&s_probe.pending, false, __ATOMIC_RELAXED);
     if (!probedAt(s_st.w, s_st.h, s_st.tw, s_st.th)) {
         uint32_t *at = s_probed.size[s_probed.n++ % PROBED_MAX];
         at[0] = s_st.w;
@@ -1918,7 +1918,7 @@ void rd__fog_path_shutdown(void)
         rhi_destroy_texture(s_stRead.tex);
     }
     s_stRead.tex = (RhiTexture){0};
-    s_probe.pending = false;
+    __atomic_store_n(&s_probe.pending, false, __ATOMIC_RELAXED);
     s_probed.n = 0;
     s_st.armed = false;
     s_due.scene = s_due.aa = s_due.display = false;

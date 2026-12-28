@@ -647,7 +647,7 @@ static int presentVideo(const RdVideoPicture *pics, uint32_t w, uint32_t h, uint
     if (out.window) {
         rhi_present();
     }
-    g_rd.videoShown = 1; /* rd_present leaves the picture until a game frame closes */
+    rd__video_shown_set(true); /* rd_present leaves the picture until a game frame closes */
     return 0;
 }
 

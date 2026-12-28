@@ -198,7 +198,7 @@ static RdFrame *installFrame(uint32_t n)
 {
     char path[1100];
     dumpPath(n, path, sizeof(path));
-    const int idx = g_rd.lastIndex < 0 ? 0 : (g_rd.lastIndex + 1) % RD_FRAME_RING;
+    const int idx = g_rd.lastIndex < 0 ? 0 : (g_rd.lastIndex + 1) % 3; /* the three in turn */
     RdFrame *slot = &g_rd.frames[idx];
     rd__frame_free(slot);
     if (!rd__load_frame(path, slot)) {

@@ -135,7 +135,7 @@ bool rd__present_blended(const RdFrame *rf, int first, bool present)
     const RdReshowIn in = {
         .enabled = switchOn() && g_rd.hasDevice && !rhi_device_lost() && !capture,
         .smooth = g_rd.settings.motionBlurSmooth != 0,
-        .video = g_rd.videoShown != 0,
+        .video = rd__video_shown(),
         .hashOk = hashOk,
         .first = first != 0,
         .haveRef = s_ref.have,

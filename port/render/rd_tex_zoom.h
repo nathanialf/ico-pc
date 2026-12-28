@@ -112,4 +112,8 @@ uint32_t rd__tex_zoom_state(const struct RdStateBlock *st, float from, float to)
 float rd__tex_zoom_blend(struct RdFrame *out, const struct RdFrame *prev, const struct RdFrame *cur,
                          float t);
 
+/* rd__tex_zoom_close asks which textures have levels of their own (the hook
+ * set, on a disc whose game leaves K alone) */
+bool rd__tex_zoom_asks(void);
+
 #endif

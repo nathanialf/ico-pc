@@ -162,6 +162,7 @@
 #include "rd_camera_blend.h"
 #include "rd_inames.h"
 #include "rd_internal.h"
+#include "rd_beside.h"
 #include "rd_interp_pair.h"
 #include "rd_layer.h"
 #include "rd_layout_epoch.h"
@@ -3692,8 +3693,6 @@ static uint8_t *outPayload(const RdCmd *c)
  * rewritten more than once while a frame records keeps the version a retained
  * frame drew (the first rewrite keeps it: rd_mesh.c keepVersion), and the
  * frame takes the last. */
-#define RD_INTERP_SCRATCH 256
-
 /* the bytes the scratch meshes of the last present hold */
 static uint64_t s_scratchBytes;
 
@@ -3764,9 +3763,9 @@ static RdMeshRec *scratchFor(const RdMeshRec *c, const float (*stream)[4])
         if (m) {
             rd_destroy_vu_mesh((RdMesh){*id});
         }
-        *id =
-            rd__vu_mesh_create_raw(stream, c->vertexCount, c->qwPerVertex, c->index, c->indexCount,
-                                   c->batches, c->batchCount, c->name[0] ? c->name : "interp");
+        *id = rd__vu_mesh_create_scratch(stream, c->vertexCount, c->qwPerVertex, c->index,
+                                         c->indexCount, c->batches, c->batchCount,
+                                         c->name[0] ? c->name : "interp");
         m = rd__mesh_rec(*id);
         if (!m) {
             *id = 0;
@@ -3782,7 +3781,6 @@ static RdMeshRec *scratchFor(const RdMeshRec *c, const float (*stream)[4])
     m->srcQw = c->srcQw;
     s_scratchBytes +=
         size + (uint64_t)c->indexCount * 4u + (uint64_t)c->batchCount * sizeof(RdVuBatchRec);
-    m->lastUsed = g_rd.frameCounter;
     rd__mesh_stream_written(m); /* cur's stream copied in (a new mesh has its own) */
     m->replaySeen = 0;          /* upload again */
     m->transient = 1;           /* from the ring, not the device arena */
@@ -6074,9 +6072,12 @@ static void blendedDumpTake(const RdFrame *f, bool tick, uint32_t number, float 
 bool rd_present(float alpha)
 {
     rd__thread_picture_begin(); /* the picture before ended (rd_thread.h) */
-    if (!rd_interpolation_active() || !g_rd.hasDevice || g_rd.videoShown) {
+    if (rd__game_side()) {
+        rd__velocity_hand_over();
+    }
+    if (!rd_interpolation_active() || !g_rd.hasDevice || rd__video_shown()) {
         blendedDumpExpire(!rd_interpolation_active() ? "interpolation off"
-                          : g_rd.videoShown          ? "a movie shown"
+                          : rd__video_shown()        ? "a movie shown"
                                                      : "no device");
         return false;
     }

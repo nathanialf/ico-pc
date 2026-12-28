@@ -29,6 +29,7 @@
 #ifndef PORT_RENDER_RD_TEX_DECODE_H
 #define PORT_RENDER_RD_TEX_DECODE_H
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "rd_tex.h"
 
@@ -61,7 +62,12 @@ typedef struct RdTexJob {
     uint32_t levels; /* the base and the further levels decoded into chain */
     double worst;    /* the largest brightness ratio of the levels (levelsAuthored) */
     char name[32];   /* the debug name (Texture.c's are 23 characters at most) */
+    uint8_t begun;   /* RDTEX_BEGUN_*: before its store took its place (rd_tex.c storeCommit) */
+    uint8_t early;   /* in the early list, under the pool's lock */
 } RdTexJob;
+
+/* not begun; a worker's or about to be (rdtex__decode_early); run */
+enum { RDTEX_BEGUN_NOT = 0, RDTEX_BEGUN_EARLY, RDTEX_BEGUN_RAN };
 
 /* rd_tex.c: the decode itself, on any thread (reads only the job), and
    the result put into the texture, on the game thread; frees the job */
@@ -84,6 +90,12 @@ uint32_t rdtex__decode_pending(void);
 /* j joins the settle order: queued for the workers (its bytes copied into
    j->src) or, queued 0, already run (rdtex__job_run) */
 void rdtex__decode_add(RdTexJob *j, int queued);
+
+/* A store made beside a picture's reads (rd_beside.h): the workers may take
+   j now, but it is in no settle order until rdtex__decode_join, called with
+   the reads ended.  False: no pool (the caller keeps j) */
+bool rdtex__decode_early(RdTexJob *j);
+void rdtex__decode_join(RdTexJob *j);
 
 /* rd_tex.c: the decodes kept back (rd_tex_need.h).  A store into a texture
    no draw names (RdTexRec.unnamed) leaves its job in RdTexRec.late, its

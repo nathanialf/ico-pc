@@ -21,27 +21,39 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
 - The hand-over (texLock). A picture handed over without waiting owns the renderer's state (the
   retained frames, the textures, the meshes, the targets, the settings) until its reads end with
   the walk and the present's pass (`rd__reads_done`, from `port/render/rd_submit.c`
-  (`rd__submit_frame`)). Until then every game-thread call that changes that state waits first
-  (`rd__texlock_wait`: the texture, mesh and temporary-target calls, `rd_begin_frame`,
-  `rd_end_frame`, the texture cache's stores, ticks and `rdtex_settle`). So the render thread reads
-  exactly the state the game thread had when it posted, and the pictures are the bytes they were
-  with the thread off; what overlaps the game's step is the submit, the present and the GPU's and
-  the display's time after the walk. The game records its next frame across the steps between its
-  ticks, so a step that changes a texture or a mesh while a picture is being walked waits for that
-  walk (the 10 s line's read waits). Nearly every step changes that state (`rdtex_find` for each
-  textured draw, `rd_draw_vu_mesh`, `rdtex_frame_tick`, `rd_begin_frame`), so a step that starts
-  inside a picture's reads waits for them at its first such call, whichever it is; the later calls
-  find them ended (one wait a picture at most). The ownership is handed over on the game thread
-  itself as it posts (`handOver` in `rd_present_post` / `rd__replay_frame_async`, the render thread
-  drained first), and only the game thread's calls wait for it, so a call that waited for one
-  picture has run before the next picture's reads can begin: a wait is one picture's reads, never
-  two (`rd_tex_test`'s `threadFair`).
+  (`rd__submit_frame`)). The game thread does not wait for that. What it changes until then it
+  changes on a copy, put in place in the calls' order before the next hand-over, with the render
+  thread idle (`port/render/rd_beside.h`): a texture, mesh or target made is filled at once and seen
+  by the game thread alone until then; one changed keeps its old content for the picture (a mesh's
+  whole new stream, a texture's new texels, a cache store's bytes, which a decode worker may start
+  on at once); one freed is gone for the game thread and still there for the picture. So the render
+  thread reads exactly the state the game thread had when it posted, and the pictures are the bytes
+  they were with the thread off. The frames a picture reads are pinned (`rd__frame_pinned`) and
+  `rd_begin_frame` takes another slot of the five (`RD_FRAME_RING`; three in use while the pictures
+  keep up). The interpolation's scratch meshes have slots of their own past the game's, and a
+  temporary target's textures are made by the replay, so no graphics call is left in the game's
+  step. The copies are bounded by an eighth of the memory available at the start (64 MB where the
+  system does not say; logged), and a change past the bound waits for the reads as before.
+- What still waits for a picture's reads (`rd__texlock_wait`, the 10 s line's read waits): the
+  settings, the scene's size, the mirror, a save state loaded, a dump, a full texture or mesh
+  registry, the bound above, and, on a disc whose game leaves the texture level alone, the first
+  zoomed frame that draws a texture with levels stored since. Under `ICO_RD_DECOUPLE=0` (a test's
+  switch) every change waits instead: at 4x speed on a Pixel 4 XL those waits were 28 to 32 % of the
+  time. The
+  ownership is handed over on the game thread itself as it posts, the render thread drained first,
+  so such a wait is one picture's reads, never two (`rd_tex_test`'s `threadFair`).
+- A present with the picture before still running. The game thread waits for it to the end of the
+  step the present is made in (`RdThreadHost.idle`, `rt_host_idle`: the time it would sleep), then
+  leaves the present out (`rd_present_post` false, counted in the 10 s line) and goes on with the
+  game; the next present draws the newest two frames. One picture is in flight and none is queued.
+  A present left out never reaches the interpolation or the temporal history: the cut of a frame
+  closed meanwhile is handed on with the next one (`rd__velocity_hand_over`). A capture, a picture
+  under `rd_submit_hold` and a host without the wait (the replay tool, the tests) wait as before.
 - Frame rate Original's hand-over. With no interpolation the frame `rd_end_frame` closes is
   handed over the same way when the window's gate is set (`port/render/rd_core.c`
   (`originalPicture`), `port/render/rd_thread.c` (`rd__replay_frame_post`)): the overlay's layers
   collected on the game thread on its host stack, the walk on the render thread, the submit and
-  the present on the submit thread; the game's step waits only for the hand-over and, at its next
-  renderer call, the picture's reads. The gate runs on the game thread before the post with the
+  the present on the submit thread; the game's step waits only for the hand-over. The gate runs on the game thread before the post with the
   busy input (`rd__thread_picture_busy`: the posted picture's job not ended, or a submit-thread
   job unfinished) and skips the frame while busy (`port/platform/pace_policy.h`
   (`pace_original_gate`)): the swapchain's lock is held through the driver's present call and the
@@ -59,15 +71,10 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   pictures a second with the GPU idle (issue 253). The close now keeps the picture back
   (`rd__picture_held`), and `rd_frame_go`, called by the game's scheduler once the next frame is
   open (`ico2/common/src/main.c`, after `gsb_UpdateGSSystem`), hands it over; the tick then records
-  beside the walk. Taking the next frame's slot and its temporary targets waits for the reads alone
-  (`rd__texlock_own`); any call that changes what the picture reads hands the picture over first,
-  then waits (`rd__texlock_wait`), so changes and pictures keep the game's order. Beside the walk
-  the recording writes the open frame alone; a bind that finds its texture (`rdtex_find`) and a
-  mesh's draw read what only the game thread writes; a mesh rewritten is copied and written at the
-  next wait (`rd_mesh.c`, up to 256 rewrites and 4 MB, past that the call waits). Still waited for:
-  a new texture or mesh, a texture store, a render-to-texture block (`rd_block_target`: the water's
-  targets), `rd_end_frame` of the next frame for what is left of the walk, and `rd_frame_go` for the
-  job before (its fence wait included). The close then comes at the walk's very end when the walk is
+  beside the walk. Taking the next frame's slot and its temporary targets leaves the picture kept;
+  any call that changes what the picture reads hands it over first, then keeps its change
+  (`rd__beside`), so changes and pictures keep the game's order. Still waited for: `rd_frame_go`,
+  for the job before (its fence wait included). The close then comes at the walk's very end when the walk is
   the longer of the two, and the picture's job is not over yet: its list's post, the slot ahead, the
   submit and the present had the whole tick to end in when the tick came after the walk. Asked at
   once, the gate left out every second picture (walk 35 ms, tick 3 ms: 15 a second for 26), so while
@@ -105,12 +112,9 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   (`rd_display_change_take_ns`, `window_change_paused`): the frame closed after it is shown and not
   left out as late, and it is no part of the tick the gate waits by (`rd_display_checks_test`,
   `pace_policy_test`).
-  All of this is Original's alone. At 60 and Uncapped the picture's reads include the interpolation,
-  which makes meshes of its own on the render thread and, with the mesh registry full, frees game
-  meshes not drawn lately, so nothing may be looked up beside them: a texture's hit, a target's view,
-  a mesh's draw and rewrite and the sweep of stale meshes wait first and look up after
-  (`rd__texlock_first`), as before. Under Original a call that does wait looks up again after it.
-  `rd_next_frame_test` holds both by flags, without the clock.
+  The keeping back is Original's alone. At 60 and Uncapped a present is handed over in the step, and
+  the calls go on beside its interpolation and its walk alike (`rd_next_frame_test` and
+  `rd_decouple_test` hold both by flags, without the clock).
 - The window and the slot ahead. A present's job runs the interpolation (reads the retained
   frames), its wait for its frame slot (`rd__wait_frame`: the submit thread's jobs of that slot and
   the GPU's fence of the picture two before; reads nothing the game thread changes), the ring, the
@@ -511,8 +515,8 @@ window: game thread: step 3.1 ms (closing a frame 0.4 ms of it, longest 1.2 ms, 
 The slot waits are the game thread's waits for the render thread to finish everything posted
 (`ico_render_thread_drain`): a present's wait for the picture before it (`rd__thread_picture_begin`,
 counted as the present's display wait) and a game-thread RHI call's (the call guard's); there is no
-ring of frame slots behind them (`RD_FRAME_RING` is 3 and the render thread pins none: it reads the
-frames only inside a hand-over the game thread's frame calls wait for). The line splits the
+ring of frame slots behind them (the frames a picture reads are pinned and the next one takes
+another slot of `RD_FRAME_RING`). The line splits the
 present's share by whose (a new frame's or a further one's) and leaves the rest as `other`. A phone's log at a
 stage change (`slot waits 102 (1193.8 ms), read waits 63 (562.3 ms, longest 17.2 ms)` over 596
 presents for 300 frames, 9.3 ms of render-thread time a picture) is the pattern the plan removes:
@@ -533,35 +537,10 @@ of 20-42 ms (`GPU span 22.8 ms`). In play the same phone has 0 and 0: one pictur
 GPU's 26 ms inside the frame's 33 ms, the present 0.7 ms. At the door some GPU pictures take
 longer than a frame of the game, the driver's present blocks behind them, and the next new
 frame's present waits for that picture's end (a slot wait); the frame's picture then starts late,
-and its reads cross the next step's first call that changes the state (a read wait). Neither is
-the frame ring: `RD_FRAME_RING` 3 is enough because the frame calls wait for the reads, and a
-present that did not wait for the picture before would only move the wait into the next step
-(its picture's reads still follow that picture's end): a model of the timer path with the step's
-calls a few ms into it gave the same latest step and the same sum of waits either way
-(`docs/port/evidence/pacing/doorwait/dw_sim.py`). What would take these waits off the game
-thread is state the walk reads in versions of its own, so the step never waits for a picture's
-reads:
-
-- the frames: `RD_FRAME_RING` 4 with a pin a slot (the render thread pins the two frames of its
-  picture from the post to its reads' end; `rd_begin_frame` waits only on a pinned slot, counted
-  as a slot wait): the two being blended, the one just closed whose picture is queued, the one
-  recorded; a picture not started when a newer frame closes is replaced by the newer one's (the
-  mailbox's latest-wins), so four stay enough;
-- the textures: two tables. The game thread's (ids and generations, the CPU pixels, the texture
-  cache) is never read by the render thread; each create, update, level change and destroy is
-  added to the recording frame's change list (the pixels by reference, copied on the next write
-  while a change still holds them); the render thread's table (the GPU objects, their upload
-  state, the dirty count, the alpha scan's flags) is its own and takes a frame's list before that
-  frame's first picture. The ids stay the game thread's (`texAlloc`'s first free slot), so they
-  are the same with the thread off, where the list is taken at once on the game thread;
-  `texDirtyCount` is the render thread's alone, which answers the lost-create objection of the
-  first try. A GPU object is destroyed once no pinned frame is older than the destroy;
-- the VU meshes: the same, a stream version a frame (the interpolation already pairs streams by
-  version);
-- the decode workers' results and `rdtex_settle` feed the game thread's table only.
-
-That work spans rd_core.c's texture calls, rd_upload.c, rd_tex.c, rd_mesh.c and the walk's
-texture reads in rd_replay.c and rd_interp.c (both at their size caps), and is not built yet. The
+and its reads cross the next step's first call that changes the state (a read wait). Those
+logs are from versions whose steps waited for the reads (the hand-over rule above): the read waits
+went with the copies of `rd_beside.h`, and a new frame's present behind a slow picture is left out
+at the end of its step. The
 split slot waits say on the next log how many of a door's waits are a new frame's (the GPU's
 backlog) and how many a further present's (the pacing).
 

@@ -973,7 +973,7 @@ round it (`[x - scale, x + w + scale) x [y - scale, y + h + scale)`), the border
 takes, so the cleared texels a new strip needs reach the texture with it; ctest `menu_text`
 checks those texels against the coverage on every frame of the 3x counter stream and that a frame
 that empties shelves uploads under a quarter of the texture. Four frames is the
-whole-page rule's margin: `RD_FRAME_RING` keeps three frames, so none can still name a cleared
+whole-page rule's margin: a picture draws the two frames closed last, so none can still name a cleared
 texel. Only after that does the cache open a new page, then drop the page drawn least recently once
 no recent frame can name it. A full strip table (`MF_STRIPS`, 1024) empties the stale shelves of
 every style and scale before it drops a page. A screen with a string that changes every tick (the

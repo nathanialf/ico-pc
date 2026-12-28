@@ -713,6 +713,10 @@ void rd__velocity_attach(RdFrame *f, int keep)
  * RdFrame.serial (0: none) and reason (rd__velocity_closed) */
 static uint32_t s_cutSerial;
 static int s_cutWhy;
+/* the same as the closes leave it on the game thread, until the next
+ * hand-over (rd__velocity_hand_over): the one above is the present's */
+static uint32_t s_closedSerial;
+static int s_closedWhy;
 
 void rd__velocity_dropped(const RdFrame *f)
 {
@@ -736,8 +740,17 @@ void rd__velocity_closed(const RdFrame *f)
 {
     const int why = rd__velocity_on() ? rd__velocity_cut_why(f) : -1;
     if (why >= 0) {
-        s_cutSerial = f->serial;
-        s_cutWhy = why;
+        s_closedSerial = f->serial;
+        s_closedWhy = why;
+    }
+}
+
+void rd__velocity_hand_over(void)
+{
+    if (s_closedSerial != 0) {
+        s_cutSerial = s_closedSerial;
+        s_cutWhy = s_closedWhy;
+        s_closedSerial = 0;
     }
 }
 

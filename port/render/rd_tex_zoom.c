@@ -2,6 +2,7 @@
 #include "rd_tex_zoom.h"
 
 #include "rd.h"
+#include "rd_beside.h"
 #include "rd_internal.h"
 #include "rd_tex_decode.h"
 
@@ -88,7 +89,27 @@ void rd__tex_zoom_record(RdCmd *c)
 static bool ownLevels(uint32_t tex)
 {
     const RdTexRec *t = rd__tex_rec(tex);
-    return t && t->kind == RD_TEXKIND_IMAGE && !t->replacement && t->gsLevels > 1 && !t->gsReduced;
+    return t && t->kind == RD_TEXKIND_IMAGE && !t->replacement &&
+           __atomic_load_n(&t->gsLevels, __ATOMIC_RELAXED) > 1 &&
+           !__atomic_load_n(&t->gsReduced, __ATOMIC_RELAXED);
+}
+
+bool rd__tex_zoom_asks(void)
+{
+    return s.fn && !s.gameScales;
+}
+
+/* The same for the game thread as its last store left the texture, whose
+   decode may still be a worker's or wait for the picture being replayed
+   (RdTexRec.own); where the store did not say, as settled so far */
+static bool ownStored(uint32_t tex)
+{
+    const RdTexRec *t = rd__tex_rec(tex);
+    if (t && t->kind == RD_TEXKIND_IMAGE && !t->replacement &&
+        (t->own == RD_TEX_OWN_NO || t->own == RD_TEX_OWN_YES)) {
+        return t->own == RD_TEX_OWN_YES;
+    }
+    return ownLevels(tex);
 }
 
 /* the filter command the pass is at: its fields as recorded, the zoom it
@@ -131,6 +152,19 @@ static void openDone(Open *o)
 static bool ownLevelsNow(uint32_t tex)
 {
     RdTexRec *t = rd__tex_rec(tex);
+    if (rd__beside_on() && t && t->own != RD_TEX_OWN_SETTLED) {
+        if (t->own == RD_TEX_OWN_UNKNOWN) {
+            /* a texture with levels, made since the zoom began: its decode
+               is waited for, once */
+            rdtex__settle_jobs();
+            t = rd__tex_rec(tex);
+            if (t->late) {
+                rdtex__late_run(t);
+            }
+            t->own = ownLevels(tex) ? RD_TEX_OWN_YES : RD_TEX_OWN_NO;
+        }
+        return ownStored(tex);
+    }
     if (t && t->kind == RD_TEXKIND_IMAGE && t->late) {
         rdtex__late_run(t);
     }
@@ -150,7 +184,10 @@ void rd__tex_zoom_close(RdFrame *f)
     const float now = f->texZoom > 0.0f ? f->texZoom : 100.0f;
     bool settled = now != 100.0f || (s.closed > 0.0f && s.closed != 100.0f);
     s.closed = now;
-    if (settled) {
+    /* where the game thread does not wait for a picture's reads (rd_beside.h)
+       each texture's store said it, or it is asked for alone (ownLevelsNow) */
+    const bool wait = !rd__beside_on();
+    if (settled && wait) {
         rdtex__settle_jobs();
     }
     Open o = {0};
@@ -165,16 +202,18 @@ void rd__tex_zoom_close(RdFrame *f)
                 if (c->f[0] > 0.0f) {
                     if (!settled && c->f[0] != 100.0f) {
                         settled = true; /* a zoomed camera before the frame's last one */
-                        rdtex__settle_jobs();
+                        if (wait) {
+                            rdtex__settle_jobs();
+                        }
                     }
                     o = (Open){c, c->u[0], c->f[0], false, false};
                     c->f[0] = 0.0f;
-                    openSet(&o, on && ownLevels(tex));
+                    openSet(&o, on && (settled ? ownLevelsNow(tex) : ownStored(tex)));
                 }
             } else if (c->type == RDC_TEXTURE) {
                 tex = c->u[0];
                 on = true;
-                if (o.c && ownLevels(tex) != o.own) {
+                if (o.c && (settled ? ownLevelsNow(tex) : ownStored(tex)) != o.own) {
                     if (!o.drawn) {
                         openSet(&o, !o.own);
                     } else if (o.percent != 100.0f) {
