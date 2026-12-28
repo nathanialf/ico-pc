@@ -893,7 +893,7 @@ const char *const
                 [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
                 [UI_STR_OPT_FREE_MOVEMENT] = "Movimento libero",
                 [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-                    "Premi L2 per guidare Ico con gli stick: il sinistro lo muove, il destro lo alza e abbassa, L3 lo posa a terra. Disattiva gli obiettivi.",
+                    "Premi L2 per guidare Ico con gli stick, L3 lo posa a terra. Finché è attivo, L3 è occupato e Guarda Yorda non funziona. Disattiva gli obiettivi.",
                 [UI_STR_REMAP_ASK_HINT] = "Chiedi un suggerimento a Yorda",
                 [UI_STR_DIFF] = "Difficoltà",
                 [UI_STR_DIFF_NOTE] =

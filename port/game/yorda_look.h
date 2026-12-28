@@ -54,6 +54,10 @@
    number (a change ends a toggled look).  Returns 1 when the look runs this
    tick, else 0. */
 int ico_yorda_look(int l3, int live, int hand, int stage);
+/* Free movement has L3 on a tick the look could have run otherwise: the
+   first such tick of a run with L3 down and the option on Hold or Toggle
+   logs one line that says so.  1 when it logged, else 0. */
+int ico_yorda_look_free_move_wait(int l3);
 /* The game's side (yorda_look_live.c): at the end of a Main pass in which
    the boy's objects ran, his tests, ico_yorda_look and, when it answers 1,
    the look block's head turn and camera request. */

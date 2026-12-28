@@ -195,7 +195,9 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   her other stage in that body's order of reads, nothing while R1 runs that itself, nothing off,
   without control, with the stick locked by a script (a toggle ends), Free movement, the Debug
   camera, her hand, the European body's capture cut, on a pass the boy's objects did not run or
-  without him; `yorda_look.state` one FRESH block of four ints whose bytes copied back resume the
+  without him; under Free movement one log line a run, at the first L3 the look would have taken
+  (none with L3 up, the option Off, without control or with her hand), and the look back once it is
+  off; `yorda_look.state` one FRESH block of four ints whose bytes copied back resume the
   toggle (`yorda_look`).
 - `capsule_test.c`: the replay capsule's decisions and manifest ([REPLAY_CAPSULE.md](REPLAY_CAPSULE.md)),
   CPU only: nothing at the title; the first room, a stage change and a card save each give one
@@ -1164,6 +1166,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   up/down row; an old `mouse_invert_y = true` shown as up/down On), the menus with the right stick
   held, and photo mode taking the stick as pushed (`settings_invert`, `_jpn`, `_kor`, `_cn`;
   [UI.md](UI.md#pages)).
+- `settings_free_move_test.c`: Developer > Free movement's note (issue 277): with the row Off and
+  On it names L3 and the Look at Yorda row, by that table's own name, in the eight tables, and in
+  English for a translation without its words; two lines at each disc's lettering
+  (`settings_free_move`, `_jpn`, `_kor`, `_cn`).
 - `settings_light_test.c`: Controls > Light bar: shown only while the `ICO_PAD_FAKE` pads include
   one with an RGB light (hidden with no query, no pad, a pad without a light, a Steam virtual pad
   reporting PS5), title and pause, phone and computer; after Vibration, On by default, its note,

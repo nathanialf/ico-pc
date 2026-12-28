@@ -347,6 +347,10 @@ ico_settings_test(settings_ra_test test/settings_ra_test.c)
 # L1/R1 by 10 (settings_step.c); Mirror mode's stick on the menus (the
 # game's lt_analog2Pad through port/input's ico_pad_menu_stick_x)
 ico_settings_test(settings_step_test test/settings_step_test.c)
+# settings_free_move_test: Developer > Free movement's note (issue 277): in
+# every language it names L3 and the Look at Yorda row, on the page with the
+# row Off and On, two lines at each disc's lettering
+ico_settings_test(settings_free_move_test test/settings_free_move_test.c)
 # settings_settle_test: the display rows whose change makes the picture's
 # targets again are in force once the presses stop, or the row, the page or
 # the program is left (video_options.c ico_video_choose); no disc's numbers
@@ -447,6 +451,7 @@ if(ICO_RUN_TESTS)
                          settings_dumps settings_dumps_jpn settings_dumps_kor settings_dumps_cn
                          settings_kb2 settings_kb2_jpn settings_kb2_kor settings_kb2_cn
                          settings_invert settings_invert_jpn settings_invert_kor settings_invert_cn
+                         settings_free_move settings_free_move_jpn settings_free_move_kor settings_free_move_cn
                          settings_light settings_light_jpn settings_light_kor settings_light_cn
                          settings_stages settings_stages_jpn settings_stages_kor settings_stages_cn
                          settings_ra settings_ra_jpn settings_ra_kor settings_ra_cn

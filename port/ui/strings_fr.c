@@ -889,7 +889,7 @@ const char *const
             [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
             [UI_STR_OPT_FREE_MOVEMENT] = "Déplacement libre",
             [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-                "Appuyez sur L2 pour piloter Ico aux sticks : le gauche le déplace, le droit le monte et le descend, L3 le pose au sol. Désactive les succès.",
+                "Appuyez sur L2 pour piloter Ico aux sticks, L3 le pose au sol. Tant que c’est activé, L3 est pris et Regarder Yorda ne marche pas. Désactive les succès.",
             [UI_STR_REMAP_ASK_HINT] = "Demander un indice à Yorda",
             [UI_STR_DIFF] = "Difficulté",
             [UI_STR_DIFF_NOTE] =

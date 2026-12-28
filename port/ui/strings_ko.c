@@ -878,7 +878,7 @@ const char *const
                 [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
                 [UI_STR_OPT_FREE_MOVEMENT] = "자유 이동",
                 [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-                    "L2를 누르면 스틱으로 이코를 자유롭게 움직입니다. 왼쪽 스틱은 이동, 오른쪽 스틱은 위아래, L3는 바닥에 내려놓습니다. 업적이 꺼집니다.",
+                    "L2와 스틱으로 이코를 자유롭게 움직이고, L3로 바닥에 내려놓습니다. 켜져 있으면 L3로 ‘요르다 보기’를 할 수 없습니다. 업적이 꺼집니다.",
                 [UI_STR_REMAP_ASK_HINT] = "요르다에게 힌트 묻기",
                 [UI_STR_DIFF] = "난이도",
                 [UI_STR_DIFF_NOTE] =

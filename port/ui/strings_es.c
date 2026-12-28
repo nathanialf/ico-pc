@@ -878,7 +878,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
         [UI_STR_OPT_FREE_MOVEMENT] = "Movimiento libre",
         [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-            "Pulsa L2 para mover a Ico con los sticks: el izquierdo lo desplaza, el derecho lo sube y baja, L3 lo apoya en el suelo. Desactiva los logros.",
+            "Pulsa L2 para mover a Ico con los sticks; L3 lo apoya en el suelo. Mientras esté activado, L3 no sirve para Mirar a Yorda. Desactiva los logros.",
         [UI_STR_REMAP_ASK_HINT] = "Pedir una pista a Yorda",
         [UI_STR_DIFF] = "Dificultad",
         [UI_STR_DIFF_NOTE] =

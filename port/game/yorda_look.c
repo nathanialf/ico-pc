@@ -113,6 +113,20 @@ int ico_yorda_look(int l3, int live, int hand, int stage)
     return look;
 }
 
+/* once a run, so not in the state block (a load must not bring it back) */
+static int s_yl_free_move_said;
+
+int ico_yorda_look_free_move_wait(int l3)
+{
+    if (l3 == 0 || s_yl_free_move_said || ico_opt_yorda_look() == ICO_YORDA_LOOK_OFF) {
+        return 0;
+    }
+    s_yl_free_move_said = 1;
+    fprintf(stderr, "input: Look at Yorda (%s) waits: Developer > Free movement has L3\n",
+            ico_opt_yorda_look_name(ico_opt_yorda_look()));
+    return 1;
+}
+
 void ico_yorda_look_drop(void)
 {
     endToggle("camera reset");

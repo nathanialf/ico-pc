@@ -183,7 +183,7 @@ void ico_yorda_look_tick(void)
     GObj *boy = boyGObj;
     const Body b = body();
     Act *s;
-    int live;
+    int able, hand, freeMove;
 
     if (boy == 0 || boy->act == 0) {
         s_boy = 0;
@@ -195,9 +195,14 @@ void ico_yorda_look_tick(void)
     }
     s_boy = boy;
     s_frame = s->frame;
-    live = IsAbleBoyControl() != 0 && bit(s->flags18.ll, b.stick) && ico_free_movement() == 0 &&
-           debug_camera_flag == 0 && !(b.pinch && PrivInsCamChk() != 0);
-    if (!ico_yorda_look(pad[0].now & ICO_PAD_L3, live, ACTGame_FLAG_TETSUNAGI() != 0, stage_no)) {
+    able = IsAbleBoyControl() != 0 && bit(s->flags18.ll, b.stick) && debug_camera_flag == 0 &&
+           !(b.pinch && PrivInsCamChk() != 0);
+    freeMove = ico_free_movement() != 0;
+    hand = ACTGame_FLAG_TETSUNAGI() != 0;
+    if (able && freeMove && !hand) {
+        ico_yorda_look_free_move_wait(pad[0].now & ICO_PAD_L3);
+    }
+    if (!ico_yorda_look(pad[0].now & ICO_PAD_L3, able && !freeMove, hand, stage_no)) {
         return;
     }
     if (girlGObj != 0) {

@@ -35,6 +35,7 @@
 - In the model viewer, Yorda and other models without a dark aura take less work to draw, and on most phones the viewer's text and the aura do too.
 - Pressing F12, or saving a picture for a bug report, no longer stops the game for seconds while the files are written.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
+- With Options > Developer > Free movement on, L3 did not turn to Yorda and nothing said why. Free movement uses L3 itself, and its note now says that Look at Yorda waits until you turn it off.
 - Extras > Models: some motion names showed a question mark in place of a bracket or a number.
 
 ## Correction to the v0.12.8 notes

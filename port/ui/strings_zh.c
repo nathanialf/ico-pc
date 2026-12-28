@@ -838,7 +838,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
     [UI_STR_OPT_FREE_MOVEMENT] = "自由移動",
     [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-        "按 L2 後可用搖桿自由移動 Ico：左搖桿移動，右搖桿上下，L3 讓他落到地面。會關閉成就。",
+        "按 L2 後可用搖桿自由移動 Ico，L3 讓他落到地面。開啟期間 L3 由此功能使用，關閉後才能用「看向 Yorda」。會關閉成就。",
     [UI_STR_REMAP_ASK_HINT] = "向 Yorda 詢問提示",
     [UI_STR_DIFF] = "難度",
     [UI_STR_DIFF_NOTE] = "決定這趟新旅程的影子、救援時間與規則。存檔會記住這個選擇。",

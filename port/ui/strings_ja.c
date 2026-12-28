@@ -871,7 +871,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
     [UI_STR_OPT_FREE_MOVEMENT] = "フリー移動",
     [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-        "L2を押すとスティックでイコを自由に動かせます。左で移動、右で上下、L3で床に降ろします。実績が無効になります。",
+        "L2とスティックでイコを動かし、L3で床に降ろします。オンの間「ヨルダを見る」はL3で使えません。実績は無効です。",
     [UI_STR_REMAP_ASK_HINT] = "ヨルダにヒントを聞く",
     [UI_STR_DIFF] = "難易度",
     [UI_STR_DIFF_NOTE] =

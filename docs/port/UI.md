@@ -1950,7 +1950,7 @@ Hard's toughness, the toughness values offered, the disc's notes).
   [GAME_FEATURES.md](GAME_FEATURES.md#keep-stage-settings)'s.
 - Free movement (`UI_OPT_FREE_MOVEMENT`) is shown with Developer mode on, on every disc, and steps with
   Left or Right (`ico_free_movement_set`, then `developer.free_movement` set and saved); its note says
-  "Switches achievements off." The movement itself needs Developer mode too (`ico_free_movement`).
+  that L3 is taken while it is on, so Look at Yorda waits, and "Switches achievements off." The movement itself needs Developer mode too (`ico_free_movement`).
 - Places: the window's ([The window](#the-window)); Gameplay's ten rows scroll in its nine slots (nine shown on
   ntsc, aug6 and jun26 fill them); Yorda (4) and Cutscenes (4) fit with slots to spare; Developer has seven rows
   with Developer mode on, Back included.
@@ -2517,6 +2517,9 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   menu's cursor moving only by the presses; photo mode's free camera turning right and up as with
   them Off, and down with its own `[photo] invert_y` (the two never stack); `_jpn`, `_kor`, `_cn`:
   the rows and the menus on those discs' numbers.
+- `settings_free_move` (`test/settings_free_move_test.c`): Developer > Free movement's note names L3
+  and the Look at Yorda row in every language, on the page with the row Off and On, on two lines;
+  `_jpn`, `_kor`, `_cn`: the note at those discs' lettering.
 - `settings_backup` (`test/settings_backup_test.c`): Extras' backup rows over a fake host
   ([Extras > Back up your data and Restore from a backup](#extras--back-up-your-data-and-restore-from-a-backup)).
 - `settings_render` (`test/settings_photo_test.c` with `SETTINGS_RENDER`): every screen through rd

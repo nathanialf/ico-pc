@@ -15,12 +15,16 @@
  * while R1 runs that itself, each live test (control, a script's stick
  * lock ending a toggle, Free movement, the Debug camera, her hand, the
  * European body's capture cut), nothing on a pass the boy's objects did
- * not run; the save-state block (one FRESH block whose bytes copied back
+ * not run; the one log line of a run that says Free movement has L3 (issue
+ * 277); the save-state block (one FRESH block whose bytes copied back
  * resume the toggle).
  */
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 
 #include "typedef.h"
 #include "main.h"
@@ -37,6 +41,7 @@
 #include "../../core/region.h"
 #include "camera_reset.h"
 #include "config.h"
+#include "ico_rows.h"
 #include "options.h"
 #include "state_registry.h"
 #include "yorda_look.h"
@@ -525,6 +530,96 @@ static void test_side(void)
     fresh(ICO_YORDA_LOOK_OFF);
 }
 
+/* what stderr got while run() ran, in out (POSIX; "" on Windows, where the
+   counts of the call's own answers stand alone) */
+static void captured(void (*run)(void), char *out, size_t n)
+{
+    out[0] = '\0';
+#ifndef _WIN32
+    FILE *f = tmpfile();
+    int saved;
+
+    fflush(stderr);
+    saved = dup(2);
+    CHECK(f != NULL && saved >= 0);
+    if (f == NULL || saved < 0) {
+        return;
+    }
+    dup2(fileno(f), 2);
+    run();
+    fflush(stderr);
+    dup2(saved, 2);
+    close(saved);
+    rewind(f);
+    out[fread(out, 1, n - 1, f)] = '\0';
+    fclose(f);
+#else
+    (void)n;
+    run();
+#endif
+}
+
+static int s_waitPasses; /* camera calls made while Free movement has L3 */
+
+/* L3 pressed under Free movement: held, let go, pressed again, on Toggle */
+static void waitPresses(void)
+{
+    for (int i = 0; i < 6; i++) {
+        s_waitPasses += pass(i % 3 != 0);
+    }
+    ico_opt_set_yorda_look(ICO_YORDA_LOOK_TOGGLE);
+    s_waitPasses += pass(0) + pass(1);
+}
+
+/* the cases in which nothing is held back by Free movement: no line */
+static void waitNothing(void)
+{
+    s_waitPasses += pass(0); /* L3 up */
+    ico_opt_set_yorda_look(ICO_YORDA_LOOK_OFF);
+    s_waitPasses += pass(1);
+    ico_opt_set_yorda_look(ICO_YORDA_LOOK_HOLD);
+    s_able = 0; /* a cutscene */
+    s_waitPasses += pass(1);
+    s_able = 1;
+    s_hand = 1; /* her hand: no look then either */
+    s_waitPasses += pass(1);
+    s_hand = 0;
+}
+
+/* Developer > Free movement has L3 (issue 277): no look, and one line a run
+   the first time L3 is pressed for one */
+static void test_free_move_wait(void)
+{
+    static char text[4096];
+    const char *line = "input: Look at Yorda (hold) waits: Developer > Free movement has L3\n";
+    const char *at;
+
+    CHECK(ico_region_select("pal") == 0);
+    sideReset(&kDiscs[0]);
+    ico_opt_set_developer_mode(1);
+    ico_free_movement_set(1);
+    CHECK(ico_free_movement() == 1);
+    captured(waitNothing, text, sizeof text);
+    CHECK(strstr(text, "Free movement has L3") == NULL);
+    captured(waitPresses, text, sizeof text);
+    CHECK(s_waitPasses == 0);
+#ifndef _WIN32
+    at = strstr(text, line);
+    CHECK(at != NULL && strstr(at + 1, "Free movement has L3") == NULL);
+#else
+    (void)at;
+    (void)line;
+#endif
+    /* said already: not again this run */
+    CHECK(ico_yorda_look_free_move_wait(L3) == 0);
+    /* Free movement off: the look is back */
+    ico_free_movement_set(0);
+    ico_opt_set_yorda_look(ICO_YORDA_LOOK_HOLD);
+    CHECK(pass(0) == 0 && pass(1) == 2);
+    ico_opt_set_developer_mode(0);
+    fresh(ICO_YORDA_LOOK_OFF);
+}
+
 /* a state's load ends a toggled look (any state: one of an earlier version
    has no block and keeps this run's bytes) */
 static void test_loaded(void)
@@ -583,6 +678,7 @@ int main(int argc, char **argv)
     test_camera_reset();
     test_clock();
     test_side();
+    test_free_move_wait();
     test_loaded();
     test_block();
     if (failures != 0) {

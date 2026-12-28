@@ -904,7 +904,7 @@ const char *const
             [UI_STR_LANG_PT_BR] = "Português (Brasil) (ichagas7)",
             [UI_STR_OPT_FREE_MOVEMENT] = "Freie Bewegung",
             [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-                "Mit L2 steuerst du Ico frei mit den Sticks: links bewegt ihn, rechts hoch und runter, L3 setzt ihn auf den Boden. Schaltet die Erfolge ab.",
+                "Mit L2 steuerst du Ico frei mit den Sticks, L3 setzt ihn ab. L3 ist dabei belegt: Zu Yorda schauen geht erst wieder, wenn dies aus ist. Schaltet die Erfolge ab.",
             [UI_STR_REMAP_ASK_HINT] = "Yorda um einen Hinweis bitten",
             [UI_STR_DIFF] = "Schwierigkeit",
             [UI_STR_DIFF_NOTE] =

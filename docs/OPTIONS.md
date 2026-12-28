@@ -1701,8 +1701,9 @@ the values you change there, and a way to move Ico about freely:
   Ico to the sticks, as the people who built the game moved him about to test
   it: the left stick moves him over the ground, the right stick moves him up
   and down, L3 (V on the keyboard) sets him on the floor under him, and
-  letting go of L2 after that gives him back. Switches achievements off while
-  it is On. While it is On, **Invert camera up/down** is set aside, so
+  letting go of L2 after that gives him back. While it is On, L3 belongs to
+  it, so [Look at Yorda](CONTROLS.md#play-with-a-gamepad-a-keyboard-or-a-mouse)
+  waits until you turn it Off. Switches achievements off while it is On. While it is On, **Invert camera up/down** is set aside, so
   pushing the right stick up always moves him up. It works on every disc,
   and only while Developer mode is On.
 

@@ -797,7 +797,7 @@ const char *const
             [UI_STR_OPT_VAR_CHAIN_DAMPING_NOTE] = NULL,
             [UI_STR_VAL_VAR_CHAIN_ORIGINAL] = NULL, /* "4 (original)" */
             [UI_STR_OPT_FREE_MOVEMENT] = NULL,      /* "Free movement" */
-            /* "Press L2 to fly Ico with the sticks: the left stick moves him, the right stick goes up and down, L3 sets him on the floor. Switches achievements off." */
+            /* "Press L2 to fly Ico with the sticks, L3 to set him down. While on, it takes L3: Look at Yorda waits until you turn it off. Switches achievements off." */
             [UI_STR_OPT_FREE_MOVEMENT_NOTE] = NULL,
             [UI_STR_REMAP_ASK_HINT] = NULL, /* "Ask Yorda for a hint" */
             /* ---- new since v0.11.2: English until translated ---- */

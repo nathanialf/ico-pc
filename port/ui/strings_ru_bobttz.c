@@ -813,9 +813,9 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
         "Скорость затухания раскачивания цепи. 1 — самое медленное, 10 — самое быстрое, 4 — стандартное значение. Достижения не отключаются.",
     [UI_STR_VAL_VAR_CHAIN_ORIGINAL] = "4 (исходное)",     /* "4 (original)" */
     [UI_STR_OPT_FREE_MOVEMENT] = "Свободное перемещение", /* "Free movement" */
-    /* "Press L2 to fly Ico with the sticks: the left stick moves him, the right stick goes up and down, L3 sets him on the floor. Switches achievements off." */
-    [UI_STR_OPT_FREE_MOVEMENT_NOTE] =
-        "Нажмите L2 чтобы взлететь. Левый стик управляет движением, правый перемещением вверх/вниз. L3 чтобы спуститься. Отключает достижения.",
+    /* the English changed; his words before: "Нажмите L2 чтобы взлететь. Левый стик управляет движением, правый перемещением вверх/вниз. L3 чтобы спуститься. Отключает достижения." */
+    /* "Press L2 to fly Ico with the sticks, L3 to set him down. While on, it takes L3: Look at Yorda waits until you turn it off. Switches achievements off." */
+    [UI_STR_OPT_FREE_MOVEMENT_NOTE] = NULL,
     [UI_STR_REMAP_ASK_HINT] = "Попросить у Йорды подсказку", /* "Ask Yorda for a hint" */
     /* ---- new since v0.11.2: English until translated (bob-ttz translated most of them, pull request 213) ---- */
     /* longer than a note holds (two lines): English until shortened: UI_STR_DIFF_HARD_NOTE (304 bytes, three lines) */

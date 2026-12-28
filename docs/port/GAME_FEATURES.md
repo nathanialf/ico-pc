@@ -855,7 +855,9 @@ L3 button while the option is not Off (`port/input/touch_gate.c`, its taps kept 
 R3's). State: one FRESH save-state block, `yorda_look.state` (the last level, the toggle, the stage,
 the last answer). Log: `yorda look: looking at Yorda (<hold|toggle>, N this run)` when a look
 starts and `yorda look: the look ended (<why>)` when a toggle ends, the first 8 looks then every
-100th. `yorda_look` (`port/game/test/yorda_look_test.c`) holds the rules and the game's side with
+100th; and once a run, the first time L3 is down where the look would have run without Free movement
+(option not Off, control, no hand held), `input: Look at Yorda (<hold|toggle>) waits: Developer > Free
+movement has L3` (`ico_yorda_look_free_move_wait`). `yorda_look` (`port/game/test/yorda_look_test.c`) holds the rules and the game's side with
 the game stubbed; `options_<slug>` checks that `boyact.c` names none of it and that
 `trace_host.c` calls the tick once (text scans).
 
