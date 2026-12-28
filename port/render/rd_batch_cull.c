@@ -356,13 +356,45 @@ static bool slowPath(uint32_t id, const RdMeshRec *m, const float (*mem)[4])
            !rd__native_region_proof(&mem[16], &b);
 }
 
+/* whether the test takes the command at all (code 32's place apart: slowPath) */
+static bool bcTakes(const RdMeshRec *m, const RdVuPayload *p, uint32_t first, uint32_t last)
+{
+    return isOn() && (p->clip == RD_VU_CLIP_SCISSOR || p->clip == RD_VU_CLIP_REGION) &&
+           !m->tiledFrom && first < last && last <= m->batchCount;
+}
+
+/* the command's rule (rd__bc_rule); false: nothing of it may be left out */
+static bool bcRuleOf(RdBcRule *rule, const RdCmd *c, const RdVuPayload *p, const float (*mem)[4],
+                     const RdVisBox *whole, const RdVisRect *r)
+{
+    return rd__bc_rule(rule, mem, p->clip, p->prog == RD_PROG_PRELIT || p->prog == RD_PROG_LIT,
+                       (c->u[3] & RD_VU_PREV) == 0u, r, whole);
+}
+
+bool rd__bc_nothing_left(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p,
+                         const float (*mem)[4], uint32_t first, uint32_t last,
+                         const RdVisBox *whole, const RdVisBox *bb, const RdVisRect *r)
+{
+    RdBcRule rule;
+    if (!bcTakes(m, p, first, last) ||
+        (p->clip == RD_VU_CLIP_REGION && !slowPath(c->u[0], m, mem)) ||
+        !bcRuleOf(&rule, c, p, mem, whole, r)) {
+        return false;
+    }
+    for (uint32_t i = first; i < last; i++) {
+        if (rd__bc_box(&rule, &bb[i]) == RD_BC_KEEP) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool rd__bc_command(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p, const float (*mem)[4],
                     uint32_t first, uint32_t last, const RdVisBox *whole, const RdVisBox *bb,
                     const RdVisRect *r)
 {
     const bool scissor = p->clip == RD_VU_CLIP_SCISSOR;
-    if (!isOn() || (!scissor && p->clip != RD_VU_CLIP_REGION) || m->tiledFrom || first >= last ||
-        last > m->batchCount) {
+    if (!bcTakes(m, p, first, last)) {
         return false;
     }
     const double t0 = rd__now_ms();
@@ -370,8 +402,6 @@ bool rd__bc_command(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p, co
         s.last.ms += rd__now_ms() - t0;
         return false;
     }
-    const bool flags = p->prog == RD_PROG_PRELIT || p->prog == RD_PROG_LIT;
-    const bool rejects = (c->u[3] & RD_VU_PREV) == 0u;
     BcPicture *now = &s.pic[s.cur];
     const BcPicture *old = &s.pic[s.cur ^ 1];
     const uint32_t nb = last - first;
@@ -386,7 +416,7 @@ bool rd__bc_command(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p, co
     b->key.last = last;
     b->key.clip = p->clip;
     b->key.prog = p->prog;
-    b->key.rejects = rejects;
+    b->key.rejects = (c->u[3] & RD_VU_PREV) == 0u;
     b->key.how = (uint8_t)s_sabotage;
     b->key.serial = m->streamSerial;
     b->key.r = *r;
@@ -400,7 +430,7 @@ bool rd__bc_command(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p, co
         s.last.kept++;
     } else {
         RdBcRule rule;
-        if (rd__bc_rule(&rule, mem, p->clip, flags, rejects, r, whole)) {
+        if (bcRuleOf(&rule, c, p, mem, whole, r)) {
             for (uint32_t i = 0; i < nb; i++) {
                 v[i] = (uint8_t)rd__bc_box(&rule, &bb[first + i]);
             }

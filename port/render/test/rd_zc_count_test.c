@@ -373,9 +373,25 @@ static void trial(void)
     int arms[2] = {0, 0};
     const double t0 = rd__now_ms();
     bool began = false;
-    int held = 0;
+    int held = 0, timed = 0, busy = 0;
+    static RdPerfRecord rec;
+    const bool gl = rhi_backend_is_gl(rhi_backend());
     while (rd__now_ms() - t0 < 20000.0) {
         (void)picture();
+        while (rd_perf_pop(&rec)) {
+            if (rec.zcTrial != 0u && rec.gpuValid) {
+                timed++;
+                busy += rec.gpuBusyValid;
+                CHECK(rec.gpuWaits == (gl ? 1 : 0), "what the GPU times hold: %d",
+                      (int)rec.gpuWaits);
+                for (int l = 4; l <= 6; l++) {
+                    CHECK(rec.gpuBusyListMs[l] >= 0.0 &&
+                              rec.gpuBusyListMs[l] <= rec.gpuListMs[l] + 1e-6,
+                          "list %d: %.4f ms busy of %.4f", l, rec.gpuBusyListMs[l],
+                          rec.gpuListMs[l]);
+                }
+            }
+        }
         if (g_rdPerf.zcTrial != 0u) {
             began = true;
             arms[g_rdPerf.zcOff]++;
@@ -393,6 +409,9 @@ static void trial(void)
     (void)rd__zcj_state(st, sizeof(st));
     printf("trial: %d pictures with the check and %d without in %.1f s; %s\n", arms[0], arms[1],
            (rd__now_ms() - t0) / 1000.0, st);
+    /* OpenGL: each of the trial's pictures has the GPU's time without its waits */
+    printf("trial: %d records timed, %d with a busy time\n", timed, busy);
+    CHECK(timed > 0 && busy == (gl ? timed : 0), "%d of %d records with a busy time", busy, timed);
     CHECK(began && arms[0] >= 8 && arms[1] >= 8, "no trial in play");
     CHECK(held >= arms[0] + arms[1] - 1, "the other timings held in %d of %d pictures", held,
           arms[0] + arms[1]);

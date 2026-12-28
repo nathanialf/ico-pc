@@ -214,13 +214,25 @@ static int copyCell(void)
     return failures;
 }
 
+/* setenv: the mingw C runtime has _putenv_s instead */
+static void setTestEnv(const char *name, const char *v)
+{
+#ifdef _WIN32
+    (void)_putenv_s(name, v);
+#else
+    (void)setenv(name, v, 1);
+#endif
+}
+
 /* The busy clock (rhi.h rhi_read_timestamps_busy): stamps 0, 1 and 3 of
  * one frame around two clears, written with RHI_TIMESTAMP_ISSUE_TIME, read
  * when the slot comes round again; the clock starts at stamp 0's time,
  * reads 0 for stamp 2 (not written), never runs backwards and never
  * advances more than the timestamps between two stamps.  Then a frame with
  * one stamp written without the flag: no clock (0 read), the timestamps
- * kept.  0 passed (or no timestamps: skipped), 1 failed. */
+ * kept.  Then the driver's current time a minute off the stamps' clock,
+ * either way (ICO_GL_FAKE_ISSUE_CLOCK, as a virtual GPU's is): no clock, the
+ * timestamps kept.  0 passed (or no timestamps: skipped), 1 failed. */
 static int busyCell(void)
 {
     enum { BW = 16, BH = 16 };
@@ -297,6 +309,28 @@ static int busyCell(void)
                      "values read (want 2 and 0)\n",
                      n2, nb2);
         failures++;
+    }
+    static const char *const kOff[2] = {"60000", "-60000"};
+    for (int k = 0; k < 2; k++) {
+        setTestEnv("ICO_GL_FAKE_ISSUE_CLOCK", kOff[k]);
+        cl = rhi_begin_commands();
+        rhi_cmd_write_timestamp(cl, 0 | RHI_TIMESTAMP_ISSUE_TIME);
+        clearPass(cl, col, rgba, noTex, 0.0f, BW, BH);
+        rhi_cmd_write_timestamp(cl, 1 | RHI_TIMESTAMP_ISSUE_TIME);
+        rhi_end_commands(cl);
+        rhi_submit(cl);
+        for (int i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
+            rhi_wait_frame();
+        }
+        setTestEnv("ICO_GL_FAKE_ISSUE_CLOCK", "");
+        const uint32_t n3 = rhi_read_timestamps(ts, 8);
+        const uint32_t nb3 = rhi_read_timestamps_busy(busy, 8);
+        if (n3 != 2 || nb3 != 0) {
+            rhi_test_log("FAIL busy cell: the current time %s ms off the stamps' clock: %u stamps "
+                         "and %u busy values read (want 2 and 0)\n",
+                         kOff[k], n3, nb3);
+            failures++;
+        }
     }
     rhi_destroy_texture(col);
     rhi_wait_idle();

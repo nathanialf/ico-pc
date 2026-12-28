@@ -49,9 +49,10 @@ if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
 endif()
 
 # rd_zc_judge (test/rd_zc_judge_test.c, CPU): the sprite check timed in play (rd_zc_judge.h), made-up
-# pictures through the judge.
-add_executable(rd_zc_judge_test test/rd_zc_judge_test.c rd_zc_judge.c)
-target_include_directories(rd_zc_judge_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# pictures through the judge, and made-up records through the renderer's half (rd_zc_judge_run.c).
+add_executable(rd_zc_judge_test test/rd_zc_judge_test.c rd_zc_judge.c rd_zc_judge_run.c rd_ab.c)
+target_include_directories(rd_zc_judge_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+                                                    "${CMAKE_SOURCE_DIR}/port/rhi")
 target_compile_options(rd_zc_judge_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 if(UNIX)
     target_link_libraries(rd_zc_judge_test PRIVATE m)

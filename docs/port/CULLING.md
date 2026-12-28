@@ -178,7 +178,9 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   its path: the native draw's pixels are within its gate, not the same bytes.
 
   A command with no batch left becomes a NOP like any other skipped one (`skipped batch by batch` in
-  the tool's `cull why`). Where the batches left follow one another, the command's range is
+  the tool's `cull why`). So counts one the occlusion test had hidden first: it is skipped either
+  way, and the occlusion test saved nothing by it (`rd__bc_nothing_left`, the same question with
+  nothing written, ended by the first batch that draws). Where the batches left follow one another, the command's range is
   narrowed, in the vertex pre-pass too. Where one between them is left out, the index lists of the
   batches left are copied by the CPU, in their order, into the upload ring and drawn from there. A
   command is therefore never more draws than it was, whatever the pattern of its batches, and there
@@ -410,7 +412,19 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
     (`occList0Kept`), plus the render thread's walk of list 0 over every replay divided by its
     list-0 draws. The whole pre-pass and every command of list 0 are put on its VU draws, so the
     rate is if anything too high and the rule errs toward keeping the test. No device name and no
-    table: every figure is the window's own.
+    table: every figure is the window's own. A draw the batch test would have dropped is not among
+    those hidden (above).
+  - *OpenGL's GPU times* hold the GPU's waits for the walk (a list runs while it is recorded), and
+    the walk is in the rate already. There the GPU's part comes from the window's replays with a
+    busy time ([RHI.md](RHI.md)). In a window with none (Mesa's virgl has no such clock) list 0's
+    GPU time is the part of its span over the same replay's walk, so the rate is the larger of the
+    two and not their sum: never over what the draws took, and never under half of it. The
+    pre-pass's span stays whole, its render-thread time being counted nowhere else. The line then
+    says `its waits for the walk taken out`.
+  - *No GPU times*: no window is measured, so the test stays as it is. After 120 pictures of play in
+    a row without one, a line says so, once a run: `cull: the occlusion test not measured in play:
+    the graphics device gives no GPU times (120 pictures in a row): it stays on in stage 22, and as
+    it is in every other`.
   - *The rule.* A window costs when the cost is over 10 times the saving, pays at 5 times or
     under, and is even between (no change either way): the per-draw rate is an average, and a
     hidden draw may be a large one. A stage not left out earlier in the run starts with the test on. On: 2 costly windows of

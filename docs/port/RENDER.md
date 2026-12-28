@@ -582,7 +582,10 @@ disc and the August 2001 preview scale every K by the stage's view scale times t
 stage's view scale, so an unzoomed view keeps TEX1 as the disc has it, and not for a texture whose
 levels are pictures of their own (the mist, the light shafts), which a finer level would darken.
 TEX1 is recorded before its texture is bound, so `rd_end_frame` scales it in the replay's order
-(`rd__tex_zoom_close`), and a dump holds the K its pictures are drawn with. The zoom comes from the
+(`rd__tex_zoom_close`), and a dump holds the K its pictures are drawn with. Whether a texture's
+levels are its own is known from its decode, which a worker may still hold in the tick that stores
+it: under a zoom, and in the tick after one, the close settles the decodes first (the replay would
+next); at 100 % it waits for nothing. The zoom comes from the
 camera the game has just set (`port/game/tex_zoom.c`); a picture between two ticks has each K that
 follows the zoom (`RDC_FILTER` `b[2]`) at the zoom between theirs (`rd__tex_zoom_blend`).
 

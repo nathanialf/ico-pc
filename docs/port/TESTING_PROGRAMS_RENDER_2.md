@@ -1374,6 +1374,10 @@ second-source guard, the layers word).
   128 forgotten as before the table. Each of these fails under its mutation (the restore never
   taken, the stage left keeping nothing, the render side reading no kept bit, the forget not
   clearing the render side, never taken or its window measured, a test's start keeping an ask).
+  OpenGL's GPU times, which hold the waits for the walk: a test that costs 15 times what it saves
+  left out where the walk counted twice made it 7.5, a GPU slower than the walk charged for what is
+  over it, the busy times alone where some records have them. No GPU times: the line after 120
+  records of play in a row, once, and not where times come now and then or out of play.
 - `rd_batch_cull_test.c` (`rd_batch_cull.cmake`): the batches left out of a kept mesh command
   (`rd_batch_cull.h`). `rd_batch_cull` (CPU): over random cameras, boxes and triangles, each corner
   worked out in float as the program does, no batch left out holds a triangle that draws on the

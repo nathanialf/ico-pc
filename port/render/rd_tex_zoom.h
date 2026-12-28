@@ -95,7 +95,10 @@ void rd__tex_zoom_record(struct RdCmd *c);
 /* rd_end_frame, before anything reads f's commands: in the order a replay
  * applies them, the K of each such command times the zoom it was recorded
  * under, unless the texture drawn with it has levels that are pictures of
- * their own: that one keeps the disc's K and loses the mark */
+ * their own: that one keeps the disc's K and loses the mark.  Under a zoom,
+ * or in the tick after one, the decodes in flight are settled first: a
+ * texture has its levels only then.  The recorder's thread, after
+ * rd__texlock_wait */
 void rd__tex_zoom_close(struct RdFrame *f);
 /* the fields recorded under a zoom of from percent, in a picture drawn
  * under to percent */

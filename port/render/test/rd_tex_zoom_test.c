@@ -20,6 +20,11 @@
  *            comes first, and between two ticks, an inserted draw's too;
  *            the disc's own code's K is kept as given; a texture whose
  *            levels are reductions of its base is scaled as the wall is
+ *   pending  a texture stored in the tick that first draws it, its decode
+ *            with a worker: its K is decided from its levels all the same,
+ *            under a zoom and in the tick after one, also where its new
+ *            texels were kept undecoded while no draw named it; at 100 % the
+ *            close waits for no decode
  *   picture  (a device) the wall enlarged as a 296 % zoom enlarges it: at
  *            the distance's own level runs of one texel's colour with hard
  *            steps between, with the rule no step over the smooth filter's;
@@ -33,6 +38,8 @@
 #include <string.h>
 
 #include "rd_internal.h"
+#include "rd_tex.h"
+#include "rd_tex_decode.h"
 #include "rd_tex_zoom.h"
 
 static int failures;
@@ -363,6 +370,85 @@ static void testOwn(void)
     s_extraK = WALL_K;
 }
 
+/* a texture of the game's cache, 16 x 16 of grey base over 8 x 8 of level */
+static RdTex storeLevels(uint32_t id, uint32_t gen, uint8_t base, uint8_t level)
+{
+    static uint8_t px[2][16 * 16 * 4];
+    RdTexImage im[2];
+    memset(im, 0, sizeof(im));
+    for (int l = 0; l < 2; l++) {
+        for (size_t i = 0; i < sizeof(px[l]); i++) {
+            px[l][i] = (i & 3) == 3 ? 0x80 : l ? level : base;
+        }
+        im[l].w = im[l].h = 16u >> l;
+        im[l].psm = RDTEX_PSMCT32;
+        im[l].pixels = px[l];
+    }
+    return rdtex_store_levels(id, gen, RDTEX_TEXA_REPLAY, im, 2, NULL, "zoom stored");
+}
+
+static void testPending(void)
+{
+    static const float zooms[2] = {112.0f, 296.0f};
+    const uint32_t disc = rd_tex1_lod(wallTex1(OWN_K));
+    uint32_t id = 0x7100;
+    rdtex_set_decode_threads(1);
+    for (int i = 0; i < 2; i++) {
+        for (int first = 0; first < 2; first++) {
+            RdTex t = storeLevels(++id, 1, 4, 200);
+            CHECK(t.id && rdtex__decode_pending() == 1 && rd__tex_rec(t.id)->gsLevels == 0,
+                  "pending: its decode with the pool (%u)", rdtex__decode_pending());
+            const uint32_t own = boundAt(zooms[i], 0, t, OWN_K, first);
+            CHECK(own == disc, "pending: levels of its own at %.0f %%: K %d, the disc's %d",
+                  (double)zooms[i], RD_TEX1_K(own), OWN_K);
+            t = storeLevels(++id, 1, 100, 90);
+            const uint32_t red = boundAt(zooms[i], 0, t, OWN_K, first);
+            CHECK(red == rd_tex1_with_k(disc, rd_tex_zoom_k(OWN_K, zooms[i])),
+                  "pending: reductions at %.0f %%: K %d, %d", (double)zooms[i], RD_TEX1_K(red),
+                  rd_tex_zoom_k(OWN_K, zooms[i]));
+        }
+    }
+    /* first drawn in the tick a zoom is over: the pictures on the way to it */
+    s_extraTex = s_own;
+    s_extraK = OWN_K;
+    tick(200.0f, 0, 1);
+    s_extraTex = storeLevels(++id, 1, 4, 200);
+    tick(100.0f, 0, 1);
+    const RdFrame *f = rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.75f, 1, NULL);
+    CHECK(filterOf(f, 0, 1) == disc, "pending: on the way back to 100 %%: K %d, the disc's %d",
+          RD_TEX1_K(filterOf(f, 0, 1)), OWN_K);
+    s_extraTex = s_wall;
+    s_extraK = WALL_K;
+    /* new texels kept undecoded: the levels are those of the store before */
+    RdTex t = storeLevels(++id, 1, 100, 90);
+    rdtex_settle();
+    RdTexRec *r = rd__tex_rec(t.id);
+    CHECK(r && r->gsLevels == 2 && r->gsReduced, "pending: stored as reductions");
+    if (r) {
+        r->unnamed = 1;
+        t = storeLevels(id, 2, 4, 200);
+        CHECK(rd__tex_rec(t.id) == r && r->late && r->gsReduced,
+              "pending: the new store kept back");
+        const uint32_t own = boundAt(296.0f, 0, t, OWN_K, 0);
+        CHECK(own == disc && !r->late, "pending: kept back, then drawn: K %d, the disc's %d",
+              RD_TEX1_K(own), OWN_K);
+    }
+    /* no zoom, nor in the tick before: nothing waited for */
+    tick(100.0f, 0, 0);
+    s_zoom.percent = 100.0f;
+    rd_begin_frame();
+    RdCamera cam;
+    camera(&cam, 500.0f);
+    rd_set_camera(&cam);
+    rd_sampler_tex1(wallTex1(OWN_K));
+    rd_texture(storeLevels(++id, 1, 4, 200), RD_TEXFN_MODULATE, RD_TCC_RGBA);
+    rd__tex_zoom_close(rd__rec_frame());
+    CHECK(rdtex__decode_pending() == 1, "pending: the close at 100 %% waited for a decode (%u)",
+          rdtex__decode_pending());
+    rd_end_frame(0);
+    rdtex_set_decode_threads(0);
+}
+
 /* ---------------------------------------------------------------- picture */
 
 /* the wall, 16 texels across enlarged 12 times, at a level of 0.7 without
@@ -493,10 +579,12 @@ int main(void)
     testRecord();
     testBetween();
     testOwn();
+    testPending();
     if (device) {
         testPicture();
         dropTextures();
         rd_shutdown();
+        rdtex_reset(); /* its textures went with the renderer */
         testFilters(1, "Trilinear");
         testFilters(2, "Anisotropic");
     }

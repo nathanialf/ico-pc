@@ -567,7 +567,8 @@ target_include_directories(rd_still_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
 target_link_libraries(rd_still_test PRIVATE ico_render)
 
 # rd_tex_zoom_test: the texture level under the view's zoom (rd_tex_zoom.h):
-# K in a draw's record and in the pictures between two ticks; on a device
+# K in a draw's record and in the pictures between two ticks, also of a
+# texture whose decode is still with a worker; on a device
 # (77 without one) a wall's steps with the zoom and without
 add_executable(rd_tex_zoom_test test/rd_tex_zoom_test.c)
 target_compile_options(rd_tex_zoom_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

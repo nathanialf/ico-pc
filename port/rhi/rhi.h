@@ -2242,7 +2242,8 @@ void rhi_call_guard_settle(void);
  * (rhi_read_timestamps_busy); ignored by a backend without one.  Reading
  * that time may hold the CPU until the driver has taken the commands
  * before it (OpenGL glGetInteger64v(GL_TIMESTAMP)), so the renderer asks
- * for it only in the replays it times pass by pass. */
+ * for it only in the replays it times pass by pass and those of a trial
+ * that weighs the render thread against the GPU (rd_perf.c). */
 #define RHI_TIMESTAMP_ISSUE_TIME 0x40000000u
 /* RHI_TIMESTAMP_COMPUTE_STAGE or-ed into the index (Vulkan alone): the stamp
  * is written once every command before it has finished its compute shader
@@ -2282,8 +2283,9 @@ uint32_t rhi_read_timestamps(uint64_t *ns, uint32_t max);
  * clock when stamp b was recorded.  So it is a lower bound of the GPU's
  * own time: work the GPU ran while the CPU was still handing the stretch
  * over does not count.  0 for an index not written; returns as
- * rhi_read_timestamps, or 0 when the backend does not measure it or a
- * stamp of the slot was written without RHI_TIMESTAMP_ISSUE_TIME.
+ * rhi_read_timestamps, or 0 when the backend does not measure it, a
+ * stamp of the slot was written without RHI_TIMESTAMP_ISSUE_TIME, or the
+ * driver's current time is not of the stamps' clock (a virtual GPU's).
  * OpenGL only (gl_device.c: a command list executes while it is recorded,
  * so a slow walk starves the GPU inside the timestamps' span); Vulkan,
  * D3D12 and D3D11 return 0 (their lists are submitted whole). */

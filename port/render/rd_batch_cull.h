@@ -108,6 +108,11 @@ void rd__bc_begin(void);
 bool rd__bc_command(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p, const float (*mem)[4],
                     uint32_t first, uint32_t last, const RdVisBox *whole, const RdVisBox *bb,
                     const RdVisRect *r);
+/* The same question of a command another test has already skipped: nothing
+ * kept, counted or written, and the first batch that draws ends it */
+bool rd__bc_nothing_left(const RdCmd *c, const RdMeshRec *m, const RdVuPayload *p,
+                         const float (*mem)[4], uint32_t first, uint32_t last,
+                         const RdVisBox *whole, const RdVisBox *bb, const RdVisRect *r);
 /* the walk's end: its counts to the 10 s line */
 void rd__bc_end(void);
 

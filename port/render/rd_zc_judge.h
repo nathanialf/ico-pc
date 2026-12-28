@@ -27,6 +27,18 @@
  *     and those lists' recording) plus the GPU's: those lists' own stamps, or
  *     on a tile-based GPU, whose stamps inside a pass say nothing, the
  *     scene's whole work;
+ *   - the two parts must not hold the same time twice.  Vulkan and Direct3D
+ *     hand a list over whole, so the GPU's stamps hold its own work.  OpenGL
+ *     (and ES) runs a list while it is recorded: between two stamps the GPU
+ *     also waits for the render thread, and a slower check would count in both.
+ *     There the GPU's part is its busy time (rhi.h rhi_read_timestamps_busy,
+ *     the waits taken out), where the driver's clock can tell it.  Where it
+ *     cannot (Mesa's virgl: the stamps are the other machine's time), the span
+ *     is all there is, and each answer rests on the side the waits cannot
+ *     help: "on" on the sum as it is, since a wait only adds to the check's
+ *     side; "off" on the render thread's difference less the whole span
+ *     without the check, the most GPU time the check can have saved there.
+ *     Between the two nothing is decided, and the line says why;
  *   - the answer: at RD_ZCJ_EARLY pairs when all of them say the same; else
  *     at RD_ZCJ_PAIRS: off when the median pair costs more with the check and
  *     RD_ZCJ_FAVOUR of them do, on when it costs less and as many do, else
@@ -75,7 +87,7 @@
 #define RD_ZCJ_GIVE_UP 320u  /* a trial's pictures at most: five times what the pairs need */
 #define RD_ZCJ_STAGES 128u   /* stages with an answer of their own */
 #define RD_ZCJ_LINES 4
-#define RD_ZCJ_LINE 480
+#define RD_ZCJ_LINE 640
 
 /* what a picture was recorded under (kept in its record) */
 typedef struct RdZcjTag {
@@ -91,6 +103,7 @@ typedef struct RdZcjIn {
     double gpuMs;              /* the GPU's (above) */
     double cpuAllMs, gpuAllMs; /* the whole picture's: the render thread's own time, the GPU's */
     double sprites;            /* the sprites of the commands the check may take, on either arm */
+    bool waits;                /* the GPU's figures hold its waits for the render thread */
 } RdZcjIn;
 
 typedef struct RdZcJudge {
@@ -111,10 +124,12 @@ typedef struct RdZcJudge {
         bool active, have;
         uint32_t seq, pairs, dropped, haveSeq;
         RdZcjIn pend;
-        double d[RD_ZCJ_PAIRS]; /* with less without */
-        double g[RD_ZCJ_PAIRS]; /* the same, the GPU's alone */
-        double cpuAll, gpuAll;  /* sums over the pairs, both arms */
-        double cpu[2], gpu[2];  /* sums over the pairs, [1] without */
+        double d[RD_ZCJ_PAIRS];    /* with less without */
+        double g[RD_ZCJ_PAIRS];    /* the same, the GPU's alone */
+        double sure[RD_ZCJ_PAIRS]; /* what of d is dearer for certain (waits above) */
+        uint32_t waits;            /* pairs whose GPU figures hold waits */
+        double cpuAll, gpuAll;     /* sums over the pairs, both arms */
+        double cpu[2], gpu[2];     /* sums over the pairs, [1] without */
     } t;
 
     char lines[RD_ZCJ_LINES][RD_ZCJ_LINE];

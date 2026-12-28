@@ -275,7 +275,9 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the debt, a keep frame and the motion blur's held copy draw DISPLAY first, a frame drawing on
   SCENE alone draws it, the still re-present's empty keep frame keeps it) (`rd_present_scene`).
 - `rd_vis_test.c`: the scene draws' visibility test ([CULLING.md](CULLING.md#culling)) on the CPU,
-  without a device (the discard-free twins' box proof, `checkGsProof`
+  without a device (a mesh of two batches either side of the frame behind a wall, `checkHiddenBatches`:
+  left out, and counted for the batch test and not for the occlusion test, which has it with the
+  batch test off; the discard-free twins' box proof, `checkGsProof`
   ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)): on the self-tests' screen matrix boxes in
   front of the eye and past the frame's side proved, straddling the eye plane, behind it, at w = 0,
   below GS Z 0, at GS Z 0 exactly and saturating X refused, just past GS Z 0 and a large unsaturated

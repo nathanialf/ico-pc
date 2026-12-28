@@ -69,14 +69,18 @@ void rd__zcj_end(void)
 void rd__zcj_collect(const RdPerfRecord *r)
 {
     const bool tiler = g_rd.hasDevice && rhi_limits()->tiler;
+    /* OpenGL: the busy times where the replay has them, else the spans, which
+       hold the GPU's waits for this thread */
+    const bool busy = r->gpuWaits != 0u && r->gpuBusyValid != 0u;
     double cpuMs = 0.0, listMs = 0.0;
     for (int l = 4; l <= 6; l++) {
         cpuMs += r->walkListMs[l];
-        listMs += r->gpuListMs[l];
+        listMs += busy ? r->gpuBusyListMs[l] : r->gpuListMs[l];
     }
     /* a tile-based GPU's stamps inside a pass fall at its end */
-    const double gpuMs =
-        tiler ? rd_ab_scene_ms(r->gpuMs, r->gpuDisplayWaitMs, r->gpuPresentMs) : listMs;
+    const double gpuMs = !tiler ? listMs
+                         : busy ? r->gpuBusySceneMs
+                                : rd_ab_scene_ms(r->gpuMs, r->gpuDisplayWaitMs, r->gpuPresentMs);
     s_untimed = r->gpuValid ? 0u : s_untimed < ZCJ_UNTIMED ? s_untimed + 1u : s_untimed;
     if (s_untimed == ZCJ_UNTIMED && r->zcSprites != 0u && s_applies && !s_untimedSaid) {
         s_untimedSaid = true;
@@ -89,8 +93,9 @@ void rd__zcj_collect(const RdPerfRecord *r)
                         cpuMs,
                         gpuMs,
                         r->totalMs - r->waitMs - r->acquireMs - r->presentMs,
-                        r->gpuMs - r->gpuDisplayWaitMs,
-                        (double)r->zcSprites};
+                        busy ? r->gpuBusyMs : r->gpuMs - r->gpuDisplayWaitMs,
+                        (double)r->zcSprites,
+                        r->gpuWaits != 0u && !busy};
     rd_zcj_collect(&s_j, &in);
     zcjDrain();
 }

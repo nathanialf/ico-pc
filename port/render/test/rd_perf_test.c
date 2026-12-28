@@ -1675,6 +1675,18 @@ static void checkPieces(const RdPerfRecord *r, const RdPerfPass *p, uint32_t n, 
               (!r->gpuBusyValid || (r->gpuBusyMs >= 0.0 && r->gpuBusyMs <= r->gpuMs + 1e-6)),
           "passes: replay %u busy %d %.3f ms of %.3f ms", r->replay, (int)r->gpuBusyValid,
           r->gpuBusyMs, r->gpuMs);
+    CHECK(!r->gpuValid || r->gpuWaits == (gl ? 1 : 0), "passes: replay %u: GPU times hold waits %d",
+          r->replay, (int)r->gpuWaits);
+    double busyParts = r->gpuBusyPrepassMs;
+    for (int l = 0; l < RD_LIST_COUNT; l++) {
+        busyParts += r->gpuBusyListMs[l];
+        CHECK(r->gpuBusyListMs[l] >= 0.0 && r->gpuBusyListMs[l] <= r->gpuListMs[l] + 1e-6,
+              "passes: replay %u list %d busy %.3f ms of %.3f ms", r->replay, l,
+              r->gpuBusyListMs[l], r->gpuListMs[l]);
+    }
+    CHECK(busyParts <= r->gpuBusyMs + 1e-6 && r->gpuBusySceneMs <= r->gpuBusyMs + 1e-6,
+          "passes: replay %u: %.3f ms busy in its parts, %.3f in the scene, %.3f in all", r->replay,
+          busyParts, r->gpuBusySceneMs, r->gpuBusyMs);
     if (r->gpuValid) {
         const double total = r->gpuMs * 1000.0;
         CHECK(untimed == 0, "passes: replay %u: %u pieces without a GPU time", r->replay, untimed);

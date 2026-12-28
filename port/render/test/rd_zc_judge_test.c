@@ -17,6 +17,14 @@
  *     after RD_ZCJ_AGAIN_MS of its scenery, not before; a room that changed
  *     changes the answer;
  *   - a clock jump (a picture without times) costs its pair, nothing else;
+ *   - GPU times that hold the waits for the render thread (OpenGL without a
+ *     busy clock): a check that saves more GPU time than it costs is not
+ *     turned off for its own time counted twice, the line says why; one that
+ *     costs more than the whole span without it is; a saving seen in spite of
+ *     the waits turns it on; two pictures of different kinds are no pair;
+ *   - the renderer's half (rd_zc_judge_run.c): a record's figures by what its
+ *     GPU times hold: the busy times of an OpenGL record that has them, its
+ *     spans as such where it has none, the plain times elsewhere;
  *   - nothing timed out of the scenery, nor while not ready, nor on a device
  *     without GPU times (given up, tried again RD_ZCJ_AGAIN_MS later); a save
  *     state, the stage's end and the scenery's end end a trial with no answer;
@@ -25,13 +33,38 @@
  *     renderer made again, and is timed anew there. */
 #include "rd_zc_judge.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "../../test/ico_check.h"
+#include "rd_internal.h"
+
+RdContext g_rd;
+RdPerfRecord g_rdPerf;
+static double s_now;
+static char s_log[RD_ZCJ_LINE];
+
+void rd__log(const char *fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(s_log, sizeof(s_log), fmt, ap);
+    va_end(ap);
+}
+
+double rd__now_ms(void)
+{
+    return s_now;
+}
+
+const RhiLimits *rhi_limits(void)
+{
+    static RhiLimits l;
+    return &l;
+}
 
 static RdZcJudge J;
-static double s_now;
 static int s_picture; /* played in all */
 static char s_last[RD_ZCJ_LINE];
 static int s_lines, s_off, s_on;
@@ -44,6 +77,8 @@ typedef struct Room {
     int workEvery; /* a picture with twice the sprites */
     int keepEvery; /* a picture shown again */
     bool menu, notReady, noTimes;
+    bool waits;              /* the GPU's figures hold its waits */
+    int waitsEvery;          /* those of every so many pictures do not */
     double cpuRest, gpuRest; /* the picture's other work */
     double gpuNoise;         /* the GPU's own, 0: noise */
     double stepMs;           /* from picture to picture, 0: 50 */
@@ -97,7 +132,8 @@ static int play(const Room *m, int n)
                       gpu,
                       cpu + m->cpuRest,
                       gpu + m->gpuRest,
-                      m->workEvery && i % m->workEvery == 0 ? 960.0 : 480.0};
+                      m->workEvery && i % m->workEvery == 0 ? 960.0 : 480.0,
+                      m->waits && !(m->waitsEvery && i % m->waitsEvery == 0)};
         if (nWait == 2) {
             rd_zcj_collect(&J, &wait[0]);
             wait[0] = wait[1];
@@ -240,7 +276,7 @@ static void checkOrder(void)
         order[i] = t[i].off ? '-' : '+';
     }
     CHECK(strcmp(order, "+--+-++--++-+--+") == 0, "the order %s", order);
-    RdZcjIn in = {t[0], true, 1.0, 1.0, 1.0, 1.0, 480.0};
+    RdZcjIn in = {t[0], true, 1.0, 1.0, 1.0, 1.0, 480.0, false};
     /* another trial's record is in no pair */
     in.tag.trial = t[0].trial + 1u;
     rd_zcj_collect(&J, &in);
@@ -265,6 +301,129 @@ static void checkOrder(void)
     in.tag = t[9];
     rd_zcj_collect(&J, &in);
     CHECK(J.t.pairs == 1u, "a pair was not taken");
+}
+
+/* GPU times that hold its waits for the render thread */
+static void checkGpuWaits(void)
+{
+    /* the check costs 0.5 ms and saves the GPU 0.7 of 0.9; its span with the
+       check is the render thread's 1.0, waiting: the sum says 0.6 dearer */
+    Room m = {.stage = 32,
+              .cpuWith = 1.0,
+              .gpuWith = 1.0,
+              .cpuWithout = 0.5,
+              .gpuWithout = 0.9,
+              .waits = true};
+    fresh();
+    int n = play(&m, 400);
+    CHECK(n == 400 && !J.off && J.answers == 1u &&
+              strstr(s_last, ", the GPU's with its waits for the render thread; the median pair "
+                             "0.60 ms dearer with it, 32 of 32") != NULL &&
+              strstr(s_last, "not decided, the check stays on here") != NULL,
+          "waits: a check that pays: %d, %s", n, s_last);
+    /* the same figures without waits in them are the GPU's work: dearer */
+    m.waits = false;
+    fresh();
+    n = play(&m, 400);
+    CHECK(n < 400 && J.off && strstr(s_last, "waits") == NULL, "no waits: %s", s_last);
+    /* dearer than all the GPU did without it: off as soon as ever */
+    m = (Room){.stage = 32,
+               .cpuWith = 5.8,
+               .gpuWith = 5.8,
+               .cpuWithout = 0.6,
+               .gpuWithout = 0.7,
+               .waits = true};
+    fresh();
+    n = play(&m, 100);
+    CHECK(n >= 56 && n <= 60 && J.off && strstr(s_last, ": 8 pairs (all one way)") != NULL,
+          "waits: a dear check: off after %d: %s", n, s_last);
+    /* and back on where it saves in spite of them */
+    m = (Room){.stage = 37,
+               .cpuWith = 0.5,
+               .gpuWith = 0.5,
+               .cpuWithout = 0.2,
+               .gpuWithout = 4.0,
+               .waits = true};
+    n = play(&m, 100);
+    CHECK(n < 100 && !J.off, "waits: the GPU's saving: on after %d: %s", n, s_last);
+    /* a picture of each kind: no pair (every picture's neighbour differs) */
+    m.waitsEvery = 2;
+    m.stage = 38;
+    (void)play(&m, 100);
+    CHECK(J.t.active && J.t.pairs == 0u && J.t.dropped > 0u, "two kinds made %u pairs", J.t.pairs);
+}
+
+/* n pictures through the renderer's half; r: with the check, q: without */
+static void playRecords(const RdPerfRecord *with, const RdPerfRecord *without, int n)
+{
+    static RdPerfRecord wait[2];
+    memset(wait, 0, sizeof(wait));
+    rd__zcj_renderer();
+    s_log[0] = '\0';
+    for (int i = 0; i < n; i++) {
+        s_now += 50.0;
+        RdPerfRecord tag;
+        memset(&tag, 0, sizeof(tag));
+        rd__zcj_begin(&tag, 32, true, true, false);
+        g_rdPerf.zcSprites = 0;
+        rd__zcj_command(480);
+        rd__zcj_end();
+        RdPerfRecord r = tag.zcOff ? *without : *with;
+        r.gpuValid = 1;
+        r.zcTrial = tag.zcTrial;
+        r.zcSeq = tag.zcSeq;
+        r.zcOff = tag.zcOff;
+        r.zcSprites = 480;
+        r.totalMs = r.walkListMs[6] + 1.0;
+        rd__zcj_collect(&wait[0]);
+        wait[0] = wait[1];
+        wait[1] = r;
+    }
+}
+
+static void checkRecords(void)
+{
+    char st[200];
+    /* the room of checkGpuWaits: render thread 1.0 and 0.5, spans 1.0 and 0.9 */
+    RdPerfRecord a, b;
+    memset(&a, 0, sizeof(a));
+    a.gpuWaits = 1;
+    a.walkListMs[6] = 1.0;
+    a.gpuListMs[6] = 1.0;
+    a.gpuMs = 1.5;
+    b = a;
+    b.walkListMs[6] = 0.5;
+    b.gpuListMs[6] = 0.9;
+    b.gpuMs = 1.4;
+    playRecords(&a, &b, 400);
+    (void)rd__zcj_state(st, sizeof(st));
+    CHECK(strstr(st, ": on in stage 32 (its answer") != NULL &&
+              strstr(s_log, "not decided, the check stays on here") != NULL,
+          "records: spans: %s: %s", st, s_log);
+    /* the busy clock: 0.2 and 0.9 of work, the check pays */
+    a.gpuBusyValid = b.gpuBusyValid = 1;
+    a.gpuBusyListMs[6] = 0.2;
+    b.gpuBusyListMs[6] = 0.9;
+    a.gpuBusyMs = 0.7;
+    b.gpuBusyMs = 1.4;
+    playRecords(&a, &b, 400);
+    CHECK(strstr(s_log, "with the sprite check 1.20 ms (render thread 1.00, GPU 0.20), without it "
+                        "1.40 ms (0.50, 0.90); the median pair 0.20 ms cheaper") != NULL,
+          "records: busy: %s", s_log);
+    /* and 0.05 and 0.1: it does not */
+    a.gpuBusyListMs[6] = 0.05;
+    b.gpuBusyListMs[6] = 0.1;
+    playRecords(&a, &b, 400);
+    CHECK(strstr(s_log, "the check is off here from now on") != NULL, "records: busy, dear: %s",
+          s_log);
+    /* no OpenGL: the stamps' own times */
+    a.gpuWaits = b.gpuWaits = 0;
+    a.gpuBusyValid = b.gpuBusyValid = 0;
+    playRecords(&a, &b, 400);
+    CHECK(strstr(s_log, "(render thread 1.00, GPU 1.00), without it 1.40 ms (0.50, 0.90); the "
+                        "median pair 0.60 ms dearer") != NULL &&
+              strstr(s_log, "the check is off here from now on") != NULL,
+          "records: no waits: %s", s_log);
 }
 
 int main(void)
@@ -414,5 +573,7 @@ int main(void)
     checkLimit();
     checkPeriodic();
     checkOrder();
+    checkGpuWaits();
+    checkRecords();
     return ico_check_summary("rd_zc_judge_test");
 }

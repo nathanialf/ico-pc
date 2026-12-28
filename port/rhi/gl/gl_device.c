@@ -862,6 +862,44 @@ static void fake_clock_step(const GlFrame *f)
     }
 }
 
+/* the driver's current GL time in ns, 0 without one;
+ * ICO_GL_FAKE_ISSUE_CLOCK=<ms> (the tests): that far off the stamps' clock */
+static uint64_t gl_driver_time_ns(void)
+{
+    GLint64 now = 0;
+    glf.GetInteger64v(GL_TIMESTAMP, &now);
+    const char *e = getenv("ICO_GL_FAKE_ISSUE_CLOCK");
+    now += e != NULL && e[0] != '\0' ? (GLint64)strtoll(e, NULL, 10) * 1000000 : 0;
+    return now > 0 ? (uint64_t)now : 0u;
+}
+
+/* Whether the stamps' times and the issue times are of one clock, from the
+ * slot itself: a stamp's time cannot be before the time read ahead of its
+ * hand-over (the stamp before's issue time), nor after the time read now, when
+ * every stamp has its result.  Mesa's virgl fails it: a stamp's time there is
+ * the machine's that draws, GL_TIMESTAMP the guest's own clock
+ * (virgl_screen.c get_timestamp = u_default_get_timestamp). */
+static bool gl_issue_clock_fits(const GlFrame *f)
+{
+    const uint64_t now = gl_driver_time_ns();
+    uint64_t ahead = 0;
+    bool fits = now != 0u;
+    for (uint32_t k = 0; fits && k < f->tsOrderCount; k++) {
+        const uint32_t i = f->tsOrder[k];
+        const uint64_t t = g_gl.tsResult[i];
+        fits = f->tsIssued[i] != 0u && (t == 0u || (t >= ahead && t <= now));
+        ahead = f->tsIssued[i];
+    }
+    static bool s_said;
+    if (!fits && !s_said) {
+        s_said = true;
+        GL_LOG("GPU timestamps: this slot's stamps and the driver's current time (GL_TIMESTAMP) "
+               "are not of one clock: no GPU busy time where that is so, the GPU times hold the "
+               "GPU's waits for the CPU");
+    }
+    return fits;
+}
+
 static void gl_collect_timestamps_body(GlFrame *f)
 {
     g_gl.tsCount = 0;
@@ -898,7 +936,7 @@ static void gl_collect_timestamps_body(GlFrame *f)
         g_gl.tsCount = 0;
         memset(g_gl.tsResult, 0, sizeof(g_gl.tsResult));
     }
-    if (f->tsNoIssue == 0) {
+    if (f->tsNoIssue == 0 && f->tsOrderCount != 0 && gl_issue_clock_fits(f)) {
         gl_collect_busy(f);
     }
     memset(f->tsWritten, 0, sizeof(f->tsWritten));
@@ -908,7 +946,8 @@ static void gl_collect_timestamps_body(GlFrame *f)
 
 /* The slot's busy clock (rhi.h rhi_read_timestamps_busy) from its stamps
  * and their issue times (every stamp written with
- * RHI_TIMESTAMP_ISSUE_TIME, else no clock), walked in the order written: it starts at the
+ * RHI_TIMESTAMP_ISSUE_TIME and the two of one clock, gl_issue_clock_fits, else no clock),
+ * walked in the order written: it starts at the
  * first stamp's time and each stretch adds its span less the part before
  * its last command was handed over (the GPU waiting for the CPU), at least
  * 0 and at most the span.  A command list here executes while it is
@@ -1031,11 +1070,12 @@ static void gl_timestamps_init(void)
         return;
     }
     g_gl.timestamps = true;
-    GL_LOG("GPU timestamps: on (glQueryCounter, %u per frame slot; in the replays timed pass "
-           "by pass each stamp's issue time is read with glGetInteger64v(GL_TIMESTAMP), so the "
-           "logs give their GPU busy time, what the GPU ran after the work was handed over, "
-           "apart from the span between stamps, which also counts the GPU waiting for the CPU)",
-           (unsigned)RHI_MAX_TIMESTAMPS);
+    GL_LOG(
+        "GPU timestamps: on (glQueryCounter, %u per frame slot; in the replays timed pass "
+        "by pass or in a trial each stamp's issue time is read with "
+        "glGetInteger64v(GL_TIMESTAMP), so the logs give their GPU busy time, what the GPU ran after the work was handed over, "
+        "apart from the span between stamps, which also counts the GPU waiting for the CPU)",
+        (unsigned)RHI_MAX_TIMESTAMPS);
 }
 
 bool rhi_timestamps_supported(void)
@@ -1066,9 +1106,7 @@ static void gl_write_timestamp_body(RhiCommandList cl, uint32_t index)
        commands before it (a threaded driver), so only when asked */
     f->tsIssued[index] = 0;
     if (issue) {
-        GLint64 now = 0;
-        glf.GetInteger64v(GL_TIMESTAMP, &now);
-        f->tsIssued[index] = now > 0 ? (uint64_t)now : 0u;
+        f->tsIssued[index] = gl_driver_time_ns();
     } else {
         f->tsNoIssue++;
     }

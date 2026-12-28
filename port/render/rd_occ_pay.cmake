@@ -43,8 +43,9 @@ endif()
 # at each block's end, the block's sums rather than its last record; each
 # stage's verdict as the render thread reads it (rd__occ_pay_runs: kept,
 # restored, measured on schedule), rd__occ_pay_forget (the test at once in
-# every stage, the next block's line, its window not measured) and the
-# table's bounds
+# every stage, the next block's line, its window not measured), the
+# table's bounds, OpenGL's GPU times (the waits for the walk not counted
+# twice) and the one line of a device without any
 add_executable(rd_occ_pay_run_test test/rd_occ_pay_run_test.c rd_occ_pay_run.c rd_occ_pay.c)
 target_include_directories(rd_occ_pay_run_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
                                                        "${CMAKE_SOURCE_DIR}/port/rhi")

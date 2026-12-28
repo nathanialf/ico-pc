@@ -42,6 +42,8 @@ static int32_t s_runStage = NO_STAGE;    /* the last records' stage, all in its 
 static double s_runMs;                   /* its first one popped at */
 static bool s_own;                       /* the window is one of the stage's own first ones */
 static double s_ownMs;                   /* and began then */
+static uint32_t s_untimed;               /* replays of play in a row without a GPU time */
+static bool s_untimedSaid;               /* its line is out (once a run) */
 
 static void newWindow(void)
 {
@@ -163,6 +165,39 @@ static void closeWindow(void)
     newWindow();
 }
 
+/* no GPU times: no window is ever measured, said once a run */
+static void noteUntimed(const RdPerfRecord *r)
+{
+    s_untimed = r->gpuValid ? 0u : s_untimed < RD_OCC_PAY_UNTIMED ? s_untimed + 1u : s_untimed;
+    if (s_untimed == RD_OCC_PAY_UNTIMED && !s_untimedSaid) {
+        s_untimedSaid = true;
+        rd__log("cull: the occlusion test not measured in play: the graphics device gives no GPU "
+                "times (%u pictures in a row): it stays %s in stage %d, and as it is in every "
+                "other",
+                s_untimed, rd_occ_pay_left_out_in(&s_pay, r->abStage) ? "left out" : "on",
+                (int)r->abStage);
+    }
+}
+
+/* the replay's GPU time over list 0 and the pre-pass (rd_occ_pay.h) */
+static void addGpu(const RdPerfRecord *r)
+{
+    if (!r->gpuValid || r->occList0Kept == 0) {
+        return;
+    }
+    if (r->gpuWaits && !r->gpuBusyValid) {
+        const double over = r->gpuListMs[0] - r->walkListMs[0];
+        s_win.waitTimed++;
+        s_win.waitMs += (over > 0.0 ? over : 0.0) + r->gpuPrepassMs;
+        s_win.waitDraws += (double)r->occList0Kept;
+        return;
+    }
+    s_win.timed++;
+    s_win.gpuMs +=
+        r->gpuWaits ? r->gpuBusyListMs[0] + r->gpuBusyPrepassMs : r->gpuListMs[0] + r->gpuPrepassMs;
+    s_win.gpuDraws += (double)r->occList0Kept;
+}
+
 void rd__occ_pay_add(const RdPerfRecord *r)
 {
     made();
@@ -206,10 +241,9 @@ void rd__occ_pay_add(const RdPerfRecord *r)
         s_win.testMs += r->cullHizMs;
         s_win.hidden += (double)r->cullOccluded;
     }
-    if (r->gpuValid && r->occList0Kept > 0) {
-        s_win.timed++;
-        s_win.gpuMs += r->gpuListMs[0] + r->gpuPrepassMs;
-        s_win.gpuDraws += (double)r->occList0Kept;
+    addGpu(r);
+    if (play) {
+        noteUntimed(r);
     }
     s_win.walkMs += r->walkListMs[0];
     s_win.walkDraws += (double)r->occList0Kept;
@@ -241,6 +275,8 @@ void rd__occ_pay_set_forced(int runs)
     if (runs < 0) {
         s_made = false; /* every count and kept verdict forgotten */
         s_lastLine[0] = '\0';
+        s_untimed = 0u;
+        s_untimedSaid = false;
         s_forgetSeen = __atomic_load_n(&s_forgetAsk, __ATOMIC_ACQUIRE); /* asks before: taken */
         clearOut();
     }
