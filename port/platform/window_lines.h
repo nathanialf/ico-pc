@@ -83,6 +83,11 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
    block mean, the submit thread's times in it) and the frame rate's words;
    then the counts start again. */
 int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz, uint64_t gpuNs);
+/* the gate's answer for a faster game's frame past one a period
+   (speed_group.h speed_group_leave): RD_GATE_LATE, counted apart */
+int window_orig_leave(uint64_t nowNs);
+/* the simulation's period at hz: 50: 20 ms, else 16.683 ms */
+uint64_t window_period_ns(int hz);
 void window_orig_slept(uint64_t ns);
 void window_orig_step(bool late);
 const char *window_orig_words(bool original);

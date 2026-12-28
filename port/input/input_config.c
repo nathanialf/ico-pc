@@ -44,30 +44,33 @@ static const char *const scalar_keys[] = {"keyboard",
 
 static const char *const dev_prefix[3] = {"kb.", "mouse.", "pad."};
 
-/* A file from before the Quick save row (or without its line) whose player
-   gave the row's default key to something else keeps that: one key does one
-   thing, so the row starts without a key. */
-static void quick_save_default(IcoBindings *b, const void *src,
-                               const char *(*get)(const void *src, const char *path))
+/* A file from before a shortcut's row (or without its line) whose player gave
+   the row's default key to something else keeps that: one key does one thing,
+   so the row starts without a key.  Quick save (F7) and Fast forward (F8),
+   the rows added after the others. */
+static void late_row_default(IcoBindings *b, int target, const void *src,
+                             const char *(*get)(const void *src, const char *path))
 {
-    const int key = b->kb[ICO_T_QUICK_SAVE][0];
+    const int key = b->kb[target][0];
+    char path[64];
     int t, i, held = 0;
 
-    if (key == ICO_KEY_NONE || get(src, "input.kb.quick_save") != NULL) {
+    snprintf(path, sizeof(path), "input.kb.%s", ico_target_name(target));
+    if (key == ICO_KEY_NONE || get(src, path) != NULL) {
         return;
     }
     for (t = 0; t < ICO_T_COUNT; t++) {
         for (i = 0; i < ICO_BIND_MAX; i++) {
-            held |= (t != ICO_T_QUICK_SAVE && b->kb[t][i] == key) || b->kb2[t][i] == key;
+            held |= (t != target && b->kb[t][i] == key) || b->kb2[t][i] == key;
         }
     }
     for (i = 0; i < ICO_BIND_MAX; i++) {
         held |= b->walk[i] == key || b->walk2[i] == key;
     }
     if (held) {
-        memset(b->kb[ICO_T_QUICK_SAVE], 0, ICO_BIND_MAX);
-        fprintf(stderr, "input: quick save has no key: %s is given to another action here\n",
-                ico_key_name(key));
+        memset(b->kb[target], 0, ICO_BIND_MAX);
+        fprintf(stderr, "input: %s has no key: %s is given to another action here\n",
+                ico_shortcut_log_name(target - ICO_T_SHORTCUT_FIRST), ico_key_name(key));
     }
 }
 
@@ -110,7 +113,8 @@ static int apply_keys(IcoBindings *b, const char *(*get)(const void *, const cha
             bad = -1;
         }
     }
-    quick_save_default(b, src, get);
+    late_row_default(b, ICO_T_QUICK_SAVE, src, get);
+    late_row_default(b, ICO_T_FAST_FORWARD, src, get);
     return bad;
 }
 

@@ -15,6 +15,7 @@
 #include "appearance.h"
 #include "config.h"
 #include "difficulty.h"
+#include "game_speed.h"
 #include "ico_rows.h"
 #include "pit_time.h"
 #include "region.h" /* port/core: the per-disc keys (ico_region_key_prefixed) */
@@ -1113,6 +1114,7 @@ void ico_opt_reload(void)
     s_hold_choice = -1;
     s_zoom_type = -1;
     s_zoom_keep_on_cut = -1;
+    ico_game_speed_reload(); /* [gameplay] game_speed (game_speed.h) */
     s_stage_tool_keep = -1;
     s_camera_reset = -1;
     s_yorda_look = -1;

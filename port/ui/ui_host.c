@@ -63,7 +63,8 @@ static void hostOverlayTop(const RdOverlayCtx *ctx, void *user)
     ui_mouse_set_view((int)ctx->outW, (int)ctx->outH, ui.x, ui.y, (int)ui.w, (int)ui.h);
     ui_touch_draw_overlay(ctx);
     /* the Frame rate counter, over the touch controls (Options > Display) */
-    if (ico_video_show_fps()) {
+    /* and a faster game's mark, in its place (Options > Gameplay > Game speed) */
+    if (ico_video_show_fps() || ui_fps_speed() > 1) {
         ui_fps_draw_overlay(ctx);
     }
 }

@@ -910,6 +910,7 @@ if(TARGET ico_pc AND NOT ICO_HEADLESS)
                                   port/platform/window_events.c port/platform/window_diag.c
                                   port/platform/window_shot_note.c port/platform/shot_note.c
                                   port/platform/window_shortcuts.c
+                                  port/platform/window_speed.c
                                   port/platform/window_thermal.c
                                   port/platform/window_perf_rank.c
                                   port/platform/pic_log_live.c

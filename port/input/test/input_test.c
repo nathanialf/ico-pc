@@ -1696,7 +1696,7 @@ static void test_hint_binding(void)
     IcoToml *t;
     int d;
 
-    /* the hint after the stick directions, the five shortcuts after it */
+    /* the hint after the stick directions, the six shortcuts after it */
     CHECK(ICO_T_HINT == ICO_T_RSTICK_RIGHT + 1 && ICO_T_COUNT == ICO_T_HINT + 1 + ICO_T_SHORTCUTS);
     CHECK(ico_target_from_name("hint") == ICO_T_HINT);
     CHECK(strcmp(ico_target_name(ICO_T_HINT), "hint") == 0);
@@ -2217,14 +2217,15 @@ static void test_shortcuts(void)
     IcoToml *t;
     int i;
 
-    /* the five after the hint, in order, with their names */
-    CHECK(ICO_T_STATE_SAVE == ICO_T_HINT + 1 && ICO_T_ACH_PAGE == ICO_T_COUNT - 1);
-    CHECK(ICO_T_SHORTCUT_FIRST == ICO_T_STATE_SAVE && ICO_T_SHORTCUTS == 5);
+    /* the six after the hint, in order, with their names */
+    CHECK(ICO_T_STATE_SAVE == ICO_T_HINT + 1 && ICO_T_FAST_FORWARD == ICO_T_COUNT - 1);
+    CHECK(ICO_T_SHORTCUT_FIRST == ICO_T_STATE_SAVE && ICO_T_SHORTCUTS == 6);
     CHECK(strcmp(ico_target_name(ICO_T_STATE_SAVE), "state_save") == 0 &&
           strcmp(ico_target_name(ICO_T_QUICK_SAVE), "quick_save") == 0 &&
           strcmp(ico_target_name(ICO_T_STATE_LOAD), "state_load") == 0 &&
           strcmp(ico_target_name(ICO_T_STATES_PAGE), "states_page") == 0 &&
-          strcmp(ico_target_name(ICO_T_ACH_PAGE), "achievements_page") == 0);
+          strcmp(ico_target_name(ICO_T_ACH_PAGE), "achievements_page") == 0 &&
+          strcmp(ico_target_name(ICO_T_FAST_FORWARD), "fast_forward") == 0);
     CHECK(ico_target_from_name("achievements_page") == ICO_T_ACH_PAGE &&
           ico_target_from_name("states page") == ICO_T_STATES_PAGE);
     /* F5 to F10 are keys now, after the keys that were there (their numbers
@@ -2236,7 +2237,7 @@ static void test_shortcuts(void)
     CHECK(ico_key_from_name("F11") == ICO_KEY_NONE && ico_key_from_name("F12") == ICO_KEY_NONE);
     CHECK(strcmp(ico_key_name(ICO_KEY_F6), "F6") == 0);
 
-    /* defaults: F5, F7, F9 and F6 on the keyboard; the Achievements page none;
+    /* defaults: F5, F7, F9, F6 and F8 on the keyboard; the Achievements page none;
        nothing on the mouse or the pad */
     ico_bindings_defaults(&def);
     CHECK(def.kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F5 && def.kb[ICO_T_STATE_SAVE][1] == 0);
@@ -2244,6 +2245,7 @@ static void test_shortcuts(void)
     CHECK(def.kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9 && def.kb[ICO_T_STATE_LOAD][1] == 0);
     CHECK(def.kb[ICO_T_STATES_PAGE][0] == ICO_KEY_F6 && def.kb[ICO_T_STATES_PAGE][1] == 0);
     CHECK(def.kb[ICO_T_ACH_PAGE][0] == 0);
+    CHECK(def.kb[ICO_T_FAST_FORWARD][0] == ICO_KEY_F8 && def.kb[ICO_T_FAST_FORWARD][1] == 0);
     for (i = ICO_T_SHORTCUT_FIRST; i < ICO_T_COUNT; i++) {
         CHECK(def.gp[i][0] == 0 && def.mouse[i][0] == 0 && def.kb2[i][0] == 0);
     }
@@ -2254,7 +2256,8 @@ static void test_shortcuts(void)
     b = def;
     CHECK(ico_bindings_set(&b, "kb2.state_save", "F7") == -1 && b.kb2[ICO_T_STATE_SAVE][0] == 0);
     CHECK(ico_bindings_set(&b, "kb2.achievements_page", "F7") == -1);
-    CHECK(!ico_kb2_row_read(ICO_T_STATE_SAVE) && !ico_kb2_row_read(ICO_T_ACH_PAGE));
+    CHECK(!ico_kb2_row_read(ICO_T_STATE_SAVE) && !ico_kb2_row_read(ICO_T_ACH_PAGE) &&
+          !ico_kb2_row_read(ICO_T_FAST_FORWARD));
 
     /* the step: a key sets its bit and nothing of the pad frame; let go,
        nothing */
@@ -2270,6 +2273,10 @@ static void test_shortcuts(void)
     r.key[ICO_KEY_F9] = r.key[ICO_KEY_F6] = 1;
     ico_bindings_step(&b, &r, &v);
     CHECK(b.shortcut_down == 13u);
+    blank(&r);
+    r.key[ICO_KEY_F8] = 1;
+    ico_bindings_step(&b, &r, &v);
+    CHECK(b.shortcut_down == 32u && v.buttons == quiet.buttons);
     blank(&r);
     ico_bindings_step(&b, &r, &v);
     CHECK(b.shortcut_down == 0);
@@ -2382,6 +2389,7 @@ static void test_shortcuts(void)
        file gives F7 to something else (a button, a shortcut, walk, Yorda's
        keys), which keeps it alone; the file's own quick_save line stands */
     CHECK(b.kb[ICO_T_QUICK_SAVE][0] == ICO_KEY_F7);
+    CHECK(b.kb[ICO_T_FAST_FORWARD][0] == 0); /* the same for Fast forward's F8: given above */
     {
         static const struct {
             const char *text;
@@ -2400,12 +2408,13 @@ static void test_shortcuts(void)
             CHECK(t != NULL && ico_input_apply_toml(&b, t) == 0);
             ico_toml_free(t);
             CHECK(b.kb[ICO_T_QUICK_SAVE][0] == old[i].key && b.kb[ICO_T_QUICK_SAVE][1] == 0);
+            CHECK(b.kb[ICO_T_FAST_FORWARD][0] == (old[i].key == ICO_KEY_F8 ? 0 : ICO_KEY_F8));
         }
     }
     b = def;
 
     /* the writer: a file that changed nothing gains no line (the defaults
-       F5 / F7 / F9 / F6 are not written); a changed row writes its line, a
+       F5 / F7 / F9 / F6 / F8 are not written); a changed row writes its line, a
        cleared one "none" */
     remove(kShortcutFile);
     ico_config_reset(kShortcutFile, "");

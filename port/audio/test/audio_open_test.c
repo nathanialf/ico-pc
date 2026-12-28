@@ -171,6 +171,16 @@ static void test_opens_late(void)
         CHECK(n == (uint64_t)want, "vsync %d while opening rendered %llu frames, want %d", i,
               (unsigned long long)n, want);
         CHECK(open_pending && mode == ICO_AUDIO_MODE_SYNC, "vsync %d: adopted early", i);
+        /* a faster game's further steps (ico_audio_host_skip_vsync): no
+           frame, and the next vsync's count goes on where it was */
+        {
+            const unsigned at = vsync_index;
+
+            ico_audio_host_skip_vsync(1);
+            CHECK(vsync() == 0 && vsync() == 0 && vsync_index == at,
+                  "vsync %d: a further step gave the audio a vsync", i);
+            ico_audio_host_skip_vsync(0);
+        }
     }
     open_gate();
     CHECK(ico_audio_sdl_open_wait_ms(5000), "the fake open did not return");

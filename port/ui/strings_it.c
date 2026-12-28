@@ -790,6 +790,9 @@ const char *const
                     "Questa versione del gioco non dà suggerimenti, quindi non cambia nulla.",
                 [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
                     "In questa versione del gioco la visuale non si muove durante i filmati, quindi non cambia nulla. Gli obiettivi restano attivi.",
+                [UI_STR_OPT_GAME_SPEED] = ("Velocità di gioco"),
+                [UI_STR_GAME_SPEED_NOTE] =
+                    ("La velocità del gioco mentre giochi. Filmati, scene e menu mantengono la loro. La scorciatoia Avanti veloce la attiva e la disattiva."),
                 [UI_STR_OPT_ZOOM_KEEP] = "Mantieni lo zoom tra le inquadrature",
                 [UI_STR_ZOOM_KEEP_NOTE] =
                     ("Nei filmati, la visuale avvicinata con R2 (o con Alterna) resta "
@@ -1003,6 +1006,7 @@ const char *const
                 [UI_STR_REMAP_STATE_LOAD] = ("Carica stato"),
                 [UI_STR_REMAP_STATES_PAGE] = ("Pagina Stati salvati"),
                 [UI_STR_REMAP_ACH_PAGE] = ("Pagina Obiettivi"),
+                [UI_STR_REMAP_FAST_FORWARD] = ("Avanti veloce"),
                 [UI_STR_GRAPHICS_RESTART_REFUSED] =
                     ("Cambiare renderer riavvia il gioco, e questo momento non si può salvare. Cambialo dalla schermata del titolo."),
                 [UI_STR_START_PICK] = "Scegli l’immagine del disco di ICO",

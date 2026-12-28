@@ -739,6 +739,9 @@ const char *const
                 "Cette version du jeu ne donne aucun indice : cela ne change rien.",
             [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
                 "Dans cette version du jeu, on ne peut pas regarder autour pendant les cinématiques : cela ne change rien. Les succès restent actifs.",
+            [UI_STR_OPT_GAME_SPEED] = ("Vitesse du jeu"),
+            [UI_STR_GAME_SPEED_NOTE] =
+                ("La vitesse du jeu pendant que vous jouez. Les cinématiques, les menus et les films gardent la leur. Le raccourci Avance rapide l’active et la coupe."),
             [UI_STR_OPT_ZOOM_KEEP] = "Garder le zoom entre les plans",
             [UI_STR_ZOOM_KEEP_NOTE] =
                 ("Dans les cinématiques, le zoom maintenu avec R2 (ou activé en "
@@ -997,6 +1000,7 @@ const char *const
             [UI_STR_REMAP_STATE_LOAD] = ("Charger l'état"),
             [UI_STR_REMAP_STATES_PAGE] = ("Page des états sauvegardés"),
             [UI_STR_REMAP_ACH_PAGE] = ("Page des succès"),
+            [UI_STR_REMAP_FAST_FORWARD] = ("Avance rapide"),
             [UI_STR_GRAPHICS_RESTART_REFUSED] =
                 ("Changer de rendu redémarre le jeu, et ce moment ne peut pas être sauvegardé. Changez-le depuis l’écran titre."),
             [UI_STR_START_PICK] = "Choisissez votre image disque d’ICO",

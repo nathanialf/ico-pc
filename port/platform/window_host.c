@@ -56,8 +56,10 @@
 #include "sched.h"
 #include "settings.h"
 #include "settings_journey.h"
+#include "settings_states_key.h" /* ui_state_key_busy */
 #include "shortcuts.h"
 #include "window_shortcuts.h" /* the shortcuts' presses: shortcut_dispatch */
+#include "window_speed.h"     /* Game speed: the steps of a pace */
 #include "start_music_host.h" /* the start-up screen's music */
 #include "startup_retry.h"
 #include "texpack.h"
@@ -1892,8 +1894,15 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
 static int orig_gate(int keep, bool busy)
 {
     window_change_paused(true);
-    const int g =
-        window_orig_gate(keep, busy, SDL_GetTicksNS(), s_deadline, s_pres.paceHz, s_pres.gpuNs);
+    if (window_speed_leave(keep)) {
+        return window_orig_leave(SDL_GetTicksNS());
+    }
+    const int g = window_orig_gate(keep, busy, SDL_GetTicksNS(),
+                                   window_speed_due(s_deadline, window_period_ns(s_pres.paceHz)),
+                                   s_pres.paceHz, s_pres.gpuNs);
+    if (g == RD_GATE_PRESENT) {
+        window_speed_shown();
+    }
     if (g == RD_GATE_WAIT) {
         SDL_DelayNS(200000); /* asked again (pace_policy.h pace_original_ask) */
     }
@@ -3764,6 +3773,7 @@ int ico_window_pump(void)
 
             capture_state(&cs);
             ico_input_sdl_set_touch_scene(cs.layout == ICO_CAPTURE_LAYOUT_SCENE || cs.movie);
+            window_speed_play(ico_start_opens_pause(&cs) && !ui_state_key_busy());
         }
         pointer_visibility(); /* the pointer in the menus */
         pump_slow("captures and the pointer", t1);
@@ -3780,7 +3790,9 @@ int ico_window_pump(void)
        the mode); the presenter draws them on its overlay at each present
        (port/ui/ui_host.c) */
     ui_popup_set_vsync_hz(ico_host_vsync_hz());
-    ui_host_vsync(ico_host_main_ticks());
+    if (!window_speed_further()) { /* real time: once a pace */
+        ui_host_vsync(ico_host_main_ticks());
+    }
     s_pres.pumpMs = (double)(SDL_GetTicksNS() - t0) / 1e6;
     s_pres.pumpSumMs += s_pres.pumpMs;
     window_long_call_state(s_window);
@@ -5279,6 +5291,7 @@ void window_pace_log(Uint64 now)
         s_blockKind = window_scene_dominant(&s_sceneShare);
         window_scene_reset(&s_sceneShare);
     }
+    window_speed_block();
     window_hold_block(s_pres.stepSumMs, s_pres.stepCount, s_pres.stepMaxMs, s_pres.paceHz,
                       s_perf.ph.total, s_perf.ph.n, !rd_interpolation_active(), fr);
     window_log_cost_mark("the hold line");
@@ -5457,6 +5470,13 @@ void ico_window_pace(int hz)
     const Uint64 now = SDL_GetTicksNS();
     const uint64_t cpuNow = cpu_place_thread_cpu_ns();
 
+    if (window_speed_more(now, s_deadline, window_period_ns(hz))) {
+        /* Game speed: another step before this pace (speed_group.h); the
+           step time below is then the group's */
+        s_pres.statVsyncs++;
+        perf_drain();
+        return;
+    }
     /* Frame rate Original's picture the step made (handed over, replayed
        inside it, or left out), for the slow-step line and the pacing */
     s_pres.postHave = rd_frame_post_last_take(&s_pres.post);
@@ -5481,7 +5501,7 @@ void ico_window_pace(int hz)
         }
         scene_note_step(ms);
         ico_render_thread_note_game_core(); /* the 10 s line's cores */
-        if (s_pres.slowMs > 0.0 && ms > window_slow_step_ms()) {
+        if (s_pres.slowMs > 0.0 && ms > window_slow_step_ms() * window_speed_steps()) {
             slow_step(ms, cpuMs);
         }
         /* a late step the audio held sound back in: what it was doing */

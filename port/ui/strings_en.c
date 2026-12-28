@@ -1051,6 +1051,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("Load state"),
     [UI_STR_REMAP_STATES_PAGE] = ("Save states page"),
     [UI_STR_REMAP_ACH_PAGE] = ("Achievements page"),
+    [UI_STR_REMAP_FAST_FORWARD] = ("Fast forward"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("Changing the renderer restarts the game, and this moment cannot be saved. Change it from the title screen."),
     [UI_STR_START_PICK] = "Choose your ICO disc image",
@@ -1076,4 +1077,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_STATES_ACT_BACK_NOTE] =
         "Puts back the state Quick save replaced. The one here now is kept the same way.",
     [UI_STR_STATES_BROUGHT_BACK] = "Slot %d has its earlier state again",
+    [UI_STR_OPT_GAME_SPEED] = ("Game speed"),
+    [UI_STR_GAME_SPEED_NOTE] =
+        ("How fast the game runs while you play. Cutscenes, menus and films keep their own speed. The Fast forward shortcut switches it on and off."),
 };

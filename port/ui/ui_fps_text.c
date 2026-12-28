@@ -12,8 +12,35 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "font.h"      /* the plain form */
+#include "font.h" /* the plain form */
+#include "strings.h"
 #include "menu_font.h" /* the outlined form: the menus' lettering */
+
+static int s_fpsSpeedMark = 1;
+
+void ui_fps_set_speed(int speed)
+{
+    __atomic_store_n(&s_fpsSpeedMark, speed, __ATOMIC_RELAXED);
+}
+
+int ui_fps_speed(void)
+{
+    return __atomic_load_n(&s_fpsSpeedMark, __ATOMIC_RELAXED);
+}
+
+void ui_fps_words(char *buf, size_t size, int n, int speed)
+{
+    char mark[16] = "";
+
+    if (speed > 1) {
+        snprintf(mark, sizeof(mark), "%dx", speed);
+    }
+    if (n > 0) {
+        snprintf(buf, size, "%d %s%s%s", n, ui_str(UI_STR_FPS_UNIT), mark[0] ? "  " : "", mark);
+    } else {
+        snprintf(buf, size, "%s", mark);
+    }
+}
 
 int ui_fps_outlined(void)
 {

@@ -746,6 +746,9 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] = "這個版本的遊戲沒有提示，所以不會有任何改變。",
     [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
         "這個版本的過場動畫本來就不能環顧四周，所以不會有任何改變。成就維持開啟。",
+    [UI_STR_OPT_GAME_SPEED] = ("遊戲速度"),
+    [UI_STR_GAME_SPEED_NOTE] =
+        ("遊玩時的遊戲速度。過場動畫、選單與影片維持原本的速度。可用「快轉」按鍵開啟或關閉。"),
     [UI_STR_OPT_ZOOM_KEEP] = "切換鏡頭時保持拉近",
     [UI_STR_ZOOM_KEEP_NOTE] =
         "過場動畫中，按住 R2（或以切換開啟）拉近的鏡頭，在畫面切換時不會恢復。",
@@ -935,6 +938,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("讀取狀態"),
     [UI_STR_REMAP_STATES_PAGE] = ("存檔狀態畫面"),
     [UI_STR_REMAP_ACH_PAGE] = ("成就畫面"),
+    [UI_STR_REMAP_FAST_FORWARD] = ("快轉"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("切換繪圖器會重新啟動遊戲，但此刻無法保存。請在標題畫面切換。"),
     [UI_STR_START_PICK] = "請選擇 ICO 的光碟映像",

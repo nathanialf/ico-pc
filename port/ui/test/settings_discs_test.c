@@ -159,7 +159,7 @@ static const Expect *expectFor(const char *slug)
 static const UiSettingsOpt kEveryDisc[] = {
     UI_OPT_MENU_LANGUAGE, UI_OPT_BRIGHTNESS,   UI_OPT_VIBRATION,       UI_OPT_STICK_FIX,
     UI_OPT_DOOR_FIX,      UI_OPT_SKIP_OPENING, UI_OPT_SECOND_CARD,     UI_OPT_OUTPUT,
-    UI_OPT_DEVELOPER,     UI_OPT_VAR_WEAPON,   UI_OPT_BUTTON_PICTURES,
+    UI_OPT_DEVELOPER,     UI_OPT_VAR_WEAPON,   UI_OPT_BUTTON_PICTURES, UI_OPT_GAME_SPEED,
 };
 
 /* the New Game draft's rows (Customize's three pages), every one on every

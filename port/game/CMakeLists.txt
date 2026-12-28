@@ -34,9 +34,11 @@
 # Permadeath, No Shadows, its save-state block; difficulty_file.c: its
 # sidecar, difficulty.toml.  Neither names a game symbol.  no_shadows.c: No
 # Shadows' counters and log lines for its game-side hooks (no_shadows.h).
+# game_speed.c: Game speed and Fast forward's switch ([gameplay] game_speed,
+# game_speed.h); it names no game symbol
 add_library(ico_options STATIC options.c video_options.c photo_mode.c appearance.c door_grace.c
             variants.c yorda_trip.c ico_rows.c difficulty.c difficulty_file.c no_shadows.c
-            zoom_toggle.c camera_reset.c yorda_look.c game_journal.c)
+            zoom_toggle.c camera_reset.c yorda_look.c game_journal.c game_speed.c)
 target_include_directories(ico_options PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}"
                            "${CMAKE_SOURCE_DIR}/port/render")
 target_compile_options(ico_options PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
@@ -595,6 +597,18 @@ target_compile_definitions(zoom_toggle_test PRIVATE
     ICO_CAMERA_ROOT_SRC="${CMAKE_SOURCE_DIR}/ico2/omori/src/camera-root.c")
 if(ICO_RUN_TESTS)
     add_test(NAME zoom_toggle COMMAND zoom_toggle_test)
+endif()
+
+# game_speed: Game speed's keys, the row's step and Fast forward's switch
+# (game_speed.h); neither key in ICO_SIM_KEYS (a text scan). CPU only.
+add_executable(game_speed_test test/game_speed_test.c ../platform/host_config.c)
+target_include_directories(game_speed_test PRIVATE "${CMAKE_SOURCE_DIR}/port/platform")
+target_compile_options(game_speed_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_link_libraries(game_speed_test PRIVATE ico_options)
+target_compile_definitions(game_speed_test PRIVATE
+    ICO_SIM_KEYS_SRC="${CMAKE_SOURCE_DIR}/port/platform/sim_keys.c")
+if(ICO_RUN_TESTS)
+    add_test(NAME game_speed COMMAND game_speed_test)
 endif()
 
 # Keep stage settings between areas (stage_tool_keep.h): the module and the

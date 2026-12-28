@@ -187,23 +187,25 @@ static void testBuild(void)
         UI_STR_OPT_TOUCH_MODE, UI_STR_OPT_TOUCH_SIZE,  UI_STR_OPT_TOUCH_OPACITY,
         UI_STR_OPT_TOUCH_EDIT, UI_STR_OPT_TOUCH_SNAP,  UI_STR_OPT_TOUCH_GRID,
         UI_STR_TOUCH_RESET,    UI_STR_TOUCH_RESET_ALL, UI_STR_BACK};
-    /* Gameplay: its own seven rows, the two pages' links, the pause menu's
+    /* Gameplay: its own eight rows, the two pages' links, the pause menu's
        Difficulty link, Back */
-    static const int gameOpts[] = {UI_OPT_STICK_FIX,   UI_OPT_DOOR_FIX, UI_OPT_SECOND_CARD,
-                                   UI_OPT_FILM_EFFECT, UI_OPT_PLAYERS,  UI_OPT_VAR_SWORD_COLOUR,
-                                   UI_OPT_VAR_WEAPON,  UI_OPT_LINK,     UI_OPT_LINK,
-                                   UI_OPT_LINK,        UI_OPT_BACK};
-    static const int gameStrs[] = {UI_STR_OPT_STICK_FIX,
-                                   UI_STR_OPT_DOOR_FIX,
-                                   UI_STR_OPT_SECOND_CARD,
-                                   UI_STR_OPT_FILM_EFFECT,
-                                   UI_STR_OPT_PLAYERS,
-                                   UI_STR_OPT_VAR_SWORD_COLOUR,
-                                   UI_STR_OPT_VAR_WEAPON,
-                                   UI_STR_SECTION_CHAINS,
-                                   UI_STR_SECTION_CUTSCENES,
-                                   UI_STR_DIFF_LINK,
-                                   UI_STR_BACK};
+    static const int gameOpts[] = {UI_OPT_STICK_FIX,
+                                   UI_OPT_DOOR_FIX,
+                                   UI_OPT_SECOND_CARD,
+                                   UI_OPT_GAME_SPEED,
+                                   UI_OPT_FILM_EFFECT,
+                                   UI_OPT_PLAYERS,
+                                   UI_OPT_VAR_SWORD_COLOUR,
+                                   UI_OPT_VAR_WEAPON,
+                                   UI_OPT_LINK,
+                                   UI_OPT_LINK,
+                                   UI_OPT_LINK,
+                                   UI_OPT_BACK};
+    static const int gameStrs[] = {
+        UI_STR_OPT_STICK_FIX,        UI_STR_OPT_DOOR_FIX,    UI_STR_OPT_SECOND_CARD,
+        UI_STR_OPT_GAME_SPEED,       UI_STR_OPT_FILM_EFFECT, UI_STR_OPT_PLAYERS,
+        UI_STR_OPT_VAR_SWORD_COLOUR, UI_STR_OPT_VAR_WEAPON,  UI_STR_SECTION_CHAINS,
+        UI_STR_SECTION_CUTSCENES,    UI_STR_DIFF_LINK,       UI_STR_BACK};
     static const int chainOpts[] = {UI_OPT_NATURAL_CHAINS, UI_OPT_VAR_CHAIN_SPEED,
                                     UI_OPT_VAR_CHAIN_DAMPING, UI_OPT_BACK};
     static const int chainStrs[] = {UI_STR_OPT_NATURAL_CHAINS, UI_STR_OPT_VAR_CHAIN_SPEED,
@@ -309,7 +311,7 @@ static void testBuild(void)
                   lt_ext_prop(cl[20])->right == ui_settings_page_layout(UI_PAGE_TOUCH),
               "Touch screen opens its page");
     }
-    CHECK(labelsAre(UI_PAGE_GAMEPLAY, gameOpts, gameStrs, 11), "gameplay rows");
+    CHECK(labelsAre(UI_PAGE_GAMEPLAY, gameOpts, gameStrs, 12), "gameplay rows");
     CHECK(labelsAre(UI_PAGE_CHAINS, chainOpts, chainStrs, 4), "Gameplay > Chains rows");
     CHECK(labelsAre(UI_PAGE_CUTSCENES, cutOpts, cutStrs, 5), "Gameplay > Cutscenes rows");
     CHECK(labelsAre(UI_PAGE_CUSTOMIZE, custOpts, custStrs, 6), "Customize rows");
@@ -324,15 +326,15 @@ static void testBuild(void)
         static const UiSettingsPage kCust[3] = {UI_PAGE_SHADOWS, UI_PAGE_COMBAT, UI_PAGE_RULES};
         int gl[16], go[16];
         const int gn = ui_settings_page_rows(UI_PAGE_GAMEPLAY, gl, go, NULL, 16);
-        CHECK(gn == 11, "Gameplay: eleven rows (%d)", gn);
-        for (int k = 0; k < 2 && gn == 11; k++) {
-            CHECK(go[7 + k] == UI_OPT_LINK &&
-                      lt_ext_prop(gl[7 + k])->right == ui_settings_page_layout(kSub[k]),
-                  "Gameplay row %d opens page %d", 7 + k, kSub[k]);
+        CHECK(gn == 12, "Gameplay: twelve rows (%d)", gn);
+        for (int k = 0; k < 2 && gn == 12; k++) {
+            CHECK(go[8 + k] == UI_OPT_LINK &&
+                      lt_ext_prop(gl[8 + k])->right == ui_settings_page_layout(kSub[k]),
+                  "Gameplay row %d opens page %d", 8 + k, kSub[k]);
         }
         /* the Difficulty link opens Customize (read-only), from Gameplay only */
-        CHECK(gn == 11 && go[9] == UI_OPT_LINK &&
-                  lt_ext_prop(gl[9])->right == ui_settings_page_layout(UI_PAGE_CUSTOMIZE),
+        CHECK(gn == 12 && go[10] == UI_OPT_LINK &&
+                  lt_ext_prop(gl[10])->right == ui_settings_page_layout(UI_PAGE_CUSTOMIZE),
               "Gameplay's Difficulty link opens Customize");
         const int cn = ui_settings_page_rows(UI_PAGE_CUSTOMIZE, gl, go, NULL, 16);
         CHECK(cn == 6, "Customize: six rows (%d)", cn);
@@ -5099,7 +5101,7 @@ static void testRemapShortcuts(void)
 {
     const int hints = !ICO_NTSCAUG6JUN26;
     /* the order */
-    CHECK(ui__remap_items(1) == 24 + 1 + 5 + 1 + 2 && ui__remap_items(0) == 24 + 1 + 5 + 2,
+    CHECK(ui__remap_items(1) == 24 + 1 + 6 + 1 + 2 && ui__remap_items(0) == 24 + 1 + 6 + 2,
           "the items (%d, %d)", ui__remap_items(1), ui__remap_items(0));
     CHECK(ui__remap_item(0, hints) == ICO_T_CROSS &&
               ui__remap_item(23, hints) == ICO_T_RSTICK_RIGHT &&
@@ -5107,12 +5109,13 @@ static void testRemapShortcuts(void)
               ui__remap_item(25, hints) == ICO_T_STATE_SAVE &&
               ui__remap_item(26, hints) == ICO_T_QUICK_SAVE &&
               ui__remap_item(27, hints) == ICO_T_STATE_LOAD &&
-              ui__remap_item(29, hints) == ICO_T_ACH_PAGE,
-          "pad rows, heading, the five shortcuts");
-    CHECK(ui__remap_item(30, 1) == ICO_T_HINT && ui__remap_item(31, 1) == UI__REMAP_RESET &&
-              ui__remap_item(32, 1) == UI__REMAP_BACK && ui__remap_item(33, 1) == UI__REMAP_NONE,
+              ui__remap_item(29, hints) == ICO_T_ACH_PAGE &&
+              ui__remap_item(30, hints) == ICO_T_FAST_FORWARD,
+          "pad rows, heading, the six shortcuts");
+    CHECK(ui__remap_item(31, 1) == ICO_T_HINT && ui__remap_item(32, 1) == UI__REMAP_RESET &&
+              ui__remap_item(33, 1) == UI__REMAP_BACK && ui__remap_item(34, 1) == UI__REMAP_NONE,
           "with hints: the hint last, Reset, Back");
-    CHECK(ui__remap_item(30, 0) == UI__REMAP_RESET && ui__remap_item(31, 0) == UI__REMAP_BACK &&
+    CHECK(ui__remap_item(31, 0) == UI__REMAP_RESET && ui__remap_item(32, 0) == UI__REMAP_BACK &&
               ui__remap_item(-1, 0) == UI__REMAP_NONE,
           "without hints: Reset after the shortcuts");
     {
@@ -5131,7 +5134,7 @@ static void testRemapShortcuts(void)
     }
     /* the labels fit, in every language */
     for (int g = 0; g < UI_LANG_COUNT; g++) {
-        for (int id = UI_STR_REMAP_SHORTCUTS; id <= UI_STR_REMAP_ACH_PAGE; id++) {
+        for (int id = UI_STR_REMAP_SHORTCUTS; id <= UI_STR_REMAP_FAST_FORWARD; id++) {
             const char *t = ui_str_in((UiLang)g, (UiStrId)id);
             CHECK(t != NULL && t[0] != '\0' && ui_measure_menu_text(24.0f * 0.6f, t) <= 180.0f,
                   "language %d: string %d fits the remap label (%.1f)", g, id,
@@ -5165,8 +5168,9 @@ static void testRemapShortcuts(void)
     frame(0);
     ico_input_note_press(ICO_SRC_KEY, ICO_KEY_F8);
     frame(0);
-    CHECK(b->kb[ICO_T_ACH_PAGE][0] == ICO_KEY_F8 && b->kb[ICO_T_ACH_PAGE][1] == 0,
-          "Achievements page: F8 (%d)", b->kb[ICO_T_ACH_PAGE][0]);
+    CHECK(b->kb[ICO_T_ACH_PAGE][0] == ICO_KEY_F8 && b->kb[ICO_T_ACH_PAGE][1] == 0 &&
+              b->kb[ICO_T_FAST_FORWARD][0] == 0,
+          "Achievements page: F8, Fast forward none (%d)", b->kb[ICO_T_ACH_PAGE][0]);
     for (int i = 0; i < UI_REMAP_COOLDOWN_TICKS + 2; i++) {
         frame(0);
     }
@@ -5190,7 +5194,7 @@ static void testRemapShortcuts(void)
               strcmp(ico_config_get_string("input.kb.state_save", ""), "none") == 0 &&
               ico_config_get_string("input.kb.state_load", NULL) == NULL &&
               ico_config_get_string("input.kb.states_page", NULL) == NULL,
-          "the two changed rows written, the others not");
+          "the changed rows written, the others not");
     /* Reset: F5 back, F8 gone */
     const int remap2 = openLink(ctlL, UI_PAGE_CONTROLS, UI_PAGE_REMAP);
     const int resetItem = ui__remap_items(hints) - 2;
@@ -5200,10 +5204,11 @@ static void testRemapShortcuts(void)
     cur = lt_ext_row_text(lt_ext_layout(remap2)->curItem);
     CHECK(strcmp(cur, ui_str(UI_STR_REMAP_RESET)) == 0, "on Reset (%s)", cur);
     press(lt_ext_confirm_button());
-    CHECK(b->kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F5 && b->kb[ICO_T_ACH_PAGE][0] == 0 &&
-              b->kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9 &&
-              b->kb[ICO_T_STATES_PAGE][0] == ICO_KEY_F6 && b->kb[ICO_T_QUICK_SAVE][0] == ICO_KEY_F7,
-          "Reset: F5, F7, F9, F6, none");
+    CHECK(
+        b->kb[ICO_T_STATE_SAVE][0] == ICO_KEY_F5 && b->kb[ICO_T_ACH_PAGE][0] == 0 &&
+            b->kb[ICO_T_STATE_LOAD][0] == ICO_KEY_F9 && b->kb[ICO_T_STATES_PAGE][0] == ICO_KEY_F6 &&
+            b->kb[ICO_T_QUICK_SAVE][0] == ICO_KEY_F7 && b->kb[ICO_T_FAST_FORWARD][0] == ICO_KEY_F8,
+        "Reset: F5, F7, F9, F6, none, F8");
     press(0x10);
     CHECK(settle(ctlL, 60), "Remap: back again");
     useConfig("version = 1\n");

@@ -12,13 +12,15 @@ static unsigned s_prev;       /* the last snapshot's held bits */
 static unsigned s_latched;    /* presses not taken yet */
 static unsigned s_latchedPos; /* their positional bits */
 static unsigned long s_presses[ICO_T_SHORTCUTS];
-static char s_said[256]; /* the last `input: shortcuts:` text */
+static char s_said[320]; /* the last `input: shortcuts:` text */
 static int s_saidOnce;
 
-static const char *const kLogNames[ICO_T_SHORTCUTS] = {"save state", "quick save", "load state",
-                                                       "save states page", "achievements page"};
-static const char *const kTitles[ICO_T_SHORTCUTS] = {"Save state", "Quick save", "Load state",
-                                                     "Save states page", "Achievements page"};
+static const char *const kLogNames[ICO_T_SHORTCUTS] = {"save state",        "quick save",
+                                                       "load state",        "save states page",
+                                                       "achievements page", "fast forward"};
+static const char *const kTitles[ICO_T_SHORTCUTS] = {"Save state",        "Quick save",
+                                                     "Load state",        "Save states page",
+                                                     "Achievements page", "Fast forward"};
 
 unsigned ico_shortcuts_note(unsigned down, unsigned positional)
 {

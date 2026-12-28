@@ -454,12 +454,13 @@ void window_hold_block_line(unsigned long long heldMs, double stepAvgMs, double 
 /* Frame rate Original's counts for the block (window_orig_*): the steps
    late, the frames not presented by reason */
 static unsigned s_origLate, s_origSkipLate, s_origSkipBusy;
+static unsigned s_origSkipFast;     /* a faster game's frames past one a period */
 static PlaySkips s_origRuns;        /* the longest run left out (play_note.h) */
 static PaceOrigAsk s_origAsk;       /* a close's asks, the tick before it */
 static unsigned long long s_heldAt; /* ico_audio_sdl_held_ms at the last block's end */
 
 /* the simulation's period at hz (host_loop.c's: PAL 20 ms, NTSC 16.683 ms) */
-static uint64_t period_ns(int hz)
+uint64_t window_period_ns(int hz)
 {
     return hz == 50 ? 20000000ull : 16683333ull;
 }
@@ -472,7 +473,7 @@ _Static_assert((int)PIC_BUSY_RENDER == (int)RD_BUSY_RENDER &&
 int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz, uint64_t gpuNs)
 {
     pace_original_gpu(&s_origAsk, gpuNs, rd_original_rest_ns());
-    switch (pace_original_ask(&s_origAsk, keep != 0, busy, nowNs, dueNs, period_ns(hz),
+    switch (pace_original_ask(&s_origAsk, keep != 0, busy, nowNs, dueNs, window_period_ns(hz),
                               rd_original_reads_ago_ns(), rd_original_ended_ago_ns(),
                               rd_thread_read_wait_ns())) {
     case PACE_ORIG_WAIT:
@@ -494,6 +495,14 @@ int window_orig_gate(int keep, bool busy, uint64_t nowNs, uint64_t dueNs, int hz
     }
 }
 
+int window_orig_leave(uint64_t nowNs)
+{
+    s_origSkipFast++;
+    play_skips_note(&s_origRuns, false, nowNs);
+    pic_log_window_hold(true, PIC_RULE_ORIG_LATE, 1u);
+    return RD_GATE_LATE;
+}
+
 void window_orig_slept(uint64_t ns)
 {
     pace_original_slept(&s_origAsk, ns);
@@ -511,22 +520,29 @@ unsigned window_orig_skip_busy(void)
 
 const char *window_orig_words(bool original)
 {
-    static char words[480];
+    static char words[560];
     char runs[128];
     /* the frames handed over while the picture before waited for its GPU
        end on the submit thread (rd.h rd_thread_gpu_wait_posts_take: the
        GPU's end first, issue 179), taken every block */
     const unsigned beside = rd_thread_gpu_wait_posts_take();
 
+    char fast[64] = "";
+
     words[0] = '\0';
     if (original) {
+        if (s_origSkipFast != 0) {
+            snprintf(fast, sizeof(fast), ", a second one in a period of the faster game %u",
+                     s_origSkipFast);
+        }
         play_skips_take(&s_origRuns, runs, sizeof(runs));
         snprintf(words, sizeof(words),
                  "; steps late %u (frames not presented %u: the step late %u, the render thread "
-                 "busy %u; frames handed over while the picture before waited for its GPU work "
+                 "busy %u%s; frames handed over while the picture before waited for its GPU work "
                  "%u; frames that waited for the rest of the picture before %u, %.1f ms in all%s)",
-                 s_origLate, s_origSkipLate + s_origSkipBusy, s_origSkipLate, s_origSkipBusy,
-                 beside, s_origAsk.waited, (double)s_origAsk.waitedNs / 1e6, runs);
+                 s_origLate, s_origSkipLate + s_origSkipBusy + s_origSkipFast, s_origSkipLate,
+                 s_origSkipBusy, fast, beside, s_origAsk.waited, (double)s_origAsk.waitedNs / 1e6,
+                 runs);
     }
     s_origAsk.waited = 0;
     s_origAsk.waitedNs = 0;
@@ -537,7 +553,7 @@ void window_hold_block(double stepSumMs, unsigned steps, double stepMaxMs, int h
                        double replaySumMs, unsigned replays, bool original, const char *rateName)
 {
     const unsigned long long held = ico_audio_sdl_held_ms();
-    const double periodMs = (double)period_ns(hz) / 1e6;
+    const double periodMs = (double)window_period_ns(hz) / 1e6;
     /* the replays' block mean, the submit thread's submit and present
        included (rd_perf.c rd__perf_submit_times): at Original the picture
        is handed over, its time no longer the step's own */
@@ -547,7 +563,7 @@ void window_hold_block(double stepSumMs, unsigned steps, double stepMaxMs, int h
                            stepMaxMs - periodMs, periodMs, picture,
                            original ? "Original" : rateName);
     s_heldAt = held;
-    s_origLate = s_origSkipLate = s_origSkipBusy = 0;
+    s_origLate = s_origSkipLate = s_origSkipBusy = s_origSkipFast = 0;
 }
 
 const char *window_tiler_words(void)

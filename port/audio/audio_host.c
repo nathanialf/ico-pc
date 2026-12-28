@@ -517,10 +517,20 @@ void ico_audio_host_init(void)
 #endif
 }
 
+static int s_skipVsync; /* ico_audio_host_skip_vsync */
+
+void ico_audio_host_skip_vsync(int on)
+{
+    s_skipVsync = on != 0;
+}
+
 void ico_audio_host_vsync(int hz)
 {
     int frames;
 
+    if (s_skipVsync) {
+        return;
+    }
     if (!started) {
         ico_audio_host_init();
     }

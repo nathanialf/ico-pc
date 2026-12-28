@@ -777,6 +777,9 @@ const char *const ui_strings_es[UI_STR_COUNT] =
             "Esta versión del juego no da pistas, así que no cambia nada.",
         [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
             "En esta versión del juego la cámara no se mueve durante las escenas, así que no cambia nada. Los logros siguen activos.",
+        [UI_STR_OPT_GAME_SPEED] = ("Velocidad del juego"),
+        [UI_STR_GAME_SPEED_NOTE] =
+            ("La velocidad del juego mientras juegas. Las escenas, los menús y los vídeos conservan la suya. El atajo Avance rápido la activa y la desactiva."),
         [UI_STR_OPT_ZOOM_KEEP] = "Mantener el zoom entre planos",
         [UI_STR_ZOOM_KEEP_NOTE] =
             ("En las escenas, el acercamiento que mantienes con R2 (o activas "
@@ -985,6 +988,7 @@ const char *const ui_strings_es[UI_STR_COUNT] =
         [UI_STR_REMAP_STATE_LOAD] = ("Cargar estado"),
         [UI_STR_REMAP_STATES_PAGE] = ("Página de estados guardados"),
         [UI_STR_REMAP_ACH_PAGE] = ("Página de logros"),
+        [UI_STR_REMAP_FAST_FORWARD] = ("Avance rápido"),
         [UI_STR_GRAPHICS_RESTART_REFUSED] =
             ("Cambiar el renderizador reinicia el juego y este momento no se puede guardar. Cámbialo desde la pantalla de título."),
         [UI_STR_START_PICK] = "Elige tu imagen de disco de ICO",

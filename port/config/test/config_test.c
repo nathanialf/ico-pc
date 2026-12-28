@@ -662,6 +662,8 @@ static void test_first_run(void)
     /* Keep zoom between shots, off: the game as shipped */
     CHECK(ico_config_get_bool("gameplay.zoom_keep_on_cut", 1) == 0);
     CHECK(text != NULL && strstr(text, "zoom_keep_on_cut = false") != NULL);
+    CHECK(ico_config_get_int("gameplay.game_speed", 9) == 1);
+    CHECK(ico_config_get_int("gameplay.fast_forward_speed", 9) == 2);
     /* Camera reset, off: the game as shipped on every disc */
     CHECK_STR(ico_config_get_string("gameplay.camera_reset", "?"), "off");
     CHECK(text != NULL && strstr(text, "camera_reset = \"off\"") != NULL);

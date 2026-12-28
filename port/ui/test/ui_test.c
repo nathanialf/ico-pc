@@ -397,6 +397,25 @@ static void testStrings(void)
     CHECK(strcmp(ui_str(UI_STR_BACK), "Zurück") == 0, "German Back: %s", ui_str(UI_STR_BACK));
     ui_set_language(UI_LANG_EN);
     CHECK(strcmp(ui_str(UI_STR_COUNT), "") == 0, "an unknown id");
+    {
+        /* the frame rate counter's words with a faster game's mark (ui_fps.h) */
+        char w[40], n60[24];
+
+        snprintf(n60, sizeof(n60), "60 %s", ui_str(UI_STR_FPS_UNIT));
+        ui_fps_words(w, sizeof(w), 60, 1);
+        CHECK(strcmp(w, n60) == 0, "the counter alone (%s)", w);
+        ui_fps_words(w, sizeof(w), 0, 3);
+        CHECK(strcmp(w, "3x") == 0, "the mark alone (%s)", w);
+        ui_fps_words(w, sizeof(w), 60, 2);
+        CHECK(strncmp(w, n60, strlen(n60)) == 0 && strcmp(w + strlen(n60), "  2x") == 0,
+              "both (%s)", w);
+        ui_fps_words(w, sizeof(w), 0, 1);
+        CHECK(w[0] == '\0', "neither (%s)", w);
+        CHECK(ui_fps_speed() == 1, "no mark until the window sets one");
+        ui_fps_set_speed(4);
+        CHECK(ui_fps_speed() == 4, "set");
+        ui_fps_set_speed(1);
+    }
 }
 
 /* ------------------------------------------------- the layout extension */

@@ -61,6 +61,7 @@ target_sources(ico_platform PRIVATE
     memory_floor.c
     display_rate.c
     settle_size.c
+    speed_group.c
     present_hist.c
     present_latency.c
     present_stall_block.c
@@ -359,11 +360,14 @@ endif()
 # and 3040x1440 at once) settle at the display's size; a window kept smaller
 # than the display settles after the hold; one that keeps changing at the
 # bound; the display's mode in either orientation; the lines' words
+# speed_group: Game speed (speed_group.h): the steps of a pace at 1x to 4x, 1x
+# the schedule without it, a slow device's factor, the switch, the picture
+# gate's due time and one picture a period, the block's words
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
           gpu_hang diag_patience state_fiber state_frames state_guard state_proc state_port state_name state_leftover state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
           thermal_text window_scene bones_ladder pipe_resume clock_trap pin_release
-          perf_secs pace_rate settle_size)
+          perf_secs pace_rate settle_size speed_group)
     add_executable(${t}_test test/${t}_test.c)
     target_include_directories(${t}_test PRIVATE "${ICO_COMPAT_DIR}")
     target_compile_options(${t}_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

@@ -1005,6 +1005,10 @@ typedef enum UiStrId {
        look-around: its label and its note */
     UI_STR_OPT_ZOOM_KEEP,
     UI_STR_ZOOM_KEEP_NOTE,
+    /* PC port: Gameplay > Game speed ([gameplay] game_speed,
+       port/game/game_speed.h): its label and its note */
+    UI_STR_OPT_GAME_SPEED,
+    UI_STR_GAME_SPEED_NOTE,
     /* PC port: the last sentence of the Android box after the graphics
        driver stopped responding (a GPU hang or a device loss), on the
        device's own Qualcomm driver: the Options route to a Turnip driver
@@ -1240,13 +1244,14 @@ typedef enum UiStrId {
     UI_STR_ACH_NOT_ON_DISC,
     UI_STR_ACH_FROM_ACCOUNT,
     /* Options > Controls > Remap controls: the shortcuts' heading and the
-       five rows, in ICO_T_SHORTCUT_FIRST's order (settings_remap.c) */
+       six rows, in ICO_T_SHORTCUT_FIRST's order (settings_remap.c) */
     UI_STR_REMAP_SHORTCUTS,
     UI_STR_REMAP_STATE_SAVE,
     UI_STR_REMAP_QUICK_SAVE,
     UI_STR_REMAP_STATE_LOAD,
     UI_STR_REMAP_STATES_PAGE,
     UI_STR_REMAP_ACH_PAGE,
+    UI_STR_REMAP_FAST_FORWARD,
     /* Options > Graphics > Apply on Android between Vulkan and OpenGL ES,
        refused where the moment cannot be saved (the switch restarts the
        app: port/platform/gfx_trial.h) */
