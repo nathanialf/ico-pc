@@ -739,7 +739,8 @@ void rd__vu_prepass_shutdown(void);
  * rd__vis_source      the frame a shadow was made from (what decides
  *                     across draws or replays: rd_join.c, rd_fades_fold.c)
  * rd__vis_culled      a shadow's NOP at (l, i) as recorded, or NULL
- *                     (rd_store_plan.c's carried depth read) */
+ *                     (rd_store_plan.c's and rd_layer.c's carried depth
+ *                     read) */
 const RdFrame *rd__vis_frame(const RdFrame *f, int keep);
 const RdFrame *rd__vis_source(const RdFrame *f);
 const RdCmd *rd__vis_culled(const RdFrame *f, int l, uint32_t i);

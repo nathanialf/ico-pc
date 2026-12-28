@@ -624,7 +624,8 @@ target_link_libraries(rd_jitter_test PRIVATE ico_render)
 # window resolution and Auto's cap; 77 without a device.
 add_executable(rd_upscale_test test/rd_upscale_test.c)
 target_compile_options(rd_upscale_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
-target_include_directories(rd_upscale_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi")
+target_include_directories(rd_upscale_test PRIVATE "${CMAKE_SOURCE_DIR}/port/rhi"
+                                                   "${CMAKE_SOURCE_DIR}/port/shaders")
 target_link_libraries(rd_upscale_test PRIVATE ico_render)
 
 # rd_msaa_test: the anti-aliasing's MSAA epoch: MSAA4 against no

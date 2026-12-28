@@ -12,7 +12,10 @@
  *   with ICO_RD_CULL_BATCH's comparison arm: SCENE and its depth byte for
  *   byte the same, the triangles and vertex invocations drawn as stated,
  *   never a draw more, a picture shown again answered from the one before,
- *   and a wrong test seen in the picture.
+ *   and a wrong test seen in the picture.  Then at 2x from three of the
+ *   poses: the same room, with triangles marked hidden and later, with a
+ *   clip plane through it, and with every draw carrying the block of the
+ *   picture before (RD_VU_PREV): the same bytes, VELOCITY's with them.
  * 77 without a device. */
 #include <math.h>
 #include <stdio.h>
@@ -24,6 +27,7 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_native.h"
+#include "rd_velocity.h"
 #include "rd_vis.h"
 #include "rhi.h"
 #include "shader_consts.h"
@@ -268,6 +272,13 @@ static void rules(void)
 
 static RdFrame s_f;
 static uint32_t s_scene, s_mesh[2][MESHES], s_tris[MESHES];
+/* the same meshes with triangles marked hidden and later */
+static uint32_t s_marked[2][MESHES];
+
+/* what build adds to the room */
+enum { ADD_NONE = 0, ADD_MARKS, ADD_PLANE, ADD_PREV, ADDS };
+
+static int s_add;
 
 /* one flat side of nu x nv batches, corner o, edges u and v; or, for the
    last mesh, a table: boxes' tops at different heights */
@@ -330,6 +341,24 @@ static uint32_t side(uint32_t qpv, const float o[3], const float u[3], const flo
     return id;
 }
 
+/* some of the mesh's triangles hidden, some later, before its first upload */
+static void markRoomMesh(uint32_t id)
+{
+    RdMeshRec *m = rd__mesh_rec(id);
+    CHECK(m != NULL, "a marked mesh not made");
+    if (m && !m->kickMark) {
+        m->kickMark = calloc(m->vertexCount, 1);
+        m->markCount = m->kickMark ? m->vertexCount : 0u;
+    }
+    CHECK(m && m->kickMark, "no marks");
+    for (uint32_t v = 0; m && v < m->markCount; v++) {
+        if (v % (2 * (QUADS + 1)) >= 2) { /* a vertex that ends a triangle */
+            m->kickMark[v] |= v % 7 == 0 ? ICO_VU_MARK_HIDE : 0;
+            m->kickMark[v] |= v % 5 == 3 ? ICO_VU_MARK_LATER : 0;
+        }
+    }
+}
+
 static void room(void)
 {
     static const float o[MESHES][3] = {
@@ -342,6 +371,9 @@ static void room(void)
         for (int m = 0; m < MESHES; m++) {
             s_mesh[k][m] = side(k ? 4 : 3, o[m], u[m], m == 4 ? tv : v, m == 4 ? 4 : NU,
                                 m == 4 ? 6 : NV, m == 4, &s_tris[m], n[m]);
+            s_marked[k][m] = side(k ? 4 : 3, o[m], u[m], m == 4 ? tv : v, m == 4 ? 4 : NU,
+                                  m == 4 ? 6 : NV, m == 4, &s_tris[m], n[m]);
+            markRoomMesh(s_marked[k][m]);
         }
     }
 }
@@ -413,11 +445,24 @@ static void mesh(int kind, int m, const Pose *p, uint8_t clip)
     b.vu.mem[1][0] = b.vu.mem[1][1] = 4095.0f;
     b.vu.mem[1][3] = 16777215.0f;
     const uint32_t off = rd__frame_payload(&s_f, &b, (uint32_t)sizeof(b));
+    uint32_t prev = 0;
+    if (s_add == ADD_PREV) {
+        /* the picture before: the eye a little to the side */
+        float t[36][4];
+        const double e[3] = {p->e[0] - 0.1, p->e[1], p->e[2] - 0.05};
+        camera(t, e, p->yaw + 0.02, p->pitch, 420.0, 0.4, 200.0);
+        memcpy(b.vu.mem[16], t[16], 8 * sizeof(t[0]));
+        prev = RD_VU_PREV | rd__frame_payload(&s_f, &b, (uint32_t)sizeof(b));
+    }
     RdCmd *c = push(RDC_MESH);
-    c->u[0] = s_mesh[kind][m];
+    c->u[0] = s_add == ADD_MARKS ? s_marked[kind][m] : s_mesh[kind][m];
     c->u[1] = off;
     c->u[2] = (uint32_t)sizeof(b);
-    c->u[3] = p->ticks ? RD_VU_TICK_CAMERAS : 0u;
+    c->u[3] = prev | (p->ticks ? RD_VU_TICK_CAMERAS : 0u);
+    if (s_add == ADD_PLANE) {
+        c->b[5] = 2; /* rd_chain.h: drawn where y + 1 >= 0, through the walls' batches */
+        c->f[0] = 1.0f;
+    }
     c->b[0] = b.p.prog;
     c->b[1] = b.p.code;
     c->b[2] = b.p.clip;
@@ -563,6 +608,91 @@ static void poses(float scale, uint32_t *number)
     free(bad.z);
 }
 
+/* VELOCITY as the last replay left it (NULL: no velocity pass here), *moved
+   its texels a draw wrote */
+static float *velocityOf(size_t *n, uint32_t *moved)
+{
+    const RdTargetRec *t = rd__target_rec(s_scene);
+    const size_t cap = t ? (size_t)t->tw * t->th * 4u : 0u;
+    float *v = cap ? malloc(cap * sizeof(*v)) : NULL;
+    uint32_t w = 0, h = 0;
+    *n = 0;
+    *moved = 0;
+    if (!v || !rd__velocity_read(v, cap, &w, &h)) {
+        free(v);
+        return NULL;
+    }
+    *n = (size_t)w * h * 4u;
+    for (size_t i = 3; i < *n; i += 4) {
+        *moved += v[i] != 0.0f;
+    }
+    return v;
+}
+
+/* what else a draw can carry, from three of the poses (from the middle,
+   along a wall, between two ticks) */
+static void additions(float scale, uint32_t *number)
+{
+    static const char *const kAdd[ADDS] = {"nothing more", "marks", "a clip plane",
+                                           "the block before"};
+    static const int kPose[] = {1, 3, 5};
+    Shot plain = {0}, off = {0}, on = {0};
+    for (int k = 0; k < (int)(sizeof(kPose) / sizeof(kPose[0])); k++) {
+        const Pose *p = &POSES[kPose[k]];
+        for (int code = 0; code < CODES; code++) {
+            for (int add = 0; add < ADDS; add++) {
+                size_t n[2] = {0, 0};
+                uint32_t moved[2] = {0, 0};
+                float *vel[2] = {NULL, NULL};
+                s_add = add;
+                rd__velocity_set(add == ADD_PREV);
+                build(p, code ? RD_VU_CLIP_REGION : RD_VU_CLIP_SCISSOR, ++*number);
+                rd__bc_force(0);
+                shoot(add == ADD_NONE ? &plain : &off);
+                if (add == ADD_PREV) {
+                    vel[0] = velocityOf(&n[0], &moved[0]);
+                }
+                rd__bc_force(-1);
+                shoot(&on);
+                if (add == ADD_PREV) {
+                    vel[1] = velocityOf(&n[1], &moved[1]);
+                }
+                const Shot *o = add == ADD_NONE ? &plain : &off;
+                RdBcCounts c;
+                rd__bc_counts(&c);
+                printf("%.2fx, code %d, %s, with %s: %u triangles of %u, %u draws of %u, "
+                       "VELOCITY %u texels\n",
+                       (double)scale, code ? 32 : 36, p->name, kAdd[add], on.tris, o->tris,
+                       on.draws, o->draws, moved[1]);
+                CHECK(same(o, &on), "%s, code %d, %s: the picture differs with the test", p->name,
+                      code ? 32 : 36, kAdd[add]);
+                CHECK(on.tris > 0 && on.tris < o->tris && on.draws <= o->draws,
+                      "%s, code %d, %s: %u triangles of %u, %u draws of %u", p->name,
+                      code ? 32 : 36, kAdd[add], on.tris, o->tris, on.draws, o->draws);
+                CHECK(c.code[code].gapTris == 0, "%s, %s: triangles drawn through a gap", p->name,
+                      kAdd[add]);
+                CHECK((add != ADD_MARKS && add != ADD_PLANE) || !same(&plain, &off),
+                      "%s, code %d: %s changed nothing", p->name, code ? 32 : 36, kAdd[add]);
+                CHECK((vel[0] == NULL) == (vel[1] == NULL) && n[0] == n[1] &&
+                          (!vel[0] ||
+                           (moved[0] > 0 && memcmp(vel[0], vel[1], n[0] * sizeof(float)) == 0)),
+                      "%s, code %d: VELOCITY differs with the test (%u and %u texels)", p->name,
+                      code ? 32 : 36, moved[0], moved[1]);
+                free(vel[0]);
+                free(vel[1]);
+            }
+        }
+    }
+    s_add = ADD_NONE;
+    rd__velocity_set(false);
+    free(plain.px);
+    free(plain.z);
+    free(off.px);
+    free(off.z);
+    free(on.px);
+    free(on.z);
+}
+
 /* a mesh written again for every picture is not tested, a settled one is */
 static void moving(uint32_t *number)
 {
@@ -613,6 +743,9 @@ static int rooms(void)
         poses(kScale[k], &number);
     }
     moving(&number);
+    st.sceneScale = 2.0f;
+    rd_set_settings(&st);
+    additions(2.0f, &number);
     char l[1536];
     (void)rd__bc_text(l, sizeof(l));
     printf("%s\n", l);

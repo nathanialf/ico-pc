@@ -370,7 +370,6 @@ static bool isKeepSprite(const PlanWalk *w, const RdCmd *c, const RdStateBlock *
 
 static void planCmd(void *user, int list, uint32_t index, const RdCmd *c, const RdStateBlock *st)
 {
-    (void)index;
     PlanWalk *w = user;
     RdLayerPlan *p = w->p;
     const uint32_t ord = w->ord++;
@@ -378,10 +377,15 @@ static void planCmd(void *user, int list, uint32_t index, const RdCmd *c, const 
         p->list11Ord = ord;
     }
     /* SCENE's depth read before this frame clears it (the fades fold's rule,
-     * rd_fades_fold.c): the letterbox bars' Z must reach it from then on */
+     * rd_fades_fold.c): the letterbox bars' Z must reach it from then on.  A
+     * draw the visibility test left out counts as recorded (rd_store_plan.c's
+     * planCulledRead): it lasts, and the next frame may show the draw.  The
+     * rest of the plan is about what this replay draws, so it reads c */
+    const RdCmd *o = rd__vis_culled(w->f, list, index);
+    const uint8_t type = o ? o->type : c->type;
     if (c->type == RDC_CLEAR && c->u[0] == w->scene && c->b[4]) {
         w->sceneDepthCleared = true;
-    } else if (!w->sceneDepthCleared && isAction(c->type) && st->depth == w->scene &&
+    } else if (!w->sceneDepthCleared && isAction(type) && st->depth == w->scene &&
                ((st->ds.test.zte && st->ds.test.ztst != RD_ZTST_ALWAYS) ||
                 (c->type == RDC_POST_STUB && c->b[0] == RD_POST_FOG))) {
         p->depthRead = true;
