@@ -8,7 +8,9 @@
 #include "ico_thread.h"
 #include "rd_even.h"
 #include "rd_internal.h"
+#include "rd_beside.h"
 #include "rd_layout_epoch.h"
+#include "rd_velocity.h"
 #include "rd_loss_test.h"
 #include "rd_shape.h"
 #include "rd_pace_even.h"
@@ -20,6 +22,15 @@
 
 static RdThreadHost s_host;
 static bool s_on;
+
+/* The frames the picture handed over reads: the two closed last as the game
+ * thread had them at the hand-over, and the frame it was asked for.  The
+ * game thread writes them with the reads ended (handOver) and leaves those
+ * slots alone while they are open (rd__frame_pinned); the job reads them
+ * (rd__thread_last_frame), whatever has closed since */
+static const RdFrame *s_pinLast, *s_pinPrev, *s_pinAsked;
+/* the outer job is a picture handed over: its frames are the ones above */
+static _Thread_local bool t_pinned;
 
 /* inside one of the render thread's jobs (a depth: a job's own calls run
  * where they are); the job's hand-over still open (rd__reads_done) */
@@ -198,9 +209,13 @@ static void retireDrain(void)
  * this one, so a call that waited for the picture before has run before
  * this picture's reads can begin (no second picture's reads behind a
  * waiting call) */
-static void handOver(void)
+static void handOver(const RdFrame *asked)
 {
+    s_pinLast = rd__last_frame();
+    s_pinPrev = rd__prev_frame();
+    s_pinAsked = asked;
     lk();
+    s_block.handOvers++;
     __atomic_store_n(&s_phase, RD_READ_HANDOVER, __ATOMIC_RELAXED);
     __atomic_add_fetch(&s_owned, 1, __ATOMIC_RELEASE);
     ulk();
@@ -382,6 +397,7 @@ static void runTramp(Tramp *t, bool picture)
     t_handed = t->handed;
     rd__thread_phase(RD_READ_INTERP); /* begun here: up to its fence wait */
     if (outer) {
+        t_pinned = t->handed;
         t_jobStartMs = rd__now_ms();
         t_presentNs = 0; /* this job's presents only */
         t_aheadNs = 0;   /* and its slot ahead */
@@ -452,6 +468,9 @@ static void runTramp(Tramp *t, bool picture)
             __atomic_store_n(t->busy, 0, __ATOMIC_RELEASE);
         }
     }
+    if (outer) {
+        t_pinned = false;
+    }
     t_handed = handed;
     t_onR--;
 }
@@ -504,6 +523,7 @@ void rd_set_thread_host(const RdThreadHost *host)
         memset(&s_block, 0, sizeof(s_block));
         ulk();
         s_owned = 0;
+        rd__beside_start(); /* what the game thread changes while a picture reads (rd_beside.h) */
         {
             /* the slot ahead's switch, its line on each start (the first
                8, then every 100th) */
@@ -571,12 +591,11 @@ void rd_set_thread_host(const RdThreadHost *host)
                 } else {
                     rd__log("render thread: with Frame rate Original each game frame's picture "
                             "is handed over as the other frame rates' are: its submit and "
-                            "present run on the %s; the game step waits for the picture "
-                            "before's reads only, and skips a picture when the render thread is "
-                            "still busy, but a kept frame (a fade, a load) still waits for the "
-                            "picture before, its present included (counted in the 10 s line's "
-                            "\"waited for the picture before\") ([dev] original_async = false "
-                            "replays it inside the step as before)",
+                            "present run on the %s; the game step skips a picture when the "
+                            "render thread is still busy, but a kept frame (a fade, a load) "
+                            "still waits for the picture before, its present included (counted "
+                            "in the 10 s line's \"waited for the picture before\") ([dev] "
+                            "original_async = false replays it inside the step as before)",
                             rd_thread_submit_on() ? "submit thread" : "render thread");
                 }
             }
@@ -621,8 +640,27 @@ uint64_t rd_thread_drain(void)
     }
     /* the render thread's jobs, then the submit thread's (on the render
      * thread: the submit thread's alone, its list kept included) */
-    const uint64_t ns = renderDrain();
-    return ns + rd_thread_submit_drain();
+    uint64_t ns = renderDrain();
+    ns += rd_thread_submit_drain();
+    if (t_onR == 0 && !rd__picture_held()) {
+        rd__beside_apply(); /* the caller reads the state as the game left it */
+    }
+    return ns;
+}
+
+bool rd__frame_pinned(const RdFrame *f)
+{
+    return f != NULL && rd__reads_open() && (f == s_pinLast || f == s_pinPrev || f == s_pinAsked);
+}
+
+bool rd__thread_frames(const RdFrame **last, const RdFrame **prev)
+{
+    if (!t_pinned) {
+        return false;
+    }
+    *last = s_pinLast;
+    *prev = s_pinPrev;
+    return true;
 }
 
 bool rd__thread_handed(void)
@@ -748,6 +786,16 @@ void rd_thread_block_take(RdThreadBlock *out)
     *out = s_block;
     memset(&s_block, 0, sizeof(s_block));
     ulk();
+    {
+        RdBesideStats l;
+        rd__beside_take(&l);
+        out->besideOps = l.ops;
+        out->besideFull = l.full;
+        out->besideBytes = l.bytes;
+        out->besideMaxBytes = l.maxBytes;
+        out->besideMs = l.ms;
+        out->besideMaxMs = l.maxMs;
+    }
     if (out->pictures) {
         out->interpMs /= out->pictures;
         out->walkMs /= out->pictures;
@@ -788,13 +836,30 @@ void rd_thread_read_waits_text(const RdThreadBlock *b, char *out, size_t cap)
     if (n < cap && (b->roomAheads != 0 || b->roomInside != 0 || b->roomDrains != 0)) {
         /* the display's share: where its wait was made (left out where the
            backend has none to make ahead) */
-        (void)snprintf(out + n, cap - n,
-                       "; the display's wait for room in the present queue made at the end of "
-                       "the picture before %u times (%.1f ms in all, longest %.1f ms; the "
-                       "presents waited for it %u times, %.1f ms, as the display's wait), %u "
-                       "pictures waited for it inside their reads",
-                       b->roomAheads, b->roomAheadMs, b->roomAheadMaxMs, b->roomDrains,
-                       b->roomDrainMs, b->roomInside);
+        n += (size_t)snprintf(
+            out + n, cap - n,
+            "; the display's wait for room in the present queue made at the end of "
+            "the picture before %u times (%.1f ms in all, longest %.1f ms; the "
+            "presents waited for it %u times, %.1f ms, as the display's wait), %u "
+            "pictures waited for it inside their reads",
+            b->roomAheads, b->roomAheadMs, b->roomAheadMaxMs, b->roomDrains, b->roomDrainMs,
+            b->roomInside);
+    }
+    if (n < cap && b->handOvers != 0 && rd__beside_on()) {
+        const double per = 1.0 / (double)b->handOvers;
+        n += (size_t)snprintf(
+            out + n, cap - n,
+            "; kept for the next hand-over instead of waited for: %u changes, %.1f KB a "
+            "hand-over (%u; at most %.1f KB at once), put in place in %.2f ms each (longest "
+            "%.2f ms), %u past the bound",
+            b->besideOps, (double)b->besideBytes * per / 1024.0, b->handOvers,
+            (double)b->besideMaxBytes / 1024.0, b->besideMs * per, b->besideMaxMs, b->besideFull);
+    }
+    if (n < cap && b->leftOut != 0) {
+        n += (size_t)snprintf(out + n, cap - n,
+                              "; %u presents left out, the render thread busy to the end of "
+                              "their step (%.1f ms waited)",
+                              b->leftOut, b->leftOutMs);
     }
 }
 
@@ -802,17 +867,17 @@ void rd_thread_read_waits_text(const RdThreadBlock *b, char *out, size_t cap)
 
 void rd__texlock_wait(void)
 {
-    if (t_onR) {
-        return;
+    if (t_onR || rd__beside_applying()) {
+        return; /* (a change being put in place: the reads have ended) */
     }
     rd__picture_go(); /* a picture kept back goes before the state it reads changes */
     rd__texlock_own();
-    rd__mesh_updates_apply(); /* the rewrites kept while the reads were open, in their order */
+    rd__beside_apply(); /* what was kept while the reads were open, in its order (rd_beside.h) */
 }
 
 bool rd__texlock_first(void)
 {
-    if (t_onR || !rd_interpolation_active()) {
+    if (t_onR || rd__beside_on() || !rd_interpolation_active()) {
         return false;
     }
     rd__texlock_wait();
@@ -851,7 +916,7 @@ uint64_t rd_thread_reads_wait(void)
     }
     rd__picture_go();
     if (!s_on || __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) == 0) {
-        rd__mesh_updates_apply();
+        rd__beside_apply();
         return 0;
     }
     const double t0 = rd__now_ms();
@@ -865,12 +930,12 @@ bool rd__reads_open(void)
     return s_on && t_onR == 0 && __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) != 0;
 }
 
-/* What the game thread kept back (a picture, meshes' rewrites) done before
+/* What the game thread kept back (a picture, changes: rd_beside.h) done before
  * a call that would run ahead of it: a replay or a call posted (nothing
  * kept: nothing is waited for) */
 static void settleKept(void)
 {
-    if (t_onR == 0 && (rd__picture_held() || rd__mesh_updates_held())) {
+    if (t_onR == 0 && (rd__picture_held() || rd__beside_held())) {
         rd__texlock_wait();
     }
 }
@@ -1007,8 +1072,8 @@ void rd__frame_sent_clear(const RdFrame *f)
  * more copy kept, as before the flag */
 static void noteSent(const RdFrame *f)
 {
-    if (f == NULL || f->number == 0) {
-        return;
+    if (f == NULL || f->number == 0 || t_pinned) {
+        return; /* a picture handed over: noted at its post, the slots the game thread's now */
     }
     for (int i = 0; i < RD_FRAME_RING; i++) {
         RdFrame *r = &g_rd.frames[i];
@@ -1090,6 +1155,7 @@ bool rd__replay_frame_async(const RdFrame *f, int keep, bool present)
         return rd__replay_frame_here(f, keep, present);
     }
     rd__thread_picture_begin();
+    rd__beside_apply(); /* nothing where settleKept waited */
     const bool wait = pictureWaits();
     if (present) {
         rd__overlay_hand_over(); /* the UI's layers on this thread (rd_present.c) */
@@ -1097,7 +1163,7 @@ bool rd__replay_frame_async(const RdFrame *f, int keep, bool present)
     s_picReplay = (ReplayArgs){f, keep, present, false, false};
     s_picTramp = (Tramp){replayJob, &s_picReplay, !wait, NULL};
     if (!wait) {
-        handOver();
+        handOver(f);
     }
     if (s_host.post(s_host.user, pictureTramp, &s_picTramp, present, wait)) {
         s_async = !wait;
@@ -1199,6 +1265,7 @@ bool rd__replay_frame_post(const RdFrame *f, int keep, double *waitMs)
     const double d0 = rd__now_ms();
     const uint64_t ns = renderDrain();
     noteRoomDrain(d0, ns);
+    rd__beside_apply(); /* the reads ended: f is replayed with the changes of its own tick */
     if (ns != 0) {
         lk();
         s_block.freshWaits++; /* the 10 s line's slot waits by a new frame's present */
@@ -1231,7 +1298,7 @@ bool rd__replay_frame_post(const RdFrame *f, int keep, double *waitMs)
     s_picReplay = (ReplayArgs){f, keep, true, false, true};
     s_picTramp = (Tramp){replayJob, &s_picReplay, true, &s_picBusy};
     __atomic_store_n(&s_picBusy, 1, __ATOMIC_RELEASE);
-    handOver();
+    handOver(f);
     if (s_host.post(s_host.user, pictureTramp, &s_picTramp, true, false)) {
         s_async = true;
         s_asyncPresent = false;
@@ -1305,6 +1372,7 @@ double rd__thread_clock(double gap[2])
  * (s_drainAtMs, s_drainEndMs: the clock read it makes and the time it
  * waited, no other read) */
 static double s_drainAtMs, s_drainEndMs;
+static uint64_t s_idleNs; /* the part of it leftOut made (the host's idle wait) */
 
 /* the alpha re-based to the hand-over (rd_rebase.h): the poster's state,
  * and whether the window presents pictures as made (rd_present_as_made) */
@@ -1391,11 +1459,13 @@ static void presentRebase(PresentArgs *p, uint32_t frame, bool kept)
 
 static void presentDrain(bool fresh)
 {
-    const double d0 = rd__now_ms();
-    const uint64_t ns = renderDrain(); /* the submit thread's job may go on */
+    const double d0 = rd__now_ms() - (double)s_idleNs / 1e6;
+    const uint64_t drained = renderDrain(); /* the submit thread's job may go on */
+    const uint64_t ns = drained + s_idleNs;
+    s_idleNs = 0;
     s_drainAtMs = d0;
     s_drainEndMs = d0 + (double)ns / 1e6;
-    s_waitedNs += ns;
+    s_waitedNs += drained;
     noteRoomDrain(d0, ns);
     if (ns != 0) {
         lk();
@@ -1410,29 +1480,45 @@ static void presentDrain(bool fresh)
     }
 }
 
-bool rd_present_post(float alpha)
+/* The render thread still on the picture before, and this step's time spent
+ * waiting for it: this present is left out.  The host waits up to the end
+ * of the game's step, the time the game thread would sleep; past it the
+ * game's next step comes first, and the next present draws the newest
+ * frames.  Nothing is queued: one picture is handed over at a time.  Never
+ * where every picture is wanted (a host without the wait: the replay tool,
+ * the tests; a capture armed, rd_submit_hold) */
+static bool leftOut(void)
 {
-    settleKept();
-    {
-        /* the frame rd_present replays (blended or as it is), as its own
-           test says (rd_interp.c): sent */
-        const RdFrame *c = rd__last_frame();
-        if (rd_interpolation_active() && g_rd.hasDevice && !g_rd.videoShown && c != NULL &&
-            c->closed) {
-            noteSent(c);
-        }
-    }
-    if (!s_on || t_onR) {
-        return rd_present(alpha);
-    }
-    if (rd__video_late_busy()) {
-        /* a movie's late field is on the render thread (rd_video.c "late
-           fields"): a movie is shown, so rd_present has nothing to present,
-           and the wait below for the picture before would be a wait for
-           that field, in the pace of the vsync it must not hold up */
+    if (!rd__beside_on() || s_host.idle == NULL || pictureWaits() || !rd_interpolation_active()) {
         return false;
     }
-    {
+    const double t0 = rd__now_ms();
+    if (s_host.idle(s_host.user)) {
+        const uint64_t ns = (uint64_t)((rd__now_ms() - t0) * 1e6);
+        s_waitedNs += ns; /* the picture before's, as the drain's wait below */
+        s_idleNs = ns;
+        return false;
+    }
+    lk();
+    s_block.leftOut++;
+    s_block.leftOutMs += rd__now_ms() - t0;
+    ulk();
+    return true;
+}
+
+bool rd_present_post(float alpha)
+{
+    if (s_on && t_onR == 0) {
+        if (rd__video_late_busy()) {
+            /* a movie's late field is on the render thread (rd_video.c "late
+               fields"): a movie is shown, so rd_present has nothing to present,
+               and the wait below for the picture before would be a wait for
+               that field, in the pace of the vsync it must not hold up */
+            return false;
+        }
+        if (leftOut()) {
+            return false;
+        }
         /* the frames are the game thread's: no wait to read which */
         const RdFrame *last = rd__last_frame();
         const uint32_t number = last != NULL ? last->number : 0u;
@@ -1440,8 +1526,21 @@ bool rd_present_post(float alpha)
         s_lastPresentFrame = number;
         presentDrain(fresh);
     }
+    settleKept();
+    {
+        /* the frame rd_present replays (blended or as it is), as its own
+           test says (rd_interp.c): sent */
+        const RdFrame *c = rd__last_frame();
+        if (rd_interpolation_active() && g_rd.hasDevice && !rd__video_shown() && c != NULL &&
+            c->closed) {
+            noteSent(c);
+        }
+    }
+    if (!s_on || t_onR) {
+        return rd_present(alpha);
+    }
     const RdFrame *cur = rd__last_frame();
-    if (!rd_interpolation_active() || !g_rd.hasDevice || g_rd.videoShown || cur == NULL ||
+    if (!rd_interpolation_active() || !g_rd.hasDevice || rd__video_shown() || cur == NULL ||
         !cur->closed || rd__layout_stale(cur)) {
         /* nothing to hand over: its answer here, the render thread idle */
         return rd_present(alpha);
@@ -1456,8 +1555,9 @@ bool rd_present_post(float alpha)
     s_picPresent.raw = rd__present_clock_take(s_picPresent.gap);
     presentRebase(&s_picPresent, cur->number, cur->keep != 0u);
     s_picTramp = (Tramp){presentJob, &s_picPresent, !wait, NULL};
+    rd__velocity_hand_over(); /* the last cut closed, for the job's rd__velocity_shown */
     if (!wait) {
-        handOver();
+        handOver(cur);
     }
     if (s_host.post(s_host.user, pictureTramp, &s_picTramp, true, wait)) {
         s_async = !wait;
@@ -1616,6 +1716,29 @@ static uint64_t locDrain(void *u)
     return (uint64_t)((ico_thread_now_ms() - t0) * 1e6);
 }
 
+/* the tests' (rd__thread_local_idle_ms): the host's wait for an idle render
+ * thread before a present, at most this long; below 0 none, every present
+ * waits for the picture before */
+static double s_locIdleMs = -1.0;
+
+void rd__thread_local_idle_ms(double ms)
+{
+    s_locIdleMs = ms;
+}
+
+static bool locIdle(void *u)
+{
+    (void)u;
+    const double t0 = ico_thread_now_ms();
+    bool idle;
+    do {
+        ico_mutex_lock(s_loc.m);
+        idle = s_loc.done == s_loc.posted;
+        ico_mutex_unlock(s_loc.m);
+    } while (!idle && ico_thread_now_ms() - t0 < s_locIdleMs);
+    return idle;
+}
+
 /* the RHI call guard: a call from any other thread waits for the jobs;
  * the submit thread's calls never wait, the render thread's wait for the
  * submit thread (rd_submit_thread.h) */
@@ -1671,7 +1794,13 @@ bool rd_thread_mode_parse(const char *s, RdThreadMode *out)
 bool rd_thread_local_start(RdThreadMode mode)
 {
     static const RhiCallGuard guard = {NULL, locBusy, locWait, locStale};
-    const RdThreadHost host = {NULL, locPost, locDrain, mode == RD_THREAD_SYNC, true, NULL};
+    const RdThreadHost host = {NULL,
+                               locPost,
+                               locDrain,
+                               mode == RD_THREAD_SYNC,
+                               true,
+                               NULL,
+                               s_locIdleMs >= 0.0 ? locIdle : NULL};
     if (mode == RD_THREAD_OFF || s_loc.th != NULL) {
         return false;
     }

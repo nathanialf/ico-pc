@@ -792,9 +792,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   the submit thread's GPU-first and ahead orders; again with
   a skinned mesh, a grid, particles, a shadow volume, a render-to-texture block and a text item's
   quads recorded beside the walk (`rd_next_frame_scene.inc`), each shown to be on the picture. Rate: a
-  60 ms walk and a 45 ms game tick; opening the next frame waits less than a quarter of the walk, and
-  a step's waits for the reads are at least 0.5 of the tick shorter than with the picture handed over
-  at the close.
+  60 ms walk and a 45 ms game tick; kept back or handed over at the close, opening the next frame
+  waits less than a quarter of the walk and a step's waits for the reads are under a quarter of the
+  tick.
   Pictures: the window's gate and pace (`pace_original_ask`) on walks and ticks of 35/3, 45/3, 35/27,
   10/27, 40/25 and 50/28 ms: the pictures and the game's speed a second not under those of the
   picture handed over at the close, in one of three tries. Kept: a glow source's mesh
@@ -802,9 +802,20 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   back first, `rd_shutdown` drops the rewrites kept. By flags and not by the clock
   (`rd_next_frame_waits.inc`): a gate that answers `RD_GATE_WAIT` twice is asked three times, with
   what is busy read anew, and one picture is made; beside a held picture a mesh's rewrite and draw, a
-  texture's hit, a target's view and the sweep of stale meshes return with its reads open under
-  Original and ended at 60, a pack's texture and mesh and a state load with them ended at both; with
-  the registry full at 60, a mesh the render thread evicts while the game rewrites it answers false.
+  texture's hit, a target's view, the sweep of stale meshes and a pack's texture and mesh return with
+  its reads open at Original and at 60, `rd_begin_frame` too, and a state load with them ended; under
+  `ICO_RD_DECOUPLE=0` the first five go on under Original alone and the others end the reads at both;
+  with the registry full at 60, the picture's scratch meshes take no slot of the game's: the oldest
+  mesh is rewritten beside it, and the next one made waits and takes its place.
+- `rd_decouple_test.c` (ctest `rd_decouple`; 77 without a device): the game thread beside a picture's
+  reads at 60 (`rd_beside.h`), by flags and not by the clock. Each picture is held at its
+  interpolation until the next game step is whole: a mesh rewritten twice, a texture updated whole
+  and in part, textures and meshes freed, made and drawn, a cache texture stored again (decoded on
+  the game thread, then by two workers), a frame opened, recorded with a temporary target of a new
+  size and closed. No read wait, the reads still open at the end, and every DISPLAY byte for byte the
+  one made inside the step. Left out: with an idle wait that ends before the picture does, the
+  presents of seven more frames are left out with no read wait, and the next picture is that of the
+  newest frames. At the end nothing is kept and no texture, mesh or target of the runs is live.
 - `rd_shot_thread_test.c` (`rd_shot_thread_gl` in an X server of its own, `rd_shot_thread_gles` on
   SDL's offscreen driver): the state picture read by OpenGL's compile thread while the renderer
   draws on a window with the wait hooks set (`rd_shot_late.h`), each read held until the

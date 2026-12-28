@@ -5194,6 +5194,7 @@ bool rd__replay_frame_here(const RdFrame *f, int keep, bool present)
     }
     const double t0 = rd__now_ms(), made0 = rd__pipeline_create_ms();
     rd__perf_begin(f, keep, present);
+    rd__make_owed_targets(); /* the frame's temporaries taken beside another picture */
     rd__upscale_replay_begin(keep, present); /* the jitter, between replays (rd_upscale.c) */
     const bool ok = replayFrame(f, keep, present);
     rd__blur_smooth_replay_end(keep); /* the trail ends where no sprite drew */

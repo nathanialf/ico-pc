@@ -239,7 +239,7 @@ static uint64_t textureBytes(bool wholeRects)
     uint64_t total = 0;
     for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
         const RdTexRec *t = &g_rd.textures[i];
-        if (!t->live || t->kind != RD_TEXKIND_IMAGE || rd__tex_need_waits(t)) {
+        if (!rd__tex_live(t) || t->kind != RD_TEXKIND_IMAGE || rd__tex_need_waits(t)) {
             continue;
         }
         if (t->replacement) {
@@ -433,7 +433,7 @@ static int uploadReplacement(RdTexRec *t)
             rd__log("textures: the graphics card refused \"%s\" (%ux%u); the game's own "
                     "texture is shown instead",
                     t->name, t->w, t->h);
-            t->refused = 1;
+            __atomic_store_n(&t->refused, 1, __ATOMIC_RELAXED); /* rdtex_find asks meanwhile */
             texAlphaKeep((uint32_t)(t - g_rd.textures), t, NULL);
             rd__free_pending(t);
             return 1;
@@ -518,7 +518,7 @@ static void takeKept(void)
     s_tableWalks += left != 0u;
     for (uint32_t i = 0; left != 0u && i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
-        if (!t->live || t->kind != RD_TEXKIND_IMAGE || !t->dirty) {
+        if (!rd__tex_live(t) || t->kind != RD_TEXKIND_IMAGE || !t->dirty) {
             continue;
         }
         left--;
@@ -571,7 +571,7 @@ void rd__upload_dirty_textures(void)
     uint32_t stillDirty = 0;
     for (uint32_t i = 0; i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
-        if (!t->live || t->kind != RD_TEXKIND_IMAGE) {
+        if (!rd__tex_live(t) || t->kind != RD_TEXKIND_IMAGE) {
             continue;
         }
         if (rd__tex_need_waits(t)) {

@@ -1179,7 +1179,7 @@ static void listCmd(void *user, int list, uint32_t index, const RdCmd *c, const 
  * draws the triangle that ends at the vertex */
 static void listMesh(const char *name)
 {
-    for (uint32_t i = 0; g_rd.meshes && i < RD_MAX_MESHES; i++) {
+    for (uint32_t i = 0; g_rd.meshes && i < RD_MESH_SLOTS; i++) {
         const RdMeshRec *m = &g_rd.meshes[i];
         if (!m->live || !m->vu || strcmp(m->name, name) != 0) {
             continue;

@@ -12,6 +12,7 @@
  * counted in the new stage: the stage's lateEvents. */
 #include "rd_ledger_live.h"
 #include "rd_ledger_block.h"
+#include "rd_beside.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -35,7 +36,7 @@ static char s_lock;
 
 /* the row of each mesh slot this stage, and the counts of the batch
    range it last drew: valid while id and epoch match */
-static RdLedgerRowCache s_meshRow[RD_MAX_MESHES];
+static RdLedgerRowCache s_meshRow[RD_MESH_SLOTS];
 static uint32_t s_epoch = 1;
 /* rd_ledger_report_text's static buffers in use (the crash path, a
    capture's zip on the dump worker) */
@@ -69,7 +70,7 @@ static const char *meshName(const RdMeshRec *m)
 static RdLedgerRowCache *cacheOf(uint32_t id)
 {
     const uint32_t k = (id & 0xFFFFu) - 1u;
-    return id != 0 && k < RD_MAX_MESHES ? &s_meshRow[k] : NULL;
+    return id != 0 && k < RD_MESH_SLOTS ? &s_meshRow[k] : NULL;
 }
 
 static int rowOfMesh(const RdMeshRec *m, uint32_t id)
@@ -116,6 +117,7 @@ void rd__ledger_draw(const RdMeshRec *m, uint32_t meshId, uint32_t first, uint32
            RdMeshRec.kickMark) */
         uint32_t idx = 0, hide = 0, later = 0;
         const uint32_t end = first + n < m->batchCount ? first + n : m->batchCount;
+        rd__mark_lock(); /* the walk may join strips (rd_join.c) meanwhile */
         for (uint32_t b = first; b < end; b++) {
             idx += m->batches[b].indexCount;
             if (m->kickMark != NULL) {
@@ -127,6 +129,7 @@ void rd__ledger_draw(const RdMeshRec *m, uint32_t meshId, uint32_t first, uint32
                 }
             }
         }
+        rd__mark_unlock();
         c->first = first;
         c->n = n;
         c->tris = idx / 3u;

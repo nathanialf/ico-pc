@@ -171,7 +171,7 @@ int main(void)
     CHECK(rd_dump_retained_frame_mem(number, &ref, &refLen, NULL) && refLen > 0,
           "the drained dump made");
 
-    static const RdThreadHost host = {NULL, hostPost, hostDrain, false, false, NULL};
+    static const RdThreadHost host = {NULL, hostPost, hostDrain, false, false, NULL, NULL};
     rd_set_thread_host(&host);
     CHECK(rd_thread_host_on(), "the test's host is on");
 

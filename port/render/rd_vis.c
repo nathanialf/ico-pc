@@ -646,7 +646,7 @@ static struct {
     uint8_t *skipL;
     uint32_t *skipI;
     uint32_t nSkip, capSkip;
-    VisEntry *cache; /* RD_MAX_MESHES, made on the first use */
+    VisEntry *cache; /* RD_MESH_SLOTS, made on the first use */
     VisEntry scratch;
     RdVisSkin scratchSkin;
     RdVisCounts last;
@@ -988,12 +988,12 @@ static VisEntry *entryOf(uint32_t id, const RdMeshRec *m)
 {
     const uint32_t slot = (id & 0xFFFF) - 1u;
     VisEntry *e;
-    if (m->streamSerial == 0 || slot >= RD_MAX_MESHES) {
+    if (m->streamSerial == 0 || slot >= RD_MESH_SLOTS) {
         e = &s_vis.scratch; /* never written through the serial: every draw */
         e->id = 0;
     } else {
         if (!s_vis.cache) {
-            s_vis.cache = calloc(RD_MAX_MESHES, sizeof(VisEntry));
+            s_vis.cache = calloc(RD_MESH_SLOTS, sizeof(VisEntry));
             if (!s_vis.cache) {
                 return NULL;
             }

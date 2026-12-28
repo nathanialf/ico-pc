@@ -162,9 +162,9 @@ thread or under `[dev] original_async = false`; and `rd__on_host`'s calls, `rd__
 pipelines stay on the game thread with the render thread idle (`onGameHost`: their progress screen
 pumps the window's events). A picture handed
 over owns the renderer's state until its walk and present's pass end (`rd__reads_done` in
-`rd__submit_frame`); every game-thread call that changes the frames, textures, meshes, targets or
-settings waits for that first (`rd__texlock_wait`), so the render thread reads the state as it
-was when the picture was posted. The submit and the present then overlap the game's step and the
+`rd__submit_frame`); a game-thread call that changes the textures, meshes or targets meanwhile
+makes its change on a copy, put in place before the next hand-over (`port/render/rd_beside.h`), so
+the render thread reads the state as it was when the picture was posted and the game does not wait. The submit and the present then overlap the game's step and the
 next picture on the render thread: they run on the submit thread
 (`port/render/rd_submit_thread.h`). With Vulkan's frame slots apart (`RhiLimits.slotOverlap`, the
 timeline sync; [RHI.md](RHI.md#the-interface), "Frame slots and the submit thread") the next
@@ -243,16 +243,10 @@ driver's present blocked behind the GPU), so a hand-over longer than the interpo
 walk measured without the submit thread comes from the render thread's own CPU time, not from the
 submit thread; the 10 s line's cores (PLATFORM.md, the render thread) say where each thread ran.
 No game code and no frame data change threads; the pictures are the same bytes.
-The hand-over, not the frame ring, is what the game thread waits on: `rd_begin_frame` and
-`rd_end_frame` wait for a picture's reads like every other call that changes the state, so three
-frame slots (`RD_FRAME_RING`: the two the interpolation blends and the one recorded) are never
-short and the render thread pins none. A new frame's present waits only for the end of the
-picture before it (its submit and present), and a present that did not wait would gain nothing:
-its own reads still come after that end, and the game's next step waits for them at its first
-call that changes a texture, a mesh or a frame. Taking the game thread off the GPU's backlog
-needs the state the walk reads in versions of its own (a frame ring of four with pins, the
-textures' and meshes' changes carried with the frame and applied by the render thread); the
-design is in PLATFORM.md's render thread section.
+The frames a picture handed over reads are pinned, and the next one takes a free slot of the five
+(`RD_FRAME_RING`). A present waits for the end of the picture before it at most to the end of the
+game's step and is then left out; what still waits is listed in
+[RENDER_THREAD.md](RENDER_THREAD.md).
 
 ## Recording
 
@@ -282,8 +276,9 @@ each are listed in `port/render/rd.h` ("state deltas"); the ones that set one GS
 `rd_aa1`) exist for the register decoder (`port/render/rd.h`).
 
 **The frame ring.** The two most recent closed frames are retained for
-[interpolation](ARCHITECTURE.md#terms); the frame being recorded takes a third slot
-(`port/render/rd_internal.h` (`RD_FRAME_RING`, 3); `port/render/rd_core.c`).
+[interpolation](ARCHITECTURE.md#terms); the frame being recorded takes a third slot, and two more
+are for the frames a picture still reads after newer ones have closed
+(`port/render/rd_internal.h` (`RD_FRAME_RING`, 5); `port/render/rd_core.c` (`frameSlot`)).
 
 **`rd_begin_frame`** applies pending settings (a texture pack switched off reverts its replacements;
 the model pack and its dump switch; a change of the targets' scales recreates them on the host stack

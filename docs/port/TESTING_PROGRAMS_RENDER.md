@@ -2038,7 +2038,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   after two. `threadPixels`: thirty replays handed to the renderer's own
   thread without waiting (`rd__replay_frame_async`) while the test's thread, the game's side,
   records the next frame through the texture cache and updates a texture of its own (each change
-  waiting for the replay's reads, `rd__texlock_wait`): every replay run there and SCENE as drawn on
+  kept beside the replay's reads, `rd_beside.h`): every replay run there and SCENE as drawn on
   one thread; the counts printed (not on OpenGL). On lavapipe the frame slots are apart (the
   timeline sync), so each replay's walk runs while the submit thread ends and submits the one
   before (RHI.md "Frame slots and the submit thread"): the race check for that partition. `threadSync`: in the sync mode a picture is

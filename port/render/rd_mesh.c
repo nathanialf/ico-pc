@@ -37,6 +37,7 @@
 #include "rd_glow_source.h"
 #include "rd_internal.h"
 #include "rd_arena_guard.h" /* the retired spans' counts and the tests' in-place word */
+#include "rd_beside.h"      /* the changes made beside a picture's reads */
 #include "rd_bench_pipes.h" /* the lamps' 4-sample keys; the rc bench's mesh places */
 #include "rd_hold.h"
 #include "rd_lamps.h"       /* rd__lamps_lowres_ms: the lamps' 4-sample pass */
@@ -59,10 +60,14 @@
 RdMeshRec *rd__mesh_rec(uint32_t id)
 {
     uint32_t slot = (id & 0xFFFF) - 1;
-    if (id == 0 || slot >= RD_MAX_MESHES || !g_rd.meshes) {
+    if (id == 0 || slot >= RD_MESH_SLOTS || !g_rd.meshes) {
         return NULL;
     }
     RdMeshRec *m = &g_rd.meshes[slot];
+    if (slot < RD_MAX_MESHES && rd__game_side() && (m->mine || m->gone)) {
+        /* made or freed beside a picture's reads (rd_beside.h) */
+        return m->gen == (id >> 16) && (!m->gone || rd__beside_applying()) ? m : NULL;
+    }
     return m->live && m->gen == (id >> 16) ? m : NULL;
 }
 
@@ -524,7 +529,7 @@ void rd__mesh_gpu_shutdown(void)
     s_retiredN = s_retiredCap = 0;
     s_retiredBytes = 0;
     if (g_rd.meshes) {
-        for (uint32_t i = 0; i < RD_MAX_MESHES; i++) {
+        for (uint32_t i = 0; i < RD_MESH_SLOTS; i++) {
             RdMeshRec *m = &g_rd.meshes[i];
             m->gpuChunk = 0;
             m->gpuOff = m->gpuIndexOff = m->gpuStreamSpan = m->gpuIndexSpan = 0;
@@ -564,6 +569,8 @@ static void meshFree(RdMeshRec *m)
     m->facingFrom = RD_MESH_FACING_NONE;
     m->batches = NULL;
     m->live = 0;
+    m->mine = m->gone = 0;
+    m->next = NULL; /* its owner, a rewrite kept, has ended before a free kept after it */
     m->vu = 0;
 }
 
@@ -598,18 +605,21 @@ static uint32_t s_genFloor;
  * full 16-bit cycle after a wrap (review finding 3: a floor applied at
  * every allocation shrank a wrapped slot's cycle to 0xFFFF - floor values,
  * and a stale packet id could name a new mesh). */
-static uint8_t s_floorPending[RD_MAX_MESHES / 8];
+static uint8_t s_floorPending[RD_MESH_SLOTS / 8];
 
-static RdMeshRec *meshAlloc(uint32_t *id)
+/* A free slot's record, emptied, the calling thread's until meshLive: one of
+ * the game's (the game thread), or with scratch one of the interpolation's
+ * (the thread that interpolates) */
+static RdMeshRec *meshAlloc(uint32_t *id, bool scratch)
 {
-    rd__texlock_wait(); /* the render thread's reads of a picture ended (rd_thread.h) */
     if (!g_rd.meshes) {
         return NULL;
     }
+    const uint32_t from = scratch ? RD_MAX_MESHES : 0, to = scratch ? RD_MESH_SLOTS : RD_MAX_MESHES;
     for (int pass = 0; pass < 2; pass++) {
-        for (uint32_t i = 0; i < RD_MAX_MESHES; i++) {
+        for (uint32_t i = from; i < to; i++) {
             RdMeshRec *m = &g_rd.meshes[i];
-            if (m->live) {
+            if (m->live || m->mine) {
                 continue;
             }
             /* a slot first used since rd_init starts above the floor */
@@ -621,15 +631,43 @@ static RdMeshRec *meshAlloc(uint32_t *id)
             uint32_t gen = (base + 1) & 0xFFFF;
             memset(m, 0, sizeof(*m));
             m->gen = gen ? gen : 1;
-            m->live = 1;
-            m->lastUsed = g_rd.frameCounter;
+            m->mine = 1;
+            m->lastUsed = scratch ? 0 : g_rd.frameCounter;
             *id = (m->gen << 16) | (i + 1);
             rd__hold_mesh_written(); /* a stream made (rd_hold.h) */
             return m;
         }
+        if (scratch) {
+            return NULL;
+        }
+        rd__texlock_wait(); /* the ones freed beside a picture's reads, then the oldest */
         evict();
     }
     return NULL;
+}
+
+/* A mesh meshAlloc gave and its caller filled goes live (rd_beside.h; the
+ * mesh's id) */
+static void meshLiveNow(void *data)
+{
+    const uint32_t id = *(const uint32_t *)data;
+    RdMeshRec *m = &g_rd.meshes[(id & 0xFFFF) - 1];
+    if (m->mine && m->gen == id >> 16) {
+        m->mine = 0;
+        m->live = 1;
+    }
+}
+
+static void meshLive(uint32_t id, const RdMeshRec *m)
+{
+    uint32_t *op =
+        rd__beside(meshLiveNow, sizeof(id),
+                   (size_t)m->vertexCount * m->qwPerVertex * 16 + (size_t)m->indexCount * 4, true);
+    if (op) {
+        *op = id;
+    } else {
+        meshLiveNow(&id);
+    }
 }
 
 /* ------------------------------------------------- coplanar overlaps
@@ -1340,14 +1378,14 @@ uint32_t rd__vu_sheet_end(const RdMeshRec *m, uint32_t end, bool extended)
 /* rd_update_vu_mesh wrote the sheet's own vertices: its tiles laid again
  * from them (an unchanged layout gives the same count; any other leaves
  * them on one point, drawn nowhere) */
-static void retileSheet(RdMeshRec *m)
+static void retileSheet(const RdMeshRec *m, float (*mem)[4])
 {
     const uint32_t qpv = m->qwPerVertex, nv = m->tiledFrom, add = m->vertexCount - nv;
-    float (*tiles)[4] = m->stream + (size_t)nv * qpv;
-    if (rd__sheet_tiles((const float (*)[4])m->stream, nv, qpv, m->tileCols, m->tileRows, tiles,
-                        add) != add) {
+    float (*tiles)[4] = mem + (size_t)nv * qpv;
+    if (rd__sheet_tiles((const float (*)[4])mem, nv, qpv, m->tileCols, m->tileRows, tiles, add) !=
+        add) {
         for (uint32_t v = 0; v < add; v++) {
-            memcpy(tiles[(size_t)v * qpv], m->stream[0], (size_t)qpv * 16);
+            memcpy(tiles[(size_t)v * qpv], mem[0], (size_t)qpv * 16);
         }
     }
 }
@@ -1922,7 +1960,9 @@ uint64_t rd__mesh_join_part(RdMeshRec *const *ms, uint32_t n, uint64_t sig)
     if (!fresh) {
         return 0;
     }
+    rd__mark_lock(); /* the game thread marks the meshes it makes, and counts marks */
     const bool changed = joinStrips(ms, n);
+    rd__mark_unlock();
     for (uint32_t k = 0; k < n; k++) {
         ms[k]->partJoinSig = sig;
     }
@@ -2145,7 +2185,7 @@ static const uint8_t *meshCards(const RdMeshRec *m, uint32_t first, uint32_t n, 
     if (end == lo) {
         return NULL;
     }
-    return cardsMake(kind, mem, bones, (const float (*)[4])m->stream, m->qwPerVertex,
+    return cardsMake(kind, mem, bones, rd__mesh_game_stream(m), m->qwPerVertex,
                      m->cardStrips + 2 * lo, end - lo, bytes);
 }
 
@@ -2283,14 +2323,18 @@ void rd__mesh_stream_written(RdMeshRec *m)
     }
 }
 
-uint32_t rd__vu_mesh_create_raw(const float (*stream)[4], uint32_t vertexCount,
-                                uint32_t qwPerVertex, const uint32_t *index, uint32_t indexCount,
-                                const RdVuBatchRec *batches, uint32_t batchCount, const char *name)
+/* rd__vu_mesh_create_raw's record, not live yet (meshLive): NULL on failure */
+static RdMeshRec *meshMake(uint32_t *id, bool scratch, const float (*stream)[4],
+                           uint32_t vertexCount, uint32_t qwPerVertex, const uint32_t *index,
+                           uint32_t indexCount, const RdVuBatchRec *batches, uint32_t batchCount,
+                           const char *name)
 {
-    uint32_t id = 0;
-    RdMeshRec *m = meshAlloc(&id);
+    if (!scratch && rd__game_side()) {
+        rd__beside_or_wait();
+    }
+    RdMeshRec *m = meshAlloc(id, scratch);
     if (!m) {
-        return 0;
+        return NULL;
     }
     const size_t sq = (size_t)vertexCount * qwPerVertex;
     m->vu = 1;
@@ -2304,7 +2348,7 @@ uint32_t rd__vu_mesh_create_raw(const float (*stream)[4], uint32_t vertexCount,
     m->batches = calloc(batchCount ? batchCount : 1, sizeof(RdVuBatchRec));
     if (!m->stream || !m->index || !m->batches) {
         meshFree(m);
-        return 0;
+        return NULL;
     }
     if (sq) {
         memcpy(m->stream, stream, sq * 16);
@@ -2316,13 +2360,43 @@ uint32_t rd__vu_mesh_create_raw(const float (*stream)[4], uint32_t vertexCount,
         memcpy(m->batches, batches, (size_t)batchCount * sizeof(RdVuBatchRec));
     }
     snprintf(m->name, sizeof(m->name), "%s", name ? name : "vu mesh");
+    rd__mark_lock(); /* the interpolation's scratch meshes and rd__mesh_join_part mark too */
     extendSheet(m);
     markLaterOverlaps(m);
     markContentHidden(m);
     markJoinedStrips(m);
     markWinding(m);
     cardStrips(m);
+    rd__mark_unlock();
     rd__mesh_stream_written(m); /* the stream as created, a sheet's tiles with it */
+    return m;
+}
+
+uint32_t rd__vu_mesh_create_raw(const float (*stream)[4], uint32_t vertexCount,
+                                uint32_t qwPerVertex, const uint32_t *index, uint32_t indexCount,
+                                const RdVuBatchRec *batches, uint32_t batchCount, const char *name)
+{
+    uint32_t id = 0;
+    const RdMeshRec *m = meshMake(&id, false, stream, vertexCount, qwPerVertex, index, indexCount,
+                                  batches, batchCount, name);
+    if (!m) {
+        return 0;
+    }
+    meshLive(id, m);
+    return id;
+}
+
+uint32_t rd__vu_mesh_create_scratch(const float (*stream)[4], uint32_t vertexCount,
+                                    uint32_t qwPerVertex, const uint32_t *index,
+                                    uint32_t indexCount, const RdVuBatchRec *batches,
+                                    uint32_t batchCount, const char *name)
+{
+    uint32_t id = 0;
+    if (!meshMake(&id, true, stream, vertexCount, qwPerVertex, index, indexCount, batches,
+                  batchCount, name)) {
+        return 0;
+    }
+    meshLiveNow(&id); /* what the picture being made reads: its own thread's */
     return id;
 }
 
@@ -2482,9 +2556,9 @@ RdMesh rd_create_vu_mesh(const RdVuMeshDesc *d)
         br[b].indexCount = ni - br[b].firstIndex;
         v += n;
     }
-    uint32_t id = rd__vu_mesh_create_raw(stream, nv, d->qwPerVertex, index, ni, br, d->batchCount,
-                                         d->debugName);
-    RdMeshRec *m = rd__mesh_rec(id);
+    uint32_t id = 0;
+    RdMeshRec *m = meshMake(&id, false, stream, nv, d->qwPerVertex, index, ni, br, d->batchCount,
+                            d->debugName);
     if (m) {
         m->materialCount = d->materialCount;
         m->srcQw = d->qwCount;
@@ -2495,7 +2569,9 @@ RdMesh rd_create_vu_mesh(const RdVuMeshDesc *d)
             (void)rd__mesh_set_facing(m, d->facing, d->facingCount);
         }
         rd__ledger_built(d->debugName, m->indexCount ? m->indexCount / 3u : m->vertexCount);
+        meshLive(id, m);
     } else {
+        id = 0;
         rd__ledger_build_failed(d->debugName);
     }
     free(buf);
@@ -2555,10 +2631,12 @@ RdMesh rd_create_vu_mesh_replacement(const RdVuMeshDesc *orig, const RdVuReplace
         br[b].indexCount = ni - br[b].firstIndex;
         v += n;
     }
-    uint32_t id = rd__vu_mesh_create_raw((const float (*)[4])stream, nv, qpv, index, ni, br,
-                                         orig->batchCount, name ? name : orig->debugName);
-    RdMeshRec *m = rd__mesh_rec(id);
-    if (m) {
+    uint32_t id = 0;
+    RdMeshRec *m = meshMake(&id, false, (const float (*)[4])stream, nv, qpv, index, ni, br,
+                            orig->batchCount, name ? name : orig->debugName);
+    if (!m) {
+        id = 0;
+    } else {
         m->materialCount = orig->materialCount;
         m->srcQw = orig->qwCount;
         m->hash = hash;
@@ -2568,6 +2646,7 @@ RdMesh rd_create_vu_mesh_replacement(const RdVuMeshDesc *orig, const RdVuReplace
              * original's (another vertex count): no side bands, counted */
             m->facingWhy = RD_VU_NOFACE_REPLACED;
         }
+        meshLive(id, m);
     }
     free(stream);
     free(index);
@@ -2581,12 +2660,12 @@ RdMesh rd_create_vu_mesh_replacement(const RdVuMeshDesc *orig, const RdVuReplace
  * a morphing part (reg_setShape) then shows the shape of the tick it
  * belongs to, blended, instead of the newer tick's.  The game's own double
  * buffer (grp->packets and grp->morph in alternate frames) gives each frame
- * its own mesh; a mesh rewritten every frame keeps two versions. */
-static void keepVersion(RdMeshRec *m)
+ * its own mesh; a mesh rewritten every frame keeps two versions.  lastUsed:
+ * the last frame that drew it when the game rewrote it. */
+static void keepVersion(RdMeshRec *m, uint32_t rec, uint32_t lastUsed)
 {
-    const uint32_t rec = rd__rec_frame() ? g_rd.frameCounter : g_rd.frameCounter + 1;
-    if (rd_interpolation_active() && m->lastUsed >= m->verFrame && m->lastUsed < rec &&
-        m->lastUsed + 2 >= rec) {
+    if (rd_interpolation_active() && lastUsed >= m->verFrame && lastUsed < rec &&
+        lastUsed + 2 >= rec) {
         const int k = m->hist[0].to <= m->hist[1].to ? 0 : 1;
         const size_t size = (size_t)m->vertexCount * m->qwPerVertex * 16;
         if (!m->hist[k].stream) {
@@ -2619,87 +2698,103 @@ const float (*rd__mesh_stream_at(const RdMeshRec *m, uint32_t frame))[4]
     return NULL;
 }
 
-/* The rewrites kept while a picture's reads are open (rd_thread.h "the next
- * frame"): the packet's qwords copied, for the stream at the next wait.
- * Without the interpolation alone (keepVersion reads the frame a rewrite
- * comes in); past the bounds a rewrite waits as before. */
-#define MESH_UPDATES_MAX 256u
-#define MESH_UPDATE_QW_MAX (256u * 1024u) /* 4 MiB */
-
-static struct {
-    struct {
-        uint32_t mesh, at;
-    } e[MESH_UPDATES_MAX];
-
-    uint32_t n, qw, cap;
-    float (*mem)[4];
-} s_later;
-
-static void meshRewrite(RdMeshRec *m, const float (*qw)[4]);
-
-bool rd__mesh_updates_held(void)
+/* the frame a rewrite made now belongs to */
+static uint32_t rewriteFrame(void)
 {
-    return s_later.n != 0;
+    return rd__rec_frame() ? g_rd.frameCounter : g_rd.frameCounter + 1;
 }
 
-void rd__mesh_updates_apply(void)
+/* The stream of m, mem (its content already in it), takes a packet's
+ * vertices, and a sheet's tiles are made from them */
+static void streamWrite(const RdMeshRec *m, float (*mem)[4], const float (*qw)[4])
 {
-    const uint32_t n = s_later.n;
-    s_later.n = s_later.qw = 0;
-    for (uint32_t i = 0; i < n; i++) {
-        RdMeshRec *m = rd__mesh_rec(s_later.e[i].mesh);
-        if (m) {
-            meshRewrite(m, (const float (*)[4])s_later.mem + s_later.e[i].at);
-        }
-    }
-}
-
-static bool rewriteLater(const RdMeshRec *m, uint32_t id, const float (*qw)[4])
-{
-    if (!m || !rd__reads_open() || rd_interpolation_active() || s_later.n == MESH_UPDATES_MAX) {
-        return false;
-    }
-    uint32_t end = 0; /* what meshRewrite reads of qw */
     for (uint32_t b = 0; b < m->batchCount; b++) {
         const RdVuBatchRec *br = &m->batches[b];
+        /* a sheet's batch: the packet holds its own vertices, not the tiles */
         const uint32_t n = m->tiledFrom ? m->tiledFrom - br->firstVertex : br->vertexCount;
-        const uint32_t to = n ? br->srcQw + 1 + n * m->qwPerVertex : 0;
-        end = to > end ? to : end;
+        memcpy(mem[(size_t)br->firstVertex * m->qwPerVertex], qw[br->srcQw + 1],
+               (size_t)n * m->qwPerVertex * 16);
     }
-    if (end > MESH_UPDATE_QW_MAX - s_later.qw) {
+    if (m->tiledFrom) {
+        retileSheet(m, mem);
+    }
+}
+
+/* A rewrite kept while a picture's reads were open (rd_beside.h): the whole
+ * stream as the packet makes it, built at the call, takes the place of the
+ * record's before the next hand-over */
+typedef struct Rewrite {
+    uint32_t mesh, rec, lastUsed;
+    float (*stream)[4];
+} Rewrite;
+
+static void streamChanged(RdMeshRec *m, bool changed)
+{
+    if (changed) {
+        rd__hold_mesh_written(); /* the paused scene's key reads the morph */
+    }
+    rd__mesh_stream_written(m);
+    m->replaySeen = 0; /* upload again at the next replay */
+    m->gpuDirty = 1;   /* the device copy too */
+}
+
+static void rewriteNow(void *data)
+{
+    const Rewrite *k = data;
+    RdMeshRec *m = rd__mesh_rec(k->mesh);
+    if (!m) {
+        free(k->stream);
+        return;
+    }
+    if (m->next == k->stream) {
+        m->next = NULL;
+    }
+    keepVersion(m, k->rec, k->lastUsed);
+    const bool changed =
+        memcmp(m->stream, k->stream, (size_t)m->vertexCount * m->qwPerVertex * 16) != 0;
+    free(m->stream);
+    m->stream = k->stream;
+    streamChanged(m, changed);
+}
+
+/* false: the caller writes the stream itself, nothing reading it */
+static bool rewriteKept(RdMeshRec *m, uint32_t id, const float (*qw)[4])
+{
+    if (!rd__beside_would()) {
         return false;
     }
-    if (s_later.qw + end > s_later.cap) {
-        uint32_t cap = s_later.cap ? s_later.cap : 8192u;
-        while (cap < s_later.qw + end) {
-            cap *= 2u;
-        }
-        void *p = realloc(s_later.mem, (size_t)cap * 16);
-        if (!p) {
-            return false;
-        }
-        s_later.mem = p;
-        s_later.cap = cap;
+    const uint32_t rec = rewriteFrame();
+    if (m->next && m->nextRec == rec) {
+        streamWrite(m, m->next, qw); /* rewritten again in the same frame */
+        return true;
     }
-    if (end) {
-        memcpy(s_later.mem[s_later.qw], qw, (size_t)end * 16);
+    const size_t size = (size_t)m->vertexCount * m->qwPerVertex * 16;
+    float (*mem)[4] = malloc(size ? size : 16);
+    if (!mem) {
+        return false;
     }
-    s_later.e[s_later.n].mesh = id;
-    s_later.e[s_later.n].at = s_later.qw;
-    s_later.n++;
-    s_later.qw += end;
+    if (size) {
+        memcpy(mem, rd__mesh_game_stream(m), size);
+    }
+    streamWrite(m, mem, qw);
+    Rewrite *k = rd__beside(rewriteNow, sizeof(*k), size, true);
+    if (!k) {
+        free(mem);
+        return false;
+    }
+    *k = (Rewrite){id, rec, m->lastUsed, mem};
+    m->next = mem;
+    m->nextRec = rec;
     return true;
 }
 
 bool rd__mesh_update_kept(uint32_t id)
 {
-    for (uint32_t i = 0; i < s_later.n; i++) {
-        if (s_later.e[i].mesh == id) {
-            return true;
-        }
-    }
-    return false;
+    const RdMeshRec *m = rd__mesh_rec(id);
+    return m && m->next != NULL;
 }
+
+static void meshRewrite(RdMeshRec *m, const float (*qw)[4]);
 
 /* mesh id's record when a packet may rewrite it; NULL for one gone, and for
  * a replaced mesh, whose stream is not the packet's layout */
@@ -2712,15 +2807,16 @@ static RdMeshRec *rewritable(uint32_t id)
 bool rd_update_vu_mesh(RdMesh mesh, const float (*qw)[4])
 {
     (void)rd__texlock_first();
-    if (!qw || !rewritable(mesh.id)) {
+    RdMeshRec *m = rewritable(mesh.id);
+    if (!qw || !m) {
         return false;
     }
     rd__picture_go(); /* one kept back reads the mesh as it was: it goes first */
-    if (rewriteLater(rewritable(mesh.id), mesh.id, qw)) {
+    if (rewriteKept(m, mesh.id, qw)) {
         return true;
     }
     rd__texlock_wait();
-    RdMeshRec *m = rewritable(mesh.id); /* as it is after the wait */
+    m = rewritable(mesh.id); /* as it is after the wait */
     if (!m) {
         return false;
     }
@@ -2730,7 +2826,7 @@ bool rd_update_vu_mesh(RdMesh mesh, const float (*qw)[4])
 
 static void meshRewrite(RdMeshRec *m, const float (*qw)[4])
 {
-    keepVersion(m);
+    keepVersion(m, rewriteFrame(), m->lastUsed);
     bool changed = false; /* other bytes than the stream holds (rd_hold.h) */
     for (uint32_t b = 0; b < m->batchCount; b++) {
         const RdVuBatchRec *br = &m->batches[b];
@@ -2738,26 +2834,33 @@ static void meshRewrite(RdMeshRec *m, const float (*qw)[4])
         const uint32_t n = m->tiledFrom ? m->tiledFrom - br->firstVertex : br->vertexCount;
         changed = changed || memcmp(m->stream[(size_t)br->firstVertex * m->qwPerVertex],
                                     qw[br->srcQw + 1], (size_t)n * m->qwPerVertex * 16) != 0;
-        memcpy(m->stream[(size_t)br->firstVertex * m->qwPerVertex], qw[br->srcQw + 1],
-               (size_t)n * m->qwPerVertex * 16);
     }
-    if (m->tiledFrom) {
-        retileSheet(m);
+    streamWrite(m, m->stream, qw);
+    streamChanged(m, changed);
+}
+
+static void freeLater(void *data)
+{
+    meshFree(&g_rd.meshes[*(const uint32_t *)data]); /* taken again by nobody: gone, and live */
+}
+
+/* m freed, or gone for the game thread until its reads end (rd_beside.h) */
+static void meshGo(RdMeshRec *m)
+{
+    uint32_t *op = rd__beside(freeLater, sizeof(uint32_t), 0, true);
+    if (op) {
+        *op = (uint32_t)(m - g_rd.meshes);
+        m->gone = 1;
+    } else {
+        meshFree(m);
     }
-    if (changed) {
-        rd__hold_mesh_written(); /* the paused scene's key reads the morph */
-    }
-    rd__mesh_stream_written(m);
-    m->replaySeen = 0; /* upload again at the next replay */
-    m->gpuDirty = 1;   /* the device copy too */
 }
 
 void rd_destroy_vu_mesh(RdMesh mesh)
 {
-    rd__texlock_wait();
     RdMeshRec *m = rd__mesh_rec(mesh.id);
     if (m) {
-        meshFree(m);
+        meshGo(m);
     }
 }
 
@@ -2781,13 +2884,13 @@ bool rd_vu_mesh_replaced(RdMesh mesh)
 
 void rd_vu_mesh_retire(bool (*pred)(uint64_t hash, bool replaced, void *user), void *user)
 {
-    rd__texlock_wait();
+    rd__beside_or_wait(); /* the marks are the game thread's own */
     if (!g_rd.meshes) {
         return;
     }
     for (uint32_t i = 0; i < RD_MAX_MESHES; i++) {
         RdMeshRec *m = &g_rd.meshes[i];
-        if (!m->live || !m->vu || m->stale || m->transient) {
+        if ((!m->live && !m->mine) || m->gone || !m->vu || m->stale || m->transient) {
             continue;
         }
         if (!pred || pred(m->hash, m->replaced != 0, user)) {
@@ -2922,25 +3025,22 @@ void rd__vu_mesh_sweep_stale(void)
     if (s_staleCount == 0 || !g_rd.meshes) {
         return;
     }
-    rd__texlock_wait();
+    rd__beside_or_wait();
     for (uint32_t i = 0; i < RD_MAX_MESHES && s_staleCount; i++) {
         RdMeshRec *m = &g_rd.meshes[i];
         /* the frame recording now and the two retained ones are younger */
-        if (m->live && m->stale && m->lastUsed + 3 < g_rd.frameCounter) {
-            meshFree(m);
+        if (m->live && !m->gone && m->stale && m->lastUsed + 3 < g_rd.frameCounter) {
+            meshGo(m);
         }
     }
 }
 
 void rd__mesh_shutdown(void)
 {
-    /* the rewrites kept: their ids may name the next renderer's meshes */
-    free(s_later.mem);
-    memset(&s_later, 0, sizeof(s_later));
     if (!g_rd.meshes) {
         return;
     }
-    for (uint32_t i = 0; i < RD_MAX_MESHES; i++) {
+    for (uint32_t i = 0; i < RD_MESH_SLOTS; i++) {
         if (g_rd.meshes[i].live) {
             meshFree(&g_rd.meshes[i]);
         }
@@ -3298,10 +3398,12 @@ void rd_draw_vu_mesh(RdMesh mesh, const RdVuDraw *d, RdKey key)
     RdMeshRec *m = rd__mesh_rec(mesh.id);
     /* under Original a draw reads the record's shape and, for the card verdicts, its
      * stream, which this thread alone writes, so it is recorded beside a
-     * picture's walk; but the first draw of a range counts the triangles'
-     * marks, which the walk may add to (rd_join.c), and a rewrite kept must
-     * be in the stream the verdicts read */
-    if (!waited &&
+     * picture's walk; so at every frame rate where changes are kept beside
+     * the reads (rd_beside.h: a rewrite's stream is read from there, and the
+     * marks counted under their lock).  Under ICO_RD_DECOUPLE=0 the first
+     * draw of a range, which counts the triangles' marks, waits, the walk
+     * adding to them (rd_join.c) */
+    if (!waited && !rd__beside_on() &&
         (!m || !d ||
          !rd__ledger_draw_known(mesh.id, d->firstBatch,
                                 d->batchCount == 0 || d->firstBatch + d->batchCount > m->batchCount

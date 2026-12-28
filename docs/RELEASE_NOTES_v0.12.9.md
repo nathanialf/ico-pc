@@ -33,6 +33,7 @@
 - At the original resolution, some rooms no longer spend graphics time on a glow effect that adds nothing to the picture. The full-screen effects also do less work. The picture is the same.
 - Large rooms no longer make the graphics chip work on parts of the walls and floor that are outside the picture. The picture is the same.
 - In the model viewer, Yorda and other models without a dark aura take less work to draw, and on most phones the viewer's text and the aura do too.
+- While you play, the game no longer waits for a picture to be drawn before it changes something for the next one. Where drawing a picture takes longer than a step of the game, the next picture is left out instead of holding the game up.
 - Pressing F12, or saving a picture for a bug report, no longer stops the game for seconds while the files are written.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
 - With Options > Developer > Free movement on, L3 did not turn to Yorda and nothing said why. Free movement uses L3 itself, and its note now says that Look at Yorda waits until you turn it off.

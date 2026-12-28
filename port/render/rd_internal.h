@@ -303,10 +303,12 @@ typedef struct RdCmdList {
 } RdCmdList;
 
 #define RD_MAX_TEMP_PER_FRAME 32
-/* The frames kept: the one being recorded, the last closed (current) and
+/* The frames' slots: the one being recorded, the last closed (current) and
  * the one before it (previous), which the interpolation blends while the
- * next is recorded (rd_interp.c). */
-#define RD_FRAME_RING 3
+ * next is recorded (rd_interp.c), and two more for the frames a picture
+ * handed over still reads after newer ones have closed (rd_thread.h).  Three
+ * are in use while the pictures keep up. */
+#define RD_FRAME_RING 5
 
 /* one of the game's box cull drops (rd_note_cull_drop) */
 typedef struct RdCullDrop {
@@ -488,6 +490,12 @@ typedef struct RdTargetRec {
      * the frame before it was kept back (rd__picture_held): that picture's
      * replay leaves its clear to the frame's own (rd__clear_new_targets) */
     uint8_t ahead;
+    /* made or freed on the game thread while a picture's reads are open
+     * (rd_beside.h): mine, the game thread sees it and live comes at the next
+     * hand-over; gone, it no longer does and the free comes there.  The
+     * render thread reads neither.  owed: its textures are made on the
+     * render thread, at the first replay after (rd__make_owed_targets) */
+    uint8_t mine, gone, owed;
 } RdTargetRec;
 
 /* The texels a screen-prim command can touch on the bound target tc: the
@@ -797,9 +805,23 @@ typedef struct RdTexRec {
     uint8_t gsNeed; /* the levels the Original preset's draws reach, base included
                      * (rd__tex_levels_scan, sticky), 0 none seen */
     uint8_t *gsChain;
-    uint64_t texels; /* a number no other texels had: given at the create, moved by every change
+    uint64_t texels;    /* a number no other texels had: given at the create, moved by every change
                       * of them (what is worked out from pixels is kept under it, rd_zc_fast.h) */
+    uint8_t mine, gone; /* as RdTargetRec's */
+    /* the game thread's alone: whether the last store's levels are pictures of
+     * their own (gsLevels, gsReduced), before its decode has settled:
+     * RD_TEX_OWN_* (rd_tex_zoom.c) */
+    uint8_t own;
 } RdTexRec;
+
+enum { RD_TEX_OWN_SETTLED = 0, RD_TEX_OWN_NO, RD_TEX_OWN_YES, RD_TEX_OWN_UNKNOWN };
+
+/* t is live, asked by a walk of the whole table: a target's view may be made
+ * in another slot meanwhile, on the other thread */
+static inline bool rd__tex_live(const RdTexRec *t)
+{
+    return __atomic_load_n(&t->live, __ATOMIC_ACQUIRE) != 0;
+}
 
 /* RdTexRec.mipUse bits */
 enum {
@@ -1038,7 +1060,20 @@ typedef struct RdMeshRec {
      * serial is the same; 0 for a record never written through it (the
      * tests' own records: kept for the replay alone, as before) */
     uint64_t streamSerial;
+    /* The game thread's alone, as RdTargetRec's mine and gone; next: the
+     * stream of a rewrite kept (rd_beside.h; NULL none), made while frame
+     * nextRec recorded */
+    uint8_t mine, gone;
+    uint32_t nextRec;
+    float (*next)[4];
 } RdMeshRec;
+
+/* m's stream as the game wrote it last, a rewrite kept included (the game
+ * thread) */
+static inline const float (*rd__mesh_game_stream(const RdMeshRec *m))[4]
+{
+    return (const float (*)[4])(m->next ? m->next : m->stream);
+}
 
 /* The stream mesh m had when frame `frame` was recorded, NULL when no
  * kept version covers it */
@@ -1078,6 +1113,11 @@ void rd__interp_keeps_log(void);
 void rd__alpha_span_take(uint64_t *asks, uint64_t *kept);
 
 #define RD_MAX_MESHES 16384
+/* The interpolation's scratch meshes (rd_interp.c) have slots of their own
+ * past the game's, so the render thread makes them while the game thread
+ * makes its meshes */
+#define RD_INTERP_SCRATCH 256
+#define RD_MESH_SLOTS (RD_MAX_MESHES + RD_INTERP_SCRATCH)
 
 RdMeshRec *rd__mesh_rec(uint32_t id);
 /* The device arena of the meshes' copies (rd_mesh.c): device
@@ -1113,6 +1153,11 @@ void rd__mesh_gpu_shutdown(void);
 uint32_t rd__vu_mesh_create_raw(const float (*stream)[4], uint32_t vertexCount,
                                 uint32_t qwPerVertex, const uint32_t *index, uint32_t indexCount,
                                 const RdVuBatchRec *batches, uint32_t batchCount, const char *name);
+/* The same in one of the interpolation's own slots (RD_INTERP_SCRATCH) */
+uint32_t rd__vu_mesh_create_scratch(const float (*stream)[4], uint32_t vertexCount,
+                                    uint32_t qwPerVertex, const uint32_t *index,
+                                    uint32_t indexCount, const RdVuBatchRec *batches,
+                                    uint32_t batchCount, const char *name);
 
 /* The card test's joined strips over the n meshes of
  * one part of a model (rd_replay.c joinParts: the VU draws of a frame with
@@ -3184,7 +3229,7 @@ typedef struct RdContext {
 
     RdTargetRec targets[RD_MAX_TARGETS];
     RdTexRec *textures; /* RD_MAX_TEXTURES */
-    RdMeshRec *meshes;  /* RD_MAX_MESHES */
+    RdMeshRec *meshes;  /* RD_MESH_SLOTS */
     RdStats stats;
     /* draw passes resampled above 1x since rd_init: the staticBlur sprites
      * with RD_FXF_ABOVE1X (rd_replay.c doBlurSpriteDraw), the sprite passes
@@ -3530,13 +3575,15 @@ RdFrame *rd__rec_frame(void);
  * now (nothing without one, or on the render thread) */
 bool rd__picture_held(void);
 void rd__picture_go(void);
-/* rd_update_vu_mesh's rewrites kept while a picture's reads were open
- * (rd_mesh.c): whether there are any, and all of them made now, in their
- * order (rd__texlock_wait) */
-bool rd__mesh_updates_held(void);
-void rd__mesh_updates_apply(void);
-/* mesh id's own rewrite is among them: its record still holds the old shape */
+/* a rewrite of mesh id (rd_update_vu_mesh) is kept (rd_beside.h): its record
+ * still holds the old shape */
 bool rd__mesh_update_kept(uint32_t id);
+/* g_rd.videoShown, any thread; and written, the game thread */
+bool rd__video_shown(void);
+void rd__video_shown_set(bool on);
+/* the render thread, as a replay begins: the textures of the temporary
+ * targets the game thread took where none of their size was free */
+void rd__make_owed_targets(void);
 
 /* ---------------------------------------------------- replay / present */
 bool rd__gpu_init(void *sdlWindow);

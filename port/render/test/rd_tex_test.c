@@ -1630,7 +1630,8 @@ static void threadSlotAhead(void)
 }
 
 /* One picture's reads at most: a call of this thread's that waits for
- * picture 1's reads (held open in its walk) runs before picture 2's reads
+ * picture 1's reads (held open in its walk; under ICO_RD_DECOUPLE=0, as
+ * otherwise no such call waits, rd_beside.h) runs before picture 2's reads
  * begin (the hand-over is this thread's, at its post, after the call), so
  * the wait is that one picture's, counted by what the render thread was
  * doing (the walk); and the split's text names each part */
@@ -1639,7 +1640,10 @@ static void threadFair(void)
     if (rhi_backend_is_gl(rhi_backend())) {
         return;
     }
-    if (!rd_thread_local_start(RD_THREAD_ON)) {
+    setEnv("ICO_RD_DECOUPLE", "0");
+    const bool started = rd_thread_local_start(RD_THREAD_ON);
+    setEnv("ICO_RD_DECOUPLE", NULL);
+    if (!started) {
         CHECK(0, "fairness: the renderer's own thread could not start");
         return;
     }

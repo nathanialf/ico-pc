@@ -1457,7 +1457,7 @@ bool rd_present_blank(void)
 bool rd_present_again(void)
 {
     const RdFrame *f = rd__last_frame();
-    if (!g_rd.hasDevice || g_rd.videoShown || f == NULL || !f->closed || rd__layout_stale(f)) {
+    if (!g_rd.hasDevice || rd__video_shown() || f == NULL || !f->closed || rd__layout_stale(f)) {
         return false;
     }
     (void)rd_thread_drain();

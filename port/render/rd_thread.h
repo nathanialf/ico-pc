@@ -12,14 +12,21 @@
  *                   blends and replays, the textures, the meshes, the
  *                   targets, the settings.  Until its reads end (the walk
  *                   and the present's pass, rd__reads_done from
- *                   rd__submit_frame) every game-thread call that changes
- *                   them waits (rd__texlock_wait: the texture, mesh and
- *                   target calls, rd_begin_frame, rd_end_frame, the texture
- *                   cache's stores); the submit, the present and the GPU's
- *                   time after them are the game thread's to overlap.  The
- *                   state the render thread reads is therefore the state
- *                   the game thread had when it posted, as if the picture
- *                   ran there.
+ *                   rd__submit_frame) a game-thread call that changes them
+ *                   makes its change on a copy, put in place before the
+ *                   next hand-over (rd_beside.h: the texture, mesh and
+ *                   target calls, the texture cache's stores), and
+ *                   rd_begin_frame takes a frame slot the picture does not
+ *                   read: the game thread does not wait for the picture.
+ *                   The state the render thread reads is the state the game
+ *                   thread had when it posted, as if the picture ran there.
+ *                   Under ICO_RD_DECOUPLE=0 each of them waits for the
+ *                   reads' end instead.
+ *   what waits      rd__texlock_wait is left to what changes the renderer
+ *                   itself or reads all of it: the settings, the scene's
+ *                   size, a save state loaded, a dump, the shutdown, a full
+ *                   registry, the kept changes' memory bound; each counted
+ *                   in the 10 s line's read waits.
  *   the submit      a picture handed over has its list ended and
  *                   submitted and its image presented on the submit thread
  *                   (rd_submit_thread.h; Vulkan and Direct3D 12): its job
@@ -46,25 +53,25 @@
  *                   pictures is the game's.  Beside the walk the recording
  *                   writes the open frame alone, a bind that finds its
  *                   texture and a mesh's draw read what only the game
- *                   thread writes, and a mesh rewritten is copied and
- *                   written at the next wait (rd_mesh.c).  All of this is
- *                   Original's alone: at the other frame rates each of
- *                   these calls waits before it looks anything up
- *                   (rd__texlock_first).
+ *                   thread writes, and what it changes is kept
+ *                   (rd_beside.h).  At the other frame rates the frames are
+ *                   closed and recorded beside the interpolation and the
+ *                   walk of the two before in the same way.
  *   one picture     a picture waits for the one before to finish (the
  *                   drain: the render thread's job, not the submit
  *                   thread's); a picture whose capture or blended dump is
  *                   armed, every picture while rd_submit_hold is on, and
  *                   every replay through rd__replay_frame wait for their
  *                   end.  The drain is not what keeps the frames apart:
- *                   the game thread's frame calls already wait for the
- *                   reads (the hand-over), so the three frame slots
- *                   (RD_FRAME_RING) are never short.  A new frame's
- *                   present that did not drain would still have its reads
- *                   run after the picture before ends, and the game's next
- *                   step waits for those reads at its first renderer call:
- *                   the wait moves, it does not go (docs/port/RENDER.md
- *                   "The render thread").
+ *                   the two frames a picture reads are pinned until its
+ *                   reads end (rd__frame_pinned), and RD_FRAME_RING holds
+ *                   them, the two closed last and the one recording.
+ *   a slow picture  A present asked for while the picture before still runs
+ *                   waits for it at most to the end of the game's step (the
+ *                   host's idle), then is left out: the next one draws the
+ *                   newest frames.  One picture is in flight at a time and
+ *                   none is queued, so a slow renderer costs pictures and
+ *                   neither game speed nor memory.
  *   the overlay     the UI's layers of a picture posted from the game
  *                   thread (the popups, the photo mode's HUD, the touch
  *                   controls, the frame rate counter) are collected there
@@ -124,6 +131,11 @@ typedef struct RdThreadHost {
     bool sync;
     bool submit;
     void (*submitBegin)(void *user);
+    /* before a present, with the picture before perhaps still running: true
+     * once the render thread is idle, false when the game's step ends first
+     * (the present is then left out, rd_present_post).  NULL: every present
+     * waits for the picture before */
+    bool (*idle)(void *user);
 } RdThreadHost;
 
 /* Set (or NULL: removed) on the game thread with the render thread idle;
@@ -155,8 +167,9 @@ bool rd_thread_last_ok(void);
  * the picture waits (see above).  True when a picture was handed over or
  * presented; a handed-over picture's own result is known at the next drain
  * (the next present's start), where a failure is counted
- * (rd_thread_failed_presents).  Without a host, or with nothing to
- * present, rd_present here. */
+ * (rd_thread_failed_presents).  False too when the picture before still ran
+ * at the end of the game's step (RdThreadHost.idle: left out, counted in the
+ * 10 s line).  Without a host, or with nothing to present, rd_present here. */
 bool rd_present_post(float alpha);
 /* The presents rd_present_post handed over that then failed on the render
  * thread (rd_present false: a failed acquire, the ring, the
@@ -219,6 +232,14 @@ typedef struct RdThreadBlock {
     double aheadMs, aheadMaxMs;
     unsigned roomAheads, roomDrains, roomInside;
     double roomAheadMs, roomAheadMaxMs, roomDrainMs;
+    /* the pictures handed over; the changes kept beside their reads
+     * (rd_beside.h: how many, their bytes, the most bytes at once, the time
+     * putting them in place and the longest, the ones past the bound, which
+     * waited); the presents left out with the render thread busy to the end
+     * of the game's step, and the time they waited for it */
+    unsigned handOvers, besideOps, besideFull, leftOut;
+    uint64_t besideBytes, besideMaxBytes;
+    double besideMs, besideMaxMs, leftOutMs;
 } RdThreadBlock;
 
 void rd_thread_block_take(RdThreadBlock *out);
@@ -289,6 +310,10 @@ bool rd_thread_mode_parse(const char *s, RdThreadMode *out);
  * renderer's own thread in, rd_shutdown ending it (the replay tool's
  * --render-thread); OFF: none (the default) */
 void rd_thread_local_want(RdThreadMode mode);
+/* A test's: the next rd_thread_local_start gives its host an idle wait of
+ * at most ms before a present (RdThreadHost.idle); below 0 none (the
+ * default) */
+void rd__thread_local_idle_ms(double ms);
 
 /* ---------------------------------------------------- the renderer's own */
 
@@ -298,20 +323,24 @@ void rd__texlock_wait(void);
 /* The wait of rd__texlock_wait alone.  rd__texlock_wait is what a call
  * that changes what a picture reads makes: a picture kept back
  * (rd__picture_held) is handed over first, then the reads' end is waited
- * for, then the meshes' rewrites kept meanwhile are made.  This one leaves
- * the picture kept: for the calls that only take what no closed frame uses
- * (the next frame's slot and its temporary targets). */
+ * for, then the changes kept meanwhile are made (rd_beside.h).  This one
+ * leaves the picture kept. */
 void rd__texlock_own(void);
-/* At the head of a call that under Frame rate Original looks something up
- * and may go on beside a picture's walk.  At every other frame rate the
- * picture's reads make, reuse and free meshes on the render thread
- * (rd_interp.c scratchFor, rd_mesh.c evict), so nothing may be looked up
- * beside them: the wait is made here, first, and true returned.  Under
- * Original false: the call decides, and looks up again after a wait. */
+/* Under ICO_RD_DECOUPLE=0, at the head of a call that looks something up:
+ * at every frame rate but Original the wait is made here, first, and true
+ * returned; under Original false, and the call decides.  False always where
+ * changes are kept beside the reads (rd_beside.h). */
 bool rd__texlock_first(void);
 /* The game thread, and a picture's reads are open: a rd__texlock_own now
  * would wait */
 bool rd__reads_open(void);
+/* The game thread: f is one of the frames the picture handed over reads,
+ * and its reads are open: its slot is left alone */
+bool rd__frame_pinned(const RdFrame *f);
+/* The render thread inside a picture handed over: true, and the frame
+ * closed last and the one before it as they were at the hand-over
+ * (rd__last_frame and rd__prev_frame answer with them there) */
+bool rd__thread_frames(const RdFrame **last, const RdFrame **prev);
 /* The render thread inside a picture's job handed over whose reads are
  * still open (rd__submit_defer asks before rd__reads_done) */
 bool rd__thread_handed(void);
