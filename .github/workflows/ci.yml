@@ -63,11 +63,8 @@ env:
   # The tests left out of CI in every suite (tools/ci_shard.py split
   # --exclude in the `tests` shards and the three linux-arm64 jobs); they stay
   # registered and run locally. Empty when none is left out. Today:
-  # rd_lamps_lowres_ab, two of whose rules are stale against the game's own
-  # frames (they fail with the code before the fixtures too) and which is the
-  # longest test (about 34 minutes in linux-x64, 56 under asan, estimated);
-  # the package that repairs those rules (STALERULES) removes it from here
-  # (docs/port/TESTING.md, "The CI shards").
+  # rd_lamps_lowres_ab, the longest test (about 34 minutes in linux-x64, 56
+  # under asan, estimated; docs/port/TESTING.md, "The CI shards").
   ICO_CI_EXCLUDE: '^rd_lamps_lowres_ab$'
   # lavapipe on arm64 misses these tests' filtered-pixel comparisons by an
   # LSB or two (docs/BUILDING.md): linux-arm64 and linux-arm64-fixtures leave
