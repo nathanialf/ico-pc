@@ -9,15 +9,18 @@
  *            Quick save, nor while a script has taken them on the play
  *            layout, the way the European and Japanese programs do it
  *            (enable_game_pause 0) and the way the 2001 previews do
- *            (scpBoyControlReadDisable alone); on every disc;
+ *            (scpBoyControlReadDisable alone), nor while a game over is on
+ *            its way; on every disc;
  *   voice    a voice that began in play and ends by itself holds 1x until it
  *            ends; the end of a scene's voice, a loop and a hint voice do not;
- *            a new voice in the same slot counts anew;
+ *            a new voice in the same slot counts anew; one a save state's load
+ *            brought back under its pause menu counts by what comes after it;
  *   steps    the steps between paces through window_speed_more as
  *            ico_window_pace calls it, the vsyncs the audio is not given, a
  *            speed that ends in the middle of a group;
  *   glue     window_host.c hands each of these what it should (a scan of its
- *            source: the calls and their order in ico_window_pace).
+ *            source: the calls and their order in ico_window_pace), and
+ *            window_present.c the measured times to speed_group_measured.
  * CPU only.
  */
 #include <stdio.h>
@@ -27,6 +30,7 @@
 #include "config.h"
 #include "game_speed.h"
 #include "options.h"
+#include "stream_watch.h" /* ICO_AUDIO_STREAM_SLOTS */
 #include "window_speed.h"
 
 static int failures;
@@ -52,7 +56,9 @@ int scpBoyControlReadDisable;
 static struct {
     unsigned int open; /* 0: nothing playing */
     int no;
-} s_stream[2];
+} s_stream[ICO_AUDIO_STREAM_SLOTS];
+
+static int s_dying; /* gamestate.c's rule is difficulty_knock_test's */
 
 static int s_loops; /* the streams that play once end by themselves; this one loops */
 static int s_mark = 1;
@@ -71,6 +77,11 @@ unsigned int ico_audio_stream_keyed(int slot, int *no)
 int ico_voice_plays_once(int no)
 {
     return no != s_loops && (no < 101 || no > 104);
+}
+
+int ico_gs_dying(void)
+{
+    return s_dying;
 }
 
 void ico_audio_host_skip_vsync(int on)
@@ -136,6 +147,11 @@ static void test_play(const char *disc)
     CHECK(pump(&c, 0) == 1, "%s: the controls off alone (the 2001 previews)", disc);
     scpBoyControlReadDisable = 0;
     CHECK(pump(&c, 0) == 3, "%s: the controls back", disc);
+    /* a death that leaves both alone (the 2001 stone death, a fatal fall) */
+    s_dying = 1;
+    CHECK(pump(&c, 0) == 1, "%s: a game over on its way", disc);
+    s_dying = 0;
+    CHECK(pump(&c, 0) == 3, "%s: play after it", disc);
 }
 
 static void test_voice(void)
@@ -178,6 +194,28 @@ static void test_voice(void)
     CHECK(pump(&c, 0) == 3, "a hint voice");
     s_stream[0].open = s_stream[1].open = 0;
     CHECK(pump(&c, 0) == 3, "play");
+    /* a Quick save made while a voice played, loaded: its pause menu first,
+       then play or a scene */
+    for (int slot = 0; slot < ICO_AUDIO_STREAM_SLOTS; slot++) {
+        IcoCaptureState menu = play();
+
+        menu.paused = 1;
+        menu.layout = ico_region_cur()->layout_pause;
+        s_stream[slot].open = 10 + 2 * (unsigned)slot;
+        s_stream[slot].no = 36;
+        CHECK(pump(&menu, 0) == 1, "slot %d: the loaded pause menu", slot);
+        menu.paused = 0;
+        CHECK(pump(&menu, 0) == 1, "slot %d: the menu on its way out", slot);
+        CHECK(pump(&c, 1) == 1, "slot %d: a Quick save's way out", slot);
+        CHECK(pump(&c, 0) == 1 && pump(&c, 0) == 1, "slot %d: its voice in play", slot);
+        s_stream[slot].open = 0;
+        CHECK(pump(&c, 0) == 3, "slot %d: over", slot);
+        s_stream[slot].open = 11 + 2 * (unsigned)slot;
+        CHECK(pump(&menu, 1) == 1 && pump(&scene, 0) == 1, "slot %d: into a scene", slot);
+        CHECK(pump(&c, 0) == 3, "slot %d: the scene's voice's end", slot);
+        s_stream[slot].open = 0;
+        CHECK(pump(&c, 0) == 3, "slot %d: none", slot);
+    }
 }
 
 /* steps of 2 ms until the pace, as ico_window_pace asks; *t the clock */
@@ -254,6 +292,31 @@ static void test_glue(void)
                   NULL &&
               strstr(src, "window_speed_shown();") != NULL && strstr(src, "window_speed_block();"),
           "Frame rate Original's gate and the 10 s line");
+    /* the values are speed_group_test's; here what is measured is handed on */
+    f = fopen(ICO_WINDOW_PRESENT_SRC, "rb");
+    CHECK(f != NULL, "%s", ICO_WINDOW_PRESENT_SRC);
+    if (f == NULL) {
+        return;
+    }
+    src[fread(src, 1, sizeof(src) - 1, f)] = '\0';
+    fclose(f);
+    const char *pics = strstr(src, "\nSpeedPictures window_speed_pictures(int hz)\n{");
+    const char *end = pics != NULL ? strstr(pics, "\n}\n") : NULL;
+    CHECK(end != NULL, "window_speed_pictures");
+    if (end == NULL) {
+        return;
+    }
+    const char *off = strstr(pics, "if (window_speed_now() < 2 || !rd_interpolation_active() || "
+                                   "s_pres.offScreen) {\n        return none;");
+    const char *plan = strstr(pics, "if (!ico_render_thread_plan(&rt)) {\n"
+                                    "        rt.pictureNs = rt.presentNs = 0;");
+    const char *all =
+        strstr(pics, "return speed_group_measured(s_pres.cost, s_pres.lockWaitNs, rt.pictureNs, "
+                     "rt.presentNs,\n                                "
+                     "s_pres.framerate == ICO_FRAMERATE_UNCAPPED ? 0 : s_pres.framerate,\n"
+                     "                                window_refresh_ns(period), period);");
+    CHECK(off != NULL && plan != NULL && all != NULL && off < plan && plan < all && all < end,
+          "the times it measured, the cap and the display's refresh");
 }
 
 int main(void)

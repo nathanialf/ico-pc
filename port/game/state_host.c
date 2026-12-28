@@ -4516,10 +4516,12 @@ static void perform_load(int slot)
     rd_drop_vu_meshes(rg->mesh_gen_high);
     gsb_HostSceneRelatch();
 #endif
-    ico_audio_unlock();
-    ico_audio_host_flush();
+    /* what the driver keeps beside the state is made again before the device's
+       thread can render the restored SPU2 (audio_lock.h: the takes nest) */
     (void)ico_audio_gain_loaded();
     ico_sndn2_host_loaded();
+    ico_audio_unlock();
+    ico_audio_host_flush();
     /* the cut: the presenter does not blend the old picture into the
        restored one (now and at the next poll, when the first restored frame
        is the one being recorded) */

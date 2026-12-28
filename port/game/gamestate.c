@@ -59,7 +59,8 @@ int gflagChk(int bit_idx);                  /* script/src/gflag.c */
 int CheckWeaponKind(struct GObj *self);     /* sugipon/src/weapon.c */
 unsigned char ACTGame_FLAG_TETSUNAGI(void); /* fumi/src/act-game.c */
 
-#include "main.h" /* stageMgrMsg, StgMgrMsg (common/src/main.c) */
+#include "main.h"      /* stageMgrMsg, StgMgrMsg (common/src/main.c) */
+#include "enemy_act.h" /* EnemyBattleWork.stoneLevel */
 
 #define STAGE_COUNT (ico_region_cur()->stage_count) /* stageData[106], 104 on the Japanese disc */
 #define ENEMY_KIND 4 /* GObj.kind of an enemy (isEnemyActive, enemy_act.c) */
@@ -130,6 +131,7 @@ void ico_gs_sample_live(IcoGsSnapshot *s)
         /* the blow that reached him last (AttackMail sets both) */
         s->boy_attacker = (const void *)a->attacker;
         s->boy_hit_group = a->hitGroup;
+        s->boy_stone_level = a->enemy != 0 ? a->enemy->stoneLevel : 0;
     }
     if (girlGObj != 0 && GOBJ_ACT(girlGObj) != 0) {
         Act *g = GOBJ_ACT(girlGObj);
@@ -490,6 +492,7 @@ static int checkpoint_at_spot(void)
 
 #define DEAD_ACT_MODE 0x16    /* actModeTbl's DEAD (actCommonDie) on every disc */
 #define STONEDEAD_ACT_MODE 24 /* STONEDEAD (actCommonStoneDead) on every disc */
+#define STONE_LEVEL_END 3     /* actCommonStone's game over asks for this level */
 
 int ico_gs_knockdown(int is_boy, int landing, int by_hit, int down_timer, int intr_kind)
 {
@@ -558,6 +561,42 @@ int ico_gs_boy_act_mode(void)
 int ico_gs_boy_down_timer(void)
 {
     return s_snap.valid && s_snap.actors_valid ? s_snap.boy_down_timer : 0;
+}
+
+/* what makes a game over certain in this tick's snapshot, for the log; NULL
+   nothing */
+static const char *game_over_certain(void)
+{
+    if (s_snap.gameover_flag) {
+        return "Yorda was taken";
+    }
+    if (s_snap.actors_valid && s_snap.boy_act_mode == DEAD_ACT_MODE) {
+        return "Ico's fatal fall";
+    }
+    if (s_snap.actors_valid && s_snap.boy_act_mode == STONEDEAD_ACT_MODE) {
+        return "Ico turned to stone";
+    }
+    if (s_snap.actors_valid && s_snap.girl_present && s_snap.girl_act_mode == DEAD_ACT_MODE) {
+        return "Yorda's death";
+    }
+    return NULL;
+}
+
+int ico_gs_dying(void)
+{
+    if (!s_snap.valid) {
+        return 0;
+    }
+    if (game_over_certain() != NULL) {
+        return 1;
+    }
+    /* actCommonStone's end; he can still shake it off, so not certain */
+    if (s_snap.actors_valid && s_snap.boy_stone_level >= STONE_LEVEL_END) {
+        return 1;
+    }
+    /* due, and he lies: once up again it waits for his next knock-down */
+    return ico_difficulty_active()->over_pending && s_snap.actors_valid &&
+           s_snap.boy_act_mode == ICO_DIFF_DOWN_ACT_MODE;
 }
 
 /* the limit's game over due (not yet come) while the boy is neither lying
@@ -676,15 +715,12 @@ void ico_gs_tick(void)
        STONEDEAD (actCommonStoneDead: 300 frames; 600 on the June 2001 demo,
        which leaves the pause on).  Neither act takes a mail but DEAD's and
        DELETE's (docs/port/HARD_MODE.md "Permadeath") */
-    if (s_snap.gameover_flag) {
-        ico_difficulty_game_over_certain("Yorda was taken");
-    } else if (s_snap.actors_valid && s_snap.boy_act_mode == DEAD_ACT_MODE) {
-        ico_difficulty_game_over_certain("Ico's fatal fall");
-    } else if (s_snap.actors_valid && s_snap.boy_act_mode == STONEDEAD_ACT_MODE) {
-        ico_difficulty_game_over_certain("Ico turned to stone");
-    } else if (s_snap.actors_valid && s_snap.girl_present &&
-               s_snap.girl_act_mode == DEAD_ACT_MODE) {
-        ico_difficulty_game_over_certain("Yorda's death");
+    {
+        const char *certain = game_over_certain();
+
+        if (certain != NULL) {
+            ico_difficulty_game_over_certain(certain);
+        }
     }
 
     /* polled events */

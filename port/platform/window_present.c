@@ -1183,21 +1183,18 @@ void window_further_drop(void)
 SpeedPictures window_speed_pictures(int hz)
 {
     const Uint64 period = window_period_ns(hz);
-    SpeedPictures p = {0, 0, 0};
+    const SpeedPictures none = {0, 0, 0};
     IcoRtPlan rt;
 
     if (window_speed_now() < 2 || !rd_interpolation_active() || s_pres.offScreen) {
-        return p;
+        return none;
     }
-    p.firstNs = s_pres.cost > s_pres.lockWaitNs ? s_pres.cost - s_pres.lockWaitNs : 0;
-    p.eachNs = p.firstNs;
-    if (ico_render_thread_plan(&rt) && rt.pictureNs > rt.presentNs + p.eachNs) {
-        p.eachNs = rt.pictureNs - rt.presentNs; /* the next present waits for it */
+    if (!ico_render_thread_plan(&rt)) {
+        rt.pictureNs = rt.presentNs = 0;
     }
-    p.count =
-        speed_group_pictures(s_pres.framerate == ICO_FRAMERATE_UNCAPPED ? 0 : s_pres.framerate,
-                             window_refresh_ns(period), period);
-    return p;
+    return speed_group_measured(s_pres.cost, s_pres.lockWaitNs, rt.pictureNs, rt.presentNs,
+                                s_pres.framerate == ICO_FRAMERATE_UNCAPPED ? 0 : s_pres.framerate,
+                                window_refresh_ns(period), period);
 }
 
 void window_present_pace(int hz)

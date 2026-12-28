@@ -9,9 +9,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../audio/audio_host.h"   /* ico_audio_host_skip_vsync */
-#include "../audio/stream_watch.h" /* the disc streams playing */
-#include "../game/voice_bank.h"    /* ico_voice_plays_once */
+#include "../audio/audio_host.h"      /* ico_audio_host_skip_vsync */
+#include "../audio/stream_watch.h"    /* the disc streams playing */
+#include "../game/voice_bank.h"       /* ico_voice_plays_once */
+#include "../include/ico_gamestate.h" /* ico_gs_dying */
 #include "game_speed.h"
 #include "shortcuts.h" /* ico_shortcuts_line_due: the first 8, then every 100th */
 #include "ui_fps.h"    /* the mark */
@@ -37,22 +38,28 @@ static int fixed_run(void)
     return s_fixedRun;
 }
 
-/* the disc stream that began in play, ends by itself and still plays, 0 none */
-static int voice_in_play(int inPlay)
+/* the disc stream that began in play, ends by itself and still plays, 0 none.
+   held: the pause menu, a Quick save's too, which is no answer yet */
+static int voice_in_play(int inPlay, int held)
 {
-    static unsigned int s_voiceOpen[2]; /* a slot's stream, by its open (stream_watch.h) */
-    static int s_voiceCounts[2];        /* and whether it began in play */
+    /* a slot's stream, by its open (stream_watch.h) */
+    static unsigned int s_voiceOpen[ICO_AUDIO_STREAM_SLOTS];
+    /* and whether it began in play; -1 not known yet */
+    static int s_voiceCounts[ICO_AUDIO_STREAM_SLOTS];
     int voice = 0;
 
-    for (int slot = 0; slot < 2; slot++) {
+    for (int slot = 0; slot < ICO_AUDIO_STREAM_SLOTS; slot++) {
         int no = 0;
         const unsigned int open = ico_audio_stream_keyed(slot, &no);
 
         if (open != s_voiceOpen[slot]) {
             s_voiceOpen[slot] = open;
+            s_voiceCounts[slot] = -1;
+        }
+        if (s_voiceCounts[slot] < 0 && !held) {
             s_voiceCounts[slot] = inPlay;
         }
-        if (open != 0 && s_voiceCounts[slot] && ico_voice_plays_once(no)) {
+        if (open != 0 && s_voiceCounts[slot] > 0 && ico_voice_plays_once(no)) {
             voice = no;
         }
     }
@@ -69,8 +76,9 @@ void window_speed_play(const IcoCaptureState *cs, int busy)
     static unsigned long s_speedChanges;
 
     s_speedPlay = ico_start_opens_pause(cs) && !busy && enable_game_pause != 0 &&
-                  scpBoyControlReadDisable == 0;
-    s_speedVoice = voice_in_play(s_speedPlay);
+                  scpBoyControlReadDisable == 0 && !ico_gs_dying();
+    s_speedVoice = voice_in_play(s_speedPlay, busy || cs->paused ||
+                                                  cs->layout == ico_region_cur()->layout_pause);
     const int now = window_speed_now();
 
     if (now == s_speedSaid) {

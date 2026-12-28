@@ -58,6 +58,13 @@ typedef struct SpeedPictures {
    refreshNs: one a refresh at most, a part of one counted whole. */
 unsigned speed_group_pictures(int cap, uint64_t refreshNs, uint64_t periodNs);
 
+/* The same from what the window measured: costNs the last present, waitNs of it
+   its waits for the display; pictureNs the render thread's last picture and
+   presentNs of it its present, 0 without one; the rest as above. */
+SpeedPictures speed_group_measured(uint64_t costNs, uint64_t waitNs, uint64_t pictureNs,
+                                   uint64_t presentNs, int cap, uint64_t refreshNs,
+                                   uint64_t periodNs);
+
 /* A step begins at nowNs: at the end of each pace (a group's further steps
    begin where speed_group_more says true). */
 void speed_group_start(SpeedGroup *g, uint64_t nowNs);

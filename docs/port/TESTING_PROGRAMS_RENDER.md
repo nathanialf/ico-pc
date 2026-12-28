@@ -1335,11 +1335,12 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   frame given again after `rd__velocity_forget` keeps no `RD_VU_PREV` on any draw (the tick
   cameras' bit kept); the switch off leaves every VU draw's `u[3]` 0; two presents between the ticks (alpha 0.25 then 0.75)
   pair the second with the first's blended block (x 1794, its own 1798); a camera cut on a frame closed and
-  never shown is the next picture's, at Frame rate Original and with pictures between frames, and a
-  frame left out without a cut changes nothing. On a device (Original 1x,
+  never shown is the next picture's, at Frame rate Original and with pictures between frames, and after
+  1 to 2 frames left out without a cut the next moves from the last one shown. On a device (Original 1x,
   under the validation layer): VELOCITY inside the moving mesh is (-8, 0) with w 1, outside every
   mesh and on the new mesh 0 with w 0, the draw drawn into VELOCITY and none left at 0, SCENE the
-  same bytes with the switch on and off; the frame is written as `rd_velocity_moving.rddump` for
+  same bytes with the switch on and off; `rd_present` after a tick never presented begins a new history
+  for its cut only; the frame is written as `rd_velocity_moving.rddump` for
   `rd_replay_tool_velocity` (fixture `rd_velocity_dump`). Must pass under the asan preset.
 - `rd_interp_test.c`: presentation between [ticks](ARCHITECTURE.md#terms) on two synthetic frames
   (`rd_interp`); the feedback head copies (`testFeedback`: `DISPLAY_HELD` and `FEED_HELD` at a

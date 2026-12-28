@@ -1061,7 +1061,9 @@ without it the tick's frame (`rd_end_frame`). Each keyed mesh, skinned or grid d
 the same object's draw in the picture drawn before (the last present's frame: with the
 interpolation the blended frame of the present before, so the motion is that between two
 presents, blended(alpha now) - blended(alpha before), across a tick's boundary too; without it
-the tick before's frame), as the interpolation pairs a draw with the tick before's (key, type,
+the last tick's frame that was shown: Frame rate Original leaves some out, late ones at 1x and
+the further ones of a faster game, and `rd__velocity_dropped` then puts the picture before back, so
+the motion spans the ticks between), as the interpolation pairs a draw with the tick before's (key, type,
 list and call ordinal; the meshes and grids of a key drawn two or more times by their origin in
 the world first, `placeSlot`'s rule), with the same shape (`blendVu`'s header test, `sameMesh`).
 A paired draw gets a copy of the picture before's fixed payload part (`RdVuPayload`, the VU block,

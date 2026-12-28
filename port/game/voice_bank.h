@@ -27,7 +27,13 @@ int ico_sound_name(int vab, int prog, int tone, char *buf, size_t size);
    thunder, the sea) and for Yorda's hint voices, which nothing waits on.
    Game speed asks (port/platform/window_speed.h). */
 int ico_voice_plays_once(int no);
-/* Installs ico_voice_bank_is_vab as the gains' voice test (host_loop.c). */
+/* The disc streams the game has open, for the watches a save state's load
+   makes again (port/audio/stream_watch.h ico_audio_stream_open_source): at
+   most max into out; the count. */
+struct IcoAudioStreamOpen;
+int ico_voice_streams_open(struct IcoAudioStreamOpen *out, int max);
+/* Installs ico_voice_bank_is_vab as the gains' voice test and
+   ico_voice_streams_open as the watches' source (host_loop.c). */
 void ico_voice_bank_install(void);
 
 #endif

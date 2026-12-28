@@ -23,6 +23,19 @@ unsigned speed_group_pictures(int cap, uint64_t refreshNs, uint64_t periodNs)
     return n <= 1.0 ? 1u : (unsigned)(n + 0.98);
 }
 
+SpeedPictures speed_group_measured(uint64_t costNs, uint64_t waitNs, uint64_t pictureNs,
+                                   uint64_t presentNs, int cap, uint64_t refreshNs,
+                                   uint64_t periodNs)
+{
+    SpeedPictures p;
+
+    p.firstNs = costNs > waitNs ? costNs - waitNs : 0;
+    /* the next present waits for the render thread's picture */
+    p.eachNs = pictureNs > presentNs + p.firstNs ? pictureNs - presentNs : p.firstNs;
+    p.count = speed_group_pictures(cap, refreshNs, periodNs);
+    return p;
+}
+
 void speed_group_start(SpeedGroup *g, uint64_t nowNs)
 {
     g->startNs = nowNs;

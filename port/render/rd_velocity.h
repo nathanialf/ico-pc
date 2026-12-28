@@ -18,7 +18,7 @@
  * the last present's frame: with the interpolation the blended frame
  * rd_interp.c built for the present before (so the motion is that between
  * the two presents, blended(alpha now) - blended(alpha before), across a
- * tick's boundary too), without it the tick before's frame.  The draws are
+ * tick's boundary too), without it the last tick's frame that was shown.  The draws are
  * paired as rd_interp.c pairs a draw with the tick before's (key, type,
  * list and call ordinal; the meshes and grids of a key drawn two or more
  * times by their model origin in the world first, rd_interp.c placeSlot) and
@@ -110,12 +110,14 @@ void rd__velocity_forget_as(int why);
  * for the wall's) or KEEP, so the first picture after the run begins a new
  * history for that reason. */
 void rd__velocity_keep(const RdFrame *f);
-/* A closed frame that is never shown keeps its camera cut for the next
+/* A closed frame that is never shown is no picture before: the next one shown
+ * has its motion from the last one shown, over all the ticks between.  And it
+ * keeps its camera cut for the next
  * picture, as rd_discard_frame does for a frame never closed: the camera moved
  * all the same, so the next picture begins a new history for the same reason.
  * Interpolation off (rd_core.c originalPicture leaves the frame out after its
- * attach): _dropped, which carries a new history f had to begin for another
- * reason too.  On: _closed at each frame's close, and _shown at the first
+ * attach): _dropped, once a frame, which puts back the picture before f, and
+ * carries a new history f had to begin for another reason too.  On: _closed at each frame's close, and _shown at the first
  * present of a frame (rd_interp.c rd_present), which finds the cut of a frame
  * closed since the last one shown; that frame's own cut is its attach's. */
 void rd__velocity_dropped(const RdFrame *f);

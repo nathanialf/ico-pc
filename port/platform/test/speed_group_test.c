@@ -380,6 +380,28 @@ static void test_pictures(void)
     CHECK(speed_group_pictures(0, 0, NTSC_NS) == 1, "a display not known");
 }
 
+/* what the window measured, as window_present.c hands it on */
+static void test_measured(void)
+{
+    /* no render thread: a 9 ms present, 6 of it waits, on 144 Hz uncapped */
+    SpeedPictures p = speed_group_measured(9 * MS, 6 * MS, 0, 0, 0, 6944444, NTSC_NS);
+
+    CHECK(p.firstNs == 3 * MS && p.eachNs == 3 * MS && p.count == 3, "%llu %llu %u",
+          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
+    /* its picture takes longer than the hand-over: the next present waits */
+    p = speed_group_measured(9 * MS, 6 * MS, 11 * MS, 2 * MS, 60, 16666667, PAL_NS);
+    CHECK(p.firstNs == 3 * MS && p.eachNs == 9 * MS && p.count == 2, "%llu %llu %u",
+          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
+    /* and one that does not */
+    p = speed_group_measured(9 * MS, 6 * MS, 5 * MS, 2 * MS, 30, 16666667, NTSC_NS);
+    CHECK(p.firstNs == 3 * MS && p.eachNs == 3 * MS && p.count == 1, "%llu %llu %u",
+          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
+    /* a wait read as longer than the present: no time, never a wrapped one */
+    p = speed_group_measured(2 * MS, 3 * MS, 0, 0, 60, 16666667, NTSC_NS);
+    CHECK(p.firstNs == 0 && p.eachNs == 0 && p.count == 1, "%llu %llu %u",
+          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
+}
+
 int main(void)
 {
     test_same();
@@ -390,6 +412,7 @@ int main(void)
     test_words();
     test_rate();
     test_pictures();
+    test_measured();
     printf("speed_group_test: %s\n", failures ? "failed" : "ok");
     return failures ? 1 : 0;
 }

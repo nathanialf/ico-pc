@@ -592,6 +592,69 @@ static void test_permadeath(void)
     CHECK(!ico_difficulty_finished() && s_ev[ICO_DIFF_EV_ENDED] == 0, "ended with Permadeath off");
 }
 
+/* Game speed's question: does the game count ticks to a game over */
+static void test_dying(void)
+{
+    start_hard();
+    CHECK(!ico_gs_dying(), "standing");
+    g.boy_act_mode = DOWN;
+    tick();
+    CHECK(!ico_gs_dying(), "a knock-down is play");
+    g.boy_act_mode = DEAD;
+    tick();
+    CHECK(ico_gs_dying(), "Ico in DEAD");
+    g.boy_act_mode = 24; /* STONEDEAD */
+    tick();
+    CHECK(ico_gs_dying(), "Ico in STONEDEAD");
+    /* neither control switch says anything of it */
+    CHECK(!ico_gs_boy_control_off(), "the switch");
+    g.boy_act_mode = STAND;
+    tick();
+    CHECK(!ico_gs_dying(), "a new life");
+    g.girl_present = 1;
+    g.girl_act_mode = DEAD;
+    tick();
+    CHECK(ico_gs_dying(), "Yorda in DEAD");
+    g.girl_present = 0;
+    tick();
+    CHECK(!ico_gs_dying(), "her mode without her");
+    g.gameover_flag = 1;
+    tick();
+    CHECK(ico_gs_dying(), "Yorda taken");
+    g.gameover_flag = 0;
+    g.boy_stone_level = 2;
+    tick();
+    CHECK(!ico_gs_dying(), "half stone: he can shake it off");
+    g.boy_stone_level = 3;
+    tick();
+    CHECK(ico_gs_dying(), "stone: the STONE act's end");
+    g.actors_valid = 0; /* the objects are gone: nothing of theirs is read */
+    tick();
+    CHECK(!ico_gs_dying(), "no actors");
+    g.valid = 0;
+    g.gameover_flag = 1;
+    tick();
+    CHECK(!ico_gs_dying(), "no game");
+
+    /* the knock-down limit's 2 s on the ground; up again, it is only due */
+    start_hard();
+    for (int i = 0; i < 2; i++) {
+        CHECK(knock() == 0);
+        get_up();
+    }
+    CHECK(knock() == 1);
+    g.boy_act_mode = DOWN;
+    tick();
+    CHECK(ico_gs_dying(), "he lies, the limit's game over due");
+    g.boy_act_mode = STAND;
+    tick();
+    CHECK(!ico_gs_dying(), "up: it waits for the next knock-down");
+    ico_gs_signal(ICO_GS_EV_GAME_OVER, 0);
+    g.boy_act_mode = DOWN;
+    tick();
+    CHECK(!ico_gs_dying(), "after it");
+}
+
 static void test_off(void)
 {
     char *log;
@@ -1112,7 +1175,8 @@ static void test_hooks(void)
         CHECK(count_of(t, "ico_difficulty_game_over()") == 1 &&
               count_of(t, "ico_difficulty_stage_enter(") == 1);
         CHECK(count_of(t, "s->boy_act_mode = a->actMode;") == 1 &&
-              count_of(t, "s->boy_down_timer = ico_gs_game_down_timer(boyGObj);") == 1);
+              count_of(t, "s->boy_down_timer = ico_gs_game_down_timer(boyGObj);") == 1 &&
+              count_of(t, "a->enemy->stoneLevel") == 1);
         /* the light bar's hit: the blow's pair in the snapshot, watched at
            the tick; the down act's hook counts none */
         CHECK(count_of(t, "s->boy_attacker = (const void *)a->attacker;") == 1 &&
@@ -1232,6 +1296,7 @@ int main(int argc, char **argv)
     test_journey();
     test_checkpoint();
     test_permadeath();
+    test_dying();
     test_off();
     test_light_events();
     test_light_game_over();

@@ -40,7 +40,7 @@ enum { W_FREE = 0, W_PENDING, W_OPEN, W_KEYED };
 
 typedef struct Watch {
     int state;
-    int slot; /* the game's stream slot, 0 or 1 */
+    int slot; /* the game's stream slot, 0 or 1; after a load, 2 or 3 */
     int no;
     int n;
     int voices[4];
@@ -57,9 +57,14 @@ typedef struct Watch {
 /* two per game slot: a new open's watch can wait for its 0x3E while the
    stream it replaces still waits for its 0x43 */
 #define WATCHES 4
+/* the watches a load makes: the game's two streams, in slots of their own
+   (which of its two records each one has is not known here), so that the
+   next open in either slot hides none */
+#define LOADED 2
 
 static Watch W[WATCHES];
 static unsigned int seq_next;
+static IcoAudioStreamsOpen streams_open; /* the game's streams, for a load */
 static IcoAudioStreamStats stats;
 
 /* since the last 10 s line (ico_audio_stream_block_text) */
@@ -148,6 +153,39 @@ void ico_audio_stream_watch(int slot, int no, const int *voices, int n, int data
     }
     w->data_bytes = data_bytes > 0 ? (uint32_t)data_bytes : 0;
     w->seq = ++seq_next;
+}
+
+void ico_audio_stream_open_source(IcoAudioStreamsOpen fn)
+{
+    streams_open = fn;
+}
+
+void sw_loaded(void)
+{
+    IcoAudioStreamOpen open[LOADED];
+    const int n = streams_open != NULL ? streams_open(open, LOADED) : 0;
+    int i, k;
+
+    memset(W, 0, sizeof W);
+    for (i = 0; i < n; i++) {
+        Watch *w = &W[i];
+
+        w->n = open[i].n < 1 ? 0 : open[i].n > 4 ? 4 : open[i].n;
+        for (k = 0; k < w->n; k++) {
+            w->voices[k] = open[i].voices[k];
+            if (w->voices[k] < 0 || w->voices[k] >= SNDN2_SLOTS) {
+                w->n = 0;
+            }
+        }
+        if (w->n == 0) {
+            continue; /* no voice to watch */
+        }
+        w->state = W_OPEN;
+        w->slot = 2 + i;
+        w->no = open[i].no;
+        w->half_logged = 1; /* how far it is is not known */
+        w->seq = ++seq_next;
+    }
 }
 
 static Watch *find(uint32_t voice, int state_min, int state_max)
@@ -269,6 +307,15 @@ void sw_keyon(uint32_t voice)
     }
 }
 
+void sw_loaded_playing(uint32_t voice)
+{
+    Watch *w = find(voice, W_OPEN, W_OPEN);
+
+    if (w != NULL) {
+        w->state = W_KEYED; /* its key-on line was the run's that saved it */
+    }
+}
+
 void sw_played(uint32_t voice, uint32_t bytes)
 {
     Watch *w = find(voice, W_KEYED, W_KEYED);
@@ -326,10 +373,13 @@ static void publish(void)
     size_t n = (size_t)snprintf(out, size, "adpcm: ");
     int s;
 
-    for (s = 0; s < 2 && n < size; s++) {
+    for (s = 0; s < ICO_AUDIO_STREAM_SLOTS && n < size; s++) {
         const Watch *w = of_slot(s);
         const char *sep = s != 0 ? ", " : "";
 
+        if (w == NULL && s >= 2) {
+            continue; /* nothing left from a load */
+        }
         if (w == NULL) {
             n += (size_t)snprintf(out + n, size - n, "%s-", sep);
         } else if (w->state != W_KEYED) {

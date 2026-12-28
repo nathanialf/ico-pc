@@ -1001,12 +1001,14 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `pace_lock_vsync` at 60 and 120 pictures, and on a loop with a deadline, 2x to 4x show at least 0.98
   of 1x's pictures a second at step costs of 2 to 12 ms, even and heavy and light in turn, make the
   steps that fit beside them, and are late in under 1 % of the paces; the pictures a period for a cap
-  and a display.
+  and a display, and their times from what the window measured, with a render thread and without.
 - `window_speed_test.c` (`window_speed`): Game speed's window side over the real rules with the game's
   switches, its streams and the audio faked: the speed in force only while the player has the
-  controls (each other state, `enable_game_pause` 0, `scpBoyControlReadDisable` alone) on every disc;
-  a voice begun in play holds 1x until its end, the end of a scene's, a loop and a hint voice do not;
-  the steps of a pace and the audio's vsyncs; `window_host.c`'s calls and their order (a text scan).
+  controls (each other state, `enable_game_pause` 0, `scpBoyControlReadDisable` alone, a game over on
+  its way) on every disc; a voice begun in play holds 1x until its end, the end of a scene's, a loop
+  and a hint voice do not, and one a load brought back under its pause menu counts by what follows;
+  the steps of a pace and the audio's vsyncs; `window_host.c`'s calls and their order and what
+  `window_present.c` hands to `speed_group_measured` (text scans).
 
 ## port/rhi/test
 

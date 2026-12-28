@@ -21,14 +21,17 @@
  *             next picture's: at Frame rate Original (rd__velocity_dropped,
  *             after its attach) and with pictures between frames (a frame no
  *             present showed); the wall's cut keeps its reason, a new history
- *             the dropped frame was to begin too, a dropped frame without a
- *             cut leaves the pairs as they were, and the picture after pairs
+ *             the dropped frame was to begin too; after frames without a cut
+ *             left out, one or more in a row, the next moves from the last
+ *             one shown
  * On a device (skipped without one):
  *   pixels    the moving mesh into SCENE with depth writes at Original 1x:
  *             VELOCITY at a pixel inside it is (-8, 0) (w 1), outside it 0
  *             (w 0), on a mesh of the second tick only 0 (w 0); SCENE is
  *             the same bytes with the switch off; the frame is dumped as
  *             rd_velocity_moving.rddump for rd_replay_tool_velocity
+ *   presented the cut of a frame no present showed through rd_present itself,
+ *             the only caller of rd__velocity_shown in the program
  */
 #include <math.h>
 #include <stdio.h>
@@ -303,6 +306,15 @@ static int pairsNow(const RdFrame *f)
     return pair && !reset ? 1 : !pair && reset ? 0 : -1;
 }
 
+/* GS pixels from the picture before to f's own place, by its VuPrevCB; NAN
+ * without one */
+static float moveOf(const RdFrame *f)
+{
+    const RdCmd *c = f ? findKey(f, 0, RD_KEY(&kMoving, 0, 32)) : NULL;
+    const uint8_t *prev = c ? rd__velocity_prev(f, c) : NULL;
+    return prev ? blockOf(f->payload + c->u[1])[19][0] - blockOf(prev)[19][0] : NAN;
+}
+
 static void testDropped(RdMesh moving, RdMesh fresh)
 {
     /* interpolation off: the attach is rd_end_frame's, the window's skip
@@ -315,7 +327,26 @@ static void testDropped(RdMesh moving, RdMesh fresh)
     CHECK(pairsNow(rd__last_frame()) == 1, "dropped: the second tick pairs");
     rd__velocity_dropped(rd__last_frame()); /* no cut in it */
     tick(moving, fresh, 16.0, 0, 0);
-    CHECK(pairsNow(rd__last_frame()) == 1, "dropped: a frame without a cut changes nothing");
+    CHECK(moveOf(rd__last_frame()) == 16.0f,
+          "dropped: a frame without a cut: the next moves from the last one shown (%g, want 16)",
+          (double)moveOf(rd__last_frame()));
+    /* two and three left out in a row, then none: from the shown one each time */
+    double at = 16.0;
+    for (int out = 2; out >= 0; out--) {
+        const double from = at;
+        for (int k = 0; k < out; k++) {
+            at += 8.0;
+            tick(moving, fresh, at, 0, 0);
+            CHECK((double)moveOf(rd__last_frame()) == at - from, "dropped: %d out, one %d on: %g",
+                  out, k + 1, (double)moveOf(rd__last_frame()));
+            rd__velocity_dropped(rd__last_frame());
+        }
+        at += 8.0;
+        tick(moving, fresh, at, 0, 0);
+        CHECK((double)moveOf(rd__last_frame()) == at - from,
+              "dropped: %d left out in a row: moved %g, want %g", out,
+              (double)moveOf(rd__last_frame()), at - from);
+    }
     tick(moving, fresh, 24.0, 0, 1);
     rd__velocity_dropped(rd__last_frame());
     tick(moving, fresh, 32.0, 0, 0);
@@ -424,6 +455,29 @@ static void testPixels(RdMesh moving, RdMesh fresh, const char *dir)
     free(v);
 }
 
+/* rd_present itself: a tick closed and never presented, a cut in it or not */
+static void testPresented(RdMesh moving, RdMesh fresh)
+{
+    const int was = g_rd.settings.interpolate;
+    g_rd.settings.interpolate = 1;
+    rd__velocity_set(false);
+    tick(moving, fresh, -16.0, 0, 0);
+    tick(moving, fresh, -8.0, 0, 0);
+    rd__velocity_set(true); /* a new history */
+    for (int k = 0; k < 6; k++) {
+        /* ticks 2 (a cut) and 4 (none) are closed and not presented */
+        tick(moving, fresh, 8.0 * k, 0, k == 2);
+        if (k == 2 || k == 4) {
+            continue;
+        }
+        CHECK(rd_present(1.0f), "presented: tick %d", k);
+        CHECK(rd__velocity_stats()->reset == (k == 0 || k == 3 ? 1u : 0u),
+              "presented: tick %d: a new history %u", k, rd__velocity_stats()->reset);
+    }
+    rd__velocity_set(false);
+    g_rd.settings.interpolate = was;
+}
+
 int main(int argc, char **argv)
 {
     const char *dir = argc > 1 ? argv[1] : ".";
@@ -455,6 +509,7 @@ int main(int argc, char **argv)
     moving = triMesh(kTri);
     fresh = triMesh(kSmall);
     testPixels(moving, fresh, dir);
+    testPresented(moving, fresh);
     rd_destroy_vu_mesh(moving);
     rd_destroy_vu_mesh(fresh);
     rd_shutdown();
