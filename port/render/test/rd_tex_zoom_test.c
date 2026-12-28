@@ -11,13 +11,21 @@
  *            and where the disc's own code scales it
  *   between  a picture between a tick at 100 % and one at 200 %, for a disc
  *            the port scales and for one that scales itself: K at the zoom
- *            between the two, cur's and an inserted draw's of prev alike,
- *            never a step past either tick's; two ticks at one zoom keep K
+ *            between the two, cur's and an inserted draw's of prev alike
+ *            (the draw is there before the half, with its own K), never a
+ *            step past either tick's; two ticks at one zoom keep K
+ *   own      a texture whose levels are pictures of their own (a dark base
+ *            under a bright level, as the mist's): the port leaves its K as
+ *            the disc has it at any zoom, whichever of TEX1 and the texture
+ *            comes first, and between two ticks, an inserted draw's too;
+ *            the disc's own code's K is kept as given; a texture whose
+ *            levels are reductions of its base is scaled as the wall is
  *   picture  (a device) the wall enlarged as a 296 % zoom enlarges it: at
  *            the distance's own level runs of one texel's colour with hard
  *            steps between, with the rule no step over the smooth filter's;
  *            under Trilinear and Anisotropic the same bytes with the rule
- *            and without
+ *            and without; the texture with levels of its own at 296 % the
+ *            bytes of 100 %, bright from its smaller level
  */
 #include <math.h>
 #include <stdio.h>
@@ -106,9 +114,62 @@ static void quad(int x, RdKey key)
     rd_screen_prims(RD_PRIM_SPRITES, v, 2, RD_SPACE_WORLD, 0, key);
 }
 
+/* the textures: a wall without levels, one whose level is a reduction of
+   its base, and one whose level is a picture of its own (dark under bright) */
+static RdTex s_wall, s_reduced, s_own;
+#define OWN_K (-110)
+
+static RdTex makeWall(void)
+{
+    static uint8_t px[16 * 16 * 4];
+    for (int y = 0; y < 16; y++) {
+        for (int x = 0; x < 16; x++) {
+            uint8_t *p = px + (y * 16 + x) * 4;
+            p[0] = p[1] = p[2] = (uint8_t)(60 + (x < 8 ? x : 15 - x) * 16);
+            p[3] = 0x80;
+        }
+    }
+    return rd_create_texture_src(16, 16, px, RD_TEXSRC_RGBA32, "zoom wall");
+}
+
+/* 16 x 16 of grey base with one more level of grey level */
+static RdTex makeLevels(uint8_t base, uint8_t level, bool reduced, const char *name)
+{
+    static uint8_t px[16 * 16 * 4], chain[16 * 16 * 4];
+    const size_t n = rd__gs_chain_bytes(16, 16, 2);
+    for (size_t i = 0; i < sizeof(px); i++) {
+        px[i] = (i & 3) == 3 ? 0x80 : base;
+        chain[i] = (i & 3) == 3 ? 0x80 : level;
+    }
+    const RdTex t = rd_create_texture_src(16, 16, px, RD_TEXSRC_RGBA32, name);
+    CHECK(n <= sizeof(chain), "%s: a chain of %u bytes", name, (unsigned)n);
+    rd__tex_set_levels(t, chain, 2, reduced);
+    const RdTexRec *r = rd__tex_rec(t.id);
+    CHECK(r && r->gsLevels == 2 && r->gsReduced == (reduced ? 1 : 0), "%s: its level kept", name);
+    return t;
+}
+
+static void makeTextures(void)
+{
+    s_wall = makeWall();
+    s_reduced = makeLevels(100, 90, true, "zoom reduced");
+    s_own = makeLevels(4, 200, false, "zoom own");
+}
+
+static void dropTextures(void)
+{
+    rd_destroy_texture(s_wall);
+    rd_destroy_texture(s_reduced);
+    rd_destroy_texture(s_own);
+}
+
+/* the second draw of a tick (extra): its texture and the K of its record */
+static RdTex s_extraTex;
+static int s_extraK = WALL_K;
+
 /* one tick at percent: the wall bound as the disc gives it (K scaled
-   already where game is set), a draw of its own; extra: a second one, in
-   list 1 behind its own binding */
+   already where game is set), a draw of its own; extra: a second one after
+   it behind its own binding */
 static void tick(float percent, int game, int extra)
 {
     static const uint8_t black[4] = {0, 0, 0, 0x80};
@@ -118,19 +179,28 @@ static void tick(float percent, int game, int extra)
     RdCamera cam;
     camera(&cam, percent * 5.0f);
     rd_set_camera(&cam);
-    const uint64_t t = wallTex1(game ? rd_tex_zoom_k(WALL_K, percent) : WALL_K);
     rd_select_list(0);
     rd_set_target(rd_target(RD_TARGET_WORK0), (RdTarget){0}, 256, 128, 0);
     rd_clear_target(rd_target(RD_TARGET_WORK0), black, 0, 0);
-    rd_sampler_tex1(t);
+    rd_sampler_tex1(wallTex1(game ? rd_tex_zoom_k(WALL_K, percent) : WALL_K));
+    rd_texture(s_wall, RD_TEXFN_MODULATE, RD_TCC_RGBA);
     quad(0, RD_KEY(&kObjA, 0, 0));
     if (extra) {
-        rd_select_list(1);
-        rd_set_target(rd_target(RD_TARGET_WORK0), (RdTarget){0}, 256, 128, 0);
-        rd_sampler_tex1(t);
+        rd_sampler_tex1(wallTex1(game ? rd_tex_zoom_k(s_extraK, percent) : s_extraK));
+        rd_texture(s_extraTex.id ? s_extraTex : s_wall, RD_TEXFN_MODULATE, RD_TCC_RGBA);
         quad(64, RD_KEY(&kObjB, 0, 0));
     }
     rd_end_frame(0);
+}
+
+/* list 0's RDC_FILTER commands */
+static uint32_t filters(const RdFrame *f)
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; f && i < f->lists[0].count; i++) {
+        n += f->lists[0].cmds[i].type == RDC_FILTER;
+    }
+    return n;
 }
 
 static void testLevel(void)
@@ -168,31 +238,45 @@ static void testRecord(void)
           RD_TEX1_K(filterOf(rd__last_frame(), 0, 0)));
 }
 
-static void testBetween(void)
+/* between a tick with the second draw and one without it, alpha of the way:
+   cur's K, and the second draw put in before the half at prev's state (its
+   own filter, the draw, cur's filter again), its K wantB within tol */
+static void betweenChecks(const char *what, float from, float to, int game, double wantB,
+                          double tol)
 {
     static const float a[5] = {0.1f, 0.25f, 0.5f, 0.75f, 0.999f};
+    tick(from, game, 1);
+    tick(to, game, 0);
+    for (int i = 0; i < 5; i++) {
+        const RdFrame *f = rd__interp_frame(rd__prev_frame(), rd__last_frame(), a[i], i == 0, NULL);
+        const double z = (from + (to - from) * (double)a[i]) / 100.0, want = WALL_K * z;
+        const int k = RD_TEX1_K(filterOf(f, 0, 0));
+        CHECK(fabs(k - want) <= 1.0, "%s: alpha %.3f, %.0f to %.0f %%: K %d, %.1f", what,
+              (double)a[i], (double)from, (double)to, k, want);
+        CHECK(k <= WALL_K && k >= 2 * WALL_K, "%s: K %d within the ticks'", what, k);
+        if (a[i] < 0.5f) {
+            const double b = wantB != 0.0 ? wantB : s_extraK * z;
+            const int kb = RD_TEX1_K(filterOf(f, 0, 1));
+            CHECK(filters(f) == 3, "%s: alpha %.3f: the draw of prev alone is put in (%u filters)",
+                  what, (double)a[i], filters(f));
+            CHECK(fabs(kb - b) <= tol, "%s: alpha %.3f: the inserted draw's K %d, %.1f", what,
+                  (double)a[i], kb, b);
+            CHECK(RD_TEX1_K(filterOf(f, 0, 2)) == k, "%s: cur's K again after it (%d, %d)", what,
+                  RD_TEX1_K(filterOf(f, 0, 2)), k);
+        } else {
+            CHECK(filters(f) == 1, "%s: alpha %.3f: prev's draw gone (%u filters)", what,
+                  (double)a[i], filters(f));
+        }
+    }
+}
+
+static void testBetween(void)
+{
+    s_extraTex = s_wall;
+    s_extraK = WALL_K - 24;
     for (int game = 0; game < 2; game++) {
         for (int out = 0; out < 2; out++) { /* zooming in, zooming out */
-            const float from = out ? 200.0f : 100.0f, to = out ? 100.0f : 200.0f;
-            tick(from, game, 1);
-            tick(to, game, 0);
-            for (int i = 0; i < 5; i++) {
-                const RdFrame *f =
-                    rd__interp_frame(rd__prev_frame(), rd__last_frame(), a[i], i == 0, NULL);
-                const double want = WALL_K * (from + (to - from) * (double)a[i]) / 100.0;
-                const int k = RD_TEX1_K(filterOf(f, 0, 0));
-                CHECK(fabs(k - want) <= 1.0, "between: alpha %.3f, %.0f to %.0f %%: K %d, %.1f",
-                      (double)a[i], (double)from, (double)to, k, want);
-                CHECK(k <= WALL_K && k >= 2 * WALL_K, "between: K %d within the ticks'", k);
-                /* the draw prev alone has, put in at its own state */
-                for (uint32_t n = 0; f && n < 8; n++) {
-                    const uint32_t p = filterOf(f, 1, n);
-                    if (p != 0) {
-                        CHECK(fabs(RD_TEX1_K(p) - want) <= 1.0,
-                              "between: an inserted draw's K %d, %.1f", RD_TEX1_K(p), want);
-                    }
-                }
-            }
+            betweenChecks("between", out ? 200.0f : 100.0f, out ? 100.0f : 200.0f, game, 0.0, 1.0);
         }
         tick(296.0f, game, 0);
         const uint32_t still = filterOf(rd__last_frame(), 0, 0);
@@ -201,6 +285,82 @@ static void testBetween(void)
         CHECK(filterOf(f, 0, 0) == still && RD_TEX1_K(still) == -438,
               "between: one zoom, K kept (%d)", RD_TEX1_K(filterOf(f, 0, 0)));
     }
+    s_extraK = WALL_K;
+}
+
+/* a frame at percent of one draw of tex, TEX1 (K k) before the texture or
+   after it: the fields the draw is recorded with */
+static uint32_t boundAt(float percent, int game, RdTex tex, int k, int texFirst)
+{
+    s_zoom.percent = percent;
+    s_zoom.gameScales = (uint8_t)game;
+    rd_begin_frame();
+    RdCamera cam;
+    camera(&cam, percent * 5.0f);
+    rd_set_camera(&cam);
+    rd_select_list(0);
+    rd_set_target(rd_target(RD_TARGET_WORK0), (RdTarget){0}, 256, 128, 0);
+    /* the wall before it, drawn */
+    rd_sampler_tex1(wallTex1(game ? rd_tex_zoom_k(WALL_K, percent) : WALL_K));
+    rd_texture(s_wall, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+    quad(0, RD_KEY(&kObjA, 0, 0));
+    if (texFirst) {
+        rd_texture(tex, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+        rd_sampler_tex1(wallTex1(k));
+    } else {
+        rd_sampler_tex1(wallTex1(k));
+        rd_texture(tex, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+    }
+    quad(64, RD_KEY(&kObjB, 0, 0));
+    rd_end_frame(0);
+    CHECK(RD_TEX1_K(filterOf(rd__last_frame(), 0, 0)) == rd_tex_zoom_k(WALL_K, percent),
+          "own: the wall drawn before keeps the zoom's K (%d at %.0f %%)",
+          RD_TEX1_K(filterOf(rd__last_frame(), 0, 0)), (double)percent);
+    return filterOf(rd__last_frame(), 0, 1);
+}
+
+static void testOwn(void)
+{
+    static const float zooms[4] = {100.0f, 112.0f, 150.0f, 296.0f};
+    const uint32_t disc = rd_tex1_lod(wallTex1(OWN_K));
+    for (int i = 0; i < 4; i++) {
+        for (int first = 0; first < 2; first++) {
+            const uint32_t own = boundAt(zooms[i], 0, s_own, OWN_K, first);
+            CHECK(own == disc, "own: at %.0f %% (texture %s): K %d, the disc's %d; %08x, %08x",
+                  (double)zooms[i], first ? "first" : "after TEX1", RD_TEX1_K(own), OWN_K, own,
+                  disc);
+            const uint32_t red = boundAt(zooms[i], 0, s_reduced, OWN_K, first);
+            CHECK(red == rd_tex1_with_k(disc, rd_tex_zoom_k(OWN_K, zooms[i])),
+                  "own: reductions of the base at %.0f %% (texture %s): K %d, %d", (double)zooms[i],
+                  first ? "first" : "after TEX1", RD_TEX1_K(red), rd_tex_zoom_k(OWN_K, zooms[i]));
+        }
+    }
+    /* the disc's own code scales every texture's K: kept as it gives it */
+    const uint32_t given = boundAt(296.0f, 1, s_own, rd_tex_zoom_k(OWN_K, 296.0f), 0);
+    CHECK(RD_TEX1_K(given) == rd_tex_zoom_k(OWN_K, 296.0f), "own: the disc's own K kept (%d)",
+          RD_TEX1_K(given));
+    /* between two ticks: the disc's K in every picture, the inserted draw's
+       too; a disc that scales it itself has it follow the zoom there */
+    s_extraTex = s_own;
+    s_extraK = OWN_K;
+    betweenChecks("own between", 100.0f, 200.0f, 0, OWN_K, 0.0);
+    betweenChecks("own between", 200.0f, 100.0f, 0, OWN_K, 0.0);
+    betweenChecks("own between, the disc's code", 100.0f, 200.0f, 1, 0.0, 1.0);
+    /* cur's own draw of it while the zoom eases */
+    tick(100.0f, 0, 1);
+    tick(200.0f, 0, 1);
+    const RdFrame *f = rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.5f, 1, NULL);
+    CHECK(filterOf(f, 0, 1) == disc && RD_TEX1_K(filterOf(f, 0, 0)) == WALL_K * 3 / 2,
+          "own between: cur's draw at the disc's K beside the wall's at the zoom's (%d, %d)",
+          RD_TEX1_K(filterOf(f, 0, 1)), RD_TEX1_K(filterOf(f, 0, 0)));
+    tick(200.0f, 0, 1);
+    tick(100.0f, 0, 1);
+    f = rd__interp_frame(rd__prev_frame(), rd__last_frame(), 0.5f, 1, NULL);
+    CHECK(filterOf(f, 0, 1) == disc && RD_TEX1_K(filterOf(f, 0, 0)) == WALL_K * 3 / 2,
+          "own between, zooming out: the disc's K beside the wall's at the zoom's (%d, %d)",
+          RD_TEX1_K(filterOf(f, 0, 1)), RD_TEX1_K(filterOf(f, 0, 0)));
+    s_extraTex = s_wall;
+    s_extraK = WALL_K;
 }
 
 /* ---------------------------------------------------------------- picture */
@@ -262,32 +422,30 @@ static int rowSteps(int *flat)
     return most;
 }
 
-static RdTex makeWall(void)
-{
-    static uint8_t px[16 * 16 * 4];
-    for (int y = 0; y < 16; y++) {
-        for (int x = 0; x < 16; x++) {
-            uint8_t *p = px + (y * 16 + x) * 4;
-            p[0] = p[1] = p[2] = (uint8_t)(60 + (x < 8 ? x : 15 - x) * 16);
-            p[3] = 0x80;
-        }
-    }
-    return rd_create_texture_src(16, 16, px, RD_TEXSRC_RGBA32, "zoom wall");
-}
-
 static void testPicture(void)
 {
+    static uint8_t ref[sizeof(s_img)];
     int flat = 0;
-    RdTex t = makeWall();
-    CHECK(wallPicture(t, 100.0f), "picture: read");
+    CHECK(wallPicture(s_wall, 100.0f), "picture: read");
     const int hard = rowSteps(&flat);
     CHECK(hard >= 8 && flat > 150, "picture: at its distance's level steps of %d, %d flat pixels",
           hard, flat);
-    CHECK(wallPicture(t, 296.0f), "picture: read");
+    CHECK(wallPicture(s_wall, 296.0f), "picture: read");
     const int smooth = rowSteps(&flat);
     CHECK(smooth <= 2, "picture: with the zoom's level the largest step is %d (%d flat pixels)",
           smooth, flat);
-    rd_destroy_texture(t);
+    /* levels of its own: between the dark base (4) and the bright level
+       (200) at its distance, and the same bytes under the zoom */
+    CHECK(wallPicture(s_own, 100.0f), "picture: read");
+    const size_t n = (size_t)s_w * s_h * 4;
+    const uint32_t sx = s_w / 256u ? s_w / 256u : 1u;
+    const int at = s_img[((size_t)16u * sx * s_w + 96u * sx) * 4];
+    memcpy(ref, s_img, n);
+    CHECK(at > 100, "picture: levels of its own at 100 %%: %d, bright from the smaller level", at);
+    CHECK(wallPicture(s_own, 296.0f), "picture: read");
+    CHECK(memcmp(ref, s_img, n) == 0,
+          "picture: levels of its own at 296 %%: %d where 100 %% has %d (the same bytes wanted)",
+          s_img[((size_t)16u * sx * s_w + 96u * sx) * 4], at);
 }
 
 /* Trilinear and Anisotropic: the port's own sampling, no TEX1 level */
@@ -330,11 +488,14 @@ int main(void)
         return 1;
     }
     rd_set_tex_zoom_fn(zoomNow);
+    makeTextures();
     testLevel();
     testRecord();
     testBetween();
+    testOwn();
     if (device) {
         testPicture();
+        dropTextures();
         rd_shutdown();
         testFilters(1, "Trilinear");
         testFilters(2, "Anisotropic");

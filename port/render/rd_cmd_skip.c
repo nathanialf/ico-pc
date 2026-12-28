@@ -99,7 +99,8 @@ bool rd__cmdskip_key(const Replay *r, const RdStateBlock *s, const DrawSetup *ds
             }
             k->texRec =
                 1u | (uint32_t)t->kind << 8 | (uint32_t)t->format << 16 | (uint32_t)t->src << 24;
-            k->texRec2 = (uint32_t)t->replacement | (uint32_t)t->gsLevels << 8;
+            k->texRec2 = (uint32_t)t->replacement | (uint32_t)t->gsLevels << 8 |
+                         (uint32_t)t->gsReduced << 16;
         }
     }
     k->draw = (uint32_t)prog | (uint32_t)vs << 8 | (plane ? 1u << 16 : 0u);

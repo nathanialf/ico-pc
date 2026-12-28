@@ -1328,9 +1328,10 @@ void rd_log_frame_state(const char *when);
 void rd_set_camera(const RdCamera *cam);
 
 /* The view's zoom for the texture level (rd_tex_zoom.h): asked at every
- * rd_set_camera.  percent: 100 without a zoom; gameScales: the disc's own
- * code scales TEX1's K by it, so rd_sampler_tex1 does not.  NULL (the
- * default): 100 % always. */
+ * rd_set_camera.  gameScales: the disc's own code scales TEX1's K, so the
+ * renderer does not.  percent: the zoom K carries, 100 without one: with
+ * gameScales that code's whole product, else the zoom the renderer is to
+ * scale K by.  NULL (the default): 100 % always. */
 typedef struct RdTexZoom {
     float percent;
     uint8_t gameScales;

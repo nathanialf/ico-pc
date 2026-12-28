@@ -21,10 +21,13 @@
  *            for a draw after it and ends at the anti-alias pass's FRAME
  *            write or the reduction's
  *   vu       gsb_MakeCommonMatrix's VU block and the frame camera
- *   tex zoom ico_tex_zoom: the zoom of the camera set is the one
- *            gsb_SetVSMatrix hands the textures, on every disc, at any
- *            distance, stage scale and scripted zoom, after a puddle's own
- *            camera too; rd_tex_zoom_k is the game's own sum
+ *   tex zoom ico_tex_zoom: on the discs whose own code scales K the zoom
+ *            of the camera set is the one gsb_SetVSMatrix hands the
+ *            textures, and rd_tex_zoom_k the game's own sum; on the others
+ *            it is that zoom without the stage's view scale, so a view not
+ *            zoomed is 100 exactly and keeps K under every view scale the
+ *            stage records have (110, 112, 120, 128); at any distance and
+ *            scripted zoom, after a puddle's own camera too
  *   stage    Stage Setting's rows on every disc: the European family's
  *            eleven; the 2001 discs' own six, a grey separator line the
  *            cursor skips and UnLock Quit added from the other discs, drawn
@@ -1098,13 +1101,19 @@ static void puddlePass(void);
 
 static void checkTexZoom(void)
 {
+    /* alone: the zoom without the stage's view scale.  The seven stage
+       records with a view scale of their own have 110, 112, 120 and 128 */
     static const struct {
         int scale, per;
-        float zoom, d, percent;
-    } v[] = {{100, 100, 1.0f, 512.0f, 100.0f},  {100, 296, 1.0f, 591.3f, 296.0f},
-             {100, 137, 1.0f, 887.42f, 137.0f}, {150, 100, 1.0f, 591.3f, 150.0f},
-             {150, 137, 1.0f, 640.7f, 205.5f},  {100, 100, 2.0f, 473.09f, 200.0f},
-             {77, 131, 1.0f, 1003.3f, 100.87f}};
+        float zoom, d, percent, alone;
+    } v[] = {{100, 100, 1.0f, 512.0f, 100.0f, 100.0f},   {100, 296, 1.0f, 591.3f, 296.0f, 296.0f},
+             {100, 137, 1.0f, 887.42f, 137.0f, 137.0f},  {150, 100, 1.0f, 591.3f, 150.0f, 100.0f},
+             {150, 137, 1.0f, 640.7f, 205.5f, 137.0f},   {100, 100, 2.0f, 473.09f, 200.0f, 200.0f},
+             {77, 131, 1.0f, 1003.3f, 100.87f, 131.0f},  {110, 100, 1.0f, 512.0f, 110.0f, 100.0f},
+             {112, 100, 1.0f, 591.3f, 112.0f, 100.0f},   {120, 100, 1.0f, 887.42f, 120.0f, 100.0f},
+             {128, 100, 1.0f, 640.7f, 128.0f, 100.0f},   {110, 296, 1.0f, 473.09f, 325.6f, 296.0f},
+             {112, 296, 1.0f, 1003.3f, 331.52f, 296.0f}, {120, 296, 1.0f, 512.0f, 355.2f, 296.0f},
+             {128, 296, 1.0f, 591.3f, 378.88f, 296.0f},  {120, 100, 2.0f, 640.7f, 240.0f, 200.0f}};
 
     const int scale = GlobalStageSetting.viewScale, paused = game_pause, ready = graphics_ready;
     game_pause = graphics_ready = 1; /* gsb_MakeCommonMatrix's gate on either kind of disc */
@@ -1121,17 +1130,25 @@ static void checkTexZoom(void)
             gsb_MakeCommonMatrix();
             RdTexZoom z = {0.0f, 9};
             ico_tex_zoom(&rd__rec_frame()->camera, &z);
-            /* the June 2001 demo's projection has the stage's scale and
-               gsb_SetZoom's alone */
-            const float want = ICO_JUN26 ? v[i].scale * v[i].zoom : v[i].percent;
+            /* the disc's own code scales by the whole product; the port
+               without the stage's view scale (the June 2001 demo's
+               projection has that scale and gsb_SetZoom's alone) */
+            const bool game = r == ICO_REGION_NTSC || r == ICO_REGION_AUG6;
+            const float want = game ? v[i].percent : ICO_JUN26 ? 100.0f * v[i].zoom : v[i].alone;
             CHECK(z.percent == want, "tex zoom: region %d, case %d: %.6f %%, %.6f", r, (int)i,
                   (double)z.percent, (double)want);
-            CHECK(z.gameScales == (r == ICO_REGION_NTSC || r == ICO_REGION_AUG6),
-                  "tex zoom: region %d: the game scales %d", r, z.gameScales);
+            CHECK(z.gameScales == game, "tex zoom: region %d: the game scales %d", r, z.gameScales);
             for (int k = -200; k < 40 && !ICO_JUN26; k += 7) {
-                const int game = (int)(k * lv / 80.0f);
-                CHECK(rd_tex_zoom_k(k, z.percent) == game, "tex zoom: K %d at %.2f %%: %d, %d", k,
-                      (double)z.percent, rd_tex_zoom_k(k, z.percent), game);
+                const int own = (int)(k * lv / 80.0f);
+                if (game) {
+                    CHECK(rd_tex_zoom_k(k, z.percent) == own, "tex zoom: K %d at %.2f %%: %d, %d",
+                          k, (double)z.percent, rd_tex_zoom_k(k, z.percent), own);
+                } else if (v[i].alone == 100.0f) {
+                    /* no zoom: the record's K under any view scale */
+                    CHECK(rd_tex_zoom_k(k, z.percent) == k,
+                          "tex zoom: region %d, view scale %d, no zoom: K %d as %d", r, v[i].scale,
+                          k, rd_tex_zoom_k(k, z.percent));
+                }
             }
             debug_zoom_per = v[i].per;
             gsb_PushView();

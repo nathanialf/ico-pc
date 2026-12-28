@@ -575,11 +575,15 @@ needed and keeps it until the content changes (`port/render/rd_tex.h`; decoded o
 
 **The level under a zoomed view.** The level is log2 of the distance to the camera's plane plus
 TEX1's K / 16, and the zoom is not in the distance (it scales X and Y alone). The North American
-disc and the August 2001 preview scale K by the zoom in `tex_UpdateMipMapLevel`; for the other
-discs the port does the same in the Original preset where it records TEX1 (`port/render/rd_tex_zoom.h`,
-[DIVERGENCES.md](DIVERGENCES.md) VD-40), so a dump holds the K its pictures are drawn with. The
-zoom comes from the camera the game has just set (`port/game/tex_zoom.c`); a picture between two
-ticks has its K at the zoom between theirs (`rd__tex_zoom_blend`).
+disc and the August 2001 preview scale every K by the stage's view scale times the zoom in
+`tex_UpdateMipMapLevel`. For the other discs the port scales K in the Original preset
+(`port/render/rd_tex_zoom.h`, [DIVERGENCES.md](DIVERGENCES.md) VD-40): by the zoom alone, without the
+stage's view scale, so an unzoomed view keeps TEX1 as the disc has it, and not for a texture whose
+levels are pictures of their own (the mist, the light shafts), which a finer level would darken.
+TEX1 is recorded before its texture is bound, so `rd_end_frame` scales it in the replay's order
+(`rd__tex_zoom_close`), and a dump holds the K its pictures are drawn with. The zoom comes from the
+camera the game has just set (`port/game/tex_zoom.c`); a picture between two ticks has each K that
+follows the zoom (`RDC_FILTER` `b[2]`) at the zoom between theirs (`rd__tex_zoom_blend`).
 
 **Sampling at the GS's level in the Original preset.** A linear-filtered draw of an image with
 GS levels (`DF_GS_LOD`) is filtered as the GS filters, in one of two forms

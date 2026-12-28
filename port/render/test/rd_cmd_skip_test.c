@@ -63,7 +63,7 @@ typedef struct Call {
     RhiFormat colorFmt, depthFmt;
     float sx, sy;
     /* texture 1's record */
-    uint8_t texKind, texFormat, texSrc, texRepl, texGsLevels;
+    uint8_t texKind, texFormat, texSrc, texRepl, texGsLevels, texGsReduced;
     /* the renderer's */
     uint8_t alphaPlan, planesFrac, uber, uberPremul, uberDate, noDual, passMerge, dynBlend;
     uint8_t alphaMerge, dstMode, passSamples;
@@ -169,6 +169,7 @@ static void setUp(const Call *c, Replay *r, DrawSetup *ds)
     t->src = c->texSrc;
     t->replacement = c->texRepl;
     t->gsLevels = c->texGsLevels;
+    t->gsReduced = c->texGsReduced;
     RdTargetRec *pc = &g_rd.targets[0];
     pc->live = 1;
     pc->gen = 0;
@@ -381,6 +382,12 @@ static void chGsLevels(Call *c) /* texRec2: a texture with GS levels keeps its p
     c->texGsLevels = 3;
 }
 
+static void chReduced(Call *c) /* texRec2: the disc's reductions of the base do not */
+{
+    chGsLevels(c);
+    c->texGsReduced = 1;
+}
+
 static void chNoDual(Call *c) /* flags */
 {
     c->noDual = 1;
@@ -434,6 +441,7 @@ static const Pair kPairs[] = {
     {"sy", KW(sy), chSyBase, chSy},
     {"texRec (the source format)", KW(texRec), chFilterBase, chTexSrc},
     {"texRec2 (GS levels)", KW(texRec2), chSxBase, chGsLevels},
+    {"texRec2 (the levels are reductions)", KW(texRec2), chGsLevels, chReduced},
     {"flags (no dual-source blending)", KW(flags), NULL, chNoDual},
     {"modes (the exact blend)", KW(modes), storageBase, chDstMode},
     {"preset", KW(preset), chSxBase, chPreset},

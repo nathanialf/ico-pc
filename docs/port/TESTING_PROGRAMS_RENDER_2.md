@@ -1399,7 +1399,8 @@ second-source guard, the layers word).
     scissor, IIP, AA1, TEX1's mipmap fields, FBMSK, the texture's id without TME) changed at random
     under 3,000 calls: the same plans;
   - each key word the plan reads (the draw state's six words, the vertex shader, the As range, the
-    colour and depth formats, the scale's x and y, the texture's source format and GS levels, no
+    colour and depth formats, the scale's x and y, the texture's source format, GS levels and whether
+    they are reductions of its base, no
     dual-source blending, the exact blend's mode, the preset, the open pass's target's format and
     usage): a hand pair of calls whose keys differ in that word alone and whose plans differ, and
     with that word left out of the key (`rd__cmdskip_set_drop`, the mutation) the check mode finds
