@@ -29,6 +29,11 @@
  *   sign      the pieces locked to the camera over one mesh of a room, a lit
  *             mesh of a character's beside it: the ending's picture; a room
  *             of one piece has no gap, so no fill, and the dots stay
+ *   split     the two triangles as one part of a room: one mesh of two
+ *             strips, then the two meshes under one part's keys (two packets
+ *             of its chain).  The same faces are the same picture however
+ *             they are split into meshes: the same bytes with the fill on,
+ *             and no fill in either, a part alone being no two pieces
  *   film      the pieces as screen triangles, no VU draw: a picture without a
  *             room, no fill pass
  *   keep      a kept picture (lists 11 and 12 alone): no fill pass
@@ -81,11 +86,13 @@ static const uint8_t kGrey[4] = {80, 88, 96, 0x80};
 #define Z_LEFT 10485760.0f  /* 0xA00000 */
 #define Z_RIGHT 10747904.0f /* 0xA40000: two parts of one surface */
 
-enum { PLAIN, PASSES, GLOW, FOG, FILM, SIGN };
+enum { PLAIN, PASSES, GLOW, FOG, FILM, SIGN, WHOLE, SPLIT };
 
 static RdMesh s_piece[2];
 static RdMesh s_lit;
+static RdMesh s_both;  /* the two pieces' triangles in one mesh */
 static uint8_t s_view; /* RD_VU_VIEW_* of the pieces */
+static bool s_onePart; /* the pieces keyed as two draws of one part */
 
 /* a triangle: two corners on the line, one away from it */
 static void corners(int right, double p[3][2])
@@ -98,37 +105,47 @@ static void corners(int right, double p[3][2])
     p[2][1] = 0.0;
 }
 
-static RdMesh piece(int right)
+/* a mesh of one batch: the triangle of side first, and with n 2 the other
+ * side's after it as a strip of its own */
+static RdMesh pieces(int first, int n)
 {
-    const uint8_t *c = right ? kGrey : kBrown;
-    double p[3][2];
-    corners(right, p);
-    float qw[1 + 3 * RD_VU_QW_PRELIT][4];
+    float qw[1 + 6 * RD_VU_QW_PRELIT][4];
     memset(qw, 0, sizeof(qw));
-    const uint32_t tag = 0x8000u | 3u; /* NLOOP, EOP */
+    const uint32_t tag = 0x8000u | (uint32_t)(3 * n); /* NLOOP, EOP */
     memcpy(&qw[0][0], &tag, 4);
-    for (int k = 0; k < 3; k++) {
-        float *v = qw[1 + k * RD_VU_QW_PRELIT];
-        v[0] = (float)p[k][0];
-        v[1] = (float)p[k][1];
-        v[2] = right ? Z_RIGHT : Z_LEFT;
-        v[3] = 1.0f;
-        v[6] = 1.0f;
-        v[7] = k == 0 ? 0.0f : 1.0f; /* the strip flag */
-        for (int i = 0; i < 4; i++) {
-            v[8 + i] = (float)c[i];
+    for (int t = 0; t < n; t++) {
+        const int right = first ^ t;
+        const uint8_t *c = right ? kGrey : kBrown;
+        double p[3][2];
+        corners(right, p);
+        for (int k = 0; k < 3; k++) {
+            float *v = qw[1 + (t * 3 + k) * RD_VU_QW_PRELIT];
+            v[0] = (float)p[k][0];
+            v[1] = (float)p[k][1];
+            v[2] = right ? Z_RIGHT : Z_LEFT;
+            v[3] = 1.0f;
+            v[6] = 1.0f;
+            v[7] = k == 0 ? 0.0f : 1.0f; /* the strip flag */
+            for (int i = 0; i < 4; i++) {
+                v[8 + i] = (float)c[i];
+            }
         }
     }
     const RdVuBatchDesc b = {0, 0, 0};
     RdVuMeshDesc d;
     memset(&d, 0, sizeof(d));
     d.qw = (const float (*)[4])qw;
-    d.qwCount = 1 + 3 * RD_VU_QW_PRELIT;
+    d.qwCount = 1 + (uint32_t)(3 * n) * RD_VU_QW_PRELIT;
     d.qwPerVertex = RD_VU_QW_PRELIT;
     d.batches = &b;
     d.batchCount = 1;
-    d.debugName = right ? "slab" : "wall";
+    d.debugName = n == 2 ? "room" : first ? "slab" : "wall";
     return rd_create_vu_mesh(&d);
+}
+
+static RdMesh piece(int right)
+{
+    return pieces(right, 1);
 }
 
 static void drawPiece(int right)
@@ -143,7 +160,20 @@ static void drawPiece(int right)
     d.vu.mem[19][0] = d.vu.mem[19][1] = 2048.0f; /* the GS's centre */
     d.vu.mem[19][3] = 1.0f;
     d.batchCount = 1;
-    rd_draw_vu_mesh(s_piece[right], &d, RD_KEY(1, (uint32_t)right, 0));
+    /* two parts of object 1, or (s_onePart) its part 0's two draws */
+    rd_draw_vu_mesh(s_piece[right], &d,
+                    s_onePart ? RD_KEY(1, 0, (uint32_t)right) : RD_KEY(1, (uint32_t)right, 0));
+}
+
+/* both triangles as one mesh, part 0's one draw */
+static void drawWhole(void)
+{
+    const RdMesh left = s_piece[0];
+    s_piece[0] = s_both;
+    s_onePart = true;
+    drawPiece(0);
+    s_onePart = false;
+    s_piece[0] = left;
 }
 
 /* a character's mesh: lit, a triangle of no size */
@@ -251,9 +281,13 @@ static void frame(int what)
         drawPiece(0);
         drawPiece(1);
         s_view = RD_VU_VIEW_WORLD;
+    } else if (what == WHOLE) {
+        drawWhole();
     } else {
+        s_onePart = what == SPLIT;
         drawPiece(0);
         drawPiece(1);
+        s_onePart = false;
     }
     if (what == FOG) {
         /* ZFog.c fogHostDraw's state and record */
@@ -520,6 +554,7 @@ int main(int argc, char **argv)
     }
     s_piece[0] = piece(0);
     s_piece[1] = piece(1);
+    s_both = pieces(0, 2);
     rd__crack_fill_count_all(true);
     int diff, bad, depth;
 
@@ -617,6 +652,30 @@ int main(int argc, char **argv)
     d0 = dots(&on);
     printf("sign: %d dots, %u fill passes, %d texels are not the fill off's\n", d0, on.fills, diff);
     CHECK(d0 >= 20 && on.fills == 0 && on.late == 0 && diff == 0, "a sign's picture is filled");
+    drop(&off);
+    drop(&on);
+
+    /* one part of a room as one mesh and as two */
+    Shot whole = take(WHOLE, false);
+    off = take(SPLIT, false);
+    CHECK(whole.w == off.w && whole.h == off.h &&
+              memcmp(whole.px, off.px, (size_t)off.w * off.h * 4) == 0,
+          "the part as one mesh and as two is not one picture with the fill off");
+    drop(&whole);
+    whole = take(WHOLE, true);
+    on = take(SPLIT, true);
+    compare(&whole, &on, &diff, &bad, &depth);
+    d0 = dots(&on);
+    printf("split: %d texels of the part as two meshes are not the one mesh's; %d dots, %u and "
+           "%u fill passes\n",
+           diff, d0, whole.fills, on.fills);
+    CHECK(diff == 0 && whole.fills == on.fills,
+          "the picture depends on how a part is split into meshes: %d texels, %u and %u fills",
+          diff, whole.fills, on.fills);
+    CHECK(d0 >= 20 && on.fills == 0 && on.late == 0 && on.noFog == 0,
+          "one part alone is filled: %d dots, %u fills", d0, on.fills);
+    CHECK(memcmp(off.px, on.px, (size_t)on.w * on.h * 4) == 0, "the switch changes one part");
+    drop(&whole);
     drop(&off);
     drop(&on);
 

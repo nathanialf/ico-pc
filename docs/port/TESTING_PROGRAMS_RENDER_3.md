@@ -639,7 +639,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   the fog's own, and none in that picture's bench row without the fog; none, and the bytes of the
   fill switched off, for the same pieces as one object under the draw filter (the model viewer), and
   the fill again in the room after it; none for the pieces locked to the camera over one mesh of a
-  room beside a lit mesh (the ending's picture); none for the same triangles
+  room beside a lit mesh (the ending's picture); the two triangles as one part of a room are the
+  same bytes drawn as one mesh of two strips and as two meshes, with no fill in either (the picture
+  does not depend on how a part is split into meshes); none for the same triangles
   drawn without the VU (a film, a menu) and in a kept picture; under Original at 1x the dots stay.
   `rd_crack_nofog_checks` (the same program with `checks`): the start-up self-tests and the rate
   card in the window's order at Enhanced 2x draw no fill and say no line of it, the VU pre-pass

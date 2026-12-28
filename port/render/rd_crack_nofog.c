@@ -18,8 +18,12 @@
  * pieces of a room, so only a picture that draws two of them by the VU into
  * SCENE with its depth takes the fill (roomPiece): the films, the menus, the
  * loading screens and a paused picture's lists 11 and 12 have none, and get
- * no pass.  Nor does the ending: its room is one black box of a single mesh,
+ * no pass.  Nor does the ending: its room is one black box of a single part,
  * and its sign and the sign's backing are locked to the camera.
+ *
+ * Two pieces are two parts by their draws' keys (samePiece), never two
+ * meshes: how many meshes or packets a part's faces are drawn as must not
+ * change the picture, so it must not change this either.
  *
  * Nor does the model viewer's (RdFrame.filtered, the draw filter on): one
  * object over a plain background, no room whose pieces could part, for a pass
@@ -57,6 +61,16 @@ static bool roomPiece(const RdCmd *c, const RdStateBlock *st)
            st->color == scene && st->depth == scene && st->ds.zwrite == RD_ZWRITE_ON;
 }
 
+/* the piece a draw belongs to is its key's object and part (rd.h RD_KEY);
+ * the last byte is the place of the draw among the part's own (the game: the
+ * packet in the part's chain and its pass, RegistPacket.c), so the same
+ * faces are one piece as one mesh or as several.  Draws without a key have
+ * no part to tell them apart by and are one piece together */
+static bool samePiece(const RdCmd *a, const RdCmd *b)
+{
+    return a->keyHi == b->keyHi && ((a->keyLo ^ b->keyLo) & ~0xFFu) == 0u;
+}
+
 static bool scan(const RdFrame *f, int first)
 {
     /* the fog first: it is in list 4, and most rooms have one */
@@ -78,8 +92,7 @@ static bool scan(const RdFrame *f, int first)
             if (rd__apply_state(&st, c) || !roomPiece(c, &st)) {
                 continue;
             }
-            if (one != NULL &&
-                (c->u[0] != one->u[0] || c->keyLo != one->keyLo || c->keyHi != one->keyHi)) {
+            if (one != NULL && !samePiece(c, one)) {
                 return true;
             }
             one = one != NULL ? one : c;
