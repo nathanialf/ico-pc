@@ -97,7 +97,7 @@ void rd__aura_local_shutdown(void)
     g_rd.fs[RD_FS_AURA_LOCAL] = (RhiShader){0};
 }
 
-static RdPipeKeyInt keyOf(int fs)
+static RdPipeKeyInt auraLocalKeyOf(int fs)
 {
     RdPipeKeyInt k = rd__mblur_spec_general_key();
     k.fs = (uint8_t)fs;
@@ -109,7 +109,7 @@ uint32_t rd__aura_local_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n)
     if (!rd__aura_local_on()) {
         return n;
     }
-    const RdPipeKeyInt k = keyOf(RD_FS_AURA_LOCAL);
+    const RdPipeKeyInt k = auraLocalKeyOf(RD_FS_AURA_LOCAL);
     return rd__add_pipe_key(out, max, n, &k);
 }
 
@@ -146,7 +146,7 @@ bool rd__aura_local_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb, cons
                          RhiBindGroup g2)
 {
     add(&s_al.run.seen, &s_blk.seen, 1);
-    const RdPipeKeyInt want = keyOf(RD_FS_FX_LOCAL), kb = keyOf(RD_FS_AURA_LOCAL);
+    const RdPipeKeyInt want = auraLocalKeyOf(RD_FS_FX_LOCAL), kb = auraLocalKeyOf(RD_FS_AURA_LOCAL);
     RdFxsView view;
     memset(&view, 0, sizeof(view));
     RhiRect in = {0, 0, 0, 0};

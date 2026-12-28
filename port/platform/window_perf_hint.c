@@ -10,6 +10,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include "rd_batch_cull.h"
 #include "rd_vis_cost.h"
 
 /* The render CPU line (rd_vis_cost.h) after the block's hint line: the

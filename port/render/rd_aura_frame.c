@@ -146,7 +146,7 @@ static bool cells(RdFrame *f, uint32_t w, uint32_t h, uint32_t n, uint32_t seed)
 }
 
 /* pasteFeedBackAreaToFB: four SCENE pixels a FEED128 texel */
-static bool paste(RdFrame *f, uint32_t scene, const RdTargetRec *t, const RdTargetRec *fb)
+static bool auraFramePaste(RdFrame *f, uint32_t scene, const RdTargetRec *t, const RdTargetRec *fb)
 {
     static const uint8_t kHalf[4] = {64, 64, 64, 128};
     const uint32_t w = t->w, h = t->h;
@@ -209,7 +209,7 @@ bool rd__aura_frame_build(RdFrame *f, int what)
               rd__st_target(f, 0, scene, w, h) && clear(f, 0, RD_TARGET_SCENE, kBack, 1) &&
               cells(f, w, h, CELLS, 1);
     if (what == RD_AURA_FRAME_PASTE) {
-        return ok && paste(f, scene, t, fb);
+        return ok && auraFramePaste(f, scene, t, fb);
     }
 
     /* auraInspireBefore */
@@ -235,5 +235,5 @@ bool rd__aura_frame_build(RdFrame *f, int what)
          texture(f, LIST, RD_TARGET_WORK0) && blend(f, LIST, RD_BLEND_CS_AS_ADD_CD, 1) &&
          sprite(f, LIST, r1, u1, w0->w, w0->h, kAlpha);
 
-    return ok && paste(f, scene, t, fb);
+    return ok && auraFramePaste(f, scene, t, fb);
 }
