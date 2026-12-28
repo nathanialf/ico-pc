@@ -933,7 +933,8 @@ static void testDump(const char *dir)
     for (int i = 0; i < (int)sizeof(chain); i++) {
         chain[i] = (uint8_t)(200 - i);
     }
-    rd__tex_set_levels(a, chain, 3);
+    rd__tex_set_levels(a, chain, 3, false);
+    rd__tex_set_levels(b, chain, 2, true); /* reductions of its base */
     const uint64_t tex1 =
         (2ull << 2) | (1ull << 5) | (5ull << 6) | (1ull << 19) | ((uint64_t)(-100 & 0xFFF) << 32);
     rd_begin_frame();
@@ -1061,6 +1062,8 @@ static void testDump(const char *dir)
                     CHECK(memcmp(tx->pixels, ty->pixels, (size_t)tx->w * tx->h * 4) == 0 &&
                               tx->bakedTexa == ty->bakedTexa,
                           "texture pixels round trip");
+                    CHECK(tx->gsReduced == ty->gsReduced, "GS levels round trip: reduced %u, %u",
+                          tx->gsReduced, ty->gsReduced);
                     CHECK(tx->gsLevels == ty->gsLevels &&
                               (tx->gsLevels < 2 ||
                                (ty->gsChain &&

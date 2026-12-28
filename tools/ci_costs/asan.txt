@@ -1297,6 +1297,9 @@ rd_tex_phases 9.0  # estimate: measured on a 20-thread PC (asan, gcc)
 rd_tex_phases_gl 9.7  # estimate: measured on a 20-thread PC (asan, gcc)
 rd_tex_phases_gles 10.5  # estimate: measured on a 20-thread PC (asan, gcc)
 rd_tex_pool 1.15
+rd_tex_zoom 3.0  # estimate: a few frames each, three device starts
+rd_tex_zoom_gl 3.0  # estimate: a few frames each, three device starts
+rd_tex_zoom_gles 3.0  # estimate: a few frames each, three device starts
 rd_thread_ab 975.68
 rd_traffic_ledger 11.84
 rd_try_rows 0.10

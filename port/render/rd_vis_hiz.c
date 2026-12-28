@@ -666,7 +666,7 @@ bool rd__vis_hiz_pending_scan(uint32_t id, RdTexAlphaScan *out)
         rd__sheet_baked(t)) {
         return false;
     }
-    const bool gs = t->gsLevels > 1 && t->gsChain;
+    const bool gs = rd__tex_own_levels(t);
     uint8_t ref;
     if (!gs && rd__mip_boost(t, &ref)) {
         return false; /* rdtex_keep_alpha_coverage may move the levels' alpha */

@@ -722,7 +722,7 @@ static RdTex vezTexture(bool levels)
                 chain[i] = (uint8_t)(chain[i] % 129u);
             }
         }
-        rd__tex_set_levels(t, chain, 3);
+        rd__tex_set_levels(t, chain, 3, false);
     }
     return t;
 }

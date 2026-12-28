@@ -131,7 +131,7 @@ if(ICO_RUN_TESTS AND ICO_RHI_OPENGL AND ICO_RHI_OPENGL_ES AND ICO_SHADERS_GLSL
     # cache): the attribute layout, the fog, the textures, the
     # interpolation, the raw path, MSAA and the water (rd_state makes no
     # device; rd_shadow's minutes are rd_gles_ab's shadow fixture's)
-    foreach(_n rd_layout rd_fog rd_tex rd_interp rd_raw rd_msaa rd_water)
+    foreach(_n rd_layout rd_fog rd_tex rd_tex_zoom rd_interp rd_raw rd_msaa rd_water)
         if(TEST ${_n})
             ico_rd_gles_twin(${_n} _gles)
         endif()

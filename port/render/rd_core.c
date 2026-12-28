@@ -55,6 +55,7 @@
 #include "rd_tex.h"
 #include "rd_tex_decode.h"
 #include "rd_tex_need.h"
+#include "rd_tex_zoom.h"
 #include "rd_tex_phases.h" /* the contents a texture keeps */
 #include "rd_tone.h"
 #include "rd_upscale_temporal.h"
@@ -572,6 +573,7 @@ void rd__frame_reset(RdFrame *f)
     f->tempCount = 0;
     rd__water_frame_reset(f); /* block targets, aliases, camera scopes */
     f->hasCamera = 0;
+    f->texZoom = rd__tex_zoom_now();
     /* the slot's last cut goes with it: rd_end_frame sets camera.cut and
      * only rd_set_camera clears it, so a frame that sets no camera would
      * otherwise snap as a cut every RD_FRAME_RING frames after one */
@@ -1734,7 +1736,13 @@ size_t rd__gs_chain_bytes(uint32_t w, uint32_t h, uint32_t levels)
 
 bool g_rdLevelsNoMemory; /* rd_internal.h: a test's */
 
-void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
+bool rd__tex_own_levels(const RdTexRec *t)
+{
+    return t->gsLevels > 1 && t->gsChain &&
+           (!t->gsReduced || g_rd.settings.preset == RD_PRESET_ORIGINAL);
+}
+
+void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels, bool reduced)
 {
     rd__texlock_wait();
     RdTexRec *t = rd__tex_rec(tex.id);
@@ -1743,10 +1751,13 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
     }
     if (!chain || levels < 2) {
         if (t->gsLevels > 1 || t->gsChain) {
+            const bool shown = rd__tex_own_levels(t);
             free(t->gsChain);
             t->gsChain = NULL;
-            t->gsLevels = 0;
-            texDirtyAll(t);
+            t->gsLevels = t->gsReduced = 0;
+            if (shown) {
+                texDirtyAll(t);
+            }
         }
         return;
     }
@@ -1759,21 +1770,26 @@ void rd__tex_set_levels(RdTex tex, const uint8_t *chain, uint32_t levels)
         levels = full;
     }
     const size_t bytes = rd__gs_chain_bytes(t->w, t->h, levels);
-    if (t->gsChain && t->gsLevels == levels && memcmp(t->gsChain, chain, bytes) == 0) {
+    if (t->gsChain && t->gsLevels == levels && t->gsReduced == (reduced ? 1u : 0u) &&
+        memcmp(t->gsChain, chain, bytes) == 0) {
         return; /* the same levels again: nothing to upload */
     }
     uint8_t *copy = g_rdLevelsNoMemory ? NULL : malloc(bytes);
     if (!copy) {
         /* no memory: the base alone, never the levels of an earlier picture
            under this one's base */
-        rd__tex_set_levels(tex, NULL, 0);
+        rd__tex_set_levels(tex, NULL, 0, false);
         return;
     }
     memcpy(copy, chain, bytes);
+    const bool shown = rd__tex_own_levels(t);
     free(t->gsChain);
     t->gsChain = copy;
     t->gsLevels = (uint8_t)levels;
-    texDirtyAll(t);
+    t->gsReduced = reduced ? 1u : 0u;
+    if (shown || rd__tex_own_levels(t)) { /* else no upload of these settings holds them */
+        texDirtyAll(t);
+    }
 }
 
 void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint32_t h,
@@ -3251,8 +3267,10 @@ bool rd_frame_open(void)
 void rd_set_camera(const RdCamera *cam)
 {
     RdFrame *f = rd__rec_frame();
+    const float zoom = rd__tex_zoom_camera(cam);
     if (f && cam) {
         f->camera = *cam;
+        f->texZoom = zoom;
         f->hasCamera = 1;
     }
 }
@@ -3540,7 +3558,7 @@ void rd_sampler_tex1(uint64_t tex1)
         c->b[0] = (uint8_t)((tex1 >> 5) & 1u ? RD_FILTER_LINEAR : RD_FILTER_NEAREST);
         c->b[1] = (uint8_t)(mmin == 1u || mmin == 4u || mmin == 5u ? RD_FILTER_LINEAR
                                                                    : RD_FILTER_NEAREST);
-        c->u[0] = rd_tex1_lod(tex1);
+        c->u[0] = rd__tex_zoom_record(rd_tex1_lod(tex1));
     }
 }
 

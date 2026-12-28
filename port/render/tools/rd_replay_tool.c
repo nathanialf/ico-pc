@@ -844,7 +844,7 @@ static void texSummary(uint32_t id)
            n ? 100.0 * (double)below / (double)n : 0.0,
            n ? 100.0 * (double)black / (double)n : 0.0);
     if (t->gsLevels > 1) {
-        printf(" gs levels %u", t->gsLevels);
+        printf(" gs levels %u%s", t->gsLevels, t->gsReduced ? " (Original)" : "");
     }
 }
 

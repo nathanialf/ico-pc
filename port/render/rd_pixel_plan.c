@@ -77,7 +77,7 @@ bool rd__planes_dropped(const RdStateBlock *s, const RdTargetRec *tc)
         return false; /* fillDrawCB's DF_NEAREST (a pack replacement's too) */
     }
     const RdTexRec *t = d->texEnabled ? rd__tex_rec(s->tex) : NULL;
-    if (t && t->kind == RD_TEXKIND_IMAGE && !t->replacement && t->gsLevels > 1) {
+    if (t && t->kind == RD_TEXKIND_IMAGE && !t->replacement && t->gsLevels > 1 && !t->gsReduced) {
         return false; /* rd_replay.c drawGsLevels: sampled at the GS's level */
     }
     static bool logged; /* once a run */

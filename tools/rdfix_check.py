@@ -27,7 +27,7 @@ PATTERNS = {"grey", "gradient", "checker", "bright", "alpha_ramp", "date_split",
 MESH_GEN = "strips"
 CMD, STATE, VTX, CAMERA, REGION = 40, 88, 28, 148, 8
 LISTS = 13
-DUMP_MIN, DUMP_MAX = 3, 17
+DUMP_MIN, DUMP_MAX = 3, 18
 
 
 def skin_lanes(notes):

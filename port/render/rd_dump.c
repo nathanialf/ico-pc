@@ -32,7 +32,8 @@
  *            target, view; then the texels for images (version 9: then u32
  *            levels, 1 or the GS levels' count, and with more than 1 the
  *            levels after the base, RGBA8, each half the one before:
- *            RdTexRec.gsChain).  An image has no
+ *            RdTexRec.gsChain; version 18: an image's target word is 1 where
+ *            they are reductions of its base, RdTexRec.gsReduced).  An image has no
  *            view: its view word holds the texel format (RD_TEXEL_*;
  *            0 RGBA8 in the dumps from before R8 images), and its texels
  *            are w*h*4 RGBA8 bytes or w*h R8 bytes.  Version 7: a sheet
@@ -478,7 +479,7 @@ static bool dumpFrame(const RdFrame *f, DumpOut *out)
         }
         ok = w32(fp, texs->ids[i]) && w32(fp, t->kind) && w32(fp, t->src) &&
              w32(fp, image ? sheetTexa(t) : t->bakedTexa) && w32(fp, t->w) && w32(fp, t->h) &&
-             w32(fp, t->target) && w32(fp, image ? sheetView(t) : t->view);
+             w32(fp, image ? t->gsReduced : t->target) && w32(fp, image ? sheetView(t) : t->view);
         if (ok && image) {
             ok = wraw(fp, t->pixels, (size_t)t->w * t->h * rd__texel_bytes(t->format));
             /* version 9: the GS levels (RdTexRec.gsLevels), 1 for none */
@@ -1147,7 +1148,7 @@ bool rd__load_frame(const char *path, RdFrame *out)
                              : (RdTex){0};
                 free(made);
                 if (nl > 1) {
-                    rd__tex_set_levels(t, chain, nl);
+                    rd__tex_set_levels(t, chain, nl, ver >= 18u && h.target != 0);
                 }
                 RdTexRec *tr = rd__tex_rec(t.id);
                 if (tr) {

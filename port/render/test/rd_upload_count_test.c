@@ -16,6 +16,8 @@
  *     a texture whose draws reach a level keeps it through the changes
  *   a texture stored under the TEX1 its draws use has its levels with the
  *     store's upload, none at its first draw
+ *   the disc's reductions of a base: the Original preset's levels, the ones
+ *     built from the base under Trilinear, and back
  *   levels that find no memory: none, not the ones before
  *   a texture that changes while no draw samples it (hidden, also alone as
  *     --hidden; rd_tex_need.h): its object left out by the draw filter or off
@@ -220,6 +222,52 @@ static void authored(void)
     CHECK(changed == 1, "authored: another level stored: %u uploads, 1 wanted", changed);
 }
 
+/* the disc's reductions of the base (gsReduced): the Original preset's mips,
+   the ones built from the base under the Enhanced filter, each change of
+   preset one upload */
+static void reduced(void)
+{
+    static uint8_t base[SIDE * SIDE * 4], level[SIDE * SIDE];
+    memset(base, 100, sizeof(base));
+    memset(level, 90, sizeof(level));
+    RdTexImage im[2];
+    memset(im, 0, sizeof(im));
+    im[0].w = im[0].h = SIDE;
+    im[1].w = im[1].h = SIDE / 2;
+    im[0].psm = im[1].psm = RDTEX_PSMCT32;
+    im[0].pixels = base;
+    im[1].pixels = level;
+    const RdTex t = rdtex_store_levels(80, 1, RDTEX_TEXA_REPLAY, im, 2, NULL, "reduced");
+    rdtex_settle();
+    const RdTexRec *r = rd__tex_rec(t.id);
+    CHECK(r && r->gsLevels == 2 && r->gsReduced, "reduced: the disc's level kept (%u, %u)",
+          r ? r->gsLevels : 0, r ? r->gsReduced : 0);
+    const RdTex was = s_mip;
+    s_mip = t;
+    for (int i = 0; i < 2 && r; i++) {
+        settings(RD_PRESET_ORIGINAL, 4.0f / 3.0f);
+        (void)uploads(2);
+        CHECK(r->mipLevels == 2 && r->mipOwn, "reduced: Original draws the disc's (%u, %u)",
+              r->mipLevels, r->mipOwn);
+        CHECK(uploads(2) == 0, "reduced: settled in Original");
+        RdSettings st;
+        memset(&st, 0, sizeof(st));
+        st.outputWidth = 640;
+        st.outputHeight = 480;
+        st.aspect = 4.0f / 3.0f;
+        st.preset = RD_PRESET_ENHANCED;
+        st.sceneScale = 1.0f;
+        st.filterUpgrade = RD_FILTER_UPGRADE_TRILINEAR;
+        rd_set_settings(&st);
+        (void)uploads(2);
+        CHECK(r->mipLevels > 2 && !r->mipOwn, "reduced: Trilinear's built from the base (%u, %u)",
+              r->mipLevels, r->mipOwn);
+    }
+    s_mip = was;
+    settings(RD_PRESET_ORIGINAL, 4.0f / 3.0f);
+    (void)uploads(2);
+}
+
 /* TEX1 at level k alone (LCM 1), up to MXL mxl, MMIN 4 */
 static uint64_t tex1At(uint32_t mxl, uint32_t k)
 {
@@ -267,10 +315,10 @@ static void noMemory(void)
     static uint8_t px[SIDE * SIDE * 4];
     const RdTex t = rd_create_texture(SIDE, SIDE, px, RD_TEXA_80_80, "no memory");
     memset(chain, 1, sizeof(chain));
-    rd__tex_set_levels(t, chain, 2);
+    rd__tex_set_levels(t, chain, 2, false);
     g_rdLevelsNoMemory = true;
     chain[0] = 2;
-    rd__tex_set_levels(t, chain, 2);
+    rd__tex_set_levels(t, chain, 2, false);
     g_rdLevelsNoMemory = false;
     const RdTexRec *r = rd__tex_rec(t.id);
     CHECK(r && r->gsLevels == 0 && !r->gsChain, "no memory for new levels: the old ones kept");
@@ -1108,6 +1156,7 @@ int main(int argc, char **argv)
     CHECK(c == rest2 + 8, "two rewritten textures of 4 levels: %llu uploads, 8 wanted",
           (unsigned long long)(c - rest2));
     authored();
+    reduced();
     storedLevels();
     noMemory();
     hidden();

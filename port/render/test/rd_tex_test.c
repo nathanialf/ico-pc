@@ -30,6 +30,10 @@
  *            cached texture bound, and no register is left undecoded; the
  *            same under the June 2001 demo's region (its PATH1 packet), a
  *            sprite after it binding its texture, not the one before;
+ *   zoom     a wall texture's record (MMAG linear, MMIN 3, K -148) sent
+ *            under every disc at a zoom of 100 % and of 296 %: the TEX1
+ *            the draw keeps has one K on all of them (-148, -438), the
+ *            two whose own code scales it not scaled twice;
  *   pixels   (Vulkan, lavapipe in the container) one PSMT8 sprite and one
  *            PSMCT16 sprite under TEXA 7F/81+AEM, drawn through
  *            tex_TransTexture + gif_SpriteSensitiveOrg, give the exact
@@ -1201,6 +1205,74 @@ static void checkRecording(const RdFrame *f)
     CHECK(w.st[1].ds.magFilter == RD_FILTER_LINEAR, "sprite 2: TEX1 default (linear)");
     CHECK(w.st[1].ds.texa == RD_TEXA_7F_81_AEM, "sprite 2: TEXA 7F/81 AEM");
     CHECK(gif_HostUndecodedTotal() == 0, "%u undecoded register writes", gif_HostUndecodedTotal());
+}
+
+/* The view's zoom as the game's side of the renderer's rule gives it
+   (port/game/tex_zoom.c, whose own check is rd_gsbase_test's) */
+static float s_zoomPercent = 100.0f;
+
+static void zoomNow(const RdCamera *cam, RdTexZoom *out)
+{
+    (void)cam;
+    out->percent = s_zoomPercent;
+    out->gameScales = ICO_NTSCAUG6 ? 1 : 0;
+}
+
+/* The TEX1 fields a sprite of m is drawn with on region r at percent, the
+   level update made as that disc's gsb_SetVSMatrix makes it */
+static uint32_t zoomedTex1(const Made *m, int r, float percent)
+{
+    const int keep = ico_region;
+    Walk w;
+
+    ico_region = r;
+    s_zoomPercent = percent;
+    if (!ICO_JUN26) { /* its gsb_SetVSMatrix has no such call */
+        tex_UpdateMipMapLevel(percent * 100.0f * 512.0f / 640.0f / 100.0f);
+    }
+    dl_Clear();
+    tex_ResetVram(); /* a frame's start: the texture is sent again */
+    RdCamera cam;
+    memset(&cam, 0, sizeof(cam));
+    cam.view[0] = cam.view[5] = cam.view[10] = cam.view[15] = 1.0f;
+    rd_set_camera(&cam);
+    dl_SetDLPriority(0);
+    tex_TransTexture(m->id, 11);
+    gif_StartPacketPri(11);
+    sprite(0, 0, 16, 16);
+    gif_EndPacket();
+    dl_Swap();
+    ico_region = keep;
+    memset(&w, 0, sizeof(w));
+    const RdFrame *f = rd__last_frame();
+    if (f != NULL) {
+        RdStateBlock s = f->startState;
+        rd__walk(f, 0, &s, collect, &w);
+    }
+    CHECK(w.screens == 1, "zoom: list 11 holds %d screen batches, expected 1", w.screens);
+    return w.st[0].tex1Lod;
+}
+
+static void zoomChecks(void)
+{
+    Tim2Ext e = icoBlock(1, 3);
+    e.mipmapK = -148;
+    Made m = makeDirect("zoomwall", 32, 16, 16, &e);
+    rd_set_tex_zoom_fn(zoomNow);
+    for (int r = 0; r < ICO_REGION_COUNT; r++) {
+        tex_UpdateMipMapLevel(80.0f); /* the record as loaded: no other disc's zoom left in it */
+        const uint32_t at = zoomedTex1(&m, r, 100.0f), in = zoomedTex1(&m, r, 296.0f);
+        CHECK(RD_TEX1_K(at) == -148 && RD_TEX1_MMIN(at) == 3,
+              "zoom: region %d at 100 %%: K %d, MMIN %d; -148, 3", r, RD_TEX1_K(at),
+              (int)RD_TEX1_MMIN(at));
+        CHECK(RD_TEX1_K(in) == -438 && RD_TEX1_MMIN(in) == 3,
+              "zoom: region %d at 296 %%: K %d, MMIN %d; -438, 3", r, RD_TEX1_K(in),
+              (int)RD_TEX1_MMIN(in));
+        CHECK((at ^ in) == ((at ^ in) & (0xFFFu << 16)), "zoom: region %d: K alone changes", r);
+    }
+    (void)zoomedTex1(&m, ICO_REGION_PAL, 100.0f);
+    rd_set_tex_zoom_fn(NULL);
+    free(m.ref);
 }
 
 /* The June 2001 demo's tex_TransTexture (tex_setTexReg's PATH1 packet):
@@ -4546,6 +4618,7 @@ int main(void)
         }
     }
     jun26Checks();
+    zoomChecks();
     rd_shutdown();
     rdtex_reset();
     if (failures) {
