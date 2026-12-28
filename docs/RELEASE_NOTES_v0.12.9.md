@@ -26,6 +26,12 @@
 - With Options > Effects > Fog off, the Enhanced preset above 1x left rows of small bright dots where two pieces of a room meet. They are now closed the way they are with Fog on. With MSAA a few can still show, as with Fog on. The Original preset is unchanged.
 - On arm64 Linux, loading a save state made before the game was last closed could end the game. It now loads, and so do states saved with earlier versions, some of them from their last checkpoint.
 - On computers where each graphics call is slow, such as some Chromebooks, the game could stop for 0.1 to 0.5 seconds now and then while playing, when it made room for a busier scene. It now makes only the room it needs and no longer stops to do it. Other short stops on such computers remain.
+- A spoken line or the start of a piece of music could skip its beginning and repeat a fragment, most often in places where the game runs slowly or on computers with few processor cores or a slow sound device. Yorda's refusal sound was the clearest case.
+- In the Original preset, some stone walls no longer turn into large hard blocks when you zoom in with R2.
+- In the Original preset, distant walls and floors use the smaller versions of their textures stored on the disc. In some rooms they look a little darker or lighter than before, as the game's artists made them.
+- At the original resolution, some rooms no longer spend graphics time on a glow effect that adds nothing to the picture. The full-screen effects also do less work. The picture is the same.
+- Large rooms no longer make the graphics chip work on parts of the walls and floor that are outside the picture. The picture is the same.
+- In the model viewer, Yorda and other models without a dark aura take less work to draw, and on phones the viewer's text and the aura do too.
 - Pressing F12, or saving a picture for a bug report, no longer stops the game for seconds while the files are written.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
 - Extras > Models: some motion names showed a question mark in place of a bracket or a number.
