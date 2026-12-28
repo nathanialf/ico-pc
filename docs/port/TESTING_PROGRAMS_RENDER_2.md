@@ -1376,7 +1376,10 @@ second-source guard, the layers word).
   `_gles_ref`): a made-up room round the camera (four sides and a blended table) from seven places,
   at 1x and 1.5x: SCENE and its depth the same bytes as without the test, the stated number of
   triangles, never a draw more, a picture shown again answered from the one before, a mesh written
-  for the picture not tested, and both wrong tests seen in the picture.
+  for the picture not tested, and both wrong tests seen in the picture. At 2x from three of the
+  places, the same bytes again with triangles marked hidden and later, with a clip plane through the
+  room, and with every draw carrying the block of the picture before (`RD_VU_PREV`; VELOCITY's bytes
+  too where the velocity pass runs). Multisampling is not covered.
 - `rd_vis_cost_test.c` (`rd_vis_cost`; `rd_vis_cost.cmake`, CPU): the visibility test's early
   verdict and its render CPU line ([CULLING.md](CULLING.md#culling)):
   - fixed draws through an orthographic block over a 512 x 448 frame: a box inside decided at its

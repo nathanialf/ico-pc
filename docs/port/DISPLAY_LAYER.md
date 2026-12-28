@@ -45,7 +45,8 @@ with ABE), PRIM.AA1 with SCENE's depth bound; SCENE's depth view sampled; a draw
 that samples SCENE. A clear is never scene-class. Z
 write without the Z test (the letterbox's bars) is not scene-class while "the bars are free": the
 present does not read SCENE's depth (`rd__effects_depth_wanted`) and no frame has read SCENE's depth
-before its clear (the walk sees it; once seen it holds for the run, logged once; a SCENE new this
+before its clear (the walk sees it, in a draw the visibility test left out of this picture too,
+`rd__vis_culled`; once seen it holds for the run, logged once; a SCENE new this
 replay, which `rd__clear_new_targets` clears before the walk, holds no carried depth, the store
 plan's rule), so their Z goes nowhere and is dropped with SCENE's depth (the composite has none).
 On a keep frame the full-frame sprites that write Z untested (the brightness, the keep sprite, a

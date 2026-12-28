@@ -78,8 +78,10 @@
  * packets (rd_join.c: a skipped packet's strips still join the others'),
  * the fades fold's plan (rd_fades_fold.c: its reads of SCENE's depth
  * before the clear), the crack fill's two pieces of a room without fog
- * (rd_crack_nofog.c), and the store plan's carried read (rd_store_plan.c:
- * a depth read before its clear keeps the stores from then on).
+ * (rd_crack_nofog.c), and the carried read of the store plan
+ * (rd_store_plan.c: a depth read before its clear keeps the stores from
+ * then on) and of the display layer (rd_layer.c: it keeps the letterbox
+ * bars' Z in SCENE from then on).
  *
  * The occlusion test ([dev] cull = full; rd_vis_hiz.c holds the argument).
  * Before the walk, list 0 is read once for its occluders' triangles

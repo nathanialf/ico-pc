@@ -58,6 +58,11 @@
  *             composite held 1:1, darkened once a tick); again at 688 x 448
  *             (16:9) in a 1280 x 720 window, the composite a Full pixel
  *             crop (ox > 0)
+ *   culled    a frame whose only draw testing SCENE's depth before its clear
+ *             lies outside the picture: with the draw left out by the
+ *             visibility test the plan is the recorded frame's (the depth
+ *             carried, the letterbox bar's Z in SCENE); with the draw after
+ *             the clear nothing is carried and the bar joins the layer
  *   resets    the history resets by reason under the layer: the picture
  *             after three keep frames (keep run), after a keep frame with
  *             a camera cut and after a discarded frame with one (cut: the
@@ -98,9 +103,12 @@
 #include "rd_internal.h"
 #include "rd_jitter.h"
 #include "rd_layer.h"
+#include "rd_mesh.h"
 #include "rd_upscale.h"
 #include "rd_upscale_capture.h"
 #include "rd_velocity.h"
+#include "rd_vis.h"
+#include "shader_consts.h"
 #include "vk/rhi_vk.h"
 
 static int failures;
@@ -1081,6 +1089,124 @@ static void testKeepCarried(void)
     s_keepZ = 0;
 }
 
+/* a mesh of one triangle left of the picture, under a block that keeps its
+ * positions as GS positions */
+static uint32_t offLeftMesh(void)
+{
+    float st[3 * 3][4];
+    memset(st, 0, sizeof(st));
+    uint32_t index[3];
+    for (int k = 0; k < 3; k++) {
+        st[k * 3][0] = k == 1 ? 1100.0f : 1000.0f;
+        st[k * 3][1] = k == 2 ? 2100.0f : 2000.0f;
+        st[k * 3][2] = st[k * 3][3] = 1.0f;
+        st[k * 3 + 1][3] = k == 2 ? 1.0f : 0.0f; /* the strip flag */
+        index[k] = ICO_VU_INDEX(2, k);
+    }
+    RdVuBatchRec b;
+    memset(&b, 0, sizeof(b));
+    b.indexCount = b.vertexCount = 3;
+    return rd__vu_mesh_create_raw((const float (*)[4])st, 3, 3, index, 3, &b, 1, "off left");
+}
+
+/* (culled) list 0: the mesh drawn under a Z test before (or after) the
+ * frame's clear of SCENE; list 11: a letterbox bar that writes Z untested;
+ * list 12: the marker */
+static void culledReadFrame(RdFrame *f, uint32_t mesh, bool after)
+{
+    const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
+
+    struct {
+        RdVuPayload p;
+        RdVuBlock vu;
+    } v;
+
+    memset(&v, 0, sizeof(v));
+    v.p.code = 32;
+    v.p.clip = RD_VU_CLIP_REGION;
+    v.p.prog = RD_PROG_PRELIT;
+    v.p.batchCount = 1;
+    for (int k = 0; k < 4; k++) {
+        v.vu.mem[4 + k][k] = v.vu.mem[16 + k][k] = 1.0f;
+    }
+    memset(f, 0, sizeof(*f));
+    rd__reset_state_block(&f->startState);
+    f->gsW = f->gsH = GS;
+    f->number = 7;
+    const uint32_t off = rd__frame_payload(f, &v, (uint32_t)sizeof(v));
+    const RdScreenVtx bar[2] = {vtx(gx(0), gy(0), kBlack, 0, 0),
+                                vtx(gx(GS * 16), gy(32 * 16), kBlack, 0, 0)};
+    const uint32_t barOff = rd__frame_payload(f, bar, (uint32_t)sizeof(bar));
+    bool ok = rd__st_target(f, 0, scene, GS, GS) && rd__st_push1(f, 0, RDC_ZWRITE, RD_ZWRITE_ON) &&
+              rd__st_test(f, 0, RD_TEST_Z_GEQUAL);
+    for (int k = 0; k < 2; k++) {
+        const bool draw = (k == 1) == after;
+        RdCmd *c = rd__st_push(f, 0, draw ? RDC_MESH : RDC_CLEAR);
+        ok = ok && c != NULL;
+        if (c && draw) {
+            c->u[0] = mesh;
+            c->u[1] = off;
+            c->u[2] = (uint32_t)sizeof(v);
+            c->b[0] = v.p.prog;
+        } else if (c) {
+            c->u[0] = scene;
+            c->b[4] = 1;
+        }
+    }
+    ok = ok && rd__st_push(f, 11, RDC_TEST) != NULL; /* zeroed: no Z test */
+    RdCmd *c = ok ? rd__st_push(f, 11, RDC_SCREEN) : NULL;
+    if (c) {
+        c->b[0] = RD_PRIM_SPRITES;
+        c->u[0] = barOff;
+        c->u[1] = 2;
+        c = rd__st_push(f, 12, RDC_UPSCALE_POINT);
+    }
+    if (c) {
+        c->u[0] = scene;
+        c->u[1] = rd_target(RD_TARGET_DISPLAY).id;
+    }
+    CHECK(c != NULL, "culled: the frame could not be built");
+    f->closed = 1;
+}
+
+/* (culled) a draw the visibility test leaves out reads SCENE's depth for the
+ * plan as it does in the frame as recorded */
+static void testCulledRead(void)
+{
+    const uint32_t mesh = offLeftMesh();
+    CHECK(mesh != 0, "culled: the mesh not made");
+    rd__vis_set_mode(RD_VIS_FRUSTUM);
+    for (int after = 0; mesh && after < 2; after++) {
+        static RdFrame f;
+        culledReadFrame(&f, mesh, after != 0);
+        const RdFrame *s = rd__vis_frame(&f, 0);
+        const uint32_t at = f.lists[0].count - (after ? 1u : 2u);
+        CHECK(s != &f && rd__vis_culled(s, 0, at) != NULL, "culled: the draw is not left out");
+        RdLayerPlan p[2];
+        for (int k = 0; k < 2; k++) {
+            bool carried = false;
+            rd__layer_plan(k ? s : &f, 0, false, &carried, &p[k]);
+            CHECK(carried == !after && p[k].depthRead == !after,
+                  "culled: %s, the draw %s the clear: carried %d, read %d",
+                  k ? "left out" : "as recorded", after ? "after" : "before", carried,
+                  p[k].depthRead);
+            CHECK(p[k].markerOrd != ~0u && p[k].list11Ord != ~0u &&
+                      p[k].late == (after ? RD_LAYER_SC_NONE : RD_LAYER_SC_ZWRITE) &&
+                      p[k].boundaryOrd == (after ? p[k].list11Ord : p[k].markerOrd),
+                  "culled: %s, the draw %s the clear: the bar %s, the boundary %u",
+                  k ? "left out" : "as recorded", after ? "after" : "before",
+                  rd__layer_sc_name(p[k].late), p[k].boundaryOrd);
+        }
+        CHECK(p[0].count == p[1].count && p[0].markerOrd == p[1].markerOrd &&
+                  p[0].list11Ord == p[1].list11Ord && p[0].draws == p[1].draws &&
+                  p[0].textured == p[1].textured,
+              "culled: the ordinals or the counts differ");
+        rd__frame_free(&f);
+    }
+    rd__vis_set_mode(-1);
+    printf("  culled: a depth read before the clear by a draw outside the picture is carried\n");
+}
+
 /* (b) the resets by reason: one dispatch with a new history for each, of
  * the reason named, and none at the picture after */
 static void resetBy(const char *what, const RdUpscaleStats *b, int why)
@@ -1308,6 +1434,7 @@ int main(int argc, char **argv)
         testLayerPixels();
         testKeepHold();
         testKeepCarried();
+        testCulledRead();
         testKeepRunReset();
         testFeedbackPre();
         testKeepHoldWide(); /* last: rd_init again at 688 x 448 */
