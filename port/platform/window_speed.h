@@ -12,10 +12,15 @@
  *     scene does for its spoken lines: the game's enable_game_pause is 0
  *     there, or scpBoyControlReadDisable is set (the 2001 previews set the
  *     second alone), on every disc;
+ *   - no game over is on its way (ico_gamestate.h ico_gs_dying): the game
+ *     counts ticks beside the death's picture and sound, and most deaths
+ *     leave both switches alone;
  *   - no voice plays that a script started in play and that ends by itself
  *     (ico_audio_stream_keyed, voice_bank.h ico_voice_plays_once): the
  *     script goes on by counting ticks beside it.  Only one that began in
  *     play counts, so the end of a scene's line does not hold play back.
+ *     After a save state's load a voice counts by where the loaded game
+ *     stands, past its pause menu.
  *     Music that loops, Yorda's hint voices, and her calls, which are sound
  *     effects, change nothing.
  * All the rest has pictures timed against sound, or is a menu, and runs at

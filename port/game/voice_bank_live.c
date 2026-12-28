@@ -36,6 +36,7 @@
 #include "adpcm_init.h"
 #include "../core/region.h" /* ico_region_cur */
 #include "../audio/mix_gain.h"
+#include "../audio/stream_watch.h"
 #include "voice_bank.h"
 
 #define SE_BANK 11       /* SqEntry.bank of an effect bank */
@@ -134,7 +135,32 @@ int ico_voice_plays_once(int no)
     return r == NULL || no < r->stream_voice_first || no > r->stream_voice_last;
 }
 
+int ico_voice_streams_open(IcoAudioStreamOpen *out, int max)
+{
+    const IcoRegionInfo *r = ico_region_cur();
+    int n = 0;
+
+    for (int no = 1; r != NULL && no < r->n_adpcm && n < max; no++) {
+        int key = (no & 0xFFFF) | STREAM_BANK << 16;
+        const SqEntry *e = soundDataAreaSearch(&key);
+
+        if (e == NULL || e->mode != 2 || e->stream == NULL || e->stream->used == 0) {
+            continue;
+        }
+        memset(&out[n], 0, sizeof out[n]);
+        out[n].no = no;
+        /* the record names two voices, as many as any stream of the discs has */
+        out[n].n = e->stream->n < 2 ? e->stream->n : 2;
+        for (int k = 0; k < out[n].n; k++) {
+            out[n].voices[k] = e->stream->ch[k];
+        }
+        n++;
+    }
+    return n;
+}
+
 void ico_voice_bank_install(void)
 {
     ico_audio_set_voice_vab_test(ico_voice_bank_is_vab);
+    ico_audio_stream_open_source(ico_voice_streams_open);
 }

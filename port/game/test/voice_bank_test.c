@@ -25,7 +25,9 @@
  *     exactly when it is one of that disc's hint voices
  *     (stream_voice_first..last), else music;
  *   - which disc streams play to their end once (ico_voice_plays_once), on
- *     every disc: open, no loop, no hint voice.
+ *     every disc: open, no loop, no hint voice;
+ *   - the disc streams open now (ico_voice_streams_open), on every disc, and
+ *     that the install hands them to the stream watches.
  */
 #include <stdio.h>
 #include <string.h>
@@ -43,6 +45,7 @@
 #include "../../audio/mix_gain.h"
 #include "../../audio/spu2.h"
 #include "../../audio/spu2_sd.h"
+#include "../../audio/stream_watch.h"
 #include "voice_bank.h"
 
 static int failures;
@@ -64,6 +67,14 @@ SeKind seList[4096];
 SeDef seDef[2048];
 
 static SqEntry area[16];
+
+/* the stream watches' (port/audio/stream_watch.c, not linked here) */
+static IcoAudioStreamsOpen s_source;
+
+void ico_audio_stream_open_source(IcoAudioStreamsOpen fn)
+{
+    s_source = fn;
+}
 
 SqEntry *soundDataAreaSearch(int *pk)
 {
@@ -295,10 +306,52 @@ static void testPlaysOnce(void)
     CHECK(ico_region_select("pal") == 0, "select pal");
 }
 
+static void testStreamsOpen(void)
+{
+    IcoAudioStreamOpen got[2];
+
+    ico_voice_bank_install();
+    CHECK(s_source == ico_voice_streams_open, "installed for the watches");
+    ico_audio_set_voice_vab_test(NULL);
+    for (int i = 0; i < ico_region_count(); i++) {
+        const IcoRegionInfo *r = ico_region_at(i);
+        AdpcmStream st[2];
+
+        CHECK(r != NULL && ico_region_select(r->slug) == 0, "region row %d", i);
+        memset(area, 0, sizeof(area));
+        memset(st, 0, sizeof(st));
+        CHECK(ico_voice_streams_open(got, 2) == 0, "%s: none", r->slug);
+        setEntry(1, 36, 11, 0, 3); /* an effect bank of the same number */
+        setEntry(4, 36, 0x11, 2, -1);
+        CHECK(ico_voice_streams_open(got, 2) == 0, "%s: an entry without a stream", r->slug);
+        area[4].stream = &st[0];
+        st[0].n = 2;
+        st[0].ch[0] = 2;
+        st[0].ch[1] = 3;
+        CHECK(ico_voice_streams_open(got, 2) == 0, "%s: a closed stream", r->slug);
+        st[0].used = 1;
+        CHECK(ico_voice_streams_open(got, 2) == 1 && got[0].no == 36 && got[0].n == 2 &&
+                  got[0].voices[0] == 2 && got[0].voices[1] == 3,
+              "%s: one", r->slug);
+        /* the disc's last row, a mono one */
+        setEntry(0, r->n_adpcm - 1, 0x11, 2, -1);
+        area[0].stream = &st[1];
+        st[1].used = 1;
+        st[1].n = 1;
+        CHECK(ico_voice_streams_open(got, 2) == 2 && got[1].no == r->n_adpcm - 1 && got[1].n == 1 &&
+                  got[1].voices[0] == 0,
+              "%s: two", r->slug);
+        CHECK(ico_voice_streams_open(got, 1) == 1, "%s: no more than asked for", r->slug);
+    }
+    memset(area, 0, sizeof(area));
+    CHECK(ico_region_select("pal") == 0, "select pal");
+}
+
 int main(void)
 {
     testName();
     testPlaysOnce();
+    testStreamsOpen();
     testFile();
     testRows();
     testVab();

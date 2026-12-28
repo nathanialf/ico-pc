@@ -807,7 +807,8 @@ switches achievements off.
   back in the game, and a small **2x**, **3x** or **4x** at the top of the
   screen shows while it does. Cutscenes, films, loading, menus and photo mode keep
   their normal speed, and so do moments in play where somebody speaks and the
-  game waits for it. Your speed comes back by itself after them. Music and voices
+  game waits for it, and the seconds before a game over. Your speed comes back
+  by itself after them. Music and voices
   from the disc play at their normal speed; footsteps, blows and other sounds
   the game makes as it goes come sooner. Everything the game counts runs
   faster too, such as the time you have to pull Yorda out of a hole, so

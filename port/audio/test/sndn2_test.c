@@ -1211,6 +1211,14 @@ static void test_lock(void)
     ico_audio_set_gain(ICO_AUDIO_CAT_MUSIC, 1.0);
     CHECK(lock_takes == 4 && lock_depth == 0);
 
+    /* a save state's load makes the driver's records again inside its own
+       take, which stands until it gives it back (state_host.c) */
+    ico_audio_lock();
+    ico_sndn2_host_loaded();
+    CHECK(lock_takes == 6 && lock_depth == 1 && lock_depth_max == 2);
+    ico_audio_unlock();
+    CHECK(lock_depth == 0);
+
     /* the reset; the register around the reset it runs again (the reset
        forgot the registration) */
     lock_takes = lock_depth_max = 0;

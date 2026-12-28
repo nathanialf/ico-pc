@@ -1183,9 +1183,11 @@ endif()
 add_executable(window_speed_test test/window_speed_test.c window_speed.c host_config.c)
 target_compile_options(window_speed_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
 target_include_directories(window_speed_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
-    "${CMAKE_SOURCE_DIR}/port/input" "${CMAKE_SOURCE_DIR}/port/game" "${CMAKE_SOURCE_DIR}/port/ui")
+    "${CMAKE_SOURCE_DIR}/port/input" "${CMAKE_SOURCE_DIR}/port/game" "${CMAKE_SOURCE_DIR}/port/ui"
+    "${CMAKE_SOURCE_DIR}/port/audio")
 target_compile_definitions(window_speed_test PRIVATE
-    ICO_WINDOW_HOST_SRC="${CMAKE_SOURCE_DIR}/port/platform/window_host.c")
+    ICO_WINDOW_HOST_SRC="${CMAKE_SOURCE_DIR}/port/platform/window_host.c"
+    ICO_WINDOW_PRESENT_SRC="${CMAKE_SOURCE_DIR}/port/platform/window_present.c")
 target_link_libraries(window_speed_test PRIVATE ico_input ico_options ico_region ico_platform)
 if(NOT WIN32)
     target_link_libraries(window_speed_test PRIVATE m)

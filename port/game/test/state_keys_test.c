@@ -465,6 +465,10 @@ static void testLoadText(void)
         "keep = kept_before_load(&backup, kept);",
         "put_memory(&stage,",
         "ico_sched_state_restore(&img, &rel)",
+        /* no render between the restored SPU2 and what the driver makes again */
+        "gsb_HostSceneRelatch();\n#endif\n",
+        ("(void)ico_audio_gain_loaded();\n    ico_sndn2_host_loaded();\n"
+         "    ico_audio_unlock();\n    ico_audio_host_flush();"),
         "copy_free(&stage);\n    kept_take(&backup, keep);\n    copy_free(&backup);",
         "shot_after_load(slot);",
         "kept_after_load(kept);",

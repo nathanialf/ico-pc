@@ -1558,7 +1558,7 @@ The rule is `port/platform/speed_group.c`, pure:
   pictures' time comes from the last present, without its waits for the display, and the render
   thread's last picture; how many, from the cap and the display's refresh, no more than a period of
   one step has room for (`window_speed_pictures` in `port/platform/window_present.c`,
-  `speed_group_pictures`). A device too slow for N makes what fits, keeps real time and shows its
+  `speed_group_measured`). A device too slow for N makes what fits, keeps real time and shows its
   pictures; nothing is made up later and nothing is set by itself. At 1x the answer is always no:
   the schedule without the rule.
 - Each step is a whole host step with its pump, so the pads are read once a tick, the scheduler,
@@ -1567,19 +1567,25 @@ The rule is `port/platform/speed_group.c`, pure:
   no Quick save under way): scenes, films, loads, the title, the pause menu, credits, photo mode and
   the viewer run at 1x. Not while a script has taken the controls on the play layout, as the queen's
   scene does for its spoken lines (`ico2/script/src/st25a.c`): `enable_game_pause` 0 or
-  `scpBoyControlReadDisable` set, the second alone on the two 2001 previews. Not while a disc voice
+  `scpBoyControlReadDisable` set, the second alone on the two 2001 previews. Not while a game over is
+  on its way (`ico_gs_dying`, `port/game/gamestate.c`), which the game times by its ticks and mostly
+  with both switches as in play: the DEAD act of Ico or Yorda (2 s, every disc), Ico turned to stone
+  (300 ticks; 600 on the June 2001 demo, which sets neither switch), the STONE act's last stretch,
+  Yorda taken (`gameover_flag`, 2 to 5 s) and the knock-down limit's 2 s. Not while a disc voice
   plays that a script started in play and that ends by itself: the script goes on by counting ticks
   beside it, as the scene before the boss fight in `ico2/script/src/st13b.c` (`actSt13bBossChk`) does
   for six seconds (`ico_audio_stream_keyed`, `ico_voice_plays_once`). Looping music, Yorda's hint
   voices (nothing waits for them), her calls and refusals (sound effects) and the end of a scene's
-  voice that goes on into play change nothing. The speed is back by itself. A run with a fixed clock
+  voice that goes on into play change nothing. A voice first seen under the pause menu, as after the
+  load of a Quick save, counts by where the game goes from there. The speed is back by itself. A run with a fixed clock
   (`ICO_FIXED_CLOCK`) stays at 1x.
 - The audio gets one vsync a period on both clocks (`ico_audio_host_skip_vsync`): streams (music,
   voices) keep their speed, what the game starts by ticks comes sooner at its own pitch, and the
   lead bound and the queue see nothing new.
 - At Frame rate Original the picture is made inside a step. A further step's frame is judged by the
   group's end (`speed_group_due`), and one picture a period is shown (`speed_group_leave`, counted
-  apart in the 10 s line); a keep frame is always drawn. With pictures between frames, a period in
+  apart in the 10 s line); a keep frame is always drawn. FSR 3.1's motion vectors then span the frames
+  left out ([RENDER.md](RENDER.md#velocity)). With pictures between frames, a period in
   which two frames closed (3x, 4x) blends the last two, so motion is less even there.
 
 Fast forward turns on the speed above 1x the row was last left at, by another row, by Back or by the

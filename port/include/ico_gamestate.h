@@ -108,7 +108,8 @@ typedef struct IcoGsSnapshot {
     int boy_act_mode;   /* the boy's actMode: 0x15 the down act, 0x16 his death */
     int boy_down_timer; /* his get-up timer (actAfterDown sets it as he gets up) */
     /* Permadeath's certain game over (difficulty.h ico_difficulty_game_over_certain) */
-    int girl_act_mode; /* the girl's actMode (0x16 her death), 0 while she is not there */
+    int girl_act_mode;   /* the girl's actMode (0x16 her death), 0 while she is not there */
+    int boy_stone_level; /* the boy's EnemyBattleWork.stoneLevel: 0, 3 and up his end */
     /* the light bar's hit (ico_gs_boy_hits): the boy's Act.attacker and
        Act.hitGroup, which AttackMail (ico2/omori/src/attackhit.c, every
        copy) sets together for every blow that reaches him, before his act
@@ -162,6 +163,13 @@ int ico_gs_knock_game_over_take(int why);
    readable now; his get-up timer (0 then) */
 int ico_gs_boy_act_mode(void);
 int ico_gs_boy_down_timer(void);
+/* 1 while the game counts ticks to a game over that is coming, on every disc,
+   whatever the two control switches say: Yorda taken into the floor
+   (gameover_flag), Ico or Yorda in the DEAD act (2 s), Ico in STONEDEAD (300
+   ticks, 600 on the June 2001 demo), Ico stone to the third level (the STONE
+   act: at its 61st tick), and the knock-down limit's 2 s on the ground.  Game
+   speed asks (port/platform/window_speed.h). */
+int ico_gs_dying(void);
 /* the live sampler's read of an actor's get-up timer (commonact.c) */
 struct GObj;
 int ico_gs_game_down_timer(struct GObj *self);

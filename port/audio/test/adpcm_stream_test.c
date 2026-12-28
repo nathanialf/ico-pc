@@ -57,6 +57,10 @@
  *      and goes on: every block of the file once and in order, both channels
  *      together, the silence as long as the log says; also from a save state
  *      made while it waits.
+ *   7. the stream watches after a save state's load (Game speed's voice rule
+ *      reads them): a stream that ended after the save plays again and is
+ *      watched again, under a new open; one saved before its key-on once it is
+ *      keyed on; without the game's list (stream_watch.h) none is.
  *
  * Exit status 0 when every check passes.
  */
@@ -1304,6 +1308,106 @@ static void test_waits(void)
     quiet_lines = 0;
 }
 
+/* --- 7. the watches after a load ---------------------------------------------------- */
+
+/* voice_bank_live.c's list, over this test's sound-data table */
+static int open_list(IcoAudioStreamOpen *out, int max)
+{
+    int i, n = 0;
+
+    for (i = 0; i < 16 && n < max; i++) {
+        if (sqTbl[i].bank == 0x11 && sqTbl[i].mode == 2 && sqTbl[i].stream != NULL &&
+            sqTbl[i].stream->used != 0) {
+            memset(&out[n], 0, sizeof out[n]);
+            out[n].no = sqTbl[i].num;
+            out[n].n = 2;
+            out[n].voices[0] = sqTbl[i].stream->ch[0];
+            out[n].voices[1] = sqTbl[i].stream->ch[1];
+            n++;
+        }
+    }
+    return n;
+}
+
+/* stream `no` as Game speed finds it: the number of its open, 0 not playing */
+static unsigned int watched(int no)
+{
+    unsigned int found = 0;
+    int slot, at = 0;
+
+    for (slot = 0; slot < ICO_AUDIO_STREAM_SLOTS; slot++) {
+        const unsigned int open = ico_audio_stream_keyed(slot, &at);
+
+        if (open != 0 && at == no) {
+            CHECK(found == 0);
+            found = open;
+        }
+    }
+    return found;
+}
+
+static void test_load_watches(void)
+{
+    unsigned int before, after;
+    uint8_t *copy;
+    char hb[160];
+    int listed;
+
+    printf("7. the watches after a load\n");
+    power_on();
+    quiet_lines = 1;
+    for (listed = 1; listed >= 0; listed--) {
+        ico_audio_stream_open_source(listed ? open_list : NULL);
+        open_stream(BLOCK_FILE, 1);
+        run(20);
+        before = watched(BLOCK_FILE);
+        CHECK(before != 0);
+        copy = state_copy(NULL, 0);
+        soundDataClose(adpcmObj[0]);
+        run(10);
+        CHECK(watched(BLOCK_FILE) == 0);
+        state_copy(copy, 1);
+        free(copy);
+        ico_sndn2_host_loaded();
+        after = watched(BLOCK_FILE);
+        CHECK(listed ? after > before : after == 0);
+        run(1);
+        ico_audio_stream_status(hb, sizeof hb);
+        printf("   heartbeat: %s\n", hb);
+        CHECK(strncmp(hb, listed ? "adpcm: -, -, 50@0 vol " : "adpcm: -, -", listed ? 22 : 12) ==
+              0);
+        if (listed) {
+            /* the next open hides it in neither slot, and its close ends it alone */
+            open_stream(SILENT_FILE, 1);
+            run(10);
+            CHECK(watched(SILENT_FILE) > after && watched(BLOCK_FILE) == after);
+            soundDataClose(adpcmObj[0]);
+            run(10);
+            CHECK(watched(SILENT_FILE) != 0 && watched(BLOCK_FILE) == 0);
+            soundDataClose(adpcmObj[1]);
+        } else {
+            soundDataClose(adpcmObj[0]);
+        }
+        run(10);
+    }
+    /* saved before the driver has keyed it on */
+    ico_audio_stream_open_source(open_list);
+    open_stream(BLOCK_FILE, 1);
+    copy = state_copy(NULL, 0);
+    run(20);
+    state_copy(copy, 1);
+    free(copy);
+    ico_sndn2_host_loaded();
+    CHECK(watched(BLOCK_FILE) == 0);
+    run(10);
+    CHECK(watched(BLOCK_FILE) != 0);
+    soundDataClose(adpcmObj[0]);
+    run(10);
+    CHECK(watched(BLOCK_FILE) == 0);
+    ico_audio_stream_open_source(NULL);
+    quiet_lines = 0;
+}
+
 int main(void)
 {
     clock_t c0 = clock();
@@ -1315,6 +1419,7 @@ int main(void)
     test_level_against_start_music();
     test_start_against_period();
     test_waits();
+    test_load_watches();
     ico_audio_stream_status(hb, sizeof hb);
     printf("heartbeat part after the close: %s\n", hb);
     printf("adpcm_stream_test: %d checks, %s, %.2f s\n", checks, failures ? "FAILED" : "ok",

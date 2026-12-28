@@ -35,7 +35,8 @@
  * begun to play (ico_audio_stream_block_text).
  *
  * The heartbeat carries `adpcm: 43@2 vol 3fff/3fff env 7fff/7fff, -` (the
- * game's two stream slots: stream @ first voice, or `-`), and the end of
+ * game's two stream slots: stream @ first voice, or `-`; after them a stream
+ * that goes on from a save state's load), and the end of
  * the run one `audio: streams: ...` line with the counts (the streams
  * opened on a full page and the stream packets carried among them).
  *
@@ -55,11 +56,29 @@
    (0x3E) for voices[0]. */
 void ico_audio_stream_watch(int slot, int no, const int *voices, int n, int data_bytes);
 
-/* The stream whose voices were keyed on last in the game's slot (0, 1) and
+/* The slots a stream can be watched in: the game's two, and two for the
+   streams a save state's load brought back. */
+#define ICO_AUDIO_STREAM_SLOTS 4
+
+/* The stream whose voices were keyed on last in the slot (0 to 3) and
    have not been stopped: the number of its open, counted from 1 over the run
-   (another open of the same stream has another), its stream number in *no;
-   0 none.  Game speed asks (port/platform/window_speed.h). */
+   (another open of the same stream has another, and so has a stream after a
+   load), its stream number in *no; 0 none.  Game speed asks
+   (port/platform/window_speed.h). */
 unsigned int ico_audio_stream_keyed(int slot, int *no);
+
+/* The watches are in no save state: a load makes them again
+   (ico_sndn2_host_loaded) from the streams the restored game has open, which
+   fn writes to out, at most max, and counts.  NULL (the default): a load
+   leaves none.  Installed by port/game/voice_bank_live.c. */
+typedef struct IcoAudioStreamOpen {
+    int no;
+    int n; /* its voices */
+    int voices[4];
+} IcoAudioStreamOpen;
+
+typedef int (*IcoAudioStreamsOpen)(IcoAudioStreamOpen *out, int max);
+void ico_audio_stream_open_source(IcoAudioStreamsOpen fn);
 
 /* The heartbeat's part (no leading separator): `adpcm: 43@2 vol .../...
    env .../..., -`. */
@@ -103,6 +122,10 @@ void ico_audio_stream_watch_reset(void);
 void sw_open(uint32_t voice);  /* 0x3E for `voice` */
 void sw_keyon(uint32_t voice); /* the queued KEYON keyed `voice` on */
 void sw_played(uint32_t voice, uint32_t bytes);
+/* after a load: the watches made again, each stream opened; then `voice` is
+   one the restored driver plays */
+void sw_loaded(void);
+void sw_loaded_playing(uint32_t voice);
 void sw_stop(uint32_t voice); /* 0x43 for `voice`, before its key-off */
 void sw_tick(void);           /* start of each driver tick */
 /* a stream waited `frames` for a refill since the last tick */

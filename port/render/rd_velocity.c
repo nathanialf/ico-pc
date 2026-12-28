@@ -16,7 +16,8 @@
  * placeSlot), then it is replaced by this frame's.  Every frame given here
  * is the picture of one present, so with the interpolation the picture
  * before is the last present's blended frame (the motion between two
- * presents, however many ticks apart), without it the tick before's.
+ * presents, however many ticks apart), without it the last tick's that was
+ * shown (rd__velocity_dropped).
  */
 #include <math.h>
 #include <stdio.h>
@@ -723,6 +724,11 @@ void rd__velocity_dropped(const RdFrame *f)
         rd__velocity_forget_as(why);
     } else if (s_st.reset) {
         rd__velocity_forget_as(s_why); /* f was to begin the history */
+    } else if (s_have) {
+        /* f's attach kept it in the other buffer, which the next one writes
+           again: the picture before is the last one shown, still whole (only
+           its `taken` marks, cleared at each attach) */
+        s_read ^= 1;
     }
 }
 

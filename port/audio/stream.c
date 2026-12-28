@@ -444,9 +444,11 @@ void st_adpcm_loaded(void)
 
     ico_follow_reset();
     spu2_voice_skip_clear();
+    sw_loaded();
     for (slot = 0; slot < SNDN2_SLOTS; slot++) {
         if (st[slot].active & 1) {
             follow_start(slot);
+            sw_loaded_playing(slot);
         }
     }
     stops();

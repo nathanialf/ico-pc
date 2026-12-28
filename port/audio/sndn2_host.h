@@ -46,7 +46,10 @@ void *ico_sndn2_host_serve(unsigned int rpc_number, void *send, int ssize, int r
 
 /* After a save state's blocks are put back: the sequencer's voices still
    starting in the restored SPU2 count as just keyed on (sndn2_host.c,
-   Keyed voices).  Takes the audio lock. */
+   Keyed voices), and the streams' places to stop at, their time against the
+   game and their watches (stream_watch.h) are made again.  Takes the audio
+   lock; the load calls it before it gives its own back, so no render goes by
+   the places of the game before the load. */
 void ico_sndn2_host_loaded(void);
 
 /* 1 while the stream voice `slot` (0..47) plays: keyed on, and the key-on
