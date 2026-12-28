@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_batch_cull.h"
 #include "rd_native.h"
 #include "rd_vis.h"
 #include "rd_vu_share.h"
@@ -132,6 +133,7 @@ void rd__vun_fused_arm(const VuIdx *mix, uint8_t prog, bool only)
 bool rd__vun_batch_uncut(uint32_t id, const RdMeshRec *m, uint32_t b, const IcoVuCB *vcb)
 {
     RdVisBox box;
+    rd__bc_orig(&m, &b); /* the command's own list: the mesh's batch */
     return rd__vis_mesh_batches_box(id, m, b, b + 1u, &box) &&
            rd__native_scissor_proof((const float (*)[4]) & vcb->mem[20], &box);
 }

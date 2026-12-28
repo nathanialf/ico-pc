@@ -1368,6 +1368,15 @@ second-source guard, the layers word).
   128 forgotten as before the table. Each of these fails under its mutation (the restore never
   taken, the stage left keeping nothing, the render side reading no kept bit, the forget not
   clearing the render side, never taken or its window measured, a test's start keeping an ask).
+- `rd_batch_cull_test.c` (`rd_batch_cull.cmake`): the batches left out of a kept mesh command
+  (`rd_batch_cull.h`). `rd_batch_cull` (CPU): over random cameras, boxes and triangles, each corner
+  worked out in float as the program does, no batch left out holds a triangle that draws on the
+  target; boxes half their size, and a batch across the near plane left out, are both caught.
+  `rd_batch_cull_room` (a device, else skipped; `_ref` with the native draw off, `_gl`, `_gles`,
+  `_gles_ref`): a made-up room round the camera (four sides and a blended table) from seven places,
+  at 1x and 1.5x: SCENE and its depth the same bytes as without the test, the stated number of
+  triangles, never a draw more, a picture shown again answered from the one before, a mesh written
+  for the picture not tested, and both wrong tests seen in the picture.
 - `rd_vis_cost_test.c` (`rd_vis_cost`; `rd_vis_cost.cmake`, CPU): the visibility test's early
   verdict and its render CPU line ([CULLING.md](CULLING.md#culling)):
   - fixed draws through an orthographic block over a 512 x 448 frame: a box inside decided at its

@@ -157,8 +157,45 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   with all three corners accepted by the same vertex rule as code 32, which keeps them inside the
   region where the wrap changes nothing and the program draws them at their GS positions). A skinned
   draw under it stays exempt.
-- *Not tested.* Particles; a skinned draw under code 34; code 36 behind the eye
-  (its triangles without a clip flag are drawn at their GS positions whatever `w` is); a draw with
+- *The batches of a kept command* (`port/render/rd_batch_cull.c`, whose header holds the argument).
+  A room is a few meshes of many batches round the camera, so its commands are kept whole and most
+  of their triangles lie behind the eye or beside the picture. Each batch of a code 36 mesh command
+  the tests above keep, and of a code 32 one the native draw's region proof refuses (it goes through
+  the vertex pre-pass and the slower shader), is tested by its own kept box under the command's own VU memory 16 to 23, the
+  words its shaders read, and against the bound target's own rectangle, so a camera blended between
+  two ticks, a wide frame and any scale are the picture's own. A batch is left out when
+  - every vertex is past the same one of the clip window's six planes: the program itself rejects
+    every such triangle (three corners with a flag in common), behind the eye too. Prelit and lit
+    programs only (the others do not test the window), and not a command with a velocity record;
+  - or every vertex is beyond the same side of the target, by the two planes above, where every
+    vertex is in front of the eye or the command's box proves that each one that is not has a clip
+    flag. Code 36 draws an unflagged triangle at its GS positions whatever `w` is; with that proof a
+    triangle with a corner behind the eye is cut or rejected, never drawn that way, and a cut
+    triangle's corners are code 32's, for which the sides hold at any `w`;
+  - or, under code 32, every vertex is behind the eye.
+
+  A code 32 command the native draw takes is not tested, and what is left of a refused one stays on
+  its path: the native draw's pixels are within its gate, not the same bytes.
+
+  A command with no batch left becomes a NOP like any other skipped one (`skipped batch by batch` in
+  the tool's `cull why`). Where the batches left follow one another, the command's range is
+  narrowed, in the vertex pre-pass too. Where one between them is left out, the index lists of the
+  batches left are copied by the CPU, in their order, into the upload ring and drawn from there. A
+  command is therefore never more draws than it was, whatever the pattern of its batches, and there
+  is no rule for when a gap is worth a draw. If the ring has no room, the narrowed range is drawn
+  with its gaps, and counted. A mesh whose stream was written for this picture is not tested (its
+  boxes would be made for one use); nor is a mesh with a sheet's tiles, code 34, or a draw the MSAA
+  rule below keeps. A command with the same mesh, stream version, range, target and matrices as the
+  picture before's takes its verdicts from there. Every 10 s the log says what it did and cost:
+  `window: batch cull: 0.060 ms a picture over 41 pictures (52 boxes worked out, 9.0 of 17.0 commands
+  as the picture before); code 36 a picture: 14.0 commands, 5.0 of them left out whole, 61.0 of 212.0
+  batches and 1204 of 4110 triangles left, 2102 past a clip plane, 804 beside the picture; ...; 3.0
+  lists written, 0 triangles drawn through a gap` (the numbers show the fields, not a measurement).
+  `ICO_RD_CULL_BATCH=0` turns it off for a comparison; `rd_batch_cull` and `rd_batch_cull_room` are
+  its tests.
+- *Not tested.* Particles; a skinned draw under code 34; a whole code 36 command behind the eye by
+  the plain test of `w` (its triangles without a clip flag are drawn at their GS positions whatever
+  `w` is: its batches are tested by their flags instead, above); a draw with
   no target, a payload or a layout the test does not read, or a bound not finite; lists 11 and 12;
   a pass window (the bisect's and the tool's `--passes`: the passes as recorded) and a frame never
   recorded (number 0: the self-tests' frames).
