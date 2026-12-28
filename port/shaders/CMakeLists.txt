@@ -623,6 +623,11 @@ ico_add_shader(fx_straight_aura_ps fx_straight.hlsl fx_straight_aura_ps fragment
                DEFINES ICO_FX_BLEND=1 ICO_FX_STRAIGHT=1)
 ico_add_shader(fx_straight_mblur_ps fx_straight.hlsl fx_straight_mblur_ps fragment
                DEFINES ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2)
+# and the aura's paste with its destination by the local read, beside fx_local_ps in the open pass
+# (port/render/rd_aura_local.c, behind its start-up self-test): no desktop GLSL (an input
+# attachment), its DXIL never used (no local read on D3D12)
+ico_add_shader(fx_local_straight_aura_ps fx_straight.hlsl fx_local_straight_aura_ps fragment
+               DEFINES ICO_FX_DST_LOCAL=1 ICO_FX_STRAIGHT=3)
 # the straight-line entries of the screen sprites the lean sprite entries draw over the whole
 # picture (sprite_straight.hlsl: one entry a per-draw case, SS_IN the input, SS_OUT the output; no
 # loop, no branch on a DrawCB word; port/render/rd_sprite_straight.c, chosen by the pipeline key,

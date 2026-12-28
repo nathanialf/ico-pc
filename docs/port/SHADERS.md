@@ -98,7 +98,7 @@ each file's header comment):
 | `blit.hlsl` | `blit_vs`, `blit_ps`, `blit_depth_ps`, `blit_tone_ps`, `blit_depth_tone_ps`, `blit_scene_ps`, `soft_fold_ps`, `box_reduce_ps`, `aa_reduce_ps`, `depth_resolve_ps`, `depth_upsample_ps`, `depth_down_ps`, `flick_tiles_ps`, `camera_probe_ps`, `crack_fill1_ps` (`CRACK_REACH_1`: the crack fill for a reach of 1 texel, [WORK_BUFFERS.md](WORK_BUFFERS.md)) | the present's box blit, the MSAA resolve's colour copy and the shadow count's resolve passes (`blit_ps`); the present's blit with the scene's depth (`blit_depth_ps`); the two with the colour adjustment (`blit_tone_ps`, `blit_depth_tone_ps`, `tone.hlsli`: the present's box blit while a Picture tone row is not 50); the present's box blit from SCENE through the reduction's steps where the reduction was not drawn, and DISPLAY drawn from SCENE on demand (`blit_scene_ps`, [RENDER_POST.md](RENDER_POST.md#the-present-from-scene-off-by-default-until-measured)); the reduction with the screen softening's composites applied to each SCENE texel it reads, and a SCENE owed its softening drawn again (`soft_fold_ps`, group 2 t1, s1, t2 and t3, [RENDER_POST.md](RENDER_PERF.md#the-softening-in-the-reduction)); the shadow count box-reduced to the GS size; the supersampled DISPLAY box-averaged; the MSAA depth resolved (smallest sample) and spread over samples; SCENE's depth at the GS frame's size for the lamps' WORK2 above 1x (`depth_down_ps`, the depth at the texel nearest each GS pixel's sample point less a slope bias, or the farthest of the four around it, [RENDER_LAMPS.md](RENDER_LAMPS.md#the-lamps-glow-for-less) `RD_LAMPS_LOWRES`); a release candidate's flicker watch, the presented picture (DISPLAY, or SCENE through the reduction's steps) through a fixed grid of bilinear taps into one texel a tile (`flick_tiles_ps`, made only in the rc program's start-up set and by `rd_replay_tool`'s watch, [ANDROID_DIAGNOSTICS_FLICKER.md](ANDROID_DIAGNOSTICS_FLICKER.md#the-flicker-watch)); a test probe |
 | `blend_int.hlsl` | `blend_int_vs`, `blend_int_ps` | the GS integer blend between two RGBA8 UINT textures for feedback passes, no hardware blending |
 | `fx_sprite.hlsl` | `fx_rect_vs`, `fx_sprite_ps` and its `ICO_UINT_SRC` (`fx_sprite_u_ps`), `ICO_FX_FRAME` (`fx_frame_ps`), `ICO_FX_FRAME` with `ICO_FX_PASTE` (`fx_paste_ps`), `ICO_FX_REDUCE` (`fx_reduce_ps`), `ICO_FX_MBLUR` (`fx_mblur_ps`: the motion blur alone, [RENDER_PERF.md](RENDER_PERF.md#the-motion-blur-by-its-own-entry); with `ICO_FX_DST_LOCAL` too, `fx_local_mblur_ps`: the same on the local read, [RENDER_PERF.md](RENDER_PERF.md#the-motion-blur-by-its-own-entry-on-the-local-read); with `ICO_FX_MB_FORMS`, `fx_mblur_forms_ps`: its forms, DISPLAY's taps addressed directly or by hardware bilinear taps, [RENDER_PERF.md](RENDER_PERF_2.md#the-motion-blurs-forms); with `ICO_FX_MB_FORM` too, each form alone: `fx_mblur_direct_ps`, `fx_mblur_two_ps`, `fx_mblur_one_ps`), `ICO_FX_CONST` (`fx_const_ps`), `ICO_FX_FRAME` with `ICO_FX_MASK` (`fx_mask_ps`: the glow's mask alone, [RENDER_PERF.md](RENDER_PERF.md#the-glows-mask-by-its-own-entry)), `ICO_FX_PLAIN` (`fx_plain_ps`: a sprite without a blend or a destination read, [RENDER_PERF.md](RENDER_PERF.md#sprites-without-a-blend-by-their-own-entry)), `ICO_FX_BLEND` (`fx_blend_ps`: a sprite blended over its destination read from the snapshot, [RENDER_PERF.md](RENDER_PERF.md#blended-sprites-by-their-own-entry)), `ICO_FX_BOX` (`fx_box9x13_ps`: `fx_plain_ps` with the area box over 9 x 13 taps at immediate offsets, `box_fixed.hlsli`, [RENDER_PERF.md](RENDER_PERF.md#the-glows-reduction-at-fixed-taps)) and `ICO_FX_DST_LOCAL` (`fx_local_ps`) builds, `fx_blur2_ps`, `fx_blur4_ps`, `fx_aura_rows_ps` and `fx_aura_sum_ps` (`ICO_UINT_SRC`) | one GS sprite of `staticBlur.c`'s passes in the GS integer arithmetic (`port/render/rd_blur.c`): through the RGBA8_UINT views; the frame-size forms the open pass draws (the alpha alone, `FXF_ALPHA_ONLY`; the premultiplied term for the fixed-function add or subtract, `FXF_OUT_PREMUL`; Cs with the factor min(As, 128) / 128 as its alpha for the aura's paste by the SRC_ALPHA blend, `FXF_AS_FACTOR`, [RENDER_PERF.md](RENDER_PERF.md#the-aura-at-the-shadow-break); the glow's reduction computing its mask, `FXF_GLOW_MASK`); the glow's paste alone, the words it never changes held as constants (`port/render/rd_paste_spec.c`); the reduction at scale 1 alone, the same way (`port/render/rd_reduce_spec.c`); the constant fold's alpha alone, the same way (`port/render/rd_const_spec.c`); the destination by local read (`port/render/rd_fx_plan.c`); two blur passes folded; the aura's read of SCENE into FEED128 above 1x in two passes, the box's row sums into ROWBOX (RGBA16_UINT, `fx_kernel_row`) then FEED128's column sum, the same bytes as `fx_sprite_ps` (`port/render/rd_aura_box.c`) |
-| `fx_straight.hlsl` | `fx_straight_aura_ps` (`ICO_FX_BLEND=1 ICO_FX_STRAIGHT=1`) and `fx_straight_mblur_ps` (`ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2`), behind `fx_rect_vs`, over `fx_sprite.hlsl`'s functions | the aura's paste drawn whole and the motion blur by straight-line entries, each for its one DrawCB form: one block, no loop, no branch, the GS bilinear's four taps as loads at constant offsets, over the texels whose taps lie inside the source, the replaced entry beside them; the same bytes as `fx_blend_ps` and `fx_mblur_ps` (`port/render/rd_fx_straight.c`, [RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)) |
+| `fx_straight.hlsl` | `fx_straight_aura_ps` (`ICO_FX_BLEND=1 ICO_FX_STRAIGHT=1`) and `fx_straight_mblur_ps` (`ICO_FX_MBLUR=1 ICO_FX_STRAIGHT=2`), and `fx_local_straight_aura_ps` (`ICO_FX_DST_LOCAL=1 ICO_FX_STRAIGHT=3`: the first on the local read, [RENDER_POST.md](RENDER_POST.md#the-auras-paste-on-the-local-read)), behind `fx_rect_vs`, over `fx_sprite.hlsl`'s functions | the aura's paste drawn whole and the motion blur by straight-line entries, each for its one DrawCB form: one block, no loop, no branch, the GS bilinear's four taps as loads at constant offsets, over the texels whose taps lie inside the source, the replaced entry beside them; the same bytes as `fx_blend_ps` and `fx_mblur_ps` (`port/render/rd_fx_straight.c`, [RENDER_PERF_2.md](RENDER_PERF_2.md#straight-line-entries)) |
 | `crack_straight.hlsl` | `crack_straight_22_ps` (`CRACK_STRAIGHT_RX=2 CRACK_STRAIGHT_RY=2`) and `crack_straight_32_ps` (`CRACK_STRAIGHT_RX=3 CRACK_STRAIGHT_RY=2`), behind `blit_vs`, over `blit.hlsl`'s textures | the crack fill's straight-line entries, one a reach: `crack_test.hlsli`'s `crack_at` with every depth a load at a constant offset, the loops unrolled, every test a select, one branch (the early leave), over the texels a reach and one from every edge, `crack_fill_ps` beside them; the same bytes (`port/render/rd_crack_straight.c`, [RENDER_PERF_2.md](RENDER_PERF_2.md#the-crack-fills-inside)) |
 | `try_fog_half.hlsl` | `try_fog_up_ps` (`FOG_STRAIGHT=1`), over `fog_lut.hlsl`'s declarations | the rc bench's experiment rows only ("the fog at half size" and "at quarter size", never in play): the fog's colour and factor drawn into a small target applied in the fog's place, its Z test at the pixel, a depth-aware upsample (the bilinear mean where four depths agree, else the nearest depth) (`port/render/rd_try_fog_half.c`, [RENDER_PERF_3.md](RENDER_PERF_3.md#experiments-priced-by-rows)) |
 | `fog_straight.hlsl` | `fog_straight_ps` (`FOG_STRAIGHT=1`) and its `_nodual` build (the colour pass and the one-pass carry by the DrawCB's `DF_NODUAL_FACTOR` as a select), behind the fog sprite's vertex shaders, over `fog_lut.hlsl`'s declarations | `fog_lut_ps` for the one case the game's fog draws above 1x on a float depth with dual-source blending: every per-draw choice the CPU's gate, FBA and Full pixel's crop as selects, one branch (the Z test's discard); the same bytes (`port/render/rd_fog_straight.c`, [RENDER_PERF_2.md](RENDER_PERF_2.md#the-fog-by-one-entry-for-its-one-case)); `fog_straight_zt_ps` (`FOG_ZTEST=1`) and its `_nodual` build: the same statements without the Z test's discard, the pipeline's depth test GEQUAL at the sprite's depth on SCENE's depth bound in the fog's pass doing the compare, so the pixels behind the scene are not shaded; the same bytes; a test switch, off by default (`port/render/rd_fog_ztest.c`, [RENDER_PERF_4.md](RENDER_PERF_4.md#the-fog-by-the-depth-test)) |
@@ -484,7 +484,7 @@ byte for byte
 **The 2x bake.** Above 1x the pixel's four strip texels come from font.hlsl `sheet_scaled`: the
 texel's own coverage, the rim level of the sheet texel q = floor(p / s) it lies in (read at texel
 q s of the bottom half, magnified as blocks), then `sheet_texel_scaled`. Each texel's value again
-depends on the texel alone, so the renderer bakes pages of strip scale 2 the same way
+depends on the texel alone, so the renderer bakes pages of strip scale 2 and 3 the same way
 (`rd__sheet_bake_scaled_rect`, `port/render/rd_tex.c`, in integers): every value the shader holds
 in a float is a whole number below 256, so its floats are those integers on any device.
 The baked texture covers both halves' rows ((w + 2 AX) x (h + 2 AY) for the w x h texture, coverage
@@ -493,20 +493,38 @@ the 1x one unchanged; past the apron every texel is the blank one (no coverage, 
 rim level's grey, alpha 0). A changed rectangle bakes again with the texels that read it
 (`rd__sheet_bake_grow`: 2 s round the coverage rows, and the top-half rows 2 s round a changed rim
 row, wider than the s rows a rim row's blocks cover). s = 4 is exact the same way but not baked:
-its pages are 4096 x 2048, 34 MB baked, a 4K desktop's; s = 3 is not baked either (the bake takes
-2 and 4) and stays the shader's. The phone at Resolution
+its pages are 4096 x 2048, 34 MB baked, a 4K desktop's. The phone at Resolution
 Auto or 2x has a scene 2.1 times the PS2's height, so its menus' strips are at s = 2
 (`port/ui/menu_font.c` (`mfScale`)): the pause menu's and the Options pages' words, which the
 PowerVR phone's 10 s lines show as list 11 at 5.4 to 9.6 ms a picture there (its pass timing: list
 11 with the menus' 7 or 8 draws 9.3 to 10.0 ms, with the fades' 2 to 4 draws 1.0 to 3.0 ms;
 [WORK_BUFFERS.md](WORK_BUFFERS.md#the-menus-on-the-phone)), drop from the shader's gather and rim reads a pixel to four
-loads. Only the tile-based classes bake s = 2
+loads. Only the tile-based classes bake s = 2 and 3
 (`RdProfile.sheetBake2x`, `port/render/rd_profile.c`): on the others the bake was a 4 to 18 MB upload
 on the render thread whenever new text appeared (10 to 111 ms on a GTX 750 Ti, issue 126), and
-`font_sheet_ps` costs nothing one sees there, for the same bytes. `ctest rd_sheet_bake` checks the 2x and 4x
+`font_sheet_ps` costs nothing one sees there, for the same bytes. `ctest rd_sheet_bake` checks the 2x, 3x and 4x
 bake at every texel (both halves and the apron) against a transcription of `sheet_scaled` and
-against `sheet_ref.c`, and `rd_pixel` the 2x frame through both shaders byte for
+against `sheet_ref.c`, and `rd_pixel` the 2x and 3x frames through both shaders byte for
 byte.
+
+**The 3x bake** (`port/render/rd_sheet_pages.c`). The same phone at the window's own resolution
+(1440 lines) has strips at s = 3, and drew them by `menu_sheet3_ps`: four sheet texels rebuilt a
+pixel, with integer divisions. On a Pixel 4 XL the viewer's list 11 took 7.4 to 8.9 ms a picture
+there and 0.7 to 1.0 ms at 2x from baked pages, for a third of the pixels. The rim is
+magnified as blocks, so every value is a whole number at 3 as at 2. A page is 3086 x 1546 texels, 18.2 MB where its coverage is 4.5 MB, so each asks for
+its room when it is made (`rd__sheet_page_ask`): all such pages together at most an eighth of the
+memory available without them. A page refused, or where the system does not say (desktops that are
+tile-based, a dump's replay), is drawn by the shader, whose pipelines therefore stay in the start-up
+set at 3x. Each page says so: `rd: text: a page of menu text at 3x (WxH) baked (four reads a pixel):
+B MB on the graphics side ...` or `... drawn by the sheet shader ...`; every 10 s with menu text
+`window: menu text: N draws from baked pages (N at 3x), M by the sheet shader; P pages of 3x baked,
+B MB`.
+
+What a baked page uploads: the rows its strips can read, the coverage half and the apron
+(`rd__sheet_bake_rows`), 9.2 MB for a new 3x page; then a strip's own rectangle. A strip is written
+in two rectangles, its coverage and its rim half a page below; the rim's rows are counted where they
+show (`rd__sheet_dirty_row`), so the two are one rectangle and not the half page between them. The
+upload ring is sized by that rectangle too.
 
 ## Bounded loops
 
@@ -1108,10 +1126,10 @@ same binding: one unit, bound once. The vertex inputs keep their SPIR-V `locatio
 
 **What GLSL cannot express.** An input attachment (SPIR-V `OpTypeImage` with Dim SubpassData) has
 no GLSL, so the script writes an empty file for such a module and `embed_shaders.py` reads an empty
-file as none (glsl NULL, glsl_len 0). That is 21 entries: the `_dstatt` builds of the sprite, texa,
+file as none (glsl NULL, glsl_len 0). That is 22 entries: the `_dstatt` builds of the sprite, texa,
 aa1, stq, font, font_sheet, font_sheet_baked, fog_lut, fog_lut_buffer, vu, vu_texa, vu_np and
 vu_texa_np pixel shaders (and the planes variants), `fog_lut_local_ps`, `fog_lut_local_ps_nodual`, `date_stencil_ps`,
-`fx_local_ps` and `fx_local_mblur_ps`. The
+`fx_local_ps`, `fx_local_mblur_ps` and `fx_local_straight_aura_ps`. The
 `_dstrov` builds (a storage image under fragment-shader interlock) translate.
 A backend without fragment-shader interlock has no blend path from these modules (see the
 extensions below).
@@ -1162,8 +1180,9 @@ What the translation step changes in SPIRV-Cross's ES output:
 | a dual-source output (`layout(location = 0, index = 1)`), no extension line | `#extension GL_EXT_blend_func_extended : require` as the second line (113 modules) |
 | `noperspective` with `#extension GL_NV_shader_noperspective_interpolation : require` | kept (190 modules); the device decides what to do where the extension is missing |
 
-The five input-attachment builds of the local read (`fog_lut_local_ps` and its `_nodual`,
-`date_stencil_ps`, `fx_local_ps`, `fx_local_mblur_ps`: `rd__fs_local_read`) have ES texts and no
+The six input-attachment builds of the local read (`fog_lut_local_ps` and its `_nodual`,
+`date_stencil_ps`, `fx_local_ps`, `fx_local_mblur_ps`,
+`fx_local_straight_aura_ps`: `rd__fs_local_read`) have ES texts and no
 desktop GLSL: each attachment read becomes the driver's framebuffer fetch, coherent. The depth
 (`g_fogDepthIn`) is read as `gl_LastFragDepthARM` through SPIRV-Cross's `--remap g_fogDepthIn
 gl_LastFragDepthARM 1 --extension GL_ARM_shader_framebuffer_fetch_depth_stencil`; a colour

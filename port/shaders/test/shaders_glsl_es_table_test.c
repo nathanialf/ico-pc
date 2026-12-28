@@ -74,9 +74,10 @@ static bool inList(const char *name, const char *const *list, size_t n)
 }
 
 /* the local read's input-attachment builds (an ES text by the framebuffer
-   fetch, tools/spirv_to_glsl.py); the first three read the colour */
-static const char *const s_attach[] = {"date_stencil_ps", "fx_local_ps", "fx_local_mblur_ps",
-                                       "fog_lut_local_ps", "fog_lut_local_ps_nodual"};
+   fetch, tools/spirv_to_glsl.py); the first four read the colour */
+static const char *const s_attach[] = {"date_stencil_ps",   "fx_local_ps",
+                                       "fx_local_mblur_ps", "fx_local_straight_aura_ps",
+                                       "fog_lut_local_ps",  "fog_lut_local_ps_nodual"};
 /* NO_GLSL_ES "Vulkan only" (port/shaders/CMakeLists.txt) */
 static const char *const s_vulkan[] = {"snap_tile_quad_vs",   "shadow_tile_mask_ps",
                                        "shadow_tile_mark_ps", "fx_blur4_ps",
@@ -573,7 +574,7 @@ static unsigned checkLocal(const IcoShaderBlob *b, const char *es)
     while (k < NAMES(s_attach) && strcmp(name, s_attach[k]) != 0) {
         k++;
     }
-    const bool local = k < NAMES(s_attach), colour = k < 3;
+    const bool local = k < NAMES(s_attach), colour = k < 4;
     const bool fetch = strstr(es, "#extension GL_EXT_shader_framebuffer_fetch : require\n") != NULL;
     const bool depth =
         strstr(es, "#extension GL_ARM_shader_framebuffer_fetch_depth_stencil : require\n") != NULL;

@@ -778,11 +778,12 @@ the log, `rd: text: a menu texture could not be uploaded (...)` (`port/render/rd
 (`rdtex_text_upload_failed`), from `rd_create_texture_sheet` and `rd__upload_dirty_textures`; a
 glyph page `rd_create_texture_r8` could not make logs the same words with `ui:`,
 `port/ui/font.c` (`pageTexture`)). Menu text pages are baked on the CPU into RGBA8 at strip
-scale 1 on every class and at scale 2 on the tile-based classes only (`RdProfile.sheetBake2x`,
+scale 1 on every class and at scales 2 and 3 on the tile-based classes only (at 3 where the free
+memory allows, [SHADERS.md](SHADERS.md#sheet_texthlsli); `RdProfile.sheetBake2x`,
 `rd__sheet_bake_scale`, `port/render/rd_tex.c`): elsewhere `font_sheet_ps` draws the 2x coverage,
 which costs no picture time one can see, where the 4 to 18 MB bake upload on the render thread
 held a picture back for 10 to 111 ms whenever new text appeared (issue 126, a GTX 750 Ti on
-Direct3D 11). The start line says which (`rd: text: menu text baked at 1x and 2x ...` or `rd:
+Direct3D 11). The start line says which (`rd: text: menu text baked at 1x and 2x, and at 3x where memory allows ...` or `rd:
 text: menu text baked at 1x; 2x through the sheet shader ...`); the bytes are the same either way
 (`ctest rd_pixel`, `rd_sheet_bake`).
 
@@ -1824,7 +1825,8 @@ table in capitals, a capability of the device, a self-test, or nothing: the same
 | `alphaPlan` (`[dev] alpha_plan`), `fxPlan` (`[dev] fx_plan`), `vuPlanesFrac` (`[dev] vu_planes`), `crackFill` (`[dev] crack_fill`) | on, every device |
 | `shadowOne` (`[dev] shadow_one`) | a capability (the stencil view of a sampled depth): on under Vulkan, off on Direct3D 12 |
 | `shadowBspline` (`[dev] shadow_bspline`) | off, every device |
-| `auraBox` (`[dev] aura_box`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-auras-feedback-read)), `auraBand` (the aura's paste split without the local read, `ICO_RD_AURA_PASTE` for the tests; [RENDER_POST.md](RENDER_POST.md#the-auras-paste-as-its-constant-part)), `passArea` (`[dev] pass_area`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-pass-area)), `passCut` (`[dev] clear_carry`, `clear_skip`, `last_store`; [WORK_BUFFERS.md](WORK_BUFFERS.md#passes-cut)), `shadowMerge` (the shadow volumes in the scene's pass, `ICO_RD_SHADOW_MERGE` for the tests; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-volumes-in-the-scenes-pass)), `sheetBake2x` (menu text baked at scale 2) | on with `TILE_COLUMNS`; off elsewhere (desktop Vulkan: not measured there) |
+| `auraBand` (the aura's paste split without the local read, `ICO_RD_AURA_PASTE` for the tests; [RENDER_POST.md](RENDER_POST.md#the-auras-paste-as-its-constant-part)) | on; off where its start-up check refused it |
+| `auraBox` (`[dev] aura_box`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-auras-feedback-read)), `passArea` (`[dev] pass_area`; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-pass-area)), `passCut` (`[dev] clear_carry`, `clear_skip`, `last_store`; [WORK_BUFFERS.md](WORK_BUFFERS.md#passes-cut)), `shadowMerge` (the shadow volumes in the scene's pass, `ICO_RD_SHADOW_MERGE` for the tests; [WORK_BUFFERS.md](WORK_BUFFERS.md#the-shadow-volumes-in-the-scenes-pass)), `sheetBake2x` (menu text baked at scale 2) | on with `TILE_COLUMNS`; off elsewhere (desktop Vulkan: not measured there) |
 | the one DATE set-up for the shadow composites (`ICO_RD_DATE_ONE`, tests only; [RENDER_POST.md](RENDER_POST.md#one-date-set-up-for-the-shadow-composites)) | on, every device |
 | the empty composites skipped (`ICO_RD_EMPTY_SKIP`, tests only; needs the shadow box, which needs the one-draw count) | on; off on Direct3D 12 (no box: the seven-draw count) |
 | the culler's default (`rd_vis.c` `rd__vis_profile_default`, `RdProfile.tiler`: the table's `TILER`) | frustum alone with `TILER`, else frustum and occlusion (Apple silicon is a tile-based vendor's; an Intel or AMD Mac is not) |

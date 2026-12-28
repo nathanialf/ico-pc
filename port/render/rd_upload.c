@@ -253,8 +253,11 @@ static uint64_t textureBytes(bool wholeRects)
         const uint32_t bpp = rd__tex_device_bytes(t);
         const uint32_t dw = rd__tex_device_w(t), dh = rd__tex_device_h(t);
         uint32_t rx = 0, ry = 0, rw = dw, rh = dh;
-        if (!wholeRects && t->rhi.id && !x.remake && x.levels <= 1 && t->dirtyX1 > t->dirtyX0 &&
-            t->dirtyY1 > t->dirtyY0 && t->dirtyX1 <= t->w && t->dirtyY1 <= t->h) {
+        /* a baked sheet has one level and no decode: its rectangle is what the
+           replay uploads, in the ring's size too */
+        if ((!wholeRects || x.baked) && t->rhi.id && !x.remake && x.levels <= 1 &&
+            t->dirtyX1 > t->dirtyX0 && t->dirtyY1 > t->dirtyY0 && t->dirtyX1 <= t->w &&
+            t->dirtyY1 <= t->h) {
             rx = t->dirtyX0;
             ry = t->dirtyY0;
             rw = t->dirtyX1 - t->dirtyX0;
@@ -262,6 +265,9 @@ static uint64_t textureBytes(bool wholeRects)
             if (x.baked) {
                 rd__sheet_bake_grow(t, dw, dh, &rx, &ry, &rw, &rh);
             }
+        }
+        if (x.baked) {
+            rd__sheet_bake_rows(t, &ry, &rh);
         }
         total += ((uint64_t)rw * bpp + pitchA - 1) / pitchA * pitchA * rh + offA;
         uint32_t w = t->w, h = t->h;
@@ -582,7 +588,7 @@ void rd__upload_dirty_textures(void)
             }
             continue;
         }
-        /* a sheet's texels baked at 1x, and 2x on the tile-based
+        /* a sheet's texels baked at 1x, 2x and 3x on the tile-based
          * classes (rd__sheet_baked), its coverage above */
         TexNext x;
         (void)texNext(t, &x);
@@ -646,6 +652,9 @@ void rd__upload_dirty_textures(void)
                  * the page's (x, y) is the device's (x + AX, y + AY) */
                 rd__sheet_bake_grow(t, dw, dh, &rx, &ry, &rw, &rh);
             }
+        }
+        if (baked) {
+            rd__sheet_bake_rows(t, &ry, &rh);
         }
         const uint32_t pitch = (rw * bpp + pitchA - 1) / pitchA * pitchA;
         uint64_t off = rd__ring_alloc((uint64_t)pitch * rh, offA);

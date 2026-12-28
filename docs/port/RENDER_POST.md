@@ -2717,9 +2717,10 @@ no config key).
 179, Qualcomm's own driver: `local read no`), and there the paste was drawn whole through SCENE's
 swapped snapshot: one fx_sprite_ps sprite over the whole picture, 3.86 ms of the Mali's 42.4 a
 picture in its first room (the reporter's log, `aura SCENE 688x512 1 draws 3.86 ms`), every
-paste of the run refused for the read alone (`225 read whole (225 no local read)`). On the
-tile-based classes (`RdProfile.auraBand`, the device table's tile-based columns) the split is
-drawn there too (`rd_fx_plan.c` `fxAuraSplitSnap`): the band's rows of SCENE (its rows outside the
+paste of the run refused for the read alone (`225 read whole (225 no local read)`). Desktop GPUs
+have no local read either: on a virtual desktop OpenGL 4.3 GPU at 1x the whole paste was 2.7 to
+3.4 ms of the model viewer's 11 to 16 a picture (issue 270). On every class (`RdProfile.auraBand`,
+behind its start-up check below) the split is drawn there too (`rd_fx_plan.c` `fxAuraSplitSnap`): the band's rows of SCENE (its rows outside the
 alpha alone's, their bounding rows) are copied into SCENE's snapshot at their own place
 (`takeSnap`, which ends the open pass first), then one pass on SCENE draws the band as the whole
 paste is drawn on such a device (the same key and DrawCB, fx_sprite_ps reading its destination
@@ -2730,9 +2731,23 @@ forms touch disjoint rows. The band is drawn first, so its source (FEED128) is m
 the pass begins. Nothing new reaches the GPU: a region copy (every snapshot is one), and two
 scissored draws through pipelines the start-up set already makes. Where the chain proves every
 row of FEED128 (WORK0 drawn over all of its rows, as in the Mali's frames) there is no band and no
-copy: the paste is the alpha alone. Not taken under a UINT view of both the source and SCENE
-(`doBlurSpriteDraw`'s fx_sprite_u_ps, not the key fxDraw draws with; no tile-based class has the
-views) or where the snapshot cannot be made (`the band's snapshot not taken`, the whole paste).
+copy: the paste is the alpha alone. Where both the source and SCENE have the UINT view (the
+immediate-mode classes) `doBlurSpriteDraw` draws the whole paste by fx_sprite_u_ps; the band is
+drawn by the UNORM views' fx_sprite_ps, which writes the same bytes and whose pipeline the start-up
+set holds beside the other's (`rd__enumerate_reachable_blur`), so no pipeline is added. Not taken
+where the snapshot cannot be made (`the band's snapshot not taken`, the whole paste).
+
+**The start-up check** (`port/render/rd_aura_band.c`, the check `aura band`, near the end of the fixed
+order): `rd_aura_frame.c` builds the chain in memory (SCENE in 64 cells of known colours and alphas,
+WORK0 and FEED128 a bright colour of alpha 128, then the four sprites of list 8), replays it with
+the paste whole and by its band, and compares every row of SCENE at 16 columns, all four channels.
+Every byte the same: `rd: aura band: on (self-test passed: ...)`. A wrong texel, or a replay that did
+not draw the form asked for: `rd: aura band: off (self-test failed ...)`, `auraBand` off for the run,
+the paste whole and the 10 s line saying so. Nothing runs on a device with the local read.
+`ICO_RD_AURA_PASTE=sabotage` draws the check's band as the alpha alone, which it must refuse.
+A room with an aura object on screen, the queen's among them, is as before: its source is not
+proven alpha 0 and the paste is drawn whole on every device.
+
 What it saves on the phone is an estimate: the paste's shading (about 3.2 ms there, its 2.7 MB
 moved aside) down to the band's share and the alpha alone's untextured shading, about 2.3-2.9 ms a
 picture; the next log's `aura` class says it. `rd_aura_paste_ab` holds the bytes at the Mali's
@@ -2748,8 +2763,33 @@ alpha alone (B band rows each), of them S by the band's snapshot (no local read:
 X % of SCENE's rows, K KB copied a paste), K read whole (why)` (when any aura paste was seen; the
 `of them` clause only where a split took the snapshot); `--stats`
 `stats: aura paste on|off: S split (R rows as the alpha alone, B band rows), K drawn whole (why)`.
-`rd_aura_paste` (CPU) and `rd_aura_paste_ab` (committed fixtures) check it
+`rd_aura_paste` (CPU), `rd_aura_paste_ab` (committed fixtures) and `rd_aura_band` with its twins (the
+synthetic chain, the start-up check) check it
 ([TESTING_PROGRAMS_RENDER.md](TESTING_PROGRAMS_RENDER.md)).
+
+### The aura's paste on the local read
+
+`port/render/rd_aura_local.c`, `fx_local_straight_aura_ps` (`port/shaders/fx_straight.hlsl`,
+`ICO_FX_DST_LOCAL=1 ICO_FX_STRAIGHT=3`). Where SCENE is read inside the pass (Vulkan's local read,
+OpenGL ES's framebuffer fetch) the paste was drawn by `fx_local_ps`, the general module: the loops
+of a source above 1x, the wrap modes, DATE, the alpha test and every blend, chosen at each texel.
+Without the local read `fx_straight_aura_ps` draws it
+([RENDER_PERF_2.md](RENDER_PERF_2.md)). One phone runs the first on OpenGL ES and the second on
+Vulkan, and its paste over the whole picture took 16.4 ms and 4.0 ms. The entry is the second with
+its destination by the local read: one block, no loop, no branch, four loads.
+
+It draws the texels whose four taps lie inside the source (`rd__fx_straight_inside`), `fx_local_ps`
+the rects beside them in the same pass; the paste's band goes the same way. Taken only for the
+paste's own state, format, blend and test, one sample a texel, SCENE above 1x; else `fx_local_ps`
+draws it whole and the log says why once. One pipeline, made at start with the local read's others
+(`rd__fx_enumerate`) where the check passed; none on a device without the local read.
+
+The start-up check `aura local` replays `rd_aura_frame.c`'s paste over cells of every alpha by both
+and compares every byte of SCENE, at SCENE's own size and again where the size changes: `rd: aura
+local: on (self-test passed ...)` or `off (self-test failed at texel ...)`. The 10 s line: `window:
+aura local: N of M aura pastes on the local read by fx_local_straight_aura_ps (T texels, R beside it
+by fx_local_ps), K by fx_local_ps whole: <why>`. `rd_aura_local` and `rd_aura_local_gles_tiler` hold
+the bytes and the counts. What the entry saves on a phone's OpenGL ES is not measured.
 
 ### The fill inside the reduction
 

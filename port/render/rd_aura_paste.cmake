@@ -21,7 +21,8 @@ endif()
 # test/fixtures/lists/aura_paste.txt (rd_fixture.cmake; a listed fixture that
 # is absent fails) with ICO_RD_AURA_PASTE=0 and =1, --pass-dump --stats, at the PowerVR
 # phone's profile (ICO_VK_FAKE_LIMITS=moltenvk), Enhanced 2x 4:3 under the same
-# fakes and a desktop 16:9 window without them (no local read: the paste whole):
+# fakes, a desktop 16:9 window and Original 1x without them and issue 179's Mali
+# (no local read: the paste by its band's snapshot):
 # every target and PRESENT byte for byte, the same passes and attachment bytes,
 # the off run splitting nothing, each fixture's declared splits at the phone's
 # setting (the path ran: aura_paste_split).  No device: SKIP.

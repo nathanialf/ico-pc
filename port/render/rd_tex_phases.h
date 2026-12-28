@@ -73,6 +73,8 @@ struct RdTexRec;
 typedef bool (*RdPhasesMemoryFn)(uint64_t *available);
 typedef unsigned int (*RdPhasesSignalsFn)(void);
 void rd_tex_phases_memory(RdPhasesMemoryFn memory, RdPhasesSignalsFn signals);
+/* the same figure for the renderer's others (rd_sheet_pages.c) */
+bool rd__tex_phases_available(uint64_t *available);
 /* the 10 s block's line, "" (0) when no texture's content changed and none
    is kept (any thread) */
 int rd_tex_phases_block(char *out, size_t size);

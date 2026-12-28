@@ -111,7 +111,7 @@ void rd__aura_paste_split(uint32_t c0, uint32_t c1, uint32_t th);
  * copy) through the snapshot: counted for the 10 s line and once said */
 void rd__aura_paste_split_snap(uint32_t c0, uint32_t c1, uint32_t th, uint64_t bytes);
 /* the paste can take the band's snapshot form for x (no local read): the
- * profile's auraBand, a device, no UINT view the whole paste would take */
+ * profile's auraBand, which the start-up check may have turned off (rd_aura_band.h), a device */
 bool rd__aura_paste_snap_form(const struct RdFxDraw *x);
 
 #endif

@@ -92,6 +92,8 @@ static const struct {
     /* the count's frame on SCENE */
     [RD_CHECK_VOLUME_BOUNDS] = {true, 0},
     [RD_CHECK_VOLUME_PAIRS] = {true, 0},
+    /* the paste over SCENE, whole, by the local read in its open pass */
+    [RD_CHECK_AURA_LOCAL] = {true, 0},
 };
 
 bool rd__cs_carries(int check, uint32_t parts)

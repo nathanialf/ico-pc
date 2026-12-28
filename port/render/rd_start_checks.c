@@ -78,6 +78,8 @@
 #include "rd_volume_bounds.h"
 #include "rd_volume_pairs.h"
 #include "rd_fog_ztest.h"
+#include "rd_aura_band.h"
+#include "rd_aura_local.h"
 
 /* the units: a unit's checks share its name's pointer (the two-way line is
  * the lean entries' own) */
@@ -217,6 +219,10 @@ static const CheckEntry kChecks[RD_CHECK_COUNT] = {
                             "lists 4-6's additive sheets within 2 levels left out", false},
     [RD_CHECK_FOG_ZTEST] = {"fog ztest", NULL, rd__fog_zt_selftest,
                             "the fog's Z test by the depth test", false},
+    [RD_CHECK_AURA_BAND] = {"aura band", NULL, rd__aura_band_selftest,
+                            "the aura's paste by its band alone", false},
+    [RD_CHECK_AURA_LOCAL] = {"aura local", NULL, rd__aura_local_selftest,
+                             "the aura's paste on the local read by its own entry", false},
 };
 
 /* the units' own modules by name: an entry ending in '_' a prefix, else the
@@ -246,6 +252,7 @@ static const ModOwner kModOwners[] = {
     {"fog_crack_ps", RD_CHECK_FOG_FILL},
     {"soft_fold_ps", RD_CHECK_SOFT_FOLD},
     {"fx_local_mblur_ps", RD_CHECK_MBLUR_LOCAL},
+    {"fx_local_straight_aura_ps", RD_CHECK_AURA_LOCAL},
     {"sprite_flat_ps", RD_CHECK_FLAT_HW},
     {"fx_mask_ps", RD_CHECK_MASK},
     {"fx_plain_ps", RD_CHECK_FX_PLAIN},
@@ -306,6 +313,7 @@ static const FsOwner kFsOwners[] = {
     {RD_FS_FOG_CRACK, RD_CHECK_FOG_FILL, "fog_crack_ps"},
     {RD_FS_SOFT_FOLD, RD_CHECK_SOFT_FOLD, "soft_fold_ps"},
     {RD_FS_FX_LOCAL_MBLUR, RD_CHECK_MBLUR_LOCAL, "fx_local_mblur_ps"},
+    {RD_FS_AURA_LOCAL, RD_CHECK_AURA_LOCAL, "fx_local_straight_aura_ps"},
     {RD_FS_SPRITE_FLAT, RD_CHECK_FLAT_HW, "sprite_flat_ps"},
     {RD_FS_FX_MASK, RD_CHECK_MASK, "fx_mask_ps"},
     {RD_FS_SPRITE_A1X, RD_CHECK_A1X_HW, "sprite_a1x_ps"},

@@ -24,8 +24,9 @@
  * paste's B-spline reaches row 112 and past) are drawn as the paste,
  * scissored to them.  Both in the paste's own pass (the local read's,
  * after a held crack fill and a deferred glow paste, rd_late_pass.c).
- * Without the local read (RdProfile.auraBand, the tile-based classes: the
- * Mali-G52 of issue 179, Qualcomm's own driver) the band's rows of SCENE
+ * Without the local read (RdProfile.auraBand, on every class behind its
+ * start-up check, rd_aura_band.c: the Mali-G52 of issue 179, Qualcomm's own
+ * driver, every desktop GPU) the band's rows of SCENE
  * are copied into SCENE's snapshot first, at their own place, and the
  * band is drawn as the whole paste is drawn there (fx_sprite_ps reading
  * its destination from the snapshot at the fragment's own texel), its
@@ -62,6 +63,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "rd_aura_band.h"
 #include "rd_aura_paste.h"
 #include "rd_replay.h"
 
@@ -398,7 +400,7 @@ static bool planPaste(Replay *r, const RdFxDraw *x, int *why)
     s_plan.ord = g_rdStoreOrd;
     s_plan.c = x->c;
     s_plan.c0 = c0;
-    s_plan.c1 = c1;
+    s_plan.c1 = rd__aura_band_sabotage() ? tc->th : c1; /* the check's own refusal (tests) */
     return true;
 }
 
@@ -516,10 +518,8 @@ void rd__aura_paste_split(uint32_t c0, uint32_t c1, uint32_t th)
     }
 }
 
-/* ICO_RD_AURA_PASTE=band (the tests' A/B alone): the band's snapshot on any
- * class, for lavapipe under the Mali fakes, whose ICO_VK_FAKE_VENDOR leaves
- * the profile class desktop (the device table's TILE_COLUMNS reads the real
- * vendor), so RdProfile.auraBand off there where the phone has it on */
+/* ICO_RD_AURA_PASTE=band (the tests' alone): the band's snapshot whatever the
+ * start-up check said of it (rd_aura_band.c) */
 static bool bandForced(void)
 {
     static int env = -1;
@@ -532,10 +532,11 @@ static bool bandForced(void)
 
 bool rd__aura_paste_snap_form(const RdFxDraw *x)
 {
-    /* doBlurSpriteDraw's UINT form (fx_sprite_u_ps) where both the source
-     * and the destination have the view: not the key fxDraw draws with */
-    const bool uintForm = x->src && x->src->uintView && x->tc && x->tc->uintView;
-    return (g_rd.profile.auraBand || bandForced()) && g_rd.hasDevice && x->tc && !uintForm;
+    /* where both the source and SCENE have the UINT view (the immediate-mode
+     * classes) doBlurSpriteDraw draws the whole paste by fx_sprite_u_ps; the
+     * band takes x's own key, fx_sprite_ps on the UNORM views, which writes
+     * the same bytes (rd_pipeline.c rd__enumerate_reachable_blur makes both) */
+    return (g_rd.profile.auraBand || bandForced()) && g_rd.hasDevice && x->tc;
 }
 
 void rd__aura_paste_split_snap(uint32_t c0, uint32_t c1, uint32_t th, uint64_t bytes)
@@ -587,6 +588,8 @@ void rd_aura_paste_line(void)
         }
         at += (size_t)m;
     }
+    const char *words = "";
+    const int check = rd__aura_band_state(&words); /* said where it refused the band */
     /* without the local read: the share of SCENE's rows the paste shaded,
      * and the copies of the bands that stood for the swap */
     char snapText[192] = "";
@@ -599,7 +602,8 @@ void rd_aura_paste_line(void)
     }
     fprintf(stderr,
             "window: aura paste: %llu drawn as the alpha alone (%.1f band rows each)%s, %llu read "
-            "whole%s%s\n",
+            "whole%s%s%s%s\n",
             (unsigned long long)split, split ? (double)band / (double)split : 0.0, snapText,
-            (unsigned long long)k, why, at ? ")" : "");
+            (unsigned long long)k, why, at ? ")" : "",
+            check == 0 ? "; the band's start-up check " : "", check == 0 ? words : "");
 }

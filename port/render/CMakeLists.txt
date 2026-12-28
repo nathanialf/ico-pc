@@ -3786,6 +3786,10 @@ include(rd_switch_mem.cmake)
 include(rd_shot_draws.cmake)
 # the crack fill in a picture without fog (rd_crack_nofog_test.c)
 include(rd_crack_nofog.cmake)
+# the aura's paste by its band alone without the local read (rd_aura_band.c; issue 270)
+include(rd_aura_band.cmake)
+include(rd_aura_local.cmake)
+include(rd_sheet_pages.cmake)
 # last: under asan the fixture replays run without the leak check (the driver's
 # exit leak); after every test's ENVIRONMENT is set
 include(rd_asan_fixture_leaks.cmake)

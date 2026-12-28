@@ -58,6 +58,7 @@
 #include "rd_a1x_hw.h"          /* a screen draw above 1x by its own entry */
 #include "rd_a1x_form.h"        /* the softening's AA0 form's entry */
 #include "rd_menu_lean.h"       /* the pause menu's textured draws by their own entries */
+#include "rd_sheet_pages.h"     /* the menu text counted, baked or by the shader */
 #include "rd_reduce_rows.h"     /* the rc bench's reduction rows */
 #include "rd_reduce_float.h"    /* the reduction in float */
 
@@ -176,6 +177,7 @@ void rd__fill_draw_cb_extra(const Replay *r, const RdDrawPass *dp, const DrawSet
         rd__sstr_note(&dp->key, cb);
         /* a textured draw of sprite_ps or font_sheet_ps by its own entry
            (rd_menu_lean.c), at a bind no lean unit turned */
+        rd__sheet_pages_drawn(r && ds && ds->textured ? rd__tex_rec(r->st.tex) : NULL);
         rd__mlean_note(&dp->key, cb, r && ds && ds->textured ? rd__tex_rec(r->st.tex) : NULL);
     }
 }

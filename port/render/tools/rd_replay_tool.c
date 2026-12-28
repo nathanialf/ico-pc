@@ -692,6 +692,7 @@
 #include "rd_sheet_add.h"        /* and their additive sheets within 2 levels */
 #include "rd_fold_dead.h"        /* list 11's dead sprites: --stats */
 #include "rd_mblur_local.h"      /* --stats: the motion blur on the local read */
+#include "rd_aura_local.h"       /* --stats: the aura's paste there */
 #include "rd_soft_fold.h"        /* --stats: the softening applied in the reduction */
 #include "rd_reduce_spec.h"      /* --stats: the reduction by its own entry */
 #include "rd_const_spec.h"       /* --stats: the constant fold's alpha alone by its own entry */
@@ -2956,6 +2957,9 @@ int main(int argc, char **argv)
         if (getenv("ICO_RD_MBLUR_LOCAL") != NULL) {
             (void)rd__mblur_local_selftest();
         }
+        if (getenv("ICO_RD_AURA_LOCAL") != NULL) { /* rd_aura_local.c: the aura's paste there */
+            (void)rd__aura_local_selftest();
+        }
         /* the crack fill in the fog's pass where ICO_RD_FOG_FILL asks
          * (rd_fog_one.c: the game runs it with rd_fog_selftest, after the
          * swap's; its three replays on SCENE are left out of every other
@@ -4130,6 +4134,17 @@ int main(int argc, char **argv)
                    dump, rd__mblur_local_on() ? "on" : "off", ltw, lt, ls,
                    lt < ls ? ", the last kept: " : "", lt < ls ? rd__mblur_local_why_text(lw) : "",
                    (unsigned long long)rt, (unsigned long long)rs);
+        }
+        { /* the aura's paste on the local read by its own entry (rd_aura_local.c), the run's */
+            RdAuraLocalCounts c;
+            const char *w = NULL;
+            rd__aura_local_counts(&c);
+            (void)rd__aura_local_test_state(&w);
+            printf("%s: stats: aura local %s (self-test %s): %llu of %llu pastes, %llu texels, "
+                   "%llu beside\n",
+                   dump, rd__aura_local_on() ? "on" : "off", w, (unsigned long long)c.taken,
+                   (unsigned long long)c.seen, (unsigned long long)c.inside,
+                   (unsigned long long)c.beside);
         }
         /* the present turned whole (rd_turn_all.c): the run's presents on a
          * turned image drawn in one pass and kept, the last reason */

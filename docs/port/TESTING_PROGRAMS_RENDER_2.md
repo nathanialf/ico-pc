@@ -106,18 +106,30 @@ second-source guard, the layers word).
   `port/render/test/fixtures/lists/aura_paste.txt` ([TESTING_FIXTURES.md](TESTING_FIXTURES.md); a
   listed fixture that is absent FAILS) with `ICO_RD_AURA_PASTE=0` and `1`,
   `--pass-dump --stats`, `ICO_RD_VU_PREPASS=0`, at the phone's Resolution Auto and Enhanced 2x 4:3
-  (both `ICO_VK_FAKE_LIMITS=moltenvk`), a desktop 16:9 window and issue 179's Mali-G52 at 1x into
-  1612x720 (the `mali` profile of [TESTING.md](TESTING.md): no local read, so the split by the
-  band's snapshot): every PNG byte for byte, the same passes and attachment MB (at the Mali's
-  setting the MB stored and the depth's; the MB copied may grow by the band's copy, and SCENE's
+  (both `ICO_VK_FAKE_LIMITS=moltenvk`), a desktop 16:9 window and Original 1x there (lavapipe's own
+  class: no local read, the UINT views) and issue 179's Mali-G52 at 1x into 1612x720 (the `mali`
+  profile of [TESTING.md](TESTING.md)), these three splitting by the band's snapshot: every PNG byte
+  for byte, the same passes and attachment MB (without the local read the MB stored and the depth's; the MB copied may grow by the band's copy, and SCENE's
   colour loaded by one SCENE, the load the whole paste's swap skips for the pass begun after it,
   which the band's pass keeps), the off run
   splitting nothing; at the phone's setting each fixture's declared `aura_paste_split` (the path
   ran: 1 on the PowerVR phone's, the Pixel's, issue 164's, issue 179's and issue 163's frames, 0 on
   a 4:3 capture whose paste is drawn whole) and every split with at most 32 band rows; at least one
-  split over the list; at the Mali's setting at least one split, each by the band's snapshot (its
+  split over the list; at each setting without the local read at least one split, each by the band's snapshot (its
   once line in the run's log) and shading at most a quarter of SCENE's rows (the rows the paste
   shades with the split and without, printed). No device: SKIP.
+- `rd_aura_local_test.c` (`rd_aura_local`, its twin `_gles_tiler`; `rd_aura_local.cmake`): the
+  aura's paste on the local read, whole and as its band, by `fx_local_ps` against by
+  `fx_local_straight_aura_ps` over the synthetic scene of `rd_aura_frame.c` at 2x and 3x: every
+  texel of SCENE the same, nine in ten or more of the paste's texels by the entry, its check passed
+  and, with another colour, refused; at 1x nothing taken.
+- `rd_aura_band_test.c` (`rd_aura_band` and its twins `_nouint`, `_mali`, `_local`, `_gl`,
+  `_gl43_buffer_copies`, `_gles`, `_gles_tiler`; `rd_aura_band.cmake`): the aura's chain built in
+  memory (`rd_aura_frame.c`: no fixture), at Original 1x and Enhanced 2x at 4:3 and 16:9, the paste
+  whole against the form the device's class draws: every texel of SCENE and FEED128 the same, one
+  paste split and none read whole, the rows of SCENE the paste shades at most a quarter of the rows
+  it shades whole; the start-up check passes (with the local read it runs nothing) and, its band
+  drawn as the alpha alone, refuses, after which the paste is drawn whole. 77 without a device.
 - `rd_late_pass_test.c` (`rd_late_pass`, CPU, record-only): the late passes' predicate
   (`rd_late_pass.c` `rd__late_pass_class`) on made-up commands: state, NOPs, overlay text, a clear
   or copy of another target, a sprite into another target (untextured, from another target, the

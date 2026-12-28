@@ -120,6 +120,7 @@
 #include "rd_reduce_window.h" /* the reduction into the window */
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
+#include "rd_sheet_pages.h"
 #include "rd_post_lean.h"
 #include "rd_l0_price.h"  /* the rc bench's list 0 price entries */
 #include "rd_fold_dead.h" /* list 11's dead last sprites */
@@ -150,6 +151,7 @@
 #include "rd_mblur_pass.h"
 #include "rd_aura_move.h"
 #include "rd_mblur_local.h"
+#include "rd_aura_local.h"
 #include "rd_fog_one.h" /* the crack fill in the fog's pass */
 #include "rd_reduce_spec.h"
 #include "rd_replay.h"
@@ -899,6 +901,7 @@ void rd__lamps_init(void)
     rd__flat_hw_init();     /* an untextured screen draw by its own entry (rd_flat_hw.c) */
     rd__mblur_spec_init();  /* the motion blur by its own entry (rd_mblur_spec.c) */
     rd__mblur_local_init(); /* and on the local read (rd_mblur_local.c) */
+    rd__aura_local_init();  /* the aura's paste there by its own entry (rd_aura_local.c) */
     rd__soft_fold_init();   /* the softening in the reduction (rd_soft_fold.c) */
     rd__const_spec_init();  /* the constant fold's alpha alone by its own entry (rd_const_spec.c) */
     rd__mask_spec_init();   /* the glow's mask by its own entry (rd_mask_spec.c) */
@@ -2113,6 +2116,7 @@ void rd__lamps_shutdown(void)
     rd__flat_hw_shutdown();        /* sprite_flat_ps's modules (rd_flat_hw.c) */
     rd__mblur_spec_shutdown();     /* fx_mblur_ps's module (rd_mblur_spec.c) */
     rd__mblur_local_shutdown();    /* fx_local_mblur_ps's module (rd_mblur_local.c) */
+    rd__aura_local_shutdown();     /* the aura's paste's there (rd_aura_local.c) */
     rd__soft_fold_shutdown();      /* soft_fold_ps's module, SCENE's copy (rd_soft_fold.c) */
     rd__const_spec_shutdown();     /* fx_const_ps's module (rd_const_spec.c) */
     rd__mask_spec_shutdown();      /* fx_mask_ps's module (rd_mask_spec.c) */
@@ -2945,6 +2949,8 @@ void rd_lamps_line(void)
     rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
     rd__aura_move_line();      /* the aura at the shadow break (rd_aura_move.c) */
     rd__mblur_local_line();    /* the motion blur on the local read (rd_mblur_local.c) */
+    rd__sheet_pages_line();    /* the menu text, baked or by the shader (rd_sheet_pages.c) */
+    rd__aura_local_line();     /* the aura's paste on the local read (rd_aura_local.c) */
     rd__zf_line();             /* the alpha-test splits, by depth first (rd_zfirst.c) */
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */
     rd__depth_alone_line();    /* the depth copied without its stencil (rd_depth_alone.c) */
