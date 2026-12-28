@@ -120,6 +120,7 @@
 #include "rd_reduce_window.h" /* the reduction into the window */
 #include "rd_aura_rows.h"
 #include "rd_menu_lean.h"
+#include "rd_sheet_pages.h"
 #include "rd_post_lean.h"
 #include "rd_l0_price.h"  /* the rc bench's list 0 price entries */
 #include "rd_fold_dead.h" /* list 11's dead last sprites */
@@ -2948,6 +2949,7 @@ void rd_lamps_line(void)
     rd__mblur_pass_line();     /* the motion blur in SCENE's open pass (rd_mblur_pass.c) */
     rd__aura_move_line();      /* the aura at the shadow break (rd_aura_move.c) */
     rd__mblur_local_line();    /* the motion blur on the local read (rd_mblur_local.c) */
+    rd__sheet_pages_line();    /* the menu text, baked or by the shader (rd_sheet_pages.c) */
     rd__aura_local_line();     /* the aura's paste on the local read (rd_aura_local.c) */
     rd__zf_line();             /* the alpha-test splits, by depth first (rd_zfirst.c) */
     rd__count_straight_line(); /* the shadow count by a fixed window (rd_count_straight.c) */

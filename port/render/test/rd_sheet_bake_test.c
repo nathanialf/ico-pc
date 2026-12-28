@@ -29,7 +29,7 @@
  *   rects    rectangles of any size and position bake the same texels as
  *            the whole page; an empty rectangle bakes nothing and returns
  *            1, a missing coverage returns 0;
- *   scaled   a sheet texture of strip scale 2 and 4 (coverage in the top
+ *   scaled   a sheet texture of strip scale 2, 3 and 4 (coverage in the top
  *            half, rd_sheet_rim's rim in the bottom one) with blocks,
  *            ramps, noise and ink on its four edges, baked whole (both
  *            halves and the apron) by rd__sheet_bake_scaled_rect: every
@@ -40,8 +40,9 @@
  *            sub-rectangles the whole bake's; a strip placed as
  *            menu_font.c placeCoverage places it (its coverage and rim
  *            rectangles) and baked over rd__sheet_bake_grow's rectangle
- *            gives a fresh bake's page; scale 3 and
- *            the device rule (rd__sheet_bake_scale: 1, and 2 on the tile-based profile) refused;
+ *            gives a fresh bake's page; the device
+ *            rule (rd__sheet_bake_scale: 1, and 2 and 3 on the tile-based
+ *            profile);
  *   looks    sheet_ref.h's SheetLook (the parametrised reference ctest
  *            menu_look's outline mode draws candidate looks with): the
  *            default look is the constants and draws sheetref_texel's and
@@ -69,6 +70,7 @@
 #include <string.h>
 #include "font.h"
 #include "rd_internal.h"
+#include "rd_sheet_pages.h"
 #include "shader_consts.h"
 #include "sheet_ref.h"
 #include "ui_internal.h"
@@ -811,17 +813,17 @@ static void testScaledAt(int S)
 static void testScaled(void)
 {
     testScaledAt(2);
+    testScaledAt(3);
     testScaledAt(4);
-    /* 3: the bake refuses it (2 and 4 only: rd_tex.c), and the device
-       bakes 1x and 2x only (4x pages are 34 MB baked) */
+    /* past the scales a strip has: refused */
     uint8_t px[4] = {9, 9, 9, 9}, cov[16] = {0};
     const uint8_t sb[4] = {64, 0, 255, 1};
-    CHECK(rd__sheet_bake_scaled_rect(cov, 2, 8, sb, 3, 0, 0, 1, 1, px, 4) == 0 && px[0] == 9,
-          "scaled: scale 3 refused, nothing written");
+    CHECK(rd__sheet_bake_scaled_rect(cov, 2, 8, sb, 5, 0, 0, 1, 1, px, 4) == 0 && px[0] == 9,
+          "scaled: scale 5 refused, nothing written");
     CHECK(rd__sheet_bake_scaled_rect(cov, 2, 8, sb, 1, 0, 0, 1, 1, px, 4) == 0,
           "scaled: scale 1 is the 1x bake's");
-    /* the device rule: 1x always, 2x on the tile-based classes' profile only
-       (RdProfile.sheetBake2x, issue 126), 3x and 4x never; the profile is
+    /* the device rule: 1x always, 2x and 3x on the tile-based classes' profile
+       only (RdProfile.sheetBake2x, issue 126), 4x never; the profile is
        zero here (no rd_init), the immediate-mode classes' */
     rd__set_sheet_bake_2x(false);
     CHECK(rd__sheet_bake_scale(0) && rd__sheet_bake_scale(1) && !rd__sheet_bake_scale(2) &&
@@ -829,8 +831,15 @@ static void testScaled(void)
           "scaled: an immediate-mode profile bakes 1x only");
     rd__set_sheet_bake_2x(true);
     CHECK(rd__sheet_bake_scale(0) && rd__sheet_bake_scale(1) && rd__sheet_bake_scale(2) &&
-              !rd__sheet_bake_scale(3) && !rd__sheet_bake_scale(4),
-          "scaled: a tile-based profile bakes 1x and 2x");
+              rd__sheet_bake_scale(3) && !rd__sheet_bake_scale(4),
+          "scaled: a tile-based profile bakes 1x, 2x and 3x");
+    /* a page of 3x's room: all of them an eighth of what is free without them */
+    uint64_t most = 0;
+    CHECK(rd__sheet_page_fits(19u, 0u, 152u, &most) && most == 19u &&
+              !rd__sheet_page_fits(19u, 0u, 151u, &most) &&
+              !rd__sheet_page_fits(19u, 19u, 200u, &most) &&
+              rd__sheet_page_fits(19u, 19u, 285u, &most) && most == 38u,
+          "scaled: a 3x page's room");
     rd__set_sheet_bake_2x(false);
 }
 

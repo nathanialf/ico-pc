@@ -553,7 +553,7 @@ static const RhiDeviceSetting kOtherTiler[] = {
 static const RhiDeviceSetting kTileClasses[] = {
     {RHI_DC_TILE_COLUMNS, 1,
      "the tile-based columns: glow fold off, uint views off, local reads where offered, aura "
-     "box, pass area, pass cut, shadow merge, menu text baked at scale 2",
+     "box, pass area, pass cut, shadow merge, menu text baked at scales 2 and 3",
      NULL, "", "commits 85e9bc65e, 5c97fa012 and the v0.10.0 to v0.10.1 profile rows", "v0.7.10",
      "each column on a measurement of its own"},
 };

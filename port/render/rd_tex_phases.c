@@ -71,6 +71,11 @@ static struct {
 #define ADD(x, v) (void)__atomic_fetch_add(&(x), (v), __ATOMIC_RELAXED)
 #define MB (1024u * 1024u)
 
+bool rd__tex_phases_available(uint64_t *available)
+{
+    return s_ph.memory != NULL && s_ph.memory(available);
+}
+
 /* the first 16 lines of a kind, then every 100th */
 static bool sayIt(uint32_t *n)
 {

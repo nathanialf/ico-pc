@@ -223,10 +223,10 @@ void rd_summary_text(char *out, size_t size)
              : careful                 ? "the careful start-up set"
                                        : "the start-up set",
              RHI_PIPELINE_POOL_MAX, RD_PIPELINE_CACHE_MAX,
-             /* the sheets of scale 1, and 2 on the tile-based classes (rd_tex.c
+             /* the sheets of scale 1, 2 and 3 on the tile-based classes (rd_tex.c
                 rd__sheet_baked) */
              g_rd.sheetShader           ? "shader"
-             : g_rd.profile.sheetBake2x ? "baked at 1x and 2x (the shader above)"
+             : g_rd.profile.sheetBake2x ? "baked at 1x, 2x and 3x (the shader above)"
                                         : "baked at 1x (the shader above)",
              /* FSR 3.1's precision (rd_fsr3.c, issue 203) */
              rd__fsr3_fp16_word(),
@@ -1795,6 +1795,7 @@ void rd_update_texture_rect(RdTex tex, uint32_t x, uint32_t y, uint32_t w, uint3
     }
     g_rd.texRectUpdates++;
     rd__hold_tex_changed(t, RD_HOLD_TEX_TEXELS);
+    y = rd__sheet_dirty_row(t, y, ch); /* a baked page's rim rows where they show */
     if (!t->dirty) {
         g_rd.texDirtyCount++;
         t->dirty = 1;
@@ -2043,10 +2044,10 @@ bool rd_init(uint32_t gsWidth, uint32_t gsHeight, const RdSettings *settings, vo
         rd__log("blend: two-pass fallback (no dualSrcBlend)");
     }
     /* the menu text's texels baked on the CPU at strip scale 1 (issue 173)
-     * and, on the tile-based classes, 2 (the phone's menus; rd_tex.c
+     * and, on the tile-based classes, 2 and 3 (the phone's menus; rd_tex.c
      * rd__sheet_baked, the profile's sheetBake2x, issue 126);
      * ICO_RD_SHEET_SHADER=1 ([dev] sheet_shader) draws them through
-     * font_sheet_ps, as scales 3 and 4 are drawn (the A/B) */
+     * font_sheet_ps, as scale 4 is drawn (the A/B) */
     {
         const char *sheet = getenv("ICO_RD_SHEET_SHADER");
         g_rd.sheetShader = sheet != NULL && strcmp(sheet, "1") == 0;
@@ -2056,9 +2057,10 @@ bool rd_init(uint32_t gsWidth, uint32_t gsHeight, const RdSettings *settings, vo
         } else {
             rd__log("text: %s (RGBA8 pages, four reads a pixel; the sheet shader %s; [dev] "
                     "sheet_shader = true draws every scale through it)",
-                    g_rd.profile.sheetBake2x ? "menu text baked at 1x and 2x"
-                                             : "menu text baked at 1x; 2x through the sheet shader",
-                    g_rd.profile.sheetBake2x ? "at 3x and 4x" : "at 2x, 3x and 4x");
+                    g_rd.profile.sheetBake2x
+                        ? "menu text baked at 1x and 2x, and at 3x where memory allows"
+                        : "menu text baked at 1x; 2x through the sheet shader",
+                    g_rd.profile.sheetBake2x ? "at 4x" : "at 2x, 3x and 4x");
         }
     }
     /* the VU draws' index values carry nothing but the kick and corner, the

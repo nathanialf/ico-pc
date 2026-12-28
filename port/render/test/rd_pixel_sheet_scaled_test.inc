@@ -100,9 +100,11 @@ static uint8_t scaledCov(int x, int y, int S)
     return sheetCov(sx, sy);
 }
 
-/* a scaled sheet with the 2x bake in the state `bake` (the tile-based
- * classes' profile, or the others'): 2x baked or drawn by font_sheet_ps,
- * the SCENE the same either way */
+/* a scaled sheet with the bake in the state `bake` (1 the tile-based classes'
+ * profile, 0 the others', -1 the first with no room for a page of 3x): 2x and
+ * 3x baked or drawn by font_sheet_ps, the SCENE the same either way.  The
+ * strip is written as menu_font.c writes one, its coverage and its rim in two
+ * rectangles, over a page the device already holds */
 static void testSheetScaledOne(int S, const char *dir, int bake)
 {
     rd__set_sheet_bake_2x(bake != 0);
@@ -116,8 +118,32 @@ static void testSheetScaledOne(int S, const char *dir, int bake)
                  s_scaledCov + (size_t)W * (size_t)H);
     RdSheetStyle st = kSheetEn;
     st.scale = (uint8_t)S;
-    RdTex sheet =
-        rd_create_texture_sheet((uint32_t)W, (uint32_t)(2 * H), s_scaledCov, &st, "sheet S");
+    RdTex sheet = rd_create_texture_sheet((uint32_t)W, (uint32_t)(2 * H), NULL, &st, "sheet S");
+    {
+        sheetFrameBegin();
+        rd_texture(sheet, RD_TEXFN_MODULATE, RD_TCC_RGBA);
+        static const uint8_t kGrey[4] = {0x80, 0x80, 0x80, 0x80};
+        sprite(512, 512, 8 * 16, 8 * 16, (8 + W) * 16, (8 + H) * 16, kGrey, 8, 8, W * 16 + 8,
+               H * 16 + 8);
+        rd_end_frame(0);
+        /* the rows from 4 S on (the ink's rim starts below them) */
+        const int y0 = 4 * S, h = H - y0;
+        int above = 0;
+        for (int i = 0; i < y0 * W; i++) {
+            above |= s_scaledCov[i] | s_scaledCov[(size_t)W * (size_t)H + (size_t)i];
+        }
+        const int top = above ? 0 : y0, rows = above ? H : h;
+        rd_update_texture_rect(sheet, 0, (uint32_t)top, (uint32_t)W, (uint32_t)rows,
+                               s_scaledCov + (size_t)top * W);
+        rd_update_texture_rect(sheet, 0, (uint32_t)(H + top), (uint32_t)W, (uint32_t)rows,
+                               s_scaledCov + (size_t)(H + top) * W);
+        const RdTexRec *u = rd__tex_rec(sheet.id);
+        const int rowsDirty = u ? (int)(u->dirtyY1 - u->dirtyY0) : -1;
+        printf("  scaled sheet %dx, bake %d: a strip of %d rows changes %d rows of the page's %d\n",
+               S, bake, rows, rowsDirty, 2 * H);
+        CHECK(!u || !u->sheetBaked || rowsDirty == rows,
+              "scaled sheet %d: %d rows changed for a strip of %d", S, rowsDirty, rows);
+    }
     static uint8_t rgba[SHEET_W * SHEET_H * SCALED_MAX * SCALED_MAX * 4];
     for (int y = 0; y < H; y++) {
         for (int x = 0; x < W; x++) {
@@ -173,9 +199,9 @@ static void testSheetScaledOne(int S, const char *dir, int bake)
     uint8_t *img = NULL, *viaShader = NULL;
     for (int pass = 0; pass < 2; pass++) {
         if (pass == 1) {
-            const int want = S == 2 && bake;
+            const int want = (S == 2 && bake) || (S == 3 && bake == 1);
             CHECK(sr && sr->sheetBaked == want,
-                  "scaled sheet %d, 2x bake %d: the device texture holds %s (sheetBaked %d)", S,
+                  "scaled sheet %d, bake %d: the device texture holds %s (sheetBaked %d)", S,
                   bake, want ? "the baked texels" : "the coverage", sr ? sr->sheetBaked : -1);
             rd__set_sheet_shader(true);
         }
@@ -217,7 +243,7 @@ static void testSheetScaledOne(int S, const char *dir, int bake)
             }
         }
         printf("  scaled sheet %dx (%s): against font_sheet_ps, %ld bytes differ\n", S,
-               S == 2 ? "baked" : "the shader both times", differ);
+               sr && sr->sheetFits + (S == 2 && bake) ? "baked" : "the shader both times", differ);
         CHECK(differ == 0, "scaled sheet %d: %ld bytes differ from font_sheet_ps's frame", S,
               differ);
         free(viaShader);

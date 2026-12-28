@@ -771,6 +771,9 @@ typedef struct RdTexRec {
      * (the blend self-test's glyph, rd_blend_selftest.c, so its exact-blend
      * run puts the largest destination-read shader through the device) */
     uint8_t sheetShader;
+    /* A SHEET texture of scale 3 whose baked page has its room
+     * (rd_sheet_pages.c); 0: drawn through font_sheet_ps */
+    uint8_t sheetFits;
     /* The GS mipmap levels of a game texture whose TEX1 asks for mipmapping
      * and whose levels are authored (rdtex_store_levels): gsLevels counts
      * them with the base (0 or 1: none), gsChain holds levels 1.. as RGBA8
@@ -825,9 +828,9 @@ void rd__free_pending(RdTexRec *t);
 
 /* Sheet text, baked (rd_tex.c; issue 173 at 1x, the phone's menus above).
  * rd__sheet_bake_scale: whether strips of that scale are baked (1 or 0,
- * and 2: a scale whose magnified rim font_sheet_ps blends without a
- * rounding; not 3, whose blend rounds, nor 4, exact but 34 MB a page).  rd__sheet_baked: t is a sheet texture of such a
- * scale and the bake is on (g_rd.sheetShader and the texture's own
+ * and 2 and 3 on the tile-based classes; not 4, 34 MB a page).
+ * rd__sheet_baked: t is a sheet texture of such a scale (of scale 3: whose
+ * page has its room, sheetFits) and the bake is on (g_rd.sheetShader and the texture's own
  * sheetShader off): its RHI texture is RGBA8, (w + 2 ICO_SHEET_BAKE_AX)
  * x (h + 2 ICO_SHEET_BAKE_AY), the page's texel (x, y) at (x + AX, y + AY)
  * (above 1x h is both halves, coverage and rim, so font_sheet_baked_ps's
@@ -869,6 +872,14 @@ int rd__sheet_bake_texels(const RdTexRec *t, int32_t x, int32_t y, int32_t rw, i
                           uint8_t *out, size_t pitch);
 void rd__sheet_bake_grow(const RdTexRec *t, uint32_t dw, uint32_t dh, uint32_t *rx, uint32_t *ry,
                          uint32_t *rw, uint32_t *rh);
+/* the device rows [ry, ry + rh) of a baked page above 1x cut to those its
+ * strips can read: the coverage half and the apron.  The bottom half's own
+ * texels are blank in a bake and no draw samples them */
+void rd__sheet_bake_rows(const RdTexRec *t, uint32_t *ry, uint32_t *rh);
+/* rows y .. y + h - 1 of a texture changed: on a baked page above 1x a rim
+ * row's (the bottom half) are the rows they show in, so a strip's two
+ * rectangles are one (rd_core.c rd_update_texture_rect) */
+uint32_t rd__sheet_dirty_row(const RdTexRec *t, uint32_t y, uint32_t h);
 /* g_rd.sheetShader set to on, every baked sheet texture (scale 1, 2)
  * marked for upload again (its RHI texture is made in the other layout at
  * the next replay) */
@@ -1363,7 +1374,7 @@ typedef struct RdProfile {
      * off on the immediate-mode ones (no key: the same picture;
      * ICO_RD_SHADOW_MERGE=0|1 is the tests' way) */
     bool shadowMerge;
-    /* strips of scale 2 baked on the CPU (rd_tex.c rd__sheet_bake_scale): on
+    /* strips of scale 2 and 3 baked on the CPU (rd_tex.c rd__sheet_bake_scale): on
      * on the tile-based classes (the phone's text shader costs a tile-based
      * GPU 40 ms and more a picture of menu text), off on the others, whose
      * font_sheet_ps draws the 2x coverage at no cost one sees, where a bake

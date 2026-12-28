@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "rd_internal.h"
+#include "rd_sheet_pages.h"
 #include "rd_hold.h"
 #include "rd_ledger_live.h" /* the scene ledger: textures by name */
 #include "rd_tex_decode.h"
@@ -1223,21 +1224,20 @@ _Static_assert(ICO_SHEET_BAKE_AX == ICO_SHEET_RX + 1 && ICO_SHEET_BAKE_AY == ICO
 
 int rd__sheet_bake_scale(uint32_t scale)
 {
-    /* 1 (the 1x bake) and 2.  Above 1x the bake is exact at the scales
-       whose magnified rim font_sheet_ps blends by fractions with a power of
-       two below them (2: odd 4ths, 4: odd 8ths): every lerp of its integer
-       levels, and the lerp of two such, is a float the shader computes
-       without a rounding, so the integers of rd__sheet_bake_scaled_rect are
-       its values on any device; 3 blends by 6ths, which round, and stays
-       the shader's.  4 is exact too but not baked: its pages are 4096 x
-       2048 (8 MB of coverage, 34 MB baked), a 4K desktop's, whose card
-       draws the shader anyway; 2 is the phone's (a scene 2.1 times the PS2's
-       height at Resolution Auto or 2x, port/ui/menu_font.c mfScale), baked
+    /* 1 (the 1x bake), 2 and 3.  Above 1x the rim is magnified as blocks
+       (font.hlsl sheet_scaled): every value the shader holds is a whole
+       number below 256, so the integers of rd__sheet_bake_scaled_rect are
+       its values on any device, at every scale.  4 is not baked: its pages
+       are 4096 x 2048 (8 MB of coverage, 34 MB baked), a 4K desktop's, whose
+       card draws the shader anyway; 2 is the phone's at Resolution Auto or
+       2x (a scene 2.1 times the PS2's height, port/ui/menu_font.c mfScale),
+       3 the same phone's at the window's own resolution, each of its pages
+       where the free memory allows (rd_sheet_pages.c); both are baked
        on the tile-based device classes only (RdProfile.sheetBake2x): where
        the shader is cheap the bake is a 4 to 18 MB upload on the render
        thread whenever new text appears, 10 to 111 ms a picture on a GTX 750
        Ti (issue 126), for the same bytes */
-    return scale <= 1u || (scale == 2u && g_rd.profile.sheetBake2x);
+    return scale <= 1u || ((scale == 2u || scale == 3u) && g_rd.profile.sheetBake2x);
 }
 
 /* port/ui/menu_font.c mfScale's rounding: k texels (or output pixels) a GS
@@ -1263,17 +1263,24 @@ uint32_t rd__sheet_scale_for(float k)
    bound), or every scale with [dev] sheet_shader.  A scale reached later
    (Apply's resolution, a larger window) makes its pipeline on first use or
    in the display change's set (rd__display_pipelines). */
+static bool shaderDraws(uint32_t scale)
+{
+    /* a page of 3x is baked where its memory allows: the shader stays in the
+       set for one refused */
+    return g_rd.sheetShader || scale == 3u || !rd__sheet_bake_scale(scale);
+}
+
 bool rd__sheet_shader_in_scene(void)
 {
     float k = 1.0f;
     rd_get_scene_scale(NULL, &k);
-    return g_rd.sheetShader || !rd__sheet_bake_scale(rd__sheet_scale_for(k));
+    return shaderDraws(rd__sheet_scale_for(k));
 }
 
 bool rd__sheet_shader_in_overlay(void)
 {
     const float k = (float)g_rd.settings.outputHeight / 448.0f;
-    return g_rd.sheetShader || !rd__sheet_bake_scale(rd__sheet_scale_for(k));
+    return shaderDraws(rd__sheet_scale_for(k));
 }
 
 void rd__sheet_set_words(char *out, size_t size)
@@ -1291,7 +1298,8 @@ void rd__sheet_set_words(char *out, size_t size)
 int rd__sheet_baked(const RdTexRec *t)
 {
     return t && t->kind == RD_TEXKIND_IMAGE && t->format == RD_TEXEL_SHEET &&
-           rd__sheet_bake_scale(t->sheetScale) && !g_rd.sheetShader && !t->sheetShader;
+           rd__sheet_bake_scale(t->sheetScale) && !g_rd.sheetShader && !t->sheetShader &&
+           (t->sheetScale != 3u || t->sheetFits);
 }
 
 uint32_t rd__tex_device_w(const RdTexRec *t)
@@ -1476,8 +1484,8 @@ int rd__sheet_bake_scaled_rect(const uint8_t *tex, uint32_t w, uint32_t h, const
     if (rw <= 0 || rh <= 0) {
         return 1;
     }
-    if (!tex || !style || !out || !w || h < 2 || w > 0x7FFFFFFFu || h > 0x7FFFFFFFu ||
-        (scale != 2u && scale != 4u)) {
+    if (!tex || !style || !out || !w || h < 2 || w > 0x7FFFFFFFu || h > 0x7FFFFFFFu || scale < 2u ||
+        scale > ICO_SHEET_SCALE_MAX) {
         return 0;
     }
     const int32_t W = (int32_t)w, HH = (int32_t)(h / 2u), S = (int32_t)scale;
@@ -1604,6 +1612,23 @@ void rd__sheet_bake_grow(const RdTexRec *t, uint32_t dw, uint32_t dh, uint32_t *
     *rh = dy1 > dy0 ? (uint32_t)(dy1 - dy0) : 0u;
 }
 
+void rd__sheet_bake_rows(const RdTexRec *t, uint32_t *ry, uint32_t *rh)
+{
+    const uint32_t end = t->h / 2u + 2u * ICO_SHEET_BAKE_AY;
+    if (t->sheetScale > 1u && *ry + *rh > end) {
+        *rh = *ry < end ? end - *ry : 1u;
+    }
+}
+
+uint32_t rd__sheet_dirty_row(const RdTexRec *t, uint32_t y, uint32_t h)
+{
+    const uint32_t hh = t->h / 2u;
+    return t->format == RD_TEXEL_SHEET && t->sheetScale > 1u && t->rhi.id && t->sheetBaked &&
+                   rd__sheet_baked(t) && y >= hh && y + h <= 2u * hh
+               ? y - hh
+               : y;
+}
+
 /* t's texels uploaded whole at the next replay */
 static void sheetDirtyAll(RdTexRec *t)
 {
@@ -1641,7 +1666,7 @@ void rd__set_sheet_bake_2x(bool on)
     for (uint32_t i = 0; g_rd.textures && i < RD_MAX_TEXTURES; i++) {
         RdTexRec *t = &g_rd.textures[i];
         if (t->live && t->kind == RD_TEXKIND_IMAGE && t->format == RD_TEXEL_SHEET &&
-            t->sheetScale == 2u) {
+            (t->sheetScale == 2u || t->sheetScale == 3u)) {
             sheetDirtyAll(t);
         }
     }
@@ -1666,6 +1691,7 @@ RdTex rd_create_texture_sheet(uint32_t w, uint32_t h, const uint8_t *coverage,
     RdTexRec *r = rd__tex_rec(t.id);
     if (r) {
         sheetStyleSet(r, style);
+        rd__sheet_page_ask(r);
     } else if (g_rd.inited && w && h) {
         rdtex_text_upload_failed(name ? name : "sheet", w, h, RD_TEXEL_SHEET,
                                  "no texture slot or memory");
@@ -1764,10 +1790,14 @@ void rd_set_texture_sheet_style(RdTex t, const RdSheetStyle *style)
                                    r->sheetScale};
         const int baked = rd__sheet_baked(r);
         sheetStyleSet(r, style);
+        if (r->sheetScale != before[4]) {
+            r->sheetFits = 0;
+            rd__sheet_page_ask(r);
+        }
         const uint8_t after[5] = {r->sheet[0], r->sheet[1], r->sheet[2], r->sheet[3],
                                   r->sheetScale};
         /* a baked page holds its style in its texels: baked again whole (a
-           menu-language change); a page the shader draws (scale 3, or under
+           menu-language change); a page the shader draws (scale 4, or under
            ICO_RD_SHEET_SHADER) has the style as the draw's uniform */
         if ((baked || rd__sheet_baked(r)) && memcmp(before, after, sizeof(before)) != 0) {
             sheetDirtyAll(r);

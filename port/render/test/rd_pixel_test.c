@@ -261,6 +261,7 @@
 #include "hlsl_shim.h"
 #include "gs_math.hlsli"
 #include "rd_internal.h"
+#include "rd_tex_phases.h"
 #include "sheet_ref.h"
 #include "shader_consts.h"
 #include "rd_mesh.h"
@@ -2314,12 +2315,34 @@ static void testSheetBakedTexels(RdTex sheet, const char *mode)
 
 static void testSheetScaledOne(int S, const char *dir, int bake);
 
-/* 2x with the profile's bake on (a tile-based class) and off (any other,
+static bool memoryPlenty(uint64_t *bytes)
+{
+    *bytes = 1ull << 30;
+    return true;
+}
+
+static bool memoryShort(uint64_t *bytes)
+{
+    *bytes = 1ull << 16;
+    return true;
+}
+
+/* 2x and 3x with the profile's bake on (a tile-based class) and off (any other,
  * issue 126), then the profile as it was; 4x once */
 static void testSheetScaled(int S, const char *dir)
 {
     const int was = g_rd.profile.sheetBake2x;
-    if (S == 2) {
+    if (S == 3) {
+        /* a page of 3x has its room from the free memory (rd_sheet_pages.c):
+           plenty, too little, a system that does not say */
+        rd_tex_phases_memory(memoryPlenty, NULL);
+        testSheetScaledOne(S, dir, 1);
+        rd_tex_phases_memory(memoryShort, NULL);
+        testSheetScaledOne(S, dir, -1);
+        rd_tex_phases_memory(NULL, NULL);
+        testSheetScaledOne(S, dir, -1);
+        testSheetScaledOne(S, dir, 0);
+    } else if (S == 2) {
         testSheetScaledOne(S, dir, 1);
         testSheetScaledOne(S, dir, 0);
     } else {
@@ -2456,6 +2479,7 @@ static void testSheetText(const char *mode, int scale, const char *dir)
         testSheetOverlay(sheet, ref);
 
         testSheetScaled(2, dir);
+        testSheetScaled(3, dir);
         testSheetScaled(4, dir);
 
         /* the dump keeps the format and the style: load, replay, the same

@@ -873,6 +873,12 @@ ends with what it found). On a device without the local read the line adds the s
 the paste shaded. The `perf classes`
 line's aura class shows the shading it saved.
 
+On OpenGL ES the paste is read from the open pass: `window: aura local: N of M aura pastes on the
+local read by fx_local_straight_aura_ps ...` says how many went by the short entry
+([RENDER_POST.md](RENDER_POST.md#the-auras-paste-on-the-local-read)), and `window: menu text: N draws
+from baked pages (N at 3x), M by the sheet shader; P pages of 3x baked, B MB` how the menus' text was
+drawn ([SHADERS.md](SHADERS.md#sheet_texthlsli)).
+
 ### DATE's passes without the depth (issues 179 and 123)
 
 On a phone with `DATE snapshot` in its profile line (Arm, Qualcomm without the in-pass read) the

@@ -484,7 +484,7 @@ byte for byte
 **The 2x bake.** Above 1x the pixel's four strip texels come from font.hlsl `sheet_scaled`: the
 texel's own coverage, the rim level of the sheet texel q = floor(p / s) it lies in (read at texel
 q s of the bottom half, magnified as blocks), then `sheet_texel_scaled`. Each texel's value again
-depends on the texel alone, so the renderer bakes pages of strip scale 2 the same way
+depends on the texel alone, so the renderer bakes pages of strip scale 2 and 3 the same way
 (`rd__sheet_bake_scaled_rect`, `port/render/rd_tex.c`, in integers): every value the shader holds
 in a float is a whole number below 256, so its floats are those integers on any device.
 The baked texture covers both halves' rows ((w + 2 AX) x (h + 2 AY) for the w x h texture, coverage
@@ -493,20 +493,38 @@ the 1x one unchanged; past the apron every texel is the blank one (no coverage, 
 rim level's grey, alpha 0). A changed rectangle bakes again with the texels that read it
 (`rd__sheet_bake_grow`: 2 s round the coverage rows, and the top-half rows 2 s round a changed rim
 row, wider than the s rows a rim row's blocks cover). s = 4 is exact the same way but not baked:
-its pages are 4096 x 2048, 34 MB baked, a 4K desktop's; s = 3 is not baked either (the bake takes
-2 and 4) and stays the shader's. The phone at Resolution
+its pages are 4096 x 2048, 34 MB baked, a 4K desktop's. The phone at Resolution
 Auto or 2x has a scene 2.1 times the PS2's height, so its menus' strips are at s = 2
 (`port/ui/menu_font.c` (`mfScale`)): the pause menu's and the Options pages' words, which the
 PowerVR phone's 10 s lines show as list 11 at 5.4 to 9.6 ms a picture there (its pass timing: list
 11 with the menus' 7 or 8 draws 9.3 to 10.0 ms, with the fades' 2 to 4 draws 1.0 to 3.0 ms;
 [WORK_BUFFERS.md](WORK_BUFFERS.md#the-menus-on-the-phone)), drop from the shader's gather and rim reads a pixel to four
-loads. Only the tile-based classes bake s = 2
+loads. Only the tile-based classes bake s = 2 and 3
 (`RdProfile.sheetBake2x`, `port/render/rd_profile.c`): on the others the bake was a 4 to 18 MB upload
 on the render thread whenever new text appeared (10 to 111 ms on a GTX 750 Ti, issue 126), and
-`font_sheet_ps` costs nothing one sees there, for the same bytes. `ctest rd_sheet_bake` checks the 2x and 4x
+`font_sheet_ps` costs nothing one sees there, for the same bytes. `ctest rd_sheet_bake` checks the 2x, 3x and 4x
 bake at every texel (both halves and the apron) against a transcription of `sheet_scaled` and
-against `sheet_ref.c`, and `rd_pixel` the 2x frame through both shaders byte for
+against `sheet_ref.c`, and `rd_pixel` the 2x and 3x frames through both shaders byte for
 byte.
+
+**The 3x bake** (`port/render/rd_sheet_pages.c`). The same phone at the window's own resolution
+(1440 lines) has strips at s = 3, and drew them by `menu_sheet3_ps`: four sheet texels rebuilt a
+pixel, with integer divisions. On a Pixel 4 XL the viewer's list 11 took 7.4 to 8.9 ms a picture
+there and 0.7 to 1.0 ms at 2x from baked pages, for a third of the pixels. The rim is
+magnified as blocks, so every value is a whole number at 3 as at 2. A page is 3086 x 1546 texels, 18.2 MB where its coverage is 4.5 MB, so each asks for
+its room when it is made (`rd__sheet_page_ask`): all such pages together at most an eighth of the
+memory available without them. A page refused, or where the system does not say (desktops that are
+tile-based, a dump's replay), is drawn by the shader, whose pipelines therefore stay in the start-up
+set at 3x. Each page says so: `rd: text: a page of menu text at 3x (WxH) baked (four reads a pixel):
+B MB on the graphics side ...` or `... drawn by the sheet shader ...`; every 10 s with menu text
+`window: menu text: N draws from baked pages (N at 3x), M by the sheet shader; P pages of 3x baked,
+B MB`.
+
+What a baked page uploads: the rows its strips can read, the coverage half and the apron
+(`rd__sheet_bake_rows`), 9.2 MB for a new 3x page; then a strip's own rectangle. A strip is written
+in two rectangles, its coverage and its rim half a page below; the rim's rows are counted where they
+show (`rd__sheet_dirty_row`), so the two are one rectangle and not the half page between them. The
+upload ring is sized by that rectangle too.
 
 ## Bounded loops
 
