@@ -32,7 +32,7 @@
 - In the Original preset, distant walls and floors use the smaller versions of their textures stored on the disc. In some rooms they look a little darker or lighter than before, as the game's artists made them.
 - At the original resolution, some rooms no longer spend graphics time on a glow effect that adds nothing to the picture. The full-screen effects also do less work. The picture is the same.
 - Large rooms no longer make the graphics chip work on parts of the walls and floor that are outside the picture. The picture is the same.
-- In the model viewer, Yorda and other models without a dark aura take less work to draw, and on phones the viewer's text and the aura do too.
+- In the model viewer, Yorda and other models without a dark aura take less work to draw, and on most phones the viewer's text and the aura do too.
 - Pressing F12, or saving a picture for a bug report, no longer stops the game for seconds while the files are written.
 - Opening the pause menu no longer makes the game wait for the picture kept for a save state.
 - Extras > Models: some motion names showed a question mark in place of a bracket or a number.
