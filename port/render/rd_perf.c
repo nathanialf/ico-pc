@@ -1715,7 +1715,7 @@ void rd__perf_collect_gpu(void)
                 r->gpuPostMs[ps->post[i]] += ms;
             }
             stretch += ms;
-            if (i < nb && busy[lastIndex] != 0 && busy[i] >= busy[lastIndex]) {
+            if (i < nb && lastIndex < nb && busy[lastIndex] != 0 && busy[i] >= busy[lastIndex]) {
                 own += (double)(busy[i] - busy[lastIndex]) / 1e6;
             }
             if (i == RD_PERF_TS_PREPASS) {

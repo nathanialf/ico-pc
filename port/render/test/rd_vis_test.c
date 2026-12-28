@@ -1640,8 +1640,9 @@ static void checkHizFrame(void)
  * the occlusion test's: behind a wall over the whole frame a box, and a code
  * 36 mesh of two batches past opposite clip planes, its box across the clip
  * window.  It stands inside the frame: no cell at the frame's edge is ever
- * covered (rd__vis_hiz_raster's grown cell inside the clip rectangle), so a
- * mesh that reaches the edge is never hidden.  Both are left out; the
+ * covered (rd__vis_hiz_raster's grown cell inside the clip rectangle and one
+ * triangle), so a mesh that reaches the edge is never hidden, nor one across
+ * the wall's diagonal (x + y = 4100; this mesh ends at 4040).  Both are left out; the
  * occlusion test's count has the first alone, and both with the batch test
  * off */
 static void checkHiddenBatches(void)
@@ -1658,7 +1659,7 @@ static void checkHiddenBatches(void)
     for (uint32_t b = 0; b < 2; b++) {
         for (uint32_t v = 0; v < 4; v++) {
             float *p = st[(b * 4 + v) * 3];
-            p[0] = (b ? 2200.0f : 1850.0f) + (v & 1 ? 20.0f : 0.0f);
+            p[0] = (b ? 2100.0f : 1850.0f) + (v & 1 ? 20.0f : 0.0f);
             p[1] = v & 2 ? 1920.0f : 1870.0f;
             p[2] = 400.0f;
             p[3] = 1.0f;
@@ -1692,9 +1693,9 @@ static void checkHiddenBatches(void)
     memcpy(&p, f.payload + c->u[1], sizeof(p));
     p.batchCount = 2;
     memcpy(f.payload + c->u[1], &p, sizeof(p));
-    /* the clip matrix (VU memory 20 to 23): x' = (x - 2048) / 100 against w
-       = 1, so -1.98 to -1.78 and 1.52 to 1.72: past -w and past +w */
-    static const float clipM[4][4] = {{0.01f, 0, 0, 0}, {0}, {0}, {-20.48f, 0, 0, 1}};
+    /* the clip matrix (VU memory 20 to 23): x' = (x - 1985) / 50 against w =
+       1, so -2.7 to -2.3 and 2.3 to 2.7: past -w and past +w */
+    static const float clipM[4][4] = {{0.02f, 0, 0, 0}, {0}, {0}, {-39.7f, 0, 0, 1}};
     memcpy(f.payload + c->u[1] + sizeof(p) + offsetof(RdVuBlock, mem) + sizeof(clipM) * 5u, clipM,
            sizeof(clipM));
     f.closed = 1;
