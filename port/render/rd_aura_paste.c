@@ -499,6 +499,12 @@ bool rd__aura_paste_due(const RdFxDraw *x, uint32_t *c0, uint32_t *c1)
     return true;
 }
 
+void rd__aura_paste_last(uint32_t *c0, uint32_t *c1)
+{
+    *c0 = s_plan.c0;
+    *c1 = s_plan.c1;
+}
+
 void rd__aura_paste_split(uint32_t c0, uint32_t c1, uint32_t th)
 {
     s_plan.due = false;

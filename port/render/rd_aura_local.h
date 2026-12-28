@@ -34,7 +34,8 @@ enum {
     RD_AL_WHY_TEST,   /* its self-test has not passed */
     RD_AL_WHY_KEY,    /* another pipeline state than the paste's, or a multisampled pass */
     RD_AL_WHY_FORM,   /* a flag, format, blend or test the entry holds otherwise */
-    RD_AL_WHY_SCALE,  /* SCENE at a scale the entry does not take */
+    RD_AL_WHY_SCALE,  /* SCENE at 1x */
+    RD_AL_WHY_VIEW,   /* a view of SCENE the entry does not take */
     RD_AL_WHY_INSIDE, /* no texel with every tap inside the source */
     RD_AL_WHY_PIPE,   /* its pipeline not made */
     RD_AL_WHY_COUNT

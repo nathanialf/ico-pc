@@ -18,6 +18,8 @@
  *           drawn as the alpha alone (its sabotage) it refuses at a texel, so
  *           the band matters, and the paste is drawn whole again
  *
+ *   loss    for a start after a lost one (ICO_LOSS_ROW) the form is off
+ *
  * On a device with the local read (the twin _local) the paste is split there
  * already: the same bytes and count, and the check runs nothing.
  *
@@ -108,6 +110,19 @@ static void sabotage(bool on)
 #endif
 }
 
+static void lossRow(bool on)
+{
+#ifdef _WIN32
+    _putenv_s("ICO_LOSS_ROW", on ? "1" : "");
+#else
+    if (on) {
+        setenv("ICO_LOSS_ROW", "1", 1);
+    } else {
+        unsetenv("ICO_LOSS_ROW");
+    }
+#endif
+}
+
 static void at(const char *name, RdPreset preset, float scale, float aspect)
 {
     RdSettings st;
@@ -174,6 +189,18 @@ int main(void)
     CHECK(state == (local ? 2 : 1), "the check's state is %d", state);
     CHECK(g_rd.profile.auraBand, "the check left the form off");
     at("after the check", RD_PRESET_ORIGINAL, 1.0f, 4.0f / 3.0f);
+    CHECK(local || strstr(words, "every column of rows") != NULL,
+          "the check does not say what it compared");
+
+    /* a start after a lost one: off, no check failed; the tests' word over it */
+    lossRow(true);
+    CHECK(rd__aura_band_selftest(), "after a lost start: the check says it failed");
+    (void)rd__aura_band_state(&words);
+    printf("after a lost start: %s\n", words);
+    CHECK(g_rd.profile.auraBand == local && rd__aura_band_state(NULL) == (local ? 2 : 0),
+          "after a lost start: the form is %s", g_rd.profile.auraBand ? "on" : "off");
+    lossRow(false);
+    g_rd.profile.auraBand = true;
     if (!local) {
         sabotage(true);
         const bool passed = rd__aura_band_selftest();
