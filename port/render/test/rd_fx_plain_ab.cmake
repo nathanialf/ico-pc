@@ -5,7 +5,7 @@
 # 0 ICO_RD_FX_PLAIN=0 against arm 1 ICO_RD_FX_PLAIN=1 (ICO_RD_FX_PLAIN=sabotage with -DSABOTAGE=1),
 # at the Pixel 4 XL's Enhanced window (moltenvk fakes), Original 4:3 1x, Enhanced 2x 4:3 and the
 # Pixel 4 XL's setting without dual-source blending; with -DSABOTAGE=1 the Pixel 4 XL's setting
-# and nodual; both arms ICO_RD_FX_BOX=0.  Per fixture and setting: every PNG the same bytes, the
+# and nodual; both arms ICO_RD_FX_BOX=0 ICO_RD_GLOW_STRAIGHT=0.  Per fixture and setting: every PNG the same bytes, the
 # same draws and passes, arm 0 off with none taken, arm 1 on and passed with at least one taken (at
 # orig and desk2x none allowed where the UINT views' key refusal is logged) and none more than seen
 # (sabotage: off, failed at texel), the path ran at the Pixel 4 XL's setting (fx_plain_seen,
@@ -38,8 +38,9 @@ set(needSeen ${settings})
 set(uintSettings orig desk2x)
 # the glow's reduction at fixed taps (rd_fx_box.c, on in a release candidate) held off in both
 # arms: it takes only fx_plain_ps's draws, so on arm 1 alone it would split the reduction into its
-# inside and the rects beside it (more draws); its own A/B is rd_fx_box_ab
-set(held ICO_RD_FX_BOX=0)
+# inside and the rects beside it (more draws); its own A/B is rd_fx_box_ab.  The blur's steps by the
+# straight-line entry (rd_glow_straight.c) the same; their own A/B is rd_straight_1x_ab
+set(held ICO_RD_FX_BOX=0 ICO_RD_GLOW_STRAIGHT=0)
 set(arm0 ICO_RD_FX_PLAIN=0)
 if(SABOTAGE)
   set(arm1 ICO_RD_FX_PLAIN=sabotage)
