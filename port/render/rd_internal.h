@@ -771,7 +771,8 @@ typedef struct RdTexRec {
     uint8_t sheetBaked;
     /* A SHEET texture never baked: drawn through font_sheet_ps at 1x too
      * (the blend self-test's glyph, rd_blend_selftest.c, so its exact-blend
-     * run puts the largest destination-read shader through the device) */
+     * run puts the largest destination-read shader through the device), or
+     * whose baked form was refused (rd_sheet_pages.c rd__sheet_page_refused) */
     uint8_t sheetShader;
     /* A SHEET texture of scale 3 whose baked page has its room
      * (rd_sheet_pages.c); 0: drawn through font_sheet_ps */
@@ -4271,6 +4272,9 @@ bool rd__begin_own_frame(uint64_t ringBytes);
 /* Tests only: a ring larger than this many bytes (0: none) cannot be made,
  * as on a device whose upload memory is full (rd_ring.c rd__ensure_ring). */
 extern uint64_t g_rdRingFailOver;
+/* the same for game textures and text pages (rd_upload.c): a level 0 of more
+ * bytes than this is not made, 0 none */
+extern uint64_t g_rdTexFailOver;
 /* Ring allocation for the frame being replayed. */
 uint64_t rd__ring_alloc(uint64_t size, uint64_t align);
 /* rd_replay.c's replay state for rd_upload.c: the command list being

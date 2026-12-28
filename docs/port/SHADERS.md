@@ -512,8 +512,10 @@ byte.
 pixel, with integer divisions. On a Pixel 4 XL the viewer's list 11 took 7.4 to 8.9 ms a picture
 there and 0.7 to 1.0 ms at 2x from baked pages, for a third of the pixels. The rim is
 magnified as blocks, so every value is a whole number at 3 as at 2. A page is 3086 x 1546 texels, 18.2 MB where its coverage is 4.5 MB, so each asks for
-its room when it is made (`rd__sheet_page_ask`): all such pages together at most an eighth of the
-memory available without them. A page refused, or where the system does not say (desktops that are
+its room when it is made (`rd__sheet_page_ask`): all such pages together, with what the upload rings
+would grow by if one picture uploaded all of them (`rd__ring_growth`, from the rings' sizes and the
+last picture's need), at most an eighth of the memory available without them. The log line gives each
+figure. A page refused, or where the system does not say (desktops that are
 tile-based, a dump's replay), is drawn by the shader, whose pipelines therefore stay in the start-up
 set at 3x. Each page says so: `rd: text: a page of menu text at 3x (WxH) baked (four reads a pixel):
 B MB on the graphics side ...` or `... drawn by the sheet shader ...`; every 10 s with menu text
@@ -524,7 +526,20 @@ What a baked page uploads: the rows its strips can read, the coverage half and t
 (`rd__sheet_bake_rows`), 9.2 MB for a new 3x page; then a strip's own rectangle. A strip is written
 in two rectangles, its coverage and its rim half a page below; the rim's rows are counted where they
 show (`rd__sheet_dirty_row`), so the two are one rectangle and not the half page between them. The
-upload ring is sized by that rectangle too.
+upload ring is sized by that rectangle too. A change of language that alters the ink changes every
+texel of the light and faint pages: a picture uploads those it draws, and a page that is not drawn
+waits for the picture that draws it (`port/render/rd_tex_need.h`). The pages one picture draws go up
+together: a page left for a later picture would show the ink of the language before.
+
+**A baked page refused** (`rd__sheet_page_refused`, any scale). The memory the system calls available
+is no promise of the graphics driver's. Where it refuses the baked texture, or the page's upload finds
+no room in the ring, or the bake no memory, the page is made again in the same picture as its
+coverage and drawn by the sheet shader, the same bytes, for its life: it is not asked for again until
+a page is made anew. Where the upload ring itself cannot grow for it, that picture is not drawn (as for
+any refused ring) and the next one takes the coverage. `rd: text: a page of menu text at 3x (WxH):
+the graphics card refused its texture, B MB baked: drawn by the sheet shader from its C MB of coverage
+instead`. At scales 1 and 2 the shader's pipeline is not in the start-up set and is made then.
+`rd_sheet_page` holds the bytes and the uploads.
 
 ## Bounded loops
 

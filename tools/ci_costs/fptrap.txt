@@ -1251,6 +1251,9 @@ rd_sheet_add 0.10
 rd_sheet_add_sabotage 50.20
 rd_sheet_add_selftest 51.10
 rd_sheet_bake 26.24
+rd_sheet_page 4  # estimate
+rd_sheet_page_gl 4  # estimate
+rd_sheet_page_gles 4  # estimate
 rd_sheet_half 0.10
 rd_sheet_half_ab 456.78
 rd_sheet_half_ab_sabotage 49.51

@@ -122,14 +122,20 @@ second-source guard, the layers word).
   aura's paste on the local read, whole and as its band, by `fx_local_ps` against by
   `fx_local_straight_aura_ps` over the synthetic scene of `rd_aura_frame.c` at 2x and 3x: every
   texel of SCENE the same, nine in ten or more of the paste's texels by the entry, its check passed
-  and, with another colour, refused; at 1x nothing taken.
+  and, with another colour, refused; at 1x nothing taken, the scale the reason counted.
+- `rd_sheet_page_test.c` (`rd_sheet_page` and its twins `_gl`, `_gles`; `rd_sheet_pages.cmake`): a
+  baked page of menu text whose texture the graphics card refuses, or whose upload ring, is drawn
+  by the sheet shader, SCENE byte for byte the baked page's, with one upload; two pages given another
+  language's ink go up each with the picture that draws it; a page is baked where the memory holds
+  its texture and the rings' growth, and not with a byte less. 77 without a device.
 - `rd_aura_band_test.c` (`rd_aura_band` and its twins `_nouint`, `_mali`, `_local`, `_gl`,
   `_gl43_buffer_copies`, `_gles`, `_gles_tiler`; `rd_aura_band.cmake`): the aura's chain built in
   memory (`rd_aura_frame.c`: no fixture), at Original 1x and Enhanced 2x at 4:3 and 16:9, the paste
   whole against the form the device's class draws: every texel of SCENE and FEED128 the same, one
   paste split and none read whole, the rows of SCENE the paste shades at most a quarter of the rows
   it shades whole; the start-up check passes (with the local read it runs nothing) and, its band
-  drawn as the alpha alone, refuses, after which the paste is drawn whole. 77 without a device.
+  drawn as the alpha alone, refuses, after which the paste is drawn whole; after a lost start
+  (`ICO_LOSS_ROW`) the form is off. 77 without a device.
 - `rd_late_pass_test.c` (`rd_late_pass`, CPU, record-only): the late passes' predicate
   (`rd_late_pass.c` `rd__late_pass_class`) on made-up commands: state, NOPs, overlay text, a clear
   or copy of another target, a sprite into another target (untextured, from another target, the

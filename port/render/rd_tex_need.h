@@ -14,10 +14,12 @@
  * upload goes: no draw ever samples a texture that waits.
  *
  * Which textures: those the device holds already and the texture cache has
- * rewritten in place (rd_tex.c rdtex__job_finish: the palette scrolls).  A
- * texture's first upload keeps its place, so an area's textures still go up
- * with its first picture and not one by one as the camera turns.  Text
- * pages, films and a texture pack's pictures are not among them.
+ * rewritten in place (rd_tex.c rdtex__job_finish: the palette scrolls), and
+ * the baked pages of menu text whose ink a change of language alters
+ * (rd_set_texture_sheet_style).  A texture's first upload keeps its place, so
+ * an area's textures still go up with its first picture and not one by one as
+ * the camera turns.  A text page's new strips, films and a texture pack's
+ * pictures are not among them.
  *
  * One that no draw of the recorded frame names either is not decoded: the
  * store keeps its job with a copy of the bytes (RdTexRec.late), a later store
@@ -77,7 +79,8 @@ bool rd__tex_need_waits(const struct RdTexRec *t);
 bool rd__tex_need_all_wait(void);
 /* a dirty texture that is not waiting for a draw */
 bool rd__tex_need_uploads_owed(void);
-/* the cache gave t other texels, or a decode of them kept back */
+/* the cache gave t other texels, or a decode of them kept back; or a baked
+   page of menu text got another ink */
 void rd__tex_need_changed(struct RdTexRec *t);
 /* t is destroyed; every texture is */
 void rd__tex_need_gone(const struct RdTexRec *t);

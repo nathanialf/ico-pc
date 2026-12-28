@@ -835,11 +835,17 @@ static void testScaled(void)
           "scaled: a tile-based profile bakes 1x, 2x and 3x");
     /* a page of 3x's room: all of them an eighth of what is free without them */
     uint64_t most = 0;
-    CHECK(rd__sheet_page_fits(19u, 0u, 152u, &most) && most == 19u &&
-              !rd__sheet_page_fits(19u, 0u, 151u, &most) &&
-              !rd__sheet_page_fits(19u, 19u, 200u, &most) &&
-              rd__sheet_page_fits(19u, 19u, 285u, &most) && most == 38u,
+    CHECK(rd__sheet_page_fits(19u, 0u, 0u, 152u, &most) && most == 19u &&
+              !rd__sheet_page_fits(19u, 0u, 0u, 151u, &most) &&
+              !rd__sheet_page_fits(19u, 19u, 0u, 200u, &most) &&
+              rd__sheet_page_fits(19u, 19u, 0u, 285u, &most) && most == 38u,
           "scaled: a 3x page's room");
+    /* the upload rings' growth counts with them */
+    CHECK(!rd__sheet_page_fits(19u, 0u, 1u, 152u, &most) &&
+              rd__sheet_page_fits(19u, 0u, 1u, 160u, &most) && most == 20u &&
+              !rd__sheet_page_fits(19u, 19u, 12u, 285u, &most) &&
+              rd__sheet_page_fits(19u, 19u, 12u, 381u, &most) && most == 50u,
+          "scaled: a 3x page's room with the rings its upload grows");
     rd__set_sheet_bake_2x(false);
 }
 

@@ -396,16 +396,34 @@ static unsigned kb(uint64_t b)
     return (unsigned)((b + 1023u) >> 10);
 }
 
+/* the size a ring of `have` bytes doubles to for `need` */
+static uint64_t ringDoubled(uint64_t have, uint64_t need)
+{
+    uint64_t cap = have ? have : 4u << 20;
+    while (cap < need) {
+        cap *= 2;
+    }
+    return cap;
+}
+
+uint64_t rd__ring_growth(uint64_t more)
+{
+    /* the last picture's need but its textures, and what the safeguard keeps */
+    const uint64_t rest = rd__ring_terms_sum(&s.t) - s.t.tex + RING_BASE + s.cmdMax;
+    uint64_t sum = 0;
+    for (uint32_t i = 0; i < RHI_FRAMES_IN_FLIGHT; i++) {
+        sum += ringDoubled(g_rd.ringCap[i], rest + more) - g_rd.ringCap[i];
+    }
+    return sum;
+}
+
 /* The slot's ring grown to hold need bytes, doubling (else the size itself,
    where the doubled one cannot be had: issue 87, a full PCIe BAR window) */
 static bool grow(uint64_t need, bool mid)
 {
     const uint32_t slot = rd__ring_slot();
     const uint64_t have = g_rd.ringCap[slot];
-    uint64_t cap = have ? have : 4u << 20;
-    while (cap < need) {
-        cap *= 2;
-    }
+    uint64_t cap = ringDoubled(have, need);
     const uint64_t exact = (need + (1u << 20) - 1) & ~(uint64_t)((1u << 20) - 1);
     if (fakeCommands() && !mid) {
         cap = (need + 0xFFFFu) & ~(uint64_t)0xFFFFu; /* the tests': no larger than asked */

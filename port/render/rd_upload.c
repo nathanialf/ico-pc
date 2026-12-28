@@ -27,9 +27,10 @@
 #include "rd_stencil_selftest.h"
 #include "rd_tex.h"
 #include "rd_tex_decode.h"
-#include "rd_tex_need.h"   /* a changed texture no draw samples waits */
-#include "rd_tex_phases.h" /* a content the device holds already */
-#include "rd_hold.h"       /* a texture changed (the paused scene's hold) */
+#include "rd_tex_need.h"    /* a changed texture no draw samples waits */
+#include "rd_tex_phases.h"  /* a content the device holds already */
+#include "rd_sheet_pages.h" /* a baked page refused */
+#include "rd_hold.h"        /* a texture changed (the paused scene's hold) */
 #include "rd_upload_late.h"
 #include "rd_why_fake.h"
 #include "rd_price_env.h" /* a release candidate's textures first on OpenGL */
@@ -621,16 +622,27 @@ void rd__upload_dirty_textures(void)
         bool inPlace = t->rhi.id != 0;
         if (!inPlace) {
             const double from = rd__now_ms();
-            t->rhi = rhi_create_texture(
-                &(RhiTextureDesc){dw, dh, levels, rd__tex_rhi_format(t),
-                                  RHI_TEX_SAMPLED | RHI_TEX_COPY_DST | rd__tex_phases_usage(t),
-                                  t->name[0] ? t->name : "rd texture", 0});
+            const RhiTextureDesc desc = {dw,
+                                         dh,
+                                         levels,
+                                         rd__tex_rhi_format(t),
+                                         RHI_TEX_SAMPLED | RHI_TEX_COPY_DST |
+                                             rd__tex_phases_usage(t),
+                                         t->name[0] ? t->name : "rd texture",
+                                         0};
+            const bool fails = g_rdTexFailOver && (uint64_t)dw * dh * bpp > g_rdTexFailOver;
+            t->rhi = fails ? (RhiTexture){0} : rhi_create_texture(&desc);
             rd__tex_phases_created(t, rd__now_ms() - from);
             t->state = RHI_STATE_UNDEFINED;
             t->mipLevels = levels;
             t->sheetBaked = baked;
             inPlace = !t->rhi.id && rd__tex_phases_refused(t);
             if (!t->rhi.id) {
+                if (rd__sheet_page_refused(t, "the graphics card refused its texture")) {
+                    stillDirty--;
+                    i--; /* the page again, now for the sheet shader */
+                    continue;
+                }
                 rdtex_text_upload_failed(t->name, t->w, t->h, t->format,
                                          "the graphics card refused the texture");
                 continue;
@@ -659,6 +671,13 @@ void rd__upload_dirty_textures(void)
         const uint32_t pitch = (rw * bpp + pitchA - 1) / pitchA * pitchA;
         uint64_t off = rd__ring_alloc((uint64_t)pitch * rh, offA);
         if (off == ~0ull) {
+            /* a page whose coverage takes less of the ring than its baked rows */
+            if (baked && (uint64_t)pitch * rh > (uint64_t)t->w * t->h &&
+                rd__sheet_page_refused(t, "no room in the upload ring")) {
+                stillDirty--;
+                i--;
+                continue;
+            }
             rdtex_text_upload_failed(t->name, t->w, t->h, t->format, "no room in the upload ring");
             rd__tex_phases_undo(t);
             continue;
@@ -670,6 +689,11 @@ void rd__upload_dirty_textures(void)
             if (!rd__sheet_bake_texels(t, (int32_t)rx - ICO_SHEET_BAKE_AX,
                                        (int32_t)ry - ICO_SHEET_BAKE_AY, (int32_t)rw, (int32_t)rh,
                                        g_rd.ringMap[rd__ring_slot()] + off, pitch)) {
+                if (rd__sheet_page_refused(t, "no memory to bake it")) {
+                    stillDirty--;
+                    i--;
+                    continue;
+                }
                 rdtex_text_upload_failed(t->name, t->w, t->h, t->format,
                                          "no memory to bake the menu text");
                 continue;
@@ -720,6 +744,8 @@ void rd__upload_dirty_textures(void)
     }
     g_rd.texDirtyCount = stillDirty;
 }
+
+uint64_t g_rdTexFailOver; /* rd_internal.h: a test's refusal of larger textures */
 
 static uint64_t s_lateBytes; /* the window's size (rd__upload_late_reserve) */
 /* the wide scopes' replay: the late uploads were recorded at the reserve,
