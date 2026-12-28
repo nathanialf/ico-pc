@@ -988,18 +988,33 @@ static bool toolCopyAt(RdFrame *f, int l, bool atEnd, uint32_t from, uint32_t to
     return true;
 }
 
-/* the live picture of the next post (and three after it, so its slot is
-   recycled and read): its pixels, NULL none */
+/* least posts back to back, then more, one at a time and at most 24 in all,
+   until the armed picture is there: a picture is passed over where its
+   replay made a pipeline (rd__live_pic_record), and its bytes come from a
+   thread that may end after the last post's collect on a loaded machine.
+   false: a post failed */
+static bool toolPosts(RdBenchFrame *b, int least)
+{
+    for (int j = 0; j < 24; j++) {
+        if (j >= least && rd_live_pic_finish()) {
+            return true;
+        }
+        if (!rd_bench_post(b)) {
+            rd_bench_settle();
+            return false;
+        }
+    }
+    (void)rd_live_pic_finish();
+    return true;
+}
+
+/* the live picture of the next post (and three after it at least, so its
+   slot is recycled and read): its pixels, NULL none */
 static uint8_t *toolPicture2(RdBenchFrame *b, uint32_t *w, uint32_t *h)
 {
     RdLivePic q;
     (void)rd_live_pic_arm();
-    bool ok = true;
-    for (int j = 0; j < 4 && ok; j++) {
-        ok = rd_bench_post(b);
-    }
-    rd_bench_settle();
-    if (!ok || !rd_live_pic_take(&q)) {
+    if (!toolPosts(b, 4) || !rd_live_pic_take(&q)) {
         rd_live_pic_cancel();
         return NULL;
     }
@@ -1516,11 +1531,7 @@ int rd_bench_live_tool(RdFrame *f, const char *dir, const char *dump)
     /* as play posts its pictures: back to back, the threads on; the frame's
        own number (not a bench replay's) */
     (void)rd_live_pic_arm();
-    bool ok = true;
-    for (int j = 0; j < 6 && ok; j++) {
-        ok = rd_bench_post(&b);
-    }
-    rd_bench_settle();
+    const bool ok = toolPosts(&b, 6);
     if (mode != TOOL_HELD_NONE) {
         toolWriteOff(w1);
     }

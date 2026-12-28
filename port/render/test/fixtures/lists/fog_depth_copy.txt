@@ -7,4 +7,4 @@
 # on the run through the copy.
 #
 # issue 123's Adreno 740 tablet (576x448 GS)
-fx-adreno draws>=1 aura_pastes_whole>=1
+fx-adreno draws>=1 aura_paste_split>=1

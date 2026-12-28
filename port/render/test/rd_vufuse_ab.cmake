@@ -30,7 +30,10 @@
 # at every setting where pairs were counted some must be fused, with fewer GPU
 # draws, and every phone frame (`extra`: the phone's frames) must have some
 # fused at both phone settings.  The path ran: on every fused run each
-# fixture's declared vu_fuse_pairs, every fixture checked.  Each pair's draws
+# fixture's declared vu_fuse_pairs, every fixture checked.  Both runs draw every
+# batch of a kept command (ICO_RD_CULL_BATCH=0): the fixtures' generated positions
+# put every code 36 batch past a clip plane, where rd_batch_cull.h leaves the
+# commands out before a pair is made.  Each pair's draws
 # and pairs are printed.  No dump, or no device: SKIP (77).
 # -DTOOL=<rd_replay_tool> -DLIST=<list> [-DEXTRA=<the phone's dump list>]
 # -DOUT=<a folder the test may write>
@@ -85,7 +88,7 @@ foreach(dump IN LISTS dumps)
     file(REMOVE_RECURSE "${dirOff}" "${dirOn}")
     file(MAKE_DIRECTORY "${dirOff}" "${dirOn}")
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${BLEND_ENV} ICO_RD_VU_FUSE=0
-                            ${env_${s}} "${TOOL}" "${dump}" "${dirOff}.png" --pass-dump "${dirOff}"
+                            ICO_RD_CULL_BATCH=0 ${env_${s}} "${TOOL}" "${dump}" "${dirOff}.png" --pass-dump "${dirOff}"
                             --stats ${args_${s}}
                     RESULT_VARIABLE rcOff OUTPUT_VARIABLE outOff ERROR_VARIABLE errOff)
     if(rcOff EQUAL 77)
@@ -97,7 +100,8 @@ foreach(dump IN LISTS dumps)
       message(STATUS "${dump} ${s}: skipped (${errOff})")
       continue()
     endif()
-    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${BLEND_ENV} ${env_${s}} "${TOOL}"
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${BLEND_ENV} ICO_RD_CULL_BATCH=0
+                            ${env_${s}} "${TOOL}"
                             "${dump}" "${dirOn}.png" --pass-dump "${dirOn}" --stats ${args_${s}}
                     RESULT_VARIABLE rcOn OUTPUT_VARIABLE outOn ERROR_VARIABLE errOn)
     if(NOT rcOff EQUAL 0 OR NOT rcOn EQUAL 0)

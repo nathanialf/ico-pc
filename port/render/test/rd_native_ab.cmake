@@ -65,8 +65,12 @@ endforeach()
 # no start-up check of the table (ICO_RD_CHECKS_ONLY=none: the native draw's check is bracketed
 # outside it and runs, the volumes' entry's is the tool's own; the others cost about 25 s a run
 # and leave their units off in both arms alike)
+# Every batch of a kept command is drawn in both runs (ICO_RD_CULL_BATCH=0): rd_batch_cull.h tests
+# a code 32 command only where the native draw is off or refuses it, so the reference would count
+# fewer triangles than the native run, and the fixtures' generated positions put most code 36
+# batches past a clip plane.  The two together: rd_batch_cull_room, native draw on
 set(env ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
-        ICO_RD_VOLUME_FS=1 ICO_RD_CHECKS_ONLY=none)
+        ICO_RD_VOLUME_FS=1 ICO_RD_CHECKS_ONLY=none ICO_RD_CULL_BATCH=0)
 set(onRe "native draw: on: ([0-9]+) draws of mesh commands over ([0-9]+) replays from the meshes' own streams: ([0-9]+) triangles submitted, ([0-9]+) index values, ([0-9]+) vertex invocations at most, ([0-9]+) varying bytes a vertex")
 set(joinRe "native draw: on: [^\n]*\\| ([0-9]+) code 36 commands drawn once")
 set(preRe "native draw: [a-z]+: [^\n]*\\| the pre-pass ([0-9]+) entries, ([0-9]+) vertices, ([0-9]+) record bytes, ([0-9]+) dispatches of ([0-9]+) points a replay")

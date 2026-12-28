@@ -109,7 +109,10 @@ set(ndRe "stats: discard-free twins (on|off|held)[^:]*: ([0-9]+) draws through t
 # which is why a verdict taken as clean is byte for byte here.  Required:
 # the verdict "clean", every target byte for byte, and per fixture and
 # profile at least the clean_min=N of its list line of that class's draws
-# (a floor below what was measured).
+# (a floor below what was measured).  Both runs of this mode draw every batch
+# of a kept command (ICO_RD_CULL_BATCH=0): the fixtures' generated positions
+# put most of the camera rule's batches past a clip plane, where
+# rd_batch_cull.h leaves them out; MODE ab runs with that test, as play does.
 # the in-play judge's line (rd_ab.c rd_ab_stats_text): the twins' camera
 # rule class is a subject of its own (rd_ab_run.h RD_AB_ND_CAMERA), counted
 # at its arms only while it may be tried: the twins on and the clipper
@@ -118,7 +121,9 @@ set(ndRe "stats: discard-free twins (on|off|held)[^:]*: ([0-9]+) draws through t
 # counts with it, without one none
 set(camRe "discard-free twins, camera rule: ([0-9]+) replays with it, ([0-9]+) without")
 set(extraOn "")
+set(cullEnv "")
 if(MODE STREQUAL "clean")
+  set(cullEnv ICO_RD_CULL_BATCH=0)
   set(extraOn ICO_RD_VU_NODISCARD_CLIPPER=clean)
 endif()
 
@@ -130,7 +135,8 @@ function(ndRun dump p s value dir)
   if(value EQUAL 1)
     set(more ${extraOn})
   endif()
-  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${p}} ${more} ICO_RD_VU_NODISCARD=${value}
+  execute_process(COMMAND "${CMAKE_COMMAND}" -E env ${env_${p}} ${cullEnv} ${more}
+                          ICO_RD_VU_NODISCARD=${value}
                           "${TOOL}" "${dump}" /dev/null --pass-dump "${dir}" --stats --repeat 2
                           ${args_${s}}
                   RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)

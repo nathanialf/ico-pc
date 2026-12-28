@@ -24,6 +24,9 @@
 # actions and passes are the same at any size; the bench's replays cost a quarter) with
 # ICO_RD_CHECKS_ONLY=none (no floor row is a start-up check's unit; the baseline and the rows draw
 # with the other units off alike); described, not run: fx-shadow-wide (31 rows) and 3040x1440.
+# Every batch of a kept command is drawn (ICO_RD_CULL_BATCH=0): the fixture's generated positions
+# put all the meshes of lists 1 and 2 past a clip plane, where rd_batch_cull.h leaves them out and
+# their rows would have no draw to take away.
 # No device (77): SKIP.
 # -DTOOL=<rd_replay_tool> -DFIXTURE_TOOL=<rd_fixture_tool> -DFIXTURES=<the fixtures folder>
 # -DFIXTURE_HELPERS=<rd_fixture_helpers.cmake> -DLIST=<the list> -DOUT=<a folder>
@@ -35,7 +38,7 @@ file(MAKE_DIRECTORY "${OUT}")
 rd_fixture_list("${LIST}" names)
 set(names fx-deja) # the short form
 set(envs ICO_VK_FAKE_LIMITS=moltenvk ICO_VK_FAKE_NO_DST=1 ICO_RD_PASS_AREA=on
-         ICO_RD_BENCH_ROWS=floor ICO_RD_CHECKS_ONLY=none)
+         ICO_RD_BENCH_ROWS=floor ICO_RD_CHECKS_ONLY=none ICO_RD_CULL_BATCH=0)
 set(args --enhanced --resolution 1520x720 --full-height --present 1520x720) # the short form
 set(failures 0)
 set(first TRUE)

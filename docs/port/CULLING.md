@@ -180,7 +180,9 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   A command with no batch left becomes a NOP like any other skipped one (`skipped batch by batch` in
   the tool's `cull why`). So counts one the occlusion test had hidden first: it is skipped either
   way, and the occlusion test saved nothing by it (`rd__bc_nothing_left`, the same question with
-  nothing written, ended by the first batch that draws). Where the batches left follow one another, the command's range is
+  nothing written, ended by the first batch that draws). Only a code 36 command past the clip
+  planes meets this: one that reaches the picture's edge is never hidden (`rd__vis_hiz_raster`
+  covers no cell there). Where the batches left follow one another, the command's range is
   narrowed, in the vertex pre-pass too. Where one between them is left out, the index lists of the
   batches left are copied by the CPU, in their order, into the upload ring and drawn from there. A
   command is therefore never more draws than it was, whatever the pattern of its batches, and there

@@ -674,10 +674,15 @@ static void additions(float scale, uint32_t *number)
                 CHECK((add != ADD_MARKS && add != ADD_PLANE) || !same(&plain, &off),
                       "%s, code %d: %s changed nothing", p->name, code ? 32 : 36, kAdd[add]);
                 CHECK((vel[0] == NULL) == (vel[1] == NULL) && n[0] == n[1] &&
-                          (!vel[0] ||
-                           (moved[0] > 0 && memcmp(vel[0], vel[1], n[0] * sizeof(float)) == 0)),
+                          (!vel[0] || memcmp(vel[0], vel[1], n[0] * sizeof(float)) == 0),
                       "%s, code %d: VELOCITY differs with the test (%u and %u texels)", p->name,
                       code ? 32 : 36, moved[0], moved[1]);
+                /* its draws come from the vertex pre-pass's records
+                   (rd_replay_vu_passes.inc vuVelWanted): with the pre-pass
+                   off (OpenGL ES's default) every texel stays 0 */
+                CHECK(!vel[0] || (moved[0] > 0) == g_rd.vuPrepass,
+                      "%s, code %d: %u texels in VELOCITY with the pre-pass %s", p->name,
+                      code ? 32 : 36, moved[0], g_rd.vuPrepass ? "on" : "off");
                 free(vel[0]);
                 free(vel[1]);
             }

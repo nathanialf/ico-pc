@@ -13,7 +13,8 @@
 # The path ran: each run's stats name the path the environment asked for
 # (rd_fog_path.c rd__fog_path_init: ICO_RD_DEPTH_COPY 0 inplace, else copy;
 # ICO_RD_FOG_PATH=buffer buffer), the run through the copy shows the fixture's
-# declared quantities (the list line's words: the aura's paste drawn), and one
+# declared quantities (the list line's words: the aura's paste drawn, by its band as
+# every class draws it), and one
 # more run through the copy with its reads sabotaged (ICO_RD_FOG_SABOTAGE=copy:
 # the shader's depth reads give 0, the fog's index 0 everywhere) must give a
 # SCENE that differs from the copy's: the fog drew, and what it read of the
@@ -72,7 +73,7 @@ foreach(fx IN LISTS fixtures)
       math(EXPR failures "${failures} + 1")
     endif()
     if(mode STREQUAL "1")
-      rd_fixture_require(${fx} "${out}" draws aura_pastes_whole)
+      rd_fixture_require(${fx} "${out}" draws aura_paste_split)
     endif()
   endforeach()
   execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${o}/scene-copy1.png"
