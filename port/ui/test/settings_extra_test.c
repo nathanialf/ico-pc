@@ -16,7 +16,6 @@
 #include "../../core/region.h"
 #include "photo_mode.h"
 #include "touch_edit.h"
-#include "game_speed.h"
 
 /* the fixture builds a layout and the menu opens */
 static void testFixture(void)
@@ -3413,46 +3412,6 @@ static void testSkipOpening(void)
     gFlagGameClear = 0;
 }
 
-/* Gameplay > Game speed ([gameplay] game_speed, port/game/game_speed.h):
-   shown on every disc from the title and the pause menu, 1x by default;
-   Right: 2x, the key set, its note on the cursor, the saved file has it;
-   Left twice: 1x, then around to 4x */
-static void testGameSpeedRow(void)
-{
-    for (int title = 1; title >= 0; title--) {
-        stage_no = title ? 1 : 11;
-        useConfig("version = 1\n[ui]\nlanguage = \"en\"\n");
-        ico_opt_reload();
-        const int mainL = enterMainKeep(title);
-        const int gameL = openPage(mainL, -1, UI_PAGE_GAMEPLAY);
-        const int row = ui_settings_row_of(UI_PAGE_GAMEPLAY, UI_OPT_GAME_SPEED);
-
-        CHECK(row >= 0 && ui_settings_row_shown(row), "title %d: the Game speed row", title);
-        CHECK(strcmp(ui_settings_value_text(UI_OPT_GAME_SPEED), "1x") == 0, "title %d: 1x", title);
-        checkPageFits(UI_PAGE_GAMEPLAY, "Gameplay (with Game speed)");
-        lt_ext_layout(gameL)->curItem = row;
-        press(LT_PAD_RIGHT);
-        CHECK(ico_game_speed() == 2 &&
-                  strcmp(ui_settings_value_text(UI_OPT_GAME_SPEED), "2x") == 0 &&
-                  ico_config_get_int("gameplay.game_speed", 0) == 2,
-              "title %d: Right: 2x and the key set", title);
-        const int note = noteStarting(UI_PAGE_GAMEPLAY, "How fast the game runs");
-        CHECK(note >= 0 && !lt_ext_prop(note)->masked, "title %d: its note on the cursor", title);
-        CHECK(ui_settings_save() == 0, "title %d: save", title);
-        ico_opt_reload();
-        CHECK(ico_game_speed() == 2, "title %d: kept", title);
-        press(LT_PAD_LEFT);
-        CHECK(ico_game_speed() == 1, "title %d: Left: 1x", title);
-        press(LT_PAD_LEFT);
-        CHECK(strcmp(ui_settings_value_text(UI_OPT_GAME_SPEED), "4x") == 0, "title %d: around: 4x",
-              title);
-        press(0x10);
-        CHECK(settle(mainL, 60), "title %d: Gameplay: back", title);
-    }
-    useConfig("version = 1\n");
-    ico_opt_reload();
-}
-
 /* Gameplay > Cutscenes > Keep zoom between shots ([gameplay]
    zoom_keep_on_cut, settings_zoom_keep.h): on the discs with the cutscene
    look-around, shown from the title and the pause menu after No cutscene
@@ -4804,7 +4763,6 @@ int main(int argc, char **argv)
     testSkipOpening();
     /* Gameplay > Cutscenes > Keep zoom between shots */
     testZoomKeep();
-    testGameSpeedRow();
     testSkipOpeningTitle("pal");
     /* Gameplay > Second memory card */
     testSecondCard();

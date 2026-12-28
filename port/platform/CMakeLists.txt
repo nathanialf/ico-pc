@@ -362,7 +362,8 @@ endif()
 # bound; the display's mode in either orientation; the lines' words
 # speed_group: Game speed (speed_group.h): the steps of a pace at 1x to 4x, 1x
 # the schedule without it, a slow device's factor, the switch, the picture
-# gate's due time and one picture a period, the block's words
+# gate's due time and one picture a period, the block's words, the pictures a
+# second at 2x to 4x against 1x's by the step's cost
 foreach(t sched fiber fps_counter arena diag hotkeys pace_policy pace_loop perf_block lifecycle pump_watch ico_thread
           gpu_hang diag_patience state_fiber state_frames state_guard state_proc state_port state_name state_leftover state_registry pipeline_skip
           memory_floor present_fallback frame_mailbox display_rate present_hist present_stall_block gpu_sysfs
@@ -1172,6 +1173,25 @@ target_include_directories(gl_switch_rule_test PRIVATE ${CMAKE_CURRENT_SOURCE_DI
 target_compile_definitions(gl_switch_rule_test PRIVATE ICO_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 if(ICO_RUN_TESTS)
     add_test(NAME gl_switch_rule COMMAND gl_switch_rule_test)
+endif()
+
+# window_speed: Game speed's window side (window_speed.c) over the real rules
+# (speed_group.c, game_speed.c, mouse_look.c), the game's two control switches,
+# its streams, the audio and the mark faked: the speed in force only while the
+# player has the controls, on every disc; a voice begun in play; the audio's
+# vsyncs over a group; window_host.c's calls (read from its source). CPU only.
+add_executable(window_speed_test test/window_speed_test.c window_speed.c host_config.c)
+target_compile_options(window_speed_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})
+target_include_directories(window_speed_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_SOURCE_DIR}/port/input" "${CMAKE_SOURCE_DIR}/port/game" "${CMAKE_SOURCE_DIR}/port/ui")
+target_compile_definitions(window_speed_test PRIVATE
+    ICO_WINDOW_HOST_SRC="${CMAKE_SOURCE_DIR}/port/platform/window_host.c")
+target_link_libraries(window_speed_test PRIVATE ico_input ico_options ico_region ico_platform)
+if(NOT WIN32)
+    target_link_libraries(window_speed_test PRIVATE m)
+endif()
+if(ICO_RUN_TESTS)
+    add_test(NAME window_speed COMMAND window_speed_test)
 endif()
 
 # An rc build's remote (docs/port/ANDROID_REMOTE.md): its commands' parser,

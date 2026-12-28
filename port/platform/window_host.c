@@ -3773,7 +3773,7 @@ int ico_window_pump(void)
 
             capture_state(&cs);
             ico_input_sdl_set_touch_scene(cs.layout == ICO_CAPTURE_LAYOUT_SCENE || cs.movie);
-            window_speed_play(ico_start_opens_pause(&cs) && !ui_state_key_busy());
+            window_speed_play(&cs, ui_state_key_busy());
         }
         pointer_visibility(); /* the pointer in the menus */
         pump_slow("captures and the pointer", t1);
@@ -5470,7 +5470,7 @@ void ico_window_pace(int hz)
     const Uint64 now = SDL_GetTicksNS();
     const uint64_t cpuNow = cpu_place_thread_cpu_ns();
 
-    if (window_speed_more(now, s_deadline, window_period_ns(hz))) {
+    if (window_speed_more(now, s_deadline, window_period_ns(hz), window_speed_pictures(hz))) {
         /* Game speed: another step before this pace (speed_group.h); the
            step time below is then the group's */
         s_pres.statVsyncs++;
@@ -5543,6 +5543,7 @@ void ico_window_pace(int hz)
         s_pres.pipeCreates = rs != NULL ? rs->pipelineCreates : 0;
     }
     s_pres.paceEnd = SDL_GetTicksNS();
+    window_speed_start(s_pres.paceEnd);
     s_pres.paceEndCpuNs = cpu_place_thread_cpu_ns();
     /* the step starts now: how late against when it was due (the
        deadline, or under the vsync lock the vblank it follows) */

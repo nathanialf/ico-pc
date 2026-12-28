@@ -33,12 +33,14 @@
 
 #include "typedef.h"
 #include "s_init.h"
+#include "adpcm_init.h"
 #include "../core/region.h" /* ico_region_cur */
 #include "../audio/mix_gain.h"
 #include "voice_bank.h"
 
-#define SE_BANK 11 /* SqEntry.bank of an effect bank */
-#define MAX_ROWS 8 /* rows naming the voice bank's file kept */
+#define SE_BANK 11       /* SqEntry.bank of an effect bank */
+#define STREAM_BANK 0x11 /* and of a disc stream (adpcm_init.c adpcmDataSet) */
+#define MAX_ROWS 8       /* rows naming the voice bank's file kept */
 #define VOICE_FILE "com_v.hd"
 
 static const IcoRegionInfo *s_region; /* the disc the rows were read for */
@@ -118,6 +120,18 @@ int ico_voice_bank_is_vab(int vabid)
         }
     }
     return 0;
+}
+
+int ico_voice_plays_once(int no)
+{
+    const IcoRegionInfo *r = ico_region_cur();
+    int key = (no & 0xFFFF) | STREAM_BANK << 16;
+    const SqEntry *e = soundDataAreaSearch(&key);
+
+    if (e == NULL || e->stream == NULL || e->stream->used == 0 || e->stream->loopNum == 0) {
+        return 0;
+    }
+    return r == NULL || no < r->stream_voice_first || no > r->stream_voice_last;
 }
 
 void ico_voice_bank_install(void)

@@ -806,14 +806,15 @@ switches achievements off.
   times faster while you play, handy for long walks. It starts when you are
   back in the game, and a small **2x**, **3x** or **4x** at the top of the
   screen shows while it does. Cutscenes, films, loading, menus and photo mode keep
-  their normal speed, and your speed comes back by itself after them. Music and voices
+  their normal speed, and so do moments in play where somebody speaks and the
+  game waits for it. Your speed comes back by itself after them. Music and voices
   from the disc play at their normal speed; footsteps, blows and other sounds
   the game makes as it goes come sooner. Everything the game counts runs
   faster too, such as the time you have to pull Yorda out of a hole, so
   that is shorter in real time. Achievements stay on. If your device
   is not quick enough for the speed you chose, the game runs as fast as it
   can. The **Fast forward** shortcut (F8 at first,
-  [Controls](#controls)) switches between 1x and the speed you chose last;
+  [Controls](#controls)) switches between 1x and the speed above 1x you last left this row at;
   with a touch screen alone, use this row.
 - **Light sword colour:** Original or Red. The light sword of a finished game
   leaves a pale trail when it swings; the game also has a red twin of it that

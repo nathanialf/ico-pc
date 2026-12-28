@@ -1006,5 +1006,5 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_STATES_BROUGHT_BACK] = "スロット%dを前のステートに戻しました",
     [UI_STR_OPT_GAME_SPEED] = ("ゲームの速さ"),
     [UI_STR_GAME_SPEED_NOTE] =
-        ("プレイ中のゲームの速さです。ムービーとメニューはいつもの速さのままです。ショートカットの倍速でオンとオフを切り替えられます。"),
+        ("プレイ中の速さです。ムービーとメニューは元の速さのままです。ショートカットの倍速で切り替えられます。"),
 };

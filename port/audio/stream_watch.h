@@ -55,6 +55,12 @@
    (0x3E) for voices[0]. */
 void ico_audio_stream_watch(int slot, int no, const int *voices, int n, int data_bytes);
 
+/* The stream whose voices were keyed on last in the game's slot (0, 1) and
+   have not been stopped: the number of its open, counted from 1 over the run
+   (another open of the same stream has another), its stream number in *no;
+   0 none.  Game speed asks (port/platform/window_speed.h). */
+unsigned int ico_audio_stream_keyed(int slot, int *no);
+
 /* The heartbeat's part (no leading separator): `adpcm: 43@2 vol .../...
    env .../..., -`. */
 void ico_audio_stream_status(char *out, size_t size);

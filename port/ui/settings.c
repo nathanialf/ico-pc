@@ -2904,7 +2904,8 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
 int ui_settings_save(void)
 {
     int r = 0;
-    ico_video_settle_now(); /* the page closes, or the program: the last press in force */
+    ico_video_settle_now();  /* the page closes, or the program: the last press in force */
+    ico_game_speed_settle(); /* and the speed it was left at is Fast forward's */
     if (s_dirtyBindings) {
         IcoBindings *b = ico_input_live_bindings();
         if (ico_input_write_bindings(b) < 0) {

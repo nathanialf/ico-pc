@@ -708,6 +708,41 @@ void rd__velocity_attach(RdFrame *f, int keep)
     blockLog();
 }
 
+/* the last cut closed and not looked at by a present yet: its frame's
+ * RdFrame.serial (0: none) and reason (rd__velocity_closed) */
+static uint32_t s_cutSerial;
+static int s_cutWhy;
+
+void rd__velocity_dropped(const RdFrame *f)
+{
+    if (!rd__velocity_on() || f->keep) {
+        return; /* a keep frame's attach forgot already (rd__velocity_keep) */
+    }
+    const int why = rd__velocity_cut_why(f);
+    if (why >= 0) {
+        rd__velocity_forget_as(why);
+    } else if (s_st.reset) {
+        rd__velocity_forget_as(s_why); /* f was to begin the history */
+    }
+}
+
+void rd__velocity_closed(const RdFrame *f)
+{
+    const int why = rd__velocity_on() ? rd__velocity_cut_why(f) : -1;
+    if (why >= 0) {
+        s_cutSerial = f->serial;
+        s_cutWhy = why;
+    }
+}
+
+void rd__velocity_shown(const RdFrame *f)
+{
+    if (s_cutSerial != 0 && s_cutSerial != f->serial) {
+        rd__velocity_forget_as(s_cutWhy);
+    }
+    s_cutSerial = 0;
+}
+
 /* ------------------------------------------------------- the GPU side */
 
 static struct {

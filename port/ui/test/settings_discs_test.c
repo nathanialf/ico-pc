@@ -382,9 +382,9 @@ static void checkHintRemap(const Expect *e)
     }
     CHECK(strcmp(curText(remapL), "Right stick right") == 0,
           "%s: the 24th row is the right stick's Right (\"%s\")", e->slug, curText(remapL));
-    static const char *const kAfter[] = {"Save state", "Quick save", "Load state",
-                                         "Save states page", "Achievements page"};
-    for (int i = 0; i < 5; i++) {
+    static const char *const kAfter[] = {"Save state",       "Quick save",        "Load state",
+                                         "Save states page", "Achievements page", "Fast forward"};
+    for (int i = 0; i < 6; i++) {
         press(0x4000);
         CHECK(strcmp(curText(remapL), kAfter[i]) == 0, "%s: then %s (\"%s\")", e->slug, kAfter[i],
               curText(remapL));

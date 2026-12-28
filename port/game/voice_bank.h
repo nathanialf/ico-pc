@@ -22,6 +22,11 @@ int ico_voice_bank_is_vab(int vabid);
 /* The label the game's tables give the effect a vab's program and tone is
    (sound_name_live.c); 0 where they name none */
 int ico_sound_name(int vab, int prog, int tone, char *buf, size_t size);
+/* Whether the game has disc stream `no` open to be played to its end once: a
+   scene's or a script's voice, a one-time cue; 0 for one that loops (music,
+   thunder, the sea) and for Yorda's hint voices, which nothing waits on.
+   Game speed asks (port/platform/window_speed.h). */
+int ico_voice_plays_once(int no);
 /* Installs ico_voice_bank_is_vab as the gains' voice test (host_loop.c). */
 void ico_voice_bank_install(void);
 

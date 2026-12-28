@@ -352,6 +352,10 @@ ico_settings_test(settings_step_test test/settings_step_test.c)
 # the program is left (video_options.c ico_video_choose); no disc's numbers
 # in it, so the European run alone
 ico_settings_test(settings_settle_test test/settings_settle_test.c PAL_ONLY)
+# settings_speed_test: Gameplay > Game speed (game_speed.h), what the Fast
+# forward shortcut turns on once the row is left, and Remap controls'
+# Shortcuts rows (settings_remap.c; those on every disc)
+ico_settings_test(settings_speed_test test/settings_speed_test.c)
 # settings_backup_test: Extras > Back up your data and Restore from a backup
 # (settings_backup.c) over a fake host: the rows, the confirmations, the
 # backup read and the end popups
@@ -407,6 +411,9 @@ if(ICO_RUN_TESTS)
                  COMMAND settings_states_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
         add_test(NAME settings_state_key_${_slug}
                  COMMAND settings_state_key_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
+        # Remap controls' Shortcuts rows on the disc
+        add_test(NAME settings_speed_${_slug}
+                 COMMAND settings_speed_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
         # the marks on the disc's pages
         add_test(NAME settings_marks_${_slug}
                  COMMAND settings_marks_test "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
@@ -453,6 +460,8 @@ if(ICO_RUN_TESTS)
                          settings_difficulty settings_difficulty_jpn settings_difficulty_kor
                          settings_difficulty_cn settings_difficulty_ntsc settings_difficulty_aug6
                          settings_difficulty_jun26 settings_pads settings_settle
+                         settings_speed settings_speed_jpn settings_speed_kor settings_speed_cn
+                         settings_speed_ntsc settings_speed_aug6 settings_speed_jun26
                          settings_marks settings_marks_jpn settings_marks_kor settings_marks_cn
                          settings_marks_ntsc settings_marks_aug6 settings_marks_jun26
                          PROPERTIES RESOURCE_LOCK settings_toml)

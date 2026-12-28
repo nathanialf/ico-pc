@@ -47,7 +47,6 @@ int ico_game_speed_fast(void)
 void ico_game_speed_set(int speed, int by)
 {
     const int was = ico_game_speed();
-    const int fast = ico_game_speed_fast(); /* before the change: it may follow the old speed */
     const int now = speed < ICO_GAME_SPEED_MIN   ? ICO_GAME_SPEED_MIN
                     : speed > ICO_GAME_SPEED_MAX ? ICO_GAME_SPEED_MAX
                                                  : speed;
@@ -55,15 +54,22 @@ void ico_game_speed_set(int speed, int by)
     if (now == was) {
         return;
     }
+    (void)ico_game_speed_fast(); /* read before the change: without a key it is the old speed */
     s_gameSpeedNow = now;
     (void)ico_config_set_int("gameplay.game_speed", now);
-    s_gameSpeedFast = now > ICO_GAME_SPEED_MIN ? now : fast;
-    if (ico_config_get_int("gameplay.fast_forward_speed", ICO_GAME_SPEED_FAST_DEFAULT) !=
-        s_gameSpeedFast) {
-        (void)ico_config_set_int("gameplay.fast_forward_speed", s_gameSpeedFast);
-    }
     fprintf(stderr, "speed: %dx to %dx (%s)\n", was, now,
             by == ICO_GAME_SPEED_BY_SHORTCUT ? "shortcut" : "menu");
+}
+
+void ico_game_speed_settle(void)
+{
+    const int now = ico_game_speed();
+    const int fast = now > ICO_GAME_SPEED_MIN ? now : ico_game_speed_fast();
+
+    s_gameSpeedFast = fast;
+    if (ico_config_get_int("gameplay.fast_forward_speed", ICO_GAME_SPEED_FAST_DEFAULT) != fast) {
+        (void)ico_config_set_int("gameplay.fast_forward_speed", fast);
+    }
 }
 
 void ico_game_speed_step(int dir)
@@ -78,6 +84,7 @@ void ico_game_speed_step(int dir)
 
 int ico_game_speed_toggle(void)
 {
+    ico_game_speed_settle(); /* a speed from the file alone, or a row never left */
     ico_game_speed_set(ico_game_speed() > ICO_GAME_SPEED_MIN ? ICO_GAME_SPEED_MIN
                                                              : ico_game_speed_fast(),
                        ICO_GAME_SPEED_BY_SHORTCUT);

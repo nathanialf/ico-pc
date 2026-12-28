@@ -3084,7 +3084,8 @@ static void originalPicture(const RdFrame *f)
     const bool goComes = s_goComes;
     s_goComes = false;
     if (rd__layout_stale(f)) {
-        return; /* recorded for the layout before the change at this flip */
+        rd__velocity_dropped(f); /* its camera cut is the next picture's */
+        return;                  /* recorded for the layout before the change at this flip */
     }
     /* what is busy (rd.h RD_BUSY_*): the 10 s line's skips by cause */
     int busyBy, gate;
@@ -3099,7 +3100,9 @@ static void originalPicture(const RdFrame *f)
     } while (gate == RD_GATE_WAIT); /* the picture before has a moment left to end in */
     s_askedMs = asked ? rd__now_ms() - askedAt : 0.0;
     if (gate != RD_GATE_PRESENT) {
-        /* the window's skip: the last picture stays */
+        /* the window's skip: the last picture stays; f's camera cut is the
+         * next picture's */
+        rd__velocity_dropped(f);
         postNote(f->number, gate == RD_GATE_BUSY ? RD_POST_SKIP_BUSY : RD_POST_SKIP_LATE, 0.0, 0.0,
                  false, busyBy);
         return;
@@ -3232,6 +3235,8 @@ void rd_end_frame(int keep)
      * with it off the frame is replayed and presented once from here */
     if (!rd_interpolation_active()) {
         rd__velocity_attach(f, f->keep); /* VuPrevCB: the tick before's (rd_velocity.h) */
+    } else {
+        rd__velocity_closed(f); /* its cut, should no present show it */
     }
     if (g_rd.hasDevice && !rd_interpolation_active()) {
         originalPicture(f);
