@@ -23,7 +23,8 @@
  *             present showed); the wall's cut keeps its reason, a new history
  *             the dropped frame was to begin too; after frames without a cut
  *             left out, one or more in a row, the next moves from the last
- *             one shown
+ *             one shown; a cut closed beside a present under way is the next
+ *             present's
  * On a device (skipped without one):
  *   pixels    the moving mesh into SCENE with depth writes at Original 1x:
  *             VELOCITY at a pixel inside it is (-8, 0) (w 1), outside it 0
@@ -315,6 +316,14 @@ static float moveOf(const RdFrame *f)
     return prev ? blockOf(f->payload + c->u[1])[19][0] - blockOf(prev)[19][0] : NAN;
 }
 
+/* the last closed frame's first present, as rd_present and rd_present_post
+ * begin it: the last cut closed handed over, then looked at */
+static void firstPresent(void)
+{
+    rd__velocity_hand_over();
+    rd__velocity_shown(rd__last_frame());
+}
+
 static void testDropped(RdMesh moving, RdMesh fresh)
 {
     /* interpolation off: the attach is rd_end_frame's, the window's skip
@@ -368,20 +377,35 @@ static void testDropped(RdMesh moving, RdMesh fresh)
             continue;
         }
         const RdFrame *cur = rd__last_frame();
-        rd__velocity_shown(cur);
+        firstPresent();
         const RdFrame *f = rd__interp_frame(rd__prev_frame(), cur, 1.0f, 1, NULL);
         CHECK(pairsNow(f) == (k == 0 || k == 3 ? 0 : 1), "dropped: tick %d presented: %d", k,
               pairsNow(f));
     }
     /* a cut that is shown is its own frame's alone */
     tick(moving, fresh, 104.0, 0, 1);
-    rd__velocity_shown(rd__last_frame());
+    firstPresent();
     CHECK(pairsNow(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 1.0f, 1, NULL)) == 0,
           "dropped: the cut shown resets");
     tick(moving, fresh, 112.0, 0, 0);
-    rd__velocity_shown(rd__last_frame());
+    firstPresent();
     CHECK(pairsNow(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 1.0f, 1, NULL)) == 1,
           "dropped: and the tick after it pairs");
+    /* a cut that closes beside the present of the tick before it, handed over
+     * already, and is then left out: that present neither takes nor ends it */
+    tick(moving, fresh, 120.0, 0, 0);
+    const RdFrame *handed = rd__last_frame();
+    rd__velocity_hand_over();
+    tick(moving, fresh, 128.0, 0, 1);
+    rd__velocity_shown(handed);
+    tick(moving, fresh, 136.0, 0, 0);
+    firstPresent();
+    CHECK(pairsNow(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 1.0f, 1, NULL)) == 0,
+          "dropped: a cut closed beside a present is the next one's");
+    tick(moving, fresh, 144.0, 0, 0);
+    firstPresent();
+    CHECK(pairsNow(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 1.0f, 1, NULL)) == 1,
+          "dropped: and the tick after it pairs again");
     g_rd.settings.interpolate = was;
     rd__velocity_set(false);
 }
