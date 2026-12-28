@@ -10,7 +10,7 @@ static struct {
     bool gameScales; /* the disc's own code scales K */
     /* the log: one line a zoom, at its end, the first RD_TEX_ZOOM_LINES */
     float most;
-    uint32_t scaled, lines;
+    uint32_t scaled, own, kept, lines;
     int32_t kFrom, kTo; /* the nearest level's K at the zoom's peak */
 } s;
 
@@ -39,12 +39,14 @@ static void logZoom(void)
                     (double)s.most);
         } else {
             rd__log("textures: zoomed view over, at most %.0f %%: the texture level followed the "
-                    "zoom for %u texture binds (K %d as %d at the most)",
-                    (double)s.most, s.scaled, s.kFrom, s.kTo);
+                    "zoom for %u texture binds (K %d as %d at the most); %u binds of textures "
+                    "whose levels are pictures of their own kept the disc's level, %u bound "
+                    "after a draw kept the level of the texture before",
+                    (double)s.most, s.scaled, s.kFrom, s.kTo, s.own, s.kept);
         }
     }
     s.most = 0.0f;
-    s.scaled = 0;
+    s.scaled = s.own = s.kept = 0;
     s.kFrom = s.kTo = 0;
 }
 
@@ -67,22 +69,97 @@ float rd__tex_zoom_camera(const RdCamera *cam)
     return rd__tex_zoom_now();
 }
 
-uint32_t rd__tex_zoom_record(uint32_t tex1Lod)
+void rd__tex_zoom_record(RdCmd *c)
 {
-    const float percent = rd__tex_zoom_now();
-    const int32_t k = RD_TEX1_K(tex1Lod);
-    if (s.gameScales || percent == 100.0f || k == 0) {
-        return tex1Lod;
+    if (!s.fn) {
+        return;
     }
-    const int32_t z = rd_tex_zoom_k(k, percent);
-    if (rd_tex1_mipmapped(tex1Lod)) {
-        s.scaled++;
-        if (z < s.kTo) {
-            s.kFrom = k;
-            s.kTo = z;
+    c->b[2] = 1;
+    if (!s.gameScales) {
+        c->f[0] = rd__tex_zoom_now(); /* K is the record's until the frame closes */
+    }
+}
+
+/* levels that are pictures of their own (rd_internal.h RdTexRec.gsLevels):
+   a finer one is another picture, on the discs that leave K alone a dark
+   one where the mist and the light shafts are drawn from the bright */
+static bool ownLevels(uint32_t tex)
+{
+    const RdTexRec *t = rd__tex_rec(tex);
+    return t && t->kind == RD_TEXKIND_IMAGE && !t->replacement && t->gsLevels > 1 && !t->gsReduced;
+}
+
+/* the filter command the pass is at: its fields as recorded, the zoom it
+   was recorded under, and what the pass made of it */
+typedef struct Open {
+    RdCmd *c;
+    uint32_t raw;
+    float percent;
+    bool own, drawn;
+} Open;
+
+static void openSet(Open *o, bool own)
+{
+    o->own = own;
+    o->c->b[2] = own ? 0 : 1;
+    o->c->u[0] =
+        own ? o->raw : rd_tex1_with_k(o->raw, rd_tex_zoom_k(RD_TEX1_K(o->raw), o->percent));
+}
+
+static void openDone(Open *o)
+{
+    if (o->c && o->percent != 100.0f && rd_tex1_mipmapped(o->raw) && RD_TEX1_K(o->raw) != 0) {
+        const int32_t k = RD_TEX1_K(o->raw), z = RD_TEX1_K(o->c->u[0]);
+        if (o->own) {
+            s.own++;
+        } else {
+            s.scaled++;
+            if (z < s.kTo) {
+                s.kFrom = k;
+                s.kTo = z;
+            }
         }
     }
-    return rd_tex1_with_k(tex1Lod, z);
+    o->c = NULL;
+}
+
+void rd__tex_zoom_close(RdFrame *f)
+{
+    if (!s.fn || s.gameScales) {
+        return;
+    }
+    Open o = {0};
+    uint32_t tex = f->startState.tex;
+    bool on = f->startState.ds.texEnabled != 0;
+    for (int l = rd__first_list((int)f->keep); l < RD_LIST_COUNT; l++) {
+        RdCmdList *cl = &f->lists[l];
+        for (uint32_t i = 0; i < cl->count; i++) {
+            RdCmd *c = &cl->cmds[i];
+            if (c->type == RDC_FILTER) {
+                openDone(&o);
+                if (c->f[0] > 0.0f) {
+                    o = (Open){c, c->u[0], c->f[0], false, false};
+                    c->f[0] = 0.0f;
+                    openSet(&o, on && ownLevels(tex));
+                }
+            } else if (c->type == RDC_TEXTURE) {
+                tex = c->u[0];
+                on = true;
+                if (o.c && ownLevels(tex) != o.own) {
+                    if (!o.drawn) {
+                        openSet(&o, !o.own);
+                    } else if (o.percent != 100.0f) {
+                        s.kept++; /* drawn with already: the K of the texture before */
+                    }
+                }
+            } else if (c->type == RDC_TEXTURE_OFF) {
+                on = false;
+            } else if (o.c && on && !rd__cmd_is_state(c->type) && c->type != RDC_NOP) {
+                o.drawn = true;
+            }
+        }
+    }
+    openDone(&o);
 }
 
 uint32_t rd__tex_zoom_between(uint32_t tex1Lod, float from, float to)
@@ -93,6 +170,14 @@ uint32_t rd__tex_zoom_between(uint32_t tex1Lod, float from, float to)
     const float z = (float)RD_TEX1_K(tex1Lod) * (to / from);
     const int32_t k = z <= -2048.0f ? -2048 : z >= 2047.0f ? 2047 : (int32_t)floorf(z + 0.5f);
     return rd_tex1_with_k(tex1Lod, k);
+}
+
+uint32_t rd__tex_zoom_state(const RdStateBlock *st, float from, float to)
+{
+    if (s.fn && !s.gameScales && st->ds.texEnabled && ownLevels(st->tex)) {
+        return st->tex1Lod;
+    }
+    return rd__tex_zoom_between(st->tex1Lod, from, to);
 }
 
 float rd__tex_zoom_blend(RdFrame *out, const RdFrame *prev, const RdFrame *cur, float t)
@@ -107,7 +192,7 @@ float rd__tex_zoom_blend(RdFrame *out, const RdFrame *prev, const RdFrame *cur, 
         RdCmdList *cl = &out->lists[l];
         for (uint32_t i = 0; i < cl->count; i++) {
             RdCmd *c = &cl->cmds[i];
-            if (c->type == RDC_FILTER) {
+            if (c->type == RDC_FILTER && c->b[2]) {
                 c->u[0] = rd__tex_zoom_between(c->u[0], b, z);
             }
         }

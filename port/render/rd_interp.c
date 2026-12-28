@@ -4727,8 +4727,7 @@ static void unmatchedPass(const RdFrame *prev, const RdFrame *cur, float t)
     if (s_umInsN) {
         statesAt(prev, s_umQ, s_umInsN, s_umWant);
         for (uint32_t i = 0; i < s_umInsN; i++) { /* at the picture's zoom, as cur's are */
-            s_umWant[i].tex1Lod =
-                rd__tex_zoom_between(s_umWant[i].tex1Lod, prev->texZoom, s_texZoom);
+            s_umWant[i].tex1Lod = rd__tex_zoom_state(&s_umWant[i], prev->texZoom, s_texZoom);
         }
     }
     /* the same draw under another key in each tick: cur's whole, prev's

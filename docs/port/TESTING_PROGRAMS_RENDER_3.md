@@ -821,6 +821,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   `rd_tex_zoom_gles`; 77 without a device, after the record checks): a wall with K -148 and MMIN 3 at
   distances of level 0.5 to 0.9 is at level 0 with the smooth filter at 296 %, by one TEX1 whether
   the port or the disc's own code scaled K; at 100 % every bit of TEX1 is kept; a picture between two
-  ticks has K at the zoom between theirs, an inserted draw's too; drawn, the wall enlarged has hard
-  steps at its distance's level and none with the rule; under Trilinear and Anisotropic the zoom
-  changes no byte.
+  ticks has K at the zoom between theirs, and the draw of the tick before alone is put in before the
+  half with its own; a texture whose levels are pictures of their own keeps the disc's K at 112 to
+  296 % and between two ticks, whichever of TEX1 and the texture is recorded first, while one whose
+  levels are reductions of its base is scaled; drawn, the wall enlarged has hard steps at its
+  distance's level and none with the rule, and the texture with levels of its own has at 296 % the
+  bytes of 100 %; under Trilinear and Anisotropic the zoom changes no byte.

@@ -85,7 +85,7 @@ typedef struct RdPlanKey {
     uint32_t depthFmt;  /* RhiFormat */
     uint32_t sx, sy;    /* the colour target's scale, its float's bits */
     uint32_t texRec;    /* under TME: 1 a record | kind << 8 | format << 16 | src << 24 */
-    uint32_t texRec2;   /* under TME: replacement | gsLevels << 8 */
+    uint32_t texRec2;   /* under TME: replacement | gsLevels << 8 | gsReduced << 16 */
     uint32_t flags;     /* the renderer's and the replay's booleans (rd_cmd_skip.c) */
     uint32_t modes;     /* dstMode | passSamples << 8 */
     uint32_t preset;    /* RdPreset */

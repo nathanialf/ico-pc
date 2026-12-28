@@ -79,7 +79,8 @@ typedef enum RdCmdType {
     RDC_PABE,        /* b[0] */
     RDC_COLCLAMP,    /* b[0] */
     RDC_TEXA,        /* b[0] RdTexA */
-    RDC_FILTER,      /* b[0] mag, b[1] min (TEX1); u[0] TEX1's mipmap fields (rd_tex1_lod) */
+    RDC_FILTER,      /* b[0] mag, b[1] min (TEX1); u[0] TEX1's mipmap fields (rd_tex1_lod);
+                      * b[2] K follows the view's zoom (rd_tex_zoom.h) */
     RDC_WRAP,        /* b[0] s, b[1] t (CLAMP) */
     RDC_TEXTURE,     /* u[0] RdTex id, b[0] RdTexFn, b[1] RdTcc; TME on */
     RDC_TEXTURE_OFF, /* TME off */

@@ -3210,6 +3210,7 @@ void rd_end_frame(int keep)
     }
     f->camera.freeCamera = f->freeCamera ? 1 : 0;
     rd__frame_head_resolve(f, f->keep); /* the flip's head in the first replayed list */
+    rd__tex_zoom_close(f);              /* K under the view's zoom, by each draw's texture */
     for (uint32_t i = 0; i < f->tempCount; i++) {
         RdTargetRec *t = rd__target_rec(f->tempTargets[i]);
         if (t) {
@@ -3560,7 +3561,8 @@ void rd_sampler_tex1(uint64_t tex1)
         c->b[0] = (uint8_t)((tex1 >> 5) & 1u ? RD_FILTER_LINEAR : RD_FILTER_NEAREST);
         c->b[1] = (uint8_t)(mmin == 1u || mmin == 4u || mmin == 5u ? RD_FILTER_LINEAR
                                                                    : RD_FILTER_NEAREST);
-        c->u[0] = rd__tex_zoom_record(rd_tex1_lod(tex1));
+        c->u[0] = rd_tex1_lod(tex1);
+        rd__tex_zoom_record(c);
     }
 }
 
