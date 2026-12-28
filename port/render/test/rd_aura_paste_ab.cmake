@@ -8,8 +8,8 @@
 # --stats and ICO_RD_VU_PREPASS=0 at the PowerVR phone's Resolution Auto and
 # Enhanced 2x 4:3 (both ICO_VK_FAKE_LIMITS=moltenvk: the local read), a
 # desktop 16:9 window (lavapipe's own profile: no local read, the UINT views,
-# so the split by the band's snapshot, RdProfile.auraBand), Original 1x at 4:3
-# there, and issue 179's Mali-G52 at 1x into 1612x720 (TESTING.md's mali
+# so the split by the band's snapshot, RdProfile.auraBand; 1x
+# there is rd_aura_band's), and issue 179's Mali-G52 at 1x into 1612x720 (TESTING.md's mali
 # profile: the band's snapshot too): every PNG byte for byte, the
 # same passes and attachment bytes (the split draws in the paste's own pass;
 # by the band's snapshot the copy of the band's rows may add copied bytes and
@@ -57,10 +57,8 @@ set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_VK_FAKE_API=1
 # lavapipe under the vendor fake keeps the desktop profile class (the device table's
 # TILE_COLUMNS reads the real vendor): ICO_RD_UINT_VIEW=0 gives it the Mali's lack of
 # UINT views (a Mali-G52 has it from its class, rd_profile.c)
-set(args_desk1x --resolution 1x --present 1280x960)
-set(env_desk1x "")
-set(settings phone enh43 desk desk1x mali)
-set(snapSettings desk desk1x mali) # no local read: the band's snapshot
+set(settings phone enh43 desk mali)
+set(snapSettings desk mali) # no local read: the band's snapshot
 
 set(drawsRe "stats: ([0-9]+) draws, ([0-9]+) passes")
 set(apRe "stats: aura paste (on|off): ([0-9]+) split \\(([0-9]+) rows as the alpha alone, ([0-9]+) band rows\\), ([0-9]+) drawn whole")
