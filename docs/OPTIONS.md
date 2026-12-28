@@ -496,14 +496,15 @@ A change takes effect the next time you start the game.
   on. With **Keyboard for player 2** on (below), the page starts with a
   **Player** row: press Left or Right on it to switch between Ico's controls
   and Yorda's keys.
-  Under the heading **Shortcuts**, before the hint row, are five actions of
+  Under the heading **Shortcuts**, before the hint row, are six actions of
   their own: **Save state** (F5 at first: saves to slot 1 in the pause menu),
   **Quick save** (F7: saves to slot 1 during play too), **Load state**
   (F9: loads slot 1; pressed again right after a load it takes you back), **Save states page** (F6: opens
-  the [Save states](#save-states) page) and **Achievements page** (no key at
-  first: opens the [Achievements](#achievements) page). Give one any key, a
+  the [Save states](#save-states) page), **Achievements page** (no key at
+  first: opens the [Achievements](#achievements) page) and **Fast forward** (F8:
+  switches [Game speed](#gameplay) on and off). Give one any key, a
   mouse button or a controller button; none of them is on a controller at
-  first. All but Save state work in play and in the pause menu; [Save
+  first. Save state works in the pause menu only and Fast forward in play only; the others work in both; [Save
   states](#the-save-state-quick-save-and-load-state-shortcuts) has what the first
   three do. A face button or a d-pad direction given to a
   shortcut works during play only, because in the menus it keeps its usual
@@ -513,7 +514,7 @@ A change takes effect the next time you start the game.
   state a key, a shoulder button, a stick click or another button. Nothing happens while this page waits for a press. Giving a shortcut's key to
   another action leaves the shortcut without one instead of swapping. Only
   the first player's controller uses them. **Reset to defaults** puts F5, F7,
-  F9 and F6 back.
+  F9, F6 and F8 back.
 - **Button configuration** opens the game's own screen for choosing which
   button does what. It applies on top of Remap controls. Pause menu only.
 - **Vibration** is On or Off, as the game's own setting. Pause menu only.
@@ -801,6 +802,19 @@ switches achievements off.
   come back when you turn it on again. The second card is the folder
   `memcard2` beside `memcard` in your user folder
   ([where that is](PORTABLE_MODE.md#a-second-memory-card)).
+- **Game speed:** 1x, 2x, 3x or 4x, and 1x at first. The game runs that many
+  times faster while you play, handy for long walks. It starts when you are
+  back in the game, and a small **2x**, **3x** or **4x** at the top of the
+  screen shows while it does. Cutscenes, films, loading, menus and photo mode keep
+  their normal speed, and your speed comes back by itself after them. Music and voices
+  from the disc play at their normal speed; footsteps, blows and other sounds
+  the game makes as it goes come sooner. Everything the game counts runs
+  faster too, such as the time you have to pull Yorda out of a hole, so
+  that is shorter in real time. Achievements stay on. If your device
+  is not quick enough for the speed you chose, the game runs as fast as it
+  can. The **Fast forward** shortcut (F8 at first,
+  [Controls](#controls)) switches between 1x and the speed you chose last;
+  with a touch screen alone, use this row.
 - **Light sword colour:** Original or Red. The light sword of a finished game
   leaves a pale trail when it swings; the game also has a red twin of it that
   is never handed out. Red gives you that one: the same sword, as strong and

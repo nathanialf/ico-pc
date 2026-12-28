@@ -189,7 +189,13 @@ A few more keys on a computer:
   like F6: during play it pauses the game and opens the page, and pressed
   again on the page it takes you back to the game.
 
-F5, F7, F9 and F6 are only where they start: each of the five shortcuts is a
+- **F8** is **Fast forward**, at first: during play it makes the game run
+  faster, and pressed again it goes back to normal speed. It is 2x until you
+  choose 3x or 4x in **Options > Gameplay > Game speed**, and a small mark at
+  the top of the screen shows it. Cutscenes and menus keep their normal speed.
+  If you had already given F8 to something else, that stays and Fast forward has no key until you give it one.
+
+F5, F7, F9, F6 and F8 are only where they start: each of the six shortcuts is a
 row under **Shortcuts** in **Options > Controls > Remap controls**, where you
 can give it another key, a mouse button or a controller button, or none. None of them
 is on a controller at first. If you give one a face button or a direction on

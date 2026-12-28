@@ -1543,6 +1543,37 @@ when its clock kind is VBLANK; otherwise the window drains them every locked vsy
 line (`port/platform/window_host.c` (`window_disp_lock_start`, `window_disp_take`, `window_disp_vsync`,
 `ico_window_pump`)).
 
+### Game speed
+
+`[gameplay] game_speed` (issue 274) runs N game steps for one pace, N 1 to 4. The wanted tick rate
+is N times the disc's; the period and every pacing rule above stay what they are, so there are more
+ticks, not more pictures, and no second scheduler. `ico_window_pace` asks `window_speed_more`
+(`port/platform/window_speed.c`) first, and while it says yes returns at once: no picture, no wait.
+The rule is `port/platform/speed_group.c`, pure:
+
+- A group always has its first step, the one 1x would have, and takes a further one only while the
+  period it belongs to is not over. A device too slow for N makes what fits, keeps real time and
+  shows its pictures; nothing is made up later and nothing is set by itself. At 1x the answer is
+  always no: the schedule without the rule.
+- Each step is a whole host step with its pump, so the pads are read once a tick, the scheduler,
+  achievements, difficulty rules and recordings see every tick. The popups' clock runs once a pace.
+- In play only (`ico_start_opens_pause`, and no Quick save under way): scenes, films, loads, the
+  title, the pause menu, credits, photo mode and the viewer run at 1x, and the speed is back with
+  play. A run with a fixed clock (`ICO_FIXED_CLOCK`) stays at 1x.
+- The audio gets one vsync a period on both clocks (`ico_audio_host_skip_vsync`): streams (music,
+  voices) keep their speed, what the game starts by ticks comes sooner at its own pitch, and the
+  lead bound and the queue see nothing new.
+- At Frame rate Original the picture is made inside a step. A further step's frame is judged by the
+  group's end (`speed_group_due`), and one picture a period is shown (`speed_group_leave`, counted
+  apart in the 10 s line); a keep frame is always drawn. With pictures between frames, a period in
+  which two frames closed (3x, 4x) blends the last two, so motion is less even there.
+
+The mark ("2x") stands in the frame rate counter's place, after the number while the counter is on
+(`port/ui/ui_fps_text.c` `ui_fps_words`). Log: `speed: 1x to 2x (menu|shortcut)`, `speed: 2x in play`,
+`speed: 1x while not in play (2x chosen)` (the first 8, then every 100th), and with the 10 s lines
+`window: speed 2x: 1198 of 1200 steps made, 2.00 times the disc's speed; 2 of 600 periods had no
+time for the rest`, only when a faster group ran. The 10 s line's vsyncs count every step.
+
 ## Presentation
 
 `rd_present.c` shows the reduced DISPLAY frame (W x H/2) in a centred box of the output with the
