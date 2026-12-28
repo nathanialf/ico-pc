@@ -9,16 +9,18 @@
 # write, the meshes at FIX 0 under Cs FIX + Cd or Cd - Cs FIX, the blur-kind post sprites on SCENE
 # after list 6).
 #
+# the title at 05:50: six particle commands in list 6 and 22 meshes at FIX 0 in list 5, cleanUpFB's
+# sprites on SCENE in list 7.  First, the self-test's and the sabotage's fixture: 12 of those meshes
+# reach the picture, so the cull leaves them for the unit
+fx-title-0550
 # the deja vu frame: 40 meshes at FIX 0 in list 5 (Cs FIX + Cd and Cd - Cs FIX), the aura's paste
-# on SCENE in list 8
+# on SCENE in list 8.  Every one of the 40 is outside the picture and left out by the cull before the
+# unit (8 by the command's box, 32 by its batches' boxes, rd_batch_cull.h): 0 here, the same bytes
 fx-deja
 # a frame of the shadow cut's: two particle commands in list 6 under Cs As + Cd with the Z write
 # off, the aura's paste on SCENE in list 8
 fx-datecut-6100
 # a Mali reporter's frame: five particle commands in list 6, the aura's paste in list 8
 fx-mali-17008
-# the title at 05:50: six particle commands in list 6 and 22 meshes at FIX 0 in list 5, cleanUpFB's
-# sprites on SCENE in list 7
-fx-title-0550
 # the title's lamps: two particle commands in list 6, cleanUpFB's sprites in list 7
 fx-lamps-title
