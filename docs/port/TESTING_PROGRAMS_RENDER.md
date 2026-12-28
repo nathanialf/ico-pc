@@ -275,7 +275,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   the debt, a keep frame and the motion blur's held copy draw DISPLAY first, a frame drawing on
   SCENE alone draws it, the still re-present's empty keep frame keeps it) (`rd_present_scene`).
 - `rd_vis_test.c`: the scene draws' visibility test ([CULLING.md](CULLING.md#culling)) on the CPU,
-  without a device (a mesh of two batches either side of the frame behind a wall, `checkHiddenBatches`:
+  without a device (a mesh of two batches past opposite clip planes behind a wall, `checkHiddenBatches`:
   left out, and counted for the batch test and not for the occlusion test, which has it with the
   batch test off; the discard-free twins' box proof, `checkGsProof`
   ([ZERO_AREA_CULL.md](ZERO_AREA_CULL.md#the-discard-free-twins)): on the self-tests' screen matrix boxes in
@@ -1939,7 +1939,7 @@ default, is tested by `vu1`, `rd_native` (`checkStripCamera`), `rd_region_stats`
   replayed with the depth in place, copied and through a buffer, SCENE byte for byte the same
   (`rd_fog_depth_copy_dump`; `_d24s8` on `ICO_VK_FAKE_D24S8=1` without the buffer). The path ran:
   each run's `--stats` name the path asked for (`fog path inplace`, `copy`, `buffer`), the copy's run
-  shows the list line's `draws>=1` and `aura_pastes_whole>=1`, and a run through the copy with
+  shows the list line's `draws>=1` and `aura_paste_split>=1`, and a run through the copy with
   `ICO_RD_FOG_SABOTAGE=copy` (the depth reads give 0) gives a SCENE that differs from the copy's.
 - `rd_shadow_test.c`: the shadow count on the stencil (`rd_shadow`); at scene scale 4 each
   composite, not flagged above 1x, against the float bilinear of its level within 3 LSB, then with

@@ -1601,7 +1601,7 @@ record all leave the same record words; the shader reads them the same way). The
 both changes, so `rd_vu_flat0_ab` holds the shipped build to the bytes of the shader before on
 every fixture of `lists/vu_flat0.txt`, merged and one draw a command, under the corpus, Mali and
 Pixel profiles; `rd_vu_compact_ab`'s drop counts (`lists/vu_compact_counts.txt`, D: 4612 of list
-0's 12192 triangles on `fx-mali-frame`, 8196 of 19185 on `fx-mali-slow541`) are the triangles the
+0's 12192 triangles on `fx-mali-frame`, 8196 of 19185 on `fx-mali-slow541`, corpus profile) are the triangles the
 same helper culls, so they show the early return ran there and the verdict did not move. No new
 log line: the start line of the flat outputs names the twins as before. The start-up self-tests
 cover it at the play record's size: the pre-pass self-test draws through `vu_main_vs` (merged

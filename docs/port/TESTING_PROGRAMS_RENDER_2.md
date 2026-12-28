@@ -2106,8 +2106,9 @@ second-source guard, the layers word).
   on lavapipe's own desktop class (no fake), its stats `lowresms on` with a pass of 4 samples at
   least, and at Enhanced 1x and under `ICO_RD_LAMPS_POISON=1` every PNG the same bytes; the WORK3-against-Original lines printed for
   information only; at the phone's setting `...+lowres` against
-  `...+lowres+fillhold` every PNG the same bytes with as many crack fills held at least (one
-  more over the list), and `...+lowres` against it under `ICO_RD_LAMPS_POISON=1` every
+  `...+lowres+fillhold`, both under `ICO_RD_LATE_PASS=fill`, every PNG the same bytes with as many
+  crack fills held at least (one more over the list; `lowresms8` skipped where the device takes no
+  8-sample target, as lavapipe), and `...+lowres` against it under `ICO_RD_LAMPS_POISON=1` every
   PNG the same bytes. The path ran: at every measured setting the lowres arm shows each fixture's
   declared `lamps_own_depth_draws` (on the fixture or its list line); a fixture no setting checked
   fails. No device: SKIP.

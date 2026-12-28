@@ -129,10 +129,15 @@ if(nentries EQUAL 0)
   return()
 endif()
 
-set(env_corpus ICO_RD_VU_RECORD=compute)
+# The batch cull (rd_batch_cull.h) leaves out whole batches the keep stage would
+# drop: the mali profile runs with it, as the Mali-G52 does, corpus and pixel
+# without, so every one of the stage's classes is met (fx-deja's meshes are all
+# of that kind).  Its lines in COUNTS differ from the corpus ones by the drop
+# class alone: the triangles left to draw (M - N) and the outside ones are the same
+set(env_corpus ICO_RD_VU_RECORD=compute ICO_RD_CULL_BATCH=0)
 set(env_mali ICO_VK_FAKE_LIMITS=mali ICO_VK_FAKE_VENDOR=0x13B5 ICO_RD_VU_RECORD=compute
              ICO_RD_VU_COMPACT_ARM=1)
-set(env_pixel ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_RECORD=compute)
+set(env_pixel ICO_VK_FAKE_LIMITS=moltenvk ICO_RD_VU_RECORD=compute ICO_RD_CULL_BATCH=0)
 set(settings_corpus orig enh169 msaa frac)
 set(settings_mali mali)
 set(settings_pixel pixel)

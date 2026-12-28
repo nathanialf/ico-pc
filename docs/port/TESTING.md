@@ -1489,11 +1489,11 @@ fixture replays. To change a suite, flip its `fixture_tests` on each of its matr
 `ICO_CI_EXCLUDE` (a regular expression in `ci.yml`'s `env`, passed as `--exclude` to every
 `tests` shard and the three `linux-arm64` jobs) names the tests left out of CI in every suite; they
 stay registered and run locally, and the guard still wants their lines. Today it names
-`rd_lamps_lowres_ab`: two of its rules are stale against the game's own frames (they fail with
-the renderer as it was before the fixtures too: "fillhold holds one crack fill more", which cannot hold where the late pass is
-the join alone, and lowresms's WORK3 bound of 48 levels, which the opening's sun frame exceeds at
-61), and it is the longest test (an assumed 1200 s locally, about 34 minutes in `linux-x64` and 56
-under `asan`). The repair of those rules removes it from `ICO_CI_EXCLUDE`.
+`rd_lamps_lowres_ab`, the longest test (an assumed 1200 s locally, about 34 minutes in `linux-x64`
+and 56 under `asan`). Two of its rules were stale: "fillhold holds one crack fill more" now runs
+with the fill's hold asked for (`ICO_RD_LATE_PASS=fill`; the class's default late pass is the join
+alone), and lowresms's WORK3 bound of 48 levels holds on the fixtures (40 at most, 2026-12-28; the
+game's own sun frame gave 61). Its length alone keeps it out.
 `ICO_ARM64_FILTERED` is the filtered-pixel names the two gating `linux-arm64` jobs leave out.
 
 Three tests are local-only by design and need no exclusion: `native_frame_gate_b`,

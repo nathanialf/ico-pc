@@ -95,6 +95,13 @@ void rd_live_pic_cancel(void)
     }
 }
 
+bool rd_live_pic_finish(void)
+{
+    (void)rd_thread_drain(); /* no replay reads the copy's state now */
+    copyCancelJoin();        /* a copy running: waited for, its picture handed over */
+    return __atomic_load_n(&s_readyFlag, __ATOMIC_ACQUIRE) != 0;
+}
+
 int rd_live_pic_take(RdLivePic *out)
 {
     if (!__atomic_load_n(&s_readyFlag, __ATOMIC_ACQUIRE)) {

@@ -28,7 +28,9 @@
 #           construction (WORK2 and SCENE of one size, the draws keep SCENE's
 #           depth): every PNG the same bytes, no draw on WORK2's own depth;
 #   hold    the phone's setting, lowres against lowres+fillhold (the crack
-#           fill held past the lamps, which write WORK2's own depth there):
+#           fill held past the lamps, which write WORK2's own depth there),
+#           both arms with the fill's hold on (ICO_RD_LATE_PASS=fill: no
+#           default on this class, whose late pass is the join alone):
 #           every PNG the same bytes, as many crack fills held at least
 #           (rd_replay_tool's late pass line) and one more over the list;
 #   poison  the phone's setting, lowres against lowres under
@@ -205,6 +207,7 @@ foreach(index IN LISTS names)
           list(APPEND env ICO_RD_LAMPS_POISON=1)
         endif()
       elseif(s STREQUAL "hold")
+        list(APPEND env ICO_RD_LATE_PASS=fill)
         if(arm EQUAL 1)
           list(APPEND env "${lampsHold}")
         else()
@@ -250,6 +253,12 @@ foreach(index IN LISTS names)
       if(NOT rc EQUAL 0 OR NOT flat MATCHES "${lowresRe}")
         message(SEND_ERROR "${fx} ${s} arm ${arm}: exit ${rc}, no lowres line:\n${out}\n${err}")
         math(EXPR failures "${failures} + 1")
+        set(skipped TRUE)
+        continue()
+      endif()
+      # 8 samples are the device's to offer (Mesa 25's lavapipe takes 4 alone)
+      if(s MATCHES "^ms8_" AND "${err}" MATCHES "4 samples refused: the sample count not taken")
+        message(STATUS "${fx} ${s}: skipped (the device takes no 8-sample target)")
         set(skipped TRUE)
         continue()
       endif()

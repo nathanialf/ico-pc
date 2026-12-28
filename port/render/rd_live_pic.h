@@ -102,6 +102,10 @@ bool rd_live_pic_arm_keep(void);
 /* an armed or pending copy forgotten, a picture not taken freed (before a
    bench run: its replays are not play's) */
 void rd_live_pic_cancel(void);
+/* every posted replay ended and a copy that runs waited for: whether a
+   picture is there to take.  For a caller that posts no more by itself (the
+   replay tool): play's next replay hands the picture over */
+bool rd_live_pic_finish(void);
 /* a picture read: 1 and *out (out->px the caller's), 0 none yet */
 int rd_live_pic_take(RdLivePic *out);
 /* whether one is armed or copied and not yet read */
