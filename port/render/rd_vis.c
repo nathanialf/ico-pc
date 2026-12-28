@@ -1869,9 +1869,10 @@ static void hizCollect(VisWalk *w, const RdFrame *f, int keep)
     w->n.hizMs += dt;
 }
 
-/* mesh command c, kept whole: its batches one by one (rd_batch_cull.h);
- * true: none of them draws anything */
-static bool batchesOut(const VisWalk *w, const RdCmd *c, const RdStateBlock *st, const VisDraw *d)
+/* mesh command c, kept whole, or (hidden) skipped by the occlusion test: its
+ * batches one by one (rd_batch_cull.h); true: none of them draws anything */
+static bool batchesOut(const VisWalk *w, const RdCmd *c, const RdStateBlock *st, const VisDraw *d,
+                       bool hidden)
 {
     const RdMeshRec *m = rd__mesh_rec(c->u[0]);
     const RdTargetRec *tc = rd__target_rec(st->color);
@@ -1891,7 +1892,8 @@ static bool batchesOut(const VisWalk *w, const RdCmd *c, const RdStateBlock *st,
     const uint32_t end = p.firstBatch + p.batchCount;
     const uint32_t last = end > m->batchCount || p.batchCount == 0 ? m->batchCount : end;
     const RdVisRect r = rd__vis_rect(st->gsW, st->gsH, tc->w, tc->h);
-    return rd__bc_command(c, m, &p, (const float (*)[4])mem, p.firstBatch, last, &d->box, bb, &r);
+    return (hidden ? rd__bc_nothing_left : rd__bc_command)(c, m, &p, (const float (*)[4])mem,
+                                                           p.firstBatch, last, &d->box, bb, &r);
 }
 
 static void visWalk(void *user, int list, uint32_t index, const RdCmd *c, const RdStateBlock *st)
@@ -1913,7 +1915,10 @@ static void visWalk(void *user, int list, uint32_t index, const RdCmd *c, const 
     if (v == RD_VIS_KEEP && list == 0 && s_hiz.active) {
         v = hizDraw(w, index, c, st, &d);
     }
-    if (v == RD_VIS_KEEP && c->type == RDC_MESH && d.have && batchesOut(w, c, st, &d)) {
+    /* a hidden draw that would have gone here anyway is this test's: the
+       occlusion test saved nothing by it (rd_occ_pay.h).  Skipped either way */
+    if ((v == RD_VIS_KEEP || v == RD_VIS_OCCLUDED) && c->type == RDC_MESH && d.have &&
+        batchesOut(w, c, st, &d, v == RD_VIS_OCCLUDED)) {
         v = RD_VIS_NEAR;
         s_vis.whyCur = RD_VIS_WHY_SKIP_BATCHES;
     }

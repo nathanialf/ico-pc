@@ -3733,12 +3733,17 @@ typedef struct RdPerfRecord {
      * alignment between them */
     uint64_t uploadTextureBytes, uploadUniformBytes, uploadInterpBytes, uploadStreamBytes;
     /* The busy clock's share of gpuMs (rhi.h rhi_read_timestamps_busy,
-     * OpenGL, in the replays timed pass by pass): gpuBusyValid, and
-     * gpuBusyMs the GPU time over the same stamps less the GPU's waits for
-     * the CPU to hand the work over (a lower bound of the GPU's own time;
-     * gpuMs counts both) */
-    uint8_t gpuBusyValid;
-    double gpuBusyMs;
+     * OpenGL, in the replays timed pass by pass and a sprite-check trial's):
+     * gpuBusyValid, and gpuBusyMs the GPU time over the same stamps less the
+     * GPU's waits for the CPU to hand the work over (a lower bound of the
+     * GPU's own time; gpuMs counts both); gpuBusyListMs, gpuBusyPrepassMs
+     * and gpuBusySceneMs the same of gpuListMs, gpuPrepassMs and the scene's
+     * work (rd_ab.h rd_ab_scene_ms).  gpuWaits: gpuMs and its parts hold
+     * those waits (OpenGL: a list runs while it is recorded), so they may not
+     * be added to the render thread's time over the same lists */
+    uint8_t gpuBusyValid, gpuWaits;
+    double gpuBusyMs, gpuBusySceneMs, gpuBusyPrepassMs;
+    double gpuBusyListMs[RD_LIST_COUNT];
     /* gpuGapValid: a timed replay came before this one (within 60 s,
      * rd_perf_gap.h); gpuGapNs this replay's first stamp less that one's
      * last (the same GPU clock): over 0 the GPU idle between them (waiting

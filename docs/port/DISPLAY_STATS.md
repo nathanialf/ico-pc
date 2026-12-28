@@ -57,7 +57,7 @@ averaged 14.76 ms and the step rule's asks read 13.4 on average, its sum line's 
 picture`). It is the replay's stamp span on every backend (`RdPerfRecord.gpuMs`, the first stamp to
 the present's end: the GPU's waits for the CPU's submissions are in it), hence `span`; a busy
 time would read `GPU busy` (`pace_budget_block_text`'s `gpuIsSpan`), and OpenGL's busy clock is
-only in the replays line's pass-timed replays (the replays line's `GPU` is the mean over the block's replays: issue 130's log had this
+only in the replays line's pass-timed replays and the sprite check's trials (the replays line's `GPU` is the mean over the block's replays: issue 130's log had this
 field at 14.1 ms, then named `a presented replay`, beside a block mean of 1.44 ms), or `no
 GPU timestamps` where the backend has none, or `GPU not timed yet`;
 [The present allowance](DISPLAY_ALLOWANCE.md#the-rule); on the timer path without a mailbox,

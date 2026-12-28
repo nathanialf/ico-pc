@@ -19,14 +19,18 @@ RdOccPayMeasure rd_occ_pay_measure(const RdOccPayWin *w)
     m.verdict = RD_OCC_PAY_V_NONE;
     /* the test in three quarters of the window's replays at least (a few
        records of the state before come in after a change: the queue) */
+    const bool waits = w->timed == 0;
+    const double gpuMs = waits ? w->waitMs : w->gpuMs;
+    const double gpuDraws = waits ? w->waitDraws : w->gpuDraws;
     if (!w->play || w->mixed || w->tested < RD_OCC_PAY_MIN_TESTED ||
-        (uint64_t)w->tested * 4u < (uint64_t)w->replays * 3u || w->timed == 0 ||
-        !(w->gpuDraws > 0.0) || !(w->testMs >= 0.0) || !(w->hidden >= 0.0) || !(w->gpuMs >= 0.0)) {
+        (uint64_t)w->tested * 4u < (uint64_t)w->replays * 3u || (waits && w->waitTimed == 0) ||
+        !(gpuDraws > 0.0) || !(w->testMs >= 0.0) || !(w->hidden >= 0.0) || !(gpuMs >= 0.0)) {
         return m;
     }
+    m.waits = waits;
     m.cost = w->testMs / (double)w->tested;
     m.hidden = w->hidden / (double)w->tested;
-    m.gpuRate = w->gpuMs / w->gpuDraws;
+    m.gpuRate = gpuMs / gpuDraws;
     m.walkRate = w->walkDraws > 0.0 && w->walkMs >= 0.0 ? w->walkMs / w->walkDraws : 0.0;
     m.saving = m.hidden * (m.gpuRate + m.walkRate);
     m.verdict = m.cost > RD_OCC_PAY_OFF_RATIO * m.saving     ? RD_OCC_PAY_V_COSTS
@@ -49,9 +53,10 @@ static void numbers(const RdOccPayMeasure *m, char *out, size_t cap)
 {
     snprintf(out, cap,
              "it took %.2f ms of the render thread a picture and hid %.1f draws, worth about "
-             "%.3f ms (%.4f ms a draw of the GPU's list 0 and pre-pass, %.4f of the render "
+             "%.3f ms (%.4f ms a draw of the GPU's list 0 and pre-pass%s, %.4f of the render "
              "thread's walk)",
-             m->cost, m->hidden, m->saving, m->gpuRate, m->walkRate);
+             m->cost, m->hidden, m->saving, m->gpuRate,
+             m->waits ? ", its waits for the walk taken out" : "", m->walkRate);
 }
 
 static bool inTable(int32_t stage)
@@ -96,7 +101,7 @@ static int enter(RdOccPay *p, int32_t stage, char *line, size_t cap)
         p->look = k.look;
         p->last = k.made;
         p->restores++;
-        char nums[256], when[96];
+        char nums[320], when[96];
         numbers(&k.made, nums, sizeof(nums));
         if (k.due) {
             snprintf(when, sizeof(when), "measured again in its next window of play");
@@ -187,7 +192,7 @@ int rd_occ_pay_window(RdOccPay *p, const RdOccPayWin *w, char *line, size_t cap)
     }
     p->measured++;
     p->last = m;
-    char nums[256];
+    char nums[320];
     numbers(&m, nums, sizeof(nums));
     if (p->leftOut) {
         /* the measure's window */

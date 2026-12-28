@@ -2063,9 +2063,16 @@ less the part before the stretch's last command arrived. That is a lower bound o
 time: work it ran while the CPU was still handing the stretch over does not count, so on a GPU
 that keeps up with a slow walk the busy time reads low. The get may hold the CPU until a threaded
 driver has taken the commands before it, so the renderer asks for it only in the replays it
-times pass by pass (one every 250 ms, `rd_perf.c`); a slot with a stamp without the flag has no
-clock. The renderer keeps the timed replay's busy time beside its GPU time
-(`RdPerfRecord.gpuBusyMs`) and each piece's (`RdPerfPass.gpuBusyUs`); the window's 10 s line
+times pass by pass (one every 250 ms, `rd_perf.c`) and, once one of those had a clock, in the
+pictures of the sprite check's trial ([RENDER_PERF_3.md](RENDER_PERF_3.md)); a slot with a stamp
+without the flag has no clock. Nor has one whose two times are not of one clock
+(`gl_issue_clock_fits`): a stamp's time cannot be before the time read ahead of its hand-over, nor
+after the time read when the results are in. Mesa's virgl (a Chromebook's Linux environment, a
+virtual machine) gives a query the drawing machine's time and `GL_TIMESTAMP` the guest's own clock
+(`virgl_screen.c`: `get_timestamp = u_default_get_timestamp`), so there the GPU's waits cannot be
+told, and one line says so. The renderer keeps the timed replay's busy time beside its GPU time
+(`RdPerfRecord.gpuBusyMs`, and by list `gpuBusyListMs`; `gpuWaits` marks a GPU time that holds the
+waits) and each piece's (`RdPerfPass.gpuBusyUs`); the window's 10 s line
 `window: GPU top passes:` gives each entry's `N ms (busy N)` and ends `...; GPU busy N ms, span N
 ms a timed replay)`, the pieces' busy time and the span of the same pieces. Vulkan, Direct3D 12
 and Direct3D 11 read no clock (their lines are unchanged). `rhi_gl_test`'s busy cell checks the
@@ -2299,6 +2306,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_RHI_GL_LOCAL_READ` | OpenGL ES: 0 keeps the local read off before its self-test; `noncoherent` takes the Qualcomm non-coherent fetch with its barrier (a release candidate's A/B) |
 | `ICO_RHI_GL_TEXT_FIX` | OpenGL ES: `fetch`, `mix` or `both` rewrites every text's constant-offset fetches, integer `mix` or both before the compile (a release candidate's A/B) |
 | `ICO_RHI_GL_SWAP_PEEK` | OpenGL and OpenGL ES: `N[,P]` reads N presents as sent to the swap every P s and logs each as 64x36 cells (a release candidate's diagnosis, `rhi_gles_swap_peek`) |
+| `ICO_GL_FAKE_ISSUE_CLOCK` | OpenGL and OpenGL ES: the driver's current time (`GL_TIMESTAMP`, the busy clock's issue times) this many ms off the stamps' clock, as a virtual GPU's is (`rhi_gl_test`'s busy cell) |
 | `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`); both profiles: the period of the swap interval's check in play (`rhi_gl_swap_interval`) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |

@@ -1806,13 +1806,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   the GPU nothing: off), a cost at one picture in 2, 4 or 8 turning nothing, the pictures' order and
   what makes a pair, a lost device keeping the arm, noise changing nothing in 19 runs of 20, each stage its own answer, timed again after
   60 s, a clock jump costing its pair alone, no trial outside the scenery or without GPU times, the
-  lines' text.
+  lines' text; GPU times that hold the waits for the render thread (OpenGL without a busy clock): a
+  check that pays not turned off for its time counted twice, one dearer than the whole span without
+  it off, a saving seen in spite of the waits on, no pair of two kinds; and made-up records through
+  `rd_zc_judge_run.c`: the busy times, the spans or the plain stamps by what the record says.
 - `rd_zc_count_test.c` (`rd_zc_count`, `rd_zc_count_gl`, `rd_zc_count_gles`; `rd_zero_cut.cmake`; 77
   without a device): made-up pictures of 12 moving particle commands: the check asks the driver for
   the runs' draws and nothing else, hashes no byte of a known image, costs a command at most 30
   times its own recording on Vulkan, and gives the same bytes, also after a part of the image
   changed; then a trial in
-  play, SCENE the same in both arms, the other timings held meanwhile.
+  play, SCENE the same in both arms, the other timings held meanwhile, and on OpenGL a busy time in
+  every timed record of the trial.
 - `rd_zc_fast_ab.cmake` (`rd_zc_fast_ab`, `rd_zc_fast_ab_sabotage`; `rd_zero_cut.cmake`): the
   fixtures of `port/render/test/fixtures/lists/zero_cut.txt` at the Pixel 4 XL's setting, the zero
   cut on: `ICO_RD_ZC_FAST=0` (the reference at every sprite) against the tables, the pictures byte

@@ -3,11 +3,13 @@
 
 #include "rd.h"
 #include "rd_internal.h"
+#include "rd_tex_decode.h"
 
 static struct {
     RdTexZoomFn fn;
     float percent;   /* the zoom the frames' K carries; 0: none told, 100 */
     bool gameScales; /* the disc's own code scales K */
+    float closed;    /* the last closed frame's zoom, 0: 100 */
     /* the log: one line a zoom, at its end, the first RD_TEX_ZOOM_LINES */
     float most;
     uint32_t scaled, own, kept, lines;
@@ -19,7 +21,7 @@ static struct {
 void rd_set_tex_zoom_fn(RdTexZoomFn fn)
 {
     s.fn = fn;
-    s.percent = 100.0f;
+    s.percent = s.closed = 100.0f;
     s.gameScales = false;
 }
 
@@ -123,10 +125,33 @@ static void openDone(Open *o)
     o->c = NULL;
 }
 
+/* ownLevels, with the texture's levels those of its last store: one kept
+   undecoded while no draw named it is decoded now, which the replay of this
+   frame would do */
+static bool ownLevelsNow(uint32_t tex)
+{
+    RdTexRec *t = rd__tex_rec(tex);
+    if (t && t->kind == RD_TEXKIND_IMAGE && t->late) {
+        rdtex__late_run(t);
+    }
+    return ownLevels(tex);
+}
+
 void rd__tex_zoom_close(RdFrame *f)
 {
     if (!s.fn || s.gameScales) {
         return;
+    }
+    /* A texture has its levels from its decode on, and one stored in this
+       tick may still be with a worker (rd_tex_decode.h): settled here where
+       the answer counts, under a zoom, or beside a tick that had one (the
+       mark b[2] is read between the two); the replay would do it next.  At
+       100 % nothing is waited for */
+    const float now = f->texZoom > 0.0f ? f->texZoom : 100.0f;
+    bool settled = now != 100.0f || (s.closed > 0.0f && s.closed != 100.0f);
+    s.closed = now;
+    if (settled) {
+        rdtex__settle_jobs();
     }
     Open o = {0};
     uint32_t tex = f->startState.tex;
@@ -138,6 +163,10 @@ void rd__tex_zoom_close(RdFrame *f)
             if (c->type == RDC_FILTER) {
                 openDone(&o);
                 if (c->f[0] > 0.0f) {
+                    if (!settled && c->f[0] != 100.0f) {
+                        settled = true; /* a zoomed camera before the frame's last one */
+                        rdtex__settle_jobs();
+                    }
                     o = (Open){c, c->u[0], c->f[0], false, false};
                     c->f[0] = 0.0f;
                     openSet(&o, on && ownLevels(tex));
@@ -155,6 +184,9 @@ void rd__tex_zoom_close(RdFrame *f)
             } else if (c->type == RDC_TEXTURE_OFF) {
                 on = false;
             } else if (o.c && on && !rd__cmd_is_state(c->type) && c->type != RDC_NOP) {
+                if (settled && !o.drawn && ownLevelsNow(tex) != o.own) {
+                    openSet(&o, !o.own);
+                }
                 o.drawn = true;
             }
         }

@@ -825,6 +825,8 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   ticks has K at the zoom between theirs, and the draw of the tick before alone is put in before the
   half with its own; a texture whose levels are pictures of their own keeps the disc's K at 112 to
   296 % and between two ticks, whichever of TEX1 and the texture is recorded first, while one whose
-  levels are reductions of its base is scaled; drawn, the wall enlarged has hard steps at its
+  levels are reductions of its base is scaled; the same for a texture stored in the tick that first
+  draws it, its decode still with a worker (also in the tick a zoom ends, and for new texels kept
+  undecoded until a draw names them), while at 100 % the close waits for no decode; drawn, the wall enlarged has hard steps at its
   distance's level and none with the rule, and the texture with levels of its own has at 296 % the
   bytes of 100 %; under Trilinear and Anisotropic the zoom changes no byte.

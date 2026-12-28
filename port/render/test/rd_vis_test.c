@@ -94,6 +94,7 @@
 #include <string.h>
 
 #include "rd_ab_run.h" /* rd__ab_collect: the GPU's reset sign */
+#include "rd_batch_cull.h"
 #include "rd_mesh.h"
 #include "rd_occ_pay.h"
 #include "rd_perf_clock.h" /* RD_RESET_HANG */
@@ -1634,6 +1635,92 @@ static void checkHizFrame(void)
     rd__frame_free(&f);
 }
 
+/* A hidden draw the batch test (rd_batch_cull.h) drops all the same is not
+ * the occlusion test's: behind a wall over the whole frame a box, and a mesh
+ * of two batches either side of the frame, its box across it.  Both are left
+ * out; the occlusion test's count has the first alone, and both with the
+ * batch test off */
+static void checkHiddenBatches(void)
+{
+    const uint32_t scene = rd_target(RD_TARGET_SCENE).id;
+    const uint32_t wall = makeWall(1700, 1700, 2400, 2400, 1000.0f, 0.0f, "sides wall");
+    const float bLo[3] = {1850, 1870, 400}, bHi[3] = {1900, 1920, 500};
+    const uint32_t behind = makeMesh(3, bLo, bHi, "sides behind");
+    float st[8 * 3][4];
+    uint32_t index[12];
+    RdVuBatchRec batch[2];
+    memset(st, 0, sizeof(st));
+    memset(batch, 0, sizeof(batch));
+    for (uint32_t b = 0; b < 2; b++) {
+        for (uint32_t v = 0; v < 4; v++) {
+            float *p = st[(b * 4 + v) * 3];
+            p[0] = (b ? 3000.0f : 1000.0f) + (v & 1 ? 100.0f : 0.0f);
+            p[1] = v & 2 ? 1920.0f : 1870.0f;
+            p[2] = 400.0f;
+            p[3] = 1.0f;
+            st[(b * 4 + v) * 3 + 1][3] = v == 0 ? 0.0f : 1.0f; /* ST.w: the strip flag */
+        }
+        for (uint32_t k = 0; k < 6; k++) {
+            index[b * 6 + k] = ICO_VU_INDEX(b * 4 + 2 + k / 3, k % 3);
+        }
+        batch[b] = (RdVuBatchRec){.firstVertex = b * 4, .vertexCount = 4};
+        batch[b].firstIndex = b * 6;
+        batch[b].indexCount = 6;
+    }
+    const uint32_t sides =
+        rd__vu_mesh_create_raw((const float (*)[4])st, 8, 3, index, 12, batch, 2, "sides");
+    CHECK(wall && behind && sides, "sides: meshes made");
+    const bool alphaPlan = g_rd.profile.alphaPlan;
+    g_rd.profile.alphaPlan = true;
+    static RdFrame f;
+    memset(&f, 0, sizeof(f));
+    rd__reset_state_block(&f.startState);
+    f.number = 12;
+    pushTarget(&f, 0, scene);
+    rd__st_test(&f, 0, RD_TEST_Z_GEQUAL);
+    pushVu(&f, 0, RDC_MESH, wall, RD_PROG_PRELIT, RD_VU_CLIP_REGION, kOrtho, NULL, 0, 0);
+    pushVu(&f, 0, RDC_MESH, behind, RD_PROG_PRELIT, RD_VU_CLIP_REGION, kOrtho, NULL, 0, 0);
+    const uint32_t iBehind = f.lists[0].count - 1;
+    const RdCmd *c =
+        pushVu(&f, 0, RDC_MESH, sides, RD_PROG_PRELIT, RD_VU_CLIP_SCISSOR, kOrtho, NULL, 0, 0);
+    const uint32_t iSides = f.lists[0].count - 1;
+    RdVuPayload p;
+    memcpy(&p, f.payload + c->u[1], sizeof(p));
+    p.batchCount = 2;
+    memcpy(f.payload + c->u[1], &p, sizeof(p));
+    f.closed = 1;
+    for (int on = 1; on >= 0; on--) {
+        rd__bc_force(on);
+        rd__vis_set_mode(RD_VIS_FULL);
+        rd__vis_init();
+        const RdFrame *s = rd__vis_frame(&f, 0);
+        RdVisCounts vc;
+        RdBcCounts bc;
+        rd__vis_counts(&vc);
+        rd__bc_counts(&bc);
+        CHECK(s != &f && s->lists[0].cmds[iBehind].type == RDC_NOP &&
+                  s->lists[0].cmds[iSides].type == RDC_NOP && vc.skipped == 2u,
+              "sides, batch test %d: %u skipped", on, vc.skipped);
+        CHECK(vc.occluded == (on ? 1u : 2u) && vc.frustum == (on ? 1u : 0u) &&
+                  g_rdPerf.cullOccluded == vc.occluded && g_rdPerf.occList0Kept == 1u,
+              "sides, batch test %d: %u counted as hidden, %u as outside, %u drawn", on,
+              vc.occluded, vc.frustum, g_rdPerf.occList0Kept);
+        CHECK(bc.code[0].cmds == 0u && bc.boxes == 0u,
+              "sides, batch test %d: a hidden command among its own (%u)", on, bc.code[0].cmds);
+        /* without the occlusion test the batch test does drop it */
+        rd__vis_set_mode(RD_VIS_FRUSTUM);
+        s = rd__vis_frame(&f, 0);
+        CHECK((s->lists[0].cmds[iSides].type == RDC_NOP) == (on == 1) &&
+                  s->lists[0].cmds[iBehind].type == RDC_MESH,
+              "sides, batch test %d, frustum: the mesh either side", on);
+    }
+    rd__bc_force(-1);
+    rd__vis_set_mode(-1);
+    rd__vis_init();
+    g_rd.profile.alphaPlan = alphaPlan;
+    rd__frame_free(&f);
+}
+
 /* The occlusion test left out where it does not pay (rd_occ_pay.h), on a
  * recorded frame under the default mode full (no [dev] cull, not a tiler):
  * a wall, a box behind it, one in front and one left of the frame.  With
@@ -2467,6 +2554,7 @@ int main(void)
     checkFrame();
     checkRange();
     checkHizFrame();
+    checkHiddenBatches();
     checkPayOff();
     checkHizPendingTexture();
     checkHizNone();

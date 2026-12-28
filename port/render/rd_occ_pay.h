@@ -26,7 +26,9 @@
  *            the collect, the raster and the occludees' test; the decodes'
  *            settle before it is not counted, the upload waits for them
  *            anyway);
- *   hidden = the draws it hid a replay (cullOccluded; list 0's alone);
+ *   hidden = the draws it hid a replay (cullOccluded; list 0's alone; one
+ *            whose batches the test after it drops all the same is not among
+ *            them, rd_vis.c visWalk);
  *   rate   = what a list-0 draw costs on this device in this window: the
  *            GPU's list 0 and VU pre-pass time over the timed replays
  *            (gpuListMs[0] + gpuPrepassMs) divided by their list-0 VU draws
@@ -37,6 +39,19 @@
  *            rate is if anything too high: the rule errs toward keeping the
  *            test;
  *   saving = hidden x rate.
+ * On OpenGL and OpenGL ES a list runs while it is recorded, so the GPU's
+ * time over list 0 also holds its waits for the walk, which the rate already
+ * has: added up, a slow walk would count twice and the saving be too large.
+ * There the GPU's part is taken from the replays with a busy time
+ * (RdPerfRecord.gpuBusyValid: those timed pass by pass), and in a window
+ * without one (Mesa's virgl has no such clock) list 0's GPU time is the part
+ * of its span over the same replay's walk, 0 where the walk was the longer.
+ * The walk is the most it can have waited, so the rate is then the larger of
+ * the two times: never over what the draws took, and never under half of it,
+ * well inside the margin below.  The pre-pass's span stays whole: the render
+ * thread's time in it is counted nowhere else.
+ * A device without GPU times is never measured: the test stays as it is, and
+ * a line says so once (RD_OCC_PAY_UNTIMED).
  * A stage's first windows are its own (rd_occ_pay_run.c): while no measure
  * has kept the test there, they are as long as the block but begin
  * RD_OCC_PAY_SETTLE_MS into the stage's play (the fade in is not measured)
@@ -121,6 +136,7 @@
 #define RD_OCC_PAY_SETTLE_MS 2000.0 /* of its play before its own windows (as RD_AB_START_MS) */
 #define RD_OCC_PAY_BLOCK_MS 10000.0 /* its own windows: the performance block's length */
 #define RD_OCC_PAY_LINE 1024        /* a line's bytes */
+#define RD_OCC_PAY_UNTIMED 120u     /* replays of play in a row without a GPU time: none given */
 /* stages 0 .. RD_OCC_PAY_STAGES - 1 keep their verdict for the run (the
    discs have 104 or 106 stages; another number is decided as before) */
 #define RD_OCC_PAY_STAGES 128u
@@ -146,6 +162,10 @@ typedef struct RdOccPayWin {
     uint32_t timed;   /* replays with GPU times and list-0 draws */
     double gpuMs;     /* list 0's and the pre-pass's GPU time over them */
     double gpuDraws;  /* their list-0 VU draws drawn */
+    /* the same of the replays whose GPU times hold the waits for the walk
+       (above), the walk taken out: used where timed is 0 */
+    uint32_t waitTimed;
+    double waitMs, waitDraws;
     double walkMs;    /* list 0's walk on the render thread over every replay */
     double walkDraws; /* list-0 VU draws drawn over every replay */
 } RdOccPayWin;
@@ -157,6 +177,7 @@ enum { RD_OCC_PAY_V_NONE = 0, RD_OCC_PAY_V_COSTS, RD_OCC_PAY_V_EVEN, RD_OCC_PAY_
 typedef struct RdOccPayMeasure {
     int verdict;
     double cost, hidden, saving, gpuRate, walkRate;
+    bool waits; /* gpuRate from the window's waitMs */
 } RdOccPayMeasure;
 
 /* what rd_occ_pay_window did (RESTORED: a stage's kept verdict, left out,

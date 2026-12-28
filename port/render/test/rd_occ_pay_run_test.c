@@ -14,6 +14,10 @@
  *   - a window whose GPU saving is tiny but whose walk saving pays: on (the
  *     walk's part of the rate summed); its GPU part alone costs: a window
  *     without the walk's time leaves it out;
+ *   - OpenGL's GPU times, which hold the waits for the walk: the walk not
+ *     counted twice (a saving of twice its size would keep the test); with a
+ *     busy time in some of the records, those alone;
+ *   - a device without GPU times: the test stays on, said in one line a run;
  *   - a paying block after a costly one: the row of costly windows ends;
  *   - a pause block, then two costly ones: left out at the third (the
  *     window cleared at each block's end: carried over, it would stay out
@@ -162,6 +166,86 @@ static void checkWalk(void)
     block(&r, 100, st, sizeof(st));
     block(&r, 100, st, sizeof(st));
     CHECK(!rd__occ_pay_runs(7, true), "walk: without it, left out: %s", st);
+}
+
+/* OpenGL: 10 hidden draws a replay, list 0's walk 2.0 ms over 100 draws and
+   its span 2.0 ms, the GPU waiting for the walk: 0.2 ms saved against 3.0 ms
+   of test, 15 times: costs.  Walk and span added up: 0.4 ms, 7.5 times: even,
+   the test kept on */
+static void checkWaits(void)
+{
+    char st[512];
+    RdPerfRecord r;
+    fresh();
+    memset(&r, 0, sizeof(r));
+    r.occPay = ALL;
+    r.abStage = 32;
+    r.cullHizMs = 3.0;
+    r.cullOccluded = 10;
+    r.gpuValid = r.gpuWaits = 1;
+    r.gpuListMs[0] = 2.0;
+    r.occList0Kept = 100;
+    r.walkListMs[0] = 2.0;
+    block(&r, 100, st, sizeof(st));
+    block(&r, 100, st, sizeof(st));
+    CHECK(!rd__occ_pay_runs(32, true) && strstr(st, "3.00 ms against 0.200 ms saved") != NULL &&
+              strstr(s_log, "pre-pass, its waits for the walk taken out") != NULL,
+          "waits: the walk counted once: %s: %s", st, s_log);
+    /* a GPU slower than the walk: what is over it is its own */
+    fresh();
+    r.gpuListMs[0] = 5.0;
+    block(&r, 100, st, sizeof(st));
+    CHECK(strstr(st, "3.00 ms against 0.500 ms saved") != NULL, "waits: a slow GPU: %s", st);
+    /* the same stamps where a list is handed over whole: the GPU's work */
+    fresh();
+    r.gpuListMs[0] = 2.0;
+    r.gpuWaits = 0;
+    block(&r, 100, st, sizeof(st));
+    block(&r, 100, st, sizeof(st));
+    CHECK(rd__occ_pay_runs(32, true) && strstr(st, "3.00 ms against 0.400 ms saved") != NULL,
+          "waits: none: %s", st);
+    /* one replay in five with a busy time: 1.0 ms of the 2.0 */
+    fresh();
+    r.gpuWaits = 1;
+    RdPerfRecord busy = r;
+    busy.gpuBusyValid = 1;
+    busy.gpuBusyListMs[0] = 1.0;
+    for (int i = 0; i < 100; i++) {
+        rd__occ_pay_add(i % 5 == 0 ? &busy : &r);
+    }
+    size_t at = 0;
+    st[0] = '\0';
+    rd__occ_pay_block(st, sizeof(st), &at);
+    CHECK(strstr(st, "3.00 ms against 0.300 ms saved") != NULL, "waits: the busy times: %s", st);
+}
+
+/* no GPU times: never measured, on, one line a run */
+static void checkUntimed(void)
+{
+    char st[512];
+    fresh();
+    RdPerfRecord r = bridge(22, ALL);
+    r.gpuValid = 0;
+    block(&r, 119, st, sizeof(st));
+    CHECK(s_log[0] == '\0', "untimed: said after 119: %s", s_log);
+    block(&r, 1, st, sizeof(st));
+    CHECK(strcmp(s_log, "cull: the occlusion test not measured in play: the graphics device gives "
+                        "no GPU times (120 pictures in a row): it stays on in stage 22, and as it "
+                        "is in every other") == 0,
+          "untimed: the line: %s", s_log);
+    s_log[0] = '\0';
+    const RdPerfRecord t = bridge(22, ALL);
+    rd__occ_pay_add(&t);
+    block(&r, 300, st, sizeof(st));
+    CHECK(s_log[0] == '\0' && rd__occ_pay_runs(22, true), "untimed: said again: %s", s_log);
+    /* a picture without a time now and then, and those out of play */
+    fresh();
+    for (int i = 0; i < 400; i++) {
+        rd__occ_pay_add(i % 100 ? &r : &t);
+    }
+    r.occPay = RD_OCC_PAY_REC_RAN | RD_OCC_PAY_REC_RULE;
+    block(&r, 300, st, sizeof(st));
+    CHECK(s_log[0] == '\0', "untimed: said where times come: %s", s_log);
 }
 
 /* the window cleared at the block's end: costly, then paying (56 hidden for
@@ -499,6 +583,8 @@ int main(void)
     checkNotMeasured("the test not run", RD_OCC_PAY_REC_PLAY | RD_OCC_PAY_REC_RULE, false);
     checkNotMeasured("two stages in one window", ALL, true);
     checkWalk();
+    checkWaits();
+    checkUntimed();
     checkCleared();
     checkAfterPause();
     checkSums();

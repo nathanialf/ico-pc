@@ -25,6 +25,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "ico_thread.h"
+#include "rd_ab.h" /* rd_ab_scene_ms */
 #include "rd_ab_run.h"
 #include "rd_change_line.h"
 #include "rd_even.h"
@@ -108,7 +109,11 @@ typedef struct PerfStamps {
     uint32_t count;
     uint32_t written; /* bit i: index i written */
     bool stage;       /* RD_PERF_TS_PREPASS_STAGE written (outside the order) */
+    bool issue;       /* every stamp asked for its issue time (issueTimes) */
 } PerfStamps;
+
+/* the last record whose stamps asked for their issue times had a busy clock */
+static bool s_busyClock;
 
 _Static_assert(RD_PERF_TS_COUNT < RD_PERF_TS_PASS0 && RD_PERF_TS_PASS0 <= 32u,
                "the list and effect stamps fit PerfStamps.written");
@@ -1205,6 +1210,7 @@ void rd__perf_reset(void)
     s_interpMs = s_readbackMs = 0.0;
     s_passHead = s_passCount = 0;
     s_passOn = false;
+    s_busyClock = false;
     s_passLastMs = -1.0e9;
 }
 
@@ -1694,6 +1700,9 @@ void rd__perf_collect_gpu(void)
         uint64_t prev = t0, last = t0;
         uint32_t lastIndex = RD_PERF_TS_BEGIN;
         double stretch = 0.0; /* since the last RD_PERF_TS_* stamp */
+        double own = 0.0;     /* the same by the busy clock, where it has one */
+        double notScene = 0.0;
+        r->gpuWaits = (uint8_t)rhi_backend_is_gl(rhi_backend());
         bool prepass = false; /* RD_PERF_TS_PREPASS came: LISTS ends the pre-pass */
         bool late = false;    /* RD_PERF_TS_LATE came: LISTS ends the late uploads */
         for (uint32_t k = 0; k < ps->count; k++) {
@@ -1706,6 +1715,9 @@ void rd__perf_collect_gpu(void)
                 r->gpuPostMs[ps->post[i]] += ms;
             }
             stretch += ms;
+            if (i < nb && busy[lastIndex] != 0 && busy[i] >= busy[lastIndex]) {
+                own += (double)(busy[i] - busy[lastIndex]) / 1e6;
+            }
             if (i == RD_PERF_TS_PREPASS) {
                 r->gpuUploadMs = stretch;
                 prepass = true;
@@ -1714,6 +1726,7 @@ void rd__perf_collect_gpu(void)
                    count as uploads, as when they came before it */
                 if (prepass) {
                     r->gpuPrepassMs = stretch;
+                    r->gpuBusyPrepassMs = own;
                 } else {
                     r->gpuUploadMs = stretch;
                 }
@@ -1723,18 +1736,22 @@ void rd__perf_collect_gpu(void)
                     r->gpuUploadMs += stretch;
                 } else if (prepass) {
                     r->gpuPrepassMs = stretch;
+                    r->gpuBusyPrepassMs = own;
                 } else {
                     r->gpuUploadMs = stretch;
                 }
             } else if (i == RD_PERF_TS_PRESENT) {
                 r->gpuPresentMs = stretch;
+                notScene += own;
             } else if (i == RD_PERF_TS_PRESENT_BEGIN) {
                 r->gpuDisplayWaitMs = stretch; /* the last list's end to the present's list */
+                notScene += own;
             } else if (i >= RD_PERF_TS_LIST0 && i < RD_PERF_TS_LIST0 + RD_LIST_COUNT) {
                 r->gpuListMs[i - RD_PERF_TS_LIST0] = stretch;
+                r->gpuBusyListMs[i - RD_PERF_TS_LIST0] = own;
             }
             if (i < RD_PERF_TS_COUNT) {
-                stretch = 0.0;
+                stretch = own = 0.0;
             }
             prev = last = ts[i];
             lastIndex = i;
@@ -1757,7 +1774,11 @@ void rd__perf_collect_gpu(void)
         if (lastIndex < nb && busy[RD_PERF_TS_BEGIN] != 0 &&
             busy[lastIndex] >= busy[RD_PERF_TS_BEGIN]) {
             r->gpuBusyMs = (double)(busy[lastIndex] - busy[RD_PERF_TS_BEGIN]) / 1e6;
+            r->gpuBusySceneMs = rd_ab_scene_ms(r->gpuBusyMs, 0.0, notScene);
             r->gpuBusyValid = 1;
+        }
+        if (ps->issue) {
+            s_busyClock = r->gpuBusyValid != 0;
         }
     }
     /* the slot's clock (Vulkan) */
@@ -2021,6 +2042,16 @@ void rd__perf_end(void)
     s_pendingValid[slot] = true;
 }
 
+/* Whether this replay's stamps ask for their issue times (rhi.h
+   RHI_TIMESTAMP_ISSUE_TIME: the busy clock): one timed pass by pass, and a
+   picture of the sprite check's trial, which sets the render thread's time
+   against the GPU's (rd_zc_judge.h), once the driver has shown that it has
+   such a clock */
+static bool issueTimes(void)
+{
+    return s_passOn || (g_rdPerf.zcTrial != 0u && s_busyClock);
+}
+
 /* timestamp index, ending a stretch of effect s_post.  The effects' own
    (index RD_PERF_TS_COUNT and above) leave the barriers held back by the
    backend where they are, so the replay records the barriers it would
@@ -2039,10 +2070,13 @@ static void stamp(RhiCommandList cl, uint32_t index)
         index != RD_PERF_TS_PREPASS && index != RD_PERF_TS_LATE && index != RD_PERF_TS_PRESENT) {
         return;
     }
-    /* a replay timed pass by pass: each stamp's issue time too, for the busy
-       clock (rhi.h RHI_TIMESTAMP_ISSUE_TIME: it may hold the CPU on
-       OpenGL, so not in every replay) */
-    const uint32_t issue = s_passOn ? RHI_TIMESTAMP_ISSUE_TIME : 0u;
+    /* each stamp's issue time too, for the busy clock (rhi.h
+       RHI_TIMESTAMP_ISSUE_TIME: it may hold the CPU on OpenGL, so not in
+       every replay) */
+    if (s_stamps.count == 0u) {
+        s_stamps.issue = issueTimes(); /* one word a replay: all of its stamps or none */
+    }
+    const uint32_t issue = s_stamps.issue ? RHI_TIMESTAMP_ISSUE_TIME : 0u;
     rhi_cmd_write_timestamp(
         cl, (index >= RD_PERF_TS_COUNT ? index | RHI_TIMESTAMP_KEEP_BARRIERS : index) | issue);
     s_stamps.written |= 1u << index;

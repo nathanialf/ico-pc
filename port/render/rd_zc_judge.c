@@ -87,7 +87,12 @@ static void zcjAnswer(RdZcJudge *j)
     }
     const double med = zcjMedian(j->t.d, n);
     const uint32_t need = n == RD_ZCJ_EARLY ? RD_ZCJ_EARLY : RD_ZCJ_FAVOUR;
-    bool off = med > 0.0 && dearer >= need, on = med < 0.0 && cheaper >= need;
+    uint32_t sure = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        sure += j->t.sure[i] > 0.0;
+    }
+    bool off = zcjMedian(j->t.sure, n) > 0.0 && sure >= need, on = med < 0.0 && cheaper >= need;
+    const bool unsure = !off && med > 0.0 && dearer >= need; /* dearer, were the waits none */
     /* the GPU's own word, where it is the larger part of the picture */
     uint32_t saves = 0;
     for (uint32_t i = 0; i < n; i++) {
@@ -109,12 +114,18 @@ static void zcjAnswer(RdZcJudge *j)
     j->at[j->stage].set = 1;
     j->at[j->stage].off = j->off;
     j->at[j->stage].waitMs = RD_ZCJ_AGAIN_MS;
-    char end[192];
+    char end[256];
     if (kept) {
         snprintf(end, sizeof(end),
                  "but the GPU is the limit here and does less with it (%u of %u): the check %s on "
                  "here",
                  (unsigned)saves, (unsigned)n, was ? "is" : "stays");
+    } else if (unsure) {
+        snprintf(end, sizeof(end),
+                 "but the GPU's times hold its waits for the render thread, and without the check "
+                 "it may have worked longer than the check cost: not decided, the check stays %s "
+                 "here",
+                 word(was));
     } else if (!off && !on) {
         snprintf(end, sizeof(end), "no clear difference: the check stays %s here", word(was));
     } else {
@@ -124,11 +135,12 @@ static void zcjAnswer(RdZcJudge *j)
     const double k = 1.0 / (double)n;
     line(j,
          "zero cut timed in play, stage %ld: %u pairs%s, lists 4-6 with the sprite check %.2f ms "
-         "(render thread %.2f, GPU %.2f), without it %.2f ms (%.2f, %.2f); the median pair %.2f "
+         "(render thread %.2f, GPU %.2f), without it %.2f ms (%.2f, %.2f)%s; the median pair %.2f "
          "ms %s with it, %u of %u, %u left out: %s",
          (long)j->stage, (unsigned)n, n == RD_ZCJ_EARLY ? " (all one way)" : "",
          (j->t.cpu[0] + j->t.gpu[0]) * k, j->t.cpu[0] * k, j->t.gpu[0] * k,
-         (j->t.cpu[1] + j->t.gpu[1]) * k, j->t.cpu[1] * k, j->t.gpu[1] * k, fabs(med),
+         (j->t.cpu[1] + j->t.gpu[1]) * k, j->t.cpu[1] * k, j->t.gpu[1] * k,
+         j->t.waits != 0u ? ", the GPU's with its waits for the render thread" : "", fabs(med),
          med > 0.0 ? "dearer" : "cheaper", (unsigned)(med > 0.0 ? dearer : cheaper), (unsigned)n,
          (unsigned)j->t.dropped, end);
 }
@@ -202,7 +214,7 @@ void rd_zcj_collect(RdZcJudge *j, const RdZcjIn *in)
     j->t.have = false;
     const double more = p->sprites > in->sprites ? p->sprites : in->sprites;
     if (!both || !p->timed || !in->timed || !(p->sprites > 0.0) || !(in->sprites > 0.0) ||
-        fabs(p->sprites - in->sprites) > RD_ZCJ_WORK_TOL * more) {
+        p->waits != in->waits || fabs(p->sprites - in->sprites) > RD_ZCJ_WORK_TOL * more) {
         j->t.dropped++;
         return;
     }
@@ -210,7 +222,10 @@ void rd_zcj_collect(RdZcJudge *j, const RdZcjIn *in)
     j->t.g[j->t.pairs] = with->gpuMs - without->gpuMs;
     j->t.cpuAll += with->cpuAllMs + without->cpuAllMs;
     j->t.gpuAll += with->gpuAllMs + without->gpuAllMs;
-    j->t.d[j->t.pairs++] = with->cpuMs + with->gpuMs - without->cpuMs - without->gpuMs;
+    const double d = with->cpuMs + with->gpuMs - without->cpuMs - without->gpuMs;
+    j->t.sure[j->t.pairs] = in->waits ? with->cpuMs - without->cpuMs - without->gpuMs : d;
+    j->t.waits += in->waits;
+    j->t.d[j->t.pairs++] = d;
     j->t.cpu[0] += with->cpuMs;
     j->t.gpu[0] += with->gpuMs;
     j->t.cpu[1] += without->cpuMs;

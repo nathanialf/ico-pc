@@ -504,7 +504,17 @@ the zero cut either way.
   four had a check that saves 0.05 ms turned off in 168 made-up trials of 400; now in none.
 - *The measure.* A picture costs the render thread's time in lists 4 to 6 plus the GPU's in them;
   on a tile-based GPU, whose stamps inside a pass say nothing, the scene's whole GPU time. Two
-  neighbours are a pair when both have GPU times and sprites within 10 %.
+  neighbours are a pair when both have GPU times of one kind and sprites within 10 %.
+- *What the GPU's time holds.* Vulkan and Direct3D hand a list over whole, so the stamps hold the
+  GPU's own work. OpenGL and OpenGL ES run a list while it is recorded: between two stamps the GPU
+  also waits for the render thread, and the check's own time would count twice, in both parts. There
+  the trial's pictures take the busy clock, the waits taken out ([RHI.md](RHI.md)). Where the driver
+  has none (Mesa's virgl, a Chromebook's), the span is all there is, and an answer rests on the side
+  the waits cannot help. On: by the sum as it is, since a wait only makes the check look dearer.
+  Off: when the check costs the render thread more than the whole span without it, the most GPU time
+  it can have saved there, by the same counts of pairs. Between the two nothing is decided: the arm
+  stays and the line says why. On a tile-based GPU without the clock the span is the whole scene's,
+  so the check is practically never turned off there.
 - *The answer.* After 8 pairs when all say the same, else after 32: off when the median pair costs
   more with the check and 22 of the 32 do, on when it costs less and 22 do, else the arm in force
   stays (the counts of `rd_ab.h`: 22 of 32 come up by chance in about 1 run of 40). It
@@ -527,6 +537,8 @@ the zero cut either way.
   GPU times: no trial, the check stays on, and a line says so.
 - `ICO_RD_ZERO_CUT=0` or `1` and `ICO_RD_AB` set to anything end the timing: the check as set.
 
+Spans without a busy clock add `, the GPU's with its waits for the render thread` to the line.
+
 The line, one a verdict: `rd: zero cut timed in play, stage 32: 8 pairs (all one way), lists 4-6
 with the sprite check 6.10 ms (render thread 5.80, GPU 0.30), without it 1.20 ms (0.60, 0.60); the
 median pair 4.90 ms dearer with it, 8 of 8, 0 left out: the check is off here from now on`. The 10 s
@@ -536,7 +548,7 @@ is `M ms a picture over P that tested a particle command, the longest command L 
 sprites); live boxes: K from a kept cell, W worked out (F k footprints read); A k areas worked out for the runs; the kept cells
 take X MiB`.
 
-Tests: `rd_zc_judge` (the rule), `rd_zc_count`, `_gl`, `_gles` (the calls, the bytes, the time, both
+Tests: `rd_zc_judge` (the rule, and a record's figures by what its GPU times hold), `rd_zc_count`, `_gl`, `_gles` (the calls, the bytes, the time, both
 arms' pictures and a trial in play).
 
 What is left of the check: the runs' choice where a command is split (`rd_zc_runs`, cubic in its
