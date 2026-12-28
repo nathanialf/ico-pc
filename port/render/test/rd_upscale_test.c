@@ -1223,6 +1223,13 @@ static void resetBy(const char *what, const RdUpscaleStats *b, int why)
           what);
 }
 
+static int gateSkip(int keep, bool busy)
+{
+    (void)keep;
+    (void)busy;
+    return RD_GATE_LATE;
+}
+
 static void testKeepRunReset(void)
 {
     rd__upscale_set(true, 1.5f);
@@ -1257,6 +1264,18 @@ static void testKeepRunReset(void)
     rd_discard_frame();
     fillFrame();
     resetBy("after a cut on a discarded frame", &b, RD_UPSCALE_RESET_CUT);
+    /* a cut on a frame the window's gate leaves out (rd_core.c
+     * originalPicture): the next picture's, the wall's with its own reason */
+    for (int cut = 1; cut <= 2; cut++) {
+        b = *rd__upscale_stats();
+        rd_set_replay_gate(gateSkip);
+        fillFrameCut(cut);
+        rd_set_replay_gate(NULL);
+        CHECK(rd__upscale_stats()->dispatched == b.dispatched, "reset: a frame left out drew");
+        fillFrame();
+        resetBy("after a cut on a frame left out", &b,
+                cut == 1 ? RD_UPSCALE_RESET_CUT : RD_UPSCALE_RESET_CAMERA);
+    }
     /* the camera jumped: the wall's cut, and the interpolator's snap
      * (rd_interp.c forgets the picture before as CAMERA at a tick's first
      * present snapped by RD_SNAP_CAMERA or RD_SNAP_WALL) */

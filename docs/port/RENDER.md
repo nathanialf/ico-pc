@@ -1174,7 +1174,8 @@ left or up, or a Full pixel window), then the hook `rd__upscale_dispatch` gets S
 depth through `rd__sampled_depth` (in place, or the D32F_S8 copy the effects depth also takes),
 VELOCITY ([Velocity](#velocity)) when the motion vectors are on, the jitter, a reset (one reason
 counted, the first that holds in this order: the first dispatch, a new size, a cut (the frame's
-own `rd_camera_cut`, or one its marker carries from a keep frame or a discarded frame), the camera
+own `rd_camera_cut`, or one its marker carries from a keep frame, a discarded frame or a frame closed and never shown:
+`rd__velocity_dropped`, `rd__velocity_shown`), the camera
 (the wall's cut, or the interpolator's camera snap its marker carries), a keep run (keep frames held
 since the last dispatch, or its marker's KEEP), forgotten (any other `RD_UPSCALE_NO_HISTORY`:
 `rd__velocity_forget`, the switch, a dump made before the reasons); `resetWhy`,

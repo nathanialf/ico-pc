@@ -26,6 +26,7 @@
 #include "video_options.h"
 #include "window_disc.h"
 #include "window_lines.h"
+#include "window_speed.h" /* Game speed */
 #include "window_start.h" /* the start-up screen ends at the first game frame */
 #include "pic_log_live.h" /* the per-picture table's held rows */
 #ifdef __ANDROID__
@@ -1177,6 +1178,26 @@ void window_further_line(double shownFps, double expectFps)
 void window_further_drop(void)
 {
     s_further = (FurtherHeld){0};
+}
+
+SpeedPictures window_speed_pictures(int hz)
+{
+    const Uint64 period = window_period_ns(hz);
+    SpeedPictures p = {0, 0, 0};
+    IcoRtPlan rt;
+
+    if (window_speed_now() < 2 || !rd_interpolation_active() || s_pres.offScreen) {
+        return p;
+    }
+    p.firstNs = s_pres.cost > s_pres.lockWaitNs ? s_pres.cost - s_pres.lockWaitNs : 0;
+    p.eachNs = p.firstNs;
+    if (ico_render_thread_plan(&rt) && rt.pictureNs > rt.presentNs + p.eachNs) {
+        p.eachNs = rt.pictureNs - rt.presentNs; /* the next present waits for it */
+    }
+    p.count =
+        speed_group_pictures(s_pres.framerate == ICO_FRAMERATE_UNCAPPED ? 0 : s_pres.framerate,
+                             window_refresh_ns(period), period);
+    return p;
 }
 
 void window_present_pace(int hz)

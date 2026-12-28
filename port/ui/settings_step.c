@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "game_speed.h"
 #include "layout_ext.h"
 #include "settings.h"
 
@@ -117,6 +118,7 @@ void ui__video_row(int first, int item)
 
     if (first || item != s_item) {
         ico_video_settle_now();
+        ico_game_speed_settle();
     }
     s_item = item;
 }

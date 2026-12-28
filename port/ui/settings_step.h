@@ -43,7 +43,8 @@ int ui__step_row(int opt, int dir, int repeat);
    (ico_video_choose) */
 void ui__video_choose(int opt, const IcoVideoOptions *o);
 /* settingsProc's every tick, with the row under the cursor: the row left (or
-   a page just opened) brings a waiting choice into force */
+   a page just opened) brings a waiting choice into force, and the Game speed
+   it was left at becomes Fast forward's (game_speed.h) */
 void ui__video_row(int first, int item);
 
 /* the colour adjustment's field of o for one of its four rows */

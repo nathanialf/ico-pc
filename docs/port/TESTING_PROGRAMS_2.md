@@ -307,7 +307,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   European disc (`stage_disp`).
 
 - `game_speed_test.c` (`game_speed`): Game speed's keys, the row's step around both ways, Fast
-  forward's switch and the speed chosen last over a save and a reload, values outside, and neither
+  forward's switch, the speed the row was left at against those it passed, over a save and a reload, values outside, and neither
   key in `ICO_SIM_KEYS` (a text scan).
 
 ## port/input/test
@@ -997,7 +997,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   own: 1x begins every step at the same nanosecond as the loop without the rule (50 and 59.94 Hz,
   quick, slow, with hitches); 2x to 4x make that many steps a pace at the same paces; a device with
   time for 2.5 steps; a step over the period; the switch in a group; Original's due time and one
-  picture a group; the block's words.
+  picture a group; the block's words. The pictures' rate: through the vsync lock's own
+  `pace_lock_vsync` at 60 and 120 pictures, and on a loop with a deadline, 2x to 4x show at least 0.98
+  of 1x's pictures a second at step costs of 2 to 12 ms, even and heavy and light in turn, make the
+  steps that fit beside them, and are late in under 1 % of the paces; the pictures a period for a cap
+  and a display.
+- `window_speed_test.c` (`window_speed`): Game speed's window side over the real rules with the game's
+  switches, its streams and the audio faked: the speed in force only while the player has the
+  controls (each other state, `enable_game_pause` 0, `scpBoyControlReadDisable` alone) on every disc;
+  a voice begun in play holds 1x until its end, the end of a scene's, a loop and a hint voice do not;
+  the steps of a pace and the audio's vsyncs; `window_host.c`'s calls and their order (a text scan).
 
 ## port/rhi/test
 
@@ -1320,13 +1329,16 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and its six rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
   defaults straight after Fast forward on ntsc, aug6 and jun26 (`settings_discs`,
   `settings_discs_<slug>`); `strings_complete_test.c` checks the three new strings, and the
-  shortcuts' six, in the eight tables. `settings_test.c`'s `testRemapShortcuts` (`settings` and
+  shortcuts' six, in the eight tables. `settings_speed_test.c`'s `testRemapShortcuts` (`settings_speed` and
   each disc's): the page's order (24 pad rows, the heading, the six shortcuts, the hint where the
   disc has hints, Reset, Back), every target once, the six labels within the 180-unit label
   column in the eight languages, the cursor passing the heading both ways, F8 captured for
   Achievements page and written as `achievements_page = "F8"`, Square clearing Save state
   (`state_save = "none"`), Reset putting F5 back.
-- `settings_extra_test.c`'s `testGameSpeedRow`: Options > Gameplay > Game speed from the title and
+- `settings_speed_test.c`'s `testSpeedSettled` (`settings_speed`): what Fast forward turns on: 2x to
+  1x with Right by 3x and 4x keeps 2x; the row left at 3x by Back, at 4x by another row, and at 3x
+  by a quit with the page open gives that speed.
+- `settings_speed_test.c`'s `testGameSpeedRow`: Options > Gameplay > Game speed from the title and
   the pause menu: 1x, Right to 2x with its key, note and saved file, Left around to 4x.
 - `settings_extra_test.c`'s `testScroll` (the Options window, [UI.md](UI.md#the-window)): Controls
   from the pause menu, with a touch screen, opens at the top with the down mark only (Effects and Display fit in the window and do not scroll); Down on the window's last row scrolls one

@@ -11,12 +11,16 @@
  * (pictures, vsync lock, present allowance, late skip, resync) stay as they
  * are.  So there is one scheduler, and more ticks, not more pictures.
  *
- * A rate requirement, no fixed sequence: a group always has its first step,
- * the one 1x would have, and takes a further one only while the period it
- * belongs to is not over.  A device too slow for N makes the steps that fit
- * and shows its pictures; it never falls behind real time for the factor,
- * and a slow period is not made up in a later one.  At 1x the group is one
- * step and the answer is always false: the schedule without this file.
+ * A rate requirement, no fixed sequence: the pictures a second are 1x's, and
+ * the steps are what fits beside them, up to N.  A group always has its first
+ * step, the one 1x would have, and takes a further one only while that step
+ * and the pictures 1x would still show in the period (SpeedPictures) end
+ * within it.  A step's time is taken to be that of the step two before it:
+ * the game's tick runs every second step, so heavy and light ones take turns.
+ * A device too slow for N makes the steps that fit and shows its pictures; it
+ * never falls behind real time for the factor, and a slow period is not made
+ * up in a later one.  At 1x the group is one step and the answer is always
+ * false: the schedule without this file.
  *
  * Pure: port/platform/test/speed_group_test.c.
  */
@@ -28,21 +32,45 @@
 #include <stdint.h>
 
 typedef struct SpeedGroup {
-    int factor; /* the group's, taken at its first step; 0 between groups */
-    int steps;  /* the steps the group has so far */
-    int last;   /* the steps of the group that ended last (1 at 1x) */
-    int shown;  /* the group's pictures (speed_group_leave) */
+    int factor;        /* the group's, taken at its first step; 0 between groups */
+    int steps;         /* the steps the group has so far */
+    int last;          /* the steps of the group that ended last (1 at 1x) */
+    int shown;         /* the group's pictures (speed_group_leave) */
+    uint64_t startNs;  /* the step under way began (speed_group_start), 0 not known */
+    uint64_t costs[2]; /* what the last two steps took, the last one second; 0 not known */
+    uint64_t afterNs;  /* the time the group leaves for its pictures */
     /* the 10 s block's, faster groups only */
     unsigned groups, wanted, made, held; /* held: groups ended by the time */
     int blockFactor;                     /* the highest factor in it */
 } SpeedGroup;
 
+/* What the pictures of a period cost the game's thread.  firstNs: a present's
+   own time, its waits for the display left out; eachNs: from one present to
+   the earliest moment of the next (the render thread's picture where that is
+   longer); count: the pictures wanted a period, 0 where the step makes its
+   own (Frame rate Original) or none are shown. */
+typedef struct SpeedPictures {
+    uint64_t firstNs, eachNs;
+    unsigned count;
+} SpeedPictures;
+
+/* The pictures a period for a frame rate cap (0: uncapped) on a display of
+   refreshNs: one a refresh at most, a part of one counted whole. */
+unsigned speed_group_pictures(int cap, uint64_t refreshNs, uint64_t periodNs);
+
+/* A step begins at nowNs: at the end of each pace (a group's further steps
+   begin where speed_group_more says true). */
+void speed_group_start(SpeedGroup *g, uint64_t nowNs);
+
 /* After each step: true when another step of the group runs now, before any
    pace; false when the group is over and the window paces.  factor: the
    speed in force (below 2: one step).  A factor that goes down in the group
    ends it at the step it has.  dueNs: when the group's first step was due,
-   0 not known (one step). */
-bool speed_group_more(SpeedGroup *g, int factor, uint64_t nowNs, uint64_t dueNs, uint64_t periodNs);
+   0 not known (one step).  pics: the period's pictures (read at the group's
+   first step; of them as many count as a group of that one step had time
+   for). */
+bool speed_group_more(SpeedGroup *g, int factor, uint64_t nowNs, uint64_t dueNs, uint64_t periodNs,
+                      SpeedPictures pics);
 
 /* Frame rate Original makes its picture inside a step (rd_end_frame's gate,
    pace_policy.h pace_original_ask).  In a faster group's further steps:

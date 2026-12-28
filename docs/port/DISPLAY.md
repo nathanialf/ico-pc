@@ -1551,15 +1551,29 @@ ticks, not more pictures, and no second scheduler. `ico_window_pace` asks `windo
 (`port/platform/window_speed.c`) first, and while it says yes returns at once: no picture, no wait.
 The rule is `port/platform/speed_group.c`, pure:
 
-- A group always has its first step, the one 1x would have, and takes a further one only while the
-  period it belongs to is not over. A device too slow for N makes what fits, keeps real time and
-  shows its pictures; nothing is made up later and nothing is set by itself. At 1x the answer is
-  always no: the schedule without the rule.
+- The pictures a second are 1x's, and the steps are what fits beside them. A group always has its
+  first step, the one 1x would have, and takes a further one only while that step and the pictures
+  1x would still show in the period end within it. A step is taken to last as long as the one two
+  before it (the game's tick runs every second step, so heavy and light ones take turns). The
+  pictures' time comes from the last present, without its waits for the display, and the render
+  thread's last picture; how many, from the cap and the display's refresh, no more than a period of
+  one step has room for (`window_speed_pictures` in `port/platform/window_present.c`,
+  `speed_group_pictures`). A device too slow for N makes what fits, keeps real time and shows its
+  pictures; nothing is made up later and nothing is set by itself. At 1x the answer is always no:
+  the schedule without the rule.
 - Each step is a whole host step with its pump, so the pads are read once a tick, the scheduler,
   achievements, difficulty rules and recordings see every tick. The popups' clock runs once a pace.
-- In play only (`ico_start_opens_pause`, and no Quick save under way): scenes, films, loads, the
-  title, the pause menu, credits, photo mode and the viewer run at 1x, and the speed is back with
-  play. A run with a fixed clock (`ICO_FIXED_CLOCK`) stays at 1x.
+- Only while the player has the controls (`window_speed_play`). In play (`ico_start_opens_pause`, and
+  no Quick save under way): scenes, films, loads, the title, the pause menu, credits, photo mode and
+  the viewer run at 1x. Not while a script has taken the controls on the play layout, as the queen's
+  scene does for its spoken lines (`ico2/script/src/st25a.c`): `enable_game_pause` 0 or
+  `scpBoyControlReadDisable` set, the second alone on the two 2001 previews. Not while a disc voice
+  plays that a script started in play and that ends by itself: the script goes on by counting ticks
+  beside it, as the scene before the boss fight in `ico2/script/src/st13b.c` (`actSt13bBossChk`) does
+  for six seconds (`ico_audio_stream_keyed`, `ico_voice_plays_once`). Looping music, Yorda's hint
+  voices (nothing waits for them), her calls and refusals (sound effects) and the end of a scene's
+  voice that goes on into play change nothing. The speed is back by itself. A run with a fixed clock
+  (`ICO_FIXED_CLOCK`) stays at 1x.
 - The audio gets one vsync a period on both clocks (`ico_audio_host_skip_vsync`): streams (music,
   voices) keep their speed, what the game starts by ticks comes sooner at its own pitch, and the
   lead bound and the queue see nothing new.
@@ -1568,9 +1582,13 @@ The rule is `port/platform/speed_group.c`, pure:
   apart in the 10 s line); a keep frame is always drawn. With pictures between frames, a period in
   which two frames closed (3x, 4x) blends the last two, so motion is less even there.
 
+Fast forward turns on the speed above 1x the row was last left at, by another row, by Back or by the
+end of the program (`ico_game_speed_settle`), and not one the row only passed: 2x to 1x with Right
+goes by 3x and 4x, and Fast forward stays 2x.
+
 The mark ("2x") stands in the frame rate counter's place, after the number while the counter is on
 (`port/ui/ui_fps_text.c` `ui_fps_words`). Log: `speed: 1x to 2x (menu|shortcut)`, `speed: 2x in play`,
-`speed: 1x while not in play (2x chosen)` (the first 8, then every 100th), and with the 10 s lines
+`speed: 1x while not in play (2x chosen)`, `speed: 1x while voice 36 plays (2x chosen)` (the first 8, then every 100th), and with the 10 s lines
 `window: speed 2x: 1198 of 1200 steps made, 2.00 times the disc's speed; 2 of 600 periods had no
 time for the rest`, only when a faster group ran. The 10 s line's vsyncs count every step.
 

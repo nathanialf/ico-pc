@@ -6113,6 +6113,9 @@ bool rd_present(float alpha)
         s_pres.tickPresents = 0;
     }
     s_pres.tickPresents++;
+    if (first) {
+        rd__velocity_shown(cur); /* a cut of a frame closed and never shown */
+    }
     const uint32_t k = first ? rd__present_clock_k(raw, s_pres.lastTickPresents) : 0u;
     {
         const int bin = rd__alpha_bin(alpha, raw);

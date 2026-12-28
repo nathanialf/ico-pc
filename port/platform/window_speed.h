@@ -4,12 +4,23 @@
  * Game speed (port/game/game_speed.h) in the window build: when the chosen
  * speed applies, and the steps of a pace by speed_group.h.
  *
- * It applies in play only (mouse_look.h ico_start_opens_pause: Ico there, the
- * play layout, no pause, load, film, scene, credits, photo mode or model
- * viewer), and not while a Quick save goes through its short pause.  All the
- * rest has pictures timed against sound, or is a menu, and runs at 1x; the
- * chosen speed is back by itself with play.  Under ICO_FIXED_CLOCK (a
- * repeatable run) it never applies.
+ * It applies only while the player has the controls:
+ *   - in play (mouse_look.h ico_start_opens_pause: Ico there, the play
+ *     layout, no pause, load, film, scene, credits, photo mode or model
+ *     viewer), and not while a Quick save goes through its short pause;
+ *   - no script has taken the controls on the play layout, as the queen's
+ *     scene does for its spoken lines: the game's enable_game_pause is 0
+ *     there, or scpBoyControlReadDisable is set (the 2001 previews set the
+ *     second alone), on every disc;
+ *   - no voice plays that a script started in play and that ends by itself
+ *     (ico_audio_stream_keyed, voice_bank.h ico_voice_plays_once): the
+ *     script goes on by counting ticks beside it.  Only one that began in
+ *     play counts, so the end of a scene's line does not hold play back.
+ *     Music that loops, Yorda's hint voices, and her calls, which are sound
+ *     effects, change nothing.
+ * All the rest has pictures timed against sound, or is a menu, and runs at
+ * 1x; the chosen speed is back by itself.  Under ICO_FIXED_CLOCK (a repeatable
+ * run) it never applies.
  *
  * The sound stays on real time: a group's further steps hand the audio no
  * vsync (audio_host.h ico_audio_host_skip_vsync), so the device's queue, its
@@ -17,7 +28,8 @@
  * and voices from the disc keep their own speed; what the game starts tick by
  * tick (steps, blows, its sequenced music) comes sooner, at its own pitch.
  *
- * Log: "speed: 2x in play" and "speed: 1x while not in play (2x chosen)",
+ * Log: "speed: 2x in play", "speed: 1x while not in play (2x chosen)" and
+ * "speed: 1x while voice 36 plays (2x chosen)",
  * the first 8 changes then every 100th, and with the 10 s lines
  * "window: speed 2x: 1198 of 1200 steps made, ...".
  */
@@ -27,12 +39,20 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/* once a pump: whether the game is in play */
-void window_speed_play(int inPlay);
+#include "mouse_look.h" /* IcoCaptureState */
+#include "speed_group.h"
+
+/* once a pump: the game's state as the window reads it (the rest of the rule
+   above is read here), and whether a Quick save is under way */
+void window_speed_play(const IcoCaptureState *cs, int busy);
 /* the speed the game runs at now, 1 to 4 (the mark on the screen) */
 int window_speed_now(void);
-/* after each step, before its pace: true when the next step runs at once */
-bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs);
+/* the first step after a pace begins */
+void window_speed_start(uint64_t nowNs);
+/* after each step, before its pace: true when the next step runs at once.
+   pics: what the period's pictures cost (window_present.h
+   window_speed_pictures; speed_group.h) */
+bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, SpeedPictures pics);
 /* 1 while the step that ran last is a group's further one (the pump leaves
    out what runs on real time) */
 int window_speed_further(void);

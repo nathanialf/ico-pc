@@ -23,7 +23,9 @@
  *   - the hint voice's streams per disc: on every disc of the region
  *     tables, every adpcmFile row a stream can be opened from is voice
  *     exactly when it is one of that disc's hint voices
- *     (stream_voice_first..last), else music.
+ *     (stream_voice_first..last), else music;
+ *   - which disc streams play to their end once (ico_voice_plays_once), on
+ *     every disc: open, no loop, no hint voice.
  */
 #include <stdio.h>
 #include <string.h>
@@ -34,6 +36,7 @@
 #define seFile seFile_header_decl
 #define seList seList_header_decl
 #include "s_init.h"
+#include "adpcm_init.h"
 #undef seFile
 #undef seList
 #include "../../core/region.h"
@@ -258,9 +261,44 @@ static void testName(void)
     memset(area, 0, sizeof(area));
 }
 
+/* a disc stream played to its end once: Game speed waits for it */
+static void testPlaysOnce(void)
+{
+    for (int i = 0; i < ico_region_count(); i++) {
+        const IcoRegionInfo *r = ico_region_at(i);
+        AdpcmStream st;
+
+        CHECK(r != NULL && ico_region_select(r->slug) == 0, "region row %d", i);
+        memset(area, 0, sizeof(area));
+        memset(&st, 0, sizeof(st));
+        setEntry(2, 36, 0x11, 2, -1);
+        CHECK(!ico_voice_plays_once(36), "%s: an entry without a stream", r->slug);
+        area[2].stream = &st;
+        st.loopNum = 1;
+        CHECK(!ico_voice_plays_once(36), "%s: a closed stream", r->slug);
+        st.used = 1;
+        CHECK(ico_voice_plays_once(36), "%s: a one-time stream", r->slug);
+        CHECK(!ico_voice_plays_once(37), "%s: one that is not open", r->slug);
+        st.loopNum = 0;
+        CHECK(!ico_voice_plays_once(36), "%s: a loop", r->slug);
+        st.loopNum = 1;
+        /* an effect bank of the same number is no stream */
+        area[2].bank = 11;
+        CHECK(!ico_voice_plays_once(36), "%s: another bank", r->slug);
+        for (int no = r->stream_voice_first; no <= r->stream_voice_last; no++) {
+            setEntry(2, no, 0x11, 2, -1);
+            area[2].stream = &st;
+            CHECK(!ico_voice_plays_once(no), "%s: hint voice %d", r->slug, no);
+        }
+    }
+    memset(area, 0, sizeof(area));
+    CHECK(ico_region_select("pal") == 0, "select pal");
+}
+
 int main(void)
 {
     testName();
+    testPlaysOnce();
     testFile();
     testRows();
     testVab();

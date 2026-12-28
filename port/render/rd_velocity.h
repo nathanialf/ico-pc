@@ -110,6 +110,17 @@ void rd__velocity_forget_as(int why);
  * for the wall's) or KEEP, so the first picture after the run begins a new
  * history for that reason. */
 void rd__velocity_keep(const RdFrame *f);
+/* A closed frame that is never shown keeps its camera cut for the next
+ * picture, as rd_discard_frame does for a frame never closed: the camera moved
+ * all the same, so the next picture begins a new history for the same reason.
+ * Interpolation off (rd_core.c originalPicture leaves the frame out after its
+ * attach): _dropped, which carries a new history f had to begin for another
+ * reason too.  On: _closed at each frame's close, and _shown at the first
+ * present of a frame (rd_interp.c rd_present), which finds the cut of a frame
+ * closed since the last one shown; that frame's own cut is its attach's. */
+void rd__velocity_dropped(const RdFrame *f);
+void rd__velocity_closed(const RdFrame *f);
+void rd__velocity_shown(const RdFrame *f);
 /* The cut of f as a reason: the plain one (rd_camera_cut, RdCamera.cut 1)
  * CUT, the wall's (the eye went through the stage) CAMERA, none -1 */
 int rd__velocity_cut_why(const RdFrame *f);

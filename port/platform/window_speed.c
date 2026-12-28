@@ -9,14 +9,19 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../audio/audio_host.h" /* ico_audio_host_skip_vsync */
+#include "../audio/audio_host.h"   /* ico_audio_host_skip_vsync */
+#include "../audio/stream_watch.h" /* the disc streams playing */
+#include "../game/voice_bank.h"    /* ico_voice_plays_once */
 #include "game_speed.h"
 #include "shortcuts.h" /* ico_shortcuts_line_due: the first 8, then every 100th */
-#include "speed_group.h"
-#include "ui_fps.h" /* the mark */
+#include "ui_fps.h"    /* the mark */
+
+extern int enable_game_pause;        /* layout_action.c: 0 where Start does not pause */
+extern int scpBoyControlReadDisable; /* script.c: a script holds Ico's controls */
 
 static SpeedGroup s_speedGroup;
-static int s_speedPlay;     /* in play, as the last pump said */
+static int s_speedPlay;     /* the player has the controls, as the last pump said */
+static int s_speedVoice;    /* the stream a script started in play, playing; 0 none */
 static int s_speedFurther;  /* the step under way, or the last, is a further one */
 static int s_speedSaid = 1; /* the speed the log last said */
 
@@ -32,16 +37,40 @@ static int fixed_run(void)
     return s_fixedRun;
 }
 
-int window_speed_now(void)
+/* the disc stream that began in play, ends by itself and still plays, 0 none */
+static int voice_in_play(int inPlay)
 {
-    return s_speedPlay && !fixed_run() ? ico_game_speed() : 1;
+    static unsigned int s_voiceOpen[2]; /* a slot's stream, by its open (stream_watch.h) */
+    static int s_voiceCounts[2];        /* and whether it began in play */
+    int voice = 0;
+
+    for (int slot = 0; slot < 2; slot++) {
+        int no = 0;
+        const unsigned int open = ico_audio_stream_keyed(slot, &no);
+
+        if (open != s_voiceOpen[slot]) {
+            s_voiceOpen[slot] = open;
+            s_voiceCounts[slot] = inPlay;
+        }
+        if (open != 0 && s_voiceCounts[slot] && ico_voice_plays_once(no)) {
+            voice = no;
+        }
+    }
+    return voice;
 }
 
-void window_speed_play(int inPlay)
+int window_speed_now(void)
+{
+    return s_speedPlay && s_speedVoice == 0 && !fixed_run() ? ico_game_speed() : 1;
+}
+
+void window_speed_play(const IcoCaptureState *cs, int busy)
 {
     static unsigned long s_speedChanges;
 
-    s_speedPlay = inPlay != 0;
+    s_speedPlay = ico_start_opens_pause(cs) && !busy && enable_game_pause != 0 &&
+                  scpBoyControlReadDisable == 0;
+    s_speedVoice = voice_in_play(s_speedPlay);
     const int now = window_speed_now();
 
     if (now == s_speedSaid) {
@@ -54,6 +83,9 @@ void window_speed_play(int inPlay)
     }
     if (now > 1) {
         fprintf(stderr, "speed: %dx in play\n", now);
+    } else if (ico_game_speed() > 1 && s_speedPlay && s_speedVoice != 0) {
+        fprintf(stderr, "speed: 1x while voice %d plays (%dx chosen)\n", s_speedVoice,
+                ico_game_speed());
     } else if (ico_game_speed() > 1) {
         fprintf(stderr, "speed: 1x while not in play (%dx chosen)\n", ico_game_speed());
     } else {
@@ -61,9 +93,15 @@ void window_speed_play(int inPlay)
     }
 }
 
-bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs)
+void window_speed_start(uint64_t nowNs)
 {
-    const bool more = speed_group_more(&s_speedGroup, window_speed_now(), nowNs, dueNs, periodNs);
+    speed_group_start(&s_speedGroup, nowNs);
+}
+
+bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, SpeedPictures pics)
+{
+    const bool more =
+        speed_group_more(&s_speedGroup, window_speed_now(), nowNs, dueNs, periodNs, pics);
 
     if (more != (s_speedFurther != 0)) {
         s_speedFurther = more;

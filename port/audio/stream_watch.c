@@ -307,6 +307,17 @@ static const Watch *of_slot(int slot)
     return best;
 }
 
+unsigned int ico_audio_stream_keyed(int slot, int *no)
+{
+    const Watch *w = of_slot(slot);
+
+    if (w == NULL || w->state != W_KEYED) {
+        return 0;
+    }
+    *no = w->no;
+    return w->seq;
+}
+
 static void publish(void)
 {
     int next = status_cur ^ 1;

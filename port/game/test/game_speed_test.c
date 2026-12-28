@@ -3,7 +3,8 @@
  *
  * Game speed and Fast forward's switch (port/game/game_speed.h) over a config
  * file of the test's: 1x and 2x without keys, each value, values outside
- * read as the default; the row's step around both ways; the switch between
+ * read as the default; the row's step around both ways, and what it only
+ * passed not taken as the choice; the switch between
  * 1x and the speed chosen last, the choice kept over a save and a reload,
  * also where only the speed in force was in the file; ico_opt_reload reads
  * both again; neither key in ICO_SIM_KEYS (a text scan of sim_keys.c), so no
@@ -59,14 +60,24 @@ int main(void)
     /* the row, around both ways */
     for (int want = 2; want <= 4; want++) {
         ico_game_speed_step(1);
-        CHECK(ico_game_speed() == want && ico_game_speed_fast() == want);
+        CHECK(ico_game_speed() == want && ico_game_speed_fast() == 2);
     }
     ico_game_speed_step(1);
-    CHECK(ico_game_speed() == 1 && ico_game_speed_fast() == 4);
+    /* left at 1x: 3x and 4x were only passed */
+    ico_game_speed_settle();
+    CHECK(ico_game_speed() == 1 && ico_game_speed_fast() == 2);
     ico_game_speed_step(-1);
     CHECK(ico_game_speed() == 4);
+    /* left at 4x, then to 1x and left again */
+    ico_game_speed_settle();
+    CHECK(ico_game_speed_fast() == 4);
+    ico_game_speed_step(1);
+    ico_game_speed_settle();
+    CHECK(ico_game_speed() == 1 && ico_game_speed_fast() == 4);
+    ico_game_speed_step(-1);
     ico_game_speed_step(-1);
     CHECK(ico_game_speed() == 3);
+    ico_game_speed_settle();
     /* the choice outlives the switch and the run */
     CHECK(ico_game_speed_toggle() == 1);
     again();

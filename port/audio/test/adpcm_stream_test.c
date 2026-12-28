@@ -606,6 +606,16 @@ static void test_ending_shape(void)
             printf("   heartbeat: %s\n", hb);
             CHECK(strcmp(hb, k == 0 ? "adpcm: 43@0 vol 3fff/3fff env 7fff/7fff, -"
                                     : "adpcm: -, 44@2 vol 3fff/3fff env 7fff/7fff") == 0);
+            /* the same for Game speed: the stream playing, by its open */
+            {
+                static unsigned int before;
+                int at = 0;
+                const unsigned int open = ico_audio_stream_keyed(k & 1, &at);
+
+                CHECK(open > before && at == no);
+                CHECK(ico_audio_stream_keyed((k & 1) ^ 1, &at) == 0);
+                before = open;
+            }
         }
         prev = e;
     }

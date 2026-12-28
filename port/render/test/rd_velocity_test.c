@@ -17,6 +17,12 @@
  *   interp    two presents between the ticks (alpha 0.25 then 0.75): the
  *             second's VuPrevCB is the first's blended block (x 1794), its
  *             own block x 1798: the motion between the presents
+ *   dropped   a camera cut on a frame that is closed and never shown is the
+ *             next picture's: at Frame rate Original (rd__velocity_dropped,
+ *             after its attach) and with pictures between frames (a frame no
+ *             present showed); the wall's cut keeps its reason, a new history
+ *             the dropped frame was to begin too, a dropped frame without a
+ *             cut leaves the pairs as they were, and the picture after pairs
  * On a device (skipped without one):
  *   pixels    the moving mesh into SCENE with depth writes at Original 1x:
  *             VELOCITY at a pixel inside it is (-8, 0) (w 1), outside it 0
@@ -288,6 +294,67 @@ static void testInterp(RdMesh moving, RdMesh fresh)
     rd__velocity_set(false);
 }
 
+/* the last frame's draw pairs (1), begins a new history (0) or neither (-1) */
+static int pairsNow(const RdFrame *f)
+{
+    const RdCmd *c = f ? findKey(f, 0, RD_KEY(&kMoving, 0, 32)) : NULL;
+    const bool pair = c && rd__velocity_prev(f, c) != NULL;
+    const bool reset = rd__velocity_stats()->reset != 0u;
+    return pair && !reset ? 1 : !pair && reset ? 0 : -1;
+}
+
+static void testDropped(RdMesh moving, RdMesh fresh)
+{
+    /* interpolation off: the attach is rd_end_frame's, the window's skip
+     * rd__velocity_dropped's (rd_core.c originalPicture) */
+    rd__velocity_set(false);
+    rd__velocity_set(true);
+    rd__velocity_forget();
+    tick(moving, fresh, 0.0, 0, 0);
+    tick(moving, fresh, 8.0, 0, 0);
+    CHECK(pairsNow(rd__last_frame()) == 1, "dropped: the second tick pairs");
+    rd__velocity_dropped(rd__last_frame()); /* no cut in it */
+    tick(moving, fresh, 16.0, 0, 0);
+    CHECK(pairsNow(rd__last_frame()) == 1, "dropped: a frame without a cut changes nothing");
+    tick(moving, fresh, 24.0, 0, 1);
+    rd__velocity_dropped(rd__last_frame());
+    tick(moving, fresh, 32.0, 0, 0);
+    CHECK(pairsNow(rd__last_frame()) == 0, "dropped: the cut's frame left out, the next resets");
+    rd__velocity_dropped(rd__last_frame()); /* that one left out as well */
+    tick(moving, fresh, 40.0, 0, 0);
+    CHECK(pairsNow(rd__last_frame()) == 0, "dropped: and the one after two of them");
+    tick(moving, fresh, 48.0, 0, 0);
+    CHECK(pairsNow(rd__last_frame()) == 1, "dropped: then pairs again");
+
+    /* interpolation on: a tick is presented once or more, or never */
+    const int was = g_rd.settings.interpolate;
+    g_rd.settings.interpolate = 1;
+    rd__velocity_forget();
+    for (int k = 0; k < 6; k++) {
+        /* ticks 2 (a cut) and 4 (none) are closed and not presented */
+        tick(moving, fresh, 56.0 + 8.0 * k, 0, k == 2);
+        if (k == 2 || k == 4) {
+            continue;
+        }
+        const RdFrame *cur = rd__last_frame();
+        rd__velocity_shown(cur);
+        const RdFrame *f = rd__interp_frame(rd__prev_frame(), cur, 1.0f, 1, NULL);
+        CHECK(pairsNow(f) == (k == 0 || k == 3 ? 0 : 1), "dropped: tick %d presented: %d", k,
+              pairsNow(f));
+    }
+    /* a cut that is shown is its own frame's alone */
+    tick(moving, fresh, 104.0, 0, 1);
+    rd__velocity_shown(rd__last_frame());
+    CHECK(pairsNow(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 1.0f, 1, NULL)) == 0,
+          "dropped: the cut shown resets");
+    tick(moving, fresh, 112.0, 0, 0);
+    rd__velocity_shown(rd__last_frame());
+    CHECK(pairsNow(rd__interp_frame(rd__prev_frame(), rd__last_frame(), 1.0f, 1, NULL)) == 1,
+          "dropped: and the tick after it pairs");
+    g_rd.settings.interpolate = was;
+    rd__velocity_set(false);
+}
+
 /* VELOCITY's texel (x, y): rgba */
 static bool velAt(const float *v, uint32_t w, uint32_t h, uint32_t x, uint32_t y, float out[4])
 {
@@ -369,6 +436,7 @@ int main(int argc, char **argv)
     CHECK(moving.id && fresh.id, "the meshes");
     testSource(moving, fresh);
     testInterp(moving, fresh);
+    testDropped(moving, fresh);
     rd_destroy_vu_mesh(moving);
     rd_destroy_vu_mesh(fresh);
     rd_shutdown();
