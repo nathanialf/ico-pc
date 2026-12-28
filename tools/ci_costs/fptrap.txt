@@ -11,7 +11,7 @@ achievements_kor 0.40
 achievements_ntsc 0.30
 adpcm 0.00
 adpcm_slots 0.00
-adpcm_stream 4.40
+adpcm_stream 11.00  # estimate: this suite's CI time before its cases 5 and 6, times 2.5 (the test's own time before and after, on one machine, 2026-12-27)
 ahead_mark 0.00
 andcc 0.10
 andcc_selftest 3.60

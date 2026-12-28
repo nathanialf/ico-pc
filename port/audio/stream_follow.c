@@ -102,11 +102,6 @@ int ico_follow_due(int slot, const IcoAudioClock *c, uint64_t time, unsigned pit
     return due < 48000 ? (int)due : 48000;
 }
 
-int ico_follow_acts(int slot)
-{
-    return A[slot].moved > 0 || A[slot].made > 0.0;
-}
-
 void ico_follow_moved(int slot, int frames)
 {
     int i;

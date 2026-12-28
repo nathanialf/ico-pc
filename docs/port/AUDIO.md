@@ -556,13 +556,39 @@ stream voice plays an SPU ring (16 KB in the game) as one loop in two halves
 
 - Every tick, `schedule` reads each active voice's NAX; when the voice has moved into the other
   half, it queues a FILL of the half it left.
-- `run_queue` runs while DMA channel 1 is idle and does at most one transfer per tick:
+- `run_queue` does at most one transfer per tick:
   `run_fill` de-interleaves the voice's channel into the IRX's 0x2000-byte staging buffer,
   patches the loop flags of the first and last block (so the ring loops and LSAX re-latches at its
   start), and sends it on channel 1. A queued KEYON keys its voices on and starts their
   scheduling.
-- The IOP read offset the EE polls moves on by half the SPU ring times n when the next tick finds
-  the channel idle.
+- The IOP read offset the EE polls moves on by half the SPU ring times n at the next tick, when the
+  transfer is over.
+
+On the PS2 the SPU2 runs between any two ticks. Here it renders when the output device asks, so
+several ticks can fall between two renders: with a period longer than a vsync, or when the game
+catches up several vsyncs at once. Three rules in `port/audio/stream.c` keep the engine right then:
+
+- **A voice whose key-on is not rendered yet has not started** (`unstarted`,
+  `spu2_voices_unstarted`). Its registers still hold the place where the sound before it stopped.
+  Read as the new sound's place, a stop in the second half made `schedule` overwrite the first half
+  just before it played: the first 0.325 s of the stream was skipped and the next 0.325 s came
+  twice. `schedule` and `follow_room` leave such a voice alone, and the readers outside the driver
+  ask the same (`ico_sndn2_stream_started` for the music gallery's position, `voice_note.c` for a
+  sample's).
+- **A transfer is over by the next tick**, as on the PS2, whether the device rendered in between or
+  not. The refills then follow the game's ticks, one each, not the device's renders. One
+  refill a render, as before, was too few from about 80 ms on with two streams: four voices, each
+  with a half of 0.325 s. With a render between two ticks the rule changes nothing.
+- **A half is never played again before its refill** (`stops`, `spu2_voice_stop_at`). When more than
+  a half of the ring plays between two ticks (a period of about 170 ms with pictures as slow, or a
+  game that stands still while the device renders on), no refill can be there in time. The voice
+  then plays silence in place, whole blocks of it, and goes on where it was, all channels of the
+  stream together: no block is lost or comes twice, and old sound is never heard. The stream is that
+  much later than the game from there on: cutting it on to make that up would take the filled part
+  of the ring the next refill needs time for, and it would wait again (at 3 pictures a second on a
+  170 ms device 6 s of 40 were cut out in a trial, against 0.3 s of waiting in all). Where a voice
+  waits follows from the driver's records at every tick, so no save state holds it. A refill
+  that is in time changes no sample.
 
 The queue holds 128 events; a full queue drops the new event (`sndn2: ADPCM stream event queue
 full: the new event is dropped`), as the IRX does. Closing a stream forgets its pending fill,
@@ -585,9 +611,6 @@ back beside late callbacks:
 A single hole counts at once, so one of 80 ms or more is cut over right after it. All channels of a
 stream move together, and only as far as the half of the SPU ring already filled leaves the driver
 the time to refill the other (`follow_room`; in parts of 60 ms or more when the ring holds less).
-Once a stream has made something up, and while the device's period is a longer one, a fill's
-transfer counts as done at the next tick, as on the hardware, not after the next render: the SPU2's
-time stands still between callbacks, and one fill a render came too late for two streams at once.
 Effects are never moved. With no late callback nothing is, and the output is the same bit for bit.
 A save state's load starts the comparison again. On the PS2 both sides run from
 the same steady hardware, so nothing there compares them.
@@ -602,7 +625,7 @@ the levels the voices play at (`port/audio/stream_watch.h`, header comment):
 | line | written by | when |
 | --- | --- | --- |
 | `adpcm: open 43 slot 0 voices 0,1` | the game (`adpcmDataSet`) | the open: stream number, the game's stream slot (0 or 1), the SPU2 voices |
-| `adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of 37 packets)` | the driver (`stream_watch.c`) | two driver ticks after the stream's key-on; the end says how full the packet page its open ran on was, or `(opened on a full page: carried past its 255)`. Every stream line goes through `sw_log`, whose buffer is 256 characters (the longest line that can be built is the page-full line, 229 with every field at its maximum; the arithmetic is in `stream_watch.c`); a line that would not fit is cut and ends in `...` |
+| `adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of 37 packets; started by driver tick 1 after its key-on, the device's period 10 ms)` | the driver (`stream_watch.c`) | two driver ticks after the stream's start; the end says how full the packet page its open ran on was, or `opened on a full page: carried past its 255`, then which tick after the key-on was the first to follow its render (1 as on the PS2; more is time spent waiting for the device) and the device's period (left out when the game's clock renders). Every stream line goes through `sw_log`, whose buffer is 256 characters (the longest line that can be built is the page-full line, 229 with every field at its maximum; the arithmetic is in `stream_watch.c`); a line that would not fit is cut and ends in `...` |
 | `adpcm: 43 at half: voices 0,1 vol ... env ...` | the driver | once the driver has fed half the file's bytes to the voices |
 | `adpcm: 43 at close: voices 0,1 vol ... env ...` | the driver | the stop (0x43) reaching the driver, before its key-off |
 | `adpcm: close 43 (now)` or `(fade)` | the game (`AdpcmClose`) | the close; "fade" when a fade ran out |
@@ -615,7 +638,7 @@ driver lines per stream. Examples from `adpcm_stream_test`:
 
 ```
 adpcm: open 43 slot 0 voices 0,1
-adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of N packets)
+adpcm: 43 voices 0,1 vol 3fff/3fff env 7fff/7fff (opened on a page of N packets; started by driver tick 1 after its key-on)
 adpcm: 43 at half: voices 0,1 vol 3fff/3fff env 7fff/7fff
 adpcm: 43 at close: voices 0,1 vol 3fff/3fff env 7fff/7fff
 adpcm: close 43 (now)
@@ -629,9 +652,15 @@ open and the key-on):
 ... | adpcm: -, 44@2 vol 3fff/3fff env 7fff/7fff
 ```
 
+The sound's 10 s line ends, in a block where a stream started or a refill ran short, with
+`; streamed sounds: N started, H of them held for the device's render (T driver ticks at most); a
+refill ran short S times, W ms of silence for it`. H counts the starts that several ticks met before a
+render. S counts how often a stream waited for a refill (once for each tick that found it so), W the
+silence it played meanwhile; a healthy run has 0 of both.
+
 The end of the run adds `audio: streams: N opened, F of them on a full packet page; M key-offs from
 the sequencer on stream voices; P packet pages full (Q packets carried, S of them a stream's, R
-dropped)`: F counts the game's streams whose open packet ran on a page of 255 or was carried past
+dropped); N started, H of them held for the device's render; a refill ran short S times, W ms of silence for it`: F counts the game's streams whose open packet ran on a page of 255 or was carried past
 it, so a run whose music played well still says whether issue 101's case came up. The game's background disc reader logs a read
 it is about to retry, the first 8 and then every 100th (`port/data/cdvd_host.c`
 (`ico_cdvd_host_bg_retry`)): `cdvd: background read of <file> at lsn N retried (the drive was not
@@ -1591,11 +1620,11 @@ port"):
 | `audio_open` (`audio_open_test.c`, window build) | the start's open ([The open](#the-open)) with the device open replaced by a fake on its thread and the waits shortened: adopted in the init on the device's clock (the next vsync renders nothing, a device's take renders); adopted by the first vsync after a late open (the game's clock rendering each vsync until then, the move refused, the watchdog's vsync reset, nothing rendered on that vsync); opened again with a longer period on SDL's dummy driver, the SPU2 kept with the game meanwhile, and its own period again after a move; that open failing twice, at a film's start (the long period not tried after it), and hanging (a move from Settings refused until it returns, no open by the fall-back), ending with the device's own period and its callbacks; a stream's faster pitch ended by the fall-back; failing at once and late (the game's clock, `no device`); never returning (the 10 s line twice in 20 s of vsyncs, the shutdown back within its bound, the thread left behind) |
 | `audio_queue` (`audio_queue_test.c`, window build) | `out_sdl.c`'s push on a real SDL stream without a device: the first cushion of two vsyncs, the refill and doubling after a dry queue up to 120 ms with its ramp down from the last pushed frame after the frames still queued, plain silence after a queue run empty, the resume's prime, the halving after 20 s, the trim and drop limit following the cushion, the queued-ms query |
 | `audio_pull` (`audio_pull_test.c`, window build) | `out_sdl.c`'s pull path on a real SDL stream without a device over the real SPU2: a writer thread under the audio lock and a pulling thread, fenced so no write lands late, render the frames one thread renders; 10 s free-running with the writes stamped as the serve stamps them: every pull full, the frames rendered and the silence equal to the frames taken plus the lead left, no miss (the lock's wait bound at 500 ms there, so scheduler delays cannot make one); with the lock held elsewhere the lead, then a 96-frame ramp to 0, then silence, two misses, and the ramp in after; the lead as the queue and a cushion of 0; the 10 s line's numbers and the mode choice; with the game's frames frozen, exactly the bound's 120 ms rendered, then the ramp and silence held back and counted, the hold kept until 40 ms under the bound, the sound ramping in after, and the trim on over 64 ms ahead and off under 32 (every other part steps the game by the frames each pull takes); a looping sound keyed on once by the real sequencer and driver after a stall of 0 to 330 ms, in simulated time, keeps its slot and sounds. The program to run under ThreadSanitizer ([TESTING_PROGRAMS.md](TESTING_PROGRAMS.md#portaudiotest)) |
-| `audio_follow` (`audio_follow_test.c`, window build) | the ADPCM streams kept with the game on a device served late, in simulated time: 80 s with 6 s of holes at 15 pictures a second and a stall of the game, the stream never over 150 ms from the game (two streams at once: 200 ms), its blocks in order, both channels on the same block, an effect beside it not moved; a punctual device's frames, and those of one 5 to 20 ms late once a second, by their checksums from before streams followed the game; 20 ms late every 6 s made up by playing 0.25 % faster alone; the device's period on a device with one buffer whose thread is kept away for 20 to 100 ms three times a second: no hole once it is longer, its own again after two punctual minutes, one try only on a device that keeps its own; a request kept through a third window with shorter gaps, 130 s in the background and a film; one open after a film for a size in use before it and a longer one asked for; the longest size given up when it is no use, the first time with a second try and then for good, a freak window behind or before the request or not, and kept when it helps; a bad window with each kind of the program's own work in it not counted, and those after it counted; bad windows 80 and 110 s apart, a request followed by better windows and one with a pause in its wait, each opened again once within 10 s of the second bad window and nothing lost after; one bad window in 10 minutes and one every 140 s left alone; no open for an hour of bursts with nothing lost, after a move to a device of 1,024 frames, for a bad stretch of 1, 5 and 9.8 s at 40 phases of the windows, or on WASAPI, whose reason is logged once; at once in silence; no step down from 100 ms while sound plays; 50 ms in a film from its start and less read between two refills than its ring holds; the lock lost between two parts of a render waited for a quarter period at most; the 10 s line's reason; no step at a cut's join; the 10 s line of lost device time with the late part and the lock's holder |
+| `audio_follow` (`audio_follow_test.c`, window build) | the ADPCM streams kept with the game on a device served late, in simulated time: 80 s with 6 s of holes at 15 pictures a second and a stall of the game, the stream never over 150 ms from the game (180 ms in the second after the stall, at ten moments of it; two streams at once: 200 ms), its blocks in order, both channels on the same block, an effect beside it not moved; a punctual device's frames, and those of one 5 to 20 ms late once a second, by their checksums from before streams followed the game, taken from the first frame that sounds; 20 ms late every 6 s made up by playing 0.25 % faster alone; a 170 ms device at 3 pictures a second, whose stream waits for its refills under a second in 40, in order and with no cut; the device's period on a device with one buffer whose thread is kept away for 20 to 100 ms three times a second: no hole once it is longer, its own again after two punctual minutes, one try only on a device that keeps its own; a request kept through a third window with shorter gaps, 130 s in the background and a film; one open after a film for a size in use before it and a longer one asked for; the longest size given up when it is no use, the first time with a second try and then for good, a freak window behind or before the request or not, and kept when it helps; a bad window with each kind of the program's own work in it not counted, and those after it counted; bad windows 80 and 110 s apart, a request followed by better windows and one with a pause in its wait, each opened again once within 10 s of the second bad window and nothing lost after; one bad window in 10 minutes and one every 140 s left alone; no open for an hour of bursts with nothing lost, after a move to a device of 1,024 frames, for a bad stretch of 1, 5 and 9.8 s at 40 phases of the windows, or on WASAPI, whose reason is logged once; at once in silence; no step down from 100 ms while sound plays; 50 ms in a film from its start and less read between two refills than its ring holds; the lock lost between two parts of a render waited for a quarter period at most; the 10 s line's reason; no step at a cut's join; the 10 s line of lost device time with the late part and the lock's holder |
 | `mix_gain` (`mix_gain_test.c`) | the gains: identity at 100 % (a voice slot too), scaling, sweep words, the stream categories (the hint voice as voice), the SE category with and without a voice bank test, the cache and its re-issue (a voice gain change re-issues the voice slots only) |
 | `voice_bank` (`port/game/test/voice_bank_test.c`) | the voice bank's file told by its name (any folder or case, nothing else); the rows of a synthetic `seFile` naming it (one, two, none, read again for another disc only); a vab is the bank's only while a voice row's effect bank entry is open with that id; the installed test through the real gains; every disc's hint voice streams against its region row |
 | `adpcm_slots` (`adpcm_slots_test.c`) | the game's `adpcm_init.c` with the driver stubbed: a stream already fading out gives its slot up at once when both stream slots are taken; the ending's six streams opened one over the other alternate the two slots and the two voice pairs, each open's line names its voices and hands the log watch its length |
-| `adpcm_stream` (`adpcm_stream_test.c`) | the game's `adpcm_init.c` on the real sequencer, driver and SPU2 with synthesized streams: a stream reopened on the voices a fade closed lands VOL 0x3FFF and is heard at its level; the ending's six-stream shape, each stream's level alone against its amplitude; stream 43's length (57.8 s) at 1x with 7 IOP ring wraps, no 10 ms of silence and the close at the file's length (about 2,900 vsyncs, about 2 s); the stream log lines; the save screen's music against the start-up screen's player: one sine file through the game's mix under the Music and Master volumes and through `start_music.h`'s decoder at `start_music_level`, RMS and peak within 1 % of each other at three settings, neither clipping (issue 252) |
+| `adpcm_stream` (`adpcm_stream_test.c`) | the game's `adpcm_init.c` on the real sequencer, driver and SPU2 with synthesized streams: a stream reopened on the voices a fade closed lands VOL 0x3FFF and is heard at its level; the ending's six-stream shape, each stream's level alone against its amplitude; stream 43's length (57.8 s) at 1x with 7 IOP ring wraps, no 10 ms of silence and the close at the file's length (about 2,900 vsyncs, about 2 s); the stream log lines; the save screen's music against the start-up screen's player: one sine file through the game's mix under the Music and Master volumes and through `start_music.h`'s decoder at `start_music_level`, RMS and peak within 1 % of each other at three settings, neither clipping (issue 252); a start and the refills on devices of 10 to 170 ms a call and with two to six vsyncs stepped at once (also 30 steps a second in uneven bursts, as slow pictures make them), one stream or two, on voices left anywhere in their ring: every numbered block of the file once and in order, sample for sample as with a tick to a render, the close at the file's length, a save state made at each tick of a start, the log's words and counts; more than a half of the ring between two ticks (a 170 ms device, a game that catches up 16 to 30 vsyncs at once or stands still): every block once and in order with silence between, as long as the log says, also from a state saved in the wait and in the reference renderer |
 | `sndn2` (`sndn2_test.c`) | the driver and the sequencer against the IRX's code: transport and reply pages, packets as register effects, transfers, the pitch arithmetic and table (the disc's when `ICO_DISC_IMAGE` is there), an ADPCM stream through the half-fill scheme, the PCM mixer, a sound effect through the sequencer's pointer seams (its voice tagged effects, then voice once its vab is the voice bank under a faked test, scaled by the voice gain alone), a sound keyed on while the SPU2 does not render: its slot kept (a slow attack and a second key-on too), freed after an attack that never rises or a key-off, kept across a save state made in that time; the line on a voice that sounds with no slot, once a stage; a stream opened on a full packet page (AU-7); the audio lock with a counting fake: the serve takes it once (also when it logs), a gain change once, the reset and the register around a nested reset |
 | `libsd_irx` (`libsd_irx_test.c`) | the LIBSD.IRX reader on a synthetic module, the structural checks, the fallback without a disc |
 | `audio_pan` (`pan_test.c`) | mirror mode's swap and the per-vsync frame counts at 50 and 59.94 Hz |

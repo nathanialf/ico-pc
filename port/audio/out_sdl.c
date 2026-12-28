@@ -135,6 +135,7 @@
 #include "lead_follow.h"
 #include "pause_hold.h"
 #include "stream_follow.h"
+#include "stream_watch.h"
 
 #define CHANNELS 2
 #define BYTES_PER_FRAME (CHANNELS * 2)
@@ -454,7 +455,7 @@ void ico_audio_sdl_clock(IcoAudioClock *out)
     out->lost = P_LOAD(P.lost) + P_LOAD(P.unplayed);
     out->gap = P_LOAD(P.gap);
     out->rest = P_LOAD(P.rest);
-    out->longer = P_LOAD(longer_frames) > 0;
+    out->period = pull_render != NULL ? (int)(period_ns * 48 / 1000000u) : 0;
 }
 
 /* This thread's processor time, 0 where it is not read */
@@ -2509,14 +2510,15 @@ static int lost_text(char *out, size_t size, uint64_t lock_wait_ns, char *thread
 
 void ico_audio_sdl_log_summary(void)
 {
-    char line[1024], lost[768], thread[96], tail[512];
+    char line[1024], lost[768], thread[96], tail[512], streams[192];
     const uint64_t wait = P_LOAD(P.wait_max_ns); /* the summary zeroes it */
 
     if (ico_audio_sdl_summary_text(line, sizeof(line))) {
         const int any = lost_text(lost, sizeof(lost), wait, thread, sizeof(thread));
 
         lead_tail(tail, sizeof(tail), any ? "" : thread);
-        fprintf(stderr, "%s%s\n", line, tail);
+        ico_audio_stream_block_text(streams, sizeof(streams));
+        fprintf(stderr, "%s%s%s\n", line, tail, streams);
         if (any) {
             fprintf(stderr, "%s\n", lost);
         }

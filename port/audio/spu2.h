@@ -209,6 +209,11 @@ uint16_t spu2_read_reg(int core, unsigned reg);
    running. */
 uint32_t spu2_voices_starting(int core);
 
+/* The voices (bit v) of a core with a key-on queued and not applied yet.
+   Until the next render NAX, LSAX and ENVX are those of the sound the voice
+   had before: the new one is at its start (SSA). */
+uint32_t spu2_voices_unstarted(int core);
+
 /* Render `frames` stereo frames into out (L, R interleaved). */
 void spu2_render(int16_t *out, int frames);
 
@@ -226,8 +231,16 @@ int spu2_voice_skip(const uint32_t voices[2], int frames);
    register from the next frame, 0 to end it; the register stays.  Not for a
    voice under pitch modulation.  For a stream that catches up inaudibly. */
 void spu2_voice_faster(int core_no, int vi, unsigned add);
-/* Forget a fade in progress and every voice's added pitch (after a save
-   state's load; spu2_reset does). */
+/* With `on`, voice `vi` of a core does not go on into the ADPCM block at
+   `addr` (bytes) when it comes to it from another: it plays silence at the
+   end of the block before, for whole blocks, and goes on without a sample
+   lost at the first block end after the address was moved or taken away
+   (`on` 0).  For a stream whose data there is old. */
+void spu2_voice_stop_at(int core_no, int vi, int on, uint32_t addr);
+/* The samples of silence voice `vi` waited so since the last call. */
+uint32_t spu2_voice_waited(int core_no, int vi);
+/* Forget a fade in progress, every voice's added pitch and where it waits
+   (after a save state's load; spu2_reset does). */
 void spu2_voice_skip_clear(void);
 
 /* How spu2_render has rendered since start-up (not reset by spu2_reset):

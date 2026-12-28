@@ -189,6 +189,27 @@ static void test_loop_lost(void)
                          "not written\n") != NULL);
 }
 
+/* A sound takes the voice of one that plays and is stopped before the output
+   has rendered it: 0 s of it were heard, not the other's 0.50 s. */
+static void test_stopped_unrendered(void)
+{
+    int vab, se;
+
+    s_group = 1;
+    vab = open_bank(1575, 1, 1);
+    s_group = 0;
+    (void)SgSePlay(vab, 0, 0);
+    run(15);
+    se = SgSePlay(vab, 0, 0);
+    CHECK(se >= 0);
+    SgCalledTickProc();
+    SgSeStop(se | 0x8000);
+    text();
+    CHECK(strstr(s_text, "stopped by the game 0.00 s into its 1.00 s, 0.00 s after its start") !=
+          NULL);
+    run(2);
+}
+
 static void test_names_kept(void)
 {
     int vab = open_bank(1575, 1, 1);
@@ -247,6 +268,7 @@ int main(void)
 {
     test_cut();
     test_loop_lost();
+    test_stopped_unrendered();
     test_names_kept();
     test_state_loaded();
     test_not_noted();

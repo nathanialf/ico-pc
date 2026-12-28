@@ -15,6 +15,13 @@ static int failures;
         }                                                                                          \
     } while (0)
 
+/* the driver's streams (stream_watch.c) are not in this test */
+int ico_audio_stream_block_text(char *out, size_t size)
+{
+    snprintf(out, size, "%s", "");
+    return 0;
+}
+
 static int queued_frames(void)
 {
     return SDL_GetAudioStreamQueued(stream) / BYTES_PER_FRAME;

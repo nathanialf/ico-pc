@@ -10,9 +10,11 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "audio_host.h"
 #include "diag_host.h"
 #include "sndn2_host.h"
 #include "sndn2_internal.h"
+#include "spu2.h"
 #include "spu2_sd.h"
 
 /* A log line's bound. The longest line any sw_log caller can build, from
@@ -20,10 +22,11 @@
    - sndn2_host.c's "packet page full" line, 229 characters: its text 85
      + count (an int, 11) + mix (six "0xFF x4294967295" entries, 16 each,
      ", " between: 106) + page number (an unsigned, 10) + the rest;
-   - the key-on levels line, 131: "adpcm: " + stream number (11) + " voices "
+   - the key-on levels line, 220: "adpcm: " + stream number (11) + " voices "
      + four voices "47,47,47,47" (11) + "vol ffff/ffff/ffff/ffff env
      7fff/7fff/7fff/7fff" (47) + " (opened on a full page: carried past
-     its 255)", or the page-of-N variant, 127;
+     its 255; " + "started by driver tick N after its key-on, the device's
+     period N ms)" with N an int (11);
    - the carry lines 140 and 150 (a command printed as 8 hex digits),
      the key-off lines about 100 (path is one of sound.c's literals, 12
      characters at most).
@@ -44,6 +47,7 @@ typedef struct Watch {
     uint32_t data_bytes;
     uint32_t played;
     int countdown; /* ticks until the key-on line; 0 when none is due */
+    int ticks;     /* since the key-on, until a render started the voice */
     int half_logged;
     unsigned int seq; /* the order of the game's opens */
     int page_fill;    /* the packets of the page its open ran on */
@@ -57,6 +61,13 @@ typedef struct Watch {
 static Watch W[WATCHES];
 static unsigned int seq_next;
 static IcoAudioStreamStats stats;
+
+/* since the last 10 s line (ico_audio_stream_block_text) */
+static struct {
+    unsigned int starts, held, refills_short, waited;
+    int ticks_max;
+} block;
+
 static IcoAudioLogSink sink;
 /* the page the driver runs now (sw_page) */
 static int page_fill, page_carried;
@@ -94,6 +105,7 @@ void ico_audio_stream_watch_reset(void)
 {
     memset(W, 0, sizeof W);
     memset(&stats, 0, sizeof stats);
+    memset(&block, 0, sizeof block);
     seq_next = 0;
     page_fill = page_carried = 0;
     carry_said = stream_carry_said = 0;
@@ -199,17 +211,30 @@ static void log_levels(const Watch *w, const char *when)
 {
     char voices[32];
     char lv[112];
+    char start[96];
+    IcoAudioClock c;
 
     levels(w, voices, sizeof voices, lv, sizeof lv);
     if (when[0] != '\0') {
         sw_log("adpcm: %d %svoices %s %s", w->no, when, voices, lv);
-    } else if (w->carried) {
-        /* the key-on line: the page its open ran on (issue 101) */
-        sw_log("adpcm: %d voices %s %s (opened on a full page: carried past its 255)", w->no,
-               voices, lv);
+        return;
+    }
+    /* the key-on line: how the start went against the device's renders, and
+       the page its open ran on (issue 101) */
+    ico_audio_sdl_clock(&c);
+    if (c.period > 0) {
+        snprintf(start, sizeof start,
+                 "started by driver tick %d after its key-on, the device's period %d ms", w->ticks,
+                 c.period / 48);
     } else {
-        sw_log("adpcm: %d voices %s %s (opened on a page of %d packets)", w->no, voices, lv,
-               w->page_fill);
+        snprintf(start, sizeof start, "started by driver tick %d after its key-on", w->ticks);
+    }
+    if (w->carried) {
+        sw_log("adpcm: %d voices %s %s (opened on a full page: carried past its 255; %s)", w->no,
+               voices, lv, start);
+    } else {
+        sw_log("adpcm: %d voices %s %s (opened on a page of %d packets; %s)", w->no, voices, lv,
+               w->page_fill, start);
     }
 }
 
@@ -240,6 +265,7 @@ void sw_keyon(uint32_t voice)
     if (w != NULL) {
         w->state = W_KEYED;
         w->countdown = 2;
+        w->ticks = 0;
     }
 }
 
@@ -308,6 +334,41 @@ static void publish(void)
     status_cur = next;
 }
 
+/* a stream's first tick after the render that started it, the `ticks`-th
+   since its key-on: the first on a PS2 */
+static void start_note(int ticks)
+{
+    stats.starts++;
+    block.starts++;
+    if (ticks > 1) {
+        stats.starts_held++;
+        block.held++;
+        block.ticks_max = ticks - 1 > block.ticks_max ? ticks - 1 : block.ticks_max;
+    }
+}
+
+void sw_refill_short(int frames)
+{
+    stats.refills_short++;
+    stats.waited_ms += (unsigned)frames / 48u;
+    block.refills_short++;
+    block.waited += (unsigned)frames;
+}
+
+int ico_audio_stream_block_text(char *out, size_t size)
+{
+    if (block.starts == 0 && block.refills_short == 0) {
+        out[0] = '\0';
+        return 0;
+    }
+    snprintf(out, size,
+             "; streamed sounds: %u started, %u of them held for the device's render (%d driver "
+             "ticks at most); a refill ran short %u times, %u ms of silence for it",
+             block.starts, block.held, block.ticks_max, block.refills_short, block.waited / 48u);
+    memset(&block, 0, sizeof block);
+    return 1;
+}
+
 void sw_tick(void)
 {
     int i;
@@ -315,7 +376,19 @@ void sw_tick(void)
     for (i = 0; i < WATCHES; i++) {
         Watch *w = &W[i];
 
-        if (w->state == W_KEYED && w->countdown > 0 && --w->countdown == 0) {
+        if (w->state != W_KEYED || w->countdown == 0) {
+            continue;
+        }
+        if (w->countdown == 2) {
+            const uint32_t v = (uint32_t)w->voices[0];
+
+            w->ticks++;
+            if ((spu2_voices_unstarted((int)(v / 24)) >> (v % 24) & 1u) != 0) {
+                continue; /* the scheduler leaves it alone too (stream.c) */
+            }
+            start_note(w->ticks);
+        }
+        if (--w->countdown == 0) {
             log_levels(w, "");
         }
     }
