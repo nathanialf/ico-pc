@@ -15,7 +15,9 @@
 # byte, B's stats line "N premultiplied passes through the lean entries" with N above 0 over the
 # list with dual-source blending and over it without (the path ran on both; each fixture's count
 # printed), A's 0; with dual-source blending an FBA entry (vu_np_pm_fba_*_ps) among them over the
-# list (the boat scene's sea).
+# list (the boat scene's sea).  Both arms draw every batch of a kept command (ICO_RD_CULL_BATCH=0):
+# the fixtures' generated positions put that sea beside the picture, where rd_batch_cull.h leaves it
+# out.
 # That count is required in MODE=ab alone (and MODE=unmade's verdict, below): after a self-test
 # the play replays ask for the pipelines in the background, never waited for, so whether a pass
 # of the tool's one replay drew through an entry is the queue's timing, not the unit's (the
@@ -104,7 +106,7 @@ foreach(name IN LISTS names)
           list(APPEND sw ICO_RD_VU_LEAN=0 ${fake})
         endif()
       endif()
-      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_NATIVE_DRAW=1 ${sw} ${modeEnv}
+      execute_process(COMMAND "${CMAKE_COMMAND}" -E env ICO_RD_NATIVE_DRAW=1 ICO_RD_CULL_BATCH=0 ${sw} ${modeEnv}
                               "${TOOL}" "${dump}" "${dir}/${arm}/picture.png" ${args} ${extra}
                       RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err)
       if(first AND rc EQUAL 77)
