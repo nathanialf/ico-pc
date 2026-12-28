@@ -191,6 +191,9 @@ uint32_t rd__post_lean_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_
 {
     for (uint32_t i = 0; i < n0 && i < max; i++) {
         const int e = rd__post_lean_entry_of(out[i].fs);
+        if (e == RD_PL_PASTE && out[i].gs.blend == RD_BLEND_COUNT) {
+            continue; /* the blur's steps by the paste's module (rd_glow_straight.c) */
+        }
         if (e >= 0 && rd__post_lean_on(e)) {
             const RdPipeKeyInt t = twin(e, &out[i]);
             n = rd__add_pipe_key(out, max, n, &t);

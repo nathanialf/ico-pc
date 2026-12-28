@@ -28,6 +28,11 @@
  *   fx_mask_straight_ps   3 blocks, 1 branch (the alpha test's discard,
  *                         data), 4 loads at constant offsets
  *   fx_const_straight_ps  1 block, no branch, no load
+ *   the blur's steps     the paste's own module over fx_plain_ps's sprites (a
+ *       work buffer copied into another, no blend): with FIX 128 the paste's
+ *       colour is MODULATE's, and HIGHLIGHT with an A of 0 (the glow's
+ *       steps) is MODULATE with an A of 128 (rd__glow_straight_blur_cb).
+ *       No module of its own, one pipeline (the no-blend key)
  * The gate (rd__glow_straight_why): the replaced entry's own key (the spec
  * unit took the draw, so its constants hold) and, for the paste, MODULATE
  * with TCC, LINEAR, ALPHA 0x68; for the mask TCC, LINEAR, an RGBA32 source,
@@ -45,7 +50,8 @@
  * makes the modules, then per entry draws the sprite three times into one
  * random destination (the replaced entry whole, the split, whole again) at
  * the Pixel 4 XL's 3.75 x 3.214 and at 2x, three DrawCB forms each, and
- * compares every byte; the inside must hold texels.  Default on (exact)
+ * compares every byte; the inside must hold texels.  Then the same at 1x
+ * (Original), a verdict of its own for the pictures at 1x alone.  Default on (exact)
  * where the modules are in the table and the replaced entry is in force;
  * off for a start after a lost one (ICO_LOSS_ROW).
  * ICO_RD_GLOW_STRAIGHT=0|1|sabotage (the tests' switch, no config key):
@@ -71,7 +77,7 @@ struct RdFxsView;
 #define RD_GLOW_STRAIGHT_DEFAULT 1
 #endif
 
-enum { RD_GLS_PASTE = 0, RD_GLS_MASK, RD_GLS_CONST, RD_GLS_COUNT };
+enum { RD_GLS_PASTE = 0, RD_GLS_MASK, RD_GLS_CONST, RD_GLS_BLUR, RD_GLS_COUNT };
 
 #define RD_GLS_PASTE_NAME "fx_paste_straight_ps"
 #define RD_GLS_MASK_NAME "fx_mask_straight_ps"
@@ -89,9 +95,11 @@ enum {
     RD_GLS_WHY_TEXFMT, /* the mask's source not RGBA32 */
     RD_GLS_WHY_BLEND,  /* the paste's ALPHA register not 0x68 */
     RD_GLS_WHY_ATEST,  /* the mask's alpha test not ATST LESS with AFAIL KEEP */
-    RD_GLS_WHY_SCALE,  /* a source scale unset, or the target not above 1x on both axes */
+    RD_GLS_WHY_SCALE,  /* a source scale unset, or the target below 1x on an axis */
+    RD_GLS_WHY_TEST1,  /* a target at 1x: its self-test at 1x has not passed */
     RD_GLS_WHY_FRAME,  /* the bound frame constants not among the last 16 made */
     RD_GLS_WHY_INSIDE, /* no destination texel inside in one run */
+    RD_GLS_WHY_SMALL,  /* a blur's step whose inside is no larger than the rest of it */
     RD_GLS_WHY_PIPE,   /* its pipeline not made */
     RD_GLS_WHY_COUNT
 };
@@ -107,10 +115,20 @@ const char *rd__glow_straight_fs_name(int fs);
 int rd__glow_straight_env(const char *env);
 
 /* the entry that would replace a draw of slot fs (RD_FS_FX_PASTE,
- * RD_FS_FX_MASK, RD_FS_FX_CONST), -1 none; pure */
+ * RD_FS_FX_MASK, RD_FS_FX_CONST, RD_FS_FX_PLAIN), -1 none; pure */
 int rd__glow_straight_entry_of(int fs);
 /* the DrawCB against entry e's case, pure */
 int rd__glow_straight_why(int e, const struct IcoDrawCB *cb);
+
+/* the DrawCB the paste's module draws a blur's step by, from the one
+ * fx_plain_ps takes (rd__glow_straight_why passed): the same integers.
+ * Pure. */
+void rd__glow_straight_blur_cb(const struct IcoDrawCB *cb, struct IcoDrawCB *out);
+/* rd_replay.c doBlurSpriteDraw, beside rd__fx_straight_draw: a blur's step
+ * (key k on fx_plain_ps, else false at once) as rd__glow_straight_draw */
+bool rd__glow_straight_blur_draw(struct Replay *r, RhiCommandList cl, const struct IcoDrawCB *cb,
+                                 const RdPipeKeyInt *k, RhiPipeline pipe, const RdTargetRec *tc,
+                                 RdUniform draw, RhiBindGroup g2);
 
 /* the constant fold's covered texels of a dw x dh target: the coverage test
  * of fx_sprite_ps for certain (each float step over its reach), one run an
@@ -143,7 +161,7 @@ void rd__glow_straight_shutdown(void);
 /* 0 not run, 1 passed, 2 failed or not run with a reason; the words */
 int rd__glow_straight_test_state(int e, const char **words);
 
-/* the tool's --stats line of entry e: "glow straight paste|mask|const on|off
+/* the tool's --stats line of entry e: "glow straight paste|mask|const|blur on|off
  * (self-test WORDS): T of S split, I texels by NAME, R beside it[; last
  * kept whole: WHY]" */
 void rd__glow_straight_text(int e, char *out, size_t size);

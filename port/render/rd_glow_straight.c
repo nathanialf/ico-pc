@@ -21,7 +21,8 @@
 #include <string.h>
 
 #include "rd_const_spec.h"
-#include "rd_fx_box.h"      /* rd__fx_box_rest: the rects beside the inside */
+#include "rd_fx_box.h" /* rd__fx_box_rest: the rects beside the inside */
+#include "rd_fx_plain.h"
 #include "rd_fx_straight.h" /* rd__fx_straight_inside, rd__fx_straight_view */
 #include "rd_mask_spec.h"
 #include "rd_paste_spec.h"
@@ -35,23 +36,26 @@ static const char *const kWhy[RD_GLS_WHY_COUNT] = {
     [RD_GLS_WHY_OFF] = ("off (ICO_RD_GLOW_STRAIGHT=0, the build's RD_GLOW_STRAIGHT_DEFAULT 0, the "
                         "bench's variant or the loss ladder)"),
     [RD_GLS_WHY_TEST] = "its self-test has not passed",
-    [RD_GLS_WHY_KEY] = "a multisampled pass or the local read",
+    [RD_GLS_WHY_KEY] = "a multisampled pass, the local read or another pipeline state",
     [RD_GLS_WHY_TFX] = "not MODULATE with TCC and LINEAR",
     [RD_GLS_WHY_TEXFMT] = "its source not RGBA32",
     [RD_GLS_WHY_BLEND] = "another ALPHA register",
-    [RD_GLS_WHY_ATEST] = "not the alpha test ATST LESS with AFAIL KEEP",
-    [RD_GLS_WHY_SCALE] = "a source scale unset, or the target not above 1x on both axes",
+    [RD_GLS_WHY_ATEST] = "another alpha test",
+    [RD_GLS_WHY_SCALE] = "a source scale unset, or the target below 1x on an axis",
+    [RD_GLS_WHY_TEST1] = "its self-test at 1x has not passed",
     [RD_GLS_WHY_FRAME] = "the bound frame constants not among the last 16 made",
     [RD_GLS_WHY_INSIDE] = "no destination texel inside in one run",
+    [RD_GLS_WHY_SMALL] = "its inside no larger than the rest",
     [RD_GLS_WHY_PIPE] = "its pipeline not made",
 };
 
 static const char *const kName[RD_GLS_COUNT] = {RD_GLS_PASTE_NAME, RD_GLS_MASK_NAME,
-                                                RD_GLS_CONST_NAME};
-static const char *const kTag[RD_GLS_COUNT] = {"paste", "mask", "const"};
+                                                RD_GLS_CONST_NAME, RD_GLS_PASTE_NAME};
+static const char *const kTag[RD_GLS_COUNT] = {"paste", "mask", "const", "blur"};
 static const char *const kWhat[RD_GLS_COUNT] = {"the glow's paste", "the glow's mask",
-                                                "the constant fold"};
-static const char *const kOld[RD_GLS_COUNT] = {"fx_paste_ps", "fx_mask_ps", "fx_const_ps"};
+                                                "the constant fold", "the blur's steps"};
+static const char *const kOld[RD_GLS_COUNT] = {"fx_paste_ps", "fx_mask_ps", "fx_const_ps",
+                                               "fx_plain_ps"};
 
 const char *rd__glow_straight_why_text(int why)
 {
@@ -66,6 +70,7 @@ const char *rd__glow_straight_entry_name(int e)
 int rd__glow_straight_fs(int e)
 {
     return e == RD_GLS_PASTE  ? RD_FS_GLS_PASTE
+           : e == RD_GLS_BLUR ? RD_FS_GLS_PASTE /* the paste's module */
            : e == RD_GLS_MASK ? RD_FS_GLS_MASK
                               : RD_FS_GLS_CONST;
 }
@@ -79,8 +84,9 @@ const char *rd__glow_straight_fs_name(int fs)
 }
 
 typedef struct GlsEntry {
-    int test; /* 0 not run, 1 passed, 2 failed or not run with a reason */
-    char words[200];
+    int test;  /* 0 not run, 1 passed, 2 failed or not run with a reason */
+    int test1; /* the same at 1x (run where test passed) */
+    char words[320];
     uint64_t taken, seen, inTexels, restTexels;
     int lastWhy;
     bool said[RD_GLS_WHY_COUNT], firstSaid;
@@ -90,14 +96,14 @@ static struct {
     int env;
     long lost;
     GlsEntry e[RD_GLS_COUNT];
-    char stateSaid[900];
+    char stateSaid[1900];
 } s_gl = {.env = -1};
 
 static struct {
     uint64_t taken, seen, inTexels, restTexels, why[RD_GLS_WHY_COUNT];
 } s_blk[RD_GLS_COUNT];
 
-static int s_force[RD_GLS_COUNT] = {-1, -1, -1};
+static int s_force[RD_GLS_COUNT] = {-1, -1, -1, -1};
 
 int rd__glow_straight_env(const char *env)
 {
@@ -157,6 +163,7 @@ int rd__glow_straight_entry_of(int fs)
     return fs == RD_FS_FX_PASTE   ? RD_GLS_PASTE
            : fs == RD_FS_FX_MASK  ? RD_GLS_MASK
            : fs == RD_FS_FX_CONST ? RD_GLS_CONST
+           : fs == RD_FS_FX_PLAIN ? RD_GLS_BLUR
                                   : -1;
 }
 
@@ -191,7 +198,39 @@ int rd__glow_straight_why(int e, const IcoDrawCB *cb)
         }
         return RD_GLS_WHY_NONE;
     }
+    if (e == RD_GLS_BLUR) {
+        /* fx_plain_ps's free bits: a textured sprite by the GS bilinear, its
+           colour MODULATE's (HIGHLIGHT adds an A of 0) */
+        const uint32_t tfx = (fl >> RD_FXF_TFX_SHIFT) & 3u;
+        if ((fl & RD_FXF_TEXTURED) == 0u || (fl & RD_FXF_TCC) == 0u || (fl & RD_FXF_LINEAR) == 0u ||
+            (fl & RD_FXF_ABOVE1X) != 0u || !(tfx == 0u || (tfx == 2u && cb->col[3] == 0u))) {
+            return RD_GLS_WHY_TFX;
+        }
+        if ((cb->mode[1] >> 8) != 0u) {
+            return RD_GLS_WHY_TEXFMT;
+        }
+        if (((cb->mode[2] >> 8) & 1u) != 0u) {
+            return RD_GLS_WHY_ATEST;
+        }
+        /* the paste's build reads no source scale and no crop */
+        if (cb->scale[0] != 1.0f || cb->scale[1] != 1.0f || cb->scale[2] != 0.0f) {
+            return RD_GLS_WHY_SCALE;
+        }
+        return RD_GLS_WHY_NONE;
+    }
     return e == RD_GLS_CONST ? RD_GLS_WHY_NONE : RD_GLS_WHY_KEY;
+}
+
+void rd__glow_straight_blur_cb(const IcoDrawCB *cb, IcoDrawCB *out)
+{
+    *out = *cb;
+    if (((cb->mode[0] >> RD_FXF_TFX_SHIFT) & 3u) == 2u) {
+        /* HIGHLIGHT's At + 0 is MODULATE's (At 128) >> 7 */
+        out->mode[0] &= ~(3u << RD_FXF_TFX_SHIFT);
+        out->col[3] = 128u;
+    }
+    out->blend[0] = RD_GLS_PASTE_REG;
+    out->blend[1] = 128u; /* (Cs 128) >> 7 */
 }
 
 /* one axis's run of destination texels p (0 .. n - 1) the sprite covers for
@@ -269,6 +308,21 @@ static bool insideOf(int e, const IcoDrawCB *cb, const RdFxsView *v, uint32_t dw
 
 /* --------------------------------------------------------- the fx plan's draw */
 
+/* the split runs where the target is above 1x on both axes, or at exactly 1x
+ * on both (Original's own size), each behind its own cases of the self-test:
+ * at 1x the entry's divide by the scale returns its dividend, as the replaced
+ * entry's branch around it does */
+static int scaleWhy(const GlsEntry *x, const RdFxsView *v)
+{
+    if (v->sx > 1.0f && v->sy > 1.0f) {
+        return RD_GLS_WHY_NONE;
+    }
+    if (v->sx != 1.0f || v->sy != 1.0f) {
+        return RD_GLS_WHY_SCALE;
+    }
+    return x->test1 == 1 ? RD_GLS_WHY_NONE : RD_GLS_WHY_TEST1;
+}
+
 static RdPipeKeyInt twin(int e, const RdPipeKeyInt *k)
 {
     RdPipeKeyInt t = *k;
@@ -276,11 +330,15 @@ static RdPipeKeyInt twin(int e, const RdPipeKeyInt *k)
     return t;
 }
 
+static RdPipeKeyInt refKey(int e);
+
 uint32_t rd__glow_straight_keys(RdPipeKeyInt *out, uint32_t max, uint32_t n, uint32_t n0)
 {
+    const RdPipeKeyInt blur = refKey(RD_GLS_BLUR); /* one twin, its self-test's */
     for (uint32_t i = 0; i < n0 && i < max; i++) {
         const int e = rd__glow_straight_entry_of(out[i].fs);
-        if (e >= 0 && rd__glow_straight_on(e)) {
+        if (e >= 0 && rd__glow_straight_on(e) &&
+            (e != RD_GLS_BLUR || memcmp(&out[i], &blur, sizeof(blur)) == 0)) {
             const RdPipeKeyInt t = twin(e, &out[i]);
             n = rd__add_pipe_key(out, max, n, &t);
         }
@@ -322,6 +380,31 @@ static void splitDraw(RhiCommandList cl, RhiPipeline pb, const RdPipeKeyInt *kb,
     }
 }
 
+/* the blur's steps have one pipeline: the key its self-test drew */
+static bool blurKeyOk(int e, const RdPipeKeyInt *k)
+{
+    if (e != RD_GLS_BLUR) {
+        return true;
+    }
+    const RdPipeKeyInt want = refKey(e);
+    return memcmp(k, &want, sizeof(want)) == 0;
+}
+
+bool rd__glow_straight_blur_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
+                                 const RdPipeKeyInt *k, RhiPipeline pipe, const RdTargetRec *tc,
+                                 RdUniform draw, RhiBindGroup g2)
+{
+    if (!k || k->fs != RD_FS_FX_PLAIN) {
+        return false;
+    }
+    /* the caller has bound nothing yet: the rest needs the replaced entry */
+    rd__set_pipeline(cl, pipe, k);
+    rd__bind_uniform(cl, 0, r->frameBG);
+    rd__bind_uniform(cl, 1, draw);
+    rhi_cmd_set_bind_group(cl, 2, g2);
+    return rd__glow_straight_draw(r, cl, cb, k, tc, r->sc, draw, g2);
+}
+
 bool rd__glow_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
                             const RdPipeKeyInt *k, const RdTargetRec *tc, RhiRect sc,
                             RdUniform draw, RhiBindGroup g2)
@@ -341,16 +424,18 @@ bool rd__glow_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
         why = RD_GLS_WHY_OFF;
     } else if (!g_rd.fs[rd__glow_straight_fs(e)].id || x->test != 1) {
         why = RD_GLS_WHY_TEST;
-    } else if (g_rd.passSamples > 1 || k->gs.msaa > 1u || k->dst != 0u) {
+    } else if (g_rd.passSamples > 1 || k->gs.msaa > 1u || k->dst != 0u || !blurKeyOk(e, k)) {
         why = RD_GLS_WHY_KEY;
     } else if ((why = rd__glow_straight_why(e, cb)) != RD_GLS_WHY_NONE) {
         /* why set */
     } else if (!tc || !rd__fx_straight_view(r->frameBG, &view)) {
         why = RD_GLS_WHY_FRAME;
-    } else if (!(view.sx > 1.0f) || !(view.sy > 1.0f)) {
-        why = RD_GLS_WHY_SCALE;
+    } else if ((why = scaleWhy(x, &view)) != RD_GLS_WHY_NONE) {
+        /* why set */
     } else if (!insideOf(e, cb, &view, tc->tw, tc->th, sc, &inside)) {
         why = RD_GLS_WHY_INSIDE;
+    } else if (e == RD_GLS_BLUR && 2u * (uint64_t)inside.w * inside.h <= (uint64_t)sc.w * sc.h) {
+        why = RD_GLS_WHY_SMALL;
     }
     RdPipeKeyInt kb;
     RhiPipeline pb = {0};
@@ -371,13 +456,20 @@ bool rd__glow_straight_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb,
         }
         return false;
     }
-    /* the paste's inside by its lean entry where that takes it (rd_post_lean.c) */
-    if (e == RD_GLS_PASTE) {
+    /* the paste's inside by its lean entry where that takes it (rd_post_lean.c:
+       its self-test's cases are above 1x) */
+    if (e == RD_GLS_PASTE && view.sx > 1.0f) {
         (void)rd__post_lean_pick(RD_PL_PASTE, cb, (uint64_t)inside.w * inside.h, &kb, &pb);
     }
     RhiRect rest[4];
     const uint32_t nRest = rd__fx_box_rest(sc, inside, rest);
-    splitDraw(cl, pb, &kb, r->frameBG, draw, g2, inside, rest, nRest, true);
+    RdUniform drawIn = draw;
+    if (e == RD_GLS_BLUR) {
+        IcoDrawCB in;
+        rd__glow_straight_blur_cb(cb, &in);
+        drawIn = rd__draw_group(&in);
+    }
+    splitDraw(cl, pb, &kb, r->frameBG, drawIn, g2, inside, rest, nRest, true);
     rhi_cmd_set_scissor(cl, &sc); /* the caller's again */
     const uint64_t inT = (uint64_t)inside.w * inside.h;
     uint64_t restT = 0;
@@ -433,10 +525,12 @@ static void stateNote(void)
     }
     if (strcmp(line, s_gl.stateSaid) != 0) {
         snprintf(s_gl.stateSaid, sizeof(s_gl.stateSaid), "%s", line);
-        rd__log("glow straight: the glow's paste, its mask and the constant fold by straight-line "
-                "entries (fx_paste_straight_ps, fx_mask_straight_ps, fx_const_straight_ps) over "
-                "their inside, their own entries beside them: %s",
-                line);
+        rd__log(
+            "glow straight: the glow's paste, its mask, the constant fold and the blur's steps by "
+            "straight-line entries (fx_paste_straight_ps, fx_mask_straight_ps, "
+            "fx_const_straight_ps; the steps by the paste's) over "
+            "their inside, their own entries beside them: %s",
+            line);
     }
 }
 
@@ -538,6 +632,9 @@ void rd__glow_straight_line(void)
  *   mask   0 the fixtures' (AREF 0x80, PABE, CLAMP both, A 128), 1 AREF
  *          0x40 with FBA over REPEAT, A 200, 2 AREF 0x30, A 90; the source
  *          at the target's size and scale (SCENE into WORK2)
+ *   blur   0 the glow's (HIGHLIGHT, A 0, CLAMP both), 1 MODULATE with FBA
+ *          over REPEAT, 2 HIGHLIGHT with PABE; the source at scale 1, the
+ *          frame's GS size (WORK0 into WORK1)
  *   const  0 RGBAQ 30 60 90 0x40, 1 with FBA, 2 another colour; the rect
  *          a few GS pixels inside the frame (the coverage's edges in the
  *          split)
@@ -558,6 +655,7 @@ typedef struct GlsCase {
     uint32_t crop; /* Full pixel's texels left out a side (RdTargetRec.ox), 0 none */
 } GlsCase;
 
+static const GlsCase kCase1 = {"1x", 312, 224, 1.0f, 1.0f, 0};
 static const GlsCase kCases[GLS_CASES] = {
     {"p4xl", 204, 112, 3.75f, 3.214f, 0},
     {"2x", 96, 56, 2.0f, 2.0f, 0},
@@ -584,7 +682,10 @@ static uint32_t pow2At(uint32_t v)
 
 static void srcSize(int e, const GlsCase *c, uint32_t w, uint32_t h, uint32_t *sw, uint32_t *sh)
 {
-    if (e == RD_GLS_PASTE) {
+    if (e == RD_GLS_BLUR) {
+        *sw = c->gw;
+        *sh = c->gh;
+    } else if (e == RD_GLS_PASTE) {
         *sw = c->gw / 4u;
         *sh = c->gh / 4u;
     } else {
@@ -629,6 +730,29 @@ static void glCb(int e, IcoDrawCB *cb, uint32_t b, const GlsCase *c, uint32_t w,
         if (sabotage && b == 0u) {
             cb->col[0] = 129u; /* another RGBAQ: MODULATE changes the colour */
         }
+    } else if (e == RD_GLS_BLUR) {
+        static const uint32_t kMore[GLS_BANDS] = {
+            (2u << RD_FXF_TFX_SHIFT) | RD_FXF_CLAMP_S | RD_FXF_CLAMP_T, RD_FXF_FBA,
+            (2u << RD_FXF_TFX_SHIFT) | RD_FXF_PABE | RD_FXF_CLAMP_S};
+        static const uint8_t kCol[GLS_BANDS][4] = {
+            {139, 136, 132, 0}, {100, 200, 60, 90}, {128, 255, 30, 0}};
+        cb->mode[0] = RD_FXF_TEXTURED | RD_FXF_TCC | RD_FXF_LINEAR | kMore[bi];
+        for (int k = 0; k < 4; k++) {
+            cb->col[k] = kCol[bi][k];
+        }
+        if (sabotage && b == 0u) {
+            cb->col[0] = 140u;
+        }
+        cb->blend[0] = 0x44u; /* ABE off: not read */
+        cb->blend[2] = 1u;
+        cb->uvRect[0] = 8.0f;
+        cb->uvRect[1] = 8.0f;
+        cb->uvRect[2] = 16.0f * (float)sw - 13.0f;
+        cb->uvRect[3] = 16.0f * (float)sh - 13.0f;
+        cb->tex[0] = (float)pow2At(sw);
+        cb->tex[1] = (float)pow2At(sh);
+        cb->scale[0] = 1.0f;
+        cb->scale[1] = 1.0f;
     } else if (e == RD_GLS_MASK) {
         static const uint32_t kMore[GLS_BANDS] = {RD_FXF_CLAMP_S | RD_FXF_CLAMP_T, RD_FXF_FBA,
                                                   RD_FXF_CLAMP_T};
@@ -694,6 +818,9 @@ static RdPipeKeyInt refKey(int e)
     s.ds.test.ztst = RD_ZTST_ALWAYS;
     s.ds.zwrite = RD_ZWRITE_OFF;
     RdPipeKeyInt k = rd__blur_key(&s, RHI_FMT_RGBA8_UNORM, RHI_FMT_D32F_S8, NULL, 0);
+    if (e == RD_GLS_BLUR) {
+        return rd__fx_plain_twin(&k); /* no depth, no blend: the work buffers' */
+    }
     k.fs = RD_FS_FX_FRAME;
     return rd__mask_spec_twin(&k);
 }
@@ -850,7 +977,12 @@ static bool glRun(int e, const GlsCase *c, bool sabotage, GlsOut *o, uint64_t *t
             IcoDrawCB cbIn;
             glCb(e, &cbIn, b, c, w, h, sabotage);
             const RdUniform du = rd__draw_group(&cb);
-            const RdUniform duIn = sabotage ? rd__draw_group(&cbIn) : du;
+            const bool other = sabotage || e == RD_GLS_BLUR;
+            if (e == RD_GLS_BLUR) {
+                const IcoDrawCB plain = cbIn;
+                rd__glow_straight_blur_cb(&plain, &cbIn);
+            }
+            const RdUniform duIn = other ? rd__draw_group(&cbIn) : du;
             rd__bind_uniform(cl, 1, du);
             splitDraw(cl, ps, &ks, frame, duIn, g, in, rest, nRest, false);
         }
@@ -904,13 +1036,14 @@ static bool glRun(int e, const GlsCase *c, bool sabotage, GlsOut *o, uint64_t *t
 static void selftestOne(int e)
 {
     GlsEntry *x = &s_gl.e[e];
-    x->test = 0;
+    x->test = x->test1 = 0;
     x->words[0] = '\0';
     if (!wanted(e)) {
         return;
     }
     const bool refOn = e == RD_GLS_PASTE  ? rd__paste_spec_on()
                        : e == RD_GLS_MASK ? rd__mask_spec_on()
+                       : e == RD_GLS_BLUR ? rd__fx_plain_on()
                                           : rd__const_spec_on();
     if (!refOn) {
         x->test = 2;
@@ -960,6 +1093,23 @@ static void selftestOne(int e)
                  o.badArm == 2 ? "the replaced entry not steady" : "the split apart", o.got[0],
                  o.got[1], o.got[2], o.got[3], o.want[0], o.want[1], o.want[2], o.want[3],
                  sabotage ? ", ICO_RD_GLOW_STRAIGHT=sabotage" : "");
+    }
+    if (x->test == 1) {
+        /* at 1x, a verdict of its own: the entry stays in force above 1x
+           whatever this one says */
+        texels = inside = 0;
+        memset(&o, 0, sizeof(o));
+        o.bad = -1;
+        (void)glRun(e, &kCase1, sabotage, &o, &texels, &inside);
+        x->test1 = !o.why && o.bad < 0 && inside != 0 ? 1 : 2;
+        const size_t n = strlen(x->words);
+        if (x->test1 == 1) {
+            snprintf(x->words + n, sizeof(x->words) - n, "; at 1x %llu the same, %llu by it",
+                     (unsigned long long)texels, (unsigned long long)inside);
+        } else {
+            snprintf(x->words + n, sizeof(x->words) - n, "; at 1x its own entry kept: %s, texel %d",
+                     o.why ? o.why : (o.bad >= 0 ? "bytes apart" : "no texel inside"), o.bad);
+        }
     }
     rd__log("glow straight: self-test of %s against %s whole: %s", kName[e], kOld[e], x->words);
 }

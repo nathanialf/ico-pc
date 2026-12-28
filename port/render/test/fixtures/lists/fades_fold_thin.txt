@@ -1,0 +1,6 @@
+# rd_fades_fold_thin_ab, rd_fades_fold_thin_gl and rd_fades_fold_thin_gles
+# (port/render/test/rd_fades_fold_thin_ab.cmake): frames whose list 11 ends
+# with the fade at factor 0 and the brightness step, two steps of which one
+# changes the picture.  A name a line.
+#
+fx-cards-189

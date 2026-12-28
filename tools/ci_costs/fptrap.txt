@@ -646,6 +646,9 @@ rd_fades_fold 0.63
 rd_fades_fold_ab 758.18
 rd_fades_fold_idle_ab 77  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fades_fold_idle_ab_gles 40  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_thin_ab 90  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_thin_gl 50  # estimate: a run on a build PC (linux-x64, gcc)
+rd_fades_fold_thin_gles 50  # estimate: a run on a build PC (linux-x64, gcc)
 rd_fastps 0.00
 rd_fastps_ab 110.50
 rd_fastps_ab_gl 81.38
@@ -816,6 +819,9 @@ rd_glow_offset 0.00
 rd_glow_rows 0.01
 rd_glow_rows_ab 106.08
 rd_glow_rows_sabotage 56.84
+rd_glow_soft_ab 300  # estimate: a run on a build PC (linux-x64, gcc)
+rd_glow_soft_gl 150  # estimate: a run on a build PC (linux-x64, gcc)
+rd_glow_soft_gles 150  # estimate: a run on a build PC (linux-x64, gcc)
 rd_glow_straight 0.01
 rd_glow_straight_ab 56.93
 rd_glow_straight_sabotage 34.09
@@ -1277,6 +1283,9 @@ rd_stencil_selftest_poison 17.87
 rd_still 0.01
 rd_store_plan 27.04
 rd_store_plan_ab 173.13
+rd_straight_1x_ab 150  # estimate: a run on a build PC (linux-x64, gcc)
+rd_straight_1x_gl 80  # estimate: a run on a build PC (linux-x64, gcc)
+rd_straight_1x_gles 80  # estimate: a run on a build PC (linux-x64, gcc)
 rd_stream_audit 4.56
 rd_submit_order 0.23
 rd_submit_queue 0.00

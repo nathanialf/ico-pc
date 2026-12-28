@@ -1,0 +1,11 @@
+# rd_glow_soft_ab, rd_glow_soft_gl and rd_glow_soft_gles
+# (port/render/test/rd_glow_soft_ab.cmake): a glow with no light in a room
+# without the aura, the screen softening after it.  A name a line; the words
+# after it are this test's:
+#   blur:L:C    the motion blur's sprite (list L, command C), turned into a NOP
+#               as with Motion blur off: the softening is then the first
+#               command after the glow's paste
+#   last:SPEC   with it turned into NOPs too, list 11 rewrites SCENE's alpha
+#               no more: the fade at level 0 and the brightness step
+#
+fx-cards-189 blur:7:324 last:11:26,11:52

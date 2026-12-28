@@ -723,6 +723,129 @@ static void fxTfx(const uint t[4], const uint32_t col[4], uint32_t flags, uint o
     o[3] = a > 255u ? 255u : a;
 }
 
+/* the plan's steps on one colour channel ch and the alpha of a texel of row y */
+static void foldChannel(const RdFadesFold *p, uint ch, uint cd, int y, uint o[2])
+{
+    const int r = (p->meta & 8u) ? 64 : 0;
+    o[0] = cd;
+    o[1] = 300u; /* the texel's own alpha: no step writes such a one */
+    for (uint i = 0; i < (p->meta & 7u); i++) {
+        if (gs_fold_applies(i, p->meta, p->bars, y)) {
+            o[0] = gs_fold_ch(p->steps[i], ch, o[0], r);
+            o[1] = (p->alphas >> (8u * i)) & 255u;
+        }
+    }
+}
+
+/* rd__fades_fold_thin: the arithmetic it stands on over every value of a
+ * channel and of a step's colour (factor 0 gives the texel back, 0x80 the
+ * step's colour, under both roundings), then every plan of one to four steps
+ * of the factors 0, 7, 0x50 and 0x80, each over the frame or the bars, every
+ * split of two alphas, at both scales: with the steps it leaves out gone, all
+ * 256 values of a channel end the same between the bars and in them, colour
+ * and alpha; a plan with a factor-0 whole-frame step beside a live one loses
+ * it (the brightness beside the fade at rest) */
+static void checkThin(void)
+{
+    static const uint32_t kK[4] = {0u, 7u, 0x50u, 0x80u};
+    static const uint32_t kCol[4] = {0x00FFFFFFu, 0x00000000u, 0x000764C8u, 0x00102030u};
+    long bad = 0, plans = 0, thinned = 0, gone = 0;
+    for (uint32_t cs = 0; cs < 256; cs++) {
+        for (uint32_t cd = 0; cd < 256; cd++) {
+            for (int r = 0; r <= 64; r += 64) {
+                bad += gs_fold_ch(cs, 0u, cd, r) != cd;
+                bad += gs_fold_ch(cs | 0x80000000u, 0u, cd, r) != cs;
+            }
+        }
+    }
+    CHECK(bad == 0, "thin: %ld values a factor of 0 or 0x80 does not leave or replace", bad);
+    /* and the shader's form of a step (gs_fold_mad) for every factor */
+    bad = 0;
+    for (uint32_t k = 0; k <= 0x80u; k++) {
+        for (uint32_t cs = 0; cs < 256; cs++) {
+            for (int r = 0; r <= 64; r += 64) {
+                const int add = (int)(cs * k) + r;
+                for (uint32_t cd = 0; cd < 256; cd++) {
+                    bad +=
+                        gs_fold_mad(cd, 128 - (int)k, add) != gs_fold_ch(cs | k << 24, 0u, cd, r);
+                }
+            }
+        }
+    }
+    CHECK(bad == 0, "thin: %ld values where the step in one multiply-add is another", bad);
+    bad = 0;
+    for (uint32_t n = 1; n <= RD_FADES_FOLD_STEPS; n++) {
+        for (uint32_t code = 0; code < 1u << (4u * n); code++) { /* a step: k, bar, alpha */
+            for (uint32_t form = 0; form < 4u; form++) {
+                RdFadesFold p;
+                memset(&p, 0, sizeof(p));
+                p.n = n;
+                p.meta = n | (form & 1u ? 8u : 0u);
+                p.scaled = form & 2u ? 1 : 0;
+                bool anyBar = false;
+                for (uint32_t m = 0; m < n; m++) {
+                    const uint32_t w = (code >> (4u * m)) & 15u;
+                    const bool bar = (w & 4u) != 0u;
+                    p.steps[m] = kCol[(m + w) & 3u] | (kK[w & 3u] << 24);
+                    p.alphas |= (w & 8u ? 0x80u : 7u) << (8u * m);
+                    p.sides[m] = bar ? 3u : 0u;
+                    p.meta |= bar ? 1u << (4u + m) : 0u;
+                    anyBar = anyBar || bar;
+                }
+                p.bars = anyBar ? (20u | (200u << 16)) : 0xFFFF0000u;
+                RdFadesFold t = p;
+                const uint32_t dropped = rd__fades_fold_thin(&t);
+                plans++;
+                thinned += dropped != 0u;
+                gone += (long)dropped;
+                CHECK(t.n >= 1u && t.n + dropped == n && (t.meta & 7u) == t.n &&
+                          (t.meta & 8u) == (p.meta & 8u),
+                      "thin: plan %x of %u steps: %u left, %u out, meta %x", code, n, t.n, dropped,
+                      t.meta);
+                if (dropped == 0u) {
+                    bad += memcmp(&t, &p, sizeof(t)) != 0;
+                    continue;
+                }
+                /* every value for the short plans, 23 of the 256 for the four-step ones */
+                const uint32_t by = n < 4u ? 1u : 11u;
+                for (uint32_t cd = 0; cd < 256u; cd += by) {
+                    for (int y = 10; y <= 100; y += 90) { /* in a bar, between them */
+                        for (uint ch = 0; ch < 3u; ch++) {
+                            uint a[2], b[2];
+                            foldChannel(&p, ch, cd, y, a);
+                            foldChannel(&t, ch, cd, y, b);
+                            if ((a[0] != b[0] || a[1] != b[1]) && bad++ < 4) {
+                                printf("FAIL thin: plan %x of %u, form %u, row %d, value %u: "
+                                       "(%u, %u), the plan's (%u, %u)\n",
+                                       code, n, form, y, cd, b[0], b[1], a[0], a[1]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    CHECK(bad == 0, "thin: %ld results not the whole plan's", bad);
+    CHECK(thinned > 0, "thin: no plan lost a step");
+    /* play's: the fade at rest, then the brightness step, both orders */
+    for (uint32_t order = 0; order < 2u; order++) {
+        RdFadesFold p;
+        memset(&p, 0, sizeof(p));
+        p.n = 2;
+        p.meta = 2u | 8u;
+        p.bars = 0xFFFF0000u;
+        p.steps[order] = 0u;
+        p.steps[1u - order] = 0x07FFFFFFu;
+        p.alphas = order ? 0x0007u : 0x0700u;
+        const uint32_t dropped = rd__fades_fold_thin(&p);
+        CHECK(dropped == 1u && p.n == 1u && p.steps[0] == 0x07FFFFFFu &&
+                  p.alphas == (order ? 0u : 7u) && p.meta == (1u | 8u),
+              "thin: play's two steps, order %u: %u left out, alphas %x, meta %x", order, dropped,
+              p.alphas, p.meta);
+    }
+    printf("  thin: %ld plans, %ld lost %ld steps, every value the same\n", plans, thinned, gone);
+}
+
 /* rd__fades_fold_idle: where it takes the steps out of the draw, the texture
  * function's output is the stepped draw's, every channel; and it takes only
  * whole-frame steps of factor 0 */
@@ -800,6 +923,7 @@ static void checkIdle(void)
 int main(void)
 {
     checkIdle();
+    checkThin();
     checkStep();
     checkApplies();
     checkFilter();

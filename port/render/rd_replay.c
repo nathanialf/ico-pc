@@ -76,6 +76,7 @@
 #include "rd_mblur_gather.h"
 #include "rd_mblur_axis.h" /* the motion blur's source for its table */
 #include "rd_fx_plain.h"
+#include "rd_glow_straight.h"
 #include "rd_fx_blend.h"
 #include "rd_fx_box.h"
 #include "rd_fx_straight.h"
@@ -5104,7 +5105,8 @@ static void doBlurSpriteDraw(Replay *r, const RdFrame *f, const RdCmd *c)
     rd__mblur_axis_note_src(srcTex);
     if (!rd__adreno_mb_draw(r, &cb, c->b[0], tc, src) && /* an adreno row's probe in its place */
         !rd__fx_box_draw(r, s_cl, &cb, uk, pipe, tc, du, g2) &&
-        !rd__fx_straight_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) {
+        !rd__fx_straight_draw(r, s_cl, &cb, uk, pipe, tc, du, g2) &&
+        !rd__glow_straight_blur_draw(r, s_cl, &cb, uk, pipe, tc, du, g2)) { /* the blur's steps */
         rd__set_pipeline(s_cl, pipe, uk);
         rd__bind_uniform(s_cl, 0, r->frameBG);
         rd__bind_uniform(s_cl, 1, du);

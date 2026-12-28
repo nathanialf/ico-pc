@@ -1253,7 +1253,8 @@ static void switchSetHere(int sw)
         break;
     case RD_BENCH_S_GLS_PASTE:
     case RD_BENCH_S_GLS_MASK:
-    case RD_BENCH_S_GLS_CONST: {
+    case RD_BENCH_S_GLS_CONST:
+    case RD_BENCH_S_GLS_BLUR: {
         const int e = sw - RD_BENCH_S_GLS_PASTE;
         rd__glow_straight_force(e, rd__glow_straight_on(e) ? 0 : 1);
         break;
@@ -2667,6 +2668,13 @@ int rd_bench_candidates(const RdBenchFrame *b, RdBenchVariant *out, int max)
                  ? "the constant fold by fx_const_ps alone (not fx_const_straight_ps inside)"
                  : "the constant fold with its inside by fx_const_straight_ps",
              RD_BENCH_S_GLS_CONST, 1);
+    }
+    if (HAS(RD_BENCH_C_CHAIN) && rd__glow_straight_test_state(RD_GLS_BLUR, NULL) == 1) {
+        cand(out, max, &n,
+             rd__glow_straight_on(RD_GLS_BLUR)
+                 ? "the blur's steps by fx_plain_ps alone (not fx_paste_straight_ps inside)"
+                 : "the blur's steps with their inside by fx_paste_straight_ps",
+             RD_BENCH_S_GLS_BLUR, 1);
     }
     /* the glow's mask by its own entry the other way, where its self-test
      * passed: exact (rd_mask_spec.c) */

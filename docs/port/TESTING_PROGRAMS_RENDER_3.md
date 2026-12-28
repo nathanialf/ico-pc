@@ -280,6 +280,12 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   `port/render/test/fixtures/lists/fades_fold_idle.txt`, every target byte for byte under both blends.
   `rd_fades_fold_idle_ab_gles` (`rd_gles.cmake`, labels `gl` and `gles`): the same on llvmpipe's
   OpenGL ES, as a desktop's GPU and as a phone's, where the reduction moves to `fx_plain_ps`.
+- `rd_fades_fold_thin_ab.cmake`: the fades fold with the steps that change no texel left out against
+  every step run (`ICO_RD_FOLD_IDLE=0`) on the frame of `lists/fades_fold_thin.txt` (the fade at rest,
+  then the brightness): one step of two run, by the log's line, and every target and the present the
+  same bytes, alpha too, at Original 1x, Enhanced 2x and the phone's setting on lavapipe
+  (`rd_fades_fold_thin_ab`), Original 1x and Enhanced 2x on llvmpipe (`rd_fades_fold_thin_gl`,
+  `rd_fades_fold_thin_gles`). SKIP without a device.
 - `rd_fades_fold_ab.cmake`: the fixtures of `port/render/test/fixtures/lists/fades_fold.txt`
   ([TESTING_FIXTURES.md](TESTING_FIXTURES.md): the PowerVR phone's F12 frame, issue 106's drained
   room, issue 164's paused frame, a 4:3 capture; the path ran: each fixture's declared
@@ -449,6 +455,23 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   whole run's, one fewer under lamps, no more otherwise. The path ran: at every row the plan's run
   shows each fixture's declared `glow_plan` (on the fixture or its list line), and each of the five
   pinned rows has a dark, a lamps and a whole run (`rd_glow_light_ab`; SKIP without a device).
+- `rd_straight_1x_ab.cmake`: the glow's paste, its mask, the constant fold, the blur's steps, the motion
+  blur and the aura's paste at Original's 1x with their inside by the straight-line entries (the defaults) against
+  the entries they replace whole (`ICO_RD_GLOW_STRAIGHT=0 ICO_RD_FX_STRAIGHT=0`) on the frames of
+  `lists/straight_1x.txt`: every target the same bytes, the same passes, each entry a frame's line
+  names past its self-test's cases at 1x and drawing most of its sprite's texels
+  (`rd_straight_1x_ab`, lavapipe as a desktop class and under a Mali identity; `rd_straight_1x_gl`,
+  `rd_straight_1x_gles`, llvmpipe; SKIP without a device).
+- `rd_glow_soft_ab.cmake`: the same plan where the softening is the first thing after the glow, on
+  the frame of `test/fixtures/lists/glow_soft.txt` with its motion blur's sprite turned into a NOP,
+  against `ICO_RD_GLOW_LIGHT=0`: the plan dark, at most one pass in its chain, at least 15 render
+  passes and 13 draws fewer, DISPLAY and the present the same bytes with their alpha, every other
+  target too but the alpha of WORK1, WORK2, WORK3, WORK3_HELD, AA0, AA1 and, where the reduction
+  applies list 11's sprites, SCENE. Rows: Original 1x with those sprites applied and drawn,
+  Enhanced 2x; on lavapipe also the phone's setting, a Mali identity, the exact blend, the motion
+  blur drawn, and two that must stay whole with every byte the same: MSAA, and no brightness or
+  fade to rewrite SCENE's alpha (`rd_glow_soft_ab`, lavapipe; `rd_glow_soft_gl`, `rd_glow_soft_gles`,
+  llvmpipe; SKIP without a device).
 - `rd_flat_hw_test.c` (`rd_flat_hw`; `rd_flat_hw.cmake`): an untextured screen draw by its own
   entry's pure parts: the key's form taken (a LERP blend, none, a depth neither tested nor written,
   the two-pass blend's colour and alpha passes), the second form (a Z write under Z ALWAYS, any

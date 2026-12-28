@@ -317,6 +317,7 @@ the chain would have left them in colour:
 | WORK1 | RGB 0 over the first blur pass's rect, its glow edge strip and the sun's shrink, the blurred alpha there | that pass and the shrink drawn untextured in their source's colour: RGB 0 there, alpha 0; the rest as it was; the first pass not drawn when a dark plan left that rect zero and nothing wrote WORK1 since |
 | WORK3 | RGB 0 (the eye blur covers it), the eye blur's and the ghosts' alpha | a lazy clear (0, 0, 0, 0); a clear when the glow hold copies it |
 | WORK3_HELD | the hold's copy of WORK3 | the copy of the plan's WORK3 |
+| AA0, AA1 | the softening's copies of SCENE, its alpha the paste's | the same RGB, SCENE's alpha without the paste |
 
 A lazy clear (`port/render/rd_glow_light.c`) is drawn only where something could see the
 difference: before a later sprite of the same replay that touches the buffer (as a pending clear,
