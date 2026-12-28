@@ -813,7 +813,9 @@ switches achievements off.
   the game makes as it goes come sooner. Everything the game counts runs
   faster too, such as the time you have to pull Yorda out of a hole, so
   that is shorter in real time. Achievements stay on. If your device
-  is not quick enough for the speed you chose, the game runs as fast as it
+  cannot do both, the speed goes first: the picture is refreshed less often
+  while the game runs faster, down to 8 to 15 times a second. If it is still
+  not quick enough for the speed you chose, the game runs as fast as it
   can. The **Fast forward** shortcut (F8 at first,
   [Controls](#controls)) switches between 1x and the speed above 1x you last left this row at;
   with a touch screen alone, use this row.

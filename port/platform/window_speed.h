@@ -27,9 +27,10 @@
  * 1x; the chosen speed is back by itself.  Under ICO_FIXED_CLOCK (a repeatable
  * run) it never applies.
  *
- * The sound stays on real time: a group's further steps hand the audio no
- * vsync (audio_host.h ico_audio_host_skip_vsync), so the device's queue, its
- * lead bound and the streams' refills see one vsync a period as at 1x.  Music
+ * The sound stays on real time: of a group's steps one in each of its periods
+ * hands the audio its vsync, the others none (audio_host.h
+ * ico_audio_host_skip_vsync), so the device's queue, its lead bound and the
+ * streams' refills see one vsync a period as at 1x.  Music
  * and voices from the disc keep their own speed; what the game starts tick by
  * tick (steps, blows, its sequenced music) comes sooner, at its own pitch.
  *
@@ -52,20 +53,25 @@
 void window_speed_play(const IcoCaptureState *cs, int busy);
 /* the speed the game runs at now, 1 to 4 (the mark on the screen) */
 int window_speed_now(void);
-/* the first step after a pace begins */
-void window_speed_start(uint64_t nowNs);
+/* the first step after a pace begins; waitedNs: rd_thread_read_wait_ns */
+void window_speed_start(uint64_t nowNs, uint64_t waitedNs);
 /* after each step, before its pace: true when the next step runs at once.
-   pics: what the period's pictures cost (window_present.h
-   window_speed_pictures; speed_group.h) */
-bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, SpeedPictures pics);
-/* 1 while the step that ran last is a group's further one (the pump leaves
-   out what runs on real time) */
-int window_speed_further(void);
+   pictureNs: what a picture costs this thread (window_present.h
+   window_speed_picture_ns); waitedNs as above (speed_group.h) */
+bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, uint64_t pictureNs,
+                       uint64_t waitedNs);
+/* 1 while the step under way is one more in its period (the pump leaves out
+   what runs on real time) */
+int window_speed_quiet(void);
 /* the steps between the last two paces (1 at 1x) */
 int window_speed_steps(void);
+/* the periods those steps stand for (1 at 1x), and what one of them took
+   itself, without its waits for the pictures' reads */
+unsigned window_speed_periods(void);
+uint64_t window_speed_step_ns(void);
 /* Frame rate Original's gate (speed_group.h) */
 uint64_t window_speed_due(uint64_t dueNs, uint64_t periodNs);
-bool window_speed_leave(int keep);
+bool window_speed_leave(int keep, bool busy);
 void window_speed_shown(void);
 /* the 10 s line, when a faster group ran in the block */
 void window_speed_block(void);

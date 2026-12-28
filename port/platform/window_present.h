@@ -18,7 +18,6 @@
 #include "host_config.h" /* ICO_PATH_MAX */
 #include "pace_policy.h"
 #include "rd.h"
-#include "speed_group.h" /* SpeedPictures */
 
 /* A host this far behind the vsync deadlines stops trying to catch up. */
 #define RESYNC_NS 100000000ull
@@ -230,9 +229,13 @@ extern Uint64 g_windowDeadline;
    the timer path's presents until the deadline, then the sleep to it.
    hz: the simulation's rate (50 PAL, else NTSC's 59.94) */
 void window_present_pace(int hz);
-/* Game speed: what the pictures of a period cost this thread (speed_group.h),
-   by the last present and the render thread's last picture; none at 1x */
-SpeedPictures window_speed_pictures(int hz);
+/* Game speed: what a picture costs this thread (speed_group.h), the last
+   present without its waits; 0 at 1x and where the pace makes none */
+uint64_t window_speed_picture_ns(void);
+/* After a group of more than one step, before its pace: the step's time for the
+   pace's rules is one step's, and the group's periods but the last pass with no
+   picture (the deadline, the vsync lock's grid, the frames' times) */
+void window_speed_paced(Uint64 period);
 
 /* --- what slow pictures and steps are judged against (slow_judge.h) ----- */
 /* The slow-replay threshold now in ms (the larger of the refresh and the

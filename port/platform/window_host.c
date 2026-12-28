@@ -50,6 +50,7 @@
 #include "rd_pass_order.h" /* every piece in its order, the 10 s line */
 #include "rd_passring.h"
 #include "rd_tex.h"
+#include "rd_thread.h" /* rd_thread_read_wait_ns */
 #include "../fmv/rd_video.h"
 #include "rhi.h"
 #include "rhi_start_note.h" /* the failed-start box's reasons */
@@ -1894,7 +1895,7 @@ static SDL_Window *window_create(int mode, int w, int h, int x, int y)
 static int orig_gate(int keep, bool busy)
 {
     window_change_paused(true);
-    if (window_speed_leave(keep)) {
+    if (window_speed_leave(keep, busy)) {
         return window_orig_leave(SDL_GetTicksNS());
     }
     const int g = window_orig_gate(keep, busy, SDL_GetTicksNS(),
@@ -3790,7 +3791,7 @@ int ico_window_pump(void)
        the mode); the presenter draws them on its overlay at each present
        (port/ui/ui_host.c) */
     ui_popup_set_vsync_hz(ico_host_vsync_hz());
-    if (!window_speed_further()) { /* real time: once a pace */
+    if (!window_speed_quiet()) { /* real time: once a period */
         ui_host_vsync(ico_host_main_ticks());
     }
     s_pres.pumpMs = (double)(SDL_GetTicksNS() - t0) / 1e6;
@@ -5470,7 +5471,8 @@ void ico_window_pace(int hz)
     const Uint64 now = SDL_GetTicksNS();
     const uint64_t cpuNow = cpu_place_thread_cpu_ns();
 
-    if (window_speed_more(now, s_deadline, window_period_ns(hz), window_speed_pictures(hz))) {
+    if (window_speed_more(now, s_deadline, window_period_ns(hz), window_speed_picture_ns(),
+                          rd_thread_read_wait_ns())) {
         /* Game speed: another step before this pace (speed_group.h); the
            step time below is then the group's */
         s_pres.statVsyncs++;
@@ -5505,8 +5507,11 @@ void ico_window_pace(int hz)
             slow_step(ms, cpuMs);
         }
         /* a late step the audio held sound back in: what it was doing */
-        window_hold_line(ms - 1000.0 / (hz > 0 ? hz : 60), ico_audio_sdl_held_ms(), s_pres.decodes,
-                         s_pres.pipeCreates);
+        window_hold_line(ms - 1000.0 * window_speed_periods() / (hz > 0 ? hz : 60),
+                         ico_audio_sdl_held_ms(), s_pres.decodes, s_pres.pipeCreates);
+    }
+    if (window_speed_steps() > 1) {
+        window_speed_paced(window_period_ns(hz));
     }
     window_disc_step();
     rd_vu_card_counts(&s_pres.stepCardStrips, &s_pres.stepCardTris, &s_pres.stepCardMs);
@@ -5543,7 +5548,7 @@ void ico_window_pace(int hz)
         s_pres.pipeCreates = rs != NULL ? rs->pipelineCreates : 0;
     }
     s_pres.paceEnd = SDL_GetTicksNS();
-    window_speed_start(s_pres.paceEnd);
+    window_speed_start(s_pres.paceEnd, rd_thread_read_wait_ns());
     s_pres.paceEndCpuNs = cpu_place_thread_cpu_ns();
     /* the step starts now: how late against when it was due (the
        deadline, or under the vsync lock the vblank it follows) */

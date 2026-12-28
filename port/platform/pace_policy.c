@@ -2987,8 +2987,9 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
            new frames' own pictures already take all the game thread leaves,
            and one more is handed over behind the reads of the one before
            (its probe cost the game two pictures' lag at once, dropped) */
-        if (io->displayWaited != NULL && (!pace_budget_allows(&L->budget, !L->framePresented) ||
-                                          (L->framePresented && L->budget.idle))) {
+        if (io->displayWaited != NULL &&
+            (!pace_budget_allows(&L->budget, !L->framePresented) ||
+             (L->framePresented && (L->budget.idle || L->onePicture)))) {
             L->budget.refused++;
             continue;
         }
@@ -3062,6 +3063,18 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
     L->dueFrac = nextFrac;
     lock_step(L, next);
     return next;
+}
+
+uint64_t pace_lock_pass(PaceLock *L, unsigned periods)
+{
+    for (unsigned i = 0; i < periods; i++) {
+        const double off = L->dueFrac + L->slotNs * (double)L->n;
+
+        L->due += (uint64_t)off;
+        L->dueFrac = off - (double)(uint64_t)off;
+        lock_step(L, L->due);
+    }
+    return L->due;
 }
 
 void pace_lock_pause(PaceLock *L, uint64_t ns)

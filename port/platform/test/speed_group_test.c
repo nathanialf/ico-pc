@@ -13,14 +13,20 @@
  *   slow     a device with time for 2.5 steps asked for 4x: the paces keep
  *            the disc's rate, 2 steps each, none late; one whose single step
  *            does not fit has exactly 1x's schedule;
- *   rate     the pictures a second at 2x to 4x against 1x's, through the
- *            window's own vsync lock (pace_lock_vsync) at 60 and 120
- *            pictures, for step costs of 2 to 12 ms, even and heavy and
- *            light in turn, and the steps made beside them at least what
- *            fits; the same on a paced loop without the lock;
- *   pictures the pictures wanted a period for a cap and a display;
+ *   rate     the speed reached and the pictures a second through the window's own
+ *            vsync lock (pace_lock_vsync, pace_lock_pass) at 60 and 120 pictures
+ *            and on a paced loop without it, at 50 and 59.94 Hz, where a step
+ *            that begins a game frame waits for the picture's reads: a phone's
+ *            heavy room (12 ms a tick, 15 ms of reads) plays at 2x when 2x is
+ *            asked; pictures of 25 ms beside steps of 6 ms, on the render thread
+ *            or on the game's own; a quick device keeps its pictures; no device
+ *            is slower than at 1x, the pictures never stop, the audio gets one
+ *            vsync a period;
+ *   pass     the lock's grid over periods with no picture: the due times of the
+ *            same number of vsyncs;
  *   switch   on and off in the middle of a run: from the next step;
- *   gate     Original's due time and one picture a group, a keep frame always;
+ *   gate     Original's due time and one picture a group, none waited for, a
+ *            keep frame always;
  *   words    the block's line and its counts.
  */
 #include <stdint.h>
@@ -47,8 +53,6 @@ static int failures;
 #define MS 1000000ull
 #define US 1000ull
 
-static const SpeedPictures kNoPics; /* a step that makes its own picture */
-
 typedef struct Run {
     unsigned steps, paces;
     uint64_t end, lateMax;
@@ -69,21 +73,21 @@ static Run run(SpeedGroup *g, int factor, unsigned paces, uint64_t period, uint6
     uint64_t now = 1000 * MS, due = now;
 
     if (factor != 0) {
-        speed_group_start(g, now);
+        speed_group_start(g, now, 0);
     }
     while (r.paces < paces) {
         r.hash = (r.hash ^ now) * 1099511628211ull;
         now += cost_of(r.steps, base, hitch);
         r.steps++;
-        if (factor != 0 && speed_group_more(g, factor, now, due, period, kNoPics)) {
+        if (factor != 0 && speed_group_more(g, factor, now, due, period, 0, 0)) {
             continue;
         }
-        due += period;
+        due += period * (factor != 0 ? g->periods : 1u);
         now = now < due ? due : now;
         r.lateMax = now - due > r.lateMax ? now - due : r.lateMax;
         r.paces++;
         if (factor != 0) {
-            speed_group_start(g, now);
+            speed_group_start(g, now, 0);
         }
     }
     r.end = now;
@@ -125,7 +129,7 @@ static void test_factor(void)
 
         CHECK(r.steps == 600u * (unsigned)f, "%dx: %u steps in 600 paces", f, r.steps);
         CHECK(r.end == one.end, "%dx: the paces keep real time", f);
-        CHECK(g.made == g.wanted && g.held == 0 && g.last == f, "%dx: all made (%u of %u)", f,
+        CHECK(g.made == g.wanted && g.cut == 0 && g.last == f, "%dx: all made (%u of %u)", f,
               g.made, g.wanted);
     }
 }
@@ -143,13 +147,13 @@ static void test_slow(void)
     CHECK(r.lateMax <= cost, "at most one step late (%llu us)",
           (unsigned long long)(r.lateMax / 1000));
     CHECK(r.end - 1000 * MS <= 1000 * NTSC_NS + cost, "the disc's rate kept in real time");
-    CHECK(g.made == r.steps && g.wanted == 4000 && g.held > 0, "counted: %u of %u, %u held", g.made,
-          g.wanted, g.held);
+    CHECK(g.made == r.steps && g.wanted == 4000 && g.cut > 0, "counted: %u of %u, %u held", g.made,
+          g.wanted, g.cut);
 
     /* one step alone is over the period: the factor adds nothing */
     memset(&g, 0, sizeof(g));
-    const Run was = run(NULL, 0, 500, NTSC_NS, 25 * MS, 0);
-    const Run now = run(&g, 4, 500, NTSC_NS, 25 * MS, 0);
+    const Run was = run(NULL, 0, 500, NTSC_NS, 26 * MS, 0);
+    const Run now = run(&g, 4, 500, NTSC_NS, 26 * MS, 0);
     CHECK(was.hash == now.hash && now.steps == 500, "a step over the period: 1x's schedule (%u)",
           now.steps);
 }
@@ -159,24 +163,27 @@ static void test_switch(void)
     SpeedGroup g;
 
     memset(&g, 0, sizeof(g));
-    CHECK(!speed_group_more(&g, 1, 5, 1, 100, kNoPics), "1x");
+    CHECK(!speed_group_more(&g, 1, 5, 1, 100, 0, 0), "1x");
     /* on: from the next step */
-    CHECK(speed_group_more(&g, 3, 5, 1, 100, kNoPics) &&
-              speed_group_more(&g, 3, 6, 1, 100, kNoPics) &&
-              !speed_group_more(&g, 3, 7, 1, 100, kNoPics) && g.last == 3,
+    CHECK(speed_group_more(&g, 3, 5, 1, 100, 0, 0) && speed_group_more(&g, 3, 6, 1, 100, 0, 0) &&
+              !speed_group_more(&g, 3, 7, 1, 100, 0, 0) && g.last == 3,
           "3x: three steps");
     /* off in a group: it ends at the step it has, nothing owed */
-    CHECK(speed_group_more(&g, 4, 5, 1, 100, kNoPics) &&
-              !speed_group_more(&g, 1, 6, 1, 100, kNoPics) && g.last == 2,
+    CHECK(speed_group_more(&g, 4, 5, 1, 100, 0, 0) && !speed_group_more(&g, 1, 6, 1, 100, 0, 0) &&
+              g.last == 2,
           "off after two of four (%d)", g.last);
-    CHECK(!speed_group_more(&g, 1, 5, 1, 100, kNoPics) && g.last == 1, "and 1x again");
+    CHECK(!speed_group_more(&g, 1, 5, 1, 100, 0, 0) && g.last == 1, "and 1x again");
     CHECK(g.made == g.wanted, "a switch is no shortfall (%u of %u)", g.made, g.wanted);
     /* up in a group: the next group's */
-    CHECK(speed_group_more(&g, 2, 5, 1, 100, kNoPics) &&
-              !speed_group_more(&g, 4, 6, 1, 100, kNoPics) && g.last == 2,
+    CHECK(speed_group_more(&g, 2, 5, 1, 100, 0, 0) && !speed_group_more(&g, 4, 6, 1, 100, 0, 0) &&
+              g.last == 2,
           "4x asked for in a group of two");
+    /* down in a group, still above 1x: the group's from there */
+    CHECK(speed_group_more(&g, 4, 5, 1, 100, 0, 0) && !speed_group_more(&g, 2, 6, 1, 100, 0, 0) &&
+              g.last == 2,
+          "4x to 2x in a group");
     /* the due time not known: one step */
-    CHECK(!speed_group_more(&g, 4, 5, 0, 100, kNoPics) && g.last == 1, "no due time: one step");
+    CHECK(!speed_group_more(&g, 4, 5, 0, 100, 0, 0) && g.last == 1, "no due time: one step");
 }
 
 static void test_gate(void)
@@ -185,38 +192,42 @@ static void test_gate(void)
 
     memset(&g, 0, sizeof(g));
     /* 1x, and a group's first step: as they are */
-    CHECK(speed_group_due(&g, 1000, 100) == 1000 && !speed_group_leave(&g, false), "1x");
+    CHECK(speed_group_due(&g, 1000, 100) == 1000 && !speed_group_leave(&g, false, false), "1x");
     speed_group_shown(&g);
-    CHECK(!speed_group_leave(&g, false), "one step never leaves a frame out");
-    (void)speed_group_more(&g, 1, 5, 1, 100, kNoPics);
+    CHECK(!speed_group_leave(&g, false, false), "one step never leaves a frame out");
+    (void)speed_group_more(&g, 1, 5, 1, 100, 0, 0);
     /* a further step: judged by the group's end */
-    CHECK(speed_group_more(&g, 4, 5, 1, 100, kNoPics), "the first of four");
-    CHECK(speed_group_due(&g, 1000, 100) == 1100 && speed_group_due(&g, 0, 100) == 0,
-          "the group's end");
-    CHECK(!speed_group_leave(&g, false), "its first picture is shown");
+    CHECK(speed_group_more(&g, 4, 5, 1, 100, 0, 0), "the first of four");
+    CHECK(speed_group_due(&g, 1000, 100) == 1600 && speed_group_due(&g, 0, 100) == 0,
+          "the group's latest end");
+    CHECK(!speed_group_leave(&g, false, false), "its first picture is shown");
+    CHECK(speed_group_leave(&g, false, true) && !speed_group_leave(&g, true, true),
+          "not while the one before is under way, a keep frame even then");
     speed_group_shown(&g);
-    CHECK(speed_group_more(&g, 4, 6, 1, 100, kNoPics) && speed_group_leave(&g, false) &&
-              !speed_group_leave(&g, true),
+    CHECK(speed_group_more(&g, 4, 6, 1, 100, 0, 0) && speed_group_leave(&g, false, false) &&
+              !speed_group_leave(&g, true, false),
           "the second left out, a keep frame never");
-    (void)speed_group_more(&g, 4, 7, 1, 100, kNoPics);
-    CHECK(!speed_group_more(&g, 4, 8, 1, 100, kNoPics) && !speed_group_leave(&g, false),
+    (void)speed_group_more(&g, 4, 7, 1, 100, 0, 0);
+    CHECK(!speed_group_more(&g, 4, 8, 1, 100, 0, 0) && !speed_group_leave(&g, false, false),
           "the next group shows again");
 }
 
 static void test_words(void)
 {
     SpeedGroup g;
-    char line[160];
+    char line[224];
 
     memset(&g, 0, sizeof(g));
     for (int i = 0; i < 3; i++) {
-        (void)speed_group_more(&g, 2, 5, 1, 100, kNoPics);
-        (void)speed_group_more(&g, 2, 6, 1, 100, kNoPics);
+        (void)speed_group_more(&g, 2, 5, 1, 100, 0, 0);
+        (void)speed_group_more(&g, 2, 6, 1, 100, 0, 0);
     }
-    (void)speed_group_more(&g, 2, 200, 1, 100, kNoPics); /* no time for the second */
+    speed_group_start(&g, 1, 0);
+    (void)speed_group_more(&g, 2, 161, 1, 100, 0, 0); /* a step over the period: alone */
     CHECK(speed_group_block(&g, line, sizeof(line)) == strlen(line) &&
-              strcmp(line, "2x: 7 of 8 steps made, 1.75 times the disc's speed; 1 of 4 periods had "
-                           "no time for the rest") == 0,
+              strcmp(line, "2x: 7 of 8 steps made, 1.75 times the disc's speed; a picture after "
+                           "each of 4 groups of steps, 4 periods in all and 1 at the longest; 1 "
+                           "groups short of steps") == 0,
           "(%s)", line);
     CHECK(speed_group_block(&g, line, sizeof(line)) == 0, "the counts start again (%s)", line);
 }
@@ -225,9 +236,10 @@ static void test_words(void)
 
 typedef struct Window {
     uint64_t t;
-    uint64_t handNs, pictureNs; /* a present's own time; the render thread's picture */
-    uint64_t readyAt;           /* the picture before is done */
-    uint64_t wait;              /* what the last present waited for it */
+    uint64_t handNs, readsNs; /* a present's own time; the render thread's reads of its picture */
+    uint64_t readyAt;         /* the reads of the picture before are done */
+    uint64_t wait;            /* what the last present waited for them */
+    uint64_t waited;          /* what the game's steps waited for them, in all */
     unsigned pics;
 } Window;
 
@@ -243,7 +255,7 @@ static bool w_present(void *u, float a)
     (void)a;
     w->wait = w->readyAt > w->t ? w->readyAt - w->t : 0;
     w->t += w->wait + w->handNs;
-    w->readyAt = w->t + w->pictureNs;
+    w->readyAt = w->t + w->readsNs;
     w->pics++;
     return true;
 }
@@ -262,98 +274,137 @@ static uint64_t w_waited(void *u, uint64_t costNs)
 }
 
 typedef struct Rate {
-    double fps, steps, late; /* pictures a second; steps a pace; the part of the paces late */
+    double fps, speed, late; /* pictures a second; times the disc's; the part of the paces late */
+    double heard;            /* the audio's vsyncs a period */
 } Rate;
 
-/* 20 s of the window: steps heavy and light in turn, a pace by the vsync lock
-   of n pictures (n 0: one picture, then a sleep to the deadline, the timer
-   path at a cap of 60) */
-static Rate rate_of(int factor, unsigned n, uint64_t heavy, uint64_t light, uint64_t handNs,
-                    uint64_t pictureNs)
+typedef struct Device {
+    uint64_t heavy, light; /* a step that begins a game frame and one between, us */
+    uint64_t hand, reads;  /* a present on the game's thread, its picture's reads, us */
+} Device;
+
+/* 20 s of the window: steps heavy and light in turn, a heavy one after the
+   reads of the picture before; a pace by the vsync lock of n pictures (n 0: one
+   picture, then a sleep to the deadline, the timer path at a cap of 60) */
+static Rate rate_of(int factor, unsigned n, uint64_t period, const Device *d)
 {
-    const unsigned count = n > 1 ? n : 1, paces = 1200;
+    const unsigned count = n > 1 ? n : 1;
     const uint64_t begin = 1000 * MS;
-    const SpeedPictures pics = {handNs, pictureNs > handNs ? pictureNs : handNs, count};
-    Window w = {begin, handNs, pictureNs, 0, 0, 0};
+    Window w = {begin, d->hand * US, d->reads * US, 0, 0, 0, 0};
     const PaceLockIo io = {&w,   w_now, w_present, w_sleep,  NULL,
                            NULL, NULL,  NULL,      w_waited, w_waited};
     PaceLock L;
     SpeedGroup g;
-    unsigned steps = 0, late = 0;
+    unsigned steps = 0, late = 0, heard = 0, paces = 0;
     uint64_t due = begin;
 
     memset(&g, 0, sizeof(g));
     memset(&L, 0, sizeof(L));
     if (n != 0) {
-        pace_lock_reset(&L, n, NTSC_NS / count, NTSC_NS, due, false, PACE_CLOCK_KIND_NONE);
+        pace_lock_reset(&L, n, period / count, period, due, false, PACE_CLOCK_KIND_NONE);
     }
-    speed_group_start(&g, w.t);
-    for (unsigned p = 0; p < paces;) {
-        w.t += steps++ % 2 == 0 ? heavy : light;
-        if (speed_group_more(&g, factor, w.t, due, NTSC_NS, pics)) {
+    speed_group_start(&g, w.t, w.waited);
+    while (w.t - begin < 20000 * MS) {
+        const bool heavy = steps++ % 2 == 0;
+
+        heard += g.quiet ? 0u : 1u;
+        if (heavy && w.t < w.readyAt) {
+            w.waited += w.readyAt - w.t;
+            w.t = w.readyAt;
+        }
+        w.t += (heavy ? d->heavy : d->light) * US;
+        if (speed_group_more(&g, factor, w.t, due, period, w.handNs, w.waited)) {
             continue;
         }
         if (n != 0) {
-            L.stepNs = heavy;
+            (void)pace_lock_pass(&L, g.periods - 1u);
+            L.stepNs = speed_group_step_ns(&g);
+            L.onePicture = g.periods > 1u;
             due = pace_lock_vsync(&L, &io, true);
         } else {
-            due += NTSC_NS;
+            due += g.periods * period;
             if (w.t < due) { /* no picture for a step already late */
                 (void)w_present(&w, 1.0f);
             }
             w_sleep(&w, due);
         }
         late += w.t > due + 100 * US ? 1u : 0u;
-        speed_group_start(&g, w.t);
-        p++;
+        paces++;
+        speed_group_start(&g, w.t, w.waited);
     }
-    return (Rate){(double)w.pics * 1e9 / (double)(w.t - begin), (double)steps / paces,
-                  (double)late / paces};
+    const double periods = (double)(w.t - begin) / (double)period;
+
+    return (Rate){(double)w.pics * 1e9 / (double)(w.t - begin), (double)steps / periods,
+                  (double)late / paces, (double)heard / periods};
 }
 
 static void test_rate(void)
 {
-    /* heavy and light, us */
-    static const uint64_t costs[][2] = {{2000, 2000}, {4000, 4000}, {5000, 5000},
-                                        {6500, 6500}, {9000, 9000}, {12000, 12000},
-                                        {9000, 1000}, {12000, 500}, {5000, 1500}};
-    const uint64_t hand = 300 * US, picture = 3 * MS;
+    static const uint64_t periods[2] = {PAL_NS, NTSC_NS};
 
-    for (unsigned n = 0; n <= 2; n++) {
-        for (size_t c = 0; c < sizeof(costs) / sizeof(costs[0]); c++) {
-            const uint64_t heavy = costs[c][0] * US, light = costs[c][1] * US;
-            const Rate one = rate_of(1, n, heavy, light, hand, picture);
+    /* what a device must reach at 2x and at 4x (0: the general bounds alone) */
+    static const struct {
+        Device d;
+        double two[2], four[2]; /* at 50 and 59.94 Hz */
+    } cases[] = {
+        /* a phone in a heavy room (issue 274): steps of 6.2 ms in the mean */
+        {{12000, 400, 300, 14600}, {1.9, 1.9}, {2.4, 1.95}},
+        /* steps of 6 ms, pictures of 25: on the render thread, on the game's own */
+        {{6000, 6000, 300, 25000}, {1.95, 1.85}, {2.4, 1.95}},
+        {{6000, 6000, 25000, 0}, {1.95, 1.75}, {2.35, 1.95}},
+        /* pictures as long that the steps wait for in no way */
+        {{6000, 6000, 300, 0}, {1.98, 1.98}, {2.6, 2.4}},
+        /* slow pictures beside quick steps */
+        {{2000, 2000, 100000, 0}, {1.95, 1.95}, {3.8, 3.8}},
+        {{2000, 2000, 300, 3000}, {1.98, 1.98}, {3.95, 3.95}},
+        {{4000, 4000, 300, 3000}, {1.98, 1.98}, {3.9, 3.4}},
+        {{4000, 4000, 6000, 0}, {1.98, 1.98}, {3.8, 3.4}},
+        {{12000, 500, 300, 3000}, {1.98, 1.95}, {2.7, 2.35}},
+        {{9000, 9000, 300, 3000}, {1.9, 1.45}, {0, 0}},
+        {{12000, 12000, 300, 3000}, {1.4, 1.25}, {0, 0}},
+        {{15500, 15500, 300, 3000}, {0, 0}, {0, 0}},
+    };
 
-            CHECK(one.fps > (n == 2 ? 119.0 : 59.0) * 0.99, "1x: %.1f pictures a second", one.fps);
-            for (int f = 2; f <= 4; f++) {
-                const Rate r = rate_of(f, n, heavy, light, hand, picture);
-                /* whole pairs of steps that fit beside the pictures */
-                const double room = (double)(NTSC_NS - hand - (n > 1 ? picture : 0));
-                double fits = 2.0 * (double)(int)(room / (double)(heavy + light));
+    for (int p = 0; p < 2; p++) {
+        for (unsigned n = 0; n <= 2; n++) {
+            for (size_t c = 0; c < sizeof(cases) / sizeof(cases[0]); c++) {
+                const Device *d = &cases[c].d;
+                const Rate one = rate_of(1, n, periods[p], d);
 
-                fits = fits < 1.0 ? 1.0 : fits;
-                fits = fits > (double)f ? (double)f : fits;
-                CHECK(r.fps >= 0.98 * one.fps,
-                      "%dx, %u pictures a step, steps of %.1f and %.1f ms: %.1f pictures a "
-                      "second, 1x has %.1f",
-                      f, n, (double)heavy / 1e6, (double)light / 1e6, r.fps, one.fps);
-                CHECK(r.steps >= 0.98 * fits,
-                      "%dx, %u pictures a step, steps of %.1f and %.1f ms: %.2f steps a pace, "
-                      "%.0f fit",
-                      f, n, (double)heavy / 1e6, (double)light / 1e6, r.steps, fits);
-                CHECK(r.late < 0.01, "%dx, %u, %.1f ms: %.3f of the paces late", f, n,
-                      (double)heavy / 1e6, r.late);
+                for (int f = 2; f <= 4; f++) {
+                    const Rate r = rate_of(f, n, periods[p], d);
+                    const double want = f == 2   ? cases[c].two[p]
+                                        : f == 4 ? cases[c].four[p]
+                                                 : cases[c].two[p] * 0.98;
+                    /* the longest between two pictures: the group's, a step and
+                       a picture over it */
+                    const double gap = (double)(SPEED_GROUP_PERIODS(f) * periods[p]) +
+                                       (double)((d->heavy + d->hand) * US);
+                    const uint64_t all = (d->heavy + d->light) * US * (unsigned)f / 2u +
+                                         (d->hand + d->reads) * US * (n > 1 ? n : 1);
+
+#define CASE_WORDS "%.0f Hz, %u pictures a period, %dx, case %u: "
+#define CASE_ARGS 1e9 / (double)periods[p], n, f, (unsigned)c
+                    CHECK(r.speed >= want, CASE_WORDS "%.2f times the speed, %.2f wanted",
+                          CASE_ARGS, r.speed, want);
+                    CHECK(r.speed <= f * 1.01, CASE_WORDS "%.2f times the speed", CASE_ARGS,
+                          r.speed);
+                    CHECK(r.speed >= 0.98 * one.speed, CASE_WORDS "%.2f, slower than 1x (%.2f)",
+                          CASE_ARGS, r.speed, one.speed);
+                    CHECK(r.fps >= 0.95e9 / gap, CASE_WORDS "%.1f pictures a second", CASE_ARGS,
+                          r.fps);
+                    CHECK(r.heard > 0.97 && r.heard < 1.01,
+                          CASE_WORDS "%.3f vsyncs a period for the audio", CASE_ARGS, r.heard);
+                    if (all < periods[p] / 10u * 9u) {
+                        /* all of it fits a period: a picture in each */
+                        CHECK(r.fps >= 0.98e9 / (double)periods[p] && r.speed >= 0.98 * f &&
+                                  r.late < 0.01,
+                              CASE_WORDS "%.1f pictures a second, %.2f times the speed, %.3f late",
+                              CASE_ARGS, r.fps, r.speed, r.late);
+                    }
+                }
             }
         }
-    }
-    {
-        /* a present of 6 ms on the game's own thread leaves less: 1x's pictures still */
-        const Rate one = rate_of(1, 2, 4 * MS, 4 * MS, 6 * MS, 0);
-        const Rate two = rate_of(2, 2, 4 * MS, 4 * MS, 6 * MS, 0);
-
-        CHECK(two.fps >= 0.98 * one.fps && two.late < 0.01,
-              "presents of 6 ms: %.1f, 1x has %.1f; %.3f of the paces late", two.fps, one.fps,
-              two.late);
     }
     {
         /* a long step (a load) is no reason to hold the groups after it */
@@ -361,45 +412,32 @@ static void test_rate(void)
 
         memset(&g, 0, sizeof(g));
         const Run r = run(&g, 2, 970, NTSC_NS, 2 * MS, 60 * MS);
-        const double per = (double)r.steps / (double)r.paces;
+        const double per = (double)r.steps / (double)g.spans;
 
-        CHECK(per > 1.85, "hitches: %.3f steps a pace", per);
+        CHECK(per > 1.85, "hitches: %.3f steps a period", per);
     }
 }
 
-static void test_pictures(void)
+static void test_pass(void)
 {
-    CHECK(speed_group_pictures(60, 16666667, NTSC_NS) == 1, "60 on 60 Hz");
-    CHECK(speed_group_pictures(60, 8333333, NTSC_NS) == 1, "60 on 120 Hz");
-    CHECK(speed_group_pictures(120, 8333333, NTSC_NS) == 2, "120 on 120 Hz");
-    CHECK(speed_group_pictures(120, 16666667, NTSC_NS) == 1, "120 on 60 Hz");
-    CHECK(speed_group_pictures(0, 16666667, NTSC_NS) == 1, "uncapped on 60 Hz");
-    CHECK(speed_group_pictures(0, 6944444, NTSC_NS) == 3, "uncapped on 144 Hz: 2.4");
-    CHECK(speed_group_pictures(60, 16666667, PAL_NS) == 2, "60 on 50 ticks: 1.2");
-    CHECK(speed_group_pictures(30, 16666667, NTSC_NS) == 1, "30");
-    CHECK(speed_group_pictures(0, 0, NTSC_NS) == 1, "a display not known");
-}
+    /* slots of 16.6667 ms and a third: the fractions kept */
+    PaceLock a, b;
+    Window w = {1000 * MS, 0, 0, 0, 0, 0, 0};
+    const PaceLockIo io = {&w,   w_now, w_present, w_sleep,  NULL,
+                           NULL, NULL,  NULL,      w_waited, w_waited};
+    uint64_t due = 0;
 
-/* what the window measured, as window_present.c hands it on */
-static void test_measured(void)
-{
-    /* no render thread: a 9 ms present, 6 of it waits, on 144 Hz uncapped */
-    SpeedPictures p = speed_group_measured(9 * MS, 6 * MS, 0, 0, 0, 6944444, NTSC_NS);
-
-    CHECK(p.firstNs == 3 * MS && p.eachNs == 3 * MS && p.count == 3, "%llu %llu %u",
-          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
-    /* its picture takes longer than the hand-over: the next present waits */
-    p = speed_group_measured(9 * MS, 6 * MS, 11 * MS, 2 * MS, 60, 16666667, PAL_NS);
-    CHECK(p.firstNs == 3 * MS && p.eachNs == 9 * MS && p.count == 2, "%llu %llu %u",
-          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
-    /* and one that does not */
-    p = speed_group_measured(9 * MS, 6 * MS, 5 * MS, 2 * MS, 30, 16666667, NTSC_NS);
-    CHECK(p.firstNs == 3 * MS && p.eachNs == 3 * MS && p.count == 1, "%llu %llu %u",
-          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
-    /* a wait read as longer than the present: no time, never a wrapped one */
-    p = speed_group_measured(2 * MS, 3 * MS, 0, 0, 60, 16666667, NTSC_NS);
-    CHECK(p.firstNs == 0 && p.eachNs == 0 && p.count == 1, "%llu %llu %u",
-          (unsigned long long)p.firstNs, (unsigned long long)p.eachNs, p.count);
+    memset(&a, 0, sizeof(a));
+    memset(&b, 0, sizeof(b));
+    pace_lock_reset(&a, 2, 8333333, NTSC_NS, w.t, false, PACE_CLOCK_KIND_NONE);
+    pace_lock_reset(&b, 2, 8333333, NTSC_NS, w.t, false, PACE_CLOCK_KIND_NONE);
+    for (int i = 0; i < 7; i++) {
+        due = pace_lock_vsync(&a, &io, true);
+    }
+    CHECK(pace_lock_pass(&b, 0) == 1000 * MS, "none passed");
+    CHECK(pace_lock_pass(&b, 7) == due && b.due == a.due && b.steps == a.steps &&
+              b.rateSteps == a.rateSteps && b.resyncs == 0,
+          "seven periods: due %llu, %llu", (unsigned long long)b.due, (unsigned long long)due);
 }
 
 int main(void)
@@ -411,8 +449,7 @@ int main(void)
     test_gate();
     test_words();
     test_rate();
-    test_pictures();
-    test_measured();
+    test_pass();
     printf("speed_group_test: %s\n", failures ? "failed" : "ok");
     return failures ? 1 : 0;
 }

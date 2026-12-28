@@ -931,6 +931,8 @@ typedef struct PaceLock {
     unsigned vsyncsSinceClose;
     bool closeSeen;      /* a frame closed since the reset (perFrame is measured from the next) */
     bool framePresented; /* the last frame that closed was presented */
+    bool onePicture;     /* the caller's, before each pace_lock_vsync: no frame twice (a faster
+                            game short of time: its next step would wait for the reads) */
     bool frameHeld;      /* cleared at each close; not read (no pace_fifo_hold under the lock) */
     bool lastBlocked;    /* the last present waited a quarter of a slot or more (.waited) */
     /* the late-present skip (pace_late_skip): the closes since the reset, the
@@ -1063,6 +1065,11 @@ typedef struct PaceLockIo {
  * then a sleep to the next step's due time on the grid, which it returns
  * (the caller steps at once). */
 uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame);
+
+/* periods simulated vsyncs pass with no picture (a faster game's steps took
+ * them, speed_group.h): the grid goes on by whole periods, its rate and phase
+ * kept.  Returns the due time.  Called between vsyncs. */
+uint64_t pace_lock_pass(PaceLock *L, unsigned periods);
 
 /* The host paused for ns (a swapchain rebuilt at a frame rate change: the
  * device waited idle, the new chain made, its first picture drawn): the

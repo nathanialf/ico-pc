@@ -1141,7 +1141,8 @@ count alone. On both clocks `ico_audio_host_vsync` first hands that count to the
 most ([The pull path](#the-pull-path)).
 
 A faster game ([DISPLAY.md](DISPLAY.md#game-speed)) runs several steps a period;
-`ico_audio_host_skip_vsync` leaves out the further steps' vsyncs, so either clock sees one a period.
+`ico_audio_host_skip_vsync` leaves out the vsyncs of all but one of them, so either clock sees one a
+period.
 
 ### The output's clock
 

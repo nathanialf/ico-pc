@@ -17,10 +17,11 @@
  *            brought back under its pause menu counts by what comes after it;
  *   steps    the steps between paces through window_speed_more as
  *            ico_window_pace calls it, the vsyncs the audio is not given, a
- *            speed that ends in the middle of a group;
+ *            speed that ends in the middle of a group, a slow device's group
+ *            of several periods, Original's gate with a picture under way;
  *   glue     window_host.c hands each of these what it should (a scan of its
  *            source: the calls and their order in ico_window_pace), and
- *            window_present.c the measured times to speed_group_measured.
+ *            window_present.c a picture's own time and the periods passed.
  * CPU only.
  */
 #include <stdio.h>
@@ -221,18 +222,18 @@ static void test_voice(void)
 /* steps of 2 ms until the pace, as ico_window_pace asks; *t the clock */
 static int group(uint64_t *t, uint64_t due)
 {
-    const SpeedPictures none = {0, 0, 0};
     int steps = 1;
 
-    window_speed_start(*t);
+    window_speed_start(*t, 0);
     *t += 2 * MS;
-    while (window_speed_more(*t, due, PERIOD, none)) {
-        CHECK(window_speed_further() && s_skip, "a further step has no vsync for the audio");
+    while (window_speed_more(*t, due, PERIOD, 0, 0)) {
+        CHECK(window_speed_quiet() && s_skip, "a further step has no vsync for the audio");
         *t += 2 * MS;
         steps++;
     }
-    CHECK(!window_speed_further() && !s_skip, "after the group the audio has its vsync");
+    CHECK(!window_speed_quiet() && !s_skip, "after the group the audio has its vsync");
     CHECK(window_speed_steps() == steps, "%d steps counted, %d made", window_speed_steps(), steps);
+    CHECK(window_speed_periods() == 1, "in one period, not %u", window_speed_periods());
     return steps;
 }
 
@@ -249,15 +250,39 @@ static void test_steps(void)
     enable_game_pause = 1;
     CHECK(pump(&c, 0) == 3 && group(&t, t) == 3, "and three again");
     /* the scene begins in a group's first step: the group ends there */
-    window_speed_start(t);
+    window_speed_start(t, 0);
     t += 2 * MS;
-    CHECK(window_speed_more(t, t - 2 * MS, PERIOD, (SpeedPictures){0, 0, 0}), "a further step");
+    CHECK(window_speed_more(t, t - 2 * MS, PERIOD, 0, 0), "a further step");
     scpBoyControlReadDisable = 1;
     CHECK(pump(&c, 0) == 1, "the controls went in it");
     t += 2 * MS;
-    CHECK(!window_speed_more(t, t - 4 * MS, PERIOD, (SpeedPictures){0, 0, 0}) && !s_skip,
-          "the group ends");
+    CHECK(!window_speed_more(t, t - 4 * MS, PERIOD, 0, 0) && !s_skip, "the group ends");
     scpBoyControlReadDisable = 0;
+    CHECK(pump(&c, 0) == 3, "back");
+    /* a slow device: a group of several periods, one audio vsync in each of them */
+    const uint64_t due = t;
+    unsigned heard = 1, steps = 1;
+
+    window_speed_start(t, 0);
+    t += 7 * MS;
+    while (window_speed_more(t, due, PERIOD, 0, 0)) {
+        CHECK(window_speed_quiet() == s_skip, "the audio and the popups' clock together");
+        heard += s_skip ? 0u : 1u;
+        steps++;
+        t += 7 * MS;
+    }
+    CHECK(window_speed_periods() > 1 && heard == window_speed_periods() &&
+              steps > window_speed_periods() && !s_skip,
+          "%u steps, %u vsyncs heard in %u periods", steps, heard, window_speed_periods());
+    CHECK(window_speed_step_ns() == 7 * MS, "one step's time");
+    /* Original's gate: a picture still under way holds no faster step, and at 1x
+       it is asked as before */
+    CHECK(window_speed_leave(0, true) && !window_speed_leave(1, true) &&
+              !window_speed_leave(0, false),
+          "busy: left out");
+    enable_game_pause = 0;
+    CHECK(pump(&c, 0) == 1 && !window_speed_leave(0, true), "1x: the gate's own rule");
+    enable_game_pause = 1;
 }
 
 /* window_host.c needs SDL and a device: its calls read from its source */
@@ -282,12 +307,17 @@ static void test_glue(void)
         return;
     }
     const char *more = strstr(pace, "if (window_speed_more(now, s_deadline, window_period_ns(hz), "
-                                    "window_speed_pictures(hz))) {");
+                                    "window_speed_picture_ns(),\n                          "
+                                    "rd_thread_read_wait_ns())) {");
+    const char *paced = strstr(pace, "if (window_speed_steps() > 1) {\n        "
+                                     "window_speed_paced(window_period_ns(hz));");
     const char *present = strstr(pace, "window_present_pace(hz);");
-    const char *start = strstr(pace, "window_speed_start(s_pres.paceEnd);");
-    CHECK(more != NULL && present != NULL && start != NULL && more < present && present < start,
-          "asked before the pace, the next step timed from its end");
-    CHECK(strstr(src, "if (window_speed_leave(keep)) {") != NULL &&
+    const char *start =
+        strstr(pace, "window_speed_start(s_pres.paceEnd, rd_thread_read_wait_ns());");
+    CHECK(more != NULL && paced != NULL && present != NULL && start != NULL && more < paced &&
+              paced < present && present < start,
+          "asked before the pace, its periods passed, the next step timed from its end");
+    CHECK(strstr(src, "if (window_speed_leave(keep, busy)) {") != NULL &&
               strstr(src, "window_speed_due(s_deadline, window_period_ns(s_pres.paceHz))") !=
                   NULL &&
               strstr(src, "window_speed_shown();") != NULL && strstr(src, "window_speed_block();"),
@@ -300,23 +330,23 @@ static void test_glue(void)
     }
     src[fread(src, 1, sizeof(src) - 1, f)] = '\0';
     fclose(f);
-    const char *pics = strstr(src, "\nSpeedPictures window_speed_pictures(int hz)\n{");
-    const char *end = pics != NULL ? strstr(pics, "\n}\n") : NULL;
-    CHECK(end != NULL, "window_speed_pictures");
-    if (end == NULL) {
+    const char *cost = strstr(src, "\nuint64_t window_speed_picture_ns(void)\n{");
+    const char *paces = strstr(src, "\nvoid window_speed_paced(Uint64 period)\n{");
+    CHECK(cost != NULL && paces != NULL, "window_speed_picture_ns, window_speed_paced");
+    if (cost == NULL || paces == NULL) {
         return;
     }
-    const char *off = strstr(pics, "if (window_speed_now() < 2 || !rd_interpolation_active() || "
-                                   "s_pres.offScreen) {\n        return none;");
-    const char *plan = strstr(pics, "if (!ico_render_thread_plan(&rt)) {\n"
-                                    "        rt.pictureNs = rt.presentNs = 0;");
-    const char *all =
-        strstr(pics, "return speed_group_measured(s_pres.cost, s_pres.lockWaitNs, rt.pictureNs, "
-                     "rt.presentNs,\n                                "
-                     "s_pres.framerate == ICO_FRAMERATE_UNCAPPED ? 0 : s_pres.framerate,\n"
-                     "                                window_refresh_ns(period), period);");
-    CHECK(off != NULL && plan != NULL && all != NULL && off < plan && plan < all && all < end,
-          "the times it measured, the cap and the display's refresh");
+    const char *off = strstr(cost, "if (window_speed_now() < 2 || !rd_interpolation_active() || "
+                                   "s_pres.offScreen) {\n        return 0;");
+    const char *own = strstr(cost, "s_pres.cost - s_pres.lockWaitNs : 0;");
+    CHECK(off != NULL && own != NULL && off < own && own < paces, "a present less its waits");
+    CHECK(strstr(paces, "pace_lock_pass(&s_pres.lock, window_speed_periods() - 1u)") != NULL &&
+              strstr(paces, ": s_deadline + passed;") != NULL,
+          "the lock's grid and the timer's deadline pass the periods");
+    CHECK(strstr(src, "s_pres.lock.onePicture = window_speed_periods() > 1u;") != NULL &&
+              strstr(src, "if (window_speed_periods() > 1u) {\n        return PACE_RT_MISS;") !=
+                  NULL,
+          "no frame twice while the game is short of time");
 }
 
 int main(void)

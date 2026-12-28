@@ -998,19 +998,22 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
 - `speed_group_test.c` (`speed_group`): the game steps of one pace over a loop on a clock of its
   own: 1x begins every step at the same nanosecond as the loop without the rule (50 and 59.94 Hz,
   quick, slow, with hitches); 2x to 4x make that many steps a pace at the same paces; a device with
-  time for 2.5 steps; a step over the period; the switch in a group; Original's due time and one
-  picture a group; the block's words. The pictures' rate: through the vsync lock's own
-  `pace_lock_vsync` at 60 and 120 pictures, and on a loop with a deadline, 2x to 4x show at least 0.98
-  of 1x's pictures a second at step costs of 2 to 12 ms, even and heavy and light in turn, make the
-  steps that fit beside them, and are late in under 1 % of the paces; the pictures a period for a cap
-  and a display, and their times from what the window measured, with a render thread and without.
+  time for 2.5 steps; a step over the period; the switch in a group; Original's due time, one picture
+  a group and none waited for; the block's words. The speed reached: through the vsync lock's own
+  `pace_lock_vsync` and `pace_lock_pass` at 60 and 120 pictures, and on a loop with a deadline, at 50
+  and 59.94 Hz, with steps that wait for the picture's reads: a phone's heavy room (12 ms a tick, 15 ms
+  of reads) reaches 1.9 at 2x; pictures of 25 ms beside steps of 6 ms reach 1.95 at 2x and 2.4 at 4x
+  on 50 Hz, on either thread; a device with room for all of it shows a picture every period; none is
+  slower than at 1x, the pictures never stop, and the audio gets one vsync a period. The lock's grid
+  over periods with no picture.
 - `window_speed_test.c` (`window_speed`): Game speed's window side over the real rules with the game's
   switches, its streams and the audio faked: the speed in force only while the player has the
   controls (each other state, `enable_game_pause` 0, `scpBoyControlReadDisable` alone, a game over on
   its way) on every disc; a voice begun in play holds 1x until its end, the end of a scene's, a loop
   and a hint voice do not, and one a load brought back under its pause menu counts by what follows;
-  the steps of a pace and the audio's vsyncs; `window_host.c`'s calls and their order and what
-  `window_present.c` hands to `speed_group_measured` (text scans).
+  the steps of a pace and the audio's vsyncs, over several periods too; Original's gate with a picture
+  under way; `window_host.c`'s calls and their order, and in `window_present.c` a picture's own time
+  and the periods passed (text scans).
 
 ## port/rhi/test
 

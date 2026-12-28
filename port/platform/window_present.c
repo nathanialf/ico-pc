@@ -989,6 +989,7 @@ static void pace_locked(unsigned n, Uint64 period)
     /* the present allowance's GPU figure (pace_policy.h PaceBudget) */
     s_pres.lock.gpuNs = s_pres.gpuNs;
     s_pres.lock.stepNs = s_pres.stepNs;
+    s_pres.lock.onePicture = window_speed_periods() > 1u; /* as timer_further */
     s_pres.lock.discWaitNs = window_disc_wait_ns();
     /* the pictures' reads waited for since the last pace (pace_owed_resync) */
     reads_owed_in(&s_pres.lock.readWaitNs, &s_pres.lock.readTypNs);
@@ -1102,6 +1103,9 @@ static PaceRtHold timer_further(void *u, uint64_t nowNs)
 {
     const TimerIo *t = u;
 
+    if (window_speed_periods() > 1u) {
+        return PACE_RT_MISS; /* a faster game short of time: its next step waits for the reads */
+    }
     return rt_further_hold(nowNs, t->refresh, t->period, t->asMade);
 }
 
@@ -1180,21 +1184,31 @@ void window_further_drop(void)
     s_further = (FurtherHeld){0};
 }
 
-SpeedPictures window_speed_pictures(int hz)
+uint64_t window_speed_picture_ns(void)
 {
-    const Uint64 period = window_period_ns(hz);
-    const SpeedPictures none = {0, 0, 0};
-    IcoRtPlan rt;
-
     if (window_speed_now() < 2 || !rd_interpolation_active() || s_pres.offScreen) {
-        return none;
+        return 0;
     }
-    if (!ico_render_thread_plan(&rt)) {
-        rt.pictureNs = rt.presentNs = 0;
+    return s_pres.cost > s_pres.lockWaitNs ? s_pres.cost - s_pres.lockWaitNs : 0;
+}
+
+void window_speed_paced(Uint64 period)
+{
+    const Uint64 passed = (Uint64)(window_speed_periods() - 1u) * period;
+    const uint64_t waits = rd_thread_read_wait_ns();
+
+    /* one step's time and the group's waits, which step_note takes off */
+    s_pres.stepNs =
+        window_speed_step_ns() + (waits >= s_pres.readWaitAt ? waits - s_pres.readWaitAt : 0);
+    if (passed == 0) {
+        return;
     }
-    return speed_group_measured(s_pres.cost, s_pres.lockWaitNs, rt.pictureNs, rt.presentNs,
-                                s_pres.framerate == ICO_FRAMERATE_UNCAPPED ? 0 : s_pres.framerate,
-                                window_refresh_ns(period), period);
+    /* the frame's length stays a period: the group's last two frames are
+       blended over the one it is shown in */
+    s_pres.tickAt += s_pres.tickAt != 0 ? passed : 0;
+    s_pres.tickPrev += s_pres.tickPrev != 0 ? passed : 0;
+    s_deadline = s_pres.lockN != 0 ? pace_lock_pass(&s_pres.lock, window_speed_periods() - 1u)
+                                   : s_deadline + passed;
 }
 
 void window_present_pace(int hz)

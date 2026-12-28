@@ -1545,24 +1545,31 @@ line (`port/platform/window_host.c` (`window_disp_lock_start`, `window_disp_take
 
 ### Game speed
 
-`[gameplay] game_speed` (issue 274) runs N game steps for one pace, N 1 to 4. The wanted tick rate
-is N times the disc's; the period and every pacing rule above stay what they are, so there are more
-ticks, not more pictures, and no second scheduler. `ico_window_pace` asks `window_speed_more`
+`[gameplay] game_speed` (issue 274) runs the game N times as fast, N 1 to 4: N game steps for each
+period of the disc's rate, and no second scheduler. `ico_window_pace` asks `window_speed_more`
 (`port/platform/window_speed.c`) first, and while it says yes returns at once: no picture, no wait.
 The rule is `port/platform/speed_group.c`, pure:
 
-- The pictures a second are 1x's, and the steps are what fits beside them. A group always has its
-  first step, the one 1x would have, and takes a further one only while that step and the pictures
-  1x would still show in the period end within it. A step is taken to last as long as the one two
-  before it (the game's tick runs every second step, so heavy and light ones take turns). The
-  pictures' time comes from the last present, without its waits for the display, and the render
-  thread's last picture; how many, from the cap and the display's refresh, no more than a period of
-  one step has room for (`window_speed_pictures` in `port/platform/window_present.c`,
-  `speed_group_measured`). A device too slow for N makes what fits, keeps real time and shows its
-  pictures; nothing is made up later and nothing is set by itself. At 1x the answer is always no:
-  the schedule without the rule.
+- The steps come first, and the pictures are those there is time for beside them. A pace belongs to a
+  group of steps and to as many whole periods as the group takes: one on a device quick enough for N
+  steps and a picture in it, else more. The periods but the last pass with no picture
+  (`window_speed_paced`; `pace_lock_pass` under the vsync lock), and a group of more than one shows
+  its frame once.
+- Why a picture is what has to give: the next game frame waits for the render thread's reads of the
+  picture before (`rd__texlock_own`, the 10 s line's "read waits"), so a picture takes that long off
+  the steps, 10 to 15 ms in a heavy room on a Pixel 4 XL. A picture every game frame held that phone
+  to 1.1 to 1.3 times the disc's speed at 2x and 4x alike.
+- A group ends when it has N steps for each of its periods and the picture still fits the last one.
+  Where the steps so far say that cannot be reached, it ends once they had three quarters of its time
+  and no other one fits. It ends after N + 2 periods at the latest: 15, 12 and 10 pictures a second at
+  2x, 3x and 4x at 59.94 Hz, 12.5, 10 and 8.3 at 50 Hz, a step and the picture itself over that. Where
+  a step alone takes three quarters of a period or more there is nothing to gain and the schedule is
+  1x's. All times are measured in the run: a step's own, the one two before it (the game's tick runs
+  every second step), its waits for reads left out, and the last present's without its waits. Steps
+  not made are not made up later, and nothing is set by itself. At 1x the answer is always no: the
+  schedule without the rule.
 - Each step is a whole host step with its pump, so the pads are read once a tick, the scheduler,
-  achievements, difficulty rules and recordings see every tick. The popups' clock runs once a pace.
+  achievements, difficulty rules and recordings see every tick. The popups' clock runs once a period.
 - Only while the player has the controls (`window_speed_play`). In play (`ico_start_opens_pause`, and
   no Quick save under way): scenes, films, loads, the title, the pause menu, credits, photo mode and
   the viewer run at 1x. Not while a script has taken the controls on the play layout, as the queen's
@@ -1579,14 +1586,16 @@ The rule is `port/platform/speed_group.c`, pure:
   voice that goes on into play change nothing. A voice first seen under the pause menu, as after the
   load of a Quick save, counts by where the game goes from there. The speed is back by itself. A run with a fixed clock
   (`ICO_FIXED_CLOCK`) stays at 1x.
-- The audio gets one vsync a period on both clocks (`ico_audio_host_skip_vsync`): streams (music,
+- The audio gets one vsync a period on both clocks, from one of the group's steps in each
+  (`ico_audio_host_skip_vsync`): streams (music,
   voices) keep their speed, what the game starts by ticks comes sooner at its own pitch, and the
   lead bound and the queue see nothing new.
 - At Frame rate Original the picture is made inside a step. A further step's frame is judged by the
-  group's end (`speed_group_due`), and one picture a period is shown (`speed_group_leave`, counted
-  apart in the 10 s line); a keep frame is always drawn. FSR 3.1's motion vectors then span the frames
-  left out ([RENDER.md](RENDER.md#velocity)). With pictures between frames, a period in
-  which two frames closed (3x, 4x) blends the last two, so motion is less even there.
+  group's latest end (`speed_group_due`), one picture a group is shown, and a frame is left out rather
+  than waited for while the renderer still has the picture before (`speed_group_leave`, counted apart
+  in the 10 s line); a keep frame is always drawn. FSR 3.1's motion vectors then span the frames
+  left out ([RENDER.md](RENDER.md#velocity)). With pictures between frames, a group in
+  which more than one frame closed blends the last two, so motion is less even there.
 
 Fast forward turns on the speed above 1x the row was last left at, by another row, by Back or by the
 end of the program (`ico_game_speed_settle`), and not one the row only passed: 2x to 1x with Right
@@ -1595,8 +1604,8 @@ goes by 3x and 4x, and Fast forward stays 2x.
 The mark ("2x") stands in the frame rate counter's place, after the number while the counter is on
 (`port/ui/ui_fps_text.c` `ui_fps_words`). Log: `speed: 1x to 2x (menu|shortcut)`, `speed: 2x in play`,
 `speed: 1x while not in play (2x chosen)`, `speed: 1x while voice 36 plays (2x chosen)` (the first 8, then every 100th), and with the 10 s lines
-`window: speed 2x: 1198 of 1200 steps made, 2.00 times the disc's speed; 2 of 600 periods had no
-time for the rest`, only when a faster group ran. The 10 s line's vsyncs count every step.
+`window: speed 2x: 1198 of 1200 steps made, 2.00 times the disc's speed; a picture after each of 598
+groups of steps, 600 periods in all and 2 at the longest; 1 groups short of steps`, only when a faster group ran. The 10 s line's vsyncs count every step.
 
 ## Presentation
 

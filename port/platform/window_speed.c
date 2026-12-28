@@ -23,7 +23,7 @@ extern int scpBoyControlReadDisable; /* script.c: a script holds Ico's controls 
 static SpeedGroup s_speedGroup;
 static int s_speedPlay;     /* the player has the controls, as the last pump said */
 static int s_speedVoice;    /* the stream a script started in play, playing; 0 none */
-static int s_speedFurther;  /* the step under way, or the last, is a further one */
+static int s_speedQuiet;    /* the step under way, or the last, is one more in its period */
 static int s_speedSaid = 1; /* the speed the log last said */
 
 static int fixed_run(void)
@@ -101,26 +101,27 @@ void window_speed_play(const IcoCaptureState *cs, int busy)
     }
 }
 
-void window_speed_start(uint64_t nowNs)
+void window_speed_start(uint64_t nowNs, uint64_t waitedNs)
 {
-    speed_group_start(&s_speedGroup, nowNs);
+    speed_group_start(&s_speedGroup, nowNs, waitedNs);
 }
 
-bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, SpeedPictures pics)
+bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, uint64_t pictureNs,
+                       uint64_t waitedNs)
 {
-    const bool more =
-        speed_group_more(&s_speedGroup, window_speed_now(), nowNs, dueNs, periodNs, pics);
+    const bool more = speed_group_more(&s_speedGroup, window_speed_now(), nowNs, dueNs, periodNs,
+                                       pictureNs, waitedNs);
 
-    if (more != (s_speedFurther != 0)) {
-        s_speedFurther = more;
-        ico_audio_host_skip_vsync(more);
+    if (s_speedGroup.quiet != (s_speedQuiet != 0)) {
+        s_speedQuiet = s_speedGroup.quiet;
+        ico_audio_host_skip_vsync(s_speedQuiet);
     }
     return more;
 }
 
-int window_speed_further(void)
+int window_speed_quiet(void)
 {
-    return s_speedFurther;
+    return s_speedQuiet;
 }
 
 int window_speed_steps(void)
@@ -128,14 +129,24 @@ int window_speed_steps(void)
     return s_speedGroup.last > 1 ? s_speedGroup.last : 1;
 }
 
+unsigned window_speed_periods(void)
+{
+    return s_speedGroup.periods > 1u ? s_speedGroup.periods : 1u;
+}
+
+uint64_t window_speed_step_ns(void)
+{
+    return speed_group_step_ns(&s_speedGroup);
+}
+
 uint64_t window_speed_due(uint64_t dueNs, uint64_t periodNs)
 {
     return speed_group_due(&s_speedGroup, dueNs, periodNs);
 }
 
-bool window_speed_leave(int keep)
+bool window_speed_leave(int keep, bool busy)
 {
-    return speed_group_leave(&s_speedGroup, keep != 0);
+    return speed_group_leave(&s_speedGroup, keep != 0, busy && window_speed_now() > 1);
 }
 
 void window_speed_shown(void)
@@ -145,7 +156,7 @@ void window_speed_shown(void)
 
 void window_speed_block(void)
 {
-    char text[160];
+    char text[224];
 
     if (speed_group_block(&s_speedGroup, text, sizeof(text)) != 0) {
         fprintf(stderr, "window: speed %s\n", text);

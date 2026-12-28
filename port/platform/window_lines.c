@@ -532,8 +532,7 @@ const char *window_orig_words(bool original)
     words[0] = '\0';
     if (original) {
         if (s_origSkipFast != 0) {
-            snprintf(fast, sizeof(fast), ", a second one in a period of the faster game %u",
-                     s_origSkipFast);
+            snprintf(fast, sizeof(fast), ", left out by the faster game %u", s_origSkipFast);
         }
         play_skips_take(&s_origRuns, runs, sizeof(runs));
         snprintf(words, sizeof(words),
