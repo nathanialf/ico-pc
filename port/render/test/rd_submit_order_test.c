@@ -214,6 +214,27 @@ void rhi_present(void)
     ico_mutex_unlock(s_m);
 }
 
+/* the present's id and the picture's number (rd_submit.h): this test has no
+ * display timing, so no id is made and none is noted */
+uint64_t rhi_present_last_id(void)
+{
+    return 0;
+}
+
+uint32_t rd__present_no(void);
+void rd__present_id_note(uint32_t no, uint64_t before);
+
+uint32_t rd__present_no(void)
+{
+    return 0;
+}
+
+void rd__present_id_note(uint32_t no, uint64_t before)
+{
+    (void)no;
+    (void)before;
+}
+
 void rhi_present_desire(uint64_t desiredNs)
 {
     (void)desiredNs;
