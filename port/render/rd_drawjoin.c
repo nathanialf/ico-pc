@@ -296,6 +296,13 @@ static struct {
 void rd__dj_pipe_note(RhiPipeline p, const RdPipeKeyInt *k)
 {
     if (p.id == s_pipe.p.id) {
+        /* the same object under another key: with the depth or the blend set
+           dynamically (rd__key_dynamic_normalise) draws of different states
+           share it, and rd__dj_bound answers for the draw bound now */
+        s_pipe.valid = k != NULL;
+        if (k != NULL) {
+            s_pipe.key = *k;
+        }
         return;
     }
     g_rdPerf.djPipeChanges++;

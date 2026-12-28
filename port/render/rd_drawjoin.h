@@ -106,7 +106,8 @@ void rd__dj_bench_force(int on);
 /* the counts' hooks: a pipeline rd__set_pipeline binds (its key, NULL for
    none), a bind group rd_replay.c bindGroup made */
 void rd__dj_pipe_note(RhiPipeline p, const RdPipeKeyInt *k);
-/* the pipeline noted last and its key (rd_vtx_price.c's draws); false before one with a key */
+/* the pipeline noted last and the key it was bound under then (rd_vtx_price.c's draws; one object
+   serves several keys where states are set dynamically); false before one with a key */
 bool rd__dj_bound(RhiPipeline *p, RdPipeKeyInt *k);
 void rd__dj_group_note(uint32_t layout, const RhiBinding *b, uint32_t n);
 

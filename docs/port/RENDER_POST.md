@@ -2278,7 +2278,9 @@ parts drawn with their light in their colours (`RD_PROG_PRELIT`, what the rooms 
 locked to the camera (`RD_VU_VIEW_LOCKED`). Two parts are two draws whose keys differ in object or
 part (`samePiece`; `RD_KEY`'s last byte, the draw's place among the part's own, is left out): the
 same faces drawn as one mesh or as several are one piece either way, so the picture never depends
-on how a part is split into meshes or packets. The walk then arms the fill at the start of list 7 (`rd__crack_fill_no_fog`), and the store
+on how a part is split into meshes or packets. The parts are counted in the frame as recorded
+(`rd__vis_source`), before the visibility test and the batch cull leave anything out: a part outside
+the picture counts whether it is drawn or not. The walk then arms the fill at the start of list 7 (`rd__crack_fill_no_fog`), and the store
 plan keeps SCENE's depth for its read. From there on everything is as with fog: the same places, the
 same pass, the same shaders and pipelines. A picture with a fog command is armed by the fog alone,
 as before.
