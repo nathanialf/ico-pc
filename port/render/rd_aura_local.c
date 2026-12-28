@@ -22,7 +22,8 @@ static const char *const kWhy[RD_AL_WHY_COUNT] = {
     [RD_AL_WHY_TEST] = "its self-test has not passed",
     [RD_AL_WHY_KEY] = "another pipeline state, or a multisampled pass",
     [RD_AL_WHY_FORM] = "a form the entry does not hold",
-    [RD_AL_WHY_SCALE] = "SCENE's scale",
+    [RD_AL_WHY_SCALE] = "SCENE at 1x (the entry is for a scale above it)",
+    [RD_AL_WHY_VIEW] = "a view of SCENE the entry does not take",
     [RD_AL_WHY_INSIDE] = "no texel with every tap inside the source",
     [RD_AL_WHY_PIPE] = "its pipeline not made",
 };
@@ -154,6 +155,8 @@ bool rd__aura_local_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb, cons
     int why = RD_AL_WHY_NONE;
     if (!asked() || s_force == 0 || (s_al.inSelftest && !s_al.selfOn)) {
         why = RD_AL_WHY_OFF;
+    } else if (!(tc->sx > 1.0f) || !(tc->sy > 1.0f)) {
+        why = RD_AL_WHY_SCALE; /* before the check, which runs nothing there */
     } else if (!rd__aura_local_on()) {
         why = RD_AL_WHY_TEST;
     } else if (g_rd.passSamples > 1 || memcmp(key, &want, sizeof(want)) != 0) {
@@ -161,7 +164,7 @@ bool rd__aura_local_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb, cons
     } else if (rd__fx_straight_why(RD_FXS_AURA, cb) != RD_FXS_WHY_NONE) {
         why = RD_AL_WHY_FORM;
     } else if (!rd__fx_straight_view(r->frameBG, &view) || !(view.sx > 1.0f) || !(view.sy > 1.0f)) {
-        why = RD_AL_WHY_SCALE;
+        why = RD_AL_WHY_VIEW;
     } else if (!rd__fx_straight_inside(RD_FXS_AURA, cb, &view, tc->tw, tc->th, &in) ||
                !clip(&in, sc)) {
         why = RD_AL_WHY_INSIDE;
@@ -173,9 +176,13 @@ bool rd__aura_local_draw(Replay *r, RhiCommandList cl, const IcoDrawCB *cb, cons
         add(&s_al.run.why[why], &s_blk.why[why], 1);
         if (why != RD_AL_WHY_OFF && !s_al.said[why]) {
             s_al.said[why] = true;
-            rd__log("aura local: the aura's paste kept by fx_local_ps whole: %s (frame %u, flags "
-                    "0x%X, ALPHA register 0x%X; reported once for this reason)",
-                    kWhy[why], g_rd.replayCounter, cb->mode[0], cb->blend[0]);
+            const char *words = "";
+            (void)rd__aura_local_test_state(&words);
+            rd__log("aura local: the aura's paste kept by fx_local_ps whole: %s%s%s (frame %u, "
+                    "flags 0x%X, ALPHA register 0x%X; reported once for this reason)",
+                    kWhy[why], why == RD_AL_WHY_TEST ? ": " : "",
+                    why == RD_AL_WHY_TEST ? words : "", g_rd.replayCounter, cb->mode[0],
+                    cb->blend[0]);
         }
         return false;
     }
@@ -293,11 +300,17 @@ bool rd__aura_local_selftest(void)
         return keptOk;
     }
     RdTargetRec *t = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
-    if (!localHere() || !g_rd.profile.fxPlan || rd__uber_on() ||
-        g_rd.dstMode != RD_BLEND_EXACT_OFF || (t && (!(t->sx > 1.0f) || !(t->sy > 1.0f)))) {
+    const bool other = !g_rd.profile.fxPlan || rd__uber_on() || g_rd.dstMode != RD_BLEND_EXACT_OFF;
+    const bool at1x = t && (!(t->sx > 1.0f) || !(t->sy > 1.0f));
+    if (!localHere() || other || at1x) {
         s_al.test = 2;
-        snprintf(s_al.words, sizeof(s_al.words),
-                 "not applicable: no local read for the paste here, or SCENE at 1x");
+        snprintf(s_al.words, sizeof(s_al.words), "not applicable: %s",
+                 !localHere() ? "no local read for the paste here"
+                 : other      ? "no frame-size plan, or a blend in the shader"
+                              : "SCENE at 1x, the entry is for a scale above it");
+        if (localHere()) {
+            rd__log("aura local: not used (%s): fx_local_ps draws the aura's paste", s_al.words);
+        }
         rd__kept_decided();
         return true;
     }

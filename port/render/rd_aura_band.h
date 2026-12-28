@@ -6,10 +6,14 @@
  * The profile asks for the form on every class (RdProfile.auraBand).  The
  * check replays rd_aura_frame.h's chain twice on the device, the paste drawn
  * whole and drawn as its band through a copy of the band's rows, and compares
- * every row of SCENE at RD_AURA_BAND_COLS columns, all four channels.  One
- * texel wrong, or a replay that did not draw the form asked for, and the
- * paste is drawn whole for the run (auraBand off).  Where the device has the
- * local read the form is never drawn, and nothing runs. */
+ * SCENE, all four channels: the rows the paste shades at every column, every
+ * other row at RD_AURA_BAND_COLS columns.  At the size of the start alone: a
+ * later size is not checked again.  One texel wrong, or a replay that did not
+ * draw the form asked for, and the paste is drawn whole for the run (auraBand
+ * off).  Off too, and not checked, for a start after a lost one (the loss
+ * ladder's ICO_LOSS_ROW) unless ICO_RD_AURA_PASTE, the tests' word, is set.
+ * Where the device has the local read the form is never drawn, and nothing
+ * runs. */
 #ifndef PORT_RENDER_RD_AURA_BAND_H
 #define PORT_RENDER_RD_AURA_BAND_H
 
@@ -20,7 +24,7 @@
 
 bool rd__aura_band_selftest(void);
 
-/* -1 not run, 0 failed (the paste whole), 1 passed, 2 not applicable; *words
+/* -1 not run, 0 failed or off after a lost start (the paste whole), 1 passed, 2 not applicable; *words
  * what the check found */
 int rd__aura_band_state(const char **words);
 

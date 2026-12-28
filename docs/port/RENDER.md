@@ -748,7 +748,8 @@ game binds a draw's texture whether or not the draw is kept: photo mode's and th
 draw filter leaves draws out behind it, and so does the visibility test. A changed texture that no
 draw of the replay samples stays dirty: no ring bytes, no upload, no state asked for or filed, until
 a replay draws it, which uploads the texels of that moment before its first pass. This holds for the
-textures the cache has rewritten in place and the device holds already; a texture's first upload
+textures the cache has rewritten in place and the device holds already, and for the baked menu text
+pages whose ink a change of language alters; a texture's first upload
 keeps its place, so an area's textures do not go up one by one as the camera turns. What samples
 what costs no walk of its own: the frame's close marks the texture in force at each draw (and at a
 post pass), which settles it for a texture no draw names, and for one that is named the walk that

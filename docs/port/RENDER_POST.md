@@ -2745,10 +2745,12 @@ where the snapshot cannot be made (`the band's snapshot not taken`, the whole pa
 **The start-up check** (`port/render/rd_aura_band.c`, the check `aura band`, near the end of the fixed
 order): `rd_aura_frame.c` builds the chain in memory (SCENE in 64 cells of known colours and alphas,
 WORK0 and FEED128 a bright colour of alpha 128, then the four sprites of list 8), replays it with
-the paste whole and by its band, and compares every row of SCENE at 16 columns, all four channels.
-Every byte the same: `rd: aura band: on (self-test passed: ...)`. A wrong texel, or a replay that did
+the paste whole and by its band, and compares SCENE, all four channels: the rows the paste shades at
+every column, every other row at 16. It runs at the start's size alone, and the line says what it
+compared: `rd: aura band: on (self-test passed at the start's WxH alone: ...)`. A wrong texel, or a replay that did
 not draw the form asked for: `rd: aura band: off (self-test failed ...)`, `auraBand` off for the run,
-the paste whole and the 10 s line saying so. Nothing runs on a device with the local read.
+the paste whole and the 10 s line saying so. So for a start after a lost one (`ICO_LOSS_ROW`), as the
+checks beside it, with nothing run. Nothing runs on a device with the local read.
 `ICO_RD_AURA_PASTE=sabotage` draws the check's band as the alpha alone, which it must refuse.
 A room with an aura object on screen, the queen's among them, is as before: its source is not
 proven alpha 0 and the paste is drawn whole on every device.
@@ -2791,7 +2793,8 @@ draws it whole and the log says why once. One pipeline, made at start with the l
 
 The start-up check `aura local` replays `rd_aura_frame.c`'s paste over cells of every alpha by both
 and compares every byte of SCENE, at SCENE's own size and again where the size changes: `rd: aura
-local: on (self-test passed ...)` or `off (self-test failed at texel ...)`. The 10 s line: `window:
+local: on (self-test passed ...)` or `off (self-test failed at texel ...)`; with SCENE at 1x it runs
+nothing and says `not used (not applicable: SCENE at 1x, ...)`, and the lines below name the scale. The 10 s line: `window:
 aura local: N of M aura pastes on the local read by fx_local_straight_aura_ps (T texels, R beside it
 by fx_local_ps), K by fx_local_ps whole: <why>`. `rd_aura_local` and `rd_aura_local_gles_tiler` hold
 the bytes and the counts. What the entry saves on a phone's OpenGL ES is not measured.

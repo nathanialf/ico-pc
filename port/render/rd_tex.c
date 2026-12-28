@@ -1784,6 +1784,7 @@ void rd_sheet_rim(const uint8_t *cov, uint32_t w, uint32_t h, uint32_t scale, in
 
 void rd_set_texture_sheet_style(RdTex t, const RdSheetStyle *style)
 {
+    rd__texlock_wait(); /* a page to upload again: after a picture kept back */
     RdTexRec *r = rd__tex_rec(t.id);
     if (r && r->kind == RD_TEXKIND_IMAGE && r->format == RD_TEXEL_SHEET) {
         const uint8_t before[5] = {r->sheet[0], r->sheet[1], r->sheet[2], r->sheet[3],
@@ -1797,10 +1798,13 @@ void rd_set_texture_sheet_style(RdTex t, const RdSheetStyle *style)
         const uint8_t after[5] = {r->sheet[0], r->sheet[1], r->sheet[2], r->sheet[3],
                                   r->sheetScale};
         /* a baked page holds its style in its texels: baked again whole (a
-           menu-language change); a page the shader draws (scale 4, or under
-           ICO_RD_SHEET_SHADER) has the style as the draw's uniform */
+           menu-language change), when a draw samples it (rd_tex_need.h: a
+           picture uploads the pages it draws, not every page at once); a
+           page the shader draws (scale 4, or under ICO_RD_SHEET_SHADER) has
+           the style as the draw's uniform */
         if ((baked || rd__sheet_baked(r)) && memcmp(before, after, sizeof(before)) != 0) {
             sheetDirtyAll(r);
+            rd__tex_need_changed(r);
         }
     }
 }

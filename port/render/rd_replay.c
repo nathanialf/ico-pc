@@ -103,6 +103,7 @@
 #include "rd_onepass_screen.h" /* the screen draws' and the fog's pairs */
 #include "rd_fog_one.h"        /* the crack fill in the fog's pass (doFog) */
 #include "rd_shadowres.h"
+#include "rd_sheet_pages.h" /* a refused ring: the baked pages' smaller form */
 #include "rd_shadow_tile.h"
 #include "rd_snap_tile.h"     /* the shadow tiles on the snapshot path */
 #include "rd_shadow_rects.h"  /* the shadow composites over their rectangles */
@@ -5481,6 +5482,7 @@ static bool replayFrame(const RdFrame *f, int keep, bool present)
     const bool look = rd__tex_need_begin(asked, f, whole); /* the changed textures it draws */
     if (!rd__ensure_ring(rd__estimate_ring(f, keep, look))) {
         rd__log("could not allocate the upload ring");
+        rd__sheet_pages_ring_refused(); /* the next picture asks for less */
         return false;
     }
     rd_cpu_mark(RD_CPU_U_RING);

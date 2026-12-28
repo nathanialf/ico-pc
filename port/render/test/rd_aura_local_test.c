@@ -16,7 +16,8 @@
  *   check   passes at each scale; with its colour changed (its sabotage) it
  *           refuses at a texel, and fx_local_ps draws the paste whole again
  *
- * At 1x the entry takes nothing and its check runs nothing.  Vulkan and
+ * At 1x the entry takes nothing, for the scale and not for its check, which
+ * runs nothing and says so.  Vulkan and
  * OpenGL ES; 77 without a device or a local read. */
 #include <stdio.h>
 #include <stdlib.h>
@@ -155,7 +156,17 @@ int main(void)
     }
     size(RD_PRESET_ORIGINAL, 1.0f, 4.0f / 3.0f);
     CHECK(rd__aura_local_selftest() && rd__aura_local_test_state(NULL) == 2, "the check ran at 1x");
+    RdAuraLocalCounts n0, n1;
+    rd__aura_local_counts(&n0);
     frames("original 1x 4:3", RD_AURA_FRAME_PASTE, false);
+    rd__aura_local_counts(&n1);
+    const char *said = NULL;
+    (void)rd__aura_local_test_state(&said);
+    CHECK(n1.why[RD_AL_WHY_SCALE] - n0.why[RD_AL_WHY_SCALE] == 1 &&
+              n1.why[RD_AL_WHY_TEST] == n0.why[RD_AL_WHY_TEST],
+          "1x: the reason is not the scale");
+    CHECK(strstr(said, "SCENE at 1x") != NULL && strstr(said, "no local read") == NULL,
+          "1x: the check says \"%s\"", said);
 
     at("enhanced 2x 4:3", 2.0f, 4.0f / 3.0f);
     at("enhanced 2x 16:9", 2.0f, 16.0f / 9.0f);

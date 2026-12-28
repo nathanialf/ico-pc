@@ -13,7 +13,7 @@
  * where As is 0), the others as the paste, scissored (the band).
  * ICO_RD_AURA_PASTE=0|1 (tests only, docs/port/TESTING.md; no config key);
  * on on every class and backend where the paste is drawn by the local
- * read, and without it on the tile-based classes (RdProfile.auraBand): the
+ * read, and without it on every class (RdProfile.auraBand): the
  * band's rows of SCENE copied into its snapshot first, the band drawn
  * through that copy, the proven rows as the alpha alone, in one pass
  * (rd_fx_plan.c fxAuraSplitSnap). */
@@ -106,6 +106,8 @@ void rd__aura_paste_force(int on); /* tests: -1 the environment's */
 void rd__aura_paste_observe(struct Replay *r, const struct RdFxDraw *x);
 bool rd__aura_paste_due(const struct RdFxDraw *x, uint32_t *c0, uint32_t *c1);
 void rd__aura_paste_kept(int why);
+/* the rows of the last split planned (rd_aura_band.c, right after its replay) */
+void rd__aura_paste_last(uint32_t *c0, uint32_t *c1);
 void rd__aura_paste_split(uint32_t c0, uint32_t c1, uint32_t th);
 /* the split drawn without the local read, the band's rows (bytes, the
  * copy) through the snapshot: counted for the 10 s line and once said */

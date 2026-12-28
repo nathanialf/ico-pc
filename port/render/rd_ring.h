@@ -77,6 +77,11 @@ uint64_t rd__ring_at(void);
  * byte is its first, and every place remembered in the old one is forgotten */
 void rd__replay_ring_moved(void);
 
+/* the bytes the slots' rings grow by, all together, where a picture like the
+ * last one uploads `more` bytes of textures in each slot (rd_sheet_pages.c).
+ * The textures' thread, no picture being replayed */
+uint64_t rd__ring_growth(uint64_t more);
+
 /* the replay's start, after its frame slot was waited for: the rings a
  * growth in the slot's last picture left are destroyed */
 void rd__ring_begin(void);
