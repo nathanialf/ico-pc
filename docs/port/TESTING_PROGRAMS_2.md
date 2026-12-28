@@ -1900,7 +1900,8 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   (`rd_crack_work_ab`, `rd_crack_work_gl`) both runs `ICO_RD_CRACK_STRAIGHT=0`;
   `rd_paste_spec_ab.cmake`, `rd_mask_spec_ab.cmake`, `rd_const_spec_ab.cmake` both arms
   `ICO_RD_GLOW_STRAIGHT=0`; `rd_mblur_spec_ab.cmake` and `rd_fx_blend_ab.cmake` both arms
-  `ICO_RD_FX_STRAIGHT=0`; `rd_fx_plain_ab.cmake` both arms `ICO_RD_FX_BOX=0` (each straight-line
+  `ICO_RD_FX_STRAIGHT=0`; `rd_fx_plain_ab.cmake` both arms `ICO_RD_FX_BOX=0` and
+  `ICO_RD_GLOW_STRAIGHT=0` (each straight-line
   or fixed-taps entry takes only the spec entry's draws, so on arm 1 alone it would split them
   into an inside and the rects beside it: more draws). `rd_crack_straight_ab` allows up to four
   draws more a split fill. `rd_fx_blend_ab` at p4xl and nodual without the local read
