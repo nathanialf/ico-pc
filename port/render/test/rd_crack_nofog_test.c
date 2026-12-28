@@ -34,6 +34,9 @@
  *             of its chain).  The same faces are the same picture however
  *             they are split into meshes: the same bytes with the fill on,
  *             and no fill in either, a part alone being no two pieces
+ *   outside   that one part as two meshes, and a second part beside the
+ *             picture: with the visibility test off and on (the part left out)
+ *             the same bytes, the fill in both
  *   film      the pieces as screen triangles, no VU draw: a picture without a
  *             room, no fill pass
  *   keep      a kept picture (lists 11 and 12 alone): no fill pass
@@ -55,6 +58,7 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_ratecard.h"
+#include "rd_vis.h"
 
 static int s_fail;
 
@@ -86,13 +90,14 @@ static const uint8_t kGrey[4] = {80, 88, 96, 0x80};
 #define Z_LEFT 10485760.0f  /* 0xA00000 */
 #define Z_RIGHT 10747904.0f /* 0xA40000: two parts of one surface */
 
-enum { PLAIN, PASSES, GLOW, FOG, FILM, SIGN, WHOLE, SPLIT };
+enum { PLAIN, PASSES, GLOW, FOG, FILM, SIGN, WHOLE, SPLIT, OUTSIDE };
 
 static RdMesh s_piece[2];
 static RdMesh s_lit;
 static RdMesh s_both;  /* the two pieces' triangles in one mesh */
 static uint8_t s_view; /* RD_VU_VIEW_* of the pieces */
 static bool s_onePart; /* the pieces keyed as two draws of one part */
+static float s_aside;  /* the pieces' place, GS pixels to the right */
 
 /* a triangle: two corners on the line, one away from it */
 static void corners(int right, double p[3][2])
@@ -158,6 +163,7 @@ static void drawPiece(int right)
     d.view = s_view;
     d.vu.mem[16][0] = d.vu.mem[17][1] = d.vu.mem[18][2] = 1.0f;
     d.vu.mem[19][0] = d.vu.mem[19][1] = 2048.0f; /* the GS's centre */
+    d.vu.mem[19][0] += s_aside;
     d.vu.mem[19][3] = 1.0f;
     d.batchCount = 1;
     /* two parts of object 1, or (s_onePart) its part 0's two draws */
@@ -284,10 +290,15 @@ static void frame(int what)
     } else if (what == WHOLE) {
         drawWhole();
     } else {
-        s_onePart = what == SPLIT;
+        s_onePart = what == SPLIT || what == OUTSIDE;
         drawPiece(0);
         drawPiece(1);
         s_onePart = false;
+        if (what == OUTSIDE) {
+            s_aside = 1200.0f; /* part 1, right of the picture */
+            drawPiece(1);
+            s_aside = 0.0f;
+        }
     }
     if (what == FOG) {
         /* ZFog.c fogHostDraw's state and record */
@@ -676,6 +687,25 @@ int main(int argc, char **argv)
           "one part alone is filled: %d dots, %u fills", d0, on.fills);
     CHECK(memcmp(off.px, on.px, (size_t)on.w * on.h * 4) == 0, "the switch changes one part");
     drop(&whole);
+    drop(&off);
+    drop(&on);
+
+    /* a second part, outside the picture: drawn or left out */
+    RdVisCounts seen;
+    rd__vis_set_mode(RD_VIS_OFF);
+    off = take(OUTSIDE, true);
+    rd__vis_set_mode(RD_VIS_FRUSTUM);
+    on = take(OUTSIDE, true);
+    rd__vis_counts(&seen);
+    rd__vis_set_mode(-1);
+    compare(&off, &on, &diff, &bad, &depth);
+    printf("outside: %u draws left out; %d texels are not the test off's; %d and %d dots, %u and "
+           "%u fill passes\n",
+           seen.skipped, diff, dots(&off), dots(&on), off.fills, on.fills);
+    CHECK(seen.skipped == 1, "%u draws left out, not the part outside alone", seen.skipped);
+    CHECK(diff == 0 && off.fills == 1 && on.fills == 1 && dots(&on) == 0,
+          "leaving out what is outside the picture changes the fill: %d texels, %u and %u fills",
+          diff, off.fills, on.fills);
     drop(&off);
     drop(&on);
 

@@ -15,7 +15,9 @@
  *   pipes    rd__dj_pipe_note: a change counted once (a repeat of the same
  *            pipeline not), a key that differs from the one before in the
  *            depth test and write alone counted as such, one that differs
- *            in the mask too not, a pipeline without a key not
+ *            in the mask too not, a pipeline without a key not; the same
+ *            pipeline bound under another key (the blend set dynamically)
+ *            no change, and rd__dj_bound's key the one bound last
  *   groups   rd__dj_group_note over replays: a group made by one of the two
  *            replays before that made groups is alike, another texture,
  *            offset or layout not, a group never made not; the made and
@@ -136,6 +138,22 @@ static void checkPipes(void)
     rd__dj_pipe_note((RhiPipeline){15}, &c); /* after a pipeline without a key */
     CHECK(g_rdPerf.djPipeChanges == 5u, "%u", g_rdPerf.djPipeChanges);
     CHECK(g_rdPerf.djPipeDepth == 1u, "%u", g_rdPerf.djPipeDepth);
+
+    /* one object under two keys (the blend set dynamically): not a change,
+       and rd__dj_bound has the key bound last, not the object's first */
+    RdPipeKeyInt opaque = c, blended = c, got;
+    opaque.gs.blend = RD_BLEND_COUNT;
+    blended.gs.blend = RD_BLEND_LERP_AS;
+    RhiPipeline p = {0};
+    rd__dj_pipe_note((RhiPipeline){16}, &opaque);
+    rd__dj_pipe_note((RhiPipeline){16}, &blended);
+    CHECK(rd__dj_bound(&p, &got) && p.id == 16u, "%u", p.id);
+    CHECK(got.gs.blend == RD_BLEND_LERP_AS, "%u", (unsigned)got.gs.blend);
+    rd__dj_pipe_note((RhiPipeline){16}, &opaque);
+    CHECK(rd__dj_bound(&p, &got) && got.gs.blend == RD_BLEND_COUNT, "%u", (unsigned)got.gs.blend);
+    rd__dj_pipe_note((RhiPipeline){16}, NULL);
+    CHECK(!rd__dj_bound(&p, &got), "a bind without a key");
+    CHECK(g_rdPerf.djPipeChanges == 6u, "%u", g_rdPerf.djPipeChanges);
 }
 
 static void bindings(RhiBinding b[2], uint32_t tex, uint64_t off)

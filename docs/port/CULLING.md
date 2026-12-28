@@ -228,7 +228,8 @@ cost no pre-pass entry, no VU draw, no ring bytes and no GPU work.
   reads, the list loop) treats an `RDC_NOP` as nothing. What decides across draws or across replays
   reads the frame as recorded (`rd__vis_source`, `rd__vis_culled`): the strip joining over a part's
   packets (`rd_join.c`: a skipped packet's strips still join the others', so the card verdicts are
-  those of every replay), the fades fold's plan (its reads of SCENE's depth before the clear) and
+  those of every replay), the fades fold's plan (its reads of SCENE's depth before the clear), the
+  crack fill's two parts of a room without fog (`rd_crack_nofog.c`) and
   the store plan's carried read (a skipped draw's read of a depth before its clear keeps the stores
   from then on, as it does when the draw is replayed).
 - *The occlusion test* (`[dev] cull = full`; `port/render/rd_vis_hiz.c`, whose header holds the

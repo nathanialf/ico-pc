@@ -1666,7 +1666,7 @@ second-source guard, the layers word).
   the sabotage, to the byte; the Vulkan sets' switch on, the bench's force off and back; the 10 s
   clause on fixed sums with and without the Vulkan calls, with no replay, cut short in a short
   buffer; the pipeline changes counted once each, the depth-state-only ones apart from a mask
-  change; the bind groups made alike to one of the two replays before that made groups, another
+  change, and one pipeline bound under two keys giving the key bound last; the bind groups made alike to one of the two replays before that made groups, another
   texture, offset or layout not; the block's sums of two records and their clearing; the stats
   line's words that `rd_drawjoin_ab` reads.
 - `rd_drawjoin_ab.cmake` (`rd_drawjoin_ab`; `rd_drawjoin.cmake`): every fixture of

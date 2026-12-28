@@ -23,7 +23,10 @@
  *
  * Two pieces are two parts by their draws' keys (samePiece), never two
  * meshes: how many meshes or packets a part's faces are drawn as must not
- * change the picture, so it must not change this either.
+ * change the picture, so it must not change this either.  Nor must what the
+ * visibility test and the batch cull leave out (rd_vis.h, rd_batch_cull.h):
+ * the pieces are read from the frame as recorded (rd__vis_source), so a part
+ * that lies outside the picture counts whether it is drawn or not.
  *
  * Nor does the model viewer's (RdFrame.filtered, the draw filter on): one
  * object over a plain background, no room whose pieces could part, for a pass
@@ -37,6 +40,7 @@
 #include "rd_mesh.h" /* RD_VU_VIEW_LOCKED */
 #include "rd_replay.h"
 #include "rd_start_checks.h"
+#include "rd_vis.h"
 
 static struct {
     uint32_t replay;
@@ -112,6 +116,7 @@ static bool gamePicture(const RdFrame *f)
 
 void rd__crack_nofog_scan(const RdFrame *f, int keep)
 {
+    f = rd__vis_source(f); /* what the culler leaves out must not decide it */
     RdStateBlock st = f->startState;
     st.color = RD_TARGET_SCENE + 1u;
     s_nf.replay = g_rd.replayCounter;
