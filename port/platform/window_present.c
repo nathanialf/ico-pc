@@ -1197,9 +1197,12 @@ void window_speed_paced(Uint64 period)
     const Uint64 passed = (Uint64)(window_speed_periods() - 1u) * period;
     const uint64_t waits = rd_thread_read_wait_ns();
 
-    /* one step's time and the group's waits, which step_note takes off */
+    /* one step's time and the waits: on the timer path those step_note takes
+       off, under the lock (no step_note) the group's own */
     s_pres.stepNs =
-        window_speed_step_ns() + (waits >= s_pres.readWaitAt ? waits - s_pres.readWaitAt : 0);
+        window_speed_step_ns() + (s_pres.lockN != 0            ? window_speed_wait_ns()
+                                  : waits >= s_pres.readWaitAt ? waits - s_pres.readWaitAt
+                                                               : 0);
     if (passed == 0) {
         return;
     }
@@ -1485,7 +1488,10 @@ void window_present_pace(int hz)
             .periodNs = period,
             .refreshNs = refresh,
             .newFrame = s_pres.presentedFrame != s_pres.frame,
-            .skippedLast = pace_skip_stops(&s_pres.skipRun, s_pres.frame, now, s_deadline, period,
+            /* a faster game's group brings a newer frame to every pace: held or
+               skipped "once" it would be every time, and it has waited a group */
+            .skippedLast = window_speed_grouped() ||
+                           pace_skip_stops(&s_pres.skipRun, s_pres.frame, now, s_deadline, period,
                                            s_pres.frameSteps * period, readsTypNs),
             .slow = s_pres.paceSlow != 0,
             .offScreen = s_pres.offScreen != 0,
@@ -1493,7 +1499,7 @@ void window_present_pace(int hz)
             .fifoLock = s_pres.fifoLock != 0,
             .asMade = asMade,
             .lastReturnNs = s_pres.lastReturn,
-            .heldNext = s_pres.heldFrame == s_pres.frame + 1u,
+            .heldNext = window_speed_grouped() || s_pres.heldFrame == s_pres.frame + 1u,
             .costNs = k_fill ? s_pres.handCost : s_pres.cost,
             .gapNs = gap,
             .nextPresentNs = s_pres.nextPresent,

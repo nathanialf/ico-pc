@@ -119,6 +119,17 @@ bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, uint64
     return more;
 }
 
+bool window_speed_pause(uint64_t ns)
+{
+    speed_group_pause(&s_speedGroup, ns);
+    return s_speedGroup.factor != 0 || window_speed_now() > 1;
+}
+
+bool window_speed_grouped(void)
+{
+    return window_speed_steps() > 1 || window_speed_periods() > 1u;
+}
+
 int window_speed_quiet(void)
 {
     return s_speedQuiet;
@@ -137,6 +148,11 @@ unsigned window_speed_periods(void)
 uint64_t window_speed_step_ns(void)
 {
     return speed_group_step_ns(&s_speedGroup);
+}
+
+uint64_t window_speed_wait_ns(void)
+{
+    return s_speedGroup.waitNs;
 }
 
 uint64_t window_speed_due(uint64_t dueNs, uint64_t periodNs)

@@ -5471,6 +5471,12 @@ void ico_window_pace(int hz)
     const Uint64 now = SDL_GetTicksNS();
     const uint64_t cpuNow = cpu_place_thread_cpu_ns();
 
+    if (s_pres.pausePendingNs && window_speed_pause(s_pres.pausePendingNs)) {
+        /* Game speed: a swapchain rebuilt in the pump, before its time is taken
+           for periods of the game */
+        window_pace_paused(s_pres.pausePendingNs);
+        s_pres.pausePendingNs = 0;
+    }
     if (window_speed_more(now, s_deadline, window_period_ns(hz), window_speed_picture_ns(),
                           rd_thread_read_wait_ns())) {
         /* Game speed: another step before this pace (speed_group.h); the
@@ -5510,7 +5516,7 @@ void ico_window_pace(int hz)
         window_hold_line(ms - 1000.0 * window_speed_periods() / (hz > 0 ? hz : 60),
                          ico_audio_sdl_held_ms(), s_pres.decodes, s_pres.pipeCreates);
     }
-    if (window_speed_steps() > 1) {
+    if (window_speed_grouped()) {
         window_speed_paced(window_period_ns(hz));
     }
     window_disc_step();
@@ -5548,7 +5554,7 @@ void ico_window_pace(int hz)
         s_pres.pipeCreates = rs != NULL ? rs->pipelineCreates : 0;
     }
     s_pres.paceEnd = SDL_GetTicksNS();
-    window_speed_start(s_pres.paceEnd, rd_thread_read_wait_ns());
+    window_speed_start(s_pres.paceEnd - s_pres.pausePendingNs, rd_thread_read_wait_ns());
     s_pres.paceEndCpuNs = cpu_place_thread_cpu_ns();
     /* the step starts now: how late against when it was due (the
        deadline, or under the vsync lock the vblank it follows) */

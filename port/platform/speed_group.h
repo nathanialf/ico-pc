@@ -21,11 +21,16 @@
  *   - when it has N steps for each of its periods and the picture still ends in
  *     the last of them;
  *   - where that cannot be reached in time (judged by the steps so far): when
- *     the steps had three quarters of its time and no other step fits;
+ *     it has more steps than periods, the steps had three quarters of its time
+ *     and no other step fits;
  *   - after SPEED_GROUP_PERIODS(N) periods at the latest: 15, 12 and 10 pictures
- *     a second at 2x, 3x and 4x on a 59.94 Hz disc, 12.5, 10 and 8.3 at 50 Hz.
- *   - at its first step where the steps take three quarters of a period and more
- *     each: there is no speed to gain, and the schedule is 1x's.
+ *     a second at 2x, 3x and 4x on a 59.94 Hz disc, 12.5, 10 and 8.3 at 50 Hz;
+ *   - at its first step where two steps fill two periods, or where steps like the
+ *     last two would not come to more steps than periods by that latest end:
+ *     there is no speed to gain, the schedule is 1x's, and the 10 s line counts
+ *     these groups apart.
+ * A group that ends short of its steps up to five twelfths of a period past a
+ * whole number of periods stands for that number, and the next begins late.
  * All of it from times measured as the game runs: a step's own (that of the step
  * two before it, the game's tick runs every second step), the waits for the
  * pictures' reads, a present's.  Steps not made are not made up later.  At 1x the
@@ -54,15 +59,17 @@ typedef struct SpeedGroup {
     int shown;         /* the group's pictures (speed_group_leave) */
     unsigned periods;  /* the periods of the group that ended last (1 at 1x) */
     unsigned heard;    /* the group's steps with a vsync for real time (quiet false) */
-    unsigned owed;     /* the periods before that had none */
+    int owed;          /* the periods before that had none; below 0: vsyncs ahead */
     bool quiet;        /* the step under way is one more in its period */
     uint64_t beginNs;  /* the group's first step began */
     uint64_t startNs;  /* the step under way began (speed_group_start), 0 not known */
     uint64_t waitedNs; /* the waits for pictures' reads in all, as it began */
     uint64_t costs[2]; /* what the last two steps took themselves, the last one second */
     uint64_t ownNs;    /* the same summed over the group */
+    uint64_t waitNs;   /* its waits for pictures' reads (the last group's between two) */
     /* the 10 s block's, faster groups only */
     unsigned made, wanted, spans, groups, cut, longest; /* spans: periods; cut: short of steps */
+    unsigned alone;                                     /* of one step, no speed to gain */
     int blockFactor;                                    /* the highest factor in it */
 } SpeedGroup;
 
@@ -79,6 +86,11 @@ void speed_group_start(SpeedGroup *g, uint64_t nowNs, uint64_t waitedNs);
    pictureNs: a present's own time on this thread, its waits left out. */
 bool speed_group_more(SpeedGroup *g, int factor, uint64_t nowNs, uint64_t dueNs, uint64_t periodNs,
                       uint64_t pictureNs, uint64_t waitedNs);
+
+/* The host stood still for ns since the step under way began (a swapchain made
+   again in the pump): no step's time and none of the group's.  The caller moves
+   the due time by the same. */
+void speed_group_pause(SpeedGroup *g, uint64_t ns);
 
 /* What a step took lately, the longer of the last two (the game's tick is in
    every second one). */

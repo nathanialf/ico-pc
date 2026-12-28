@@ -53,13 +53,19 @@
 void window_speed_play(const IcoCaptureState *cs, int busy);
 /* the speed the game runs at now, 1 to 4 (the mark on the screen) */
 int window_speed_now(void);
-/* the first step after a pace begins; waitedNs: rd_thread_read_wait_ns */
+/* the first step after a pace begins; waitedNs: rd_thread_read_wait_ns.  nowNs
+   less the host's pause still to be handed over, which window_speed_pause adds */
 void window_speed_start(uint64_t nowNs, uint64_t waitedNs);
 /* after each step, before its pace: true when the next step runs at once.
    pictureNs: what a picture costs this thread (window_present.h
    window_speed_picture_ns); waitedNs as above (speed_group.h) */
 bool window_speed_more(uint64_t nowNs, uint64_t dueNs, uint64_t periodNs, uint64_t pictureNs,
                        uint64_t waitedNs);
+/* The host's pause ns (a swapchain made again) is handed over before
+   window_speed_more: it is no step's time.  True where the deadline has to move
+   by it now, a faster group being open or about to begin, so the group does not
+   count it as periods; false at 1x, whose pace moves it later */
+bool window_speed_pause(uint64_t ns);
 /* 1 while the step under way is one more in its period (the pump leaves out
    what runs on real time) */
 int window_speed_quiet(void);
@@ -69,6 +75,11 @@ int window_speed_steps(void);
    itself, without its waits for the pictures' reads */
 unsigned window_speed_periods(void);
 uint64_t window_speed_step_ns(void);
+/* the last pace came after a group of more than one step or period: its frame is
+   shown whatever the rules that hold a frame back once say (false at 1x) */
+bool window_speed_grouped(void);
+/* what that group waited for the pictures' reads */
+uint64_t window_speed_wait_ns(void);
 /* Frame rate Original's gate (speed_group.h) */
 uint64_t window_speed_due(uint64_t dueNs, uint64_t periodNs);
 bool window_speed_leave(int keep, bool busy);

@@ -1003,9 +1003,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   `pace_lock_vsync` and `pace_lock_pass` at 60 and 120 pictures, and on a loop with a deadline, at 50
   and 59.94 Hz, with steps that wait for the picture's reads: a phone's heavy room (12 ms a tick, 15 ms
   of reads) reaches 1.9 at 2x; pictures of 25 ms beside steps of 6 ms reach 1.95 at 2x and 2.4 at 4x
-  on 50 Hz, on either thread; a device with room for all of it shows a picture every period; none is
+  on 50 Hz, on either thread; ticks of 24 and 26 ms, which only just keep up at 1x, still gain; the
+  speed each device has to reach is worked out in the test from the rule's arithmetic; a device with room for all of it shows a picture every period; none is
   slower than at 1x, the pictures never stop, and the audio gets one vsync a period. The lock's grid
-  over periods with no picture.
+  over periods with no picture. A 50 Hz disc under FIFO on a 60 Hz display, through
+  `pace_timer_next`: never without a picture for more than a group, a step and two refreshes. A swapchain
+  made again in a group changes neither its steps nor its periods.
 - `window_speed_test.c` (`window_speed`): Game speed's window side over the real rules with the game's
   switches, its streams and the audio faked: the speed in force only while the player has the
   controls (each other state, `enable_game_pause` 0, `scpBoyControlReadDisable` alone, a game over on

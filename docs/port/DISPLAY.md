@@ -1560,14 +1560,22 @@ The rule is `port/platform/speed_group.c`, pure:
   the steps, 10 to 15 ms in a heavy room on a Pixel 4 XL. A picture every game frame held that phone
   to 1.1 to 1.3 times the disc's speed at 2x and 4x alike.
 - A group ends when it has N steps for each of its periods and the picture still fits the last one.
-  Where the steps so far say that cannot be reached, it ends once they had three quarters of its time
-  and no other one fits. It ends after N + 2 periods at the latest: 15, 12 and 10 pictures a second at
-  2x, 3x and 4x at 59.94 Hz, 12.5, 10 and 8.3 at 50 Hz, a step and the picture itself over that. Where
-  a step alone takes three quarters of a period or more there is nothing to gain and the schedule is
-  1x's. All times are measured in the run: a step's own, the one two before it (the game's tick runs
+  Where the steps so far say that cannot be reached, it ends once it has more steps than periods, they
+  had three quarters of its time and no other one fits. It ends after N + 2 periods at the latest: 15, 12 and 10 pictures a second at
+  2x, 3x and 4x at 59.94 Hz, 12.5, 10 and 8.3 at 50 Hz, a step and the picture itself over that. A
+  group that ends short of its steps up to five twelfths of a period past a whole number of periods
+  stands for that number and the next one begins late, so that time is not slept away (under the half
+  period from which `pace_budget_step` counts a step late). Where two steps fill two periods, or steps
+  like the last two would not come to more steps than periods by the latest end, there is nothing to
+  gain: the group is one step with 1x's schedule, counted apart in the 10 s line. All times are measured in the run: a step's own, the one two before it (the game's tick runs
   every second step), its waits for reads left out, and the last present's without its waits. Steps
   not made are not made up later, and nothing is set by itself. At 1x the answer is always no: the
   schedule without the rule.
+- A swapchain made again in the pump (a resize, fullscreen, a lost device) is no step's time and no
+  period of the group: the deadline moves by it before the rule is asked (`window_speed_pause`).
+- Every group brings a new frame, so the rules that hold or skip a frame "at most once" would do so
+  each time. After a group of more than one step or period (`window_speed_grouped`) the timer path's
+  FIFO hold and late skip leave its frame alone.
 - Each step is a whole host step with its pump, so the pads are read once a tick, the scheduler,
   achievements, difficulty rules and recordings see every tick. The popups' clock runs once a period.
 - Only while the player has the controls (`window_speed_play`). In play (`ico_start_opens_pause`, and
@@ -1604,8 +1612,9 @@ goes by 3x and 4x, and Fast forward stays 2x.
 The mark ("2x") stands in the frame rate counter's place, after the number while the counter is on
 (`port/ui/ui_fps_text.c` `ui_fps_words`). Log: `speed: 1x to 2x (menu|shortcut)`, `speed: 2x in play`,
 `speed: 1x while not in play (2x chosen)`, `speed: 1x while voice 36 plays (2x chosen)` (the first 8, then every 100th), and with the 10 s lines
-`window: speed 2x: 1198 of 1200 steps made, 2.00 times the disc's speed; a picture after each of 598
-groups of steps, 600 periods in all and 2 at the longest; 1 groups short of steps`, only when a faster group ran. The 10 s line's vsyncs count every step.
+`window: speed 2x: 1198 of 1200 steps made, 2.00 times the disc's speed; 598 groups of
+steps, 600 periods in all and 2 at the longest; 1 groups short of steps, 0 of one step (too long for
+any speed to gain)`, only when a faster group ran. The 10 s line's vsyncs count every step.
 
 ## Presentation
 

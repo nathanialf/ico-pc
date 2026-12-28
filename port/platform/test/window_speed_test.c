@@ -247,14 +247,17 @@ static void test_steps(void)
     const unsigned calls = s_skipCalls;
     CHECK(pump(&c, 0) == 1 && group(&t, t) == 1, "the script's scene: one");
     CHECK(s_skipCalls == calls, "1x never touches the audio");
+    CHECK(!window_speed_pause(5 * MS) && !window_speed_grouped(), "1x: a pause waits for the pace");
     enable_game_pause = 1;
     CHECK(pump(&c, 0) == 3 && group(&t, t) == 3, "and three again");
     /* the scene begins in a group's first step: the group ends there */
     window_speed_start(t, 0);
     t += 2 * MS;
     CHECK(window_speed_more(t, t - 2 * MS, PERIOD, 0, 0), "a further step");
+    CHECK(window_speed_pause(0), "a pause in a group is handed over at once");
     scpBoyControlReadDisable = 1;
     CHECK(pump(&c, 0) == 1, "the controls went in it");
+    CHECK(window_speed_pause(0), "and still, the group being open");
     t += 2 * MS;
     CHECK(!window_speed_more(t, t - 4 * MS, PERIOD, 0, 0) && !s_skip, "the group ends");
     scpBoyControlReadDisable = 0;
@@ -264,17 +267,18 @@ static void test_steps(void)
     unsigned heard = 1, steps = 1;
 
     window_speed_start(t, 0);
-    t += 7 * MS;
+    t += 15 * MS;
     while (window_speed_more(t, due, PERIOD, 0, 0)) {
         CHECK(window_speed_quiet() == s_skip, "the audio and the popups' clock together");
         heard += s_skip ? 0u : 1u;
         steps++;
-        t += 7 * MS;
+        t += 15 * MS;
     }
+    CHECK(window_speed_grouped(), "its frame is not held back");
     CHECK(window_speed_periods() > 1 && heard == window_speed_periods() &&
               steps > window_speed_periods() && !s_skip,
           "%u steps, %u vsyncs heard in %u periods", steps, heard, window_speed_periods());
-    CHECK(window_speed_step_ns() == 7 * MS, "one step's time");
+    CHECK(window_speed_step_ns() == 15 * MS, "one step's time");
     /* Original's gate: a picture still under way holds no faster step, and at 1x
        it is asked as before */
     CHECK(window_speed_leave(0, true) && !window_speed_leave(1, true) &&
@@ -309,11 +313,14 @@ static void test_glue(void)
     const char *more = strstr(pace, "if (window_speed_more(now, s_deadline, window_period_ns(hz), "
                                     "window_speed_picture_ns(),\n                          "
                                     "rd_thread_read_wait_ns())) {");
-    const char *paced = strstr(pace, "if (window_speed_steps() > 1) {\n        "
+    const char *pause =
+        strstr(pace, "if (s_pres.pausePendingNs && window_speed_pause(s_pres.pausePendingNs)) {");
+    const char *paced = strstr(pace, "if (window_speed_grouped()) {\n        "
                                      "window_speed_paced(window_period_ns(hz));");
     const char *present = strstr(pace, "window_present_pace(hz);");
-    const char *start =
-        strstr(pace, "window_speed_start(s_pres.paceEnd, rd_thread_read_wait_ns());");
+    const char *start = strstr(pace, "window_speed_start(s_pres.paceEnd - s_pres.pausePendingNs, "
+                                     "rd_thread_read_wait_ns());");
+    CHECK(pause != NULL && pause < more, "a rebuild's pause before the group counts its time");
     CHECK(more != NULL && paced != NULL && present != NULL && start != NULL && more < paced &&
               paced < present && present < start,
           "asked before the pace, its periods passed, the next step timed from its end");
@@ -347,6 +354,9 @@ static void test_glue(void)
               strstr(src, "if (window_speed_periods() > 1u) {\n        return PACE_RT_MISS;") !=
                   NULL,
           "no frame twice while the game is short of time");
+    CHECK(strstr(src, ".skippedLast = window_speed_grouped() ||") != NULL &&
+              strstr(src, ".heldNext = window_speed_grouped() ||") != NULL,
+          "a group's frame is neither held nor skipped");
 }
 
 int main(void)
