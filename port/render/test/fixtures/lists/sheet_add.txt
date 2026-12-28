@@ -3,6 +3,7 @@
 # "The additive sheets within 2 levels left out") against every sheet drawn, at the Pixel 4 XL's
 # setting.  A name a line.  One fixture keeps the test under its time budget.
 #
-# the deja vu frame: 40 meshes at FIX 0 in list 5 (Cs FIX + Cd among them), the aura's paste on SCENE
-# in list 8
-fx-deja
+# the title at 05:50: 22 meshes at FIX 0 in list 5, 12 of them reaching the picture (the cull leaves
+# out the rest before the unit; it leaves out all 40 of fx-deja's, rd_batch_cull.h), cleanUpFB's
+# sprites on SCENE in list 7
+fx-title-0550
