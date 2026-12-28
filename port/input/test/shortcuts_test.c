@@ -61,9 +61,9 @@ static void test_latch(void)
     CHECK(ico_shortcuts_take(&pos) == 8u && pos == 0);
     CHECK(ico_shortcuts_presses(1) == 1 && ico_shortcuts_presses(2) == 1 &&
           ico_shortcuts_presses(3) == 2 && ico_shortcuts_presses(4) == 0);
-    /* bits past the five are not shortcuts */
+    /* bits past the six are not shortcuts */
     CHECK(ico_shortcuts_note(0, 0) == 0);
-    CHECK(ico_shortcuts_note(32u | 64u, 32u) == 0 && ico_shortcuts_take(&pos) == 0 && pos == 0);
+    CHECK(ico_shortcuts_note(64u | 128u, 64u) == 0 && ico_shortcuts_take(&pos) == 0 && pos == 0);
     /* reset: back to the start */
     ico_shortcuts_reset();
     CHECK(ico_shortcuts_presses(0) == 0 && ico_shortcuts_take(NULL) == 0);
@@ -84,7 +84,9 @@ static void test_lines(void)
     CHECK(strcmp(ico_shortcut_log_name(0), "save state") == 0 &&
           strcmp(ico_shortcut_log_name(1), "quick save") == 0 &&
           strcmp(ico_shortcut_log_name(4), "achievements page") == 0 &&
-          strcmp(ico_shortcut_log_name(5), "?") == 0);
+          strcmp(ico_shortcut_log_name(5), "fast forward") == 0 &&
+          strcmp(ico_shortcut_title(5), "Fast forward") == 0 &&
+          strcmp(ico_shortcut_log_name(6), "?") == 0);
     CHECK(strcmp(ico_shortcut_title(1), "Quick save") == 0 &&
           strcmp(ico_shortcut_title(2), "Load state") == 0 &&
           strcmp(ico_shortcut_title(3), "Save states page") == 0 &&
@@ -99,13 +101,13 @@ static void test_text(void)
     ico_bindings_defaults(&b);
     ico_shortcuts_text(&b, buf, sizeof(buf));
     CHECK(strcmp(buf, "save state F5, quick save F7, load state F9, save states page F6, "
-                      "achievements page none") == 0);
+                      "achievements page none, fast forward F8") == 0);
     b.gp[ICO_T_ACH_PAGE][0] = ICO_GP_BACK;
     b.mouse[ICO_T_STATE_SAVE][0] = 4;
-    b.kb[ICO_T_STATE_SAVE][1] = ICO_KEY_F8;
+    b.kb[ICO_T_STATE_SAVE][1] = ICO_KEY_F10;
     ico_shortcuts_text(&b, buf, sizeof(buf));
-    CHECK(strcmp(buf, "save state F5 / F8 / mouse x1, quick save F7, load state F9, "
-                      "save states page F6, achievements page pad back") == 0);
+    CHECK(strcmp(buf, "save state F5 / F10 / mouse x1, quick save F7, load state F9, "
+                      "save states page F6, achievements page pad back, fast forward F8") == 0);
     /* too small: cut, still terminated */
     ico_shortcuts_text(&b, buf, 12);
     CHECK(strlen(buf) == 11 && strncmp(buf, "save state ", 11) == 0);
@@ -114,7 +116,7 @@ static void test_text(void)
     ico_bindings_defaults(&b);
     CHECK(ico_shortcuts_log(&b) == 1);
     CHECK(ico_shortcuts_log(&b) == 0);
-    b.kb[ICO_T_ACH_PAGE][0] = ICO_KEY_F8;
+    b.kb[ICO_T_ACH_PAGE][0] = ICO_KEY_F10;
     CHECK(ico_shortcuts_log(&b) == 1 && ico_shortcuts_log(&b) == 0);
 }
 

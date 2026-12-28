@@ -915,6 +915,7 @@ typedef enum UiSettingsOpt {
     /* [gameplay] zoom_keep_on_cut: Off/On, Gameplay > Cutscenes; not on the
        North American disc nor the 2001 previews (settings_zoom_keep.h) */
     UI_OPT_ZOOM_KEEP,
+    UI_OPT_GAME_SPEED,  /* [gameplay] game_speed: 1x to 4x (port/game/game_speed.h) */
     UI_OPT_SECOND_CARD, /* [gameplay] second_memory_card: a card in port 1 */
     UI_OPT_FILM_EFFECT, /* the game's optionScreenMode 0..4, once cleared */
     UI_OPT_PLAYERS,     /* the game's girlControlMode, 1 or 2, once cleared */

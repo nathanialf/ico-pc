@@ -78,6 +78,7 @@ defaults are [CONFIG.md](CONFIG.md#gameplay)'s; the differences from the PS2 are
 | `[gameplay] hold_type` | `mcard.c`, `layout_action.c`, `settings.c` |
 | `[gameplay] zoom_type` | `zoom_toggle.c`, from `camera-root.c` and `camera-ico2.c` |
 | `[gameplay] zoom_keep_on_cut` | `zoom_toggle.c` (`ico_zoom_cut`), from `camera-root.c` (the European body) |
+| `[gameplay] game_speed`, `fast_forward_speed` | `game_speed.c`; the window's side in [DISPLAY.md](DISPLAY.md#game-speed) |
 | `[gameplay] camera_reset` | `camera_reset.c`, from `camera-ico2.c` |
 | `[gameplay] yorda_look` | `yorda_look.c`, from `yorda_look_live.c` (`trace_host.c`) |
 | `[variants] *` (Gameplay, Gameplay > Chains, Gameplay > Cutscenes, the Debug menu; the ten difficulty rows are the journey's record, read through `variants.c`) | `port/game/variants.c`; the game hooks in `debug.c`, `enemy.c`, `enemy_act.c`, `queen.c`, `lws_kyomi.c`, `girl.c`, `commonact.c`, `boyact.c`, `weapon.c` ([Game variants](#game-variants)); `settings.c` (the Debug menu row); `gamestate.c` (the achievements rule) |
@@ -1123,6 +1124,7 @@ hold the rest.
 | Customize > Shadows: No Shadows | W | W | W | W | W | W | W | the hooks of [No Shadows](#no-shadows) in every disc copy (the June 2001 demo's own final-fight route; its spiders still come out); `no_shadows_disc_<slug>`, `no_shadows_census` |
 | Gameplay: Skip the opening | W | W | W | W | W | W | W | `kanbanBootMain`/`_jun26`, `actOpDemo01`/`_ntsc`/`_aug6jun26`; `kanban_boot_<slug>`, `settings_extra_<slug>` |
 | Gameplay: Second memory card | W | W | W | W | W | W | W | no game hook: port 1's folder (`ico_host_saves2_dir`, `memcard2-preview` on the preview); every disc's `_la_memory_card_check` (and `_jun26`) reads both ports when a save or load screen opens; `save_<slug>`, `settings_discs_<slug>` |
+| Gameplay: Game speed | W | W | W | W | W | W | W | no game hook: the host's steps a period ([DISPLAY.md](DISPLAY.md#game-speed)); `speed_group`, `settings_discs_<slug>` |
 | Gameplay: Film effect (pause, once cleared) | W | W | W | H | H | H | W | `has_film_effect` (no `film_noise` in the 2001 stage tables, `reel_row` -1); `settings_discs` |
 | Gameplay: Players (pause, once cleared) | W | W | W | W | W | W | W | the 2001 arms carry the European second-pad branches ([Players on the 2001 discs](#players-on-the-2001-discs)); the count kept per save beside the card there (`[players]`); `settings_discs`, `options_<slug>` |
 | Audio: Sound output | W | W | W | W | W | W | W | `soundOutputModeSet` on every disc; `options_<slug>` |

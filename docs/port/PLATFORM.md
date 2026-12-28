@@ -1450,9 +1450,9 @@ The window build's diagnostic keys are free of SDL so a unit test checks them
   the tick before: ...)`).
 - **Shift+F12** in photo mode: the aspect sweep, the paused frame rendered at 4:3, 16:9, 32:9,
   48:9 and 60:9 into `sweep-<time>.zip` (`ico_sweep_zip`).
-- **The shortcuts** (F5, F7, F9 and F6 by default; [INPUT.md](INPUT.md#the-shortcuts)): Save state,
-  Quick save, Load state, the Save states page and the Achievements page are binding rows, not window keys
-  (`hotkeys.c` does not take F5, F6, F7 or F9). Their presses come from the bindings' step
+- **The shortcuts** (F5, F7, F9, F6 and F8 by default; [INPUT.md](INPUT.md#the-shortcuts)): Save state,
+  Quick save, Load state, the Save states page, the Achievements page and Fast forward are binding rows, not window keys
+  (`hotkeys.c` does not take F5 to F9). Their presses come from the bindings' step
   (`port/input/shortcuts.h`), and `shortcut_dispatch` (`port/platform/window_host.c`, the main pump
   only, right after `ico_input_sdl_update`) acts on them: nothing while
   `ui_settings_shortcut_blocked` gives a reason; outside play a press from a face or d-pad source

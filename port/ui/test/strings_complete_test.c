@@ -319,7 +319,7 @@ static void testTables(void)
        Quick save, Load state, Save states page, Achievements page), the eight tables in
        their own words; the community tables English (NULL) or the
        translator's words */
-    for (int id = UI_STR_REMAP_SHORTCUTS; id <= UI_STR_REMAP_ACH_PAGE; id++) {
+    for (int id = UI_STR_REMAP_SHORTCUTS; id <= UI_STR_REMAP_FAST_FORWARD; id++) {
         for (int l = 0; l < UI_LANG_TABLES; l++) {
             const int community = l >= UI_LANG_COMMUNITY_FIRST;
             const char *row = kTables[l][id];

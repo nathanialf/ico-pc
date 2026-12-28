@@ -20,6 +20,7 @@
  * loads in a row leave one.  CPU only. */
 #include "settings_fixture.h"
 #include "settings_states_key.h"
+#include "game_speed.h"
 #include "shortcuts.h"
 #include "state.h"
 #include "state_keys.h"
@@ -33,7 +34,8 @@ enum {
     QUICK = 1u << (ICO_T_QUICK_SAVE - ICO_T_SHORTCUT_FIRST),
     LOAD = 1u << (ICO_T_STATE_LOAD - ICO_T_SHORTCUT_FIRST),
     PAGE = 1u << (ICO_T_STATES_PAGE - ICO_T_SHORTCUT_FIRST),
-    ACH = 1u << (ICO_T_ACH_PAGE - ICO_T_SHORTCUT_FIRST)
+    ACH = 1u << (ICO_T_ACH_PAGE - ICO_T_SHORTCUT_FIRST),
+    FAST = 1u << (ICO_T_FAST_FORWARD - ICO_T_SHORTCUT_FIRST)
 };
 
 /* ------------------------------------------------------- the test's host */
@@ -508,6 +510,23 @@ static void testLoad(void)
     s_loadWaits = 0;
 }
 
+/* Fast forward: in play the speed chosen last and 1x in turn, no pause, no
+   menu; outside play and while a save is under way the press is dropped */
+static void testFastForward(void)
+{
+    start(11);
+    ico_game_speed_set(3, ICO_GAME_SPEED_BY_MENU);
+    CHECK(pump(FAST, 0, 1, 0) == 0 && ico_game_speed() == 1, "3x to 1x (%d)", ico_game_speed());
+    CHECK(pump(FAST, 0, 1, 0) == 0 && ico_game_speed() == 3, "and back (%d)", ico_game_speed());
+    CHECK(pump(FAST, FAST, 1, 0) == 0 && ico_game_speed() == 1, "a face button in play");
+    CHECK(pump(FAST, 0, 0, 0) == 0 && ico_game_speed() == 1, "outside play: no change");
+    CHECK(current_layout_id == fxLayout(54) && s_notices == 0 && s_saves == 0,
+          "play goes on, nothing else done");
+    s_loadWaits = 1;
+    CHECK(pump(FAST, 0, 1, 0) == 0 && ico_game_speed() == 1, "a load waits: dropped");
+    s_loadWaits = 0;
+}
+
 /* Save state: on the pause menu and the pages over it alone, as it always
    was; in play its notice and no pause */
 static void testSaveState(void)
@@ -784,6 +803,7 @@ int main(int argc, char **argv)
     testRefused();
     testBusy();
     testLoad();
+    testFastForward();
     testSaveState();
     testSavedFades();
     testNotice();

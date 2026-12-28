@@ -47,6 +47,7 @@
 #include "settings_difficulty.h" /* the New Game draft's rows on Customize's pages */
 #include "settings_unused.h"     /* Extras > Unused content's host */
 #include "settings_variants.h"   /* the game variants rows' values, notes and rule */
+#include "game_speed.h"          /* Gameplay > Game speed */
 #include "settings_zoom_keep.h"  /* Gameplay > Cutscenes > Keep zoom between shots */
 #include "settings_journey.h"    /* the pause menu's journey lines */
 #include "settings_dev_rows.h"   /* Developer's two Off/On rows */
@@ -2039,6 +2040,9 @@ static const char *rawValue(int opt, char *buf, unsigned size)
         return onOff(ico_opt_zoom_keep_on_cut()); /* [gameplay] zoom_keep_on_cut */
     case UI_OPT_SECOND_CARD:
         return onOff(ico_opt_second_memory_card());
+    case UI_OPT_GAME_SPEED:
+        snprintf(buf, size, "%dx", ico_game_speed());
+        return buf;
     case UI_OPT_LANGUAGE:
         return ui__language_value();
     case UI_OPT_MENU_LANGUAGE: {
@@ -2777,6 +2781,10 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         ico_config_set_bool("gameplay.second_memory_card", ico_opt_second_memory_card());
         s_dirtyConfig = 1;
         break;
+    case UI_OPT_GAME_SPEED:
+        ico_game_speed_step(dir);
+        s_dirtyConfig = 1;
+        break;
     case UI_OPT_LANGUAGE:
         ui__language_step(dir); /* settings_language.c, every disc */
         ui_settings_apply_language();
@@ -3327,6 +3335,7 @@ static void buildOptionPage(int id, int header, const int *opts, const int *strs
     case UI_PAGE_GAMEPLAY:
         addNote(pg, UI_OPT_DOOR_FIX, UI_STR_OPT_DOOR_FIX_NOTE);
         addNote(pg, UI_OPT_SECOND_CARD, UI_STR_OPT_SECOND_CARD_NOTE);
+        addNote(pg, UI_OPT_GAME_SPEED, UI_STR_GAME_SPEED_NOTE);
         addNote(pg, UI_OPT_PLAYERS, UI_STR_PLAYERS_NOTE);
         addNote(pg, UI_OPT_VAR_SWORD_COLOUR, UI_STR_OPT_VAR_SWORD_COLOUR_NOTE);
         addNote(pg, UI_OPT_VAR_WEAPON, UI_STR_OPT_VAR_WEAPON_NOTE);
@@ -3888,23 +3897,25 @@ static void build(void)
        Touch screen pattern).  The rows a journey's difficulty holds are the
        New Game's Customize pages' (settings_difficulty.c); from the pause
        menu the Difficulty link opens them read-only */
-    static const int gameOpts[] = {UI_OPT_STICK_FIX,   UI_OPT_DOOR_FIX, UI_OPT_SECOND_CARD,
-                                   UI_OPT_FILM_EFFECT, UI_OPT_PLAYERS,  UI_OPT_VAR_SWORD_COLOUR,
-                                   UI_OPT_VAR_WEAPON,  UI_OPT_LINK,     UI_OPT_LINK,
-                                   UI_OPT_LINK,        UI_OPT_BACK};
-    static const int gameStrs[] = {UI_STR_OPT_STICK_FIX,
-                                   UI_STR_OPT_DOOR_FIX,
-                                   UI_STR_OPT_SECOND_CARD,
-                                   UI_STR_OPT_FILM_EFFECT,
-                                   UI_STR_OPT_PLAYERS,
-                                   UI_STR_OPT_VAR_SWORD_COLOUR,
-                                   UI_STR_OPT_VAR_WEAPON,
-                                   UI_STR_SECTION_CHAINS,
-                                   UI_STR_SECTION_CUTSCENES,
-                                   UI_STR_DIFF_LINK,
-                                   UI_STR_BACK};
+    static const int gameOpts[] = {UI_OPT_STICK_FIX,
+                                   UI_OPT_DOOR_FIX,
+                                   UI_OPT_SECOND_CARD,
+                                   UI_OPT_GAME_SPEED,
+                                   UI_OPT_FILM_EFFECT,
+                                   UI_OPT_PLAYERS,
+                                   UI_OPT_VAR_SWORD_COLOUR,
+                                   UI_OPT_VAR_WEAPON,
+                                   UI_OPT_LINK,
+                                   UI_OPT_LINK,
+                                   UI_OPT_LINK,
+                                   UI_OPT_BACK};
+    static const int gameStrs[] = {
+        UI_STR_OPT_STICK_FIX,        UI_STR_OPT_DOOR_FIX,    UI_STR_OPT_SECOND_CARD,
+        UI_STR_OPT_GAME_SPEED,       UI_STR_OPT_FILM_EFFECT, UI_STR_OPT_PLAYERS,
+        UI_STR_OPT_VAR_SWORD_COLOUR, UI_STR_OPT_VAR_WEAPON,  UI_STR_SECTION_CHAINS,
+        UI_STR_SECTION_CUTSCENES,    UI_STR_DIFF_LINK,       UI_STR_BACK};
     static const int gameLinks[] = {
-        -1, -1, -1, -1, -1, -1, -1, UI_PAGE_CHAINS, UI_PAGE_CUTSCENES, UI_PAGE_CUSTOMIZE, -1};
+        -1, -1, -1, -1, -1, -1, -1, -1, UI_PAGE_CHAINS, UI_PAGE_CUTSCENES, UI_PAGE_CUSTOMIZE, -1};
     /* Gameplay > Chains: the chains Ico lets down for her and how they swing
        (the [variants] chain rows) */
     static const int chainOpts[] = {UI_OPT_NATURAL_CHAINS, UI_OPT_VAR_CHAIN_SPEED,

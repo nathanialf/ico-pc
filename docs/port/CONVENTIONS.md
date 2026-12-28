@@ -176,6 +176,7 @@ colon; a test's own lines start with the test's name.
 | `photo:`, `credits:`, `appearance:`, `achievements:`, `options:`, `model_viewer:`, `stats:`, `camera:` | `port/game` (`stats:` from `gamestate.c`, `camera:` from `camera_wall_stage.c`) |
 | `ui:`, `settings:`, `gallery:`, `extras:` | `port/ui` |
 | `shortcut:` | the shortcuts' lines: a press dropped (`port/platform/window_shortcuts.c`), Quick save in play (`port/ui/settings_states_key.c`), the Save states page's (`port/ui/settings.c` `ui_settings_states_key`, `settings_states.c`) and the Achievements page's (`port/ui/settings_pause_rows.c`); their presses are `input:` lines |
+| `speed:` | Game speed: each change with who made it (`port/game/game_speed.c`) and when it applies (`port/platform/window_speed.c`) |
 | `backup:` | Options > Extras > Back up your data and Restore from a backup: `port/platform/backup_host.c`, and `main_host.c` at the start (`apply_restore`) |
 
 The player guides quote some of these lines (`textures:` and `models:` in

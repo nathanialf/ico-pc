@@ -31,6 +31,7 @@
 #ifndef PORT_UI_UI_FPS_H
 #define PORT_UI_UI_FPS_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -52,9 +53,19 @@ void ui_fps_present(void);
    a sign of a reset).  Any thread. */
 void ui_fps_gap(void);
 
-/* The counter on the output (ui_host.c's top overlay callback, when the
-   option is on), in the form ui_fps_outlined says. */
+/* The counter on the output, or a faster game's mark (ui_host.c's top overlay
+   callback, when the option is on or the game runs faster), in the form
+   ui_fps_outlined says. */
 void ui_fps_draw_overlay(const struct RdOverlayCtx *ctx);
+
+/* The speed the game runs at (port/platform/window_speed.h): above 1 its mark
+   ("2x") stands in the counter's place, after the number while the counter
+   is on, alone while it is off. */
+void ui_fps_set_speed(int speed);
+int ui_fps_speed(void);
+/* The words: "60 fps", "60 fps  2x", "2x", or "" (n 0: no number; speed 1:
+   no mark). */
+void ui_fps_words(char *buf, size_t size, int n, int speed);
 
 /* The counter's form (ui_fps_text.c).  1: the menus' lettering, light
    letters in the menus' dark outline (menu_font.h ui_draw_menu_text, as the

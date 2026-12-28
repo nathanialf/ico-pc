@@ -13,7 +13,6 @@
 #include "diag_host.h"
 #include "fps_counter.h"
 #include "gpu_hang.h"
-#include "strings.h"
 #include "touch_ui.h"
 #include "video_options.h"
 
@@ -89,17 +88,28 @@ static void pxToGrid(const RdOverlayCtx *ctx, float px, float py, float *gx, flo
     *gy = (py - (float)ctx->box.y) * 448.0f / bh + 2.0f;
 }
 
+static void fps_draw_words(const RdOverlayCtx *ctx, const char *text, int outlined);
+
 void ui_fps_draw_overlay(const RdOverlayCtx *ctx)
 {
-    ui_fps_draw_counter(ctx, fps_value(&s_fps), ui_fps_outlined());
+    char text[40];
+
+    ui_fps_words(text, sizeof(text), ico_video_show_fps() ? fps_value(&s_fps) : 0, ui_fps_speed());
+    fps_draw_words(ctx, text, ui_fps_outlined());
 }
 
 void ui_fps_draw_counter(const RdOverlayCtx *ctx, int n, int outlined)
 {
-    char text[24];
+    char text[40];
 
-    if (!ctx || n <= 0 || ctx->outW == 0 || ctx->outH == 0 || ctx->box.w == 0 || ctx->box.h == 0 ||
-        !ui_font_init()) {
+    ui_fps_words(text, sizeof(text), n, 1);
+    fps_draw_words(ctx, text, outlined);
+}
+
+static void fps_draw_words(const RdOverlayCtx *ctx, const char *text, int outlined)
+{
+    if (!ctx || text[0] == '\0' || ctx->outW == 0 || ctx->outH == 0 || ctx->box.w == 0 ||
+        ctx->box.h == 0 || !ui_font_init()) {
         return;
     }
     const float outH = (float)ctx->outH, bw = (float)ctx->box.w, bh = (float)ctx->box.h;
@@ -108,7 +118,6 @@ void ui_fps_draw_counter(const RdOverlayCtx *ctx, int n, int outlined)
 
     margin = margin < MARGIN_MIN ? MARGIN_MIN : margin;
     emPx = emPx < MIN_PX ? MIN_PX : emPx;
-    snprintf(text, sizeof(text), "%d %s", n, ui_str(UI_STR_FPS_UNIT));
     ui_begin_overlay(ctx);
     float size = emPx * 448.0f / bh, gx, gy;
     const float floorSize = SHRINK_MIN_PX * 448.0f / bh;

@@ -978,6 +978,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_REMAP_STATE_LOAD] = ("ステートを読み込み"),
     [UI_STR_REMAP_STATES_PAGE] = ("セーブステート画面"),
     [UI_STR_REMAP_ACH_PAGE] = ("実績画面"),
+    [UI_STR_REMAP_FAST_FORWARD] = ("倍速"),
     [UI_STR_GRAPHICS_RESTART_REFUSED] =
         ("レンダラーを切り替えるとゲームが再起動しますが、この場面は保存できません。タイトル画面で切り替えてください。"),
     [UI_STR_START_PICK] = "ICOのディスクイメージを選んでください",
@@ -1003,4 +1004,7 @@ const char *const ui_strings_ja[UI_STR_COUNT] = {
     [UI_STR_STATES_ACT_BACK_NOTE] =
         "クイックセーブで置きかわったステートを元に戻します。今のステートも同じように残ります。",
     [UI_STR_STATES_BROUGHT_BACK] = "スロット%dを前のステートに戻しました",
+    [UI_STR_OPT_GAME_SPEED] = ("ゲームの速さ"),
+    [UI_STR_GAME_SPEED_NOTE] =
+        ("プレイ中のゲームの速さです。ムービーとメニューはいつもの速さのままです。ショートカットの倍速でオンとオフを切り替えられます。"),
 };

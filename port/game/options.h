@@ -68,6 +68,10 @@
  *                                 shot change (the European body's
  *                                 look-around; zoom_toggle.h ico_zoom_cut);
  *                                 a pad-recording key
+ *   [gameplay] game_speed, fast_forward_speed
+ *                          1, 2  the game's speed, 1 to 4 times, and what the
+ *                                 Fast forward shortcut turns on
+ *                                 (game_speed.h, which has their accessors)
  *   [gameplay] camera_reset
  *                          "off"  "on": a press of R3 puts the player's
  *                                 look-around back on the boy at once

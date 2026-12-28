@@ -1126,4 +1126,8 @@ const char *const ui_strings_ru_bobttz[UI_STR_COUNT] = {
     [UI_STR_STATES_BROUGHT_BACK] = NULL, /* "Slot %d has its earlier state again" */
     [UI_STR_REMAP_QUICK_SAVE] = NULL,    /* "Quick save" */
     [UI_STR_STATES_QUICK_HINT] = NULL,   /* "Quick save saves while you play." */
+    [UI_STR_OPT_GAME_SPEED] = NULL,      /* "Game speed" */
+    /* "How fast the game runs while you play. Cutscenes, menus and films keep their own speed. The Fast forward shortcut switches it on and off." */
+    [UI_STR_GAME_SPEED_NOTE] = NULL,
+    [UI_STR_REMAP_FAST_FORWARD] = NULL, /* "Fast forward" */
 };

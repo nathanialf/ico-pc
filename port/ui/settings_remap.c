@@ -86,6 +86,7 @@ void ui__remap_target_name(int t, char *buf, unsigned size)
     case ICO_T_STATE_LOAD:
     case ICO_T_STATES_PAGE:
     case ICO_T_ACH_PAGE:
+    case ICO_T_FAST_FORWARD:
         snprintf(buf, size, "%s",
                  ui_str((UiStrId)(UI_STR_REMAP_STATE_SAVE + t - ICO_T_SHORTCUT_FIRST)));
         return;
@@ -174,8 +175,8 @@ static const int kRemapPadOrder[UI__REMAP_PAD_ROWS] = {
     ICO_T_RIGHT,     ICO_T_LSTICK_UP,   ICO_T_LSTICK_DOWN, ICO_T_LSTICK_LEFT, ICO_T_LSTICK_RIGHT,
     ICO_T_RSTICK_UP, ICO_T_RSTICK_DOWN, ICO_T_RSTICK_LEFT, ICO_T_RSTICK_RIGHT};
 
-_Static_assert(UI_STR_REMAP_ACH_PAGE - UI_STR_REMAP_STATE_SAVE == ICO_T_SHORTCUTS - 1 &&
-                   ICO_T_ACH_PAGE - ICO_T_SHORTCUT_FIRST == ICO_T_SHORTCUTS - 1,
+_Static_assert(UI_STR_REMAP_FAST_FORWARD - UI_STR_REMAP_STATE_SAVE == ICO_T_SHORTCUTS - 1 &&
+                   ICO_T_FAST_FORWARD - ICO_T_SHORTCUT_FIRST == ICO_T_SHORTCUTS - 1,
                "the shortcut rows' names follow the targets");
 
 int ui__remap_items(int hints)

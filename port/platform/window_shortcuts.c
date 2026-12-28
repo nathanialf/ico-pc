@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 
+#include "game_speed.h"          /* Fast forward */
 #include "settings.h"            /* ui_settings_states_key, _achievements_key, _shortcut_blocked */
 #include "settings_states_key.h" /* the Quick save shortcut in play */
 #include "shortcuts.h"
@@ -43,6 +44,10 @@ int window_shortcuts_act(unsigned bits, unsigned positional, int inPlay)
         if (why == NULL) {
             why = ico_shortcut_menu_reason(n, inPlay, (positional & (1u << n)) != 0);
         }
+        if (why == NULL && !inPlay && ICO_T_SHORTCUT_FIRST + n == ICO_T_FAST_FORWARD) {
+            /* a switch nobody would see until play goes on */
+            why = "the game runs faster in play only";
+        }
         if (why != NULL) {
             if (ico_shortcuts_line_due(++s_ignored)) {
                 fprintf(stderr, "shortcut: %s ignored: %s\n", ico_shortcut_title(n), why);
@@ -62,6 +67,9 @@ int window_shortcuts_act(unsigned bits, unsigned positional, int inPlay)
             break;
         case ICO_T_STATES_PAGE:
             tap |= ui_settings_states_key(inPlay);
+            break;
+        case ICO_T_FAST_FORWARD:
+            (void)ico_game_speed_toggle();
             break;
         default:
             tap |= ui_settings_achievements_key(inPlay);

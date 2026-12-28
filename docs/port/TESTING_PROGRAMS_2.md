@@ -306,6 +306,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   Japanese and North American discs (the frame-rate formula their builds use) and 12 on the
   European disc (`stage_disp`).
 
+- `game_speed_test.c` (`game_speed`): Game speed's keys, the row's step around both ways, Fast
+  forward's switch and the speed chosen last over a save and a reload, values outside, and neither
+  key in `ICO_SIM_KEYS` (a text scan).
+
 ## port/input/test
 
 - `key_hold_test.c`: a key pressed and let go before the game read the pad
@@ -989,6 +993,12 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   line word for word and taken per block; in every device class on the Adreno 740 classes (on
   Android), not applicable elsewhere.
 
+- `speed_group_test.c` (`speed_group`): the game steps of one pace over a loop on a clock of its
+  own: 1x begins every step at the same nanosecond as the loop without the rule (50 and 59.94 Hz,
+  quick, slow, with hitches); 2x to 4x make that many steps a pace at the same paces; a device with
+  time for 2.5 steps; a step over the period; the switch in a group; Original's due time and one
+  picture a group; the block's words.
+
 ## port/rhi/test
 
 - `rhi_vk_test.c`, its `waitSubmittedCell` (`rhi_vk`; the `_vk11` and `_vk10` runs take its
@@ -1307,15 +1317,17 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   switching the movement off, Left turning it off; `settings_test.c`'s Developer page lists seven
   rows, Back included; `settings_discs_test.c` shows the row on every disc with Developer mode
   and walks Remap controls to its end: after the right stick's Right the Shortcuts heading passed
-  and its five rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
-  defaults straight after Achievements page on ntsc, aug6 and jun26 (`settings_discs`,
+  and its six rows, then Ask Yorda for a hint on the hint discs (pal, jpn, kor, cn), Reset to
+  defaults straight after Fast forward on ntsc, aug6 and jun26 (`settings_discs`,
   `settings_discs_<slug>`); `strings_complete_test.c` checks the three new strings, and the
   shortcuts' six, in the eight tables. `settings_test.c`'s `testRemapShortcuts` (`settings` and
-  each disc's): the page's order (24 pad rows, the heading, the five shortcuts, the hint where the
+  each disc's): the page's order (24 pad rows, the heading, the six shortcuts, the hint where the
   disc has hints, Reset, Back), every target once, the six labels within the 180-unit label
   column in the eight languages, the cursor passing the heading both ways, F8 captured for
   Achievements page and written as `achievements_page = "F8"`, Square clearing Save state
   (`state_save = "none"`), Reset putting F5 back.
+- `settings_extra_test.c`'s `testGameSpeedRow`: Options > Gameplay > Game speed from the title and
+  the pause menu: 1x, Right to 2x with its key, note and saved file, Left around to 4x.
 - `settings_extra_test.c`'s `testScroll` (the Options window, [UI.md](UI.md#the-window)): Controls
   from the pause menu, with a touch screen, opens at the top with the down mark only (Effects and Display fit in the window and do not scroll); Down on the window's last row scrolls one
   row, Up on its first scrolls back; Up on the first row wraps to Back and Up on Back shows the end
@@ -1968,7 +1980,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   and bytes, one dump a press, what comes later added after it, the notice after both, a frame too large to
   copy, a tick before that cannot be copied, a zip that cannot be written (`window_pictures`; the window build).
 - `settings_state_key_test.c` (`settings_state_key`, `_jpn`, `_kor`, `_cn`, `_ntsc`, `_aug6`,
-  `_jun26`): what the five shortcuts do by where the game is
+  `_jun26`): what the six shortcuts do by where the game is (`testFastForward`: 1x and the chosen speed in turn, nothing outside play)
   (`window_shortcuts.c`, `settings_states_key.c`) with the real rules of `state_rules.c`: play, the
   pause menu, Options, the Save states page, the title, a scene, a movie, a room change, the disc and
   the card busy, Permadeath, photo mode, a test room, off; key repeat and two shortcuts in one step.

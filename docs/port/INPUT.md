@@ -417,7 +417,7 @@ same on every platform and live as config text, parsed by the same code as a pla
 The rows live in `[input.kb]`, `[input.mouse]` and `[input.pad]`, one key per target name (`l2`,
 `r2`, `l1`, `r1`, `triangle`, `circle`, `cross`, `square`, `select`, `l3`, `r3`, `start`, `up`,
 `right`, `down`, `left`, `lstick_up` .. `rstick_right`, `hint`, an action: see below, and the five
-shortcuts `state_save`, `quick_save`, `state_load`, `states_page`, `achievements_page`: [The
+shortcuts `state_save`, `quick_save`, `state_load`, `states_page`, `achievements_page`, `fast_forward`: [The
 shortcuts](#the-shortcuts)), the value a name, a comma list or an
 array of names, or `"none"`; `[input.kb]` also has `walk`. `[input.kb2]` holds Yorda's keys (her
 rows' target names, the d-pad's and `walk`, keys only, every row empty by default) and `[input] keyboard_p2`
@@ -461,18 +461,20 @@ apart from `bindings.c` so that a build without `config.toml` does not pull in t
 
 ### The shortcuts
 
-Five targets after `hint` are actions of the port, not pad buttons (`port/input/input.h`,
+Six targets after `hint` are actions of the port, not pad buttons (`port/input/input.h`,
 `ICO_T_SHORTCUT_FIRST` .. `ICO_T_SHORTCUT_FIRST + ICO_T_SHORTCUTS - 1`): `state_save` (on the
 pause menu), `quick_save` (in play too), `state_load` (all three save states' slot 1, one constant:
-`port/platform/state.h` `ICO_STATE_SHORTCUT_SLOT`), `states_page` (the Save states page) and
-`achievements_page` (the Achievements page). Their defaults are `[input.kb]` `state_save = "F5"`,
-`quick_save = "F7"`, `state_load = "F9"` and `states_page = "F6"`; the Achievements page has none, and no shortcut has a
+`port/platform/state.h` `ICO_STATE_SHORTCUT_SLOT`), `states_page` (the Save states page),
+`achievements_page` (the Achievements page) and `fast_forward` (Game speed on and off,
+[DISPLAY.md](DISPLAY.md#game-speed)). Their defaults are `[input.kb]` `state_save = "F5"`,
+`quick_save = "F7"`, `state_load = "F9"`, `states_page = "F6"` and `fast_forward = "F8"`; the Achievements page has none, and no shortcut has a
 mouse or gamepad default (`default_text`). Options > Controls > Remap controls lists them under the
 heading "Shortcuts" ([UI.md](UI.md)). A file that never changed them gains no line: the writer
 writes a row only when it differs from the default or the file names it (`ico_input_write_bindings`).
 `quick_save` came later than the other rows: a file with no `kb.quick_save` line that gives F7 to
 another action, to `walk` or to Yorda's keys keeps that, and the row has no key
-(`port/input/input_config.c` `quick_save_default`: `input: quick save has no key: ...`).
+(`port/input/input_config.c` `late_row_default`: `input: quick save has no key: ...`).
+`fast_forward` and its F8, later still, follow the same rule.
 Yorda's keys have no shortcut rows (`ico_kb2_row_read` refuses them: `input: ignoring
 "kb2.state_save" ...`).
 
@@ -505,11 +507,12 @@ save goes to `ui_state_key_press` (`port/ui/settings_states_key.h`: in play a pa
 few ticks with the menu not drawn, the save there and play again) and Load state to `ico_state_request_load_key`, whose own rules and notices
 decide ([PLATFORM.md](PLATFORM.md#the-save-state-quick-save-and-load-state-shortcuts)); the two pages go to `ui_settings_states_key` /
 `ui_settings_achievements_key`, and when that asks for Start (in play) the window taps it through
-the Escape latch (below). On Android the pages open as on a computer (a controller's button, or a
+the Escape latch (below). Fast forward goes to `ico_game_speed_toggle` (`port/game/game_speed.h`) in
+play and is dropped elsewhere (`shortcut: Fast forward ignored: the game runs faster in play only`). On Android the pages open as on a computer (a controller's button, or a
 hardware keyboard's key).
 
 The log lines: `input: shortcuts: save state F5, quick save F7, load state F9, save states page F6,
-achievements page none` at start and after a remap that changed them is saved (keys by name, `mouse <button>`,
+achievements page none, fast forward F8` at start and after a remap that changed them is saved (keys by name, `mouse <button>`,
 `pad <source>`, several joined by ` / `; written only when the text changed:
 `ico_shortcuts_log`); `input: shortcut <name> pressed (<keyboard|mouse|pad> <source>) (<n> this
 run)` for each press; `shortcut: <Name> ignored: <why>` for a press dropped by the rules above; the

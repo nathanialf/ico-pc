@@ -802,6 +802,9 @@ const char *const
                 "Diese Version des Spiels gibt keine Hinweise, also ändert das nichts.",
             [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
                 "In dieser Version des Spiels kann man sich in Zwischensequenzen nicht umsehen, also ändert das nichts. Die Erfolge bleiben aktiv.",
+            [UI_STR_OPT_GAME_SPEED] = ("Spieltempo"),
+            [UI_STR_GAME_SPEED_NOTE] =
+                ("Wie schnell das Spiel läuft, während du spielst. Zwischensequenzen, Menüs und Filme behalten ihr Tempo. Die Taste Vorspulen schaltet es ein und aus."),
             [UI_STR_OPT_ZOOM_KEEP] = "Zoom zwischen Schnitten halten",
             [UI_STR_ZOOM_KEEP_NOTE] =
                 ("In Zwischensequenzen bleibt ein mit R2 gehaltener (oder mit Umschalten "
@@ -1013,6 +1016,7 @@ const char *const
             [UI_STR_REMAP_STATE_LOAD] = ("Zustand laden"),
             [UI_STR_REMAP_STATES_PAGE] = ("Seite Spielzustände"),
             [UI_STR_REMAP_ACH_PAGE] = ("Seite Erfolge"),
+            [UI_STR_REMAP_FAST_FORWARD] = ("Vorspulen"),
             [UI_STR_GRAPHICS_RESTART_REFUSED] =
                 ("Ein Wechsel des Renderers startet das Spiel neu, und dieser Moment kann nicht gesichert werden. Wechsle ihn im Titelbildschirm."),
             [UI_STR_START_PICK] = "Wähle dein ICO-Disc-Image",

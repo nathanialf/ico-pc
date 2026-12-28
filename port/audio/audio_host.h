@@ -45,6 +45,11 @@ void ico_audio_host_init(void);
    the pull path: nothing rendered; the watchdog below runs.  Either way
    the voices-cut line (ico_audio_host_set_stage). */
 void ico_audio_host_vsync(int hz);
+/* 1: the game steps that follow are a faster game's further steps of one
+   period (port/platform/window_speed.h) and ico_audio_host_vsync does
+   nothing, so on both clocks the audio has one vsync a period; 0: every
+   step's vsync again.  Called between two steps. */
+void ico_audio_host_skip_vsync(int on);
 
 /* --- The output's clock ------------------------------------------------------ */
 

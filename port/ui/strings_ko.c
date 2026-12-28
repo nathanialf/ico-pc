@@ -775,6 +775,9 @@ const char *const
                 [UI_STR_OPT_VAR_NO_HINTS_NOTE_2001] = "이 버전에는 힌트가 없어서 효과가 없습니다.",
                 [UI_STR_OPT_VAR_NO_LOOK_NOTE_2001] =
                     "이 버전은 컷신 중에 둘러볼 수 없어서 효과가 없습니다. 업적은 그대로 유지됩니다.",
+                [UI_STR_OPT_GAME_SPEED] = ("게임 속도"),
+                [UI_STR_GAME_SPEED_NOTE] =
+                    ("플레이 중의 게임 속도입니다. 컷신과 메뉴와 영상은 원래 속도 그대로입니다. 빨리 감기 단축키로 켜기와 끄기를 바꿉니다."),
                 [UI_STR_OPT_ZOOM_KEEP] = "장면이 바뀌어도 줌 유지",
                 [UI_STR_ZOOM_KEEP_NOTE] =
                     "컷신 중에 R2를 누르고 있는(또는 전환으로 켜 놓은) 줌이 장면이 바뀌어도 원래대로 돌아가지 않습니다.",
@@ -988,6 +991,7 @@ const char *const
                 [UI_STR_REMAP_STATE_LOAD] = ("상태 불러오기"),
                 [UI_STR_REMAP_STATES_PAGE] = ("저장 상태 화면"),
                 [UI_STR_REMAP_ACH_PAGE] = ("업적 화면"),
+                [UI_STR_REMAP_FAST_FORWARD] = ("빨리 감기"),
                 [UI_STR_GRAPHICS_RESTART_REFUSED] =
                     ("렌더러를 바꾸면 게임이 다시 시작되지만 지금 이 순간은 저장할 수 없습니다. 타이틀 화면에서 바꾸세요."),
                 [UI_STR_START_PICK] = "ICO 디스크 이미지를 선택하세요",

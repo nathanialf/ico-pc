@@ -1132,6 +1132,9 @@ count alone. On both clocks `ico_audio_host_vsync` first hands that count to the
 (`ico_audio_sdl_game_step`): the game's frames, which the device's render may lead by its bound at
 most ([The pull path](#the-pull-path)).
 
+A faster game ([DISPLAY.md](DISPLAY.md#game-speed)) runs several steps a period;
+`ico_audio_host_skip_vsync` leaves out the further steps' vsyncs, so either clock sees one a period.
+
 ### The output's clock
 
 `ico_audio_host_init` chooses once (`port/audio/audio_host.h`, the mode; `port/audio/volume.c`

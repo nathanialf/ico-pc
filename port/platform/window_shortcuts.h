@@ -2,7 +2,8 @@
  * port/platform/window_shortcuts.h
  *
  * What each shortcut press does (port/input/shortcuts.h: Save state, Quick
- * save, Load state, the Save states page, the Achievements page), by where the game is.
+ * save, Load state, the Save states page, the Achievements page, Fast forward),
+ * by where the game is.
  * window_host.c takes the presses once a pump and taps Start when asked; no
  * SDL here, so ctest window_shortcuts drives it over fakes.
  */
