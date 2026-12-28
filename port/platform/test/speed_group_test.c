@@ -296,8 +296,8 @@ static Rate rate_of(int factor, unsigned n, uint64_t period, const Device *d)
     const unsigned count = n > 1 ? n : 1;
     const uint64_t begin = 1000 * MS;
     Window w = {begin, d->hand * US, d->reads * US, 0, 0, 0, 0};
-    const PaceLockIo io = {&w,   w_now, w_present, w_sleep,  NULL,
-                           NULL, NULL,  NULL,      w_waited, w_waited};
+    const PaceLockIo io = {&w,   w_now, w_present, w_sleep,  NULL, NULL,
+                           NULL, NULL,  w_waited,  w_waited, NULL, NULL};
     PaceLock L;
     SpeedGroup g;
     unsigned steps = 0, late = 0, heard = 0, paces = 0;
@@ -470,8 +470,8 @@ static void test_pass(void)
     /* slots of 16.6667 ms and a third: the fractions kept */
     PaceLock a, b;
     Window w = {1000 * MS, 0, 0, 0, 0, 0, 0};
-    const PaceLockIo io = {&w,   w_now, w_present, w_sleep,  NULL,
-                           NULL, NULL,  NULL,      w_waited, w_waited};
+    const PaceLockIo io = {&w,   w_now, w_present, w_sleep,  NULL, NULL,
+                           NULL, NULL,  w_waited,  w_waited, NULL, NULL};
     uint64_t due = 0;
 
     memset(&a, 0, sizeof(a));

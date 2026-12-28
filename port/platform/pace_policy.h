@@ -827,6 +827,8 @@ typedef struct PaceIntervals {
  */
 #define PACE_LOCK_TRACE_FIRST 48
 #define PACE_LOCK_DEBT_VSYNCS 6
+/* presents whose id is still to come: a vsync's at 480 Hz; the oldest goes */
+#define PACE_LOCK_WAITING 8
 /* a measured rate block for the audio needs this many steps */
 #define PACE_LOCK_RATE_MIN_STEPS 100
 /* the display clock's loop */
@@ -957,6 +959,14 @@ typedef struct PaceLock {
     unsigned seenNoTime;        /* presents the clock saw on the screen at a time not known */
     double lat[PACE_GRID_RING]; /* the run: from a slot to the refresh that showed it */
     unsigned latCount, latNext;
+    /* presents whose id is still to come (PaceLockIo.presentNo), oldest
+       first: the number, the slot, nudgeSum and the trace's entry then, and
+       whether it began half a slot late */
+    uint32_t waitNo[PACE_LOCK_WAITING];
+    double waitSlot[PACE_LOCK_WAITING], waitNudge[PACE_LOCK_WAITING];
+    unsigned waitTrace[PACE_LOCK_WAITING];
+    bool waitLate[PACE_LOCK_WAITING];
+    unsigned waitCount;
     unsigned late, early; /* pictures a refresh later or earlier than the run */
     int away;             /* the way the wanted offset moves (+1 later, -1 earlier, 0 none) */
     double awayMoved;     /* how far it moved that way (half a refresh at most) */
@@ -1058,6 +1068,14 @@ typedef struct PaceLockIo {
        given its whole time: the present allowance's excuse.  NULL: the
        allowance is not judged (it stays n) */
     uint64_t (*displayWaited)(void *user, uint64_t costNs);
+    /* a present made on another thread after `present` returned (the display
+       clock alone; both NULL: presentId answers right after every one).
+       presentNo: the last present's number where its id comes later, 0
+       where presentId has it.  idTake: the next one made since, oldest
+       first: its number, its id and how long it took from the call to its
+       end; 1 one taken, 0 none yet */
+    uint32_t (*presentNo)(void *user);
+    int (*idTake)(void *user, uint32_t *no, uint64_t *id, uint64_t *tookNs);
 } PaceLockIo;
 
 /* One simulated vsync under the lock (L->n > 0), called right after its
@@ -1161,6 +1179,21 @@ typedef enum PaceSkip {
  * dropped, only presents. */
 PaceSkip pace_late_skip(bool newFrame, bool skippedLast, bool paceSlow, uint64_t nowNs,
                         uint64_t deadlineNs, uint64_t periodNs);
+
+/* Until when a present waits for the render thread still on the picture
+ * before, past which it is left out (render_thread.c rt_host_idle).  On the
+ * timer path the step's deadline.  Under the vsync lock deadlineNs is when
+ * the step was due, and the wait goes on to where pace_late_skip leaves a
+ * new frame out, a period past the step's end: the render thread's job
+ * holds the display's own wait there (a present or an acquire), and on a
+ * quick device whose steps drift against the refresh it can end just past
+ * the step.  The limit is a time on the lock's grid, which goes on by a
+ * period a step whatever the pictures take, so the waits up to it do not
+ * add up: the game is late by a period at most and keeps its speed */
+static inline uint64_t pace_present_until(uint64_t deadlineNs, uint64_t periodNs, bool locked)
+{
+    return deadlineNs + (locked ? 2u * periodNs : 0u);
+}
 
 /* pace_late_skip's skippedLast: a frame was left unpresented and none
  * presented since (skipOpen; a present closes it), and it was an older frame

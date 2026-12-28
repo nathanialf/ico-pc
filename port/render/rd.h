@@ -1259,7 +1259,7 @@ void rd_set_probe_fn(void (*fn)(const char *name));
  * before to end, its present included, first: an acquire never waits
  * behind a present inside a picture's reads.  Without the render thread,
  * with it parked or in sync, with a capture or blended dump armed, under
- * rd_submit_hold, and under [dev] original_async = false
+ * and under [dev] original_async = false
  * (ICO_RD_ORIGINAL_ASYNC=0) the frame is replayed inside the step, the
  * game thread waiting, as without a gate.
  *

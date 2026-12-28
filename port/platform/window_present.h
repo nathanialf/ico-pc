@@ -96,10 +96,15 @@ typedef struct WindowPres {
     int presentModeApply; /* the lock wants another present mode: ico_window_pace applies it */
     int timingUse;        /* rhi_present_timing_use as last set (presents carry ids) */
     PaceLock lock;
-    unsigned lockN;       /* n the lock was started with (0: not locked at the last vsync) */
-    Uint64 lockRefresh;   /* the refresh it was started with */
-    int lockMailbox;      /* the swapchain was in mailbox mode when it started */
-    int lockClock;        /* PaceLock.clock last logged */
+    unsigned lockN;     /* n the lock was started with (0: not locked at the last vsync) */
+    Uint64 lockRefresh; /* the refresh it was started with */
+    int lockMailbox;    /* the swapchain was in mailbox mode when it started */
+    int lockClock;      /* PaceLock.clock last logged */
+    /* the last present that showed nothing was left out (rd_submit.h
+       rd_present_left_out), and the lock's of those: of a frame already
+       shown, of a new one */
+    bool leftOut;
+    unsigned lockLeftOut[2];
     int offScreen;        /* the window minimised, hidden, occluded or 0x0 (window_off_screen) */
     uint32_t heldFrame;   /* a new frame pace_fifo_hold held back (+1; 0: none) */
     unsigned lockResyncs; /* lock.resyncs already counted in statResyncs */

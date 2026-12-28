@@ -100,7 +100,7 @@ static RdStats s_rSnap;  /* as its last reads' end left them */
 static RdStats s_view;   /* rd_get_stats's answer on the game thread */
 
 /* the game thread's: the picture handed over (one at a time), its
- * result, rd_submit_hold, the waits for the picture before */
+ * result, the waits for the picture before */
 typedef struct Tramp {
     void (*fn)(void *arg);
     void *arg;
@@ -128,13 +128,14 @@ typedef struct PresentArgs {
     /* the drain's start (the alpha's sample) and end (the hand-over) for
      * the evenness line (rd_even.h), 0 when not handed over */
     double askMs, handMs;
+    uint32_t no; /* its number (rd_present_posted_no), 0 when not handed over */
     /* the three rules' alphas for the on-glass line (rd_pace_rules.h) */
     RdRuleNote rules;
 } PresentArgs;
 
 static PresentArgs s_picPresent;
 static Tramp s_picTramp;
-static bool s_async, s_asyncPresent, s_lastOk = true, s_hold;
+static bool s_async, s_asyncPresent, s_lastOk = true;
 static uint64_t s_waitedNs;
 /* the frame of the last present rd_present_post made (0: none since the
  * host came): a present of another frame is a new frame's, for the 10 s
@@ -678,11 +679,6 @@ uint32_t rd_thread_failed_presents(void)
     return s_failedPresents;
 }
 
-void rd_submit_hold(bool wait)
-{
-    s_hold = wait;
-}
-
 bool rd_submit_async(void)
 {
     return s_async;
@@ -1132,7 +1128,7 @@ static bool replayFrameOn(const RdFrame *f, int keep, bool present)
  * every picture under a host whose posts all wait (sync) */
 static bool pictureWaits(void)
 {
-    return s_hold || s_host.sync || rd__capture_armed() || rd__blended_dump_armed();
+    return s_host.sync || rd__capture_armed() || rd__blended_dump_armed();
 }
 
 /* the picture before finished: its result, the wait counted (the
@@ -1333,6 +1329,59 @@ bool rd__thread_in_step_now(void)
 static _Thread_local bool t_rawSet;
 static _Thread_local double t_raw, t_gap[2];
 
+/* The presents handed over, numbered, and the ids the backend gave them
+ * (rd_submit.h rd_present_id_take): noted on the thread that presents, taken
+ * by the game thread.  Two are in flight at most, one on each thread */
+#define PRESENT_IDS 8u
+static uint32_t s_presentNos, s_postedNo;
+static double s_presentAskMs[PRESENT_IDS]; /* by number; written before its post */
+static RdPresentId s_ids[PRESENT_IDS];     /* under lk() */
+static uint32_t s_idHead, s_idCount;
+static _Thread_local uint32_t t_presentNo;
+
+uint32_t rd__present_no(void)
+{
+    return t_presentNo;
+}
+
+void rd__present_id_note(uint32_t no, uint64_t before)
+{
+    const uint64_t id = rhi_present_last_id();
+    if (no == 0 || id == 0 || id == before) {
+        return; /* not handed over, or no image was queued with an id */
+    }
+    const double ms = rd__now_ms() - s_presentAskMs[no % PRESENT_IDS];
+    lk();
+    if (s_idCount == PRESENT_IDS) {
+        s_idHead = (s_idHead + 1u) % PRESENT_IDS; /* nobody takes them: the oldest goes */
+        s_idCount--;
+    }
+    s_ids[(s_idHead + s_idCount++) % PRESENT_IDS] =
+        (RdPresentId){no, id, ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u};
+    ulk();
+}
+
+uint32_t rd_present_posted_no(void)
+{
+    return s_postedNo;
+}
+
+bool rd_present_id_take(RdPresentId *out)
+{
+    if (!s_on) {
+        return false;
+    }
+    lk();
+    const bool have = s_idCount != 0;
+    if (have) {
+        *out = s_ids[s_idHead];
+        s_idHead = (s_idHead + 1u) % PRESENT_IDS;
+        s_idCount--;
+    }
+    ulk();
+    return have;
+}
+
 static void presentJob(void *arg)
 {
     PresentArgs *p = arg;
@@ -1344,7 +1393,9 @@ static void presentJob(void *arg)
     t_gap[1] = p->gap[1];
     rd_even_hand_note(p->askMs, p->handMs); /* for the replay's record */
     rd_pace_rules_note(&p->rules);
+    t_presentNo = p->no;
     p->ok = rd_present(p->alpha);
+    t_presentNo = 0;
     rd_even_hand_note(0.0, 0.0);
     rd_pace_rules_note(NULL);
     t_rawSet = set;
@@ -1486,28 +1537,42 @@ static void presentDrain(bool fresh)
  * game's next step comes first, and the next present draws the newest
  * frames.  Nothing is queued: one picture is handed over at a time.  Never
  * where every picture is wanted (a host without the wait: the replay tool,
- * the tests; a capture armed, rd_submit_hold) */
+ * the tests; a capture armed) */
+static bool s_leftOutNow; /* the last present asked for was (rd_present_left_out) */
+
 static bool leftOut(void)
 {
     if (!rd__beside_on() || s_host.idle == NULL || pictureWaits() || !rd_interpolation_active()) {
         return false;
     }
-    const double t0 = rd__now_ms();
-    if (s_host.idle(s_host.user)) {
-        const uint64_t ns = (uint64_t)((rd__now_ms() - t0) * 1e6);
-        s_waitedNs += ns; /* the picture before's, as the drain's wait below */
+    uint64_t ns = 0;
+    const bool idle = s_host.idle(s_host.user, &ns);
+    /* the picture before's, as the drain's wait below: no part of what this
+       call itself costs (window_present.c handCost) */
+    s_waitedNs += ns;
+    if (idle) {
         s_idleNs = ns;
         return false;
     }
     lk();
     s_block.leftOut++;
-    s_block.leftOutMs += rd__now_ms() - t0;
+    s_block.leftOutMs += (double)ns / 1e6;
     ulk();
+    s_leftOutNow = true;
     return true;
+}
+
+bool rd_present_left_out(void)
+{
+    const bool out = s_leftOutNow;
+    s_leftOutNow = false;
+    return out;
 }
 
 bool rd_present_post(float alpha)
 {
+    s_leftOutNow = false;
+    s_postedNo = 0;
     if (s_on && t_onR == 0) {
         if (rd__video_late_busy()) {
             /* a movie's late field is on the render thread (rd_video.c "late
@@ -1550,18 +1615,22 @@ bool rd_present_post(float alpha)
      * callbacks share port/ui's font state with the step's own text
      * (rd_present.c s_pre) */
     rd__overlay_hand_over();
-    s_picPresent =
-        (PresentArgs){alpha, 0.0, {0.0, 0.0}, false, s_drainAtMs, s_drainEndMs, RD_RULE_NOTE_NONE};
+    s_picPresent = (PresentArgs){alpha,       0.0,          {0.0, 0.0}, false,
+                                 s_drainAtMs, s_drainEndMs, 0,          RD_RULE_NOTE_NONE};
     s_picPresent.raw = rd__present_clock_take(s_picPresent.gap);
     presentRebase(&s_picPresent, cur->number, cur->keep != 0u);
     s_picTramp = (Tramp){presentJob, &s_picPresent, !wait, NULL};
     rd__velocity_hand_over(); /* the last cut closed, for the job's rd__velocity_shown */
     if (!wait) {
+        s_presentNos += s_presentNos == UINT32_MAX ? 2u : 1u; /* 0 is none */
+        s_picPresent.no = s_presentNos;
+        s_presentAskMs[s_presentNos % PRESENT_IDS] = s_drainAtMs;
         handOver(cur);
     }
     if (s_host.post(s_host.user, pictureTramp, &s_picTramp, true, wait)) {
         s_async = !wait;
         s_asyncPresent = !wait;
+        s_postedNo = s_picPresent.no;
         if (wait) {
             s_lastOk = s_picPresent.ok;
             return s_picPresent.ok;
@@ -1572,6 +1641,7 @@ bool rd_present_post(float alpha)
         giveBack();
     }
     retireDrain();
+    s_picPresent.no = 0;
     presentJob(&s_picPresent);
     if (!s_async) {
         rd__overlay_hand_over_drop(); /* no picture handed over holds it */
@@ -1726,17 +1796,21 @@ void rd__thread_local_idle_ms(double ms)
     s_locIdleMs = ms;
 }
 
-static bool locIdle(void *u)
+static bool locIdle(void *u, uint64_t *waitedNs)
 {
     (void)u;
     const double t0 = ico_thread_now_ms();
-    bool idle;
-    do {
+    *waitedNs = 0;
+    for (;;) {
         ico_mutex_lock(s_loc.m);
-        idle = s_loc.done == s_loc.posted;
+        const bool idle = s_loc.done == s_loc.posted;
         ico_mutex_unlock(s_loc.m);
-    } while (!idle && ico_thread_now_ms() - t0 < s_locIdleMs);
-    return idle;
+        const double ms = ico_thread_now_ms() - t0;
+        if (idle || ms >= s_locIdleMs) {
+            return idle;
+        }
+        *waitedNs = (uint64_t)(ms * 1e6) + 1u; /* busy at the first look: it waited */
+    }
 }
 
 /* the RHI call guard: a call from any other thread waits for the jobs;

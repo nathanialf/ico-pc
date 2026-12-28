@@ -31,6 +31,7 @@
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_tex.h"
+#include "rd_submit.h"
 #include "rd_thread.h"
 
 static int s_fail;
@@ -402,6 +403,7 @@ static void leftRun(uint8_t *px, size_t cap, bool held, int more)
     if (held) {
         CHECK(untilSet(&s_held), "left out: the first picture did not begin");
     }
+    const uint64_t waited = rd_submit_waited_ns();
     for (int k = 0; k < more; k++) {
         step(k + 2);
         if (held) {
@@ -410,14 +412,29 @@ static void leftRun(uint8_t *px, size_t cap, bool held, int more)
         }
     }
     if (held) {
+        CHECK(rd_present_left_out() && !rd_present_left_out(),
+              "left out: the last present does not say so once");
         rd_thread_block_take(&b);
+        /* the waits for the picture before are in the time a caller takes off
+           a present's own cost, those of the presents left out too */
+        CHECK((double)(rd_submit_waited_ns() - waited) / 1e6 >= b.leftOutMs * 0.99 &&
+                  b.leftOutMs > 0.0,
+              "left out: %.3f ms waited, %.3f counted", b.leftOutMs,
+              (double)(rd_submit_waited_ns() - waited) / 1e6);
         CHECK(b.leftOut == (unsigned)more && b.readWaits == 0,
               "left out: %u presents of %d, %u read waits", b.leftOut, more, b.readWaits);
     }
     letGo();
     (void)rd_thread_drain();
     CHECK(rd_present_post(0.5f), "left out: the next picture was not made");
+    CHECK(!rd_present_left_out(), "left out: a picture made says it was left out");
     (void)rd_thread_drain();
+    if (held) {
+        /* the render thread idle at the first look: no wait is counted */
+        rd_thread_block_take(&b);
+        CHECK(b.freshWaits + b.furtherWaits == 0, "left out: %u waits counted with nothing busy",
+              b.freshWaits + b.furtherWaits);
+    }
     CHECK(rd__read_target(rd_target(RD_TARGET_DISPLAY), px, cap, &w, &h),
           "left out: DISPLAY not read");
     freeAssets();

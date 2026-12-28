@@ -1032,6 +1032,10 @@ static RdTex store(uint32_t id, uint32_t gen, int texa, const RdTexImage *ims, u
         j->chain = malloc(bytes ? bytes : 1);
     }
     const StoreCommit now = {j, smp != NULL, smp ? (uint32_t)smp->tex1Lod : 0u};
+    /* a picture kept back goes first: its reads are open from here, so the
+       test below says whether the change is kept, and the caller's bytes are
+       taken now where it is */
+    rd__picture_go();
     RdTexRec *rec = rd__tex_rec(e->tex.id);
     if (rec) {
         rec->own = j->n < 2 ? RD_TEX_OWN_NO : RD_TEX_OWN_UNKNOWN;

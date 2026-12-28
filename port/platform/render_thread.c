@@ -1609,19 +1609,23 @@ static uint64_t rt_host_drain(void *u)
 }
 
 /* rd_thread.h RdThreadHost.idle, before a present: the render thread waited
-   for to the end of the step the present is made in.  The deadline is that
-   end on the timer path; under the vsync lock it is when the step was due
-   and moves on after the present (window_present.c) */
-static bool rt_host_idle(void *u)
+   for up to pace_policy.h pace_present_until */
+static bool rt_host_idle(void *u, uint64_t *waitedNs)
 {
     const int hz = g_windowPres.paceHz;
     const Uint64 period = hz > 0 ? 1000000000ull / (Uint64)hz : 0;
+    const Uint64 until = pace_present_until(g_windowDeadline, period, g_windowPres.lockN != 0);
 
     (void)u;
-    if (s_rt.mode == FM_MODE_SYNC) {
-        return true;
+    *waitedNs = 0;
+    if (s_rt.mode == FM_MODE_SYNC || ico_render_thread_wait_idle(0)) {
+        return true; /* idle at the first look: no wait */
     }
-    return ico_render_thread_wait_idle(g_windowDeadline + (g_windowPres.lockN != 0 ? period : 0));
+    const Uint64 t0 = SDL_GetTicksNS();
+    const bool idle = ico_render_thread_wait_idle(until);
+
+    *waitedNs = SDL_GetTicksNS() - t0;
+    return idle;
 }
 
 /* the submit thread's first call (rd_submit_thread.h): this thread's priority */

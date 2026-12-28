@@ -84,6 +84,7 @@ typedef struct RdSubmitJob {
     /* the present's desired time (the even cadence's, rd_pace_even.h; the
        display's clock, ms; 0 none): rhi_present_desire before it */
     double desiredMs;
+    uint32_t presentNo; /* the present's number (rd_submit.h rd_present_posted_no) */
     /* what the job gave the GPU's end first's verdict while it was not
        taken (rd_submit_thread.c tail; RD_GF_*, RD_GF_NONE where the verdict
        was taken or is not wanted) and, for RD_GF_UNKNOWN, the failed wait's

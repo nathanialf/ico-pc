@@ -3219,7 +3219,9 @@ void rd__present_record(RhiCommandList cl)
 void rd__present_finish(void)
 {
     if (s_window && s_backbuffer.id) {
+        const uint64_t before = rhi_present_last_id();
         rhi_present();
+        rd__present_id_note(rd__present_no(), before);
     }
 }
 

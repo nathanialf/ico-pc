@@ -579,10 +579,6 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
        layers collected before the hand-over) */
     const uint64_t guardWait0 = ico_render_thread_guard_ns();
 
-    /* under the vsync lock with the display's timing the lock reads the
-       present's id right after it: those pictures wait for their present
-       on the render thread */
-    rd_submit_hold(s_pres.timingUse != 0);
     rhi_get_stats(&before);
     Uint64 t0 = SDL_GetTicksNS();
     ico_diag_present_enter();
@@ -645,7 +641,11 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
     }
     s_pres.stepCallNs += s_pres.cost;
     if (!ok) {
-        s_pres.stepHeldNs += s_pres.cost;
+        /* left out: the render thread still on the picture before at the
+           step's end (rd_thread.h "a slow picture"); the wait for it is no
+           cost of this present's */
+        s_pres.leftOut = rd_present_left_out();
+        s_pres.stepHeldNs += s_pres.leftOut ? s_pres.handCost : s_pres.cost;
         return 0;
     }
     /* how long it waited: the backend's own blocked time in it (Vulkan:
@@ -733,7 +733,10 @@ static bool lock_io_present(void *u, float a)
     const LockIoCtx *c = u;
 
     /* its waits: present_once (lockWaitNs, displayWaitNs) */
+    const bool fresh = s_pres.presentedFrame != s_pres.frame;
+
     if (!present_once(a, c->refresh, c->period)) {
+        s_pres.lockLeftOut[fresh ? 1 : 0] += s_pres.leftOut ? 1u : 0u;
         return false;
     }
     /* the timer path's late skip closes with any present (pace_late_skip):
@@ -819,6 +822,28 @@ static uint64_t lock_io_present_id(void *u)
 {
     (void)u;
     return rhi_present_last_id();
+}
+
+/* a picture handed over: its present is made on another thread, and its id
+   comes with one of the next vsyncs (rd_submit.h rd_present_id_take) */
+static uint32_t lock_io_present_no(void *u)
+{
+    (void)u;
+    return rd_present_posted_no();
+}
+
+static int lock_io_id_take(void *u, uint32_t *no, uint64_t *id, uint64_t *tookNs)
+{
+    RdPresentId p;
+
+    (void)u;
+    if (!rd_present_id_take(&p)) {
+        return 0;
+    }
+    *no = p.no;
+    *id = p.id;
+    *tookNs = p.tookNs;
+    return 1;
 }
 
 static int lock_io_shown(void *u, uint64_t *id, uint64_t *ns)
@@ -911,7 +936,9 @@ static void pace_locked(unsigned n, Uint64 period)
                            clock ? lock_io_shown : NULL,
                            lock_io_vblank,
                            lock_io_waited,
-                           lock_io_display_waited};
+                           lock_io_display_waited,
+                           clock ? lock_io_present_no : NULL,
+                           clock ? lock_io_id_take : NULL};
     char words[256];
 
     ctx.refresh = window_refresh_ns(period);
@@ -1001,12 +1028,15 @@ static void pace_locked(unsigned n, Uint64 period)
        found nothing to show, a movie, has none) */
     const unsigned lateAt = s_pres.lock.skippedLate, refusedAt = s_pres.lock.budget.refused;
     const unsigned behindAt = s_pres.lock.skipped, offAt = s_pres.lock.unshown;
+    const unsigned outAt = s_pres.lockLeftOut[0], newOutAt = s_pres.lockLeftOut[1];
 
     s_deadline = pace_lock_vsync(&s_pres.lock, &io, newFrame != 0);
     lock_rows(true, PIC_RULE_LOCK_LATE_SKIP, s_pres.lock.skippedLate, lateAt);
     lock_rows(false, PIC_RULE_LOCK_ALLOWANCE, s_pres.lock.budget.refused, refusedAt);
     lock_rows(false, PIC_RULE_LOCK_BEHIND, s_pres.lock.skipped, behindAt);
     lock_rows(false, PIC_RULE_LOCK_OFF_SCREEN, s_pres.lock.unshown, offAt);
+    lock_rows(false, PIC_RULE_LOCK_NOT_IDLE, s_pres.lockLeftOut[0], outAt);
+    lock_rows(true, PIC_RULE_LOCK_NEW_NOT_IDLE, s_pres.lockLeftOut[1], newOutAt);
     /* the lock's step (pace_lock_vsync) */
     budget_lines(&s_pres.lock.budget, drops, climbs, s_pres.lock.budget.pacedChanges,
                  (Uint64)(s_pres.lock.slotNs * (double)s_pres.lock.n));
@@ -1610,8 +1640,13 @@ void window_present_pace(int hz)
             picShown++;
         }
         if (!ok) {
-            /* a movie on the output, or nothing closed yet: no row */
-            picWhy = PIC_RULE_NONE;
+            /* the render thread still on the picture before at the
+               deadline (rd_present_left_out), as the idle ask's; else a movie
+               on the output, or nothing closed yet: no row */
+            picWhy = !s_pres.leftOut ? PIC_RULE_NONE
+                     : fresh         ? PIC_RULE_NEW_NOT_IDLE
+                                     : PIC_RULE_NOT_IDLE;
+            picNew = s_pres.leftOut && fresh;
             if (now < s_deadline) {
                 SDL_DelayPrecise(s_deadline - now);
                 slept = true;

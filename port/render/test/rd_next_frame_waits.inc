@@ -5,8 +5,9 @@
  *   waits    a call beside a picture's reads.  At Original and at 60 every
  *            one returns with them open, a pack's texture and mesh too
  *            (rd_beside.h); a state load ends them.  Under ICO_RD_DECOUPLE=0
- *            the calls of the next frame go on beside a walk under Original
- *            alone, and the others end the reads at both
+ *            the calls of the next frame that change nothing the picture
+ *            reads go on beside a walk under Original alone, and the others
+ *            end the reads at both
  *   evicted  the interpolation on and the mesh registry full: the render
  *            thread's scratch meshes take none of the game's slots, so the
  *            oldest mesh is still there and rewritten beside the picture; the
@@ -306,7 +307,10 @@ static void waits(bool original, bool off)
             CHECK(rd_present_post(0.5f), "waits: the present was not made");
         }
         CHECK(untilSet(&s_started), "waits, %s: the picture did not begin", mode);
-        const bool beside = off ? original && i < (int)CALLS_BESIDE : i != CALL_STATE;
+        /* the switch keeps no rewrite: it waits as the others that change
+           what the picture reads */
+        const bool beside =
+            off ? original && i < (int)CALLS_BESIDE && i != CALL_REWRITE : i != CALL_STATE;
         if (!beside) {
             go();
         }

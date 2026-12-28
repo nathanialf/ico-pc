@@ -49,7 +49,7 @@
  *   which pictures  only a picture handed over without waiting (rd_thread.h
  *                   the hand-over), with no capture to finish
  *                   (rd__capture_pending); every picture that waits for its
- *                   end (sync, rd_submit_hold, a capture, the blended dump,
+ *                   end (sync, a capture, the blended dump,
  *                   rd__replay_frame) and every picture made on the game
  *                   thread (the render thread parked, no host) is ended,
  *                   submitted and presented where it was made, as before.

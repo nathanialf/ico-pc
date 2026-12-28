@@ -586,7 +586,8 @@ static int s_vblank(void *u, uint64_t *ns)
 /* steps vsyncs, each 3 ms of work; returns the last due time */
 static uint64_t synth_run(PaceLock *L, Synth *d, unsigned vsyncs)
 {
-    const PaceLockIo io = {d, s_now, s_present, s_sleep, NULL, NULL, NULL, s_vblank, NULL, NULL};
+    const PaceLockIo io = {d,    s_now,    s_present, s_sleep, NULL, NULL,
+                           NULL, s_vblank, NULL,      NULL,    NULL, NULL};
     uint64_t due = 0;
 
     for (unsigned v = 0; v < vsyncs; v++) {

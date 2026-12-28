@@ -298,13 +298,33 @@ static void body(int step, RdTarget temp)
 
 /* ------------------------------------------------------------ the order */
 
+#define ORDER_CACHE_ID 0x7002u
+
+/* the texture the pictures draw as s_tex[1], from the texture cache: its
+ * next generation from src, and src written over right after the call, as
+ * the game's own memory is */
+static void orderStore(uint8_t *src, uint32_t gen, const char *name)
+{
+    RdTexImage im;
+    memset(&im, 0, sizeof(im));
+    im.w = im.h = 64;
+    im.psm = RDTEX_PSMCT32;
+    im.pixels = src;
+    texels(src, gen);
+    s_tex[1] = rdtex_store(ORDER_CACHE_ID, gen, RDTEX_TEXA_REPLAY, &im, NULL, "next frame order");
+    CHECK(s_tex[1].id != 0, "%s: generation %u was not stored", name, gen);
+    memset(src, 0xEE, 64 * 64 * 4);
+}
+
 /* ORDER_FRAMES steps, DISPLAY of each picture into px (cap bytes each) read
    after the next step's changes; pictures held back when go */
 static void orderRun(uint8_t *px, size_t cap, bool go, const char *name)
 {
-    static uint8_t tx[64 * 64 * 4];
+    static uint8_t tx[64 * 64 * 4], cached[64 * 64 * 4];
     uint32_t w = 0, h = 0;
     makeAssets();
+    rd_destroy_texture(s_tex[1]);
+    orderStore(cached, 1, name);
     RdTarget t = openFrame();
     for (int k = 0; k < ORDER_FRAMES; k++) {
         body(k, t);
@@ -312,6 +332,9 @@ static void orderRun(uint8_t *px, size_t cap, bool go, const char *name)
         if (k % 3 == 2) {
             texels(tx, (uint32_t)(k + 2)); /* the picture closed drew the old texels */
             rd_update_texture(s_tex[0], tx);
+        } else if (k % 3 == 1) {
+            /* the cache's texture stored again with the picture still kept back */
+            orderStore(cached, (uint32_t)(k + 2), name);
         }
         if (go) {
             rd_frame_go();
@@ -325,6 +348,7 @@ static void orderRun(uint8_t *px, size_t cap, bool go, const char *name)
     }
     rd_discard_frame();
     (void)rd_thread_drain();
+    rdtex_drop(ORDER_CACHE_ID);
     freeAssets();
 }
 

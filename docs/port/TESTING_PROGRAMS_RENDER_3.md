@@ -788,6 +788,7 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
 - `rd_next_frame_test.c` (ctest `rd_next_frame`, about 42 s; SKIP 77 without a device; run alone): Frame
   rate Original's picture kept back until the next frame is open ([RENDER_THREAD.md](RENDER_THREAD.md),
   "The next frame"). Order: nine pictures with a mesh rewritten and a texture updated between them,
+  and a cache texture stored again while the picture is held, its source overwritten right after,
   byte for byte the pictures of the render thread off, with `rd_frame_go`, without it and with it in
   the submit thread's GPU-first and ahead orders; again with
   a skinned mesh, a grid, particles, a shadow volume, a render-to-texture block and a text item's
@@ -804,7 +805,7 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   what is busy read anew, and one picture is made; beside a held picture a mesh's rewrite and draw, a
   texture's hit, a target's view, the sweep of stale meshes and a pack's texture and mesh return with
   its reads open at Original and at 60, `rd_begin_frame` too, and a state load with them ended; under
-  `ICO_RD_DECOUPLE=0` the first five go on under Original alone and the others end the reads at both;
+  `ICO_RD_DECOUPLE=0` the first five but the rewrite go on under Original alone and the rest end the reads at both;
   with the registry full at 60, the picture's scratch meshes take no slot of the game's: the oldest
   mesh is rewritten beside it, and the next one made waits and takes its place.
 - `rd_decouple_test.c` (ctest `rd_decouple`; 77 without a device): the game thread beside a picture's
@@ -814,8 +815,8 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   the game thread, then by two workers), a frame opened, recorded with a temporary target of a new
   size and closed. No read wait, the reads still open at the end, and every DISPLAY byte for byte the
   one made inside the step. Left out: with an idle wait that ends before the picture does, the
-  presents of seven more frames are left out with no read wait, and the next picture is that of the
-  newest frames. At the end nothing is kept and no texture, mesh or target of the runs is live.
+  presents of seven more frames are left out with no read wait, each saying so once and its wait
+  counted as the display's, and the next picture is that of the newest frames. At the end nothing is kept and no texture, mesh or target of the runs is live.
 - `rd_shot_thread_test.c` (`rd_shot_thread_gl` in an X server of its own, `rd_shot_thread_gles` on
   SDL's offscreen driver): the state picture read by OpenGL's compile thread while the renderer
   draws on a window with the wait hooks set (`rd_shot_late.h`), each read held until the

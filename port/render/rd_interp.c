@@ -6153,11 +6153,12 @@ bool rd_present(float alpha)
         return false;
     }
     rd__blur_smooth_arm(first, k, gap[0], gap[1]); /* Motion blur: Smooth's present */
+    const uint32_t number = cur->number;           /* its slot may be another's after its reads */
     const bool ok = rd__present_blended(f, first, true);
     /* F12's blended frame: after the present, so the dump's write is not
      * in the picture's time; s_out stays the frame drawn until the next
      * rd__interp_frame */
-    blendedDumpTake(f, false, cur->number, alpha);
+    blendedDumpTake(f, false, number, alpha);
     return ok;
 }
 

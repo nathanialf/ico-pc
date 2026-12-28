@@ -388,10 +388,12 @@ void rd_index_span_text(char *out, size_t size)
 
 void rd__log_once(int bit, const char *fmt, ...)
 {
-    if (g_rd.onceFlags & (1u << bit)) {
+    /* either thread's: a frame recorded and a picture walked at once */
+    const uint32_t mask = 1u << bit;
+    if ((__atomic_load_n(&g_rd.onceFlags, __ATOMIC_RELAXED) & mask) != 0 ||
+        (__atomic_fetch_or(&g_rd.onceFlags, mask, __ATOMIC_RELAXED) & mask) != 0) {
         return;
     }
-    g_rd.onceFlags |= 1u << bit;
     va_list ap;
     va_start(ap, fmt);
     (void)rd_log_line_write(stderr, "rd: ", " (reported once)", fmt, ap);
@@ -1409,13 +1411,18 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     }
     RdTargetRec *t = &g_rd.targets[pick];
     RdTargetRec keep = *t;
-    if (!reuse && t->parked) {
-        rd__target_destroy_gpu(t);
-    }
+    const bool evict = !reuse && t->parked;
     uint32_t gen = (t->gen + 1) & 0xFFFF;
     *t = want;
     t->gen = gen ? gen : 1;
     t->mine = 1; /* not a picture's yet: filled here, live below */
+    /* the record is this call's from here (nobody takes one that is mine):
+       the graphics calls below may wait for another thread, and that one
+       for the lock */
+    rd__rec_unlock();
+    if (evict) {
+        rd__target_destroy_gpu(&keep);
+    }
     t->keepAcross = keepAcross ? 1 : 0;
     if (reuse) {
         t->color = keep.color;
@@ -1435,10 +1442,11 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     }
     t->clearPending = 1;
     if (!rd__game_side()) {
+        rd__rec_lock();
         t->live = 1;
         t->mine = 0;
+        rd__rec_unlock();
     }
-    rd__rec_unlock();
     rd__stats_here()->tempTargets++;
     uint32_t id = (t->gen << 16) | (uint32_t)(pick + 1);
     if (rd__game_side()) {
@@ -1489,10 +1497,11 @@ static void tempFree(uint32_t id)
     for (int i = RD_TARGET_COUNT; i < RD_MAX_TARGETS; i++) {
         parked += g_rd.targets[i].parked;
     }
+    RdTargetRec keep = *t, drop = {0};
     if (parked >= RD_TEMP_PARKED) {
-        rd__target_destroy_gpu(t);
+        drop = keep; /* destroyed below, the lock left */
+        keep.color.id = 0;
     }
-    RdTargetRec keep = *t;
     memset(t, 0, sizeof(*t));
     t->gen = keep.gen;
     t->parked = g_rd.hasDevice && keep.color.id != 0;
@@ -1512,6 +1521,7 @@ static void tempFree(uint32_t id)
         t->snapState = keep.snapState;
     }
     rd__rec_unlock();
+    rd__target_destroy_gpu(&drop);
     if (rd__stats_here()->tempTargets) {
         rd__stats_here()->tempTargets--;
     }
@@ -3109,6 +3119,7 @@ void rd_begin_frame(void)
         const bool now = !rd__reads_open();
         __atomic_store_n(&g_rd.scenePressure, !now, __ATOMIC_RELAXED);
         if (now && !recreated && g_rd.hasDevice && (g_rd.sceneSx > 1.0f || g_rd.sceneSy > 1.0f)) {
+            (void)rd_thread_drain(); /* a present's end reads the scale too (applySettings) */
             const float nx = g_rd.sceneSx * 0.5f < 1.0f ? 1.0f : g_rd.sceneSx * 0.5f;
             const float ny = g_rd.sceneSy * 0.5f < 1.0f ? 1.0f : g_rd.sceneSy * 0.5f;
             rd__log("display: scene %gx%g does not fit this GPU, falling back to %gx%g",

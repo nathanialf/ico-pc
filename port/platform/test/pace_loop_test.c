@@ -163,6 +163,14 @@ typedef struct Fake {
     uint64_t noteId[NOTES], noteAt[NOTES];
     unsigned noteHead, noteCount;
     uint64_t noted; /* the last present noted */
+    /* the presents made on another thread: each one's id comes at the next
+       vsync, by its number (PaceLockIo.presentNo); every lateNoneEvery-th
+       shows nothing and has none (0: all have) */
+    bool lateIds;
+    unsigned lateNoneEvery;
+    uint32_t lateNo, idNo[8];
+    uint64_t lateFrom, lateTook, idOf[8], idTook[8];
+    unsigned idCount;
     /* the window off the screen for vsyncs [hiddenFrom, hiddenTo) */
     unsigned vsync, hiddenFrom, hiddenTo;
     /* FIFO models (the old lock's tests) */
@@ -488,6 +496,7 @@ static bool f_present(void *u, float a)
     Fake *f = u;
 
     f->presents++;
+    f->lateFrom = f->now;
     if (f->nAlpha < ALPHA_LOG) {
         f->alpha[f->nAlpha++] = a;
     }
@@ -535,6 +544,37 @@ static void f_sleep(void *u, uint64_t ns)
 static uint64_t f_present_id(void *u)
 {
     return ((Fake *)u)->nextId;
+}
+
+/* asked right after the present: its number, its id kept for f_id_take */
+static uint32_t f_present_no(void *u)
+{
+    Fake *f = u;
+
+    f->lateNo++;
+    if ((f->lateNoneEvery == 0 || f->lateNo % f->lateNoneEvery != 0) && f->idCount < 8u) {
+        f->idNo[f->idCount] = f->lateNo;
+        f->idOf[f->idCount] = f->nextId;
+        f->idTook[f->idCount++] = f->now - f->lateFrom;
+    }
+    return f->lateNo;
+}
+
+static int f_id_take(void *u, uint32_t *no, uint64_t *id, uint64_t *tookNs)
+{
+    Fake *f = u;
+
+    if (f->idCount == 0) {
+        return 0;
+    }
+    *no = f->idNo[0];
+    *id = f->idOf[0];
+    *tookNs = f->idTook[0];
+    f->idCount--;
+    memmove(f->idNo, f->idNo + 1, f->idCount * sizeof(f->idNo[0]));
+    memmove(f->idOf, f->idOf + 1, f->idCount * sizeof(f->idOf[0]));
+    memmove(f->idTook, f->idTook + 1, f->idCount * sizeof(f->idTook[0]));
+    return 1;
 }
 
 /* the display clock: the next note made by now */
@@ -648,7 +688,9 @@ static Run run(Fake *f, const Opt *o)
                            shown ? f_shown : NULL,
                            o->clockKind == PACE_CLOCK_KIND_VBLANK ? f_vblank : NULL,
                            o->noGuard ? f_waited_none : NULL,
-                           o->budget ? f_display_waited : NULL};
+                           o->budget ? f_display_waited : NULL,
+                           f->lateIds ? f_present_no : NULL,
+                           f->lateIds ? f_id_take : NULL};
     const uint64_t start = f->now, end = start + (uint64_t)(o->seconds * 1e9);
     const uint64_t ratioAt = start + (uint64_t)((o->seconds - 10.0) * 1e9);
     const uint64_t phaseAt = start + (uint64_t)(o->phaseFrom * 1e9);
@@ -1433,8 +1475,8 @@ static void testLateSkipLock(void)
     for (int slow = 0; slow < 2; slow++) {
         Fake f = fake(D60);
         PaceLock L;
-        const PaceLockIo io = {&f,   f_now, f_present_track, f_sleep, NULL, NULL, NULL, NULL,
-                               NULL, NULL};
+        const PaceLockIo io = {
+            &f, f_now, f_present_track, f_sleep, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL};
         unsigned frames = 0, run = 0, worst = 0, shown = 0;
 
         f.cost = slow ? 39 * MS : 2 * MS;
@@ -1705,7 +1747,8 @@ static void testNothingPresented(void)
 {
     Fake f = fake(D60);
     PaceLock L;
-    const PaceLockIo io = {&f, f_now, f_none, f_sleep, NULL, NULL, NULL, NULL, NULL, NULL};
+    const PaceLockIo io = {&f,   f_now, f_none, f_sleep, NULL, NULL,
+                           NULL, NULL,  NULL,   NULL,    NULL, NULL};
     uint64_t due;
 
     pace_lock_reset(&L, 1, R60, NTSC, f.now, true, PACE_CLOCK_KIND_NONE);
@@ -1724,7 +1767,8 @@ static void testFirstFrame(void)
 {
     Fake f = fake(D60);
     PaceLock L;
-    const PaceLockIo io = {&f, f_now, f_present, f_sleep, NULL, NULL, NULL, NULL, NULL, NULL};
+    const PaceLockIo io = {&f,   f_now, f_present, f_sleep, NULL, NULL,
+                           NULL, NULL,  NULL,      NULL,    NULL, NULL};
 
     pace_lock_reset(&L, 1, R60, NTSC, f.now, true, PACE_CLOCK_KIND_NONE);
     (void)pace_lock_vsync(&L, &io, true);
@@ -1747,7 +1791,8 @@ static void testPause(void)
     for (int paused = 0; paused < 2; paused++) {
         Fake f = fake(D60);
         PaceLock L;
-        const PaceLockIo io = {&f, f_now, f_present, f_sleep, NULL, NULL, NULL, NULL, NULL, NULL};
+        const PaceLockIo io = {&f,   f_now, f_present, f_sleep, NULL, NULL,
+                               NULL, NULL,  NULL,      NULL,    NULL, NULL};
         uint64_t due;
 
         f.cost = 2 * MS;
@@ -1795,7 +1840,8 @@ static void testChanges(void)
     for (int paused = 0; paused < 2; paused++) {
         Fake f = fake(D60);
         PaceLock L;
-        const PaceLockIo io = {&f, f_now, f_present, f_sleep, NULL, NULL, NULL, NULL, NULL, NULL};
+        const PaceLockIo io = {&f,   f_now, f_present, f_sleep, NULL, NULL,
+                               NULL, NULL,  NULL,      NULL,    NULL, NULL};
         unsigned changes = 0, late = 0, resyncs = 0;
         uint64_t dropped = 0;
 
@@ -2004,8 +2050,8 @@ static void testTrace(void)
 {
     Fake f = fake(D60);
     PaceLock L;
-    const PaceLockIo io = {&f,           f_now,   f_present, f_sleep, f_visible,
-                           f_present_id, f_shown, NULL,      NULL,    NULL};
+    const PaceLockIo io = {&f,      f_now, f_present, f_sleep, f_visible, f_present_id,
+                           f_shown, NULL,  NULL,      NULL,    NULL,      NULL};
     char buf[1024];
     unsigned k;
 
@@ -2024,6 +2070,62 @@ static void testTrace(void)
     /* a short buffer: whole entries only */
     k = pace_lock_trace_text(&L, buf, 20);
     CHECK(k >= 1 && strlen(buf) < 20 && buf[strlen(buf) - 1] != ' ');
+}
+
+/* The display's timing with the presents made on another thread: each id
+   comes a vsync later, with its number.  The grid, the pictures timed and
+   the trace are those of ids read right after each present, slow steps, a
+   resync and all; presents that never get an id cost their own timing
+   alone, no other's. */
+static void testLateIds(void)
+{
+    static const struct {
+        unsigned n;
+        uint64_t refresh;
+    } at[] = {{1, R60}, {2, 8333333ull}};
+
+    for (unsigned k = 0; k < sizeof(at) / sizeof(at[0]); k++) {
+        Run r[3];
+
+        for (int late = 0; late < 3; late++) {
+            Fake f = fake(k == 0 ? D60 : D60 / 2.0);
+            Opt o = opt(at[k].n, at[k].refresh, 20.0);
+
+            f.lateIds = late != 0;
+            f.lateNoneEvery = late == 2 ? 7u : 0u;
+            o.clockKind = PACE_CLOCK_KIND_SHOWN;
+            o.bigEvery = 211;
+            o.bigStep = 130 * MS; /* past the debt: the lag dropped */
+            r[late] = run(&f, &o);
+            printf("late ids %d at %u a step: %u presents, %u timed, %u and %u off the run, slot "
+                   "%.1f ns, moved %.1f ns\n",
+                   late, at[k].n, r[late].presents, r[late].L.seen, r[late].L.late, r[late].L.early,
+                   r[late].L.slotNs, r[late].L.nudgeSum);
+        }
+        const PaceLock *a = &r[0].L, *b = &r[1].L, *c = &r[2].L;
+
+        CHECK(a->clock == PACE_CLOCK_ON && b->clock == PACE_CLOCK_ON && c->clock == PACE_CLOCK_ON);
+        CHECK(a->resyncs != 0 && a->seen > 300 && b->seen == a->seen &&
+              b->seenNoTime == a->seenNoTime);
+        CHECK(b->due == a->due && b->slotNs == a->slotNs && b->nudgeSum == a->nudgeSum);
+        CHECK(b->late == a->late && b->early == a->early);
+        CHECK(memcmp(a->traceShowUs, b->traceShowUs, sizeof(a->traceShowUs)) == 0);
+        CHECK(c->seen > a->seen / 2 && c->seen < a->seen);
+        CHECK(c->waitCount <= PACE_LOCK_WAITING);
+    }
+}
+
+/* Where a present stops waiting for the render thread under the lock
+   (pace_present_until) is where the lock's own late skip leaves a new frame
+   out: up to it a frame is shown late, as ever, and none is lost that was
+   not lost before.  On the timer path it is the deadline */
+static void testPresentUntil(void)
+{
+    const uint64_t due = 100 * MS, p = NTSC, until = pace_present_until(due, p, true);
+
+    CHECK(pace_late_skip(true, false, false, until - 1, due + p, p) == PACE_SKIP_NONE);
+    CHECK(pace_late_skip(true, false, false, until, due + p, p) == PACE_SKIP_LATE);
+    CHECK(pace_present_until(due, p, false) == due);
 }
 
 /* Issue 126: every 150th step 100 ms long (a disc read the game thread
@@ -4832,6 +4934,8 @@ int main(void)
     testFifoHold();
     testNominalRatio();
     testTrace();
+    testLateIds();
+    testPresentUntil();
     testPause();
     testChanges();
     testLatestReady();

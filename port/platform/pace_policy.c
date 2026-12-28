@@ -2608,6 +2608,7 @@ static void clock_leave(PaceLock *L, int why)
 {
     L->clock = why;
     L->pendCount = 0;
+    L->waitCount = 0;
     L->nudgeLeft = 0.0;
     L->slotNs = (double)L->refreshNs;
 }
@@ -2712,6 +2713,53 @@ static void clock_seen(PaceLock *L, uint64_t t)
     L->latNext = (L->latNext + 1) % PACE_GRID_RING;
     if (L->latCount < PACE_GRID_RING) {
         L->latCount++;
+    }
+}
+
+/* a present's id known: waited for on the screen, from its slot (nudge:
+   nudgeSum as it was made, trace: its entry in the log's trace) */
+static void id_known(PaceLock *L, uint64_t id, double slot, double nudge, bool late, unsigned trace)
+{
+    if (id <= L->lastId) {
+        return;
+    }
+    L->lastId = id;
+    if (trace < L->traceCount) {
+        L->traceId[trace] = id;
+    }
+    pend_push(L, id, slot, late);
+    L->pendNudge[L->pendCount - 1u] = nudge;
+}
+
+static void wait_pop(PaceLock *L)
+{
+    L->waitCount--;
+    for (unsigned i = 0; i < L->waitCount; i++) {
+        L->waitNo[i] = L->waitNo[i + 1u];
+        L->waitSlot[i] = L->waitSlot[i + 1u];
+        L->waitNudge[i] = L->waitNudge[i + 1u];
+        L->waitTrace[i] = L->waitTrace[i + 1u];
+        L->waitLate[i] = L->waitLate[i + 1u];
+    }
+}
+
+/* the ids of the presents made on another thread since the last call, each
+   to its present by the number; one of a present dropped here (a reset, a
+   resync) is nobody's */
+static void ids_take(PaceLock *L, const PaceLockIo *io)
+{
+    uint32_t no = 0;
+    uint64_t id = 0, tookNs = 0;
+
+    while (io->idTake != NULL && io->idTake(io->user, &no, &id, &tookNs) != 0) {
+        while (L->waitCount != 0 && (int32_t)(L->waitNo[0] - no) < 0) {
+            wait_pop(L); /* it showed nothing: no id came */
+        }
+        if (L->waitCount != 0 && L->waitNo[0] == no) {
+            id_known(L, id, L->waitSlot[0], L->waitNudge[0],
+                     L->waitLate[0] || (double)tookNs >= L->slotNs, L->waitTrace[0]);
+            wait_pop(L);
+        }
     }
 }
 
@@ -2825,7 +2873,7 @@ static void vblank_take(PaceLock *L, const PaceLockIo *io)
 }
 
 /* a present's interval from the one before, for the log */
-static void lock_trace(PaceLock *L, uint64_t returnNs, uint64_t id)
+static void lock_trace(PaceLock *L, uint64_t returnNs)
 {
     if (L->traceCount >= PACE_LOCK_TRACE_FIRST) {
         return;
@@ -2835,7 +2883,7 @@ static void lock_trace(PaceLock *L, uint64_t returnNs, uint64_t id)
 
     L->traceUs[L->traceCount] = us > 0xffffffffu ? 0xffffffffu : (uint32_t)us;
     L->traceShowUs[L->traceCount] = 0;
-    L->traceId[L->traceCount] = id;
+    L->traceId[L->traceCount] = 0; /* id_known */
     L->traceCount++;
 }
 
@@ -2887,6 +2935,7 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
     uint64_t now = io->now(io->user);
     const double period = L->slotNs * (double)L->n;
 
+    ids_take(L, io); /* before the clock's news: it names the presents by them */
     if (L->clock == PACE_CLOCK_ON && L->clockKind == PACE_CLOCK_KIND_SHOWN && io->shown != NULL) {
         clock_take(L, io);
     } else if (L->clock == PACE_CLOCK_ON && L->clockKind == PACE_CLOCK_KIND_VBLANK &&
@@ -2937,6 +2986,7 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
         next = now;
         nextFrac = 0.0;
         L->pendCount = 0;
+        L->waitCount = 0;
         L->latCount = L->latNext = 0;
         L->phaseSet = false; /* the vblank clock moves the new grid onto them again */
     }
@@ -2963,6 +3013,7 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
             /* off the screen: no present, nothing to wait for */
             L->unshown++;
             L->pendCount = 0;
+            L->waitCount = 0;
             continue;
         }
         /* the late-present skip (pace_late_skip, the timer path's rule): a
@@ -3016,10 +3067,9 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
             continue; /* nothing presented */
         }
         const uint64_t ret = io->now(io->user);
-        const uint64_t id = L->clock == PACE_CLOCK_ON && L->clockKind == PACE_CLOCK_KIND_SHOWN &&
-                                    io->presentId != NULL
-                                ? io->presentId(io->user)
-                                : 0;
+        const bool ids = L->clock == PACE_CLOCK_ON && L->clockKind == PACE_CLOCK_KIND_SHOWN;
+        const uint32_t no = ids && io->presentNo != NULL ? io->presentNo(io->user) : 0;
+        const uint64_t id = ids && no == 0 && io->presentId != NULL ? io->presentId(io->user) : 0;
         /* the time it waited (the backend's own where it knows it) */
         const uint64_t waitNs = io->waited != NULL ? io->waited(io->user, ret - now) : ret - now;
 
@@ -3030,7 +3080,9 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
             pace_budget_present(&L->budget, fresh);
             L->lastDisplayWaitNs = io->displayWaited(io->user, ret - now);
         }
-        lock_trace(L, ret, id > L->lastId ? id : 0);
+        const unsigned trace = L->traceCount; /* its entry, where the trace takes one */
+
+        lock_trace(L, ret);
         L->lastReturn = ret;
         L->lastBlocked = (double)waitNs * 4.0 >= L->slotNs;
         if (L->lastBlocked) {
@@ -3040,15 +3092,27 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
                 L->waitedMaxNs = waitNs;
             }
         }
-        if (id > L->lastId) {
-            /* not counted for the phase: a present that started half a
-               slot late (a slow step) or took a whole slot (a replay past
-               its slot; at 4K one of 9 to 15 ms at 60 Hz is the normal
-               run): its picture is late for that */
-            L->lastId = id;
-            pend_push(L, id, (double)L->due + so,
-                      (double)(now > slot ? now - slot : 0) * 2.0 >= L->slotNs ||
-                          (double)(ret - now) >= L->slotNs);
+        /* not counted for the phase: a present that started half a slot late
+           (a slow step) or took a whole slot (a replay past its slot; at 4K
+           one of 9 to 15 ms at 60 Hz is the normal run): its picture is late
+           for that */
+        const bool lateStart = (double)(now > slot ? now - slot : 0) * 2.0 >= L->slotNs;
+
+        if (no != 0) {
+            /* its present is still to be made (ids_take) */
+            if (L->waitCount == PACE_LOCK_WAITING) {
+                wait_pop(L);
+            }
+            L->waitNo[L->waitCount] = no;
+            L->waitSlot[L->waitCount] = (double)L->due + so;
+            L->waitNudge[L->waitCount] = L->nudgeSum;
+            L->waitTrace[L->waitCount] = trace;
+            L->waitLate[L->waitCount] = lateStart;
+            L->waitCount++;
+        } else {
+            ids_take(L, io); /* the ones made before it first */
+            id_known(L, id, (double)L->due + so, L->nudgeSum,
+                     lateStart || (double)(ret - now) >= L->slotNs, trace);
         }
     }
     if (io->displayWaited != NULL) {
@@ -3091,6 +3155,9 @@ void pace_lock_pause(PaceLock *L, uint64_t ns)
     }
     for (unsigned i = 0; i < L->pendCount; i++) {
         L->pendSlot[i] += (double)ns;
+    }
+    for (unsigned i = 0; i < L->waitCount; i++) {
+        L->waitSlot[i] += (double)ns;
     }
     L->phaseSet = false; /* the vblank clock moves the grid onto them again */
 }

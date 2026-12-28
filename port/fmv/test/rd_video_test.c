@@ -711,7 +711,7 @@ static uint64_t lateDrain(void *u)
 
 static void testLate(void)
 {
-    static const RdThreadHost host = {NULL, latePost, lateDrain, false, false, NULL};
+    static const RdThreadHost host = {NULL, latePost, lateDrain, false, false, NULL, NULL};
     static uint8_t py[3][OW * OH], pu[(OW / 2) * (OH / 2)], pv[(OW / 2) * (OH / 2)];
     static uint8_t want[2][OW * OH * 4];
     RdVideoPicture pic[3];
@@ -919,7 +919,7 @@ static void testLateOrder(void)
 {
     enum { FREE_FIELDS = 24 };
 
-    static const RdThreadHost host = {NULL, orderPost, orderDrain, false, false, NULL};
+    static const RdThreadHost host = {NULL, orderPost, orderDrain, false, false, NULL, NULL};
     static uint8_t py[3][OW * OH], pu[(OW / 2) * (OH / 2)], pv[(OW / 2) * (OH / 2)];
     static uint8_t want[OW * OH * 4];
     RdVideoPicture pic[3];

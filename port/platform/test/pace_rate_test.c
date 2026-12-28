@@ -2217,8 +2217,8 @@ static SlowRun slow_lock(const Cost *cost, bool vk, unsigned n, double stepMs, b
     m.cost = cost;
     m.vk = vk;
     pace_lock_reset(&L, n, refresh, NTSC, m.t, false, PACE_CLOCK_KIND_NONE);
-    const PaceLockIo io = {&m,   sl_now, sl_present, sl_sleep,  NULL,
-                           NULL, NULL,   NULL,       sl_waited, sl_waited};
+    const PaceLockIo io = {&m,   sl_now, sl_present, sl_sleep,  NULL, NULL,
+                           NULL, NULL,   sl_waited,  sl_waited, NULL, NULL};
     for (unsigned k = 0; m.t < end; k++) {
         const bool closes = k % 2 == 0;
         const uint64_t due = L.due;

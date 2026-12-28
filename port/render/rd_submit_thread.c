@@ -8,6 +8,7 @@
 #include "ico_thread.h"
 #include "rd_device_rows.h" /* rd__device_value: the GPU's end first */
 #include "rd_internal.h"
+#include "rd_submit.h" /* rd__present_id_note */
 #if ICO_DIAG179
 #include "rd_bench_run.h" /* rd_bench_live_one: the test build's live phase */
 #include "rd_thread.h"    /* rd_thread_drain */
@@ -584,6 +585,15 @@ static void presentPhase(const RdSubmitJob *j, bool on)
     ico_mutex_unlock(s_st.m);
 }
 
+static void presentCall(const RdSubmitJob *j)
+{
+    /* the even cadence's desired time for this present (0: any time) */
+    rhi_present_desire(j->desiredMs > 0.0 ? (uint64_t)(j->desiredMs * 1e6) : 0u);
+    const uint64_t before = rhi_present_last_id();
+    rhi_present();
+    rd__present_id_note(j->presentNo, before);
+}
+
 static void tail(RdSubmitJob *j)
 {
     s_freeNoted = false;
@@ -675,9 +685,7 @@ static void tail(RdSubmitJob *j)
         fake->present(); /* the test's driver's present call (it may wait for the GPU) */
     }
     if (j->present) {
-        /* the even cadence's desired time for this present (0: any time) */
-        rhi_present_desire(j->desiredMs > 0.0 ? (uint64_t)(j->desiredMs * 1e6) : 0u);
-        rhi_present();
+        presentCall(j);
     }
     presentPhase(j, false);
     const double c1 = stNow();
@@ -983,8 +991,7 @@ static void aheadPresent(RdSubmitJob *j, double t1, Ahead *a, double heldEnd)
         fake->present(); /* the test's driver's present call */
     }
     if (j->present) {
-        rhi_present_desire(j->desiredMs > 0.0 ? (uint64_t)(j->desiredMs * 1e6) : 0u);
-        rhi_present();
+        presentCall(j);
     }
     const double c1 = stNow();
     rd__present_split_take(j, j->present);
@@ -1992,6 +1999,7 @@ bool rd__submit_defer(RhiCommandList cl, RhiCommandList cl2, bool present)
     t_job.gpuFirst = s_st.gpuFirst && rd__thread_original_job();
     t_job.replay = g_rdPerf.replay;
     t_job.desiredMs = g_rdPerf.desiredMs;
+    t_job.presentNo = rd__present_no();
     rd__overlap_take(&t_job.ov); /* its record's note (rd_overlap.h) */
     t_kept = true;
     return true;

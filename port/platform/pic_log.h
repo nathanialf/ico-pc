@@ -82,7 +82,9 @@ enum {
    _SLOT / _SUBMIT what was busy (rd.h rd_original_busy_by), ORIG_BUSY not
    known.  The vsync lock's (pace_policy.c pace_lock_vsync), per
    slot without a present: LOCK_LATE_SKIP, LOCK_ALLOWANCE, LOCK_BEHIND,
-   LOCK_OFF_SCREEN */
+   LOCK_OFF_SCREEN, and LOCK_NOT_IDLE / LOCK_NEW_NOT_IDLE a further
+   present and a new frame's left out with the render thread still on the
+   picture before (rd_submit.h rd_present_left_out) */
 enum {
     PIC_RULE_NONE = 0,
     PIC_RULE_LATE_SKIP,
@@ -110,6 +112,8 @@ enum {
     PIC_RULE_ORIG_BUSY_RENDER,
     PIC_RULE_ORIG_BUSY_SLOT,
     PIC_RULE_ORIG_BUSY_SUBMIT,
+    PIC_RULE_LOCK_NOT_IDLE,
+    PIC_RULE_LOCK_NEW_NOT_IDLE,
     PIC_RULE_COUNT
 };
 

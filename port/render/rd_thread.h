@@ -60,7 +60,7 @@
  *   one picture     a picture waits for the one before to finish (the
  *                   drain: the render thread's job, not the submit
  *                   thread's); a picture whose capture or blended dump is
- *                   armed, every picture while rd_submit_hold is on, and
+ *                   armed, and
  *                   every replay through rd__replay_frame wait for their
  *                   end.  The drain is not what keeps the frames apart:
  *                   the two frames a picture reads are pinned until its
@@ -133,9 +133,10 @@ typedef struct RdThreadHost {
     void (*submitBegin)(void *user);
     /* before a present, with the picture before perhaps still running: true
      * once the render thread is idle, false when the game's step ends first
-     * (the present is then left out, rd_present_post).  NULL: every present
-     * waits for the picture before */
-    bool (*idle)(void *user);
+     * (the present is then left out, rd_present_post); *waitedNs the time
+     * it waited, 0 where it was idle at once.  NULL: every present waits
+     * for the picture before */
+    bool (*idle)(void *user, uint64_t *waitedNs);
 } RdThreadHost;
 
 /* Set (or NULL: removed) on the game thread with the render thread idle;
@@ -428,7 +429,7 @@ bool rd__replay_frame_async(const RdFrame *f, int keep, bool present);
  * window's gate set, rd.h RdReplayGate).  rd__replay_frame_post_ok: a
  * picture would be handed over (the host on, not on the render thread, not
  * under [dev] original_async = false (ICO_RD_ORIGINAL_ASYNC=0), and no
- * picture that waits: sync, rd_submit_hold, a capture or blended dump
+ * picture that waits: sync, a capture or blended dump
  * armed).  rd__thread_picture_busy: the gate's busy input, false unless
  * rd__replay_frame_post_ok: the job of the picture it posted last has not
  * ended (its walk, its acquire, its slot ahead), or the submit thread has

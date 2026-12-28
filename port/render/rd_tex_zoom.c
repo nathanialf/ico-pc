@@ -59,7 +59,8 @@ float rd__tex_zoom_camera(const RdCamera *cam)
         RdTexZoom z = {100.0f, 0};
         s.fn(cam, &z);
         const float p = z.percent > 0.0f && isfinite(z.percent) ? z.percent : 100.0f;
-        s.gameScales = z.gameScales != 0;
+        /* (a replay reads it on the render thread, rd__tex_zoom_state) */
+        __atomic_store_n(&s.gameScales, z.gameScales != 0, __ATOMIC_RELAXED);
         /* the levels are drawn as the GS picks them in the Original preset
            alone (rd_replay.c drawGsLevels): the others keep the record's K */
         s.percent = s.gameScales || g_rd.settings.preset == RD_PRESET_ORIGINAL ? p : 100.0f;
@@ -245,7 +246,8 @@ uint32_t rd__tex_zoom_between(uint32_t tex1Lod, float from, float to)
 
 uint32_t rd__tex_zoom_state(const RdStateBlock *st, float from, float to)
 {
-    if (s.fn && !s.gameScales && st->ds.texEnabled && ownLevels(st->tex)) {
+    if (s.fn && !__atomic_load_n(&s.gameScales, __ATOMIC_RELAXED) && st->ds.texEnabled &&
+        ownLevels(st->tex)) {
         return st->tex1Lod;
     }
     return rd__tex_zoom_between(st->tex1Lod, from, to);

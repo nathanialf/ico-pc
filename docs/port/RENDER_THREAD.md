@@ -36,19 +36,28 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   system does not say; logged), and a change past the bound waits for the reads as before.
 - What still waits for a picture's reads (`rd__texlock_wait`, the 10 s line's read waits): the
   settings, the scene's size, the mirror, a save state loaded, a dump, a full texture or mesh
-  registry, the bound above, and, on a disc whose game leaves the texture level alone, the first
-  zoomed frame that draws a texture with levels stored since. Under `ICO_RD_DECOUPLE=0` (a test's
-  switch) every change waits instead: at 4x speed on a Pixel 4 XL those waits were 28 to 32 % of the
-  time. The
-  ownership is handed over on the game thread itself as it posts, the render thread drained first,
+  registry, the bound above, the touch buttons' pictures read from the disc's sheet (`touch_ui.c`,
+  `rd_texture_texels`: once a sheet), and, on a disc whose game leaves the texture level alone, the
+  first zoomed frame that draws a texture with levels stored since. Under `ICO_RD_DECOUPLE=0` (a
+  test's switch) every change waits instead, Frame rate Original's mesh rewrites included: at 4x speed
+  on a Pixel 4 XL those waits were 28 to 32 % of the time.
+  The ownership is handed over on the game thread itself as it posts, the render thread drained first,
   so such a wait is one picture's reads, never two (`rd_tex_test`'s `threadFair`).
 - A present with the picture before still running. The game thread waits for it to the end of the
-  step the present is made in (`RdThreadHost.idle`, `rt_host_idle`: the time it would sleep), then
+  step the present is made in (`RdThreadHost.idle`, `rt_host_idle`: the time it would sleep; under
+  the vsync lock, to the time at which the lock itself leaves a late frame out, two periods past the
+  deadline, `pace_present_until`, so a picture that ends just past a slot is still shown), then
   leaves the present out (`rd_present_post` false, counted in the 10 s line) and goes on with the
   game; the next present draws the newest two frames. One picture is in flight and none is queued.
   A present left out never reaches the interpolation or the temporal history: the cut of a frame
-  closed meanwhile is handed on with the next one (`rd__velocity_hand_over`). A capture, a picture
-  under `rd_submit_hold` and a host without the wait (the replay tool, the tests) wait as before.
+  closed meanwhile is handed on with the next one (`rd__velocity_hand_over`). The wait counts as the
+  display's (`rd_submit_waited_ns`), not as the present's own cost, and the picture log has a row for
+  the present left out (`not-idle`, `new-not-idle`, `lock-not-idle`, `lock-new-not-idle`). A capture
+  and a host without the wait (the replay tool, the tests) wait as before.
+- The vsync lock with the display's timing (`ICO_VK_PRESENT_WAIT=1`, a tests' switch). A present's id
+  is known when the thread that presents has made it. It notes the id with the picture's number
+  (`rd__present_id_note`), and the lock pairs it with the slot it was meant for at its next look
+  (`rd_present_id_take`, `port/platform/pace_policy.c`): no picture waits for its present.
 - Frame rate Original's hand-over. With no interpolation the frame `rd_end_frame` closes is
   handed over the same way when the window's gate is set (`port/render/rd_core.c`
   (`originalPicture`), `port/render/rd_thread.c` (`rd__replay_frame_post`)): the overlay's layers
@@ -61,7 +70,7 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   A keep frame is never skipped; while busy it waits for the picture before and its present first
   (`rd_thread_drain`'s two parts), counted. The replay stays inside the step, as a job the game
   thread waits for, without the gate (tests, tools), with the render thread off, parked or in sync,
-  for a picture that waits (a capture, the blended dump, `rd_submit_hold`) and under `[dev]
+  for a picture that waits (a capture, the blended dump) and under `[dev]
   original_async = false` (`ICO_RD_ORIGINAL_ASYNC=0`). The pictures' bytes are those of the replay
   inside the step (the same replay, the same submit; `rd_tex`'s `threadOriginal`). The interpolated
   presets' path is not touched. The lines: [DISPLAY.md](DISPLAY.md#pacing) path 1.
@@ -262,12 +271,9 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   window logs the mode's start and end (`window: vsync off, uncapped: pictures between frames as
   the render thread and the GPU make them (2 in flight at most); ...`).
 - One picture at a time. A picture waits for the one before it to finish (its wait counted as the
-  present's display wait, `rd_submit_waited_ns`). A picture whose capture or blended dump is armed
-  (F12, a save state's picture) and every picture while the vsync lock uses the display's timing
-  (`rd_submit_hold`) wait for their end. A new frame's present can only wait for the end of the
-  picture before it, never for its reads: the frame's close (`rd_end_frame`) already waited for
-  those. So that wait is the picture's submit and present call, and on a driver whose present
-  blocks behind the GPU's earlier pictures, the GPU's backlog.
+  present's display wait, `rd_submit_waited_ns`), to the end of the step at most ("A present with
+  the picture before still running" above). A picture whose capture or blended dump is armed (F12, a
+  save state's picture) waits for its end.
 - The submit thread (`port/render/rd_submit_thread.h`, `rd_submit_thread.c`, its queue
   `rd_submit_queue.h`). A picture handed over without waiting keeps its last list open at the
   walk's end (`rd__submit_defer`, from `rd__submit_frame` before the reads end; a presenting
@@ -305,7 +311,7 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   pipelines' step after a picture (`rd__pipe_finish_tick`) waits for the next picture's fence wait
   instead (`rd__submit_pipe_tick`), one picture late. Only a picture handed over without waiting
   and with no capture to finish goes there: the pictures that wait for their end (`sync`,
-  `rd_submit_hold`, a capture, the blended dump, `rd__replay_frame`) and the pictures made on the
+  a capture, the blended dump, `rd__replay_frame`) and the pictures made on the
   game thread (parked, no host) end, submit and present where they are made, as before, so a
   picture's bytes do not change. The queue holds at most two (`RD_SUBMIT_DEPTH`; with the rule
   above one) pictures submitted and not presented, so the GPU's backlog stays the present

@@ -43,10 +43,29 @@ void rd__held_picture_note(bool keep);
  * render thread's next picture's first graphics call: one picture late */
 void rd__submit_pipe_tick(double pictureMs);
 
-/* While on, each picture handed over waits for its present (the vsync
- * lock's display timing reads a present's id right after it,
- * port/platform/window_present.c) */
-void rd_submit_hold(bool wait);
+/* The display's timing of a picture handed over (rhi.h rhi_present_timing):
+ * its present is made on another thread after the call returned, so its id
+ * comes later.  rd_present_posted_no: the number of the present the last
+ * rd_present_post handed over (from 1; 0: none, or it was waited for and
+ * rhi_present_last_id answers).  rd_present_id_take: the next one made
+ * since with an id, oldest first; false: none yet.  Only presents that
+ * carry ids are noted (rhi_present_timing_use) */
+typedef struct RdPresentId {
+    uint32_t no;
+    uint64_t id;     /* rhi_present_last_id's */
+    uint64_t tookNs; /* from the call that handed it over to its present's end */
+} RdPresentId;
+
+uint32_t rd_present_posted_no(void);
+bool rd_present_id_take(RdPresentId *out);
+/* The thread that presents: the number of the picture its job presents
+ * (0 none), and its note after rhi_present, before the id
+ * rhi_present_last_id gave before it */
+uint32_t rd__present_no(void);
+void rd__present_id_note(uint32_t no, uint64_t before);
+/* The last rd_present_post left its present out (rd_thread.h "a slow
+ * picture"); asked once */
+bool rd_present_left_out(void);
 /* The last picture went to the render thread and its present is still to
  * come when the call that handed it over returned */
 bool rd_submit_async(void);

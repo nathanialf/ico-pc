@@ -37,6 +37,8 @@ static const char *const kRules[PIC_RULE_COUNT] = {
     [PIC_RULE_LOCK_ALLOWANCE] = "lock-allowance",
     [PIC_RULE_LOCK_BEHIND] = "lock-behind",
     [PIC_RULE_LOCK_OFF_SCREEN] = "lock-off-screen",
+    [PIC_RULE_LOCK_NOT_IDLE] = "lock-not-idle",
+    [PIC_RULE_LOCK_NEW_NOT_IDLE] = "lock-new-not-idle",
 };
 
 static const char *const kScenes[PIC_SCENE_KINDS] = {
@@ -197,8 +199,9 @@ static const char *const kHeader[] = {
     "(the frame rate cap), even (the even cadence), orig-late and orig-busy-render "
     "orig-busy-slot orig-busy-submit (Frame rate Original's gate: the step late, or busy: the "
     "render thread's walk, its slot ahead, the submit thread; orig-busy where not known), "
-    "lock-late-skip lock-allowance lock-behind lock-off-screen (the vsync lock, a row a "
-    "slot)\n",
+    "lock-late-skip lock-allowance lock-behind lock-off-screen lock-not-idle lock-new-not-idle "
+    "(the vsync lock, a row a slot; the last two: left out, the render thread still on the "
+    "picture before)\n",
     "# columns: t_s kind stage scene replay frame on_gpu queued_ms cpu_ms interp_ms wait_ms "
     "acquire_ms upload_ms walk_ms bind_ms submit_ms present_ms readback_ms fence_ms gpu_ms "
     "vu_tris draws interval_ms rule\n",

@@ -4535,7 +4535,7 @@ static uint64_t deferDrain(void *u)
 
 static void checkFailedPresent(void)
 {
-    static const RdThreadHost host = {NULL, deferPost, deferDrain, false, false, NULL};
+    static const RdThreadHost host = {NULL, deferPost, deferDrain, false, false, NULL, NULL};
     makeNoiseScene();
     RdSettings s = originalSettings();
     s.interpolate = 1;
@@ -4589,7 +4589,7 @@ static uint64_t tailDrain(void *u)
 
 static void checkWaitSplit(void)
 {
-    static const RdThreadHost host = {NULL, tailPost, tailDrain, false, false, NULL};
+    static const RdThreadHost host = {NULL, tailPost, tailDrain, false, false, NULL, NULL};
     makeNoiseScene();
     RdSettings s = originalSettings();
     s.interpolate = 1;

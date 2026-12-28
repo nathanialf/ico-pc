@@ -617,11 +617,9 @@ described in [DISPLAY_STATS.md](DISPLAY_STATS.md).
 The loop runs on the game thread; with the [render thread](PLATFORM.md#the-render-thread) on, each
 present it makes hands the picture over whole (`rd_present_post`: the interpolation, the walk, the
 submit and the present on the render thread) after the one before it finished, so the next step
-runs while the render thread makes and presents the picture; a change the step makes to the
-renderer's state waits for the picture's walk. The alpha is the one the loop computed when it
-posted (the present clock's value travels with the picture). Under the vsync lock with the
-display's timing (present wait) each picture waits for its present, since the lock reads the
-present's id right after it (`rd_submit_hold`).
+runs while the render thread makes and presents the picture and waits for none of it
+([RENDER_THREAD.md](RENDER_THREAD.md)). The alpha is the one the loop computed when it
+posted (the present clock's value travels with the picture).
 
 `ico_window_pace(hz)` runs after every simulated vsync: it presents until the vsync's deadline (50
 Hz PAL: 20 ms; NTSC: 16.683 ms) as often as the frame rate and vsync allow, then sleeps to it; more
@@ -1555,10 +1553,10 @@ The rule is `port/platform/speed_group.c`, pure:
   steps and a picture in it, else more. The periods but the last pass with no picture
   (`window_speed_paced`; `pace_lock_pass` under the vsync lock), and a group of more than one shows
   its frame once.
-- Why a picture is what has to give: the next game frame waits for the render thread's reads of the
-  picture before (`rd__texlock_own`, the 10 s line's "read waits"), so a picture takes that long off
-  the steps, 10 to 15 ms in a heavy room on a Pixel 4 XL. A picture every game frame held that phone
-  to 1.1 to 1.3 times the disc's speed at 2x and 4x alike.
+- Why a picture is what has to give: when the rule was measured the next game frame waited for the
+  render thread's reads of the picture before (it waits no more unless `ICO_RD_DECOUPLE=0`), 10 to
+  15 ms in a heavy room on a Pixel 4 XL. A picture every game frame held that phone to 1.1 to 1.3
+  times the disc's speed at 2x and 4x alike.
 - A group ends when it has N steps for each of its periods and the picture still fits the last one.
   Where the steps so far say that cannot be reached, it ends once it has more steps than periods, they
   had three quarters of its time and no other one fits. It ends after N + 2 periods at the latest: 15, 12 and 10 pictures a second at

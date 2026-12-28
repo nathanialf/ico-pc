@@ -115,6 +115,9 @@ static void wrap_cases(void)
           s_text);
     CHECK(count_lines(s_text, "# columns: t_s kind stage scene replay frame on_gpu queued_ms "
                               "cpu_ms ") == 1u);
+    CHECK(strcmp(pic_rule_name(PIC_RULE_LOCK_NOT_IDLE), "lock-not-idle") == 0);
+    CHECK(strcmp(pic_rule_name(PIC_RULE_LOCK_NEW_NOT_IDLE), "lock-new-not-idle") == 0);
+    CHECK(strstr(s_text, "lock-not-idle lock-new-not-idle") != NULL);
     CHECK(count_lines(s_text, "# ") == 14u); /* the 13 header lines and the end */
     CHECK(strstr(s_text, "\n# end: 8192 rows, 0 left out (changed while they were read)\n") !=
           NULL);

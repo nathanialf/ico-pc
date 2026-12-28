@@ -165,9 +165,10 @@ bool rd__present_blended(const RdFrame *rf, int first, bool present)
         s_ref.have = ok;
         return ok;
     }
+    const uint32_t number = rf->number; /* the frame's slot may be another's after its reads */
     const bool ok = rd__replay_frame_async(rf, (int)rf->keep, present);
     s_ref.have = ok && hashOk && in.enabled;
-    s_ref.number = rf->number;
+    s_ref.number = number;
     s_ref.hash = hash;
     s_ref.replay = g_rd.replayCounter;
     snapNow(&s_ref.snap);

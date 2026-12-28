@@ -243,7 +243,9 @@ deadline), `step-late`, `step-overrun`, `step-behind` and `step-miss` (the step 
 what was busy: `orig-busy-render` (the render thread's walk), `orig-busy-slot` (its slot ahead,
 the picture two before's job) and `orig-busy-submit` (the submit thread's job), `orig-busy` where
 it is not known. The vsync lock, one row per slot without a present:
-`lock-late-skip`, `lock-allowance`, `lock-behind`, `lock-off-screen`. A step or slot whose present
+`lock-late-skip`, `lock-allowance`, `lock-behind`, `lock-off-screen`, and `lock-not-idle` and
+`lock-new-not-idle` (a further present, a new frame's: left out, the render thread still on the
+picture before). A step or slot whose present
 found nothing to show (a movie, nothing closed yet) has no row.
 
 ### The rate clause

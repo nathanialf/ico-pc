@@ -32,7 +32,10 @@
  * the reads as before (counted in the 10 s line).  The bound is reached
  * only where the game changes that much in the time of one picture.
  *
- * ICO_RD_DECOUPLE=0 (a test's switch): every change waits, as before.
+ * ICO_RD_DECOUPLE=0 (a test's switch): nothing is kept, and every change
+ * to what a picture reads waits for its reads.  Not the picture of an older
+ * version's speed: at Frame rate Original those kept a mesh's rewrites
+ * beside the walk (up to 256 of them, 4 MB), and here they wait too.
  *
  * The queue is the game thread's alone.  Two short locks are for both
  * threads: rd__rec_lock around the pick of a texture's or a target's slot
