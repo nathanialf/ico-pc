@@ -425,10 +425,10 @@ static const Beside *s_beside;
    with one (Vulkan with the submit thread off); handBefore: the pull-back at
    the idle asks alone, the hand-overs posted at the ends as they are (the
    hand-over's bound missing: testUnselected); unwaited: OpenGL's swaps never
-   wait for the display (testWayland, with mailbox: window_present.c
-   rt_present_gpu reads their time as the GPU's on desktop OpenGL too);
-   callback: the swap waits for the desktop's frame callback of the picture
-   before, a refresh after the one that showed it, 50 ms at most */
+   wait for the display (testWayland, with mailbox: OpenGL's
+   answer to pace_present_gpu and pace_timer_gap); cap (with
+   it): a Frame rate equal to the refresh with FIFO asked (144 on 144 Hz), the
+   gap pace_timer_gap's; gapBefore: the rule before, the gap 0 */
 typedef struct More {
     unsigned from, to;
     double readsMs, interpMs, gpuMs;
@@ -436,15 +436,21 @@ typedef struct More {
     double waitLoMs, waitHiMs;
     bool room, mailbox;
     bool handBefore;
-    bool unwaited, callback;
+    bool unwaited;
+    int cap;
+    bool gapBefore;
 } More;
 
 static const More *s_more;
 
-/* PaceRtAsk.presentGpu as window_present.c's rt_present_gpu sets it */
+/* PaceRtAsk.presentGpu by the window's rule: otherBackend is desktop OpenGL
+   where More.unwaited says its swaps never wait */
 static bool present_gpu(const Load *L)
 {
-    return L->gl && !L->glBehind && (!L->otherBackend || (s_more != NULL && s_more->unwaited));
+    const bool unwaited = s_more != NULL && s_more->unwaited;
+
+    return !L->glBehind && pace_present_gpu(L->gl && !L->otherBackend,
+                                            L->gl && (!L->otherBackend || unwaited), unwaited);
 }
 
 /* a machine with few processors (testFewCores; s_cores; NULL: enough): in
@@ -690,11 +696,15 @@ static Run run_timer(const Load *L)
     const uint64_t P = L->period != 0 ? L->period : NTSC;
     const uint64_t refresh = L->refresh != 0 ? L->refresh : 16666667ull;
     const Slow *const sl = L->slow;
-    const uint64_t gap = L->asMade || (sl != NULL && sl->noGap) ? 0
-                         : sl != NULL && sl->cap != 0
-                             ? pace_present_gap((int)sl->cap, false, !L->gl, refresh)
-                         : L->uncappedVsync ? pace_present_gap(0, true, true, refresh)
-                                            : pace_present_gap(60, false, true, refresh);
+    const bool unwaited = s_more != NULL && s_more->unwaited;
+    const bool capFifo = unwaited && s_more->cap != 0;
+    const uint64_t gap =
+        L->asMade || (sl != NULL && sl->noGap) ? 0
+        : unwaited
+            ? pace_timer_gap(s_more->cap, s_more->cap == 0, capFifo, !s_more->gapBefore, refresh)
+        : sl != NULL && sl->cap != 0 ? pace_present_gap((int)sl->cap, false, !L->gl, refresh)
+        : L->uncappedVsync           ? pace_present_gap(0, true, true, refresh)
+                                     : pace_present_gap(60, false, true, refresh);
     const unsigned steps = (unsigned)(L->seconds * 1e9 / (double)P);
     const unsigned warm = (unsigned)((L->warmS > 0.0 ? L->warmS : 10.0) * 1e9 / (double)P);
     const uint64_t hand = 200000ull, sub = 700000ull;
@@ -948,6 +958,7 @@ static Run run_timer(const Load *L)
                                                      pace_rt_typ_ns(&tReads)),
                 .slow = slow,
                 .fill = true,
+                .fifoLock = pace_fifo_waits(capFifo, !(capFifo && s_more->gapBefore)),
                 .asMade = L->asMade,
                 .costNs = handCost,
                 .gapNs = gap,
@@ -1086,13 +1097,6 @@ static Run run_timer(const Load *L)
             if ((L->slotsOne || (L->gl && L->glSwap == 1u)) && gpuFree > p->subEnd) {
                 /* the present returns at the picture before's GPU end */
                 p->subEnd = gpuFree;
-            }
-            if (s_more != NULL && s_more->callback && made >= 1) {
-                /* SDL's Wayland_GLES_SwapWindow with an interval of 1 */
-                const uint64_t asks = (s_pic[(made - 1) % NPIC].shown / refresh + 2u) * refresh;
-                const uint64_t most = p->subStart + 50 * MS;
-
-                p->subEnd = asks > p->subEnd ? (asks < most ? asks : most) : p->subEnd;
             }
             if (spell != NULL && spell->waitEvery != 0 && made % spell->waitEvery == 0u) {
                 p->subEnd +=
@@ -3633,53 +3637,63 @@ static void testOtherBackends(void)
    refreshes (pace_present_gap), asserted on light pictures (G 5, C 5) as
    well, whose rate must reach the display's.  The game's rate within 0.5 %,
    no lag dropped.
-   The rule before, beside it: the swap at interval 1, where SDL waits for the
-   desktop's frame callback (More.callback, FIFO's path).  A callback a
-   refresh after the picture's own (ChromeOS passes it through a second
-   compositor) makes every picture two refreshes long at least: it must fall
-   under the requirement in every cell (the sabotage). */
-static Run wayland_run(bool es, double g, double c, unsigned swap, bool callback)
+   And Frame rate 144 on a 144 Hz display, no whole multiple of the game's
+   rate, so FIFO is asked and the timer left to it: these swaps do not wait,
+   so the cap must keep its own gap (pace_fifo_waits): light pictures (G 2, C
+   2, S 2) no more than 144 a second made.  The gap without that rule (0, the
+   window trusting the FIFO it asked for) must run past the display's rate
+   there (the sabotage). */
+static Load wayland_load(bool es, double g, double c, double s, unsigned swap, uint64_t refresh)
 {
-    static const More unwaited = {.mailbox = true, .unwaited = true}, waits = {.callback = true};
     Load L;
-    Run r;
 
     memset(&L, 0, sizeof L);
-    L.closeMs = 6.5;
+    L.closeMs = s;
     L.closeJ = 0.3;
     L.readsMs = c;
     L.readsJ = 0.1;
     L.gpuMs = g;
     L.seconds = 40.0;
     L.period = NTSC;
-    L.refresh = 16666667ull;
+    L.refresh = refresh;
     L.wakeMs = 0.25;
-    L.uncappedVsync = true;
     L.grid = true;
     L.gl = true;
     L.otherBackend = !es;
     L.glSwap = swap;
+    return L;
+}
+
+static Run wayland_run(const Load *L, int cap, bool gapBefore)
+{
+    const More m = {.mailbox = true, .unwaited = true, .cap = cap, .gapBefore = gapBefore};
+    Run r;
+
     s_rng = 4242u;
     s_wake = 2025u;
-    s_more = callback ? &waits : &unwaited;
-    r = run_timer(&L);
+    s_more = &m;
+    r = run_timer(L);
     s_more = NULL;
     return r;
 }
 
 static void testWayland(void)
 {
-    static const double gs[] = {5.0, 16.0, 20.0, 25.0, 27.0};
-    static const double cs[] = {12.0, 17.0};
-    const double hz = 1e9 / 16666667.0;
+    static const struct {
+        double g, c;
+    } k[] = {{5.0, 5.0},   {16.0, 12.0}, {16.0, 17.0}, {20.0, 12.0}, {20.0, 17.0},
+             {25.0, 12.0}, {25.0, 17.0}, {27.0, 12.0}, {27.0, 17.0}};
 
-    for (unsigned n = 0; n < 2u * 2u * 5u * 2u; n++) {
-        const bool es = n / 20u == 0u;
-        const unsigned w = n / 10u % 2u;
-        const double g = gs[n / 2u % 5u], c = g < 10.0 ? 5.0 : cs[n % 2u];
+    const unsigned cells = (unsigned)(sizeof k / sizeof k[0]);
+    const double hz = 1e9 / 16666667.0, hz144 = 1e9 / 6944444.0;
+
+    for (unsigned n = 0; n < 2u * 2u * cells; n++) {
+        const bool es = n / (2u * cells) == 0u;
+        const unsigned w = n / cells % 2u;
+        const double g = k[n % cells].g, c = k[n % cells].c;
         const double most = most_frames(hz, g, 0.0, c, 6.5, NTSC);
-        const Run r = wayland_run(es, g, c, w, false);
-        const Run b = wayland_run(es, g, c, w, true);
+        const Load L = wayland_load(es, g, c, 6.5, w, 16666667ull);
+        const Run r = wayland_run(&L, 0, false);
         char name[192];
 
         snprintf(name, sizeof name,
@@ -3687,8 +3701,6 @@ static void testWayland(void)
                  es ? "OpenGL ES" : "desktop OpenGL", g, c,
                  w ? "returning at the picture before's GPU end" : "returning at once");
         gl_line(name, &r, most, 0.95);
-        printf("  waiting for the desktop's frame callback: shown %5.1f a second (made %5.1f)\n",
-               b.shownFps, b.fps);
         cell(r.fps >= 0.95 * most, "the pictures made", name);
         if (0.9 * g > 1000.0 / hz) {
             cell(r.shownFps >= 0.95 * most, "the rate shown", name);
@@ -3697,7 +3709,21 @@ static void testWayland(void)
              "never above the display's rate", name);
         cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
         cell(r.resyncs == 0u, "no lag dropped", name);
-        cell(b.fps < 0.95 * most, "the wait for the frame callback caught", name);
+    }
+    for (unsigned es = 0; es < 2u; es++) {
+        const Load L = wayland_load(es != 0u, 2.0, 2.0, 2.0, 0u, 6944444ull);
+        const Run r = wayland_run(&L, 144, false);
+        const Run b = wayland_run(&L, 144, true);
+        char name[192];
+
+        snprintf(name, sizeof name,
+                 "%s on Wayland, vsync on, Frame rate 144 on 144 Hz, G 2 C 2 S 2",
+                 es ? "OpenGL ES" : "desktop OpenGL");
+        printf("%s: made %.1f a second, with no gap %.1f\n", name, r.fps, b.fps);
+        cell(r.fps <= 1.005 * hz144, "never above the display's rate", name);
+        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0u, "no lag dropped", name);
+        cell(b.fps > 1.1 * hz144, "the missing gap caught", name);
     }
 }
 

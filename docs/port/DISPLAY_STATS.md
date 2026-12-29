@@ -490,12 +490,11 @@ replays' records.
   made by the submit thread are not in it.
 - `window: not selected for 6.2 s of the block's 10.0 s (covered 0.0, minimised 0.0, hidden 0.0):
   the swap while selected 210 calls, 0.4 ms average, longest 3.1; while not 118 calls, 50.9 ms
-  average, longest 52.0, 117 of them SDL's whole 50 ms wait for the compositor`: only in a block
-  with such time. With a swap interval on Wayland and OpenGL, SDL waits up to a twentieth of a
-  second for the compositor to ask for a picture and then swaps without it, so swaps at that wait
-  while the window is not selected are the desktop slowing the window down, not the port. The game
-  asks for no interval there ([RHI.md](RHI.md#opengl), "Swapchain"), so its lines name that
-  wait only where the swaps run at an interval. Swaps
+  average, longest 52.0`: only in a block with such time. Swaps much longer while the window is not
+  selected are the desktop slowing the window down, not the port. With OpenGL on Wayland the swaps
+  run at interval 0 and wait for no word of the desktop's ([RHI.md](RHI.md#opengl), "Swapchain"); at an
+  interval of 1 SDL waits there up to 50 ms a swap, and something that set 1 in play has its own line
+  (`rhi_gl: swap interval read 1 in play with 0 asked: set again`). Swaps
   as short as the selected ones there say the desktop does not, and a slow block has another cause.
 - `window: system event: focus lost at vsync 5120 (the window: not selected, covered)`: the focus and
   visibility events with the window's state after them. `window: uncovered at vsync N (...)`:

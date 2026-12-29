@@ -15,18 +15,13 @@
  *   window: not selected for 6.2 s of the block's 10.0 s (covered 0.0,
  *     minimised 0.0, hidden 0.0): the swap while selected 210 calls, 0.4 ms
  *     average, longest 3.1; while not 118 calls, 50.9 ms average, longest
- *     52.0, 117 of them SDL's whole 50 ms wait for the compositor
+ *     52.0
  *
  * The limit comes from the run: LONG_CALL_TIMES times the median of the last
  * LONG_CALL_KEPT calls of the same kind (the swap's kept apart for a window
  * selected and not), never under LONG_CALL_REFRESHES of the display's
  * refreshes (a shorter one is no freeze a player sees).  A kind is judged
  * from LONG_CALL_FIRST calls on.
- *
- * SDL's wait (SDL 3.4, SDL_waylandopengles.c Wayland_GLES_SwapWindow): with
- * a swap interval, on Wayland, SDL waits at most a twentieth of a second for
- * the compositor's frame callback and then swaps without it, so a swap of
- * 50 ms is a compositor that asked for no picture, not the driver.
  *
  * Pure C with no clock: every time is given, ms on one clock
  * (ico_thread_now_ms).  One thread.  No allocation; a call under the
@@ -63,9 +58,6 @@ typedef enum LongCallKind {
 #define LONG_CALL_LINES 3 /* a block */
 #define LONG_CALL_EVENTS 32
 #define LONG_CALL_SPANS 256
-/* SDL's wait: a swap this long and no longer */
-#define LONG_CALL_SDL_WAIT_MS 50.0
-#define LONG_CALL_SDL_WAIT_SLACK_MS 6.0
 
 typedef enum LongCallSpan { LONG_CALL_STEP, LONG_CALL_EVENTS_PUMP } LongCallSpan;
 
@@ -75,7 +67,7 @@ typedef struct LongCallTimes {
 } LongCallTimes;
 
 typedef struct LongCallSwaps {
-    unsigned n, sdlWait;
+    unsigned n;
     double sum, longest;
 } LongCallSwaps;
 
@@ -141,7 +133,7 @@ int long_call_present(unsigned split, double presentMs, double callMs, LongCallK
 /* The texts, without "window: "; each returns the length, 0 for nothing */
 int long_call_text(const LongCalls *c, const LongCall *l, unsigned replay, char *buf, size_t size);
 int long_call_block_text(const LongCalls *c, char *buf, size_t size);
-int long_call_focus_text(LongCalls *c, double now, bool sdlWaits, char *buf, size_t size);
+int long_call_focus_text(LongCalls *c, double now, char *buf, size_t size);
 /* The next block begins */
 void long_call_block_end(LongCalls *c, double now);
 

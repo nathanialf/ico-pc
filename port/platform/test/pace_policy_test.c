@@ -4673,6 +4673,30 @@ static void testPipeHand(void)
     }
 }
 
+/* A backend that presents without waiting whatever was asked (OpenGL on
+   Wayland): a cap equal to the refresh keeps its own gap there and none under
+   a FIFO that waits; the swap's time is the GPU's on OpenGL ES always, on
+   desktop OpenGL there alone, on no other backend */
+static void testUnwaited(void)
+{
+    const uint64_t hz60 = 16666667ull, hz144 = 6944444ull;
+
+    CHECK(pace_fifo_waits(true, false));
+    CHECK(!pace_fifo_waits(true, true));
+    CHECK(!pace_fifo_waits(false, false) && !pace_fifo_waits(false, true));
+    CHECK(pace_timer_gap(144, false, true, false, hz144) == 0);
+    CHECK(pace_timer_gap(144, false, true, true, hz144) == 1000000000ull / 144u);
+    CHECK(pace_timer_gap(0, true, false, true, hz60) == hz60 - hz60 / 16);
+    CHECK(pace_timer_gap(0, true, false, false, hz60) == 0);
+    CHECK(pace_timer_gap(120, false, false, true, hz60) == hz60 - hz60 / 16);
+    CHECK(pace_timer_gap(30, false, false, false, hz60) == 1000000000ull / 30u);
+    for (unsigned k = 0; k < 2; k++) {
+        CHECK(pace_present_gpu(true, true, k != 0));
+        CHECK(pace_present_gpu(false, true, k != 0) == (k != 0));
+        CHECK(!pace_present_gpu(false, false, k != 0));
+    }
+}
+
 /* The pipe with no submit thread and the slot ahead on (OpenGL ES on the
    Pixel 4 XL; desktop OpenGL, Direct3D 11 and Vulkan with the submit thread
    off, the same shape: window_present.c rt_ask leaves backendGles and
@@ -4954,6 +4978,7 @@ int main(void)
     testFillParts();
     testPipeHand();
     testGlPipe();
+    testUnwaited();
 
     if (fails) {
         printf("pace_policy_test: %d failures\n", fails);

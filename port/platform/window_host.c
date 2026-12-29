@@ -494,7 +494,11 @@ static void video_settings(RdSettings *rs, int w, int h)
        the display's refresh, n presents a step.  Mailbox when the display's
        timing of presents is in use (rhi_present_timing; the lock keeps the
        presents off the refreshes), else FIFO, which shows the presents in
-       order whatever their phase.  A cap equal to the refresh with no
+       order whatever their phase.  OpenGL on Wayland has neither
+       (rhi_present_mailbox whatever is asked): the grid keeps the reported
+       refresh, but nothing holds its phase to the screen, and while it
+       drifts past the desktop's own moment a picture can be shown twice and
+       the next left out.  A cap equal to the refresh with no
        whole multiple (144 on 59.94) takes FIFO and the game's own timer.
        D3D12 has no mailbox mode: its presents with vsync are always FIFO
        (d3d12_device.c rhi_prefer_mailbox). */

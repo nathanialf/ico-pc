@@ -802,9 +802,9 @@ static void gl_swap_interval_watch(uint64_t now)
     }
 }
 
-/* a device's first swapchain: its check in play starts over */
-static bool s_wholeSaid;
+static bool s_wholeSaid; /* gl_swap_whole_note's line, once a device */
 
+/* a device's first swapchain: its check in play starts over */
 static void gl_swap_watch_begin(void)
 {
     s_wholeSaid = false;

@@ -23,6 +23,9 @@
  *             allowed; OpenGL ES held: back to the software OpenGL; a
  *             build of Vulkan alone; the player's choice untouched;
  *             Windows' order without OpenGL ES or a refusal;
+ *   unwaited  window_present.c, window_perf_hint.c and window_host.c ask the
+ *             pacing's rules for presents that never wait (read from the
+ *             sources);
  *   wired     window_switch.c and window_host.c call each rule (read from
  *             the sources: the rules would pass with nobody using them).
  */
@@ -393,6 +396,40 @@ static char *slurp(const char *rel)
     return buf;
 }
 
+/* the pacing of presents that never wait (OpenGL on Wayland): the window
+   asks pace_policy.c's rules with the swapchain's own answer; their tables
+   are pace_policy_test.c's, their rates pace_rate_test.c's */
+static void testUnwaitedWired(void)
+{
+    char *pres = slurp("port/platform/window_present.c");
+    char *host = slurp("port/platform/window_host.c");
+    char *hint = slurp("port/platform/window_perf_hint.c");
+    CHECK(pres != NULL && strstr(pres, "pace_fifo_waits(s_pres.fifoLock != 0, "
+                                       "rhi_present_mailbox())") != NULL,
+          "window_fifo_waits is not the rule's");
+    const char *gap = pres != NULL ? strstr(pres, "gap = pace_timer_gap(") : NULL;
+    const char *arg = gap != NULL ? strstr(gap, "rhi_present_mailbox(), refresh);") : NULL;
+    CHECK(arg != NULL && arg - gap < 200, "the present gap is not the rule's");
+    const char *gpu = pres != NULL ? strstr(pres, "gpu = pace_present_gpu(") : NULL;
+    arg = gpu != NULL ? strstr(gpu, "rhi_present_mailbox());") : NULL;
+    CHECK(arg != NULL && arg - gpu < 200 &&
+              strstr(pres, "q->presentGpu = rt_present_gpu();") != NULL,
+          "the swap's reading is not the rule's");
+    CHECK(pres != NULL && strstr(pres, ".fifoLock = window_fifo_waits(),") != NULL,
+          "the timer is given the FIFO asked, not the one in force");
+    CHECK(hint != NULL && strstr(hint, "p.gapNs = pace_timer_gap(") != NULL,
+          "the performance hint's gap is not the pace's");
+    CHECK(host != NULL && strstr(host, "} else if (window_fifo_waits()) {") != NULL &&
+              strstr(host, "if (s_pres.fifoLock) {") == NULL,
+          "window_host.c reads the FIFO asked as the one in force");
+    CHECK(host != NULL &&
+              strstr(host, "rhi_present_mailbox() && !rhi_backend_is_gl(rhi_backend())") != NULL,
+          "Resolution auto samples OpenGL's processor time");
+    free(pres);
+    free(host);
+    free(hint);
+}
+
 static void testWired(void)
 {
     char *sw = slurp("port/platform/window_switch.c");
@@ -518,5 +555,6 @@ int main(void)
     testRow();
     testProbeMark();
     testWired();
+    testUnwaitedWired();
     return ico_check_summary("gl_switch_rule_test");
 }

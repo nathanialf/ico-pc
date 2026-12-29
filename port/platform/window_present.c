@@ -132,7 +132,7 @@ static bool rt_present_gpu(void); /* at the file's end */
 
 bool window_fifo_waits(void)
 {
-    return s_pres.fifoLock != 0 && !rhi_present_mailbox();
+    return pace_fifo_waits(s_pres.fifoLock != 0, rhi_present_mailbox());
 }
 
 /* The steps wait for no picture's reads (pace_policy.h pace_step_reads_free) */
@@ -1437,9 +1437,8 @@ void window_present_pace(int hz)
            (pace_present_gap) */
         const int uncappedMailbox =
             s_pres.framerate == ICO_FRAMERATE_UNCAPPED && rhi_present_mailbox();
-        gap = window_fifo_waits() ? 0
-                                  : pace_present_gap(s_pres.framerate, uncappedMailbox != 0,
-                                                     rhi_present_mailbox(), refresh);
+        gap = pace_timer_gap(s_pres.framerate, uncappedMailbox != 0, s_pres.fifoLock != 0,
+                             rhi_present_mailbox(), refresh);
         s_pres.pictureNs = gap; /* a cap's gap (slow_judge.h), 0: a refresh */
         if (!gap) {
             s_pres.nextPresent = 0;
@@ -1770,10 +1769,14 @@ double window_block_game_fps(double sec)
    OpenGL ES alone, the backend it was proven on (the Pixel 4 XL: without it
    the phone planned every further picture's reads after the picture before's
    fence and showed 37 a second where its times allow 45.6), and desktop
-   OpenGL where its swaps never wait for the display (rhi_present_mailbox:
-   Wayland), so that what they take is the driver's and the GPU's there too;
-   desktop OpenGL elsewhere reads its swap as the presents behind, as every
-   other backend and as before.  The render thread makes the swap inside its job, the driver
+   OpenGL where its swaps wait for no refresh (rhi_present_mailbox: Wayland,
+   pace_present_gpu).  What such a swap takes is mostly the driver's and the
+   GPU's, but not only: Mesa at interval 0 can wait for the compositor to
+   answer the commit before (platform_wayland.c, a wl_display sync), so a busy
+   compositor can lengthen it, and a step can then end late, which the
+   overrun hold and the back-off answer.  Desktop OpenGL elsewhere reads its
+   swap as the presents behind, as every other backend and as before.
+   The render thread makes the swap inside its job, the driver
    holding it while the GPU has the picture before (the Pixel 4 XL's swaps
    took 10 to 70 ms where its GPU was the limit, 37 to 103 ms a picture; 0.6
    ms in play at 25 ms a picture), the wait the
@@ -1784,8 +1787,8 @@ static bool rt_present_gpu(void)
 {
     static int s_off = -1, s_said;
     const RhiBackendKind kind = rhi_backend();
-    const bool gpu =
-        kind == RHI_BACKEND_OPENGL_ES || (rhi_backend_is_gl(kind) && rhi_present_mailbox());
+    const bool gpu = pace_present_gpu(kind == RHI_BACKEND_OPENGL_ES, rhi_backend_is_gl(kind),
+                                      rhi_present_mailbox());
 
     if (s_off < 0) {
         s_off = 0;

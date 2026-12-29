@@ -48,6 +48,18 @@ uint64_t pace_present_gap(int cap, bool uncappedVsync, bool mailbox, uint64_t re
     return cap > 0 ? 1000000000ull / (uint64_t)cap : 0;
 }
 
+bool pace_fifo_waits(bool capFifo, bool mailbox)
+{
+    return capFifo && !mailbox;
+}
+
+uint64_t pace_timer_gap(int cap, bool uncapped, bool capFifo, bool mailbox, uint64_t refreshNs)
+{
+    return pace_fifo_waits(capFifo, mailbox)
+               ? 0
+               : pace_present_gap(cap, uncapped && mailbox, mailbox, refreshNs);
+}
+
 bool pace_cap_equals_refresh(int cap, uint64_t refreshNs)
 {
     if (cap <= 0 || refreshNs == 0) {
@@ -3386,6 +3398,11 @@ PaceTimerStep pace_timer_next(const PaceTimerIn *in, const PaceTimerIo *io)
     }
     st.what = PACE_TIMER_PRESENT;
     return st;
+}
+
+bool pace_present_gpu(bool es, bool gl, bool mailbox)
+{
+    return es || (gl && mailbox);
 }
 
 bool pace_rt_present_planned(const PaceRtAsk *q)

@@ -659,6 +659,17 @@ uint64_t pace_present_held_ns(bool handed, uint64_t costNs, uint64_t waitNs, uin
  * 0 (no gap: back to back) otherwise, i.e. "uncapped" without vsync. */
 uint64_t pace_present_gap(int cap, bool uncappedVsync, bool mailbox, uint64_t refreshNs);
 
+/* Whether the presents are the timer of a cap equal to the refresh that takes
+ * no vsync lock (capFifo: 144 on 144 Hz, FIFO asked): only where they do wait
+ * for the display.  mailbox (rhi_present_mailbox): the backend presents
+ * without waiting whatever was asked (OpenGL on Wayland), and the cap keeps
+ * its own gap. */
+bool pace_fifo_waits(bool capFifo, bool mailbox);
+
+/* The timer path's gap: 0 where the presents are the timer (pace_fifo_waits),
+ * else pace_present_gap; cap 0: Uncapped (uncapped) or none. */
+uint64_t pace_timer_gap(int cap, bool uncapped, bool capFifo, bool mailbox, uint64_t refreshNs);
+
 /* True when a numeric cap (cap > 0) asks for more presents than the
  * display's refresh in mailbox mode: 1e9 / cap below refreshNs and the cap
  * not equal to the refresh (pace_cap_equals_refresh: 60 on 59.94 or 60.00
@@ -1985,7 +1996,7 @@ typedef struct PaceRtAsk {
                            GPU's end of the picture before it (the idle ask) */
     /* The present's wait is the GPU's back-pressure on the picture before
        (OpenGL ES's swap, and desktop OpenGL's where it never waits for the
-       display, on Wayland: window_present.c rt_present_gpu; false on every
+       display, on Wayland: pace_present_gpu; false on every
        other backend, desktop OpenGL elsewhere among them), the wait the slot ahead's
        plan holds already (the job's end at the GPU's end of the newer
        picture, gpuDoneNs[1]): with slotAhead, neither PACE_RT_BEHIND nor the
@@ -1998,6 +2009,11 @@ typedef struct PaceRtAsk {
        measured on the Pixel 4 XL */
     bool backendGles;
 } PaceRtAsk;
+
+/* PaceRtAsk.presentGpu by the backend: OpenGL ES (es) always; desktop OpenGL
+ * (gl: either OpenGL) where its swaps do not wait for the display (mailbox:
+ * rhi_present_mailbox); no other backend, mailbox or not. */
+bool pace_present_gpu(bool es, bool gl, bool mailbox);
 
 /* When the reads of a picture handed over at postNs end (the pipeline p
  * and the estimates in q; behind: the presents wait for the GPU) */

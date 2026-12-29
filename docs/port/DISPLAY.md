@@ -1715,7 +1715,7 @@ pass over a present of a pass frame, so the shot reads the pass while the screen
 takes is [RHI.md](RHI.md#vulkan)'s (Vulkan: mailbox when preferred, FIFO latest ready with
 `ICO_VK_FIFO_LATEST_READY=1`, else FIFO; immediate without vsync), [RHI.md](RHI.md#opengl)'s (OpenGL
 on Wayland: mailbox with vsync, whatever was asked, so a cap equal to the refresh keeps the lock's grid
-or, 144 on 59.94, its own gap (`window_fifo_waits`); elsewhere FIFO) and [RHI.md](RHI.md#direct3d-12)'s
+or, 144 on 59.94, its own gap (`pace_timer_gap`); elsewhere FIFO) and [RHI.md](RHI.md#direct3d-12)'s
 (D3D12: `fifo` with vsync and no mailbox mode with it; the waitable chain, `ICO_D3D12_FRAME_LATENCY`
 default 2, puts the wait for the display in the replay's "acquire" phase). `ICO_VK_PRESENT_WAIT=1`
 gives the lock its SHOWN clock. A vsync change idles the device and rebuilds the swapchain

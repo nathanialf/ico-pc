@@ -277,10 +277,8 @@ void window_pace_log(Uint64 now);
 /* The timer path's present allowance starts again */
 void window_timer_budget_reset(void);
 
-/* fifoLock with presents that do wait for the display: the present is the
-   timer then and no gap is kept.  false where the backend presents without
-   waiting whatever was asked (rhi_present_mailbox: OpenGL on Wayland), and
-   the cap keeps its own gap */
+/* fifoLock with presents that do wait for the display (pace_policy.h
+   pace_fifo_waits on the current swapchain) */
 bool window_fifo_waits(void);
 /* The display under the vsync lock (the 10 s display line): a new lock's
    counts and clock, the clock's vblanks at each locked vsync, a present

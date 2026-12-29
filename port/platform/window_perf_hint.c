@@ -239,11 +239,8 @@ void window_perf_hint_tick(void)
         p.frameSteps = s_pres.frameSteps;
         p.periodNs = period;
         p.refreshNs = refresh;
-        p.gapNs = window_fifo_waits()
-                      ? 0
-                      : pace_present_gap(s_pres.framerate,
-                                         s_pres.framerate == ICO_FRAMERATE_UNCAPPED && mailbox,
-                                         mailbox, refresh);
+        p.gapNs = pace_timer_gap(s_pres.framerate, s_pres.framerate == ICO_FRAMERATE_UNCAPPED,
+                                 s_pres.fifoLock != 0, mailbox, refresh);
         s_target = perf_hint_target_ns(&p, &basis);
         __atomic_store_n(&s_basis, basis, __ATOMIC_RELAXED);
         perf_hint_set_target(&s_h, s_target);

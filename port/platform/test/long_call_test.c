@@ -10,7 +10,7 @@
  *   words   the line, word for word: the state as it began, the newest event
  *           before or into it, the game thread's steps, events and rest;
  *   focus   the time not selected, covered and minimised, the swap's two
- *           rows, SDL's 50 ms wait counted; nothing for a block selected all
+ *           rows; nothing for a block selected all
  *           along; the swap's usual times are kept apart by the state;
  *   present a present's calls by its split: a lock's wait with no driver call
  *           is no swap;
@@ -126,7 +126,7 @@ static void test_focus(void)
     for (int i = 0; i < 40; i++) {
         (void)add(LONG_CALL_SWAP, 0.5, 1010.0 + i);
     }
-    CHECK(long_call_focus_text(&s, 11000.0, true, t, sizeof t) == 0); /* selected all along */
+    CHECK(long_call_focus_text(&s, 11000.0, t, sizeof t) == 0); /* selected all along */
     long_call_block_end(&s, 11000.0);
     (void)add(LONG_CALL_SWAP, 1.5, 11500.0);
     (void)add(LONG_CALL_SWAP, 0.5, 11600.0);
@@ -140,11 +140,10 @@ static void test_focus(void)
     CHECK(!add(LONG_CALL_SWAP, 240.0, 17500.0)); /* 5 x 50.5 is its limit there */
     long_call_event(&s, 18000.0, LONG_CALL_MINIMISED, "window minimized");
     long_call_event(&s, 18500.0, LONG_CALL_SELECTED, "focus gained");
-    CHECK(long_call_focus_text(&s, 21000.0, true, t, sizeof t) > 0);
+    CHECK(long_call_focus_text(&s, 21000.0, t, sizeof t) > 0);
     is(t, "not selected for 3.7 s of the block's 10.0 s (covered 3.0, minimised 0.5, hidden 0.0): "
           "the swap while selected 2 calls, 1.0 ms average, longest 1.5; while not 20 calls, 60.0 "
-          "ms average, longest 240.0, 19 of them SDL's whole 50 ms wait for the compositor");
-    CHECK(long_call_focus_text(&s, 21000.0, false, t, sizeof t) > 0 && !strstr(t, "SDL"));
+          "ms average, longest 240.0");
     CHECK(long_call_typical(&s, LONG_CALL_SWAP, true) == 0.5);
     CHECK(long_call_typical(&s, LONG_CALL_SWAP, false) == 50.5);
     CHECK(long_call_state_at(&s, 500.0) == LONG_CALL_SELECTED);
@@ -152,7 +151,7 @@ static void test_focus(void)
     /* a block not selected from end to end, with no change in it */
     long_call_event(&s, 22000.0, 0, "focus lost");
     long_call_block_end(&s, 22000.0);
-    CHECK(long_call_focus_text(&s, 32000.0, true, t, sizeof t) > 0);
+    CHECK(long_call_focus_text(&s, 32000.0, t, sizeof t) > 0);
     CHECK(strstr(t, "for 10.0 s of the block's 10.0 s") && strstr(t, "while selected no call"));
 }
 

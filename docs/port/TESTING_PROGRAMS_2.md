@@ -877,8 +877,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   just posted) under the line (43, 37, 31, 31, 30 a second), the window now over it (49, 47, 44, 42,
   34). OpenGL and OpenGL ES on Wayland with vsync on (`testWayland`: 60 Hz, Uncapped, swaps that never
   wait; pictures of 16, 20, 25 and 27 ms): at least 0.95 of the most the stages allow, never more shown
-  than the display's refreshes nor more made than 16 in 15 of them; the wait for the desktop's frame
-  callback, beside it, must fall under. The game beside a picture's reads (`testBeside`: the steps wait for none, or one a second
+  than the display's refreshes nor more made than 16 in 15 of them; and a cap of 144 on
+  a 144 Hz display, which must keep its own gap (without it the light pictures must run past the
+  display's rate). The route's two decisions are the window's own functions (`pace_timer_gap`,
+  `pace_present_gpu`; their tables in `pace_policy_test.c`, the window's calls read from its source in
+  `gl_switch_rule_test.c`). The game beside a picture's reads (`testBeside`: the steps wait for none, or one a second
   does; 90 Hz, GPU pictures of 24.8 and 27.1 ms): 0.95 of the GPU's rate shown (0.93 with the frame
   slots apart), 0.98 of the game's frames presented, its rate within 0.5 %; planned as if every step
   waited, the cells of 16 ms reads and a 14 ms closing step must fall short.
@@ -1987,7 +1990,7 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   that is off, and comes again only when the set changes.
 - `long_call_test.c`: the renderer's long calls and the swap by the window's state (`port/platform/long_call.h`)
   on made-up times: no verdict before 16 calls, the limit from the run's median and the refresh, the
-  line word for word, three lines a block, the time not selected, SDL's 50 ms wait counted (`long_call`).
+  line word for word, three lines a block, the time not selected (`long_call`).
 - `window_events_test.c`: the window system's events that get a line, their words, and the ones that
   get none (`window_events`; the window build).
 - `shot_note_test.c`: a capture's `scene.txt`, word for word (`shot_note`).

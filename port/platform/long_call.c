@@ -138,8 +138,6 @@ bool long_call_add(LongCalls *c, LongCallKind kind, double ms, double endMs, dou
         s->n++;
         s->sum += ms;
         s->longest = ms > s->longest ? ms : s->longest;
-        s->sdlWait += ms >= LONG_CALL_SDL_WAIT_MS - 1.0 &&
-                      ms <= LONG_CALL_SDL_WAIT_MS + LONG_CALL_SDL_WAIT_SLACK_MS;
     }
     if (refreshMs > 0.0 && ms > floorMs) {
         const double typ = long_call_typical(c, kind, selected);
@@ -272,19 +270,16 @@ int long_call_block_text(const LongCalls *c, char *buf, size_t size)
     return at;
 }
 
-static void put_swaps(char *buf, size_t size, int *at, const LongCallSwaps *s, bool sdlWaits)
+static void put_swaps(char *buf, size_t size, int *at, const LongCallSwaps *s)
 {
     if (s->n == 0) {
         put(buf, size, at, "no call");
         return;
     }
     put(buf, size, at, "%u calls, %.1f ms average, longest %.1f", s->n, s->sum / s->n, s->longest);
-    if (sdlWaits && s->sdlWait != 0) {
-        put(buf, size, at, ", %u of them SDL's whole 50 ms wait for the compositor", s->sdlWait);
-    }
 }
 
-int long_call_focus_text(LongCalls *c, double now, bool sdlWaits, char *buf, size_t size)
+int long_call_focus_text(LongCalls *c, double now, char *buf, size_t size)
 {
     int at = 0;
 
@@ -297,9 +292,9 @@ int long_call_focus_text(LongCalls *c, double now, bool sdlWaits, char *buf, siz
         "%.1f): the swap while selected ",
         c->offMs / 1e3, (now - c->blockAt) / 1e3, c->coveredMs / 1e3, c->minMs / 1e3,
         c->hidMs / 1e3);
-    put_swaps(buf, size, &at, &c->swap[1], sdlWaits);
+    put_swaps(buf, size, &at, &c->swap[1]);
     put(buf, size, &at, "; while not ");
-    put_swaps(buf, size, &at, &c->swap[0], sdlWaits);
+    put_swaps(buf, size, &at, &c->swap[0]);
     return at;
 }
 

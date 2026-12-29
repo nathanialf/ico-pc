@@ -113,7 +113,10 @@ The window, the picture's size and shape, and the speed.
   picture can tear if your screen allows it. With it on, **Video mode** at
   60 Hz (the normal choice) and **Frame rate** at 60 on a 60 Hz screen or
   120 on a 120 Hz screen, the game takes its steps in time with the screen,
-  so every picture is shown for the same length of time. With Video mode at
+  so every picture is shown for the same length of time. The exception is
+  OpenGL where the game runs through Wayland, as on Chromebooks: the game
+  then keeps the screen's rate by its own clock, so now and then a picture
+  can be shown twice and the next one left out. With Video mode at
   50 Hz, none of the Frame rate row's limits do this. On Windows the game
   measures how fast the screen really refreshes and follows that, rather
   than the number Windows reports. With
@@ -132,7 +135,8 @@ The window, the picture's size and shape, and the speed.
   computer can (a picture between the game's own frames is left out only
   when it would make the game itself run late). A limit equal to your screen's refresh rate (60 on a 60 Hz
   screen, 120 on a 120 Hz screen) follows the screen, so motion stays
-  smooth. On a 144 Hz or 240 Hz screen the 144 or 240 limit counts as equal
+  smooth (with OpenGL through Wayland it keeps the screen's rate without
+  following the screen itself, see Vertical sync above). On a 144 Hz or 240 Hz screen the 144 or 240 limit counts as equal
   to it, even when the system reports 143 or 239. On phones and tablets it
   starts at 60. On phones whose screen changes its refresh rate by itself,
   a number asks the screen to hold that rate, and Uncapped now asks the
