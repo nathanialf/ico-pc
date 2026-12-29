@@ -2143,3 +2143,6 @@ yorda_trip_jun26 0.00
 yorda_trip_kor 0.00
 yorda_trip_ntsc 0.00
 zoom_toggle 0.00
+speed_group 0.5  # estimate: a pure CPU test, not measured on CI
+window_speed 0.5  # estimate: a pure CPU test, not measured on CI
+game_speed 0.5  # estimate: a pure CPU test, not measured on CI
