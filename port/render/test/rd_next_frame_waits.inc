@@ -2,6 +2,9 @@
  *
  *   reask    the close asks the gate again while it answers RD_GATE_WAIT,
  *            with what is busy read anew each time, and makes one picture
+ *   openAsk  the close asks the gate with the picture before still in its
+ *            walk: the reads' end is given as now (0 ago), not as an earlier
+ *            picture's, so the window's rule waits and the picture is made
  *   waits    a call beside a picture's reads.  At Original and at 60 every
  *            one returns with them open, a pack's texture and mesh too
  *            (rd_beside.h); a state load ends them.  Under ICO_RD_DECOUPLE=0
@@ -131,6 +134,106 @@ static void reask(void)
           "re-ask: %u handed over, %u in the step, %u and %u left out: not one picture", post.posts,
           post.inlines, post.busySkips, post.lateSkips);
     rd_discard_frame();
+    (void)rd_thread_drain();
+    rd__thread_test_hook(NULL);
+    freeAssets();
+    rd_thread_local_stop();
+}
+
+/* --------------------------------------------------- asked beside the reads */
+
+static struct {
+    unsigned asks;
+    bool open, busy, ended, busyAfter;
+    uint64_t ago, agoAfter;
+    PaceOrig rule;
+} s_openAsk;
+
+static bool jobEnded(void)
+{
+    const double t0 = ico_thread_now_ms();
+    while (rd__thread_picture_busy() != RD_BUSY_NONE) {
+        if (ico_thread_now_ms() - t0 > HOLD_LIMIT_MS) {
+            return false;
+        }
+        spin(0.05);
+    }
+    return true;
+}
+
+/* the first ask with the walk held, the window's rule on a clock of its own: a
+ * frame shown at 1 s, its tick 3 ms, no time to spare.  The second once the
+ * job ended */
+static int gateBesideReads(int keep, bool busy)
+{
+    (void)keep;
+    if (s_openAsk.asks++ != 0) {
+        s_openAsk.busyAfter = busy;
+        return RD_GATE_PRESENT;
+    }
+    const uint64_t ms = 1000000u;
+    PaceOrigAsk a;
+    memset(&a, 0, sizeof(a));
+    (void)pace_original_ask(&a, false, false, 1000 * ms, 1000 * ms, VSYNC_NS, UINT64_MAX,
+                            UINT64_MAX, 0);
+    s_openAsk.busy = busy;
+    s_openAsk.open = rd__reads_open();
+    s_openAsk.ago = rd_original_reads_ago_ns();
+    s_openAsk.rule = pace_original_ask(&a, false, busy, 1003 * ms, 1003 * ms, VSYNC_NS,
+                                       s_openAsk.ago, UINT64_MAX, 0);
+    go();
+    s_openAsk.ended = jobEnded();
+    s_openAsk.agoAfter = rd_original_reads_ago_ns();
+    return RD_GATE_WAIT;
+}
+
+static void openAsk(void)
+{
+    if (!rd_thread_local_start(RD_THREAD_ON)) {
+        CHECK(0, "asked beside the reads: the renderer's own thread could not start");
+        return;
+    }
+    makeAssets();
+    if (rd__beside_on()) { /* else the close waits for the reads */
+        RdFramePost post;
+        RdTarget t = openFrame();
+        rd_frame_go();
+        body(0, t);
+        t = openFrame();
+        rd_frame_go(); /* a first picture, over well before the next: 8 ms for the rule's 3 */
+        CHECK(jobEnded(), "asked beside the reads: the first picture did not end");
+        spin(8.0);
+        body(1, t);
+        t = openFrame();
+        holdNext(RD_READ_WALK);
+        rd__thread_test_hook(holdUntilGo);
+        rd_frame_go();
+        CHECK(untilSet(&s_started), "asked beside the reads: the second picture did not begin");
+        rd_frame_post_take(&post);
+        memset(&s_openAsk, 0, sizeof(s_openAsk));
+        rd_set_replay_gate(gateBesideReads);
+        body(2, t);
+        CHECK(s_openAsk.asks == 2 && s_openAsk.open && s_openAsk.busy,
+              "asked beside the reads: %u asks, not 2, the first with the reads %s and %s",
+              s_openAsk.asks, s_openAsk.open ? "open" : "ended", s_openAsk.busy ? "busy" : "free");
+        CHECK(s_openAsk.ago == 0,
+              "asked beside the reads: their end given as %.1f ms ago, an earlier picture's",
+              (double)s_openAsk.ago / 1e6);
+        CHECK(s_openAsk.rule == PACE_ORIG_WAIT,
+              "asked beside the reads: the window's rule answers %d and leaves the picture out",
+              (int)s_openAsk.rule);
+        CHECK(s_openAsk.ended && s_openAsk.agoAfter != UINT64_MAX && !s_openAsk.busyAfter,
+              "asked beside the reads: the picture before did not end");
+        rd_set_replay_gate(gateAll);
+        (void)openFrame();
+        rd_frame_go();
+        rd_frame_post_take(&post);
+        CHECK(post.posts == 1 && post.inlines == 0 && post.busySkips == 0 && post.lateSkips == 0,
+              "asked beside the reads: %u handed over, %u in the step, %u and %u left out: not one "
+              "picture",
+              post.posts, post.inlines, post.busySkips, post.lateSkips);
+        rd_discard_frame();
+    }
     (void)rd_thread_drain();
     rd__thread_test_hook(NULL);
     freeAssets();

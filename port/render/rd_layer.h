@@ -103,6 +103,12 @@ uint32_t rd__layer_id(int slot);
  * target, sampled and copy source / destination.  False when the texture
  * could not be made. */
 bool rd__layer_slot_make(int slot, const RdTargetRec *g, uint32_t usage, const char *name);
+/* The part of a record that is lent: its texture, that one's state and its
+ * geometry, copied from one record to another.  The rest is the record's own
+ * and never lent, saved or written back: its identity, its view textures (the
+ * game thread makes one while a replay lends SCENE or DISPLAY,
+ * rd_target_texture) and the marks of the frame still recording */
+void rd__layer_lent_copy(RdTargetRec *to, const RdTargetRec *from);
 /* The slot's textures given back, the record no longer live */
 void rd__layer_slot_free(int slot);
 

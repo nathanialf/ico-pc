@@ -766,6 +766,7 @@ int main(void)
     }
     resetScene();
     reask();
+    openAsk();
     evicted(); /* before any other blended picture: its scratch mesh is a new one */
     for (int off = 0; off < 2; off++) {
         waits(true, off != 0);

@@ -85,13 +85,15 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   beside the walk. Taking the next frame's slot and its temporary targets leaves the picture kept;
   any call that changes what the picture reads hands it over first, then keeps its change
   (`rd__beside`), so changes and pictures keep the game's order. Still waited for: `rd_frame_go`,
-  for the job before (its fence wait included). The close then comes at the walk's very end when the walk is
-  the longer of the two, and the picture's job is not over yet: its list's post, the slot ahead, the
-  submit and the present had the whole tick to end in when the tick came after the walk. Asked at
+  for the job before (its fence wait included). The close waits for nothing: when the
+  walk is the longer of the two it comes with the picture's reads still open, and after them there are
+  its list's post, the slot ahead, the submit and the present, which had the whole tick to end in when
+  the tick came after the walk. Asked at
   once, the gate left out every second picture (walk 35 ms, tick 3 ms: 15 a second for 26), so while
   the picture is busy the gate asks again (`RD_GATE_WAIT`, `port/platform/pace_policy.h`
   (`pace_original_ask`)) until its reads ended one tick ago or the step is a period late, whichever is
-  first. A frame with time to spare waits longer, for as long as the next close stays on time if the
+  first. While they are open they count as ending now (`rd_original_reads_ago_ns` is 0): an earlier
+  picture's end in their place left out every second picture again. A frame with time to spare waits longer, for as long as the next close stays on time if the
   reads and the tick take as long again: the
   frame less the longer of the last picture's reads and the tick (`roomNs`). It is for pictures that
   take the GPU a little longer than a frame (38 ms for 33.4) where the present returns at the end of

@@ -3502,7 +3502,7 @@ void rd_end_frame(int keep)
     if (!f) {
         return;
     }
-    const double closeAt = rd__now_ms(); /* after the wait for a picture's reads */
+    const double closeAt = rd__now_ms(); /* after a kept picture's hand-over */
     if (g_rd.discardOpen) {
         rd_discard_frame(); /* rd_resume_frame's: no picture */
         return;

@@ -1682,10 +1682,15 @@ static void testOriginalSpread(void)
      the next frame's opening waits for its reads, then the tick; the gate
      asked once (pace_original_gate);
    - ORDER_ONCE: handed over once the next frame is open, the tick beside
-     the walk, the next close waits for the rest of the reads and the gate
-     is asked once;
+     the walk, the next close waits for nothing (rd_end_frame) and the gate is
+     asked once, the reads open or not;
    - ORDER_NOW: the same, the gate asked as the window asks it
-     (pace_original_ask, every 0.2 ms while it answers PACE_ORIG_WAIT).
+     (pace_original_ask, every 0.2 ms while it answers PACE_ORIG_WAIT), the
+     reads' end 0 ago while they are open (rd_original_reads_ago_ns);
+   - ORDER_WAITS: as ORDER_NOW, but the close waits for the rest of the reads
+     first (ICO_RD_DECOUPLE=0): the lag that wait makes is the one owed;
+   - ORDER_BLIND: as ORDER_NOW, but the gate is given the last end there was,
+     the picture before's, while the reads are open: the sabotage.
    The pace sleeps to the next due time or, behind, judges the lag with
    pace_owed_resync on the step's read wait and the reads' typical time
    (PaceRtTyp, as render_thread.c notes it a picture).  owed OWED_NONE gives
@@ -1708,7 +1713,14 @@ typedef enum Owed { OWED_NONE, OWED_OLD, OWED_NOW } Owed;
 
 /* ORDER_READS: ORDER_NOW without the wait for the frame's room: the reads'
    tick alone (roomNs 0 where the last close's due time is not known) */
-typedef enum Order { ORDER_CLOSE, ORDER_ONCE, ORDER_NOW, ORDER_READS } Order;
+typedef enum Order {
+    ORDER_CLOSE,
+    ORDER_ONCE,
+    ORDER_NOW,
+    ORDER_WAITS,
+    ORDER_BLIND,
+    ORDER_READS
+} Order;
 
 typedef struct OSlowRun {
     uint64_t vsync;
@@ -1724,11 +1736,26 @@ typedef struct OSlowRun {
     double openMs; /* the next frame's opening, which the hand-over comes after beside the walk */
 } OSlowRun;
 
+/* what rd_original_reads_ago_ns gives the gate: made pictures handed over,
+   the last one's reads end at readsEnd and the one before's at endBefore */
+static uint64_t original_reads_ago(Order order, unsigned made, uint64_t now, uint64_t readsEnd,
+                                   uint64_t endBefore)
+{
+    if (made == 0) {
+        return UINT64_MAX;
+    }
+    if (readsEnd <= now) {
+        return now - readsEnd;
+    }
+    return order != ORDER_BLIND ? 0 : made > 1 ? now - endBefore : UINT64_MAX;
+}
+
 static OSlow run_original_cost(const OSlowRun *R)
 {
     const uint64_t warm = 10000000000ull, end = warm + 60000000000ull, vsync = R->vsync;
     uint64_t now = 0, due = 0, readsEnd = 0, renderFree = 0, dropped = 0, waitAll = 0, gpuEnd = 0;
     uint64_t ticked = 0, shownTick = 0, shownEnd = 0; /* the frame's tick; the one on screen */
+    uint64_t endBefore = 0;                           /* readsEnd of the picture before */
     int64_t rest = 0;
     unsigned frames = 0, pics = 0, step = 0, made = 0, waited = 0;
     PaceOwed o;
@@ -1748,23 +1775,24 @@ static OSlow run_original_cost(const OSlowRun *R)
             r.lateMs = (double)(now - due) / 1e6;
         }
         if (step++ % 2u == 0u) {
-            /* the close: what is left of the reads (none in the order
-               before: the opening waited for them) */
+            /* the close: beside the picture's reads, or after them */
             PaceOrig g;
 
-            wait = readsEnd > now ? readsEnd - now : 0;
-            now += wait;
-            if (R->order == ORDER_NOW || R->order == ORDER_READS) {
+            if (R->order == ORDER_WAITS && readsEnd > now) {
+                wait = readsEnd - now;
+                now += wait;
+            }
+            if (R->order >= ORDER_NOW) {
                 pace_original_gpu(&ask, (uint64_t)(R->gpuMs * 1e6), rest);
                 for (;;) {
                     if (R->order == ORDER_READS) {
                         ask.dueNs = 0;
                     }
-                    g = pace_original_ask(&ask, false, renderFree > now, now, due, vsync,
-                                          made != 0 ? now - readsEnd : UINT64_MAX,
-                                          made != 0 && renderFree <= now ? now - renderFree
-                                                                         : UINT64_MAX,
-                                          waitAll + wait);
+                    g = pace_original_ask(
+                        &ask, false, renderFree > now, now, due, vsync,
+                        original_reads_ago(R->order, made, now, readsEnd, endBefore),
+                        made != 0 && renderFree <= now ? now - renderFree : UINT64_MAX,
+                        waitAll + wait);
                     if (g != PACE_ORIG_WAIT) {
                         break;
                     }
@@ -1782,6 +1810,7 @@ static OSlow run_original_cost(const OSlowRun *R)
                 const uint64_t open =
                     R->openMs > 0.0 && R->order != ORDER_CLOSE ? spread(R->openMs, 0.4) : 0;
 
+                endBefore = readsEnd;
                 readsEnd = now + open + w;
                 renderFree = readsEnd + spread(R->presentMs, R->even ? 0.02 : 0.1);
                 rest = (int64_t)(renderFree - readsEnd);
@@ -1853,9 +1882,12 @@ static OSlow run_original_cost(const OSlowRun *R)
    waited for (a rest past the frame's end, 40 ms, is waited for).
    A job a little under two frames beside a tick of 20 (NTSC, 66 ms: 13.4 a
    second at the close) had 13.0 while its close waited without a chance.
-   Asked once at the walk's end (ORDER_ONCE) every second picture of a long
-   walk with a light tick was left out: held here as found.  The heavy ticks
-   (23 to 30 ms with walks of 34 to 50) are issue 253's. */
+   Nor may the pictures be fewer than with the close waiting for the reads
+   (ORDER_WAITS).  Asked once (ORDER_ONCE), or told of an earlier picture's
+   reads while this one's are open (ORDER_BLIND), the gate leaves out every
+   second picture of a walk longer than the frame: both must fall short here,
+   or the cells hold nothing.  The heavy ticks (23 to 30 ms with walks of 34
+   to 50) are issue 253's. */
 static void testOriginalBeside(void)
 {
     /* what a cell holds beside the pictures: no step later than the order
@@ -1877,7 +1909,7 @@ static void testOriginalBeside(void)
         {5, 10, 0.5, SAME},    {10, 15, 4.0, SAME},   {12, 15, 12.0, SAME}};
 
     const uint64_t vs[] = {PAL, NTSC};
-    unsigned lost = 0;
+    unsigned lost = 0, blind = 0;
 
     for (int v = 0; v < 2; v++) {
         const double rate = 1e9 / (2.0 * (double)vs[v]);
@@ -1896,10 +1928,10 @@ static void testOriginalBeside(void)
                           .tickMs = T,
                           .owed = OWED_NOW,
                           .even = kind == NARROW};
-            OSlow r[3];
+            OSlow r[ORDER_BLIND + 1];
             char name[96];
 
-            for (int k = 0; k < 3; k++) {
+            for (int k = 0; k <= ORDER_BLIND; k++) {
                 R.order = (Order)k;
                 s_rng = 253u;
                 r[k] = run_original_cost(&R);
@@ -1907,9 +1939,13 @@ static void testOriginalBeside(void)
             snprintf(name, sizeof name, "Original %s walk %.1f tick %.0f rest %.1f",
                      v ? "NTSC" : "PAL", W, T, P);
             printf("%s: game / pictures a second %4.1f/%4.1f (handed over at the close "
-                   "%4.1f/%4.1f, asked once %4.1f/%4.1f), at most %.0f ms late (%.0f)\n",
+                   "%4.1f/%4.1f, asked once %4.1f/%4.1f, after the reads %4.1f/%4.1f, told of an "
+                   "earlier picture's %4.1f/%4.1f), at most %.0f ms late (%.0f)\n",
                    name, r[2].gameFps, r[2].picFps, r[0].gameFps, r[0].picFps, r[1].gameFps,
-                   r[1].picFps, r[2].lateMs, r[0].lateMs);
+                   r[1].picFps, r[ORDER_WAITS].gameFps, r[ORDER_WAITS].picFps,
+                   r[ORDER_BLIND].gameFps, r[ORDER_BLIND].picFps, r[2].lateMs, r[0].lateMs);
+            cell(r[2].picFps >= 0.99 * r[ORDER_WAITS].picFps,
+                 "pictures not under a close that waits for the reads", name);
             cell(r[2].picFps >= 0.99 * r[0].picFps, "pictures not under the order before", name);
             cell(r[2].gameFps >= 0.995 * r[0].gameFps, "the game not under the order before", name);
             cell(r[2].gameFps > 0.995 * rate, "the game's rate", name);
@@ -1923,10 +1959,12 @@ static void testOriginalBeside(void)
                 cell(r[2].picFps == r[0].picFps && r[2].gameFps == r[0].gameFps && r[2].waited == 0,
                      "a walk shorter than its tick: the same pictures, no wait", name);
             }
-            lost += r[1].picFps < 0.9 * r[0].picFps;
+            lost += r[1].picFps < 0.9 * r[ORDER_WAITS].picFps;
+            blind += r[ORDER_BLIND].picFps < 0.9 * r[ORDER_WAITS].picFps;
         }
     }
-    CHECK(lost >= 4); /* asked once: the pictures lost, as found */
+    CHECK(lost >= 8);  /* asked once: the pictures lost */
+    CHECK(blind >= 8); /* told of an earlier picture's reads: the same */
 }
 
 /* Pictures bound by the GPU, on OpenGL ES's path (no submit thread, the swap
@@ -2035,14 +2073,15 @@ static void testOriginalOwnEnd(void)
 }
 
 static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, double stepMs,
-                               bool owed, uint64_t stallAt, double stallMs)
+                               Order order, uint64_t stallAt, double stallMs)
 {
     const OSlowRun R = {.vsync = vsync,
                         .walk = {walkMs, 0.0, 0, 0.0},
                         .presentMs = presentMs,
                         .stepMs = stepMs,
-                        .owed = owed ? OWED_NOW : OWED_NONE,
-                        .order = owed ? ORDER_NOW : ORDER_CLOSE, /* the issue's build's */
+                        /* ORDER_CLOSE: the issue's build's */
+                        .owed = order != ORDER_CLOSE ? OWED_NOW : OWED_NONE,
+                        .order = order,
                         .stallAt = stallAt,
                         .stallMs = stallMs};
 
@@ -2050,7 +2089,9 @@ static OSlow run_original_slow(uint64_t vsync, double walkMs, double presentMs, 
 }
 
 /* Uneven pictures and pictures past the typical time's cap (issue 243): the
-   owed lag's bound must drop nothing issue 248's rule (no bound) kept */
+   owed lag's bound must drop nothing issue 248's rule (no bound) kept, where
+   the close waits for the reads; beside them no lag comes up at all, and the
+   pictures are no fewer */
 static void testOriginalUneven(void)
 {
     static const Cost costs[] = {
@@ -2063,26 +2104,32 @@ static void testOriginalUneven(void)
     for (unsigned i = 0; i < sizeof costs / sizeof costs[0]; i++) {
         const Cost *c = &costs[i];
         char name[96];
-        OSlow old, now;
+        OSlow old, now, beside;
 
         OSlowRun R = {.vsync = NTSC,
                       .walk = *c,
                       .presentMs = 20.0,
                       .stepMs = 2.8,
                       .owed = OWED_OLD,
-                      .order = ORDER_NOW};
+                      .order = ORDER_WAITS};
 
         s_rng = 243u;
         old = run_original_cost(&R);
         R.owed = OWED_NOW;
         s_rng = 243u;
         now = run_original_cost(&R);
+        R.order = ORDER_NOW;
+        s_rng = 243u;
+        beside = run_original_cost(&R);
         snprintf(name, sizeof name, "Original, reads of %.0f ms, one in %u of %.0f from %.0f s",
                  c->ms, c->bigEvery, c->bigMs, c->fromS);
         printf("%s: the game %5.2f a second, pictures %4.1f, %u resyncs dropping %.0f ms (no "
-               "bound: %5.2f, %4.1f, %u, %.0f ms)\n",
+               "bound: %5.2f, %4.1f, %u, %.0f ms; beside the reads: %5.2f, %4.1f, %u)\n",
                name, now.gameFps, now.picFps, now.resyncs, now.droppedMs, old.gameFps, old.picFps,
-               old.resyncs, old.droppedMs);
+               old.resyncs, old.droppedMs, beside.gameFps, beside.picFps, beside.resyncs);
+        cell(beside.resyncs == 0 && beside.gameFps > rate * 0.995 &&
+                 beside.picFps >= 0.99 * now.picFps,
+             "beside the reads: the game's rate and as many pictures", name);
         cell(now.resyncs <= old.resyncs && now.droppedMs <= old.droppedMs + 0.5 &&
                  now.gameFps >= old.gameFps && now.picFps >= old.picFps,
              "at least as good as without the bound", name);
@@ -2096,7 +2143,9 @@ static void testOriginalUneven(void)
    pictures as many as the reads, the present and a step's period allow
    (0.9 of 1000 / (W + P + T), T a game frame); at the issue's numbers
    and over the rule before held the game under 0.6 of its rate (11.2 of
-   29.97 at 139 ms, 5.9 at 300 ms).  Reads under a step (W 20) never wait past the limit: the same
+   29.97 at 139 ms, 5.9 at 300 ms).  That is with the close waiting for the
+   reads (ORDER_WAITS), whose lag the rule is for; beside them (ORDER_NOW) the
+   game keeps its rate with nothing owed, and the pictures are no fewer.  Reads under a step (W 20) never wait past the limit: the same
    pictures either way.  A stall far over the pictures' reads (3 s once, a
    pipeline made in the walk) is still dropped. */
 static void testOriginalSlowReads(void)
@@ -2111,17 +2160,23 @@ static void testOriginalSlowReads(void)
             const double W = walks[i], P = 20.0, C = 2.8;
             const double most = 1000.0 / (W + P + 2.0 * (double)vs[v] / 1e6);
             char name[96];
-            OSlow before, after;
+            OSlow before, after, beside;
 
             s_rng = 248u;
-            before = run_original_slow(vs[v], W, P, C, false, 0, 0.0);
+            before = run_original_slow(vs[v], W, P, C, ORDER_CLOSE, 0, 0.0);
             s_rng = 248u;
-            after = run_original_slow(vs[v], W, P, C, true, 0, 0.0);
+            after = run_original_slow(vs[v], W, P, C, ORDER_WAITS, 0, 0.0);
+            s_rng = 248u;
+            beside = run_original_slow(vs[v], W, P, C, ORDER_NOW, 0, 0.0);
             snprintf(name, sizeof name, "Original %s reads %.0f ms", v ? "NTSC" : "PAL", W);
             printf("%s: the game %5.2f a second (before %5.2f, %u resyncs dropping %.0f ms), "
-                   "pictures %4.1f a second (before %4.1f), %u paces kept by the reads' lag\n",
+                   "pictures %4.1f a second (before %4.1f), %u paces kept by the reads' lag; "
+                   "beside the reads %5.2f and %4.1f\n",
                    name, after.gameFps, before.gameFps, before.resyncs, before.droppedMs,
-                   after.picFps, before.picFps, after.kept);
+                   after.picFps, before.picFps, after.kept, beside.gameFps, beside.picFps);
+            cell(beside.resyncs == 0 && beside.kept == 0 && beside.gameFps > rate * 0.995 &&
+                     beside.picFps >= 0.99 * after.picFps,
+                 "beside the reads: the game's rate, nothing owed, as many pictures", name);
             cell(after.gameFps > rate * 0.995 && after.gameFps < rate * 1.005, "the game's rate",
                  name);
             cell(after.resyncs == 0, "no lag dropped", name);
@@ -2139,7 +2194,7 @@ static void testOriginalSlowReads(void)
             OSlow s;
 
             s_rng = 248u;
-            s = run_original_slow(vs[v], 139.0, 20.0, 2.8, true, 300, 3000.0);
+            s = run_original_slow(vs[v], 139.0, 20.0, 2.8, ORDER_WAITS, 300, 3000.0);
             printf("Original %s reads 139 ms, one 3 s stall: %u resyncs dropping %.0f ms\n",
                    v ? "NTSC" : "PAL", s.resyncs, s.droppedMs);
             cell(s.resyncs >= 1 && s.droppedMs > 2800.0, "a stall dropped", "Original 3 s stall");

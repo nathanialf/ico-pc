@@ -892,17 +892,19 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. Frame rate Original
   with reads longer than a step (`testOriginalSlowReads`, issue 248: OpenGL on llvmpipe, whose walk
   is the whole picture): a step a simulated vsync, the frame's close waiting for what is left of
-  the picture's reads beside which the tick ran, the gate and `pace_owed_resync` on the step's wait and the reads' typical time; walks of
+  the picture's reads beside which the tick ran (`ICO_RD_DECOUPLE=0`), the gate and `pace_owed_resync` on the step's wait and the reads' typical time; walks of
   20, 60, 90, 139, 200 and 300 ms with a 20 ms present, PAL and NTSC: the game's rate within 0.5 %
   and no lag dropped, the pictures at least 0.9 of `1000 / (walk + present + a frame)`; the rule
   before (nothing owed) under 0.6 of the game's rate from 139 ms (the sabotage); 20 ms owes nothing;
-  one 3 s stall is still dropped; the rule's arms one by one. The tick beside the
+  one 3 s stall is still dropped; the rule's arms one by one; with the close beside the reads, the
+  game's rate with nothing owed and no fewer pictures. The tick beside the
   walk (`testOriginalBeside`): walks of 2 to 300 ms and ticks of 3 to 30, the gate asked as the window
   asks it (`pace_original_ask`), against the picture handed over at the close: neither fewer pictures
   nor a slower game, the game at its rate, no step later (two cells may be, by their tick and 3 ms at
   most, for more pictures), a job a little under two frames not waited for; a walk shorter than
-  its tick, the whole job in the frame: the same pictures and no wait; asked once at the walk's end,
-  pictures lost. Pictures bound by the GPU on OpenGL ES's path (`testOriginalGpuBound`: 20 to 70 ms
+  its tick, the whole job in the frame: the same pictures and no wait. The close does not wait for the
+  reads, and the pictures are no fewer than where it does. The sabotage: asked once, or told of an
+  earlier picture's reads while this one's are open, the gate loses pictures in at least 8 cells. Pictures bound by the GPU on OpenGL ES's path (`testOriginalGpuBound`: 20 to 70 ms
   of GPU, the present returning at the end of the picture before): 0.98 of the pictures the GPU can
   make, never under the hand-over at the close, the game at its rate, no step a period late, every frame left
   out counted as busy, and the screen's frame older than without the wait only where more pictures

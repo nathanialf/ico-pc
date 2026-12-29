@@ -6,6 +6,9 @@
  *             clamped to 1..3, Auto's cap on the vertical scale (both axes
  *             together, the window's pixel shape kept), never below d / 3;
  *             the switch's ratio (rd__upscale_set, rd__upscale_ratio)
+ *   lent      rd__layer_lent_copy, there and back: the texture and its
+ *             geometry are again the record's, and a view, a mark and an
+ *             identity written in between stay
  * On a Vulkan device (exit 77 without one, after the CPU cases):
  *   marker    the reduction's frame carries RDC_UPSCALE_POINT in list 12
  *             right before the RDC_TARGET of DISPLAY, naming SCENE and
@@ -1414,10 +1417,48 @@ static void testKeepHoldWide(void)
     keepRun("16:9 Full pixel", 16.0f / 9.0f);
 }
 
+/* a view texture the game thread makes while a replay lends the record */
+static void testLent(void)
+{
+    RdTargetRec rec, other, saved;
+    memset(&rec, 0, sizeof(rec));
+    memset(&other, 0, sizeof(other));
+    memset(&saved, 0, sizeof(saved));
+    rec.gen = 3;
+    rec.live = rec.named = 1;
+    rec.w = other.w = rec.h = other.h = GS;
+    rec.tw = rec.th = GS;
+    rec.sx = rec.sy = 1.0f;
+    rec.color.id = 11;
+    rec.depth.id = 12;
+    rec.withDepth = 1;
+    rec.viewTex[0] = 21;
+    other.gen = 9;
+    other.tw = other.th = 2 * GS;
+    other.sx = other.sy = 2.0f;
+    other.color.id = 31;
+    other.viewTex[0] = 41;
+    rd__layer_lent_copy(&saved, &rec);
+    rd__layer_lent_copy(&rec, &other);
+    CHECK(rec.color.id == 31 && rec.tw == 2 * GS && rec.sx == 2.0f && rec.depth.id == 0,
+          "lent: not the other record's texture");
+    CHECK(rec.gen == 3 && rec.live && rec.named && rec.viewTex[0] == 21,
+          "lent: the record's own identity or view was lent too");
+    rec.viewTex[1] = 22;
+    rec.mine = rec.gone = 1;
+    rd__layer_lent_copy(&rec, &saved);
+    CHECK(rec.color.id == 11 && rec.depth.id == 12 && rec.withDepth && rec.tw == GS &&
+              rec.sx == 1.0f && rec.w == GS,
+          "lent: the texture given back is not the record's");
+    CHECK(rec.viewTex[0] == 21 && rec.viewTex[1] == 22 && rec.mine && rec.gone,
+          "lent: what was written in between is lost (view %u)", rec.viewTex[1]);
+}
+
 int main(int argc, char **argv)
 {
     const bool offOnly = argc > 1 && strcmp(argv[1], "off") == 0;
     testScales();
+    testLent();
     for (int i = 0; i < 16 * 16; i++) {
         uint32_t v = (uint32_t)i * 2654435761u + 7u;
         v ^= v >> 15;

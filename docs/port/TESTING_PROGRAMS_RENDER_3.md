@@ -803,7 +803,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   rewritten in its own tick is judged by its new shape, `rd_reset_scene` hands over a picture kept
   back first, `rd_shutdown` drops the rewrites kept. By flags and not by the clock
   (`rd_next_frame_waits.inc`): a gate that answers `RD_GATE_WAIT` twice is asked three times, with
-  what is busy read anew, and one picture is made; beside a held picture a mesh's rewrite and draw, a
+  what is busy read anew, and one picture is made; a close that asks with the picture before held in
+  its walk is told the reads end now, the window's rule waits, and one picture is made; beside a held
+  picture a mesh's rewrite and draw, a
   texture's hit, a target's view, the sweep of stale meshes and a pack's texture and mesh return with
   its reads open at Original and at 60, `rd_begin_frame` too, and a state load with them ended; under
   `ICO_RD_DECOUPLE=0` the first five but the rewrite go on under Original alone and the rest end the reads at both;

@@ -548,7 +548,7 @@ bool rd__upscale_remap_begin(const RdStateBlock *st)
     if (!sc || !out->live || !out->color.id) {
         return false;
     }
-    s_saved = *sc;
+    rd__layer_lent_copy(&s_saved, sc);
     sc->color = out->color;
     sc->colorState = out->colorState;
     sc->tw = out->tw;
@@ -572,7 +572,7 @@ void rd__upscale_remap_end(void)
     RdTargetRec *sc = rd__target_rec(rd_target(RD_TARGET_SCENE).id);
     if (sc) {
         outRec()->colorState = sc->colorState; /* where the sprite left UPSCALED */
-        *sc = s_saved;
+        rd__layer_lent_copy(sc, &s_saved);
     }
     s_swapped = false;
 }

@@ -136,29 +136,45 @@ void rd__layer_composite_new(void)
 
 /* ------------------------------------------------------------- the lends */
 
-/* dst's record holds src's texture and texel geometry (no depth), its own
- * identity kept (gen, live, named, the view textures); *saved its own */
+void rd__layer_lent_copy(RdTargetRec *to, const RdTargetRec *from)
+{
+    /* the GS size is the same in every lend, and the game thread reads it
+       (rd_target_texture): not written again */
+    if (to->w != from->w || to->h != from->h) {
+        to->w = from->w;
+        to->h = from->h;
+    }
+    to->tw = from->tw;
+    to->th = from->th;
+    to->sx = from->sx;
+    to->sy = from->sy;
+    to->ox = from->ox;
+    to->format = from->format;
+    to->color = from->color;
+    to->colorState = from->colorState;
+    to->snap = from->snap;
+    to->snapState = from->snapState;
+    to->depth = from->depth;
+    to->depthState = from->depthState;
+    to->depthSampled = from->depthSampled;
+    to->withDepth = from->withDepth;
+    to->dstUsage = from->dstUsage;
+    to->uintView = from->uintView;
+    to->zFormat = from->zFormat;
+    to->parked = from->parked;
+    to->clearPending = from->clearPending;
+}
+
+/* dst's record holds src's texture and texel geometry (no depth), the rest
+ * its own (rd__layer_lent_copy); *saved what it lent */
 static void lend(RdTargetRec *dst, const RdTargetRec *src, RdTargetRec *saved)
 {
-    *saved = *dst;
-    dst->w = src->w;
-    dst->h = src->h;
-    dst->tw = src->tw;
-    dst->th = src->th;
-    dst->sx = src->sx;
-    dst->sy = src->sy;
-    dst->ox = src->ox;
-    dst->format = src->format;
-    dst->color = src->color;
-    dst->colorState = src->colorState;
-    dst->snap = src->snap;
-    dst->snapState = src->snapState;
+    rd__layer_lent_copy(saved, dst);
+    rd__layer_lent_copy(dst, src);
     dst->depth = (RhiTexture){0};
     dst->depthState = RHI_STATE_UNDEFINED;
     dst->depthSampled = 0;
     dst->withDepth = 0;
-    dst->dstUsage = src->dstUsage;
-    dst->uintView = src->uintView;
     dst->zFormat = 0;
     dst->parked = dst->clearPending = 0;
 }
@@ -172,7 +188,7 @@ static void giveBack(RdTargetRec *dst, RdTargetRec *src, const RdTargetRec *save
     src->colorState = dst->colorState;
     src->snap = dst->snap;
     src->snapState = dst->snapState;
-    *dst = *saved;
+    rd__layer_lent_copy(dst, saved);
 }
 
 static RdTargetRec *displayRec(void)

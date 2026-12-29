@@ -1278,7 +1278,8 @@ void rd_set_replay_gate(RdReplayGate gate);
  * per-picture table's orig-busy-* rows, port/platform/pic_log.h) */
 int rd_original_busy_by(void);
 /* The time since the last picture handed over at Original ended its reads,
- * ns (UINT64_MAX: none yet), for the gate on the game thread */
+ * ns (0 while a picture's are open, UINT64_MAX: none yet), for the gate on the
+ * game thread */
 uint64_t rd_original_reads_ago_ns(void);
 /* The time since the last of those pictures to end stopped being busy (the
  * gate's busy: its job, and the submit thread's part of it), ns (UINT64_MAX:

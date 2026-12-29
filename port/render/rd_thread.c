@@ -710,7 +710,11 @@ uint64_t rd_original_reads_ago_ns(void)
     }
     lk();
     const double at = s_origReadsEndMs;
+    const bool open = __atomic_load_n(&s_owned, __ATOMIC_ACQUIRE) != 0;
     ulk();
+    if (open) {
+        return 0; /* the end kept is an earlier picture's */
+    }
     const double ms = rd__now_ms() - at;
     return at == 0.0 ? UINT64_MAX : ms > 0.0 ? (uint64_t)(ms * 1e6) : 0u;
 }

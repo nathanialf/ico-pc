@@ -1353,10 +1353,12 @@ bool pace_original_present(bool keep, uint64_t nowNs, uint64_t dueNs, uint64_t p
  * rd_frame_go).  A picture handed over at the close held the tick for its
  * walk, so its job's rest (the list's post, the slot ahead, the submit and
  * the present) had the whole tick T to end in before the next close asked.
- * Beside the walk the close may come at the walk's very end, and asking at
+ * Beside the walk the close may come before the walk's end, and asking at
  * once left out every second picture of a walk longer than its tick.  So a
  * busy answer is PACE_ORIG_WAIT, ask again, until the reads' end is T ago
- * (readsAgoNs, the time since the last picture's reads ended) or the step
+ * (readsAgoNs, the time since the last picture's reads ended; 0 while they are
+ * open, for the close does not wait for them, and an earlier picture's end
+ * given instead leaves out every second one again) or the step
  * is a whole period late, whichever is first: the picture before has the
  * time it had, never more, and the step's lag stays under a period plus a
  * tick's.  Where the walk and the tick after it fit in the frame, T is over
