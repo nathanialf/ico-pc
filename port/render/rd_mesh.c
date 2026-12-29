@@ -68,7 +68,7 @@ RdMeshRec *rd__mesh_rec(uint32_t id)
         /* made or freed beside a picture's reads (rd_beside.h) */
         return m->gen == (id >> 16) && (!m->gone || rd__beside_applying()) ? m : NULL;
     }
-    return m->live && m->gen == (id >> 16) ? m : NULL;
+    return rd__mesh_live(m) && m->gen == (id >> 16) ? m : NULL;
 }
 
 /* ---------------------------------------------------- the device arena */
@@ -542,6 +542,11 @@ void rd__mesh_gpu_shutdown(void)
 /* meshes rd_vu_mesh_retire marked stale and not yet freed */
 static uint32_t s_staleCount;
 
+static void meshLiveSet(RdMeshRec *m, uint8_t live)
+{
+    __atomic_store_n(&m->live, live, __ATOMIC_RELAXED);
+}
+
 static void meshFree(RdMeshRec *m)
 {
     if (m->stale && s_staleCount) {
@@ -568,7 +573,7 @@ static void meshFree(RdMeshRec *m)
     m->markCount = 0;
     m->facingFrom = RD_MESH_FACING_NONE;
     m->batches = NULL;
-    m->live = 0;
+    meshLiveSet(m, 0);
     m->mine = m->gone = 0;
     m->next = NULL; /* its owner, a rewrite kept, has ended before a free kept after it */
     m->vu = 0;
@@ -629,7 +634,9 @@ static RdMeshRec *meshAlloc(uint32_t *id, bool scratch)
                 base = base > s_genFloor ? base : s_genFloor;
             }
             uint32_t gen = (base + 1) & 0xFFFF;
-            memset(m, 0, sizeof(*m));
+            /* all but live, 0 already: a picture's walk may ask for it by an
+               older id of the slot (rd__mesh_live) */
+            memset((char *)m + offsetof(RdMeshRec, vu), 0, sizeof(*m) - offsetof(RdMeshRec, vu));
             m->gen = gen ? gen : 1;
             m->mine = 1;
             m->lastUsed = scratch ? 0 : g_rd.frameCounter;
@@ -654,7 +661,7 @@ static void meshLiveNow(void *data)
     RdMeshRec *m = &g_rd.meshes[(id & 0xFFFF) - 1];
     if (m->mine && m->gen == id >> 16) {
         m->mine = 0;
-        m->live = 1;
+        meshLiveSet(m, 1);
     }
 }
 

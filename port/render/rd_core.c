@@ -1014,7 +1014,7 @@ RdTargetRec *rd__target_rec(uint32_t id)
         /* made or freed beside a picture's reads (rd_beside.h) */
         return t->gen == (id >> 16) && (!t->gone || rd__beside_applying()) ? t : NULL;
     }
-    if (!t->live || t->gen != (id >> 16)) {
+    if (!rd__target_live(t) || t->gen != (id >> 16)) {
         return NULL;
     }
     return t;
@@ -1306,6 +1306,19 @@ void rd__note_target_pressure(const RdTargetRec *t)
     }
 }
 
+static void tempLiveSet(RdTargetRec *t, uint8_t live)
+{
+    __atomic_store_n(&t->live, live, __ATOMIC_RELAXED);
+}
+
+/* t, not live, gets from's fields but live and gen: the other thread's walks
+ * of the table ask for live meanwhile (rd__target_live) and look no further */
+static void tempFill(RdTargetRec *t, const RdTargetRec *from)
+{
+    const size_t at = offsetof(RdTargetRec, named);
+    memcpy((char *)t + at, (const char *)from + at, sizeof(*t) - at);
+}
+
 /* Temporary targets come from a pool.  A freed record keeps
  * its GPU textures (parked: not live, so its id is dead) and the next
  * allocation of the same texture size, format and depth takes them over:
@@ -1318,7 +1331,7 @@ void rd__note_target_pressure(const RdTargetRec *t)
  * goes with the textures). */
 static bool parkedFits(const RdTargetRec *t, const RdTargetRec *want)
 {
-    return !t->live && t->parked && t->tw == want->tw && t->th == want->th &&
+    return !rd__target_live(t) && t->parked && t->tw == want->tw && t->th == want->th &&
            t->format == want->format && t->withDepth == want->withDepth;
 }
 
@@ -1334,7 +1347,7 @@ static void tempLive(void *data)
     RdTargetRec *t = rd__target_rec(*(const uint32_t *)data);
     if (t && t->mine) {
         t->mine = 0;
-        t->live = 1;
+        tempLiveSet(t, 1);
     }
 }
 
@@ -1349,7 +1362,7 @@ void rd__make_owed_targets(void)
 {
     for (int i = RD_TARGET_COUNT; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *t = &g_rd.targets[i];
-        if (t->live && t->owed) {
+        if (rd__target_live(t) && t->owed) {
             t->owed = 0;
             /* (made meanwhile where the settings changed) */
             if (!t->color.id && !rd__target_create_gpu(t, "temp target")) {
@@ -1380,7 +1393,7 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     rd__rec_lock();
     for (int i = RD_TARGET_COUNT; i < end; i++) {
         const RdTargetRec *t = &g_rd.targets[i];
-        if (t->live || t->mine) {
+        if (rd__target_live(t) || t->mine) {
             continue;
         }
         if (parkedFits(t, &want)) {
@@ -1413,7 +1426,7 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     RdTargetRec keep = *t;
     const bool evict = !reuse && t->parked;
     uint32_t gen = (t->gen + 1) & 0xFFFF;
-    *t = want;
+    tempFill(t, &want);
     t->gen = gen ? gen : 1;
     t->mine = 1; /* not a picture's yet: filled here, live below */
     /* the record is this call's from here (nobody takes one that is mine):
@@ -1443,7 +1456,7 @@ uint32_t rd__temp_target_alloc_ex(uint32_t w, uint32_t h, int withDepth, int kee
     t->clearPending = 1;
     if (!rd__game_side()) {
         rd__rec_lock();
-        t->live = 1;
+        tempLiveSet(t, 1);
         t->mine = 0;
         rd__rec_unlock();
     }
@@ -1502,8 +1515,8 @@ static void tempFree(uint32_t id)
         drop = keep; /* destroyed below, the lock left */
         keep.color.id = 0;
     }
-    memset(t, 0, sizeof(*t));
-    t->gen = keep.gen;
+    tempLiveSet(t, 0);
+    tempFill(t, &(RdTargetRec){0});
     t->parked = g_rd.hasDevice && keep.color.id != 0;
     if (t->parked) {
         t->w = keep.w;
@@ -1532,7 +1545,7 @@ void rd__temp_target_pool_clear(void)
     rd__texlock_wait();
     for (int i = RD_TARGET_COUNT; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *t = &g_rd.targets[i];
-        if (!t->live && t->parked) {
+        if (!rd__target_live(t) && t->parked) {
             rd__target_destroy_gpu(t);
             const uint32_t gen = t->gen;
             memset(t, 0, sizeof(*t));

@@ -467,7 +467,7 @@ bool rd__volume_pairs_selftest(void)
     static uint32_t owed[RD_MAX_TARGETS];
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         const RdTargetRec *o = &g_rd.targets[i];
-        owed[i] = o->live && o->clearPending ? o->color.id : 0u;
+        owed[i] = rd__target_live(o) && o->clearPending ? o->color.id : 0u;
     }
     const uint32_t w = t->w, h = t->h;
     const size_t texels = (size_t)w * h, size = texels * 4u;
@@ -502,7 +502,7 @@ bool rd__volume_pairs_selftest(void)
     t->clearPending = 1;       /* the next replay starts SCENE from its clear */
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *o = &g_rd.targets[i];
-        if (owed[i] && o->live && o->color.id == owed[i]) {
+        if (owed[i] && rd__target_live(o) && o->color.id == owed[i]) {
             o->clearPending = 1;
         }
     }

@@ -993,7 +993,7 @@ void rd__clear_new_targets(void)
     int named = 0;
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *t = &g_rd.targets[i];
-        if (!t->live || !t->clearPending || !t->color.id || t->ahead) {
+        if (!rd__target_live(t) || !t->clearPending || !t->color.id || t->ahead) {
             continue;
         }
         t->clearPending = 0;
@@ -1121,7 +1121,7 @@ static void workClear(void)
     names[0] = '\0';
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *t = &g_rd.targets[i];
-        if (!t->live || !t->color.id || (i < RD_TARGET_COUNT && workClearKeeps(i))) {
+        if (!rd__target_live(t) || !t->color.id || (i < RD_TARGET_COUNT && workClearKeeps(i))) {
             continue;
         }
         const bool readable = rd__pass_wants_readable(t);

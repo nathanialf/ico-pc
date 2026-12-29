@@ -7,9 +7,12 @@
  *             updated whole and in part, one freed and its slot asked for, a
  *             texture and a mesh made and drawn, a cache texture stored
  *             again, the next frame opened, recorded with a temporary target
- *             of a new size, and closed.  Not one read wait, the picture's
- *             reads still open at the end, and DISPLAY of every picture byte
- *             for byte the one made inside the step (RD_THREAD_OFF)
+ *             of a new size and one of a size a step before had, and closed.
+ *             The step is not ordered before the picture's reads (letGo), so
+ *             the thread sanitizer sees any record both touch.  Not one read
+ *             wait, the picture's reads still open at the end, and DISPLAY of
+ *             every picture byte for byte the one made inside the step
+ *             (RD_THREAD_OFF)
  *   left out  a host whose idle wait ends before the picture does: the
  *             presents of the next frames are left out and none queued, the
  *             frames recorded with no read wait, and the next picture is the
@@ -92,10 +95,26 @@ static void holdNext(bool on)
     __atomic_store_n(&s_hold, on ? 1 : 0, __ATOMIC_RELEASE);
 }
 
+/* The picture held goes on.  Relaxed on purpose: the picture may read nothing
+ * the step wrote, so the step is not ordered before it, and the thread
+ * sanitizer reports each record that both touch */
 static void letGo(void)
 {
-    __atomic_store_n(&s_hold, 0, __ATOMIC_RELEASE);
-    __atomic_store_n(&s_go, 1, __ATOMIC_RELEASE);
+    __atomic_store_n(&s_hold, 0, __ATOMIC_RELAXED);
+    __atomic_store_n(&s_go, 1, __ATOMIC_RELAXED);
+}
+
+/* until the picture has read all it will, by a flag alone: a lock taken here
+ * (rd_thread_drain) would order the step before the picture's later reads */
+static bool readsEnd(void)
+{
+    const double t0 = ico_thread_now_ms();
+    while (rd__reads_open()) {
+        if (ico_thread_now_ms() - t0 > HOLD_LIMIT_MS) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /* ------------------------------------------------------------- the scene */
@@ -205,7 +224,8 @@ static void sprite(int x, int y, RdTex t, uint32_t part)
  * what steps before it made too */
 static void step(int k)
 {
-    static const uint8_t bg[4] = {16, 24, 32, 0x80}, red[4] = {200, 10, 10, 0x80};
+    static const uint8_t bg[4] = {16, 24, 32, 0x80}, red[4] = {200, 10, 10, 0x80},
+                         green[4] = {10, 200, 10, 0x80};
     const RdTarget scene = rd_target(RD_TARGET_SCENE);
 
     /* a mesh the picture before draws, rewritten twice in the step */
@@ -239,6 +259,11 @@ static void step(int k)
     rd_select_list(0);
     rd_set_target(tmp, (RdTarget){0}, (uint32_t)(64 + 8 * k), 64, 0);
     rd_clear_target(tmp, red, 1, 0);
+    /* one size every step: it takes a parked one's textures over, in a slot
+       the picture before walks past */
+    const RdTarget same = rd_temp_target(48, 48, 0, 0);
+    rd_set_target(same, (RdTarget){0}, 48, 48, 0);
+    rd_clear_target(same, green, 1, 0);
     rd_set_target(scene, scene, W, H, RD_TARGET_OFFSET);
     rd_clear_target(scene, bg, 1, 0);
     rd_test_gs(0x50000);
@@ -257,6 +282,7 @@ static void step(int k)
     sprite(140 + k, 20, s_fresh, 2);
     sprite(200 + k, 20, store, 3);
     sprite(260 + k, 20, rd_target_texture(tmp, RD_VIEW_RGBA), 4);
+    sprite(320 + k, 20, rd_target_texture(same, RD_VIEW_RGBA), 5);
     rd_select_list(12);
     RdPostParams pp;
     memset(&pp, 0, sizeof(pp));
@@ -340,6 +366,7 @@ static void run(uint8_t *px, size_t cap, bool held)
             CHECK(rd__beside_held(), "picture %d: nothing was kept for the next hand-over", k);
         }
         letGo();
+        CHECK(readsEnd(), "picture %d: its reads did not end", k);
         (void)rd_thread_drain(); /* a read of a target is the renderer's own */
         CHECK(!rd__beside_held(), "picture %d: changes are still kept after the drain", k);
         CHECK(rd__read_target(rd_target(RD_TARGET_DISPLAY), px + (size_t)k * cap, cap, &w, &h),

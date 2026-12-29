@@ -12,7 +12,9 @@
  *
  *   a thing made      its record is filled at once, seen by the game thread
  *                     alone (RdTexRec.mine and its siblings); it goes live
- *                     later
+ *                     later.  Until then the render thread reads its live
+ *                     flag and nothing else (rd__tex_live, rd__target_live,
+ *                     rd__mesh_live: asked first, by atomic loads)
  *   a thing changed   the new content is copied into the queue here; the
  *                     record takes it later
  *   a thing freed     gone for the game thread at once (RdTexRec.gone);

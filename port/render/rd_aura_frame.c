@@ -165,7 +165,7 @@ void rd__aura_frame_owed(uint32_t *owed)
 {
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         const RdTargetRec *o = &g_rd.targets[i];
-        owed[i] = o->live && o->clearPending ? o->color.id : 0u;
+        owed[i] = rd__target_live(o) && o->clearPending ? o->color.id : 0u;
     }
 }
 
@@ -173,7 +173,7 @@ void rd__aura_frame_restore(const uint32_t *owed)
 {
     for (int i = 0; i < RD_MAX_TARGETS; i++) {
         RdTargetRec *o = &g_rd.targets[i];
-        if (owed[i] && o->live && o->color.id == owed[i]) {
+        if (owed[i] && rd__target_live(o) && o->color.id == owed[i]) {
             o->clearPending = 1;
         }
     }

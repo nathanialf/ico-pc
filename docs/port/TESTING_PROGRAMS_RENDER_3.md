@@ -813,7 +813,8 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   interpolation until the next game step is whole: a mesh rewritten twice, a texture updated whole
   and in part, textures and meshes freed, made and drawn, a cache texture stored again (decoded on
   the game thread, then by two workers), a frame opened, recorded with a temporary target of a new
-  size and closed. No read wait, the reads still open at the end, and every DISPLAY byte for byte the
+  size and one of a size a step before had, and closed. The step is not ordered before the picture's
+  reads, so the thread sanitizer sees any record both touch. No read wait, the reads still open at the end, and every DISPLAY byte for byte the
   one made inside the step. Left out: with an idle wait that ends before the picture does, the
   presents of seven more frames are left out with no read wait, each saying so once and its wait
   counted as the display's, and the next picture is that of the newest frames. At the end nothing is kept and no texture, mesh or target of the runs is live.

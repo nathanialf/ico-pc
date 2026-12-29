@@ -498,6 +498,15 @@ typedef struct RdTargetRec {
     uint8_t mine, gone, owed;
 } RdTargetRec;
 
+/* t is live, asked on any thread: the first thing read of a record.  The game
+ * thread fills one that is not live beside a picture's walk of the table
+ * (rd__temp_target_alloc_ex), and leaves live itself alone until the hand-over,
+ * whose lock orders the rest of the record: relaxed is enough here */
+static inline bool rd__target_live(const RdTargetRec *t)
+{
+    return __atomic_load_n(&t->live, __ATOMIC_RELAXED) != 0;
+}
+
 /* The texels a screen-prim command can touch on the bound target tc: the
  * bounding box of its vertices (12.4, after XYOFFSET: the native frame's
  * origin 2048 - gsW / 2) padded by two GS pixels (three with PRIM.AA1's
@@ -1067,6 +1076,12 @@ typedef struct RdMeshRec {
     uint32_t nextRec;
     float (*next)[4];
 } RdMeshRec;
+
+/* as rd__target_live: the first thing read of a mesh's record */
+static inline bool rd__mesh_live(const RdMeshRec *m)
+{
+    return __atomic_load_n(&m->live, __ATOMIC_RELAXED) != 0;
+}
 
 /* m's stream as the game wrote it last, a rewrite kept included (the game
  * thread) */
