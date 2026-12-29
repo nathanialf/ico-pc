@@ -605,7 +605,9 @@ static void test_free_move_wait(void)
     CHECK(s_waitPasses == 0);
 #ifndef _WIN32
     at = strstr(text, line);
-    CHECK(at != NULL && strstr(at + 1, "Free movement has L3") == NULL);
+    /* once: no such words before the line nor after its end */
+    CHECK(at != NULL && strstr(text, "Free movement has L3") > at &&
+          strstr(at + strlen(line), "Free movement has L3") == NULL);
 #else
     (void)at;
     (void)line;
