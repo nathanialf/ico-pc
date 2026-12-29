@@ -14,8 +14,9 @@
  *             for nothing
  *   pictures  the window's own gate and pace (pace_policy.h
  *             pace_original_ask), W and T of light and heavy ticks: the
- *             pictures and the game's speed a second not under those of the
- *             picture handed over at the close
+ *             pictures and the game's speed a second, printed beside those of
+ *             the picture handed over at the close and not judged (real time;
+ *             the rule is pace_rate_test's testOriginalBeside)
  *   order     per step, a mesh rewritten and a texture updated (every third
  *             step, before rd_frame_go) while the picture of the frame
  *             before is kept back or walked: DISPLAY of every picture byte
@@ -648,16 +649,16 @@ static void rate(void)
  * real renderer under the window's gate and pace (two steps a frame, a sleep
  * to each due time), as handed over at the close (no rd_frame_go: the order
  * before it), and kept back with the gate asked once and as the window asks
- * it.  Required: the last gives at least the pictures and the speed of the
- * first, within the clock's noise (5 %; another program's load on the machine
- * falls on one run and not the other, so a cell has three tries: an order
- * that loses pictures loses them in each).  35/3 asked once is printed: the
- * fault this is here for, which pace_rate_test holds on a simulated clock */
+ * it.  Printed, not judged: each figure is a run of its own in real time, and
+ * another program's load falls on one and not the other.  The rule, that the
+ * last gives at least the pictures and the speed of the first, is asserted on
+ * a simulated clock with these walks and ticks by testOriginalBeside
+ * (port/platform/test/pace_rate_test.c); a cell changed here is changed there.
+ * 35/3 asked once is the fault this is here for */
 enum { FPS_CLOSE, FPS_ONCE, FPS_WINDOW };
 
 #define FPS_FRAMES 60
 #define FPS_WARM 12
-#define FPS_TRIES 3
 
 typedef struct Fps {
     double game, pictures;
@@ -718,20 +719,12 @@ static void pictures(void)
     for (size_t i = 0; i < sizeof(cells) / sizeof(cells[0]); i++) {
         const double w = cells[i][0], g = cells[i][1];
         Fps c, n;
-        bool ok = false;
-        for (int k = 0; k < FPS_TRIES && !ok; k++) {
-            if (!fpsRun(w, g, FPS_CLOSE, &c) || !fpsRun(w, g, FPS_WINDOW, &n)) {
-                return;
-            }
-            ok = n.pictures >= 0.95 * c.pictures && n.game >= 0.95 * c.game;
-            printf("pictures: walk %.0f ms, tick %.0f ms: game / pictures a second %.1f/%.1f "
-                   "(handed over at the close %.1f/%.1f)\n",
-                   w, g, n.game, n.pictures, c.game, c.pictures);
+        if (!fpsRun(w, g, FPS_CLOSE, &c) || !fpsRun(w, g, FPS_WINDOW, &n)) {
+            return;
         }
-        CHECK(ok,
-              "walk %.0f tick %.0f: fewer pictures or a slower game than handed over at the "
-              "close, %d times",
-              w, g, FPS_TRIES);
+        printf("pictures: walk %.0f ms, tick %.0f ms: game / pictures a second %.1f/%.1f "
+               "(handed over at the close %.1f/%.1f)\n",
+               w, g, n.game, n.pictures, c.game, c.pictures);
         if (i == 0 && fpsRun(w, g, FPS_ONCE, &n)) {
             printf("pictures: walk %.0f ms, tick %.0f ms, asked once: %.1f/%.1f\n", w, g, n.game,
                    n.pictures);

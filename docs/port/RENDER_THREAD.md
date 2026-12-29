@@ -114,7 +114,7 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   the GPU's end nearly meet; from 55 up by nothing. Where the whole job of a picture fits in the frame nothing
   waits and nothing is later. The tick is measured from the frame
   shown before to the close, without the pace's sleeps and the waits for reads. `pace_rate_test`
-  (`testOriginalBeside`, `testOriginalGpuBound`) and `rd_next_frame_test` hold the pictures and the game's speed against the
+  (`testOriginalBeside`, `testOriginalGpuBound`) holds the pictures and the game's speed against the
   order before, for walks of 2 to 300 ms and ticks of 3 to 30. A picture that waits (a
   capture, a dump run) or a run without the gate keeps the old order. `rd_next_frame_test` holds
   the bytes and the step's time.

@@ -797,8 +797,9 @@ the start-up screen as the renderer draws it, the state picture read by OpenGL's
   waits less than a quarter of the walk and a step's waits for the reads are under a quarter of the
   tick.
   Pictures: the window's gate and pace (`pace_original_ask`) on walks and ticks of 35/3, 45/3, 35/27,
-  10/27, 40/25 and 50/28 ms: the pictures and the game's speed a second not under those of the
-  picture handed over at the close, in one of three tries. Kept: a glow source's mesh
+  10/27, 40/25 and 50/28 ms: the pictures and the game's speed a second printed beside those of the
+  picture handed over at the close, not judged (`pace_rate_test`'s `testOriginalBeside` asserts the
+  rule on a simulated clock). Kept: a glow source's mesh
   rewritten in its own tick is judged by its new shape, `rd_reset_scene` hands over a picture kept
   back first, `rd_shutdown` drops the rewrites kept. By flags and not by the clock
   (`rd_next_frame_waits.inc`): a gate that answers `RD_GATE_WAIT` twice is asked three times, with
