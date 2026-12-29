@@ -40,8 +40,8 @@ endif()
 # pictures or more with its self-test equal, a "refused" one none with its
 # reason counted.  With desk, the "tick" arm: a "held" fixture handed to the render thread
 # with ICO_RD_HOLD_FAKE_TICK=1 (another thread writes every texture lists 0-10 read between
-# the self-test's two pictures, as the game thread's next tick): the write waits for the
-# reads and the self-test is equal.  No device: SKIP.
+# the self-test's two pictures, as the game thread's next tick): the write is kept past
+# the reads (rd_beside.h) and the self-test is equal.  No device: SKIP.
 include(rd_fixture.cmake)
 if(ICO_RUN_TESTS AND TARGET rd_replay_tool)
     # two shards over one script (the merge check's two minutes a test): the tablet's

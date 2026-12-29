@@ -56,6 +56,10 @@ static int s_fail;
 
 static float s_qw[1 + VERTS * QPV][4];
 static RdMesh s_mesh[2], s_made;
+/* the first steps' own meshes, not freed by the step after (step): freed at
+ * the run's end */
+#define LEFT_MESHES 3
+static RdMesh s_left[LEFT_MESHES];
 static RdTex s_tex, s_old, s_fresh;
 
 /* ------------------------------------------------------------- the hold */
@@ -221,9 +225,11 @@ static void step(int k)
     const RdMesh gone = s_made;
     s_made = mesh((uint32_t)(300 + k));
     CHECK(rd_vu_mesh_valid(s_made), "step %d: a mesh made is not valid", k);
-    if (k >= 4) {
+    if (k > LEFT_MESHES) {
         rd_destroy_vu_mesh(gone);
         CHECK(!rd_vu_mesh_valid(gone), "step %d: a mesh freed is still valid", k);
+    } else if (k > 0) {
+        s_left[k - 1] = gone;
     }
     const RdTex store = cached((uint32_t)(k + 1));
 
@@ -274,6 +280,7 @@ static void assets(void)
     s_mesh[0] = mesh(1);
     s_mesh[1] = mesh(2);
     s_made = (RdMesh){0};
+    memset(s_left, 0, sizeof(s_left));
     s_tex = texture(1);
     s_old = texture(2);
     s_fresh = texture(3);
@@ -288,6 +295,9 @@ static void freeAssets(void)
     rd_destroy_vu_mesh(s_mesh[0]);
     rd_destroy_vu_mesh(s_mesh[1]);
     rd_destroy_vu_mesh(s_made);
+    for (int i = 0; i < LEFT_MESHES; i++) {
+        rd_destroy_vu_mesh(s_left[i]);
+    }
     rd_destroy_texture(s_tex);
     rd_destroy_texture(s_old);
     rd_destroy_texture(s_fresh);

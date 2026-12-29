@@ -2505,8 +2505,9 @@ read-backs with the GPU idle, once a run. Both pictures are made in one job of t
 and both from the state the game thread posted: the held picture's reads do not end the hand-over
 (`rd_thread.h` `rd__reads_hold`, turned on by `rd__hold_selftest_due` and off by
 `rd__hold_selftest_end` after the full picture's read-back, which then ends the hand-over; the
-job's end always ends it), so the game thread's next tick (a frame slot reset with its temporaries
-freed, meshes and textures written), which waits for the reads, falls after the full picture and
+job's end always ends it), so what the game thread's next tick changes (a frame slot reset with its temporaries
+freed, meshes and textures written), kept until the reads end (`rd_beside.h`; under
+`ICO_RD_DECOUPLE=0` its calls wait for them), falls after the full picture and
 its read-back (whose hooks draw owed work from the target records and temporaries that tick resets
 and frees). Without it the full picture drew the next tick's state: on the Pixel 4 XL
 the first refusal, `different (SCENE 3042x1440, 6946674 bytes apart; DISPLAY 3042x1440, 6911195
@@ -2518,12 +2519,14 @@ with `its fields the same` (the temporary's record gone, so keyed by its raw id)
 own replays hand nothing over, which is why lavapipe's self-test was equal; `rd_hold_ab`'s tick arm
 hands the pictures to the render thread and stands for the tick (`ICO_RD_HOLD_FAKE_TICK=1`, a test
 fake: another thread writes every texture lists 0-10 read, released between the two pictures,
-`rd__hold_selftest_between`): the write waits for the reads and the self-test is equal (with the
-hold left out it runs between them and the self-test refuses, SCENE 34090 bytes apart on
-fx-mobile-164 at the desk setting); the tool waits again after the full picture, before the second
-read-back, and the arm asserts the write still waits there (`hold tick: the game thread's write
-waited for the self-test's second read-back`; with the hold ended by the full picture's own reads
-it says `ran before the self-test's second read-back`).
+`rd__hold_selftest_between`): the write's calls return at once, no texture's
+record changes and the self-test is equal (with the hold left out it runs
+between them and the self-test refuses, SCENE 34090 bytes apart on fx-mobile-164 at the desk
+setting); the thread writes again after the full picture, before the second read-back, and the arm
+asserts that write is kept too (`hold tick: the game thread's write was kept past the self-test's
+second read-back (0 of N textures changed)`; with the hold ended by the full picture's own reads it
+says `ran before the self-test's second read-back`), and that every texture holds it after the
+pictures.
 
 On a refusal the self-test says what differs, at no cost when equal (`rd_hold_diff.c`; a memcmp
 first): a line a target, `rd: still scene: self-test: SCENE: P pixels apart; bytes apart R r, G g,
