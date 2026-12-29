@@ -934,7 +934,7 @@ typedef struct PaceLock {
     bool closeSeen;      /* a frame closed since the reset (perFrame is measured from the next) */
     bool framePresented; /* the last frame that closed was presented */
     bool onePicture;     /* the caller's, before each pace_lock_vsync: no frame twice (a faster
-                            game short of time: its next step would wait for the reads) */
+                            game short of time: the next group brings a new one) */
     bool frameHeld;      /* cleared at each close; not read (no pace_fifo_hold under the lock) */
     bool lastBlocked;    /* the last present waited a quarter of a slot or more (.waited) */
     /* the late-present skip (pace_late_skip): the closes since the reset, the

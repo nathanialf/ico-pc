@@ -13,11 +13,13 @@
  *
  * The rule, a rate requirement: the steps come first, N a period; the pictures
  * are those there is time for beside them.  A picture costs the game's thread
- * more than its hand-over: the next game frame waits for the render thread's
- * reads of it (rd_thread.h), 10 ms and more on a phone, once a picture.  So a
- * device too slow for N steps and a picture in every period plays at the asked
- * speed with fewer pictures, and one too slow for N steps alone at the speed its
- * steps allow.  A group ends:
+ * its hand-over, and with ICO_RD_DECOUPLE=0 the render thread's reads of it too
+ * (the next game frame waits for them, 10 ms and more on a phone).  Steps that
+ * do not all fit one period share the next ones' time: a device too slow for N
+ * steps and a picture in every period plays at the asked speed with fewer
+ * groups, and one too slow for N steps alone at the speed its steps allow.  How
+ * many pictures the render thread and the GPU make beside them is not this
+ * rule's: with fewer than there are groups, the groups cost none.  A group ends:
  *   - when it has N steps for each of its periods and the picture still ends in
  *     the last of them;
  *   - where that cannot be reached in time (judged by the steps so far): when

@@ -228,7 +228,8 @@ static void test_words(void)
         (void)speed_group_more(&g, 2, 6, 1, 100, 0, 0);
     }
     speed_group_start(&g, 1, 0);
-    (void)speed_group_more(&g, 2, 161, 1, 100, 0, 0); /* a step over the period: alone */
+    /* 260 after a step of 1: the two fill two periods: alone */
+    (void)speed_group_more(&g, 2, 261, 1, 100, 0, 0);
     CHECK(speed_group_block(&g, line, sizeof(line)) == strlen(line) &&
               strcmp(line, "2x: 7 of 8 steps made, 1.75 times the disc's speed; 4 groups of steps, "
                            "4 periods in all and 1 at the longest; 0 groups short of steps, 1 of "
@@ -575,8 +576,13 @@ static void test_fifo(void)
                 CHECK(gap <= most, "%dx, steps of %.1f and %.1f ms: %.0f ms without a picture", f,
                       (double)heavy / 1e6, (double)light / 1e6, (double)gap / 1e6);
                 if ((heavy + light) * (unsigned)f / 2u <= PAL_NS * 6u / 10u) {
-                    /* room for a period's steps and its picture: one in most */
-                    CHECK(fps > 40.0, "%dx, steps of %.1f and %.1f ms: %.1f pictures a second", f,
+                    /* Room for a period's steps and its picture.  12 ms of steps and a
+                       present that returns on the vblank after, 16.7 ms at the most, end
+                       up to 9 ms past the deadline; the 12 ms after that then pass the
+                       next one, and those two periods share a picture.  The vblanks
+                       come round every 5 periods, 6 of them: one picture in five is
+                       lost at the worst, 40 a second, as at 1x with steps of 6 ms */
+                    CHECK(fps > 39.0, "%dx, steps of %.1f and %.1f ms: %.1f pictures a second", f,
                           (double)heavy / 1e6, (double)light / 1e6, fps);
                 }
             }

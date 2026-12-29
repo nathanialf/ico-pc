@@ -1563,13 +1563,29 @@ The rule is `port/platform/speed_group.c`, pure:
   steps and a picture in it, else more. The periods but the last pass with no picture
   (`window_speed_paced`; `pace_lock_pass` under the vsync lock), and a group of more than one shows
   its frame once.
-- Why a picture is what has to give: when the rule was measured the next game frame waited for the
-  render thread's reads of the picture before (it waits no more unless `ICO_RD_DECOUPLE=0`), 10 to
-  15 ms in a heavy room on a Pixel 4 XL. A picture every game frame held that phone to 1.1 to 1.3
-  times the disc's speed at 2x and 4x alike.
+- What this gives, measured on a Pixel 4 XL at Frame rate 60. The ranges are
+  over the 10 s blocks of play of one run each, the disc's debug menu open. Steps wait for no
+  picture's reads there (0 read waits in these blocks), so the pictures are the renderer's:
+
+  | Place | Chosen | Speed | Groups a second | Pictures a second |
+  |---|---|---|---|---|
+  | Stage 19, Vulkan | 1x | 1.00 | | 31.9 to 36.7 |
+  | | 2x | 2.00 | 60 | 33.1 to 37.6 |
+  | | 3x | 2.99 to 3.00 | 58 to 59 | 33.1 to 36.9 |
+  | | 4x | 3.91 to 3.99 | 49 to 55 | 31.6 to 35.4 |
+  | Stage 19, OpenGL ES | 1x | 1.00 | | 26.5 to 36.4 |
+  | | 2x | 2.00 | 60 | 28.3 to 37.2 |
+  | | 3x | 3.00 | 57 to 60 | 33.0 to 33.5 |
+  | | 4x | 3.95 to 3.99 | 49 to 56 | 28.2 to 32.8 |
+
+  At 4x a group's steps take 16 to 20 ms, more than a period at times, so some groups take
+  several periods (5 at the longest on Vulkan, 6 on OpenGL ES), and there are still more groups than
+  pictures. With `ICO_RD_DECOUPLE=0`, where the next game frame waits for the reads, 4x there on
+  Vulkan is 3.28 to 3.37 times the speed with 12.2 to 12.9 pictures a second, one a group: there the
+  picture is what gives.
 - A group ends when it has N steps for each of its periods and the picture still fits the last one.
   Where the steps so far say that cannot be reached, it ends once it has more steps than periods, they
-  had three quarters of its time and no other one fits. It ends after N + 2 periods at the latest: 15, 12 and 10 pictures a second at
+  had three quarters of its time and no other one fits. It ends after N + 2 periods at the latest, a limit and not what a device shows: 15, 12 and 10 pictures a second at
   2x, 3x and 4x at 59.94 Hz, 12.5, 10 and 8.3 at 50 Hz, a step and the picture itself over that. A
   group that ends short of its steps up to five twelfths of a period past a whole number of periods
   stands for that number and the next one begins late, so that time is not slept away (under the half

@@ -1149,8 +1149,11 @@ static PaceRtHold timer_further(void *u, uint64_t nowNs)
 {
     const TimerIo *t = u;
 
+    /* A faster game short of time: the same frame again would hold the render
+       thread when the next group brings a new one, and its steps wait for it
+       where they wait for the reads (pace_step_reads_free) */
     if (window_speed_periods() > 1u) {
-        return PACE_RT_MISS; /* a faster game short of time: its next step waits for the reads */
+        return PACE_RT_MISS;
     }
     return rt_further_hold(nowNs, t->refresh, t->period, t->asMade);
 }

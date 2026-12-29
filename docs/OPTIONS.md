@@ -814,11 +814,9 @@ switches achievements off.
   faster too, such as the time you have to pull Yorda out of a hole, so
   that is shorter in real time. Achievements stay on. If your device
   cannot run the game that fast and draw every picture as well, the speed goes
-  first: the picture is refreshed less often while the game runs faster,
-  usually no less than 8 to 15 times a second, and less often still where one
-  picture takes very long to draw. A device that is still too slow for the
-  speed you chose runs the game about as fast as it can, and one that only just
-  keeps up at 1x stays at or near normal speed. The **Fast forward** shortcut (F8 at first,
+  first and the picture may be refreshed less often while the game runs
+  faster. A device that is still too slow for the speed you chose runs the game
+  about as fast as it can. The **Fast forward** shortcut (F8 at first,
   [Controls](#controls)) switches between 1x and the speed above 1x you last left this row at;
   with a touch screen alone, use this row.
 - **Light sword colour:** Original or Red. The light sword of a finished game
