@@ -926,8 +926,9 @@ static void _checkCliffAndWall(void)
         }
     }
     if (GOBJ_SUB(skelGObj)->ctrl.wallHit != 0 && GOBJ_SUB(skelGObj)->root.wall.elem == 0) {
-        debug_assertMessage(__FILE__, LN(822, 822, 822, 816, 816, 816, 822), "NOT ENTRY WCL\n");
-        __assert(__FILE__, LN(822, 822, 822, 816, 816, 816, 822), "e");
+        debug_assertMessage(__FILE__, LN(822, 822, 822, 816, 816, 816, 822, 822),
+                            "NOT ENTRY WCL\n");
+        __assert(__FILE__, LN(822, 822, 822, 816, 816, 816, 822, 822), "e");
     }
 }
 
@@ -1188,8 +1189,8 @@ static void _getGeometryOfMotion(ObjNode *out, int second)
                 buf,
                 "MAY BE MOTION ORIENT DATA WAS BROKEN\n(MOTIONNAME:\"%s\" ID:%d: rootUpdateMode:%d)\n",
                 skelMotDef->name, pm->motion, pm->rootUpdateMode);
-            debug_assertMessage(__FILE__, LN(997, 997, 997, 991, 989, 989, 997), buf);
-            __assert(__FILE__, LN(997, 997, 997, 991, 989, 989, 997), "e");
+            debug_assertMessage(__FILE__, LN(997, 997, 997, 991, 989, 989, 997, 997), buf);
+            __assert(__FILE__, LN(997, 997, 997, 991, 989, 989, 997, 997), "e");
         } break;
         case 1:
         case 20:

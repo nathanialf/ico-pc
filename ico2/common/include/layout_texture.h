@@ -103,6 +103,9 @@ typedef struct {                     /* field names derived */
 
 extern LtProp texLayout[];
 
+/* SCCS-40005's extra common sign, moved past the shared gameplay layouts. */
+enum { LT_CHN_WARNING = 76 };
+
 /* PC port: whether a layout item whose display rect starts at
    x and is w wide, in the 1/16 grid units about the grid's centre that
    display_texture forms (box.x = (dispX - 320) * 16, box.w = dispW << 4),

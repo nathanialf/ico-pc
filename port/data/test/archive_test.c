@@ -358,12 +358,14 @@ static int run_synth(const char *dir)
           ico_disc_by_id("PROTO-20010806") == &ico_discs[ICO_REGION_AUG6] &&
           ico_disc_by_id("SCUS-97158") == &ico_discs[ICO_REGION_JUN26] &&
           ico_disc_by_id("SCPS-55001") == &ico_discs[ICO_REGION_CN] &&
+          ico_disc_by_id("SCCS-40005") == &ico_discs[ICO_REGION_CHN] &&
           ico_disc_by_id("SLUS-20000") == NULL);
     CHECK(ico_disc_by_boot("SCES_507.60") == &ico_discs[0] &&
           ico_disc_by_boot("SCPS_110.03") == &ico_discs[1] &&
           ico_disc_by_boot("SCPS_560.01") == &ico_discs[2] &&
           ico_disc_by_boot("SCUS_971.58") == &ico_discs[ICO_REGION_JUN26] &&
           ico_disc_by_boot("SCPS_550.01") == &ico_discs[ICO_REGION_CN] &&
+          ico_disc_by_boot("SCCS_400.05") == &ico_discs[ICO_REGION_CHN] &&
           ico_disc_by_boot("") == NULL);
     /* SCUS_971.13 boots two discs: the first row answers by name, the boot ELF's SHA-1 decides */
     CHECK(ico_disc_boot_rows("SCUS_971.13") == 2 && ico_disc_boot_rows("SCES_507.60") == 1 &&
@@ -394,6 +396,7 @@ static int run_synth(const char *dir)
         CHECK(ico_disc_identify(syn, "SCPS_110.03", NULL) == &ico_discs[1]);
         CHECK(ico_disc_identify(syn, "SCUS_971.58", NULL) == &ico_discs[ICO_REGION_JUN26]);
         CHECK(ico_disc_identify(syn, "SCPS_550.01", NULL) == &ico_discs[ICO_REGION_CN]);
+        CHECK(ico_disc_identify(syn, "SCCS_400.05", NULL) == &ico_discs[ICO_REGION_CHN]);
         CHECK(ico_disc_identify(syn, "SLUS_000.00", NULL) == NULL);
         ico_vfs_unmount(syn);
     }
@@ -408,7 +411,7 @@ static int run_synth(const char *dir)
           strcmp(ico_discs[ICO_REGION_JUN26].elf_path, "CUS97113/SCPS_000.00") == 0 &&
           ico_discs[ICO_REGION_NTSC].iso_sha1 != NULL &&
           ico_discs[ICO_REGION_AUG6].iso_sha1 != NULL);
-    /* only a disc with a shifted DATA.DF carries a shift (the Korean and Asian discs) */
+    /* only the Korean and both Chinese discs have a shifted DATA.DF */
     CHECK(ico_discs[0].df_lsn_shift == 0 && ico_discs[1].df_lsn_shift == 0 &&
           ico_discs[2].df_lsn_shift == 153600 && ico_discs[ICO_REGION_NTSC].df_lsn_shift == 0 &&
           ico_discs[ICO_REGION_AUG6].df_lsn_shift == 0 &&
@@ -419,6 +422,10 @@ static int run_synth(const char *dir)
     CHECK(ico_discs[ICO_REGION_CN].df_size == 867420160u - 153600u * 2048u &&
           ico_discs[ICO_REGION_CN].cd_type == 0x14 && ico_discs[ICO_REGION_CN].iso_sha1 != NULL &&
           strcmp(ico_discs[ICO_REGION_CN].game_dir, "") == 0);
+    CHECK(ico_discs[ICO_REGION_CHN].df_lsn_shift == 153600 &&
+          ico_discs[ICO_REGION_CHN].df_size == 867211264u - 153600u * 2048u &&
+          ico_discs[ICO_REGION_CHN].df_count == 183 && ico_discs[ICO_REGION_CHN].cd_type == 0x14);
+    CHECK(ico_disc_by_boot_elf("SCCS_400.05", ico_discs[ICO_REGION_CN].elf_sha1) == NULL);
 
     /* the entries are stored, the boot file has its tail */
     {

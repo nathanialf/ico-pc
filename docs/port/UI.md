@@ -36,7 +36,7 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `port/ui/strings_ru_bobttz.c`, `strings_ru_cobra838.c`, `strings_pt_br.c` | the community translations' tables: Russian, by bob-ttz, Russian, by cobra838, and Brazilian Portuguese, by Igor Chagas (ichagas7) ([Community translations](#community-translations)) |
 | `port/ui/subtitle_text.h`, `subtitle_text.c` | a community translation's subtitles drawn as text in the subtitle band (`jimakuDisp`'s hook) |
 | `port/ui/ui_lang.h`, `ui_lang.c` | the port text's language from `[ui] language` and the running disc |
-| `port/ui/font.h`, `font.c` | Arimo, then Noto Sans JP, then Noto Sans KR, then Noto Sans TC (first of the three while the language is Chinese), through stb_truetype: atlases, measuring, plain text, the presentation overlay mode, the sheet rasteriser |
+| `port/ui/font.h`, `font.c` | Arimo, then Noto Sans JP, then Noto Sans KR, then Noto Sans TC and SC (the matching Chinese font comes just after Arimo in a Chinese menu), through stb_truetype: atlases, measuring, plain text, the presentation overlay mode, the sheet rasteriser |
 | `port/ui/menu_font.h`, `menu_font.c` | the menus' text in the look of the game's menu sheets: strip pages, inks, rims |
 | `port/ui/menu_text.h`, `menu_text.c` | the table of the game's menu words, measured from the PAL sheets |
 | `port/ui/menu_text_discs.c` | the other discs' rows of those words, every disc but the European (`tools/menu_text_rows.py`) |
@@ -50,8 +50,9 @@ draws, navigates, fades and sounds it; the port supplies the rows, their words a
 | `tools/subset_font_ja.py` | makes and checks the second font's subset |
 | `port/assets/fonts/NotoSansKR-Regular-subset.ttf`, `NotoSansKR-OFL.txt` | the third font (the Hangul the other two lack) and its licence |
 | `tools/subset_font_ko.py` | makes and checks the third font's subset |
-| `port/assets/fonts/NotoSansTC-Regular-subset.ttf`, `NotoSansTC-OFL.txt` | the fourth font (the Chinese table's ideographs) and its licence |
-| `tools/subset_font_zh.py` | makes and checks the fourth font's subset |
+| `port/assets/fonts/NotoSansTC-Regular-subset.ttf`, `NotoSansTC-OFL.txt` | the Traditional Chinese font and licence |
+| `port/assets/fonts/NotoSansSC-Regular-subset.ttf`, `NotoSansSC-OFL.txt` | the Simplified Chinese font and licence |
+| `tools/subset_font_zh.py` | makes and checks the two Chinese subsets (`--simplified` for SC) |
 | `port/ui/popup.h`, `popup.c` | the notification popups |
 | `port/ui/settings_dumps.h`, `settings_dumps.c` | the bug-report dumps folder by its full path: the row's note and popup, the notice after F12 (issue 258) |
 | `port/ui/soft_notice.h`, `soft_notice.c` | the words of the start's notice that the processor draws every picture, by cause (issue 243) |
@@ -642,7 +643,7 @@ eleven rows, the backup rows hidden without a host).
 ## Strings and languages
 
 Every word the port draws is a `UiStrId` into one table per language, `strings_en.c`, `fr`, `de`,
-`it`, `es`, `ja`, `ko` and `zh`, `UI_LANG_COUNT` tables of `UI_STR_COUNT` UTF-8 entries written with designated
+`it`, `es`, `ja`, `ko`, `zh` and `zh_cn`, `UI_LANG_COUNT` tables of `UI_STR_COUNT` UTF-8 entries written with designated
 initialisers; the tables also hold the game's own menu words (`UI_STR_MT_*`) as each disc's sheets
 letter them (`port/ui/strings.h`, header comment). `ui_str` answers in the current language and
 falls back to English for a missing entry (`port/ui/strings.c` (`ui_str_in`)); ctest
@@ -650,16 +651,18 @@ falls back to English for a missing entry (`port/ui/strings.c` (`ui_str_in`)); c
 not the English one's, so the fallback never shows (`port/ui/test/strings_complete_test.c`); a
 community translation's table is the exception ([Community translations](#community-translations)).
 Every table names the languages in their own words (English, Français, Deutsch, Italiano, Español,
-日本語, 한국어, 繁體中文, Русский (bob-ttz), Русский (cobra838), Português (Brasil) (ichagas7)), so a player finds theirs whatever the menus are in.
+日本語, 한국어, 繁體中文, 简体中文, Русский (bob-ttz), Русский (cobra838), Português (Brasil) (ichagas7)), so a player finds theirs whatever the menus are in.
 
 The first five languages, `UI_LANG_PAL_COUNT`, are the European disc's, in the order of the game's
-language numbers; Japanese (`UI_LANG_JA`), Korean (`UI_LANG_KO`) and Traditional Chinese (`UI_LANG_ZH`) are the
-port's own text, the Japanese, Korean and Asian discs' words being their sheets. The current language is set by `ui_settings_apply_language`, which every screen of the
+language numbers. Japanese (`UI_LANG_JA`), Korean (`UI_LANG_KO`), Traditional Chinese (`UI_LANG_ZH`)
+and Simplified Chinese (`UI_LANG_ZH_CN`) are also available for the port's text; the corresponding
+PS2 discs use their own sheets. The current language is set by `ui_settings_apply_language`, which every screen of the
 port calls before it draws its words (`settingsProc`, `ui_host.c`'s sync, photo mode, the model
 viewer, the New Game and Quit screens, the pause menu's lines; also `select_disc`, since on
 Android the UI is up before the disc is chosen): the language of the rule below
 (`ui_set_language`) and the sheet language (`ui_set_sheet_language`: the disc's region row's
-`menu_sheet`, `UI_SHEET_JA` on the Japanese disc, `UI_SHEET_KO` on the Korean one and `UI_SHEET_ZH` on the Asian one, else, -1,
+`menu_sheet`, `UI_SHEET_JA` on the Japanese disc, `UI_SHEET_KO` on the Korean one, `UI_SHEET_ZH` on the Asian disc,
+`UI_SHEET_ZH_CN` on the mainland disc, else -1,
 the game's own language; `port/core/region.h` (`IcoRegionInfo`)) (`port/ui/settings.h` (`ui_settings_apply_language`);
 `port/ui/ui_host.c` (`sync`); `port/platform/main_host.c` (`select_disc`)). The game's own
 language is `NonLinearCameraMove`, 2..6 after the boot on the European disc (English, French,
@@ -670,12 +673,12 @@ the row lists the disc's own language and the community translations there and t
 writes the word (`ui__game_language` is -1, `port/ui/settings_language.c`); `Main` sets it
 from `ico_boot_language`, which gives 0 on that disc (`port/config/sysconf.c`), so it stays 0.
 
-The menu language, `[ui] language` (`auto`, `en`, `fr`, `de`, `it`, `es`, `ja`, `ko`, `zh`,
+The menu language, `[ui] language` (`auto`, `en`, `fr`, `de`, `it`, `es`, `ja`, `ko`, `zh`, `zh-cn`,
 `ru-bobttz`, `ru-cobra838` or `pt-br`;
 `port/game/options.h` (`ico_opt_ui_language`)), is resolved by `ui_settings_resolve_language`: a
 chosen language wins on every disc; `auto`, the default, follows the disc: the language its region
 row names (`IcoRegionInfo.ui_lang_default`: `UI_LANG_JA` on the Japanese disc, `UI_LANG_KO` on the
-Korean one, `UI_LANG_ZH` on the Asian one), else the game's own language on a disc whose game picks one
+Korean one, `UI_LANG_ZH` on the Asian disc, `UI_LANG_ZH_CN` on the mainland disc), else the game's own language on a disc whose game picks one
 (`IcoRegionInfo.has_game_language`, the European disc, whose row names none, -1), else English.
 The two region fields are plain numbers (`port/core` does not include `port/ui`'s headers);
 `strings_complete` holds every row's to the `UiLang` and sheet ids. The host's system language is not consulted
@@ -758,6 +761,10 @@ punctuation (，。？！：) in the port's sentences, which break between any t
 before the closing marks, as the Japanese text does (`ui_break_before`). Ico and Yorda stay in
 Latin letters, as the sheets never spell them. The language is named 繁體中文 in every table.
 
+The Simplified Chinese table (`strings_zh_cn.c`, 简体中文) is independent of the Traditional
+Chinese one. The mainland disc (SCCS-40005) selects it on Auto. Choosing `zh-cn` overrides the
+port's menus on any disc without changing the disc's own sheets, subtitles or save directory.
+
 ### Community translations
 
 A community translation ([TRANSLATING.md](../TRANSLATING.md)) is a table past the eight complete ones:
@@ -833,27 +840,21 @@ of `embed_font.cmake`, which `tools/font_audit.py` checks the port's text agains
 
 A character Arimo has no glyph for is drawn from a second embedded font, a subset of Noto Sans JP
 Regular (SIL OFL 1.1; `port/assets/fonts/NotoSansJP-Regular-subset.ttf` into `ui_font_ja_ttf[]`,
-150,760 bytes, 782 code points): the Japanese table, the language names and the PlayStation
+164,028 bytes, 830 code points): the Japanese table, the language names and the PlayStation
 button marks □ △ ○ (`port/ui/font.c` (`fontGlyph`)). Its metrics are scaled to Arimo's em (`jaK`),
 a pair across the two fonts has no kerning, and every line keeps Arimo's ascent and line height,
 so Latin text draws as before; the sheet rasteriser (`ui__sheet_raster_line`, the menus' look)
 takes the same glyphs. A character neither has (Hangul) is drawn from a third embedded font, a
 subset of Noto Sans KR Regular (SIL OFL 1.1; `port/assets/fonts/NotoSansKR-Regular-subset.ttf`
-into `ui_font_ko_ttf[]`, 89,068 bytes, 681 code points: the Hangul of every table, 한국어 being
+into `ui_font_ko_ttf[]`, 97,960 bytes, 736 code points: the Hangul of every table, 한국어 being
 in all of them, and the Korean table's other characters outside Arimo), scaled to Arimo's em in
-the same way (`koK`; `port/ui/font.c` (`fontGlyph`)). A fourth, a subset of Noto Sans TC Regular
-(SIL OFL 1.1; `port/assets/fonts/NotoSansTC-Regular-subset.ttf` into `ui_font_zh_ttf[]`, 222,372
-bytes, 903 code points: the Chinese table's and corpus' characters outside Arimo, Hangul left to
-Noto Sans KR), holds the ideographs of the Chinese table (`zhK`). The order is Arimo, Noto Sans JP,
-Noto Sans KR, Noto Sans TC, so a character two fonts hold (the button marks, the CJK punctuation)
-comes from the same font whatever the language, and the Japanese and Korean text draw exactly as
-before, except that while the port's language is Chinese (`ui_settings_apply_language` calls
-`ui__font_prefer_chinese`) Noto Sans TC comes right after Arimo: a code point both Chinese and
-Japanese text use (返, 選) is then drawn in its Traditional form, not the Japanese font's. The
-glyph cache keeps both (its key carries the face order's bit), and the menus' strips are hashed
-with it, so changing the Menu language between Japanese and Chinese draws each anew. The language
-name 繁體中文 every table holds is in the Japanese subset too (`subset_font_ja.py` reads every table
-but the Chinese one), so it is drawn from one font in every language. The fonts draw the port's own
+the same way (`koK`; `port/ui/font.c` (`fontGlyph`)). Two Noto Sans subsets cover Traditional
+and Simplified Chinese (`ui_font_zh_ttf[]` and `ui_font_zh_cn_ttf[]`, SIL OFL 1.1).
+For most languages the order is Arimo, Noto Sans JP, KR, TC and SC. In a Chinese menu
+`ui__font_set_language` puts the matching Chinese font immediately after Arimo, so shared
+ideographs use the selected script's local forms. Both the glyph cache key and the menu
+strip hash account for the face order. Switching between Japanese, Traditional Chinese and
+Simplified Chinese cannot reuse a cached glyph or strip from the previous script. The fonts draw the port's own
 text and the European disc's menu words ([The game's own menu words](#the-games-own-menu-words)); the
 game's subtitles stay the disc's own pictures, except under a community translation
 ([Community translations](#community-translations)), whose subtitles are drawn with Arimo.
@@ -890,12 +891,13 @@ tables, the model viewer's names and the corpus, and every other character of th
 `font_corpus/ko.txt` outside Arimo's subset, and writes the `subset-ko:` line of
 `embed_font.cmake`; `--check` (ctest `font_subset_ko`) makes the same three comparisons.
 
-The Chinese subset likewise: `tools/fetch_deps.sh` (section 8b, `SKIP_NOTO_TC=1` skips it) fetches
-the variable `NotoSansTC[wght].ttf` of `google/fonts` at a pinned commit into
-`tools/toolchain/deps/noto-sans-tc/`; `tools/subset_font_zh.py` makes the wght 400 subset of ASCII,
-the CJK punctuation, the fullwidth forms, the button marks, and every character of the Chinese
-table and `font_corpus/zh.txt` outside Arimo's subset but Hangul, and writes the `subset-zh:` line
-of `embed_font.cmake`; `--check` (ctest `font_subset_zh`) makes the same three comparisons.
+`tools/fetch_deps.sh` fetches the variable Noto Sans TC and SC fonts from pinned `google/fonts`
+commits (`SKIP_NOTO_TC=1` and `SKIP_NOTO_SC=1` skip those downloads). `tools/subset_font_zh.py`
+uses TC for `strings_zh.c` and `font_corpus/zh.txt`; `--simplified` uses SC for `strings_zh_cn.c`
+and `font_corpus/zh-cn.txt`. Both build weight 400 with ASCII, CJK punctuation, fullwidth forms,
+button marks and the respective table and corpus outside Arimo, except Hangul. The SC subset
+also supplies the language name 简体中文 on every disc. The two `--check` tests (`font_subset_zh`,
+`font_subset_zh_cn`) use `subset-zh:` and `subset-zh-cn:` in `embed_font.cmake`.
 
 `font.c` rasterises it with stb_truetype into 8-bit coverage atlases, one set per pixel size, built
 on demand; up to 32 size sets live at once, the one drawn least recently going once 4
@@ -2025,6 +2027,8 @@ disc (`region_cn.c`) is the Korean program on the Japanese disc's records: Circl
 and its menu sheets are Traditional Chinese, so its Menu language starts on Chinese
 (`ui_lang_default` `UI_LANG_ZH`) over its own sheets' look (`menu_sheet` `UI_SHEET_ZH`, the Japanese
 numbers until measured); `ui_cn`, `settings_cn` and the other `_cn` rows run its numbers. The
+mainland release (`region_chn.c`) has its own Simplified Chinese sheets (`UI_SHEET_ZH_CN`) and
+starts its menus on `UI_LANG_ZH_CN`; Circle confirms there too. The
 North American disc, the August 2001 preview and the June 2001 demo (`region_ntsc.c`, `region_aug6.c`,
 `region_jun26.c`) are PAL's text with their own lines: Cross confirms and Triangle goes back as on
 the European disc, 60 Hz only and no game language (so the Video mode row is not shown, the Language row lists
@@ -2539,11 +2543,10 @@ Each is a ctest of `port/ui/CMakeLists.txt`; the Settings tests share a fixture:
   `kSheetInk[UI_SHEET_KO]` or `kSheetInk[UI_SHEET_ZH]` held to
   them, and the port's words' box against the disc's rows. 77 without them.
 - `font_coverage` (`test/font_coverage_test.c`, `test/font_corpus/`): every character the port
-  draws, in the eight languages, has a glyph in one of the four fonts; a Japanese character is
-  Noto Sans JP's own glyph, a Hangul one Noto Sans KR's, a Chinese-only ideograph Noto Sans TC's,
-  and the face order follows the language (`ui__font_prefer_chinese`). `font_audit`,
-  `font_subset_ja`, `font_subset_ko` and `font_subset_zh` (`port/test/CMakeLists.txt`) check the subsets' recorded code points without
-  a build.
+  draws in the nine built-in languages has a glyph in one of the five fonts; the face order
+  follows the language (`ui__font_set_language`). `font_audit`, `font_subset_ja`, `font_subset_ko`,
+  `font_subset_zh` and `font_subset_zh_cn` (`port/test/CMakeLists.txt`) check the subsets' recorded
+  code points without a build.
 - `font_edge` (`test/font_edge_test.c`): plain text on the output at Enhanced 1080p and 4K, and
   the overlay unmirrored.
 - `gallery` (`test/gallery_test.c`): the music gallery's list from the base ELF's tables.

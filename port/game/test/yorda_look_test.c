@@ -384,9 +384,9 @@ typedef struct {
 } Disc;
 
 static const Disc kDiscs[] = {
-    {"pal", 23, 24, 48, 1, 0},   {"jpn", 23, 24, 48, 1, 0},  {"kor", 23, 24, 48, 1, 0},
-    {"cn", 23, 24, 48, 1, 0},    {"ntsc", 12, 13, 43, 0, 0}, {"aug6", 9, 10, 43, 0, 1},
-    {"jun26", -1, -1, 42, 0, 1},
+    {"pal", 23, 24, 48, 1, 0}, {"jpn", 23, 24, 48, 1, 0},   {"kor", 23, 24, 48, 1, 0},
+    {"cn", 23, 24, 48, 1, 0},  {"chn", 23, 24, 48, 1, 0},   {"ntsc", 12, 13, 43, 0, 0},
+    {"aug6", 9, 10, 43, 0, 1}, {"jun26", -1, -1, 42, 0, 1},
 };
 
 /* one Main pass with the boy's objects run (his frame counted) and L3 as

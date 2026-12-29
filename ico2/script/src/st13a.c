@@ -169,16 +169,16 @@ static void actSt13aElevUpSub(GObj *volatile self)
 {
     AdpcmPlay(st13a_up->stream);
 
-    stage_SetAnimation(PAL_JPNKORCN(173, 169), 1, 0);
-    stage_SetAnimation(PAL_JPNKORCN(174, 170), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(173, 169), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(174, 170), 1, 0);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(173, 169), 86, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(173, 169), 86, 0) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
     iosPadActRequest(boyPad, 17);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(173, 169), 140, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(173, 169), 140, 0) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
@@ -186,13 +186,13 @@ static void actSt13aElevUpSub(GObj *volatile self)
     st13a_yure_vol = 128;
     iosPadActVolumeSet(st13a_yure, 128);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(173, 169), 200, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(173, 169), 200, 0) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
     st13a_yure_vol = 64;
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(173, 169), 380, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(173, 169), 380, 0) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
@@ -398,13 +398,13 @@ void actSt13aElevDown(GObj *volatile self)
 
     if (gflagChk(15) != 0) {
         scpFadeOut(255.0f, 0, 0, 0);
-        stage_SetAnimation(PAL_JPNKORCN(173, 169), 0, 0);
-        lt_switch_layout(PAL_JPNKORCN(55, 52));
+        stage_SetAnimation(PAL_JPNKORCNCHN(173, 169), 0, 0);
+        lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
         scpBoyControlReadDisable = 1;
         scpPlayStart(boyGObj);
         scpAdpcmPlayRequestFunc(80, &st13a_down, 1, 1, 0);
         _ACTWait(10);
-        stage_SetAnimation(PAL_JPNKORCN(173, 169), 0, 451);
+        stage_SetAnimation(PAL_JPNKORCNCHN(173, 169), 0, 451);
 
         elevDown_mes[0].func = actSt13aElevDownChk;
         act->mail = elevDown_mes;
@@ -415,8 +415,8 @@ void actSt13aElevDown(GObj *volatile self)
 
 static void actSt13aElevDownSub(GObj *volatile self)
 {
-    stage_SetAnimation(PAL_JPNKORCN(173, 169), 1, 451);
-    stage_SetAnimation(PAL_JPNKORCN(175, 171), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(173, 169), 1, 451);
+    stage_SetAnimation(PAL_JPNKORCNCHN(175, 171), 1, 0);
 
     scpPlayPosSet(boyGObj, -4871.0f, -2800.0f, 2699.0f);
 
@@ -424,7 +424,7 @@ static void actSt13aElevDownSub(GObj *volatile self)
     st13a_yure_vol = 128;
     iosPadActVolumeSet(st13a_yure, 128);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(173, 169), 850, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(173, 169), 850, 0) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
@@ -432,7 +432,7 @@ static void actSt13aElevDownSub(GObj *volatile self)
     iosPadActStop(st13a_yure);
     st13a_yure = -1;
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN(173, 169)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN(173, 169)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
@@ -594,8 +594,8 @@ void actSt13aElevDownChk(GObj *volatile self)
         while (lt_fade_status() != 2) {
             _ACTWait(1);
         }
-        stage_SetAnimation(PAL_JPNKORCN(175, 171), 0, -1);
-        stage_SetAnimation(PAL_JPNKORCN(173, 169), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN(175, 171), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN(173, 169), 0, -1);
         _ACTWait(2);
         scpPlayPosSet(boyGObj, -4871.0f, 3527.0f, 2699.0f);
         iosPadActStop(st13a_yure);
@@ -604,7 +604,7 @@ void actSt13aElevDownChk(GObj *volatile self)
 
     scpPlayMot(boyGObj, 0);
     scpPlayEnd(boyGObj);
-    lt_switch_layout(PAL_JPNKORCN(54, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN(54, 51));
     scpBoyControlReadDisable = 0;
     gflagOff(15);
 }
@@ -671,7 +671,7 @@ void actSt13aSekizoChk(GObj *volatile self)
         _ACTWait(1);
     }
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(55, 52, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(55, 52, 51));
     scpBoyControlReadDisable = 1;
 
     scpAdpcmPlayRequestFunc(18, &sekizo13a, 1, 1, 1);
@@ -679,7 +679,7 @@ void actSt13aSekizoChk(GObj *volatile self)
         _ACTWait(1);
     }
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(176, 172, 155, 154), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(176, 172, 155, 154), 1, 0);
 
     sekizo_13a = iosPadActRequest(boyPad, 9);
     sekizo_13a_vol = 128;
@@ -702,19 +702,19 @@ void actSt13aSekizoChk(GObj *volatile self)
 
     gflagOn(PAL_NTSC_AUG6JUN26(326, 297, 296));
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6JUN26(176, 172, 155, 154), 151, 0) ==
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(176, 172, 155, 154), 151, 0) ==
            0) {
         _ACTWait(1);
     }
     _ACTWait(1);
     iosPadActStop(sekizo_13a);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN_NTSC_AUG6JUN26(176, 172, 155, 154)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(176, 172, 155, 154)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(54, 51, 50));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(54, 51, 50));
     scpBoyControlReadDisable = 0;
 }
 
@@ -850,7 +850,7 @@ void actSt13aElev(GObj *volatile self)
     ScpCallCameraSetTarget(4729.0f, 2715.0f, -2504.0f);
 
     if (gflagChk(325) == 0) {
-        stage_SetAnimation(PAL_JPNKORCN(173, 169), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN(173, 169), 0, 0);
 
         elev_mes[0].func = actSt13aElevMain;
         act->mail = elev_mes;
@@ -913,14 +913,14 @@ void actSt13aSekizo(GObj *volatile self)
     _ACTWait(1);
 
     if (gflagChk(326) == 0) {
-        stage_SetAnimation(PAL_JPNKORCN(176, 172), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN(176, 172), 0, 0);
 
         sekizo_mes[0].func = actSt13aSekizoChk;
         act->mail = sekizo_mes;
         ACTSendMailCorrect(self, 430);
         _ACTWait(0);
     } else {
-        stage_SetAnimation(PAL_JPNKORCN(176, 172), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN(176, 172), 0, -1);
     }
 }
 
@@ -1096,7 +1096,7 @@ void actSt13aElevSwitch(GObj *volatile self)
     Act *sub = GOBJ_ACT(self);
 
     sub->mainMail = 0;
-    lt_switch_layout(PAL_JPNKORCN(55, 52));
+    lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
     scpBoyControlReadDisable = 1;
 
     elevSwitch_mes[0].func = actSt13aElevUp;

@@ -1399,5 +1399,9 @@ const UiMenuTextDisc ui_menu_text_discs[] = {
     {ICO_REGION_JPN, ui_menu_text_rows_jpn, MT_ROWS(ui_menu_text_rows_jpn), UI_LANG_EN},
     {ICO_REGION_KOR, ui_menu_text_rows_kor, MT_ROWS(ui_menu_text_rows_kor), UI_LANG_EN},
     {ICO_REGION_CN, ui_menu_text_rows_cn, MT_ROWS(ui_menu_text_rows_cn), UI_LANG_EN},
+    /* the Mainland China disc (SCCS-40005): the host normalizes its extra
+       warning layout and property into a tail slot so its regular menu rows
+       match the Asian disc's (SCPS-55001) */
+    {ICO_REGION_CHN, ui_menu_text_rows_cn, MT_ROWS(ui_menu_text_rows_cn), UI_LANG_EN},
 };
 const int ui_menu_text_disc_count = MT_ROWS(ui_menu_text_discs);

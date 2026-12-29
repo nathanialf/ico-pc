@@ -649,7 +649,7 @@ void ico_opt_set_circle_back(int on)
 /* [ui] language's and [game] text_language's names, UiLang order
    (port/ui/strings.h) */
 static const char *const kUiLanguages[] = {
-    "en", "fr", "de", "it", "es", "ja", "ko", "zh",
+    "en", "fr", "de", "it", "es", "ja", "ko", "zh", "zh-cn",
     /* the community translations, from ICO_OPT_TEXT_LANGUAGE_FIRST */
     "ru-bobttz", "ru-cobra838", "pt-br"};
 #define UI_LANGUAGES ((int)(sizeof(kUiLanguages) / sizeof(kUiLanguages[0])))
@@ -670,7 +670,7 @@ int ico_opt_ui_language(void)
         if (s_ui_language < 0 && v != NULL && strcmp(v, "auto") != 0) {
             fprintf(stderr,
                     "options: [ui] language = \"%s\" is not one of auto, en, fr, de, it, es, ja, "
-                    "ko, zh, ru-bobttz, ru-cobra838, pt-br\n",
+                    "ko, zh, zh-cn, ru-bobttz, ru-cobra838, pt-br\n",
                     v);
         }
     }

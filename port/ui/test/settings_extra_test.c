@@ -970,10 +970,10 @@ static void testDiscRow(void)
               "disc: language %d: the label and values fit (%.1f, %.1f, %.1f, %.1f)", g, (double)lw,
               (double)pw, (double)jw, (double)kw);
     }
-    /* and the other four rows' values (the North American disc, the August
-       2001 preview, the June 2001 demo, the Asian disc) */
+    /* and the other five rows' values (the North American disc, the August
+       2001 preview, the June 2001 demo, the Asian disc, the China disc) */
     for (int g = 0; g < UI_LANG_COUNT; g++) {
-        for (int id = UI_STR_DISC_NTSC; id <= UI_STR_DISC_CN; id++) {
+        for (int id = UI_STR_DISC_NTSC; id <= UI_STR_DISC_CHN; id++) {
             const float w =
                 ui_measure_menu_text(UI_MENU_TEXT_SIZE, ui_str_in((UiLang)g, (UiStrId)id));
             CHECK(w * 0.6f <= 176.0f, "disc: language %d: value %d fits (%.1f)", g, id, (double)w);
@@ -1022,6 +1022,33 @@ static void testDiscRow(void)
               strcmp(ui_settings_value_text(UI_OPT_DISC), "Korea (SCPS-56001)") == 0,
           "disc: no pin on the Korean disc: %s", ui_settings_value_text(UI_OPT_DISC));
     CHECK(ico_region_select("pal") == 0, "disc: the European disc once more");
+    /* the Asian (SCPS-55001) and Mainland China (SCCS-40005) discs stay distinct */
+    s_discHave = (1u << ICO_REGION_CN) | (1u << ICO_REGION_CHN);
+    ui_settings_set_disc_handler(fakeDiscPresent);
+    useConfig("version = 1\n[ui]\nlanguage = \"en\"\n");
+    CHECK(ico_region_select("cn") == 0, "disc: the Asian disc selected");
+    enterMainKeep(1);
+    frame(0);
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_DISC), "Asia (SCPS-55001)") == 0,
+          "disc: no pin on the Asian disc: %s", ui_settings_value_text(UI_OPT_DISC));
+    ui_settings_step(UI_OPT_DISC, 1);
+    CHECK(strcmp(ico_config_get_string("game.disc", ""), "chn") == 0 &&
+              ico_config_disc_pin() == ICO_REGION_CHN &&
+              strcmp(ui_settings_value_text(UI_OPT_DISC), "China (SCCS-40005)") == 0,
+          "disc: step pins the China disc (%s, %s)", ico_config_get_string("game.disc", ""),
+          ui_settings_value_text(UI_OPT_DISC));
+    ui_settings_step(UI_OPT_DISC, 1);
+    CHECK(strcmp(ico_config_get_string("game.disc", ""), "cn") == 0 &&
+              ico_config_disc_pin() == ICO_REGION_CN &&
+              strcmp(ui_settings_value_text(UI_OPT_DISC), "Asia (SCPS-55001)") == 0,
+          "disc: and wraps back to the Asian disc (%s, %s)", ico_config_get_string("game.disc", ""),
+          ui_settings_value_text(UI_OPT_DISC));
+    useConfig("version = 1\n[ui]\nlanguage = \"en\"\n");
+    CHECK(ico_region_select("chn") == 0 &&
+              strcmp(ui_settings_value_text(UI_OPT_DISC), "China (SCCS-40005)") == 0,
+          "disc: no pin on the China disc: %s", ui_settings_value_text(UI_OPT_DISC));
+    CHECK(ico_region_select("pal") == 0, "disc: the European disc again after chn");
+    useConfig("version = 1\n");
     s_discHave = 3u;
     ui_settings_set_disc_handler(fakeDiscPresent);
 
@@ -3574,7 +3601,7 @@ static int s_bootEnded, s_sceneFirst;
 
 /* la_boot_memory_card_check's hand-over: the scene layout, 0x37 on the
    European disc, 0x34 on the Japanese program's, 0x33 on the 2001 discs */
-#define BOOT_HANDS_OVER_TO PAL_JPNKORCN_NTSCAUG6JUN26(0x37, 0x34, 0x33)
+#define BOOT_HANDS_OVER_TO PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x37, 0x34, 0x33)
 
 static int bootCheckProc(int first, int item)
 {
@@ -3597,7 +3624,7 @@ static void bootToEnd(const char *slug)
 {
     /* init_layout_texture's boot layout: the European disc's 7, 4 on every
        other (the Japanese program's discs and the 2001 discs: issue 160) */
-    const int boot = PAL_JPNKORNTSCAUG6JUN26CN(7, 4);
+    const int boot = PAL_JPNKORNTSCAUG6JUN26CNCHN(7, 4);
     const int scene = fxLayout(55);
 
     fakeTables();
@@ -3790,7 +3817,7 @@ static void testMenuLanguage(void)
     CHECK(strcmp(ui_settings_value_text(UI_OPT_MENU_LANGUAGE), "Automatisch") == 0 ||
               ui_settings_value_text(UI_OPT_MENU_LANGUAGE)[0] != '\0',
           "the row's value: %s", ui_settings_value_text(UI_OPT_MENU_LANGUAGE));
-    /* Auto, en, fr, de, it, es, ja, ko, zh, ru-bobttz, ru-cobra838, pt-br, Auto */
+    /* Auto, en, fr, de, it, es, ja, ko, zh, zh-cn, ru-bobttz, ru-cobra838, pt-br, Auto */
     ui_settings_step(UI_OPT_MENU_LANGUAGE, 1);
     CHECK(ico_opt_ui_language() == UI_LANG_EN && ui_get_language() == UI_LANG_EN &&
               ui_sheet_language() == UI_LANG_DE,
@@ -3818,11 +3845,33 @@ static void testMenuLanguage(void)
           "the row names Korean in Korean: %s", ui_settings_value_text(UI_OPT_MENU_LANGUAGE));
     ui_settings_step(UI_OPT_MENU_LANGUAGE, 1);
     CHECK(ico_opt_ui_language() == UI_LANG_ZH && ui_get_language() == UI_LANG_ZH &&
-              ui_sheet_language() == UI_LANG_IT && ui__font_chinese_first(),
-          "Chinese menus over the Italian game (%d, %d)", ui_get_language(), ui_sheet_language());
+              ui_sheet_language() == UI_LANG_IT && ui__font_chinese_first() == 1 &&
+              strcmp(ico_config_get_string("ui.language", ""), "zh") == 0,
+          "Traditional Chinese menus over the Italian game (%d, %d, font %d)", ui_get_language(),
+          ui_sheet_language(), ui__font_chinese_first());
     CHECK(strcmp(ui_settings_value_text(UI_OPT_MENU_LANGUAGE),
-                 "\xE7\xB9\x81\xE9\xAB\x94\xE4\xB8\xAD\xE6\x96\x87") == 0,
-          "the row names Chinese in Chinese: %s", ui_settings_value_text(UI_OPT_MENU_LANGUAGE));
+                 "\xE7\xB9\x81\xE9\xAB\x94\xE4\xB8\xAD\xE6\x96\x87") == 0 &&
+              strcmp(ui_str(UI_STR_SETTINGS), "\xE9\x81\xB8\xE9\xA0\x85") == 0,
+          "the row names Traditional Chinese in Chinese: %s",
+          ui_settings_value_text(UI_OPT_MENU_LANGUAGE));
+    ui_settings_step(UI_OPT_MENU_LANGUAGE, 1);
+    CHECK(ico_opt_ui_language() == UI_LANG_ZH_CN && ui_get_language() == UI_LANG_ZH_CN &&
+              ui_sheet_language() == UI_LANG_IT && ui__font_chinese_first() == 2 &&
+              strcmp(ico_config_get_string("ui.language", ""), "zh-cn") == 0,
+          "Simplified Chinese menus over the Italian game (%d, %d, font %d)", ui_get_language(),
+          ui_sheet_language(), ui__font_chinese_first());
+    CHECK(strcmp(ui_settings_value_text(UI_OPT_MENU_LANGUAGE),
+                 "\xE7\xAE\x80\xE4\xBD\x93\xE4\xB8\xAD\xE6\x96\x87") == 0 &&
+              strcmp(ui_str(UI_STR_SETTINGS), "选项") == 0 &&
+              strcmp(ui_str(UI_STR_BACK), "返回") == 0 &&
+              strcmp(ui_str(UI_STR_SECTION_DISPLAY), "画面") == 0 &&
+              strcmp(ui_str(UI_STR_SECTION_CONTROLS), "操作") == 0 &&
+              strcmp(ui_str(UI_STR_SECTION_GAMEPLAY), "游戏") == 0 &&
+              strcmp(ui_str(UI_STR_SECTION_LANGUAGE), "语言") == 0 &&
+              strcmp(ui_str(UI_STR_OPT_FULLSCREEN), "全屏") == 0 &&
+              strcmp(ui_str(UI_STR_OPT_RESOLUTION), "分辨率") == 0 &&
+              strcmp(ui_str(UI_STR_DISC_CHN), "国行版 (SCCS-40005)") == 0,
+          "Simplified Chinese menus and name: %s", ui_settings_value_text(UI_OPT_MENU_LANGUAGE));
     /* the community translation as a Menu language of its own: the port's
        text in it, the game's words still the game's (Italian here) */
     ui_settings_step(UI_OPT_MENU_LANGUAGE, 1);
@@ -3889,12 +3938,49 @@ static void testOtherDisc(const char *slug)
     CHECK(ui_settings_resolve_language() == ri->ui_lang_default,
           "Auto: the disc's language on the disc (%d)", ui_settings_resolve_language());
     ui_settings_apply_language();
-    CHECK(ui_get_language() == ri->ui_lang_default && ui_sheet_language() == ri->menu_sheet,
-          "the port's text the disc's, the sheets' look the disc's sheets' (%d, %d)",
-          ui_get_language(), ui_sheet_language());
+    const int wantZh = ri->ui_lang_default == UI_LANG_ZH      ? 1
+                       : ri->ui_lang_default == UI_LANG_ZH_CN ? 2
+                                                              : 0;
+    CHECK(ui_get_language() == ri->ui_lang_default && ui_sheet_language() == ri->menu_sheet &&
+              ui__font_chinese_first() == wantZh,
+          "the port's text the disc's, the sheets' look the disc's sheets' (%d, %d, font %d)",
+          ui_get_language(), ui_sheet_language(), ui__font_chinese_first());
+    if (strcmp(slug, "cn") == 0) {
+        CHECK(ui_get_language() == UI_LANG_ZH && ui_sheet_language() == UI_SHEET_ZH &&
+                  ui__font_chinese_first() == 1 &&
+                  strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), "繁體中文") == 0 &&
+                  strcmp(ui_str(UI_STR_SETTINGS), "選項") == 0,
+              "cn Auto: Traditional Chinese (%s, %s)", ui_settings_value_text(UI_OPT_LANGUAGE),
+              ui_str(UI_STR_SETTINGS));
+        ico_opt_set_ui_language(UI_LANG_ZH_CN);
+        ui_settings_apply_language();
+        CHECK(ui_get_language() == UI_LANG_ZH_CN && ui_sheet_language() == UI_SHEET_ZH &&
+                  ui__font_chinese_first() == 2 &&
+                  strcmp(ui_settings_value_text(UI_OPT_MENU_LANGUAGE), "简体中文") == 0 &&
+                  strcmp(ui_str(UI_STR_SETTINGS), "选项") == 0,
+              "cn manual zh-cn: Simplified Chinese over Traditional sheets (%d, %d)",
+              ui_get_language(), ui__font_chinese_first());
+    } else if (strcmp(slug, "chn") == 0) {
+        CHECK(ui_get_language() == UI_LANG_ZH_CN && ui_sheet_language() == UI_SHEET_ZH_CN &&
+                  ui__font_chinese_first() == 2 &&
+                  strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), "简体中文") == 0 &&
+                  strcmp(ui_str(UI_STR_SETTINGS), "选项") == 0 &&
+                  strcmp(ui_str(UI_STR_DISC_CHN), "国行版 (SCCS-40005)") == 0,
+              "chn Auto: Simplified Chinese (%s, %s)", ui_settings_value_text(UI_OPT_LANGUAGE),
+              ui_str(UI_STR_SETTINGS));
+        ico_opt_set_ui_language(UI_LANG_ZH);
+        ui_settings_apply_language();
+        CHECK(ui_get_language() == UI_LANG_ZH && ui_sheet_language() == UI_SHEET_ZH_CN &&
+                  ui__font_chinese_first() == 1 &&
+                  strcmp(ui_settings_value_text(UI_OPT_MENU_LANGUAGE), "繁體中文") == 0 &&
+                  strcmp(ui_str(UI_STR_SETTINGS), "選項") == 0,
+              "chn manual zh: Traditional Chinese over Simplified sheets (%d, %d)",
+              ui_get_language(), ui__font_chinese_first());
+    }
     ico_opt_set_ui_language(UI_LANG_EN);
     ui_settings_apply_language();
-    CHECK(ui_get_language() == UI_LANG_EN && ui_sheet_language() == ri->menu_sheet,
+    CHECK(ui_get_language() == UI_LANG_EN && ui_sheet_language() == ri->menu_sheet &&
+              !ui__font_chinese_first(),
           "English chosen: the sheets' look stays the disc's sheets'");
     ico_opt_set_ui_language(-1);
     ui_str_serial(UI_STR_TEXTURE_PACK_NOTE, note, sizeof(note));
@@ -4771,10 +4857,12 @@ int main(int argc, char **argv)
     testVersion();
     /* the Options pages' window */
     testScroll("pal");
-    /* Menu language, the Japanese and Korean discs */
+    /* Menu language, the Japanese, Korean, Asian and mainland Chinese discs */
     testMenuLanguage();
     testOtherDisc("jpn");
     testOtherDisc("kor");
+    testOtherDisc("cn");
+    testOtherDisc("chn");
     if (failures) {
         printf("settings_extra_test: %d failure(s)\n", failures);
         return 1;

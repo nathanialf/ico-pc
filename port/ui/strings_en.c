@@ -148,6 +148,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_DISC_AUG6] = "Preview 2001-08",
     [UI_STR_DISC_JUN26] = "Demo 2001-06",
     [UI_STR_DISC_CN] = "Asia (SCPS-55001)",
+    [UI_STR_DISC_CHN] = "China (SCCS-40005)",
     [UI_STR_REMAP_KEYBOARD] = "Keyboard",
     [UI_STR_REMAP_GAMEPAD] = "Gamepad",
     [UI_STR_REMAP_HINT] = "Cross: change    Square: clear    Triangle: back",
@@ -770,6 +771,7 @@ const char *const ui_strings_en[UI_STR_COUNT] = {
     [UI_STR_BACKUP_WHY_NO_SPACE] = "There is not enough free space on the device.",
     [UI_STR_LANG_KO] = "한국어",
     [UI_STR_LANG_ZH] = "繁體中文",
+    [UI_STR_LANG_ZH_CN] = "简体中文",
     /* Controls > Touch screen and the touch layout editor */
     [UI_STR_SECTION_TOUCH] = "Touch screen",
     [UI_STR_OPT_TOUCH_EDIT] = "Edit layout",

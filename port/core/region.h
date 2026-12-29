@@ -96,8 +96,7 @@ enum {
 
 typedef struct IcoRegionInfo {
     /* --- the disc ------------------------------------------------------ */
-    const char *
-        slug; /* "pal", "jpn", "kor", "ntsc", "aug6", "jun26", "cn": config/regions.txt's first column */
+    const char *slug;         /* config/regions.txt's first column */
     const char *disc_id;      /* "SCES-50760": its third */
     const char *boot_elf;     /* "SCES_507.60": its fourth */
     const char *pack_serial;  /* texture and model pack folders (PCSX2's) */
@@ -158,11 +157,11 @@ typedef struct IcoRegionInfo {
     int hold_type_own;
     /* the port's own text (port/ui): the language its Menu language row's
        Auto gives on this disc, a port/ui/strings.h UiLang (UI_LANG_JA 5,
-       UI_LANG_KO 6, UI_LANG_ZH 7), or -1 for the game's own language (has_game_language),
+       UI_LANG_KO 6, UI_LANG_ZH 7, UI_LANG_ZH_CN 8), or -1 for the game's own language,
        else English (port/ui/ui_lang.c ui_lang_resolve); and the sheet
        language the disc's menu sheets are lettered in, the look and
        geometry of the port's words drawn over them (strings.h UI_SHEET_JA
-       5, UI_SHEET_KO 6, UI_SHEET_ZH 7), or -1 for the game's own language's sheets (the
+       5, UI_SHEET_KO 6, UI_SHEET_ZH 7, UI_SHEET_ZH_CN 8), or -1 for the game's own sheets (the
        European disc's five, settings.c ui_settings_apply_language).  Plain
        numbers here: port/core does not include port/ui's headers;
        ctest strings_complete holds them to the UiLang and UI_SHEET_* ids. */
@@ -311,6 +310,7 @@ extern const IcoRegionInfo ico_region_info_ntsc;
 extern const IcoRegionInfo ico_region_info_aug6;
 extern const IcoRegionInfo ico_region_info_jun26;
 extern const IcoRegionInfo ico_region_info_cn;
+extern const IcoRegionInfo ico_region_info_chn;
 extern const IcoRegionInfo *const ico_region_info[ICO_REGION_COUNT];
 
 /* The selected region's table: ico_region_info[ico_region]. */

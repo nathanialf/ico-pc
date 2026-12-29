@@ -236,7 +236,7 @@ Settings menu changes the running values and the file (`port/platform/host_confi
 
 | key | type | default | read by |
 | --- | --- | --- | --- |
-| `language` | string | `"auto"` | the language of the port's own text (its menus, photo mode's help, the messages): `en`, `fr`, `de`, `it`, `es`, `ja`, `ko`, `zh`, `ru-bobttz`, `ru-cobra838`, `pt-br`; `auto` follows the disc: its region row's `ui_lang_default` (Japanese on the Japanese disc, Korean on the Korean disc, Chinese on the Asian disc), on the European disc the community translation in force (`[game] text_language`), else the game's own language; any other word is `auto`, logged (`port/game/options.h` (`ico_opt_ui_language`); `port/ui/ui_lang.h` (`ui_settings_resolve_language`)). The game's own text is always the disc's |
+| `language` | string | `"auto"` | the language of the port's own text (its menus, photo mode's help, the messages): `en`, `fr`, `de`, `it`, `es`, `ja`, `ko`, `zh` (Traditional Chinese), `zh-cn` (Simplified Chinese), `ru-bobttz`, `ru-cobra838`, `pt-br`; `auto` follows the disc: its region row's `ui_lang_default` (Japanese on the Japanese disc, Korean on the Korean disc, Traditional Chinese on the Asian disc, Simplified Chinese on the mainland disc), the game's language on the European disc, or English otherwise. An active community translation (`[game] text_language`) takes precedence over the disc default; any other word is `auto`, logged (`port/game/options.h` (`ico_opt_ui_language`); `port/ui/ui_lang.h` (`ui_settings_resolve_language`)). The game's own text is always the disc's |
 
 ### [gameplay]
 

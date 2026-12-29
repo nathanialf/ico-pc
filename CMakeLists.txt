@@ -284,7 +284,9 @@ include("${ICO_DATA_GEN_DIR}/tables.cmake")
 # loader's statics took there (the loader's object name and footprint), so
 # the game's variables after it keep their offsets for save states of
 # earlier versions; it stands last, where the loader stood.
-add_library(ico_data OBJECT ${ICO_TABLE_SOURCES} "${CMAKE_SOURCE_DIR}/port/data/reserved/tables.c")
+# The mainland layout adapter uses the same game types as the table definitions.
+add_library(ico_data OBJECT ${ICO_TABLE_SOURCES} port/data/chn_layout.c
+                            "${CMAKE_SOURCE_DIR}/port/data/reserved/tables.c")
 ico_include_dirs(sugipon incs)
 # the generated files spell the record headers repo-relative ("ico2/...")
 target_include_directories(ico_data PRIVATE ${incs} "${CMAKE_SOURCE_DIR}/port/data"
@@ -522,6 +524,8 @@ if(NOT CMAKE_CROSSCOMPILING OR CMAKE_CROSSCOMPILING_EMULATOR
         "The June 2001 magazine demo's disc image (SCUS-97158) the disc tests read, never committed")
     set(ICO_DISC_IMAGE_CN "${CMAKE_SOURCE_DIR}/baserom/Ico_CN.iso" CACHE FILEPATH
         "The Asian disc image (SCPS-55001) the disc tests read, never committed")
+    set(ICO_DISC_IMAGE_CHN "${CMAKE_SOURCE_DIR}/baserom/Ico_CHN.iso" CACHE FILEPATH
+        "The mainland Chinese disc image (SCCS-40005) the disc tests read, never committed")
 endif()
 add_executable(fpenv_test port/platform/fpenv_test.c)
 target_compile_options(fpenv_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS})

@@ -80,6 +80,7 @@ const char *const
             [UI_STR_DISC_AUG6] = "Preview 2001-08",
             [UI_STR_DISC_JUN26] = "Demo 2001-06",
             [UI_STR_DISC_CN] = "Asien (SCPS-55001)",
+            [UI_STR_DISC_CHN] = "China (SCCS-40005)",
             [UI_STR_REMAP_KEYBOARD] = "Tastatur",
             [UI_STR_REMAP_GAMEPAD] = "Gamepad",
             [UI_STR_REMAP_HINT] = "Kreuz: ändern    Quadrat: löschen    Dreieck: zurück",
@@ -718,6 +719,7 @@ const char *const
             [UI_STR_BACKUP_WHY_NO_SPACE] = "Auf dem Gerät ist nicht genug Speicher frei.",
             [UI_STR_LANG_KO] = "한국어",
             [UI_STR_LANG_ZH] = "繁體中文",
+            [UI_STR_LANG_ZH_CN] = "简体中文",
             /* Controls > Touch screen and the touch layout editor */
             [UI_STR_SECTION_TOUCH] = "Touchscreen",
             [UI_STR_OPT_TOUCH_EDIT] = "Layout bearbeiten",

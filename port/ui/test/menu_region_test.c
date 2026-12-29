@@ -60,8 +60,8 @@
  *   menu_region_test look SLUG BASE_ELF DISC_IMAGE
  *   menu_region_test dump SLUG BASE_ELF DISC_IMAGE OUT_DIR [BASE_ELF_PAL]
  *
- * SLUG is "jpn", "kor" or "cn" (ctests menu_text_jpn, menu_look_jpn,
- * menu_text_kor, menu_look_kor, menu_text_cn, menu_look_cn); for rows
+ * SLUG is "jpn", "kor", "cn" or "chn" (ctests menu_text_<slug> and
+ * menu_look_<slug>); for rows
  * "ntsc", "aug6" or "jun26" (ctests menu_text_ntsc, menu_text_aug6,
  * menu_text_jun26).  Exit 0, 1 on a failure, 77 without the ELF (or, for look
  * and dump, the disc).
@@ -72,6 +72,7 @@
 #include <string.h>
 
 #include "charFileManager.h" /* texFile */
+#include "chn_layout.h"
 #include "../../core/region.h"
 #include "host_fs.h"
 #include "layout_texture.h" /* texProperty, texLayout */
@@ -506,12 +507,10 @@ typedef struct InkExpect {
     double fill, rim;
 } InkExpect;
 
-/* The Asian disc's (Traditional Chinese sheets) is the Japanese disc's
-   numbers until menu_look_cn has measured SCPS-55001: this test prints
-   "sheet ink fill .. rim .." and fails against them, so the printed values
-   replace these two and kSheetInk[UI_SHEET_ZH] (menu_font.c). */
+/* Separate measurements of the Traditional Chinese sheets (SCPS-55001)
+   and the Simplified Chinese sheets (SCCS-40005). */
 static const InkExpect kInkExpect[] = {
-    {"jpn", 251.5, 34.3}, {"kor", 252.8, 41.8}, {"cn", 250.7, 39.4}};
+    {"jpn", 251.5, 34.3}, {"kor", 252.8, 41.8}, {"cn", 250.7, 39.4}, {"chn", 253.9, 44.7}};
 #define TOL_LEVEL 0.6 /* menu_look_test's: grey levels */
 
 static void testLook(IcoVfs *vfs)
@@ -1082,11 +1081,9 @@ static double geoScore(const GeoWord *wd, int n, const GeoBox *disc, int sheet, 
 static void testGeometry(IcoVfs *vfs)
 {
     const IcoRegionInfo *r = ico_region_cur();
-    /* the sheets' geometry: the Japanese disc has the title's own (T) and
-       the other screens' (O); the Korean and Asian discs' one (UI_SHEET_KO, UI_SHEET_ZH) */
-    const int kor = r->menu_sheet == UI_SHEET_KO || r->menu_sheet == UI_SHEET_ZH;
-    const int T = kor ? r->menu_sheet : UI_SHEET_JA_TITLE, O = r->menu_sheet;
-    const double tolT = GEO_TOL_W, tolO = kor ? GEO_TOL_W : GEO_TOL_W_OTHER;
+    /* Only the Japanese disc has different lettering on the title screen. */
+    const int O = r->menu_sheet, T = O == UI_SHEET_JA ? UI_SHEET_JA_TITLE : O;
+    const double tolT = GEO_TOL_W, tolO = T == O ? GEO_TOL_W : GEO_TOL_W_OTHER;
     /* Options' words: the Japanese disc's rows (zoom 318, button config 300, sound 285 ...)
        moved by the distance of the pause menu's Options row from the Japanese disc's 271.
        Evidence for the Korean disc: its tex-property table is 406 rows, every row from the
@@ -1519,9 +1516,10 @@ static int dump(IcoVfs *vfs, const char *outDir)
         }
         fprintf(ix, "%s %.1f %d \"%s\"%s rows %s\n", ps->name, rend[i].size, ps->box,
                 ui_str_in(lang, (UiStrId)ps->id),
-                (lang == UI_LANG_ZH   ? ui_strings_zh
-                 : lang == UI_LANG_KO ? ui_strings_ko
-                                      : ui_strings_ja)[ps->id]
+                (lang == UI_LANG_ZH_CN ? ui_strings_zh_cn
+                 : lang == UI_LANG_ZH  ? ui_strings_zh
+                 : lang == UI_LANG_KO  ? ui_strings_ko
+                                       : ui_strings_ja)[ps->id]
                     ? ""
                     : " (English)",
                 at ? rows : "-");
@@ -1664,7 +1662,8 @@ int main(int argc, char **argv)
         }
     }
     if (s_set == NULL || strcmp(slug, "pal") == 0) {
-        fprintf(stderr, "menu_region_test: no region %s (jpn, kor, cn; rows: ntsc, aug6, jun26)\n",
+        fprintf(stderr,
+                "menu_region_test: no region %s (jpn, kor, cn, chn; rows: ntsc, aug6, jun26)\n",
                 slug);
         return 2;
     }
@@ -1702,10 +1701,13 @@ int main(int argc, char **argv)
         printf("menu_region_test: no region %s\n", slug);
         return 1;
     }
+    if (ico_region == ICO_REGION_CHN) {
+        ico_chn_prepare_layout();
+    }
     /* the port's words in the disc's language, drawn from the font that
-       language's ideographs come from (font.c ui__font_prefer_chinese) */
+       language's ideographs come from (font.c ui__font_set_language) */
     ui_set_language((UiLang)ico_region_cur()->ui_lang_default);
-    ui__font_prefer_chinese(ico_region_cur()->ui_lang_default == UI_LANG_ZH);
+    ui__font_set_language((int)ui_get_language());
     if (strcmp(argv[1], "text") == 0) {
         testText();
     } else if (isRows) {

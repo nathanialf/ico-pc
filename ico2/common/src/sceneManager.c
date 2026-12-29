@@ -569,8 +569,8 @@ static void initParentLink(int id)
                 debug_StdPrintfDummy(
                     "\"%s\"の親子関係づけをしようとしましたが、自分を親にしようとしています。\n",
                     lay);
-                debug_assert(__FILE__, LN(502, 502, 502, 487, 487, 484, 502));
-                __assert(__FILE__, LN(502, 502, 502, 487, 487, 484, 502), "0");
+                debug_assert(__FILE__, LN(502, 502, 502, 487, 487, 484, 502, 502));
+                __assert(__FILE__, LN(502, 502, 502, 487, 487, 484, 502, 502), "0");
             }
             debug_StdPrintfDummy("Parentize \"%s\"\n", lay);
             GOBJ_SUB(self)->parent.obj = parent;
@@ -579,8 +579,8 @@ static void initParentLink(int id)
             /* tried to make "%s" a parent-child link, but the parent cannot be found */
             debug_StdPrintfDummy("\"%s\"の親子関係づけをしようとしましたが、親が見つかりません。\n",
                                  lay);
-            debug_assert(__FILE__, LN(511, 511, 511, 496, 496, 493, 511));
-            __assert(__FILE__, LN(511, 511, 511, 496, 496, 493, 511), "0");
+            debug_assert(__FILE__, LN(511, 511, 511, 496, 496, 493, 511, 511));
+            __assert(__FILE__, LN(511, 511, 511, 496, 496, 493, 511, 511), "0");
         }
     }
 }

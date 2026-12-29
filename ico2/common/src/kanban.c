@@ -168,8 +168,8 @@ static inline int get_texture_no_of_property_ntscaug6(int idx) /* derived name *
 
     if (no < 0) {
         debug_StdPrintfDummy("no texture loaded.(%s)\n", src);
-        debug_assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265));
-        __assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265), "0");
+        debug_assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265, 265));
+        __assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265, 265), "0");
     }
     return no;
 }
@@ -194,12 +194,12 @@ static inline int get_texture_no_of_property(int idx) /* derived name */
     no = tex_GetTextureNo(name);
 
     if (no < 0) {
-        if (!ICO_JPNKORCN) {
+        if (!ICO_JPNKORCNCHN) {
             debug_StdPrintfDummy("tex_id %d\n", n);
         }
         debug_StdPrintfDummy("no texture loaded.(%s)\n", src);
-        debug_assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265));
-        __assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265), "0");
+        debug_assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265, 265));
+        __assert(__FILE__, LN(272, 265, 265, 255, 255, 255, 265, 265), "0");
     }
     return no;
 }
@@ -260,10 +260,10 @@ static inline int kanban_layout_key(LtProp *pr) /* derived name */
     } else {
         unsigned long long button = pad[0].flags;
 
-        if (button & PAL_JPNKORCN(0x40, 0x20)) {
+        if (button & PAL_JPNKORCNCHN(0x40, 0x20)) {
             ret = 1;
         } else {
-            ret = (button & PAL_JPNKORCN(0x10, 0x40)) ? 2 : 0;
+            ret = (button & PAL_JPNKORCNCHN(0x10, 0x40)) ? 2 : 0;
         }
     }
     return ret;
@@ -388,7 +388,7 @@ static void init_textures_of_specified_property(int first, int last)
 
     for (i = first; i < last; i++) {
         if (!ICO_NTSCAUG6JUN26) {
-            if (!ICO_JPNKORCN) {
+            if (!ICO_JPNKORCNCHN) {
                 debug_StdPrintfDummy("propertyId %d\n", i);
             }
         }
@@ -405,7 +405,10 @@ void kanbanInit(int no)
     if (no != 0) {
         init_textures_of_property_range(stageData[no].layoutFirst, stageData[no].layoutLast);
     } else {
-        init_textures_of_property_range(0, PAL_JPNKORNTSCAUG6JUN26CN(1, 4));
+        init_textures_of_property_range(0, PAL_JPNKORNTSCAUG6JUN26CNCHN(1, 4));
+        if (ICO_CHN) {
+            init_textures_of_property_range(LT_CHN_WARNING, LT_CHN_WARNING + 1);
+        }
         kanbanReqAllDel();
         kanbanCommonRead = 1;
     }
@@ -551,7 +554,7 @@ static void display_texture(LtProp *pr, LtProperty *e, KanbanCol *col)
         gif_StartPacketPri(11);
         gif_SetZTest(0);
 
-        for (i = 0; i < r[2] * r[3] / PAL_JPNKORCN(300, 1200); i++) {
+        for (i = 0; i < r[2] * r[3] / PAL_JPNKORCNCHN(300, 1200); i++) {
             pt[0] = r[0] + rand() % r[2];
             pt[1] = r[1] + rand() % r[3];
             alpha = rand() % 127 + 32;
@@ -684,7 +687,7 @@ extern int kanbanBootEnd;
    0x35 on the European disc, 50 on the Japanese program's discs, 49 on the
    North American disc and the 2001 previews (0x35 alone left the cover's
    whole-frame phase to the fade on every other disc) */
-#define TITLE_COVER_LOADING PAL_JPNKORCN_NTSCAUG6JUN26(0x35, 50, 49)
+#define TITLE_COVER_LOADING PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x35, 50, 49)
 
 static int titleCoverOn; /* port: 0, or the cover's phase */
 

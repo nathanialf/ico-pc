@@ -85,6 +85,7 @@ const char *const
                 [UI_STR_DISC_AUG6] = "Preview 2001-08",
                 [UI_STR_DISC_JUN26] = "Demo 2001-06",
                 [UI_STR_DISC_CN] = "Asia (SCPS-55001)",
+                [UI_STR_DISC_CHN] = "Cina (SCCS-40005)",
                 [UI_STR_REMAP_KEYBOARD] = "Tastiera",
                 [UI_STR_REMAP_GAMEPAD] = "Controller",
                 [UI_STR_REMAP_HINT] = "Croce: cambia    Quadrato: cancella    Triangolo: indietro",
@@ -704,6 +705,7 @@ const char *const
                     "Lo spazio libero sul dispositivo non è sufficiente.",
                 [UI_STR_LANG_KO] = "한국어",
                 [UI_STR_LANG_ZH] = "繁體中文",
+                [UI_STR_LANG_ZH_CN] = "简体中文",
                 /* Controls > Touch screen and the touch layout editor */
                 [UI_STR_SECTION_TOUCH] = "Schermo touch",
                 [UI_STR_OPT_TOUCH_EDIT] = "Modifica disposizione",

@@ -25,6 +25,7 @@ SLPM-*
 SCUS-*
 SCES-*
 SCPS-*
+SCCS-*
 # the boot files' own names (SCES_507.60, SCPS_110.03, ...)
 SLUS_*
 SLES_*
@@ -33,6 +34,7 @@ SLPM_*
 SCUS_*
 SCES_*
 SCPS_*
+SCCS_*
 baserom/
 # the same as symlinks (a git worktree may link them)
 /baserom

@@ -31,6 +31,7 @@
 #include "ui_mouse.h"
 #include "ico_rows.h"
 #include "popup.h"
+#include "ui_internal.h"         /* ui__font_chinese_first */
 #include "ui_lang.h"             /* ui_settings_text_language */
 #include "settings_difficulty.h" /* the New Game draft */
 #include "settings_remap.h"      /* the remap items */
@@ -717,10 +718,11 @@ static void stripBlanks(const char *in, char *out)
 
 static void testNotesFit(void)
 {
-    /* the eight tables and the community translations (an id one leaves
+    /* the nine tables and the community translations (an id one leaves
        untranslated is the English note) */
-    static const char *const kLang[UI_LANG_TABLES] = {
-        "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    static const char *const kLang[UI_LANG_TABLES] = {"en",    "fr",        "de",          "it",
+                                                      "es",    "ja",        "ko",          "zh",
+                                                      "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"};
     int checked = 0;
     for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
         ui_set_language((UiLang)lang);
@@ -4775,7 +4777,8 @@ static void testNewGameStartFlags(void)
     } discs[] = {
         {"ntsc", 349, ICO_TOUGHNESS_AMERICAN},     {"aug6", 348, ICO_TOUGHNESS_AMERICAN},
         {"jun26", 333, ICO_TOUGHNESS_ORIGINAL},    {"jpn", 382, ICO_TOUGHNESS_THIRD_JOURNEY},
-        {"kor", 382, ICO_TOUGHNESS_THIRD_JOURNEY}, {"cn", 382, ICO_TOUGHNESS_THIRD_JOURNEY}};
+        {"kor", 382, ICO_TOUGHNESS_THIRD_JOURNEY}, {"cn", 382, ICO_TOUGHNESS_THIRD_JOURNEY},
+        {"chn", 382, ICO_TOUGHNESS_THIRD_JOURNEY}};
 
     for (size_t d = 0; d < sizeof(discs) / sizeof(discs[0]); d++) {
         CHECK(ico_region_select(discs[d].slug) == 0, "the %s disc selected", discs[d].slug);
@@ -4851,9 +4854,13 @@ static void testOtherDisc(void)
     CHECK(jpnRowShown(UI_PAGE_MAIN, UI_OPT_MENU_LANGUAGE) == 1, "the Menu language row (%d)",
           jpnRowShown(UI_PAGE_MAIN, UI_OPT_MENU_LANGUAGE));
     /* the port's text follows the disc: the row's language (Auto) */
-    CHECK(ui_get_language() == ri->ui_lang_default && ui_sheet_language() == ri->menu_sheet,
-          "Auto: the port's text the disc's (%d), the sheets the disc's (%d)", ui_get_language(),
-          ui_sheet_language());
+    const int wantZh = ri->ui_lang_default == UI_LANG_ZH      ? 1
+                       : ri->ui_lang_default == UI_LANG_ZH_CN ? 2
+                                                              : 0;
+    CHECK(ui_get_language() == ri->ui_lang_default && ui_sheet_language() == ri->menu_sheet &&
+              ui__font_chinese_first() == wantZh,
+          "Auto: the port's text the disc's (%d), the sheets the disc's (%d), chinese_first %d",
+          ui_get_language(), ui_sheet_language(), ui__font_chinese_first());
     CHECK(!ui_settings_opt_shown(UI_OPT_VIDEO_MODE) && ui_settings_opt_shown(UI_OPT_LANGUAGE) &&
               ui_settings_opt_shown(UI_OPT_CIRCLE_BACK) == (ri->pad_back == LT_PAD_TRIANGLE) &&
               ui_settings_opt_shown(UI_OPT_MENU_LANGUAGE),

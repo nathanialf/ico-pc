@@ -164,8 +164,8 @@ void HoldItem(GObj *gobj, GObj *holder)
     if (gobj == 0) {
         /* lost sight of the small barrel but is still trying to grab it */
         debug_StdPrintfDummy("小樽を見失ったのにつかもうとしてます。\n");
-        debug_assert(__FILE__, LN(356, 356, 356, 344, 344, 344, 356));
-        __assert(__FILE__, LN(356, 356, 356, 344, 344, 344, 356), "0");
+        debug_assert(__FILE__, LN(356, 356, 356, 344, 344, 344, 356, 356));
+        __assert(__FILE__, LN(356, 356, 356, 344, 344, 344, 356, 356), "0");
     }
     p = GOBJ_SUB(gobj)->work;
     p->released = 0;
@@ -271,7 +271,7 @@ void ThrowItem(GObj *gobj, void *vel)
     p->released = 1;
     p->held = 0;
     p->thrown = 1;
-    if (ICO_JPNKORNTSCAUG6JUN26CN) {
+    if (ICO_JPNKORNTSCAUG6JUN26CNCHN) {
         CopyVector(GOBJ_SUB(gobj)->root.move, vel);
     } else {
         _ScaleVectorXYZ(
@@ -301,7 +301,7 @@ char *InitItemGeo(GObj *gobj, ItemLayout *layout)
     ItemLayout lay;
     Sub15C *w = GOBJ_SUB(gobj);
     ItemWork *p = iosMallocDebug(ios_partition_sugipon, sizeof(ItemWork), __FILE__,
-                                 LN(446, 446, 446, 434, 434, 382, 446));
+                                 LN(446, 446, 446, 434, 434, 382, 446, 446));
 
     GOBJ_SUB(gobj)->work = p;
     *p = emptyItemWork;
@@ -499,7 +499,7 @@ static inline int entryBreakBgAnimation(int id, float *pos, float *dir, int arg)
     float rot[4];
     float d[4];
 
-    if (id != PAL_JPNKORCN(972, 949)) {
+    if (id != PAL_JPNKORCNCHN(972, 949)) {
         memset(&rot, 0, 16);
         rot[3] = 1.0f;
         CopyVector(d, dir);
@@ -562,7 +562,7 @@ static inline int breakItemOnWallHit(GObj *gobj, float len, float *pos,
     if (5.0f < len) {
         int id = itemKind[p->kind].stayAnim;
 
-        if (id != PAL_JPNKORCN_NTSC_AUG6JUN26(972, 949, 815, 814)) {
+        if (id != PAL_JPNKORCNCHN_NTSC_AUG6JUN26(972, 949, 815, 814)) {
             memset(&rot, 0, 16);
             rot[3] = 1.0f;
             CopyVector(d, vel);
@@ -1052,7 +1052,7 @@ static void uncarriedItemGeo(GObj *gobj)
             if (p->wave == 0) {
                 CopyVector(q, pos);
                 q[1] = GOBJ_SUB(gobj)->ctrl.waterY;
-                EntryStageMultiBgaManager(PAL_JPNKORCN(492, 488), q, IdentityQuaternion);
+                EntryStageMultiBgaManager(PAL_JPNKORCNCHN(492, 488), q, IdentityQuaternion);
             }
         } else if (0.0f < d) {
             vel[1] -= ITEM_DT * 0.5f * ITEM_DT * 1.2f;
@@ -1302,7 +1302,7 @@ static void execBombGeo(GObj *gobj)
             stage_SetFrameStep(439, 1);
             GetRootPosition(q->pos, gobj);
             AttackCenter(gobj, 17, q->pos, 0, 100.0f);
-        } else if (ICO_JPNKORCN) {
+        } else if (ICO_JPNKORCNCHN) {
             stage_SetLoopFlag(507, 0);
             stage_SetFrameStep(507, 1);
             GetRootPosition(q->pos, gobj);
@@ -1318,8 +1318,9 @@ static void execBombGeo(GObj *gobj)
         rec->released = 0;
         StopSEPackage(gobj);
         bombExplodeSE(gobj);
-        stage_KillPlayBgAnimationIfOverMaxCount(PAL_JPNKORCN_NTSC_AUG6JUN26(511, 507, 440, 439), 1);
-        q->anim = stage_MakePlayBgAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(511, 507, 440, 439));
+        stage_KillPlayBgAnimationIfOverMaxCount(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(511, 507, 440, 439),
+                                                1);
+        q->anim = stage_MakePlayBgAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(511, 507, 440, 439));
         q->anim->frame = 1.0f;
         _CopyVector(q->anim->pos, q->pos);
         CopyQuaternion(q->anim->rot, IdentityQuaternion);

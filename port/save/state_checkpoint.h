@@ -131,8 +131,8 @@ int ico_ckpt_record_read(const void *p, size_t n, IcoCkptPlace *g);
 
 /* --- the disc's image -------------------------------------------------------------- */
 
-/* The disc's stamp (18 bytes with the NUL; the Asian disc is the Korean
-   build's), or NULL for a slug this does not know. */
+/* The disc's stamp (18 bytes with the NUL; both Chinese discs use the
+   Korean build's), or NULL for a slug this does not know. */
 const char *ico_ckpt_stamp(const char *disc);
 /* 1 on the 2001 discs (ntsc, aug6, jun26): no cleared word after the stage. */
 int ico_ckpt_disc_2001(const char *disc);

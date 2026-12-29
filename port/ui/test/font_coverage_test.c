@@ -1,4 +1,4 @@
-/* font_coverage_test.c: every character of the eight languages and the
+/* font_coverage_test.c: every character of the nine languages and the
  * community translations has a glyph in the port's faces.
  *
  * CPU only: font.c's cmap, no device.  Walks
@@ -22,12 +22,13 @@
  * Noto Sans JP's subset the second, for the characters Arimo has none for
  * (the Japanese table, the language names, the button marks), Noto Sans
  * KR's the third, for the Hangul neither has (the Korean table, 한국어),
- * Noto Sans TC's the fourth, for the ideographs the others lack (the
- * Chinese table, first of the faces after Arimo while the language is
- * Chinese: ui__font_prefer_chinese); the report lists the characters the
- * four serve.  A Japanese character is the second face's own glyph, a
- * Hangul one the third's, a Chinese-only ideograph the fourth's, not the
- * fallback.
+ * Noto Sans TC's the fourth (Traditional Chinese, first after Arimo while
+ * the language is Traditional Chinese) and Noto Sans SC's the fifth
+ * (Simplified Chinese, first after Arimo while the language is Simplified
+ * Chinese: ui__font_set_language); the report lists the characters the
+ * five serve.  A Japanese character is the second face's own glyph, a
+ * Hangul one the third's, a Traditional Chinese-only ideograph the fourth's,
+ * a Simplified Chinese-only ideograph the fifth's, not the fallback.
  *
  *   font_coverage_test CORPUS_DIR [BASE_ELF]
  * Exit 0, 1 on a failure, 77 for a BASE_ELF that is named and absent.
@@ -41,7 +42,7 @@
 #include "ico_credits.h"
 #include "strings.h"
 #include "subtitles.h"   /* port/game: the community translations' subtitles */
-#include "ui_internal.h" /* ui__font_prefer_chinese */
+#include "ui_internal.h" /* ui__font_set_language, ui__font_chinese_first */
 
 /* credits.c's reads of the achievements (the roll lines need none) */
 int ico_ach_find(const char *id)
@@ -75,7 +76,7 @@ static int s_lang; /* the language the walk is in */
     } while (0)
 
 static const char *const kLangs[UI_LANG_TABLES] = {
-    "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    "en", "fr", "de", "it", "es", "ja", "ko", "zh", "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"};
 
 #define BMP_SEEN 0x10000
 static unsigned char s_seen[UI_LANG_TABLES][BMP_SEEN]; /* distinct code points a language draws */
@@ -253,9 +254,9 @@ static void putCp(char *out, size_t *n, size_t cap, uint32_t cp)
     }
 }
 
-/* the characters the eight languages draw (tables, the roll's port lines,
+/* the characters the nine languages draw (tables, the roll's port lines,
    corpus) that the fonts serve (Arimo, then Noto Sans JP's subset, then
-   Noto Sans KR's, then Noto Sans TC's) */
+   Noto Sans KR's, then Noto Sans TC's, then Noto Sans SC's) */
 static void reportFaces(void)
 {
     static char line[8192];
@@ -273,6 +274,32 @@ static void reportFaces(void)
         }
     }
     printf("font_coverage: the fonts, %d characters: %s\n", arimo, line);
+}
+
+static int sameCell(const UiGlyph *a, const UiGlyph *b)
+{
+    return a->page == b->page && a->x == b->x && a->y == b->y && a->w == b->w && a->h == b->h;
+}
+
+static int glyphDiffers(int px, const UiGlyph *a, const UiGlyph *b)
+{
+    if (a->w != b->w || a->h != b->h) {
+        return 1;
+    }
+    int wa = 0, ha = 0, wb = 0, hb = 0;
+    const uint8_t *pa = ui_font_page(px, a->page, &wa, &ha);
+    const uint8_t *pb = ui_font_page(px, b->page, &wb, &hb);
+    if (!pa || !pb) {
+        return 0;
+    }
+    for (int y = 0; y < a->h; y++) {
+        const uint8_t *ra = pa + (size_t)(a->y + y) * (size_t)wa + (size_t)a->x;
+        const uint8_t *rb = pb + (size_t)(b->y + y) * (size_t)wb + (size_t)b->x;
+        if (memcmp(ra, rb, (size_t)a->w) != 0) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 int main(int argc, char **argv)
@@ -370,30 +397,78 @@ int main(int argc, char **argv)
         CHECK(!ui_font_has_glyph(0xD7A3), "U+D7A3, a syllable no table uses, is not in the subset");
     }
 
-    /* the fourth font: an ideograph only the Chinese table uses (U+6B50, 歐
-       of 歐洲版; the Japanese table writes 欧, U+6B27) is its glyph, a full
-       em wide, with the Chinese face first or last; U+8FD4 (返, in both
-       tables) is drawn with either order, its glyph cached apart for each
-       (the same code point, two faces: ui__font_chinese_first) */
+    /* the fourth and fifth fonts: a Traditional-only ideograph (U+6B50, 歐
+       of 歐洲版; the Japanese table writes 欧, U+6B27) and a Simplified-only
+       ideograph (U+7B80, 简 of 简体中文) are each their own full-em glyph in
+       any language order; U+8FD4 (返, in Japanese, Traditional Chinese and
+       Simplified Chinese) draws three distinct regional glyphs and caches
+       each face order apart (ui__font_set_language / ui__font_chinese_first) */
     {
-        UiGlyph q, zh, back, backZh;
+        UiGlyph q, zh, sc, back, backZh, backSc, again;
+        const int missingBefore = ui_font_missing_seen(NULL, 0);
         CHECK(ui_font_has_glyph(0x6B50) && ui_font_has_glyph(0x7E41) && ui_font_has_glyph(0x8FD4),
-              "the Chinese font's glyphs");
+              "the Traditional Chinese font's glyphs");
+        CHECK(ui_font_has_glyph(0x7B80), "the Simplified Chinese font has U+7B80");
         CHECK(ui_font_glyph('?', 20, &q) && ui_font_glyph(0x6B50, 20, &zh) &&
                   (zh.w != q.w || zh.advance != q.advance) && zh.advance > 15.0f,
               "U+6B50 at 20 px is its own glyph, a full em wide (%.1f)", (double)zh.advance);
-        CHECK(!ui__font_chinese_first(), "the Japanese face is first by default");
-        CHECK(ui_font_glyph(0x8FD4, 40, &back), "U+8FD4 at 40 px, Japanese face first");
-        ui__font_prefer_chinese(1);
-        CHECK(ui__font_chinese_first(), "the Chinese face first");
+        CHECK(ui_font_glyph(0x7B80, 20, &sc) && (sc.w != q.w || sc.advance != q.advance) &&
+                  sc.advance > 15.0f,
+              "U+7B80 at 20 px is its own glyph, a full em wide (%.1f)", (double)sc.advance);
+        CHECK(ui__font_chinese_first() == 0, "the Japanese face is first by default");
+        CHECK(ui_font_glyph(0x8FD4, 40, &back) && back.w > 0 && back.advance > 30.0f,
+              "U+8FD4 at 40 px, Japanese face first");
+
+        ui__font_set_language(UI_LANG_ZH);
+        CHECK(ui__font_chinese_first() == 1, "Traditional Chinese face first");
         CHECK(ui_font_glyph(0x8FD4, 40, &backZh) && backZh.w > 0 && backZh.advance > 30.0f &&
-                  ui_font_glyph(0x6B50, 20, &zh) && zh.advance > 15.0f,
-              "U+8FD4 at 40 px, Chinese face first (%d x %d, advance %.1f)", backZh.w, backZh.h,
-              (double)backZh.advance);
-        ui__font_prefer_chinese(0);
-        CHECK(ui_font_glyph(0x8FD4, 40, &q) && q.x == back.x && q.y == back.y && q.w == back.w &&
-                  q.h == back.h && q.page == back.page,
+                  ui_font_glyph(0x6B50, 20, &zh) && zh.advance > 15.0f &&
+                  ui_font_glyph(0x7B80, 20, &sc) && sc.advance > 15.0f,
+              "U+8FD4 at 40 px, Traditional Chinese face first (%d x %d, advance %.1f)", backZh.w,
+              backZh.h, (double)backZh.advance);
+
+        ui__font_set_language(UI_LANG_ZH_CN);
+        CHECK(ui__font_chinese_first() == 2, "Simplified Chinese face first");
+        CHECK(ui_font_glyph(0x8FD4, 40, &backSc) && backSc.w > 0 && backSc.advance > 30.0f &&
+                  ui_font_glyph(0x6B50, 20, &zh) && zh.advance > 15.0f &&
+                  ui_font_glyph(0x7B80, 20, &sc) && (sc.w != q.w || sc.advance != q.advance) &&
+                  sc.advance > 15.0f,
+              "U+8FD4 at 40 px, Simplified Chinese face first (%d x %d, advance %.1f)", backSc.w,
+              backSc.h, (double)backSc.advance);
+
+        CHECK(!sameCell(&back, &backZh) && !sameCell(&back, &backSc) && !sameCell(&backZh, &backSc),
+              "U+8FD4 caches JP, TC and SC glyphs in separate atlas cells");
+        CHECK(glyphDiffers(40, &back, &backZh) && glyphDiffers(40, &backZh, &backSc) &&
+                  glyphDiffers(40, &back, &backSc),
+              "U+8FD4 renders distinct JP, TC and SC glyphs");
+
+        ui__font_set_language(UI_LANG_JA);
+        CHECK(ui__font_chinese_first() == 0, "back to Japanese face first");
+        CHECK(ui_font_glyph(0x8FD4, 40, &again) && sameCell(&again, &back),
               "back to the Japanese face: the cached glyph is the same cell");
+        ui__font_set_language(UI_LANG_ZH);
+        CHECK(ui__font_chinese_first() == 1, "back to Traditional Chinese face first");
+        CHECK(ui_font_glyph(0x8FD4, 40, &again) && sameCell(&again, &backZh),
+              "back to the Traditional Chinese face: the cached glyph is the same cell");
+        ui__font_set_language(UI_LANG_ZH_CN);
+        CHECK(ui__font_chinese_first() == 2, "back to Simplified Chinese face first");
+        CHECK(ui_font_glyph(0x8FD4, 40, &again) && sameCell(&again, &backSc),
+              "back to the Simplified Chinese face: the cached glyph is the same cell");
+
+        /* every Simplified Chinese character rasterises with no dropped glyph
+           or missing-glyph fallback */
+        for (uint32_t cp = 0x20; cp < BMP_SEEN; cp++) {
+            if (s_seen[UI_LANG_ZH_CN][cp]) {
+                UiGlyph g;
+                CHECK(ui_font_glyph(cp, 16, &g) && g.advance > 0.0f,
+                      "zh-cn U+%04X rasterised at 16 px without dropping", (unsigned)cp);
+            }
+        }
+        CHECK(ui_font_missing_seen(NULL, 0) == missingBefore,
+              "no missing glyphs while rasterising JP/TC/SC probes and zh-cn");
+
+        ui__font_set_language(UI_LANG_EN);
+        CHECK(ui__font_chinese_first() == 0, "non-Chinese language resets face order to 0");
         CHECK(!ui_font_has_glyph(0x0E01) && !ui_font_has_glyph(0xD7A3),
               "Thai and an unused syllable are in no face");
     }

@@ -1511,7 +1511,7 @@ if(ICO_RUN_TESTS)
     add_test(NAME rd_raw COMMAND rd_raw_test WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(rd_raw PROPERTIES SKIP_RETURN_CODE 77)
     add_test(NAME weapon_draw COMMAND weapon_draw_test pal "${CMAKE_CURRENT_BINARY_DIR}")
-    foreach(_slug jpn kor cn ntsc aug6 jun26)
+    foreach(_slug jpn kor cn chn ntsc aug6 jun26)
         add_test(NAME weapon_draw_${_slug}
                  COMMAND weapon_draw_test ${_slug} "${CMAKE_CURRENT_BINARY_DIR}")
     endforeach()

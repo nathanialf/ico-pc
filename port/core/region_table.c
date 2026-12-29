@@ -14,6 +14,7 @@ extern const IcoRegionInfo ico_region_info_ntsc;
 extern const IcoRegionInfo ico_region_info_aug6;
 extern const IcoRegionInfo ico_region_info_jun26;
 extern const IcoRegionInfo ico_region_info_cn;
+extern const IcoRegionInfo ico_region_info_chn;
 
 /* clang-format off */
 const IcoRegionInfo *const ico_region_info[ICO_REGION_COUNT] = {
@@ -24,5 +25,6 @@ const IcoRegionInfo *const ico_region_info[ICO_REGION_COUNT] = {
     &ico_region_info_aug6,
     &ico_region_info_jun26,
     &ico_region_info_cn,
+    &ico_region_info_chn,
 };
 /* clang-format on */

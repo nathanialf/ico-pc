@@ -84,7 +84,7 @@ typedef struct IcoDiscInfo {
     uint32_t df_size;      /* DATA.DF's size (as the volume reports it, see df_lsn_shift) */
     uint32_t df_count;     /* its directory's member count */
     uint32_t df_dir_crc;   /* the CRC-32 of its directory */
-    uint32_t df_lsn_shift; /* 0; 153600 on the Korean and Asian discs (see above) */
+    uint32_t df_lsn_shift; /* 0; 153600 on the Korean and both Chinese discs (see above) */
     const IcoDfManifestEntry *members; /* df_count entries */
     uint32_t member_count;             /* entries in members (df_count) */
     const char *archive_name;          /* "ico.o2r", "ico-jpn.o2r" */
@@ -100,8 +100,9 @@ typedef struct IcoDiscInfo {
    [ICO_REGION_AUG6] the August 2001 preview PROTO-20010806 (a CD; boots
    SCUS_971.13 like the North American disc, told apart by the boot ELF's
    SHA-1), [ICO_REGION_JUN26] the June 2001 magazine demo SCUS-97158 (a
-   DVD; its game is in the CUS97113 folder) and [ICO_REGION_CN] the Asian
-   release SCPS-55001 (a DVD, its DATA.DF shifted as the Korean disc's);
+   DVD; its game is in the CUS97113 folder), [ICO_REGION_CN] the Asian
+   release SCPS-55001 and [ICO_REGION_CHN] the mainland Chinese release
+   SCCS-40005 (both DVDs with DATA.DF shifted as on the Korean disc);
    defined in discs.c with the manifests */
 extern const IcoDiscInfo ico_discs[ICO_REGION_COUNT];
 

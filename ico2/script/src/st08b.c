@@ -488,7 +488,7 @@ void actSt08bKurenSwitch(GObj *volatile self)
         }
     }
 
-    lt_switch_layout(PAL_JPNKORCN(55, 52));
+    lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
 
     if (gflagChk(80) != 0) {
         scpAdpcmPlayRequestFunc(58, &h, 1, 1, 1);
@@ -524,7 +524,7 @@ void actSt08bKurenSwitch(GObj *volatile self)
         while (scpFadeChk() != 0) {
             _ACTWait(1);
         }
-        stage_SetAnimation(PAL_JPNKORCN(370, 366), 1, frame - 60);
+        stage_SetAnimation(PAL_JPNKORCNCHN(370, 366), 1, frame - 60);
         _ACTWait(1);
         HotInitCageGeo(scpSearchGobj(365));
         HotInitCageGeo(scpSearchGobj(364));
@@ -550,12 +550,12 @@ void actSt08bKurenSwitch(GObj *volatile self)
         GOBJ_SUB(girlGObj)->root.footPos[1] = p1.f[1];
     }
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(370, 366), frame, 1) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(370, 366), frame, 1) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
-    lt_switch_layout(PAL_JPNKORCN(54, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN(54, 51));
 
     if (gflagChk(80) != 0) {
         scpSearchGobj(365)->active = 1;
@@ -611,25 +611,26 @@ void actSt08bKurenLeft(GObj *volatile self)
     }
     ReviveAllCarryableItemsWithNonSleepFrame(300);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 1, 0);
 
     scpSearchGobj(PAL_NTSC_AUG6JUN26(365, 336, 335))->active = 0;
     scpSearchGobj(PAL_NTSC_AUG6JUN26(364, 335, 334))->active = 1;
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 5, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 5, 0) ==
+           0) {
         _ACTWait(1);
     }
     _ACTWait(1);
     iosPadActRequest(boyPad, 16);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 215, 0) ==
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 215, 0) ==
            0) {
         _ACTWait(1);
     }
     _ACTWait(1);
     iosPadActRequest(boyPad, 17);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 465, 0) ==
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 465, 0) ==
            0) {
         _ACTWait(1);
     }
@@ -675,23 +676,23 @@ void actSt08bKurenRight(GObj *volatile self)
     }
     ReviveAllCarryableItemsWithNonSleepFrame(300);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 1, 511);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 1, 511);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 732, 0) ==
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 732, 0) ==
            0) {
         _ACTWait(1);
     }
     _ACTWait(1);
     iosPadActRequest(boyPad, 17);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 822, 0) ==
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 822, 0) ==
            0) {
         _ACTWait(1);
     }
     _ACTWait(1);
     iosPadActRequest(boyPad, 17);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6JUN26(370, 366, 335, 334), 995, 0) ==
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(370, 366, 335, 334), 995, 0) ==
            0) {
         _ACTWait(1);
     }
@@ -753,14 +754,14 @@ void actSt08bDoor(GObj *volatile self)
 
     if (scpTriggerBall(self, boyGObj, 200.0f) != 0 ||
         (girlGObj != 0 && scpTriggerBall(self, girlGObj, 400.0f) != 0)) {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(372, 368, 337, 336), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(372, 368, 337, 336), 0, 0);
         _ACTWait(60);
         doorDown_mes[0].func = actSt08bDoorDownChk;
         act->mail = doorDown_mes;
         ACTSendMailCorrect(self, PAL_NTSC_AUG6JUN26(430, 397, 393));
         _ACTWait(0);
     } else {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(371, 367, 336, 335), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(371, 367, 336, 335), 0, 0);
         doorUp_mes[0].func = actSt08bDoorUpChk;
         act->mail = doorUp_mes;
         ACTSendMailCorrect(self, PAL_NTSC_AUG6JUN26(430, 397, 393));
@@ -822,7 +823,7 @@ void actSt08bDoorUpChk(GObj *volatile self)
 
     scpWakeupItemWithBoundary(-1189.0f, -2326.0f, -408.0f, 100.0f);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(371, 367, 336, 335), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(371, 367, 336, 335), 1, 0);
 
     buf[0] = doorUpChkPos.d[0];
     buf[1] = doorUpChkPos.d[1];
@@ -832,7 +833,7 @@ void actSt08bDoorUpChk(GObj *volatile self)
     _ACTWait(30);
     soundSeDefPlay(PAL_NTSCAUG6JUN26(1222, 1198), 0, (float *)buf, 1);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN_NTSC_AUG6JUN26(371, 367, 336, 335)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(371, 367, 336, 335)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
@@ -945,7 +946,7 @@ void actSt08bDoorDownChk(GObj *volatile self)
 
     scpWakeupItemWithBoundary(-1189.0f, -2326.0f, -408.0f, 100.0f);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(372, 368, 337, 336), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(372, 368, 337, 336), 1, 0);
 
     buf[0] = doorUpChkPos.d[0];
     buf[1] = doorUpChkPos.d[1];
@@ -955,7 +956,7 @@ void actSt08bDoorDownChk(GObj *volatile self)
     _ACTWait(30);
     soundSeDefPlay(PAL_NTSCAUG6JUN26(1222, 1198), 0, (float *)buf, 1);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN_NTSC_AUG6JUN26(372, 368, 337, 336)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(372, 368, 337, 336)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);

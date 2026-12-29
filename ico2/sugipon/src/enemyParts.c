@@ -181,7 +181,7 @@ EnemyEye *InitEnemyEye(int num, int mode, int pri)
                        PAL_AUG6JUN26(137, 136));
     *p = enemyEyeTemplate;
 
-    p->dobj[0] = CSVSYSTEM_InitDObj(PAL_JPNKORCN_NTSC_AUG6_JUN26(1322, 1318, 1286, 1281, 1201),
+    p->dobj[0] = CSVSYSTEM_InitDObj(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(1322, 1318, 1286, 1281, 1201),
                                     &InitialSObjSimpleSetting);
     p->dobj[0]->nodes->flags.ll |= 1;
     p->dobj[0]->nodes->fade = 1e-5f;
@@ -189,7 +189,7 @@ EnemyEye *InitEnemyEye(int num, int mode, int pri)
     p->dobj[0]->nodes->scale[0] = p->dobj[0]->nodes->scale[1] = p->dobj[0]->nodes->scale[2] = 3.0f;
     p->dobj[0]->dispType = 2;
 
-    p->dobj[1] = CSVSYSTEM_InitDObj(PAL_JPNKORCN_NTSC_AUG6_JUN26(1323, 1319, 1287, 1282, 1202),
+    p->dobj[1] = CSVSYSTEM_InitDObj(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(1323, 1319, 1287, 1282, 1202),
                                     &InitialSObjSimpleSetting);
     p->dobj[1]->nodes->flags.ll |= 1;
     p->dobj[1]->nodes->fade = 1e-5f;
@@ -197,7 +197,7 @@ EnemyEye *InitEnemyEye(int num, int mode, int pri)
     p->dobj[1]->nodes->scale[0] = p->dobj[0]->nodes->scale[1] = p->dobj[0]->nodes->scale[2] = 3.0f;
     p->dobj[1]->dispType = 2;
 
-    p->dobj[2] = CSVSYSTEM_InitDObj(PAL_JPNKORCN_NTSC_AUG6_JUN26(1324, 1320, 1288, 1283, 1203),
+    p->dobj[2] = CSVSYSTEM_InitDObj(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(1324, 1320, 1288, 1283, 1203),
                                     &InitialSObjSimpleSetting);
     p->dobj[2]->nodes->flags.ll |= 1;
     p->dobj[2]->nodes->fade = 1e-5f;
@@ -345,7 +345,7 @@ EnemyFootPrintHead *InitEnemyFootPrint(int num)
     p->num = num;
     p->buf = iosMallocDebug(ios_partition_sugipon, num << 5, "src/enemyParts.c",
                             PAL_AUG6JUN26(229, 227));
-    d = CSVSYSTEM_InitDObj(PAL_JPNKORCN_AUG6JUN26(1295, 1291, 1254), &InitialSObjSimpleSetting);
+    d = CSVSYSTEM_InitDObj(PAL_JPNKORCNCHN_AUG6JUN26(1295, 1291, 1254), &InitialSObjSimpleSetting);
     p->dobj = d;
     if (d->nodeMtx != 0) {
         iosFree((void *)ICO_PHYS(d->nodeMtx));

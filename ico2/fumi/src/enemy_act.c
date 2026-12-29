@@ -250,17 +250,17 @@ inline int IsEnemyBrainToGenerator(GObj *self, GObj **out)
         return 0;
     *out = ((ActWork *)b->work)->genTarget;
     if (*out == 0) {
-        if (ICO_JPNKORCN) {
-            debug_assert("src/enemy_act.c", LN(830, 830, 830, 830, 830, 830, 830));
-            __assert("src/enemy_act.c", LN(830, 830, 830, 830, 830, 830, 830),
+        if (ICO_JPNKORCNCHN) {
+            debug_assert("src/enemy_act.c", LN(830, 830, 830, 830, 830, 830, 830, 830));
+            __assert("src/enemy_act.c", LN(830, 830, 830, 830, 830, 830, 830, 830),
                      "*generator_gop!=NULL");
         } else if (ICO_NTSC) {
-            debug_assert("src/enemy_act.c", LN(762, 762, 762, 762, 762, 762, 762));
-            __assert("src/enemy_act.c", LN(762, 762, 762, 762, 762, 762, 762),
+            debug_assert("src/enemy_act.c", LN(762, 762, 762, 762, 762, 762, 762, 762));
+            __assert("src/enemy_act.c", LN(762, 762, 762, 762, 762, 762, 762, 762),
                      "*generator_gop!=NULL");
         } else if (ICO_AUG6JUN26) {
-            debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 744, 744, 2158));
-            __assert("src/enemy_act.c", LN(744, 744, 744, 744, 744, 744, 744),
+            debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 744, 744, 2158, 2158));
+            __assert("src/enemy_act.c", LN(744, 744, 744, 744, 744, 744, 744, 744),
                      "*generator_gop!=NULL");
         } else {
             debug_assert("src/enemy_act.c", 0x341);
@@ -304,8 +304,9 @@ static void setBattleStatus(GObj *self)
         GOBJ_ACT(self)->enemy->flags.ll |= 2LL;
         break;
     default:
-        debug_assert("src/enemy_act.c", PAL_JPNKORCN_NTSC_AUG6_JUN26(0x36B, 872, 804, 786, 642));
-        __assert("src/enemy_act.c", PAL_JPNKORCN_NTSC_AUG6_JUN26(0x36B, 872, 804, 786, 642), "0");
+        debug_assert("src/enemy_act.c", PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(0x36B, 872, 804, 786, 642));
+        __assert("src/enemy_act.c", PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(0x36B, 872, 804, 786, 642),
+                 "0");
     }
 }
 
@@ -1051,7 +1052,7 @@ void subEnemyCollision(GObj *volatile self)
                 }
             }
         }
-        DispMultiBgaManagerWithKind(PAL_JPNKORCN(0x1FA, 502), GOBJ_WORK(self)->bga, 1);
+        DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN(0x1FA, 502), GOBJ_WORK(self)->bga, 1);
         idx = (int)GetEnemyDefParaIndex((void *)self);
         if ((unsigned int)(idx - 1) < 4) {
             _ACTParaStatus_Set(self, idx + 0x1C);
@@ -1225,17 +1226,17 @@ inline int isEnemyActive(GObj *self)
         return isEnemyActive_jun26(self);
     }
     if (self == 0 || self->kind != 4) {
-        if (ICO_JPNKORCN) {
-            debug_assert("src/enemy_act.c", LN(2084, 2084, 2084, 2084, 2084, 2084, 2084));
-            __assert("src/enemy_act.c", LN(2084, 2084, 2084, 2084, 2084, 2084, 2084),
+        if (ICO_JPNKORCNCHN) {
+            debug_assert("src/enemy_act.c", LN(2084, 2084, 2084, 2084, 2084, 2084, 2084, 2084));
+            __assert("src/enemy_act.c", LN(2084, 2084, 2084, 2084, 2084, 2084, 2084, 2084),
                      "ASSERTMSG__GOP_IS_NOT_ENEMY(gop)");
         } else if (ICO_NTSC) {
-            debug_assert("src/enemy_act.c", LN(2002, 2002, 2002, 2002, 2002, 2002, 2002));
-            __assert("src/enemy_act.c", LN(2002, 2002, 2002, 2002, 2002, 2002, 2002),
+            debug_assert("src/enemy_act.c", LN(2002, 2002, 2002, 2002, 2002, 2002, 2002, 2002));
+            __assert("src/enemy_act.c", LN(2002, 2002, 2002, 2002, 2002, 2002, 2002, 2002),
                      "ASSERTMSG__GOP_IS_NOT_ENEMY(gop)");
         } else if (ICO_AUG6JUN26) {
-            debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 1984, 1984, 2158));
-            __assert("src/enemy_act.c", LN(1984, 1984, 1984, 1984, 1984, 1984, 1984),
+            debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 1984, 1984, 2158, 2158));
+            __assert("src/enemy_act.c", LN(1984, 1984, 1984, 1984, 1984, 1984, 1984, 1984),
                      "ASSERTMSG__GOP_IS_NOT_ENEMY(gop)");
         } else {
             debug_assert("src/enemy_act.c", 0x827);
@@ -1485,8 +1486,8 @@ static void actEnemyRestart_aug6(GObj *self, float *pos, float *dir, int kind, G
         idx = 3;
         break;
     default:
-        debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158));
-        __assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158), "0");
+        debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158, 2158));
+        __assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158, 2158), "0");
     }
     GOBJ_ACT(self)->enemy->battleType = idx;
     setBattleStatus(self);
@@ -1568,8 +1569,8 @@ void actEnemyRestart(GObj *self, float *pos, float *dir, int kind, GObj *mother)
         idx = 3;
         break;
     default:
-        debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158));
-        __assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158), "0");
+        debug_assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158, 2158));
+        __assert("src/enemy_act.c", LN(2161, 2158, 2158, 2161, 2048, 2048, 2158, 2158), "0");
     }
     GOBJ_ACT(self)->enemy->battleType = idx;
     setBattleStatus(self);
@@ -2286,7 +2287,7 @@ void actEnemyKidnapEnd(GObj *volatile self)
                             if ((char *)girlGObj != 0) {
                                 girlGObj->active = 0;
                             }
-                            stage_SetParentOfGObj(PAL_JPNKORCN(502, 498), &q);
+                            stage_SetParentOfGObj(PAL_JPNKORCNCHN(502, 498), &q);
                             n = (GetEfStageCameraTargetID() != 0) ? 120 : 300;
                             r = n * ((60 - systemStatus[0] * 10) / systemStatus[1]) / 60;
                             StartGameOverEffect(test_CURRENTROOT(target),
@@ -2915,8 +2916,9 @@ void actEnemyPickupBegin(GObj *volatile self)
 
 inline void actEnemyCarry(GObj *volatile self)
 {
-    debug_assert("src/enemy_act.c", PAL_JPNKORCN_NTSC_AUG6_JUN26(0xB75, 2930, 2803, 2763, 2542));
-    __assert("src/enemy_act.c", PAL_JPNKORCN_NTSC_AUG6_JUN26(0xB75, 2930, 2803, 2763, 2542), "0");
+    debug_assert("src/enemy_act.c", PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(0xB75, 2930, 2803, 2763, 2542));
+    __assert("src/enemy_act.c", PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(0xB75, 2930, 2803, 2763, 2542),
+             "0");
 }
 
 inline int EnemyBrainStatus_Boy(GObj *self)
@@ -3140,8 +3142,8 @@ static void BrainMode_Requset(void *self, int req, ICO_WORD_PTR(GObj *) arg)
         break;
     default:
         debug_StdPrintfDummy("undefined mode [%d]\n", req);
-        debug_assert("src/enemy_act.c", LN(3102, 3099, 3099, 3102, 3102, 3102, 3099));
-        __assert("src/enemy_act.c", LN(3102, 3099, 3099, 3102, 3102, 3102, 3099), "0");
+        debug_assert("src/enemy_act.c", LN(3102, 3099, 3099, 3102, 3102, 3102, 3099, 3099));
+        __assert("src/enemy_act.c", LN(3102, 3099, 3099, 3102, 3102, 3102, 3099, 3099), "0");
         break;
     }
 }
@@ -4526,7 +4528,7 @@ static void NakaBoss(GObj *self, void *tgt, float distArg)
     float dist;
     Act *sub;
 
-    if (stage_no != PAL_JPNKORCN(86, 84) && stage_no != 3 && stage_no != 46) {
+    if (stage_no != PAL_JPNKORCNCHN(86, 84) && stage_no != 3 && stage_no != 46) {
         if (tgt != 0) {
             enemy_dodge_to_boy(self);
         }
@@ -4984,7 +4986,7 @@ void subEnemyBrain_ToBoy(GObj *volatile self)
         }
     result:
         debug_StdPrintfDummy("toboy ra is [%d]\n", mode);
-        if (stage_no == PAL_JPNKORCN(86, 84) || stage_no == 3 || stage_no == 46) {
+        if (stage_no == PAL_JPNKORCNCHN(86, 84) || stage_no == 3 || stage_no == 46) {
             if (mode == 4 || mode == 5) {
                 mode = 3;
             }
@@ -5019,7 +5021,8 @@ void subEnemyBrain_ToBoy(GObj *volatile self)
         sub->dir[0] = 0.0f;
         sub->dir[1] = 0.0f;
         sub->dir[2] = 0.0f;
-        for (j = 0; j < PAL_JPNKORCN((60 - systemStatus[0] * 10) / systemStatus[1] * 90 / 60, 45);
+        for (j = 0;
+             j < PAL_JPNKORCNCHN((60 - systemStatus[0] * 10) / systemStatus[1] * 90 / 60, 45);
              j++) {
             if (mode == 5) {
                 if (EnemyUtil_isOtherStatus(self, 0) == 0) {
@@ -5275,7 +5278,7 @@ static int _ApproachTarget_Way_ntsc(GObj *self, void *tgt, void *pos, void *fn, 
 
     GetRootProjectionPosOfGObj(p0, tgt);
     GetRootProjectionPosOfGObj(p1, self);
-    for (i = 0; i < PAL_JPNKORCN(20, 20); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN(20, 20); i++) {
         if (IsSelectID_EnemyCtrl(ICO_RAW(int, self, 8, ((GObj *)self)->labelId)) != 0) {
             break;
         }
@@ -5437,7 +5440,7 @@ static int _ApproachTarget_Way_aug6(GObj *self, void *tgt, void *pos, void *fn, 
 
     GetRootProjectionPosOfGObj(p0, tgt);
     GetRootProjectionPosOfGObj(p1, self);
-    for (i = 0; i < PAL_JPNKORCN(20, 20); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN(20, 20); i++) {
         if (IsSelectID_EnemyCtrl(ICO_RAW(int, self, 8, ((GObj *)self)->labelId)) != 0) {
             break;
         }
@@ -5543,7 +5546,7 @@ static int _ApproachTarget_Way(GObj *self, void *tgt, void *pos, void *fn, float
 
     GetRootProjectionPosOfGObj(p0, tgt);
     GetRootProjectionPosOfGObj(p1, self);
-    for (i = 0; i < PAL_JPNKORCN((60 - systemStatus[0] * 10) / systemStatus[1] * 40 / 60, 20);
+    for (i = 0; i < PAL_JPNKORCNCHN((60 - systemStatus[0] * 10) / systemStatus[1] * 40 / 60, 20);
          i++) {
         if (IsSelectID_EnemyCtrl(ICO_RAW(int, self, 8, ((GObj *)self)->labelId)) != 0) {
             break;
@@ -5595,7 +5598,7 @@ static int _ApproachTarget_Way(GObj *self, void *tgt, void *pos, void *fn, float
             }
             FlyMail(self);
         }
-        if (ICO_RAW(int, self, 8, ((GObj *)self)->labelId) == PAL_JPNKORCN(0xEAD, 3734) &&
+        if (ICO_RAW(int, self, 8, ((GObj *)self)->labelId) == PAL_JPNKORCNCHN(0xEAD, 3734) &&
             (((int)(sub->flags20.ll >> 39)) & 1)) {
             FlyMail(self);
         }
@@ -5989,7 +5992,7 @@ void actEnemyStart(GObj *self)
     actInitialize_ext_charcter(self);
     actInitialize_only_charcter((char *)self);
     actInitialize_geo(self);
-    if (ICO_RAW(int, self, 8, ((GObj *)self)->labelId) == PAL_JPNKORCN(3757, 3734)) {
+    if (ICO_RAW(int, self, 8, ((GObj *)self)->labelId) == PAL_JPNKORCNCHN(3757, 3734)) {
         act->flags20.ll = act->flags20.ll | 0x40000000;
     }
     ACTGame_LwsEffectInit(self);

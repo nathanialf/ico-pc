@@ -1024,6 +1024,7 @@ DISC_WORDS = {
     "jpn": "SCPS-11003", "japan": "SCPS-11003", "japanese": "SCPS-11003", "ntsc-j": "SCPS-11003",
     "kor": "SCPS-56001", "korea": "SCPS-56001", "korean": "SCPS-56001",
     "cn": "SCPS-55001", "asia": "SCPS-55001", "asian": "SCPS-55001", "chinese": "SCPS-55001",
+    "chn": "SCCS-40005", "china": "SCCS-40005", "mainland chinese": "SCCS-40005",
     "jun26": "SCUS-97158", "demo": "SCUS-97158", "aug6": "PROTO-20010806",
     "preview": "PROTO-20010806",
 }
@@ -2315,7 +2316,7 @@ def section_breaks(logs):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("report", help="a report zip, an unzipped report folder or a log")
-    ap.add_argument("--form-disc", help="the issue form's disc (pal, ntsc, jpn, kor, cn, or a serial)")
+    ap.add_argument("--form-disc", help="the issue form's disc (pal, ntsc, jpn, kor, cn, chn, or a serial)")
     ap.add_argument("--form-version", help="the issue form's version (v0.11.16)")
     ap.add_argument("--form-platform", help="the issue form's platform (windows, linux, macos, "
                     "android, ios, steam deck)")

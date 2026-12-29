@@ -341,9 +341,9 @@ void SetFallDownSplash(GObj *pool, GObj *self)
 
     if (ICO_AUG6JUN26) {
         if (w == 0) {
-            debug_assertMessage("src/pool.c", LN(254, 254, 254, 254, 254, 254, 254),
+            debug_assertMessage("src/pool.c", LN(254, 254, 254, 254, 254, 254, 254, 254),
                                 "ATR_DWATER or ATR_WATER assigned to NON POOL.\n");
-            __assert("src/pool.c", LN(254, 254, 254, 254, 254, 254, 254), "e");
+            __assert("src/pool.c", LN(254, 254, 254, 254, 254, 254, 254, 254), "e");
         }
     }
     GetRootPosition(pos, self);
@@ -356,8 +356,8 @@ void SetFallDownSplash(GObj *pool, GObj *self)
         setNodePursueParticleEffectWithUpperLimit(48, self, 47, pos[1]);
     }
 
-    stage_SetLoopFlag(PAL_JPNKORCN_NTSC_AUG6JUN26(499, 495, 429, 428), 0);
-    stage_SetFrameStep(PAL_JPNKORCN_NTSC_AUG6JUN26(499, 495, 429, 428), 1);
+    stage_SetLoopFlag(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(499, 495, 429, 428), 0);
+    stage_SetFrameStep(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(499, 495, 429, 428), 1);
 
     EntryMultiBgaManagerNoKind(w->splash, w->splashNo, pos);
     w->splashNo = (w->splashNo + 1) % 2;
@@ -1095,7 +1095,7 @@ static void dispPool(GObj *self)
 #ifdef ICO_RD
     poolHostGridSt(RD_GRID_ST_SURFACE);
 #endif
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         if (debug_snapshot_reserve == 0) {
             prim_DispMesh3D(w->surface, dispLightColor, dispLightNormal, -1);
         }
@@ -1119,7 +1119,7 @@ static void dispPool(GObj *self)
     CopyMatrix(m3, (char *)(matrixptr + 0x200));
     CopyMatrix(m4, (char *)(matrixptr + 0x340));
 
-    if (ICO_JPNKORNTSCAUG6JUN26CN) {
+    if (ICO_JPNKORNTSCAUG6JUN26CNCHN) {
         debug_snapshot_reserve--;
     }
     gsb_SetVSMatrix(0xCC, 0xCC, (float)currentFocusDistance);
@@ -1143,7 +1143,7 @@ static void dispPool(GObj *self)
         CopyMatrix(MatrixDrive_GetMatrix(), &w->dobj->matrix);
         /* the spinning stage is 101 on the European disc, 99 on the Japanese
            one (stages from 58 two lower); stage 15 is the same on both */
-        if (stage_no == PAL_JPNKORNTSCAUG6JUN26CN(101, 99)) {
+        if (stage_no == PAL_JPNKORNTSCAUG6JUN26CNCHN(101, 99)) {
             MatrixDrive_RotMatrixZ((w->spin << 16) / 1600);
         } else if (stage_no == 15) {
             MatrixDrive_RotMatrixZ(-(w->spin << 16) / 1600);
@@ -1175,7 +1175,7 @@ static void dispPool(GObj *self)
 #endif
     vsWidth = ScreenWidth; /* SCALE: gsb_SetVSMatrix's full-screen record */
     vsHeight = ScreenHeight;
-    if (ICO_JPNKORNTSCAUG6JUN26CN) {
+    if (ICO_JPNKORNTSCAUG6JUN26CNCHN) {
         debug_snapshot_reserve++;
     }
 
@@ -1222,8 +1222,9 @@ void PoolDL(GObj *self)
 {
     PoolWork *w = GOBJ_SUB(self)->work;
 
-    DispMultiBgaManagerWithKind(PAL_JPNKORCN_NTSC_AUG6_JUN26(498, 494, 428, 427, 391), w->bga, 10);
-    DispMultiBgaManagerWithKind(PAL_JPNKORCN_NTSC_AUG6_JUN26(499, 495, 429, 428, 392), w->splash,
+    DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(498, 494, 428, 427, 391), w->bga,
+                                10);
+    DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(499, 495, 429, 428, 392), w->splash,
                                 2);
     if (systemStatus[5] == 0) {
         w->phase =

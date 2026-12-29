@@ -166,6 +166,9 @@ static const UiSheetInk kSheetInk[UI_LANG_SHEET_COUNT] = {
        option, mc04, title and scei sheets: fill 250.7 (palette white fbfbfb,
        251), rim 39.4, one antialiasing step */
     {1, 39, 251, 1, 0},
+    /* SCCS-40005 (UI_SHEET_ZH_CN), measured by menu_look_chn over the
+       eight title and pause words: fill 253.9, rim 44.7, one step. */
+    {1, 45, 254, 1, 0},
 };
 /* the dark, plain and grey inks and the light words without a halo: no
    rim, a white fill (the vertex colour makes them black, white or grey) */
@@ -241,6 +244,11 @@ static struct {
 
 /* class cls's page (s_mf's, or s_mfWhite's for the white class) */
 static MfPage *mfPage(int cls, int page);
+#ifdef ICO_RD
+/* a port text strip's face order (ui__font_chinese_first: 0 JP, 1 TC, 2 SC),
+   out of MfStrip / s_mf so s_mf keeps v0.12.4's size and layout */
+static uint8_t *mfStripFace(int idx);
+#endif
 
 const UiSheetInk *ui_menu_sheet_ink(int lang)
 {
@@ -437,10 +445,10 @@ static int s_titleSheet; /* ui_menu_text_set_title */
 /* UI_SHEET_JA_TITLE's, UI_SHEET_KO's, UI_SHEET_ZH's, else UI_SHEET_JA's */
 static MfGeo *jaGeo(int sheet)
 {
-    return &s_cjkGeo[sheet == UI_SHEET_JA_TITLE ? 1
-                     : sheet == UI_SHEET_KO     ? 2
-                     : sheet == UI_SHEET_ZH     ? 3
-                                                : 0];
+    if (sheet == UI_SHEET_ZH || sheet == UI_SHEET_ZH_CN) {
+        return &s_cjkGeo[3];
+    }
+    return &s_cjkGeo[sheet == UI_SHEET_JA_TITLE ? 1 : sheet == UI_SHEET_KO ? 2 : 0];
 }
 
 void ui__menu_set_ja_geometry(int sheet, float em, float wx, float gap, float bx, float by)
@@ -474,14 +482,9 @@ int ui_menu_text_set_title(int on)
    title's or the other screens'; the Korean and Asian discs' one) */
 static MfGeo sheetGeo(void)
 {
-    if (ui_sheet_language() == UI_SHEET_JA) {
-        return *jaGeo(s_titleSheet ? UI_SHEET_JA_TITLE : UI_SHEET_JA);
-    }
-    if (ui_sheet_language() == UI_SHEET_KO) {
-        return *jaGeo(UI_SHEET_KO);
-    }
-    if (ui_sheet_language() == UI_SHEET_ZH) {
-        return *jaGeo(UI_SHEET_ZH);
+    const int sheet = ui_sheet_language();
+    if (sheet >= UI_LANG_PAL_COUNT) {
+        return *jaGeo(sheet == UI_SHEET_JA && s_titleSheet ? UI_SHEET_JA_TITLE : sheet);
     }
     return (MfGeo){1.0f, 1.0f, -1.0f, s_boldX, s_boldY};
 }
@@ -1138,6 +1141,7 @@ static int mfScale(void)
 static void freeStrip(MfStrip *s)
 {
     free(s->text);
+    *mfStripFace((int)(s - s_mf.strips)) = 0;
     memset(s, 0, sizeof(*s));
 }
 
@@ -1652,6 +1656,7 @@ static MfStrip *textStrip(const char *utf8, float em, unsigned layout, int cls, 
     /* the sheet language's geometry is part of the strip (a language
        change draws its words anew) */
     const MfGeo g = sheetGeo();
+    const int face = ui__font_chinese_first();
     uint64_t h = 0xCBF29CE484222325ull;
     h = hashBytes(h, utf8, strlen(utf8));
     h = hashBytes(h, &em, sizeof(em));
@@ -1661,17 +1666,19 @@ static MfStrip *textStrip(const char *utf8, float em, unsigned layout, int cls, 
     if (sc > 1) {
         h = hashBytes(h, &sc, sizeof(sc));
     }
-    /* Chinese text draws its ideographs from the Chinese font first
-       (font.c ui__font_prefer_chinese), the Japanese text's from the
-       Japanese one: the same words, another face */
-    if (ui__font_chinese_first()) {
+    /* Traditional and Simplified Chinese text draw their ideographs from
+       their own font first (font.c ui__font_set_language), the Japanese
+       text's from the Japanese one: the same words, another face */
+    if (face == 1) {
         h = hashBytes(h, "zh", 2);
+    } else if (face == 2) {
+        h = hashBytes(h, "zh-cn", 5);
     }
     for (int i = 0; i < MF_STRIPS; i++) {
         MfStrip *s = &s_mf.strips[i];
         if (s->used && s->hash == h && s->text && s->cls == cls && s->scale == sc && s->em == em &&
             memcmp(&s->geo, &g, sizeof(g)) == 0 && s->layout == layout &&
-            strcmp(s->text, utf8) == 0) {
+            *mfStripFace(i) == (uint8_t)face && strcmp(s->text, utf8) == 0) {
             touchStrip(s);
             return s;
         }
@@ -1715,6 +1722,7 @@ static MfStrip *textStrip(const char *utf8, float em, unsigned layout, int cls, 
     s->h = hgt;
     s->ox = ox;
     s->oy = oy;
+    *mfStripFace((int)(s - s_mf.strips)) = (uint8_t)face;
     placeCoverage(s, cov);
     touchStrip(s);
     free(cov);
@@ -2001,3 +2009,12 @@ static MfPage *mfPage(int cls, int page)
 {
     return cls == MF_WHITE ? &s_mfWhite.pages[page] : &s_mf.pages[cls][page];
 }
+
+#ifdef ICO_RD
+static uint8_t s_mfStripFace[MF_STRIPS];
+
+static uint8_t *mfStripFace(int idx)
+{
+    return &s_mfStripFace[idx];
+}
+#endif

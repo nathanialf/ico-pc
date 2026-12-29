@@ -206,6 +206,13 @@
       "texts": [{"file": "port/assets/fonts/NotoSansTC-OFL.txt"}]
     },
     {
+      "name": "Noto Sans SC Regular (font)",
+      "version": "google/fonts commit 2894aab31764f10f29c421bdfd2340d3b382d384, wght 400 instance subset to the port's Simplified Chinese text (a modified version, OFL 1.1 section 3)",
+      "licence": "SIL Open Font License 1.1",
+      "used_for": "the port's own text in Simplified Chinese (the mainland Chinese disc's menu language), and where the other fonts have no glyph, embedded in the program",
+      "texts": [{"file": "port/assets/fonts/NotoSansSC-OFL.txt"}]
+    },
+    {
       "name": "Controller button pictures (Xbox, Nintendo, Wii Classic Controller, GameCube, Sideways Joy-Con, Ouya, Dreamcast, First Xbox, PSP/Vita, Wii Remote + Nunchuk, Wii Classic Controller Pro, Nintendo 64, Xbox One / Series, Stadia, Amazon Luna, Amazon Fire, PlayStation 4 / 5, NVIDIA SHIELD, a trigger pulled all the way)",
       "version": "the contributor's SVG files of November and December 2026 (ICO PC issue 187) and December 2026 (ICO PC issue 236), unchanged",
       "licence": "contributed to ICO PC by MesaBlack, shipped with the contributor's credit",

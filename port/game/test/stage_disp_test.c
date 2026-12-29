@@ -336,6 +336,7 @@ static void walk(int region, int otherRow)
                        : region == ICO_REGION_JPN  ? "jpn"
                        : region == ICO_REGION_KOR  ? "kor"
                        : region == ICO_REGION_CN   ? "cn"
+                       : region == ICO_REGION_CHN  ? "chn"
                        : region == ICO_REGION_NTSC ? "ntsc"
                                                    : "?";
     const int deja = ico_region_info[region]->veil_anim_row;
@@ -407,8 +408,8 @@ int main(void)
     CHECK(s_drawnCount == 1, "pal: %d draws, want 1", s_drawnCount);
 
     /* the Japanese, Korean and Chinese discs: row 62 left out, 66 drawn */
-    const int jpnkorcn[] = {ICO_REGION_JPN, ICO_REGION_KOR, ICO_REGION_CN};
-    for (int i = 0; i < 3; i++) {
+    const int jpnkorcn[] = {ICO_REGION_JPN, ICO_REGION_KOR, ICO_REGION_CN, ICO_REGION_CHN};
+    for (size_t i = 0; i < sizeof(jpnkorcn) / sizeof(jpnkorcn[0]); i++) {
         walk(jpnkorcn[i], 62);
         CHECK(!drawn(1), "region %d: row 62 drawn (that build leaves it out)", jpnkorcn[i]);
         CHECK(s_drawnCount == 1, "region %d: %d draws, want 1", jpnkorcn[i], s_drawnCount);

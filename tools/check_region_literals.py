@@ -97,12 +97,12 @@ LAYOUT_PROC_FILES = {'ico2/common/src/layout_action.c', 'ico2/common/src/layout_
 PORT_SKIP_DIRS = ('port/third_party/', 'port/data/gen/', 'port/test/')
 PORT_SKIP_FILES = re.compile(r'^port/core/region(_[a-z0-9]+)?\.c$')
 
-SLUGS = ('pal', 'jpn', 'kor', 'ntsc', 'aug6', 'jun26', 'cn')
+SLUGS = ('pal', 'jpn', 'kor', 'ntsc', 'aug6', 'jun26', 'cn', 'chn')
 # a function that is one disc's (or a set's) own arm: name_<slugs>
-ARM_SUFFIX = re.compile(r'_(?:pal|jpn|kor|ntsc|aug6|jun26|cn)(?:pal|jpn|kor|ntsc|aug6|jun26|cn)*$')
+ARM_SUFFIX = re.compile(r'_(?:%s)+$' % '|'.join(SLUGS))
 
 LIT = r'(-?(?:0[xX][0-9A-Fa-f]+|\d+))\b'
-ROUTED = re.compile(r'\bico_region_\w+|\bPAL_[A-Z0-9_]+\s*\(|\bICO_(?:PAL|JPN|KOR|NTSC|AUG6|JUN26|CN)[A-Z0-9]*\b'
+ROUTED = re.compile(r'\bico_region_\w+|\bPAL_[A-Z0-9_]+\s*\(|\bICO_(?:PAL|JPN|KOR|NTSC|AUG6|JUN26|CN|CHN)[A-Z0-9]*\b'
                     r'|->\s*(?:pad_confirm|pad_back)\b|\blt_ext_(?:confirm_button|port_back_buttons|back_buttons)\s*\(')
 HOOK_CALL = re.compile(r'\b(?:la_host_\w+|ui_\w+|ico_opt_\w+|ico_ach_\w+|ico_gs_signal|ico_region_\w+)\s*\(')
 PORT_FN = re.compile(r'^(?:la_host_|ui_|ico_)')

@@ -184,8 +184,8 @@ static void stage_MakeGObj(int *dat, int no)
     g = isysGObjAdd(0, 0, 0);
     if (g == 0) {
         debug_StdPrintfDummy("stage_MakeGObj:can't alloc gobj %d\n", no);
-        debug_assert(__FILE__, LN(541, 525, 525, 501, 475, 475, 525));
-        __assert(__FILE__, LN(541, 525, 525, 501, 475, 475, 525), "0");
+        debug_assert(__FILE__, LN(541, 525, 525, 501, 475, 475, 525, 525));
+        __assert(__FILE__, LN(541, 525, 525, 501, 475, 475, 525, 525), "0");
     }
     e->kind[e->flags.b.count] = kind;
     g->labelType = 1;
@@ -205,8 +205,8 @@ static void stage_MakeGObj(int *dat, int no)
     e->flags.i = w;
     if (((w << 22) >> 22) >= 64) {
         debug_Assert("Too much Stage Animation Objects.\n");
-        debug_assert(__FILE__, LN(562, 546, 546, 522, 496, 496, 546));
-        __assert(__FILE__, LN(562, 546, 546, 522, 496, 496, 546), "0");
+        debug_assert(__FILE__, LN(562, 546, 546, 522, 496, 496, 546, 546));
+        __assert(__FILE__, LN(562, 546, 546, 522, 496, 496, 546, 546), "0");
     }
 }
 
@@ -276,7 +276,7 @@ void stage_ApplyData(char *name, char *data)
                 for (j = 0; j < 2; j++) {
                     id = ent->anim[j];
                     obj = &stageTable[id];
-                    if (id != PAL_JPNKORCN_NTSC_AUG6JUN26(972, 949, 815, 814)) {
+                    if (id != PAL_JPNKORCNCHN_NTSC_AUG6JUN26(972, 949, 815, 814)) {
                         if (strcmp(name, obj->path) == 0) {
                             if (strncmp(data, "BGA", 3) == 0) {
                                 obj->data = bga_InitData(data);
@@ -291,8 +291,8 @@ void stage_ApplyData(char *name, char *data)
         }
     }
     sprintf(buf, "stage_ApplyData:Data is not registered. \n\n%s\n", name);
-    debug_assertMessage(__FILE__, LN(617, 601, 601, 577, 551, 551, 601), buf);
-    __assert(__FILE__, LN(617, 601, 601, 577, 551, 551, 601), "e");
+    debug_assertMessage(__FILE__, LN(617, 601, 601, 577, 551, 551, 601, 601), buf);
+    __assert(__FILE__, LN(617, 601, 601, 577, 551, 551, 601, 601), "e");
 }
 
 /* stage_Init reaches the table's records through a pointer */
@@ -960,7 +960,7 @@ int stage_Init(void)
                 for (k = 0; k < 2; k++) {
                     id = ent->anim[k];
                     obj = &stageTable[id];
-                    if (id != PAL_JPNKORCN(972, 949)) {
+                    if (id != PAL_JPNKORCNCHN(972, 949)) {
                         if (strncmp(obj->data, "BGA", 3) == 0) {
                             /* the DEBUG-build trace */
                             stageAnimDebugHook();
@@ -993,8 +993,8 @@ int stage_Init(void)
                                                  stageAnimCount, 87);
                             /* "too many BgAnimation kinds in one stage" */
                             debug_StdPrintfDummy("1ステージ中の BgAnimation の種類が多すぎます\n");
-                            debug_assert(__FILE__, LN(702, 686, 686, 702, 702, 702, 686));
-                            __assert(__FILE__, LN(702, 686, 686, 702, 702, 702, 686), "0");
+                            debug_assert(__FILE__, LN(702, 686, 686, 702, 702, 702, 686, 686));
+                            __assert(__FILE__, LN(702, 686, 686, 702, 702, 702, 686, 686), "0");
                         }
                     }
                 }
@@ -1006,8 +1006,8 @@ int stage_Init(void)
             /* "stgBgas has %d, over MAX_ANIM_GOBJ %d" */
             debug_StdPrintfDummy("stgBgas が%d有り MAX_ANIM_GOBJ %dを越えました\n",
                                  STG[i].flags.b.count, 64);
-            debug_assert(__FILE__, LN(712, 696, 696, 712, 712, 712, 696));
-            __assert(__FILE__, LN(712, 696, 696, 712, 712, 712, 696), "0");
+            debug_assert(__FILE__, LN(712, 696, 696, 712, 712, 712, 696, 696));
+            __assert(__FILE__, LN(712, 696, 696, 712, 712, 712, 696, 696), "0");
         }
         max = max < STG[i].flags.b.count ? STG[i].flags.b.count : max;
     }
@@ -1048,10 +1048,10 @@ int stage_Init(void)
                 STG_SUB(e->obj[k])->nodeQuat = 0;
                 STG_SUB(e->obj[k])->nodeMtx =
                     (ICO_WORD)iosMallocDebug(ios_partition_seki, STG_SUB(e->obj[k])->nodeNum << 6,
-                                             __FILE__, LN(761, 745, 745, 761, 761, 761, 745));
+                                             __FILE__, LN(761, 745, 745, 761, 761, 761, 745, 745));
                 STG_SUB(e->obj[k])->nodeQuat =
                     (ICO_WORD)iosMallocDebug(ios_partition_seki, STG_SUB(e->obj[k])->nodeNum << 4,
-                                             __FILE__, LN(761, 745, 745, 761, 761, 761, 745));
+                                             __FILE__, LN(761, 745, 745, 761, 761, 761, 745, 745));
                 /* the reallocation block's count line, as chain.c, boy.c and
                    box.c spell the same block, here passed the count field
                    itself: a store of the field to itself */
@@ -1061,7 +1061,7 @@ int stage_Init(void)
                 }
                 STG_SUB(e->obj[k])->nodes =
                     iosMallocDebug(ios_partition_seki, STG_SUB(e->obj[k])->nodeNum * 80, __FILE__,
-                                   LN(761, 745, 745, 761, 761, 761, 745));
+                                   LN(761, 745, 745, 761, 761, 761, 745, 745));
                 for (t = 0; t < STG_SUB(e->obj[k])->nodeNum; t++) {
                     STG_SUB(e->obj[k])->nodes[t].flags.ll &= ~1;
                     STG_SUB(e->obj[k])->nodes[t].flags.ll &= ~2;
@@ -1262,8 +1262,8 @@ inline int stage_CheckAnimationFinish(int key)
         }
     }
     debug_StdPrintfDummy("stage_CheckAnimationFinish:illegal Animation No.\n");
-    debug_assert(__FILE__, LN(909, 893, 893, 864, 837, 837, 893));
-    __assert(__FILE__, LN(909, 893, 893, 864, 837, 837, 893), "0");
+    debug_assert(__FILE__, LN(909, 893, 893, 864, 837, 837, 893, 893));
+    __assert(__FILE__, LN(909, 893, 893, 864, 837, 837, 893, 893), "0");
     return 0;
 }
 
@@ -1328,8 +1328,8 @@ int stage_ContinueAnimation(int key, int next)
         }
     }
     debug_StdPrintfDummy("stage_ContinueAnimation:illegal Animation No.\n");
-    debug_assert(__FILE__, LN(954, 938, 938, 909, 882, 882, 938));
-    __assert(__FILE__, LN(954, 938, 938, 909, 882, 882, 938), "0");
+    debug_assert(__FILE__, LN(954, 938, 938, 909, 882, 882, 938, 938));
+    __assert(__FILE__, LN(954, 938, 938, 909, 882, 882, 938, 938), "0");
     return 0;
 }
 
@@ -1525,7 +1525,7 @@ void stage_CalcAnimationNoParent(void)
                     char *o = (char *)e->obj[k];
 
                     GOBJ_SUB(o)->disp = 0;
-                    if (!ICO_JPNKORNTSCAUG6JUN26CN) {
+                    if (!ICO_JPNKORNTSCAUG6JUN26CNCHN) {
                         if (GOBJ_SUB(o)->nodeNum != 0) {
                             *(int *)GOBJ_SUB(o)->nodeMtx = 0;
                         }
@@ -1537,7 +1537,7 @@ void stage_CalcAnimationNoParent(void)
                 break;
             case 1:
                 if (!ICO_NTSCAUG6JUN26) {
-                    if (!ICO_JPNKORCN) {
+                    if (!ICO_JPNKORCNCHN) {
                         if (lock != 0) {
                             if (debug_font_flag & 1) {
                                 debug_Printf(0, ScreenHeight / 2 - 28, 0xCCCCCC00,
@@ -1654,7 +1654,7 @@ void stage_CalcAnimationParent(void)
             for (k = 0; k < e->flags.b.count; k++) {
                 char *o = (char *)e->obj[k];
                 GOBJ_SUB(o)->disp = 0;
-                if (!ICO_JPNKORNTSCAUG6JUN26CN) {
+                if (!ICO_JPNKORNTSCAUG6JUN26CNCHN) {
                     if (GOBJ_SUB(o)->nodeNum != 0) {
                         *(int *)GOBJ_SUB(o)->nodeMtx = 0;
                     }
@@ -1795,7 +1795,7 @@ void stage_DispAnimation(void)
         /* upstream's block leaves out the North American disc (and the
            August 2001 build, a twin above): that disc draws every row,
            and its row 66 is deja_lightning.bga, the dream's room */
-        if (!ICO_NTSCAUG6 && entry1->no == PAL_JPNKORCN(0x42, 62)) {
+        if (!ICO_NTSCAUG6 && entry1->no == PAL_JPNKORCNCHN(0x42, 62)) {
             continue;
         }
         if ((e->flags.i >> 30) != 0) {
@@ -2151,7 +2151,7 @@ float stage_PlayBgAnimation(int key, float t, void *v, void *q)
         }
         /* upstream's block names the North American disc with these:
            its step is the frame-rate formula, not the 50 Hz factor */
-        if (ICO_JPNKORNTSCCN) {
+        if (ICO_JPNKORNTSCCNCHN) {
             r = t + e->entry2->step * (30.0f / ((60 - systemStatus[0] * 10) / systemStatus[1]));
         } else {
             f = e->entry2->step;
@@ -2401,7 +2401,7 @@ float stage_PlayBgAnimationDissolve(int key, void *v, void *q, float t, float dv
         if (systemStatus[0x14 / 4] != 0) {
             break;
         }
-        if (ICO_JPNKORCN) {
+        if (ICO_JPNKORCNCHN) {
             r = t + e->entry2->step * (30.0f / ((60 - systemStatus[0] * 10) / systemStatus[1]));
         } else {
             f = e->entry2->step;
@@ -2590,7 +2590,7 @@ BgaPlayNode *stage_MakePlayBgAnimation(int key)
     /* BgaPlayNode is 64 bytes on the EE and 80 on a 64-bit host (its list
        links are pointers): the BgAnimation.c idiom keeps the EE's 64 */
     p = iosMallocDebug(ios_partition_seki, sizeof(BgaPlayNode) > 64 ? sizeof(BgaPlayNode) : 64,
-                       __FILE__, LN(1494, 1481, 1481, 1450, 1429, 1429, 1481));
+                       __FILE__, LN(1494, 1481, 1481, 1450, 1429, 1429, 1481, 1481));
     if (p == 0) {
         /* "cannot allocate memory for the stage segment (heap exhausted)" */
         debug_StdPrintfDummy("ステージセグメントにメモリが確保できません.(ヒープメモリ不足)\n");

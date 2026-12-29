@@ -232,7 +232,7 @@ static void testPageFits(void)
         press(LT_PAD_TRIANGLE);
         CHECK(settle(mainL, 60), "language %d: Controls: back", lang);
     }
-    CHECK(langs == 11 && UI_LANG_TABLES == 11, "the page fit in all %d languages", langs);
+    CHECK(langs == 12 && UI_LANG_TABLES == 12, "the page fit in all %d languages", langs);
     ui_set_language(UI_LANG_EN);
     ui_settings_set_touch_query(NULL);
     ui_settings_set_trigger_stages_query(NULL);

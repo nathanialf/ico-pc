@@ -1069,8 +1069,9 @@ static void statusFits(const char *lang, const char *what, const int c[8], int l
 
 static void testStatusFits(void)
 {
-    static const char *const kLang[UI_LANG_TABLES] = {
-        "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    static const char *const kLang[UI_LANG_TABLES] = {"en",    "fr",        "de",          "it",
+                                                      "es",    "ja",        "ko",          "zh",
+                                                      "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"};
     /* the lines the host gives a slot */
     static const int kSlotLines[] = {
         UI_STR_STATES_CKPT_ROW,      UI_STR_STATES_OFF,           UI_STR_STATES_PAUSE_FIRST,
@@ -1197,8 +1198,9 @@ static void testStatusFits(void)
    (menu_font.c geoGap). */
 static void testPageNotesFit(void)
 {
-    static const char *const kLang[UI_LANG_TABLES] = {
-        "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    static const char *const kLang[UI_LANG_TABLES] = {"en",    "fr",        "de",          "it",
+                                                      "es",    "ja",        "ko",          "zh",
+                                                      "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"};
     int checked = 0;
     for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
         startMenus(1, 11);
@@ -1276,8 +1278,9 @@ static void testLiveNotesFit(void)
         UI_STR_TOUCH_EDIT_NOTE,
         UI_STR_TOUCH_EDIT_LOCKED,
     };
-    static const char *const kLang[UI_LANG_TABLES] = {
-        "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    static const char *const kLang[UI_LANG_TABLES] = {"en",    "fr",        "de",          "it",
+                                                      "es",    "ja",        "ko",          "zh",
+                                                      "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"};
     for (int lang = 0; lang < UI_LANG_TABLES; lang++) {
         startMenus(1, 11);
         ico_opt_set_ui_language(lang);

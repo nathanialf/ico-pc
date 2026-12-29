@@ -1,0 +1,4 @@
+# Target chn: mainland China retail (SCCS-40005).
+# Files under baserom/chn/ (gitignored); baseelf.rom is the gap-filled binary.
+0cf2d6c47dde1240537b4590b3112f34a6aaed99  baseelf.elf
+383b2c4af38b3006b8d9f76d94bed77ad839b172  baseelf.rom

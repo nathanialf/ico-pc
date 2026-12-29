@@ -546,8 +546,8 @@ static int controler_stable_check_aug6(IosPadDevRec *dev)
             dev->phase = -1;
             dev->errCount = cnt;
             dev->lastTermId = id;
-            debug_assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465));
-            __assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465), "0");
+            debug_assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465, 465));
+            __assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465, 465), "0");
             return -1;
         }
         if (state == 6 || state == 2) {
@@ -752,8 +752,8 @@ static int controler_stable_check(IosPadDevRec *dev)
             dev->phase = -1;
             dev->errCount = cnt;
             dev->lastTermId = id;
-            debug_assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465));
-            __assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465), "0");
+            debug_assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465, 465));
+            __assert(__FILE__, LN(468, 465, 468, 468, 422, 422, 465, 465), "0");
             return -1;
         }
         if (state == 6 || state == 2) {
@@ -785,8 +785,8 @@ int iosPadDevInit(void *desc)
 
     if (scePadInit(0) != 1) {
         debug_StdPrintfDummy("pad:init error\n");
-        debug_assert(__FILE__, LN(553, 550, 553, 508, 508, 490, 550));
-        __assert(__FILE__, LN(553, 550, 553, 508, 508, 490, 550), "0");
+        debug_assert(__FILE__, LN(553, 550, 553, 508, 508, 490, 550, 550));
+        __assert(__FILE__, LN(553, 550, 553, 508, 508, 490, 550, 550), "0");
         return 0;
     }
     for (i = 0; i < 2; i++) {
@@ -799,8 +799,8 @@ int iosPadDevInit(void *desc)
         dev->state = 0xFFFF;
         if (scePadPortOpen(i, 0, dev->dmaBuf) == 0) {
             debug_StdPrintfDummy("ERROR: scePadPortOpen port%d slot%d\n", i, 0);
-            debug_assert(__FILE__, LN(569, 566, 569, 523, 523, 505, 566));
-            __assert(__FILE__, LN(569, 566, 569, 523, 523, 505, 566), "0");
+            debug_assert(__FILE__, LN(569, 566, 569, 523, 523, 505, 566, 566));
+            __assert(__FILE__, LN(569, 566, 569, 523, 523, 505, 566, 566), "0");
         }
     }
     iosPadConfCustom = iosPadConfDefault;
@@ -906,7 +906,7 @@ static int iosPadDevReadFunc(void)
     if (ICO_NTSCAUG6JUN26) {
         return iosPadDevReadFunc_ntscaug6jun26();
     }
-    if (ICO_CN) {
+    if (ICO_CNCHN) {
         return iosPadDevReadFunc_cn();
     }
     int i;

@@ -44,8 +44,8 @@ extern const EnemyDef enemyKind_aug6[];
 extern const EnemyDef enemyKind_jun26[];
 
 #define enemyKind                                                                                  \
-    PAL_JPNKORCN_NTSC_AUG6_JUN26(enemyKind_pal, enemyKind_jpn, enemyKind_ntsc, enemyKind_aug6,     \
-                                 enemyKind_jun26)
+    PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(enemyKind_pal, enemyKind_jpn, enemyKind_ntsc, enemyKind_aug6,  \
+                                    enemyKind_jun26)
 
 /* PC port: the rows of each table (enemyKind.c), and of the running disc's:
    the game variants' reader of a row (port/game/variants.c
@@ -57,8 +57,8 @@ extern const int enemyKindRows_aug6;
 extern const int enemyKindRows_jun26;
 
 #define enemyKindRows                                                                              \
-    PAL_JPNKORCN_NTSC_AUG6_JUN26(enemyKindRows_pal, enemyKindRows_jpn, enemyKindRows_ntsc,         \
-                                 enemyKindRows_aug6, enemyKindRows_jun26)
+    PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(enemyKindRows_pal, enemyKindRows_jpn, enemyKindRows_ntsc,      \
+                                    enemyKindRows_aug6, enemyKindRows_jun26)
 
 extern const EnemyKindRange randomEnemyKind[];
 extern const int randomEnemyVariationKind[];

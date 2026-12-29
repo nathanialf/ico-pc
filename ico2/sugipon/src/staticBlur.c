@@ -1869,7 +1869,7 @@ void FullScreenEffectBefore(void)
     workBase[3] = 0x3000;
 
     if (!ICO_NTSCAUG6JUN26) {
-        if (ICO_JPNKORCN) {
+        if (ICO_JPNKORCNCHN) {
             tex_LockHeadTBP(0x3800, 8);
         } else {
             if (systemStatus[0] == 1) {

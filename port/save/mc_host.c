@@ -13,8 +13,8 @@
  * (PC port: but the August 2001 preview's, whose card is a folder of its own
  * beside it, memcard-preview: sceMcInit). The host names no directory and checks no file's size: the
  * product file is the region's mc_product_size and its 4-byte sum (0x1F0
- * on the European disc, 0x1E8 on the Japanese, Korean and Asian ones, 0x18C on
- * the three 2001 discs), as the game writes it.
+ * on the European disc, 0x1E8 on the Japanese, Korean, Asian and mainland
+ * Chinese discs, 0x18C on the three 2001 discs), as the game writes it.
  * Nothing else is written, and nothing at all before the game's first
  * Mkdir.
  *

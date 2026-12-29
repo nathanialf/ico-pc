@@ -24,7 +24,7 @@ SYMBOLS       the symbol table of the build that wrote it:
                   x64/ico_pc_x64.map on Windows: GNU ld's map);
                 an nm table (plain or .gz; the Android packages that write
                   format 2 carry the data symbols with sizes in libmain.syms.gz).
---disc        the state's disc (pal, jpn, kor, ntsc, aug6, jun26, cn); a state
+--disc        the state's disc (pal, jpn, kor, ntsc, aug6, jun26, cn, chn); a state
               of another disc is refused.  Default: the state's own.
 --side        where the side file goes (default: SLOT.ics's name + .rescue in
               the current folder).
@@ -80,6 +80,7 @@ STAMPS = {
     "jpn": b"10/23/01 02:02:43\0",
     "kor": b"10/23/01 17:47:13\0",
     "cn": b"10/23/01 17:47:13\0",
+    "chn": b"09/17/03 15:59:46\0",
     "ntsc": b"08/18/01 22:22:20\0",
     "aug6": b"08/07/01 14:51:53\0",
     "jun26": b"06/26/01 20:00:06\0",

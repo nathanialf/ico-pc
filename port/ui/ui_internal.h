@@ -94,13 +94,13 @@ void ui__sheet_raster_line(uint8_t *cov, int w, int h, int stride, float emRows,
 /* Tests: the lettering's width factor (UI_SHEET_WIDTH) set; returns the
    previous one */
 float ui__sheet_set_width(float k);
-/* The Japanese and Korean glyphs (Noto Sans JP's and KR's) set
-   proportionally, as the Japanese and Korean discs' lettering is: gap >= 0
-   advances each glyph with an outline by the outline's width plus gap
-   texels, its ink at the pen (a space keeps its advance); below 0 (the
-   default) every glyph keeps its advance.  Returns the previous gap.
-   menu_font.c sets it around the Japanese and Korean sheet languages' text
-   (their geometry's gap). */
+/* The Japanese, Korean and Chinese glyphs (Noto Sans JP's, KR's, TC's and
+   SC's) set proportionally, as the Japanese, Korean and Chinese discs'
+   lettering is: gap >= 0 advances each glyph with an outline by the
+   outline's width plus gap texels, its ink at the pen (a space keeps its
+   advance); below 0 (the default) every glyph keeps its advance.  Returns
+   the previous gap.  menu_font.c sets it around the Japanese, Korean and
+   Chinese sheet languages' text (their geometry's gap). */
 float ui__sheet_set_kana_gap(float gap);
 uint64_t ui__text_key(const char *utf8, unsigned flags, int page);
 /* Tests (menu_look): the coverage strip of a menu text item in language lang
@@ -146,16 +146,18 @@ void ui__menu_force_scale(int scale);
 #define UI_MENU_BOLD_Y 0.3f
 /* Tests: the letters' extra weight across and down (UI_MENU_BOLD_X / Y) set */
 void ui__menu_set_bold(float bx, float by);
-/* Which ideograph a character is drawn as: on (the port's language is
-   Chinese, settings.c ui_settings_apply_language) draws it from the Chinese
-   font (Traditional forms) before the Japanese one, which draws it as
-   the Japanese text wants it.  The glyph cache keeps both (font.c glyphIn),
-   and ui__font_chinese_first says which is set (menu_font.c's strips). */
-void ui__font_prefer_chinese(int on);
+/* Which ideograph a character is drawn as (settings.c
+   ui_settings_apply_language): lang is a UiLang (UI_LANG_ZH draws from the
+   Traditional Chinese font before the Japanese one; UI_LANG_ZH_CN draws from
+   the Simplified Chinese font first; any other language draws from the
+   Japanese font first).  The glyph cache keeps all three (font.c glyphIn),
+   and ui__font_chinese_first reports which is set (0 non-Chinese, 1
+   Traditional Chinese, 2 Simplified Chinese; menu_font.c's strips). */
+void ui__font_set_language(int lang);
 int ui__font_chinese_first(void);
 /* Tests (menu_look_jpn, its Korean and Asian twins): a Japanese, Korean or Chinese sheet's
-   geometry (UI_SHEET_JA, UI_SHEET_JA_TITLE, UI_SHEET_KO or UI_SHEET_ZH) for the port's text (menu_font.c sheetGeo: the em over the one asked for, the
-   width over UI_SHEET_WIDTH, the Japanese and Korean glyphs' gap, the weight across
+   geometry (UI_SHEET_JA, UI_SHEET_JA_TITLE, UI_SHEET_KO, UI_SHEET_ZH or UI_SHEET_ZH_CN) for the port's text (menu_font.c sheetGeo: the em over the one asked for, the
+   width over UI_SHEET_WIDTH, the Japanese, Korean and Chinese glyphs' gap, the weight across
    and down) set and read */
 void ui__menu_set_ja_geometry(int sheet, float em, float wx, float gap, float bx, float by);
 void ui__menu_ja_geometry(int sheet, float *em, float *wx, float *gap, float *bx, float *by);

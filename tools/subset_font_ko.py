@@ -61,7 +61,7 @@ KEY = "subset-ko"
 
 
 def texts(paths, corpus):
-    out = [lit for p in paths for lit in font_audit.literals(p)]
+    out = [lit for p in paths for lit in font_audit.literals(p, skip_sc_name=True)]
     for p in corpus:
         with open(p, encoding="utf-8") as f:
             out += [l.rstrip("\r\n") for l in f if not l.startswith("#")]

@@ -170,7 +170,7 @@ inline void StageOrientInit(void)
     int i, j;
     char buf[64];
 
-    for (i = 0; i < PAL_JPNKORNTSCAUG6JUN26CN(106, 104); i++) {
+    for (i = 0; i < PAL_JPNKORNTSCAUG6JUN26CNCHN(106, 104); i++) {
         sscanf(stageData[i].name, "%s", buf);
         stageOrientIdx[i] = -1;
         for (j = 0; j < PAL_NTSCAUG6_JUN26(

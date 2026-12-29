@@ -84,21 +84,21 @@ static ClothCfg flagCfg = {8, 50.0f, 10, 0, 0, 0, 5.0f}; /* derived name */
 /* clang-format off */
 static char *InitFlagGeo_ntscaug6jun26(char *self, char *arg)
 {
-    char *p = iosMallocDebug(ios_partition_sugipon, ICO_MAX_SIZE(FlagWork, 20), __FILE__, LN(87, 87, 87, 31, 31, 31, 87));
+    char *p = iosMallocDebug(ios_partition_sugipon, ICO_MAX_SIZE(FlagWork, 20), __FILE__, LN(87, 87, 87, 31, 31, 31, 87, 87));
     Vec4Flag v[4];
     char *mesh;
     const LayoutClothDef *ent = &layoutClothDef[*(int *)(arg + 0x30)];
     float k = ent->length / (float)ent->count;
     float d;
     int type, i;
-    ClothCfg *cl = iosMallocDebug(ios_partition_sugipon, 2 * sizeof(ClothCfg), __FILE__, LN(95, 95, 95, 39, 39, 39, 95)); /* the config and its -1 row */
+    ClothCfg *cl = iosMallocDebug(ios_partition_sugipon, 2 * sizeof(ClothCfg), __FILE__, LN(95, 95, 95, 39, 39, 39, 95, 95)); /* the config and its -1 row */
     *cl = flagCfg;
     cl->weight = ent->weight;
     cl[1].num = -1;
     cl->num = ent->rows;
     cl->div = ent->count;
 
-    mesh = iosMallocDebug(ios_partition_sugipon, cl->num * 48, __FILE__, LN(102, 102, 102, 46, 46, 46, 102));
+    mesh = iosMallocDebug(ios_partition_sugipon, cl->num * 48, __FILE__, LN(102, 102, 102, 46, 46, 46, 102, 102));
     FLAG_SET_ANCHORS(cl, mesh);
     /* the four corners of the layout entry, with y negated and w set
        to 1 */
@@ -128,7 +128,7 @@ static char *InitFlagGeo_ntscaug6jun26(char *self, char *arg)
     switch (type) {
     case 1:
     case 2:
-        FLAG_ALLOC_NODES(SUBHANDLE_OF(self)->sub, cl->div - 1, LN(132, 132, 132, 65, 65, 65, 132));
+        FLAG_ALLOC_NODES(SUBHANDLE_OF(self)->sub, cl->div - 1, LN(132, 132, 132, 65, 65, 65, 132, 132));
         CopyVector(ICO_RAWP(char *, SUBHANDLE_OF(self)->p , 0xA0, (char *)SUBHANDLE_OF(self)->sub->root.pos), ZeroPoint);
         CopyVector(mesh + 0x10, &v[0]);
         CopyVector(mesh + 0x20, &v[1]);
@@ -140,7 +140,7 @@ static char *InitFlagGeo_ntscaug6jun26(char *self, char *arg)
            GOBJ_SUB's.  Type 0 hangs the cloth along the line between the
            first two corners. */
     case 0:
-        cl->tex = iosMallocDebug(ios_partition_sugipon, strlen(ent->name) + 1, __FILE__, LN(145, 145, 145, 77, 77, 77, 145));
+        cl->tex = iosMallocDebug(ios_partition_sugipon, strlen(ent->name) + 1, __FILE__, LN(145, 145, 145, 77, 77, 77, 145, 145));
         strcpy(cl->tex, ent->name);
 
 
@@ -191,7 +191,7 @@ char *InitFlagGeo(char *self, char *arg)
     if (ICO_NTSCAUG6JUN26) {
         return InitFlagGeo_ntscaug6jun26(self, arg);
     }
-    char *p = iosMallocDebug(ios_partition_sugipon, ICO_MAX_SIZE(FlagWork, 20), __FILE__, LN(87, 87, 87, 31, 31, 31, 87));
+    char *p = iosMallocDebug(ios_partition_sugipon, ICO_MAX_SIZE(FlagWork, 20), __FILE__, LN(87, 87, 87, 31, 31, 31, 87, 87));
     Vec4Flag v[4];
     char *mesh;
     Vec4Flag *q;
@@ -199,14 +199,14 @@ char *InitFlagGeo(char *self, char *arg)
     float k = ent->length / (float)ent->count;
     float d;
     int type, i, j;
-    ClothCfg *cl = iosMallocDebug(ios_partition_sugipon, 2 * sizeof(ClothCfg), __FILE__, LN(95, 95, 95, 39, 39, 39, 95)); /* the config and its -1 row */
+    ClothCfg *cl = iosMallocDebug(ios_partition_sugipon, 2 * sizeof(ClothCfg), __FILE__, LN(95, 95, 95, 39, 39, 39, 95, 95)); /* the config and its -1 row */
     *cl = flagCfg;
     cl->weight = ent->weight;
     cl[1].num = -1;
     cl->num = ent->rows;
     cl->div = ent->count;
 
-    mesh = iosMallocDebug(ios_partition_sugipon, cl->num * 48, __FILE__, LN(102, 102, 102, 46, 46, 46, 102));
+    mesh = iosMallocDebug(ios_partition_sugipon, cl->num * 48, __FILE__, LN(102, 102, 102, 46, 46, 46, 102, 102));
     FLAG_SET_ANCHORS(cl, mesh);
     /* the four corners of the layout entry, with y negated and w set
        to 1 */
@@ -236,7 +236,7 @@ char *InitFlagGeo(char *self, char *arg)
     switch (type) {
     case 1:
     case 2:
-        FLAG_ALLOC_NODES(SUBHANDLE_OF(self)->sub, cl->div - 1, LN(132, 132, 132, 65, 65, 65, 132));
+        FLAG_ALLOC_NODES(SUBHANDLE_OF(self)->sub, cl->div - 1, LN(132, 132, 132, 65, 65, 65, 132, 132));
         CopyVector(ICO_RAWP(char *, SUBHANDLE_OF(self)->p , 0xA0, (char *)SUBHANDLE_OF(self)->sub->root.pos), ZeroPoint);
         CopyVector(mesh + 0x10, &v[0]);
         CopyVector(mesh + 0x20, &v[1]);
@@ -249,7 +249,7 @@ char *InitFlagGeo(char *self, char *arg)
            GOBJ_SUB's.  Type 0 hangs the cloth along the line between the
            first two corners. */
     case 0:
-        cl->tex = iosMallocDebug(ios_partition_sugipon, strlen(ent->name) + 1, __FILE__, LN(145, 145, 145, 77, 77, 77, 145));
+        cl->tex = iosMallocDebug(ios_partition_sugipon, strlen(ent->name) + 1, __FILE__, LN(145, 145, 145, 77, 77, 77, 145, 145));
         strcpy(cl->tex, ent->name);
 
 
@@ -276,7 +276,7 @@ char *InitFlagGeo(char *self, char *arg)
 
 
     case 4:
-        cl->tex = iosMallocDebug(ios_partition_sugipon, strlen(ent->name) + 1, __FILE__, LN(172, 172, 172, 172, 172, 172, 172));
+        cl->tex = iosMallocDebug(ios_partition_sugipon, strlen(ent->name) + 1, __FILE__, LN(172, 172, 172, 172, 172, 172, 172, 172));
         strcpy(cl->tex, ent->name);
         /* type 4: the object's root is the mean of the four corners, the
            corners are made relative to it, and each column's length is

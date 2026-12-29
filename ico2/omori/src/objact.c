@@ -42,7 +42,7 @@ static inline void objActionCorrectFlag(OaRecB *p) /* derived name */
         return;
     }
     if ((p->flags & 1) == 1u) {
-        p->mode = PAL_JPNKORCN_NTSC_AUG6JUN26(972, 949, 815, 814);
+        p->mode = PAL_JPNKORCNCHN_NTSC_AUG6JUN26(972, 949, 815, 814);
     }
 }
 
@@ -81,7 +81,7 @@ static inline void objActionCorrectMode(OaRecB *p) /* derived name */
         objActionCorrectMode_aug6(p);
         return;
     }
-    if (p->mode == PAL_JPNKORCN(972, 949)) {
+    if (p->mode == PAL_JPNKORCNCHN(972, 949)) {
         p->mode = p->baseMode;
     }
 }

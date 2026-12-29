@@ -1208,8 +1208,8 @@ inline GObj *AttackCenter(GObj *gop, int group, float *pos, float *ofs, float ra
     AttackPack pack;
 
     if (gop == 0) {
-        debug_assert(__FILE__, LN(931, 931, 931, 749, 729, 704, 931));
-        __assert(__FILE__, LN(931, 931, 931, 749, 729, 704, 931), "gop!=NULL");
+        debug_assert(__FILE__, LN(931, 931, 931, 749, 729, 704, 931, 931));
+        __assert(__FILE__, LN(931, 931, 931, 749, 729, 704, 931, 931), "gop!=NULL");
     }
     SetupAttackPack(&pack, gop, group, pos, ofs, radius);
     return AttackGenerate(&pack);
@@ -1233,8 +1233,8 @@ inline void AttackCenter_WithDir(GObj *gop, int group, float *pos, float *dir, f
     AttackPack pack;
 
     if (gop == 0) {
-        debug_assert(__FILE__, LN(951, 951, 951, 768, 748, 748, 951));
-        __assert(__FILE__, LN(951, 951, 951, 768, 748, 748, 951), "gop!=NULL");
+        debug_assert(__FILE__, LN(951, 951, 951, 768, 748, 748, 951, 951));
+        __assert(__FILE__, LN(951, 951, 951, 768, 748, 748, 951, 951), "gop!=NULL");
     }
     SetupAttackPack(&pack, gop, group, pos, dir, radius);
     if (dir != 0) {

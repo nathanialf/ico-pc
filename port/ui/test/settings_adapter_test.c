@@ -897,9 +897,10 @@ static void testSoftware(void)
        them; the phrase broke over a line in some, so the word alone), the
        Terminal icon's menu, a restart line to type, an administrator's command */
     static const UiStrId kCros[] = {UI_STR_SOFT_NO_NODE, UI_STR_SOFT_NO_GROUP};
-    static const char *const kNever[] = {"Shut down", "herunterfahren", "Apagar", "Arrêter",
-                                         "Arresta",   "シャットダウン", "종료",   "關閉",
-                                         "systemctl", "right-click",    "sudo",   "usermod"};
+    static const char *const kNever[] = {"Shut down", "herunterfahren", "Apagar",      "Arrêter",
+                                         "Arresta",   "シャットダウン", "종료",        "關閉",
+                                         "关闭",      "systemctl",      "right-click", "sudo",
+                                         "usermod"};
     for (int l = 0; l < UI_LANG_COUNT; l++) {
         for (size_t i = 0; i < sizeof kCros / sizeof kCros[0]; i++) {
             const char *tr = ui_str_in((UiLang)l, kCros[i]);

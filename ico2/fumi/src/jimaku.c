@@ -300,7 +300,7 @@ static void jimakuMgrBegin(JimakuArg *p)
     jimakuRing[0].state = 3;
     jimakuRing[0].tex = -1;
     sub->ringPos = 1;
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         st = gFlagGameClear != 0;
     } else {
         switch (NonLinearCameraMove) {
@@ -370,8 +370,8 @@ static void jimakuMgrNext(JimakuArg *p)
     g->node->stamp = PAL_AUG6JUN26(lock_execIcoMisc, GlobalTimer);
     if (g->node->tex == -1) {
         debug_StdPrintfDummy("already exist\n");
-        debug_assert(__FILE__, LN(688, 655, 658, 626, 626, 598, 658));
-        __assert(__FILE__, LN(688, 655, 658, 626, 626, 598, 658), "0");
+        debug_assert(__FILE__, LN(688, 655, 658, 626, 626, 598, 658, 658));
+        __assert(__FILE__, LN(688, 655, 658, 626, 626, 598, 658, 658), "0");
     }
     sub->n = (sub->n + 1) % 4;
     if (iosSemaWait(&jimakuShownSema) < 0) {
@@ -639,7 +639,7 @@ void jimakuDisp(JimakuArg *msg)
         jimakuDisp_aug6jun26(msg);
         return;
     }
-    if (ICO_CN) {
+    if (ICO_CNCHN) {
         jimakuDisp_cn(msg);
         return;
     }
@@ -667,8 +667,8 @@ void jimakuDisp(JimakuArg *msg)
     }
     if (jimakuDispOn != 0) {
         int v = g->tex;
-        texProperty[PAL_JPN_KORCN(435, 411, 405)].texNo = v;
-        texProperty[PAL_JPN_KORCN(434, 410, 404)].texNo = v;
+        texProperty[PAL_JPN_KORCNCHN(435, 411, 405)].texNo = v;
+        texProperty[PAL_JPN_KORCNCHN(434, 410, 404)].texNo = v;
         if (v < 0) {
             return;
         }
@@ -679,9 +679,9 @@ void jimakuDisp(JimakuArg *msg)
                 return;
             }
             JIM_HOST_KEY(g, 0);
-            display_texture(&texProperty[PAL_JPN_KORCN(434, 410, 404)]);
+            display_texture(&texProperty[PAL_JPN_KORCNCHN(434, 410, 404)]);
             JIM_HOST_KEY(g, 1);
-            display_texture(&texProperty[PAL_JPN_KORCN(435, 411, 405)]);
+            display_texture(&texProperty[PAL_JPN_KORCNCHN(435, 411, 405)]);
             JIM_HOST_KEY(0, 0);
         }
     }

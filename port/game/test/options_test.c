@@ -391,7 +391,7 @@ static void test_hold_discs(const char *dir)
         int own;
     } kDiscs[] = {{"pal", ICO_HOLD_HOLD},    {"jpn", ICO_HOLD_HOLD},    {"kor", ICO_HOLD_HOLD},
                   {"ntsc", ICO_HOLD_TOGGLE}, {"aug6", ICO_HOLD_TOGGLE}, {"jun26", ICO_HOLD_TOGGLE},
-                  {"cn", ICO_HOLD_HOLD}};
+                  {"cn", ICO_HOLD_HOLD},     {"chn", ICO_HOLD_HOLD}};
 
     static const struct {
         const char *text; /* the file's [gameplay] lines */
@@ -453,15 +453,15 @@ static void test_hold_discs(const char *dir)
 }
 
 /* [ui] language: auto (-1) by default and for a value that is not one of
-   the eight and the community translations; each name its UiLang number
+   the nine and the community translations; each name its UiLang number
    (port/ui/strings.h order); the setter and the names the Settings menu
    writes */
 static void test_ui_language(const char *dir)
 {
     enum { N = ICO_OPT_UI_LANGUAGE_COUNT };
 
-    static const char *const names[N] = {"en", "fr", "de",        "it",          "es",   "ja",
-                                         "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    static const char *const names[N] = {"en", "fr", "de",    "it",        "es",          "ja",
+                                         "ko", "zh", "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"};
     char path[512];
     char text[64];
     FILE *f;
@@ -492,14 +492,10 @@ static void test_ui_language(const char *dir)
     CHECK(ico_opt_ui_language() == 5);
     ico_opt_set_ui_language(N);
     CHECK(ico_opt_ui_language() == -1);
-    ico_opt_set_ui_language(7);
-    CHECK(ico_opt_ui_language() == 7);
-    ico_opt_set_ui_language(8);
-    CHECK(ico_opt_ui_language() == 8 && strcmp(ico_opt_ui_language_name(8), "ru-bobttz") == 0);
-    ico_opt_set_ui_language(9);
-    CHECK(ico_opt_ui_language() == 9 && strcmp(ico_opt_ui_language_name(9), "ru-cobra838") == 0);
-    ico_opt_set_ui_language(10);
-    CHECK(ico_opt_ui_language() == 10 && strcmp(ico_opt_ui_language_name(10), "pt-br") == 0);
+    for (int i = 0; i < N; i++) {
+        ico_opt_set_ui_language(i);
+        CHECK(ico_opt_ui_language() == i && strcmp(ico_opt_ui_language_name(i), names[i]) == 0);
+    }
     ico_opt_set_ui_language(-5);
     CHECK(ico_opt_ui_language() == -1);
     ico_config_reset("/nonexistent/options_test.toml", "/nonexistent/options_test.ini");
@@ -510,14 +506,18 @@ static void test_ui_language(const char *dir)
 /* [game] text_language: "" (-1, none) by default and for a word that is not
    a community translation (a disc language among them: those are [game]
    language's); "ru-bobttz", "ru-cobra838" and "pt-br" their UiLang numbers
-   (8, 9 and 10, the community translations); the setter takes only a community translation; the names
+   (the community translations); the setter takes only a community translation; the names
    the Language row writes; a reload reads the file again */
 static void test_text_language(const char *dir)
 {
     static const char *const words[] = {
-        "",         "ru-bobttz", "ru-cobra838", "en", "ja",    "auto",  "ru",      "RU-BOBTTZ",
-        "cobra838", "ru-cobra",  "pt-br",       "pt", "PT-BR", "pt_br", "ichagas7"};
-    static const int want[] = {-1, 8, 9, -1, -1, -1, -1, -1, -1, -1, 10, -1, -1, -1, -1};
+        "",         "ru-bobttz", "ru-cobra838", "en", "ja",    "auto",  "ru",       "RU-BOBTTZ",
+        "cobra838", "ru-cobra",  "pt-br",       "pt", "PT-BR", "pt_br", "ichagas7", "zh-cn"};
+
+    enum { FIRST = ICO_OPT_TEXT_LANGUAGE_FIRST };
+
+    static const int want[] = {-1, FIRST, FIRST + 1, -1, -1, -1, -1, -1,
+                               -1, -1,    FIRST + 2, -1, -1, -1, -1, -1};
     char path[512];
     char text[96];
     FILE *f;
@@ -526,7 +526,7 @@ static void test_text_language(const char *dir)
     ico_opt_reload();
     CHECK(ico_opt_text_language() == -1);
     CHECK(strcmp(ico_opt_text_language_name(-1), "") == 0);
-    CHECK(ICO_OPT_TEXT_LANGUAGE_FIRST == 8 && ICO_OPT_UI_LANGUAGE_COUNT == 11);
+    CHECK(strcmp(ico_opt_ui_language_name(FIRST - 1), "zh-cn") == 0);
     snprintf(path, sizeof(path), "%s/options_test.toml", dir);
     for (unsigned i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
         f = fopen(path, "wb");
@@ -547,20 +547,18 @@ static void test_text_language(const char *dir)
         CHECK(ico_opt_ui_language() == -1);
     }
     remove(path);
-    ico_opt_set_text_language(8);
-    CHECK(ico_opt_text_language() == 8 && strcmp(ico_opt_text_language_name(8), "ru-bobttz") == 0);
-    ico_opt_set_text_language(9);
-    CHECK(ico_opt_text_language() == 9 &&
-          strcmp(ico_opt_text_language_name(9), "ru-cobra838") == 0);
-    ico_opt_set_text_language(10);
-    CHECK(ico_opt_text_language() == 10 && strcmp(ico_opt_text_language_name(10), "pt-br") == 0);
-    for (int l = -2; l < 8; l++) {
+    for (int l = FIRST; l < ICO_OPT_UI_LANGUAGE_COUNT; l++) {
+        ico_opt_set_text_language(l);
+        CHECK(ico_opt_text_language() == l &&
+              strcmp(ico_opt_text_language_name(l), ico_opt_ui_language_name(l)) == 0);
+    }
+    for (int l = -2; l < FIRST; l++) {
         ico_opt_set_text_language(l);
         CHECK(ico_opt_text_language() == -1 && strcmp(ico_opt_text_language_name(l), "") == 0);
     }
-    ico_opt_set_text_language(11);
+    ico_opt_set_text_language(ICO_OPT_UI_LANGUAGE_COUNT);
     CHECK(ico_opt_text_language() == -1);
-    ico_opt_set_text_language(8);
+    ico_opt_set_text_language(FIRST);
     ico_config_reset("/nonexistent/options_test.toml", "/nonexistent/options_test.ini");
     ico_opt_reload();
     CHECK(ico_opt_text_language() == -1);
@@ -597,7 +595,7 @@ static void test_pit_time(void)
        disc) */
     CHECK(ico_opt_pit_chain_ticks_for("pal") == 462 && ico_opt_pit_chain_ticks_for("jpn") == 462 &&
           ico_opt_pit_chain_ticks_for("kor") == 462 && ico_opt_pit_chain_ticks_for("cn") == 462 &&
-          ico_opt_pit_chain_ticks_for("ntsc") == 462 &&
+          ico_opt_pit_chain_ticks_for("chn") == 462 && ico_opt_pit_chain_ticks_for("ntsc") == 462 &&
           ico_opt_pit_chain_ticks_for("aug6") == 462 &&
           ico_opt_pit_chain_ticks_for("jun26") == 463);
     CHECK(ico_opt_pit_chain_ticks() == ico_opt_pit_chain_ticks_for(slug));
@@ -728,6 +726,9 @@ static void test_shadow_speed_motions(void)
          {836, 838, 841, 842, 843, 844, 845, 846, 941, 942, -1},
          {834, 835, 847, 911, 938, 897, 948, 952, -1}},
         {"cn",
+         {836, 838, 841, 842, 843, 844, 845, 846, 941, 942, -1},
+         {834, 835, 847, 911, 938, 897, 948, 952, -1}},
+        {"chn",
          {836, 838, 841, 842, 843, 844, 845, 846, 941, 942, -1},
          {834, 835, 847, 911, 938, 897, 948, 952, -1}},
         {"ntsc",

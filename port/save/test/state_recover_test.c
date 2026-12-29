@@ -98,6 +98,9 @@ static const char *stamp_of(const char *slug)
     if (strcmp(slug, "jpn") == 0) {
         return "10/23/01 02:02:43";
     }
+    if (strcmp(slug, "chn") == 0) {
+        return "09/17/03 15:59:46";
+    }
     if (strcmp(slug, "kor") == 0 || strcmp(slug, "cn") == 0) {
         return "10/23/01 17:47:13";
     }
@@ -127,7 +130,8 @@ static int at_char(const char *slug)
     const int pal = !strcmp(slug, "pal");
     int gen = 11277;
 
-    if (!strcmp(slug, "jpn") || !strcmp(slug, "kor") || !strcmp(slug, "cn")) {
+    if (!strcmp(slug, "jpn") || !strcmp(slug, "kor") || !strcmp(slug, "cn") ||
+        !strcmp(slug, "chn")) {
         gen = 11208;
     } else if (!strcmp(slug, "ntsc")) {
         gen = 10365;
@@ -175,10 +179,7 @@ static void make_progress(const char *slug, int stage, int sofa)
         s_image[i] = (unsigned char)(i * 13 + stage); /* the block's tail, carried whole */
     }
     memset(s_status, 0, sizeof s_status);
-    s_status[0] = !strcmp(slug, "ntsc") || !strcmp(slug, "jpn") || !strcmp(slug, "kor") ||
-                          !strcmp(slug, "cn") || !strcmp(slug, "aug6") || !strcmp(slug, "jun26")
-                      ? 0
-                      : 1;
+    s_status[0] = !strcmp(slug, "pal");
     s_status[1] = 2;
     s_status[2] = 1;
     s_status[3] = 1;
@@ -328,7 +329,7 @@ static void check_game_file(const char *card, int slot)
 }
 
 /* the disc's product file as product_write writes the record p: the
-   European record whole, the Japanese, Korean and Asian discs' first 0x1E8
+   European record whole, the Japanese, Korean and both Chinese discs' first 0x1E8
    bytes, the 2001 discs' own record (mcard.c mc_product_to_2001) */
 static int product_bytes(const McProductFile *p, unsigned char *out)
 {

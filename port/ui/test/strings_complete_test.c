@@ -54,11 +54,11 @@ int ico_opt_text_language(void)
 }
 
 static const char *const kNames[UI_LANG_TABLES] = {
-    "en", "fr", "de", "it", "es", "ja", "ko", "zh", "ru-bobttz", "ru-cobra838", "pt-br"};
+    "en", "fr", "de", "it", "es", "ja", "ko", "zh", "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"};
 static const char *const *const kTables[UI_LANG_TABLES] = {
-    ui_strings_en,        ui_strings_fr,          ui_strings_de,   ui_strings_it,
-    ui_strings_es,        ui_strings_ja,          ui_strings_ko,   ui_strings_zh,
-    ui_strings_ru_bobttz, ui_strings_ru_cobra838, ui_strings_pt_br};
+    ui_strings_en,    ui_strings_fr,        ui_strings_de,          ui_strings_it,
+    ui_strings_es,    ui_strings_ja,        ui_strings_ko,          ui_strings_zh,
+    ui_strings_zh_cn, ui_strings_ru_bobttz, ui_strings_ru_cobra838, ui_strings_pt_br};
 
 /* s's printf conversions, their letters in order ("%%" is none) */
 static void conversions(const char *s, char *out, size_t n)
@@ -129,6 +129,42 @@ static void testTables(void)
                    kNames[l], english, (int)UI_STR_COUNT);
         }
     }
+    /* every table distinguishes the Asian disc (SCPS-55001) from the Mainland
+       China disc (SCCS-40005) */
+    for (int l = 0; l < UI_LANG_TABLES; l++) {
+        const char *cn = ui_str_in((UiLang)l, UI_STR_DISC_CN);
+        const char *chn = ui_str_in((UiLang)l, UI_STR_DISC_CHN);
+        CHECK(strcmp(cn, chn) != 0 && strstr(cn, "SCPS-55001") != NULL &&
+                  strstr(chn, "SCCS-40005") != NULL,
+              "%s: CN \"%s\" and CHN \"%s\" are distinct", kNames[l], cn, chn);
+    }
+    /* every built-in table names Traditional and Simplified Chinese in their
+       own words (community tables leave them NULL for English fallback) */
+    for (int l = 0; l < UI_LANG_TABLES; l++) {
+        CHECK(strcmp(ui_str_in((UiLang)l, UI_STR_LANG_ZH), "繁體中文") == 0,
+              "%s names Traditional Chinese as 繁體中文", kNames[l]);
+        CHECK(strcmp(ui_str_in((UiLang)l, UI_STR_LANG_ZH_CN), "简体中文") == 0,
+              "%s names Simplified Chinese as 简体中文", kNames[l]);
+        if (l < UI_LANG_COMMUNITY_FIRST) {
+            CHECK(kTables[l][UI_STR_LANG_ZH] != NULL &&
+                      strcmp(kTables[l][UI_STR_LANG_ZH], "繁體中文") == 0 &&
+                      kTables[l][UI_STR_LANG_ZH_CN] != NULL &&
+                      strcmp(kTables[l][UI_STR_LANG_ZH_CN], "简体中文") == 0,
+                  "%s defines both Chinese language names", kNames[l]);
+        }
+    }
+    /* Simplified Chinese core strings are distinct from Traditional Chinese */
+    CHECK(strcmp(ui_strings_zh_cn[UI_STR_SETTINGS], "选项") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_BACK], "返回") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_SECTION_DISPLAY], "画面") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_SECTION_CONTROLS], "操作") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_SECTION_GAMEPLAY], "游戏") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_SECTION_LANGUAGE], "语言") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_OPT_FULLSCREEN], "全屏") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_OPT_RESOLUTION], "分辨率") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_DISC_CHN], "国行版 (SCCS-40005)") == 0 &&
+              strcmp(ui_strings_zh_cn[UI_STR_SETTINGS], ui_strings_zh[UI_STR_SETTINGS]) != 0,
+          "zh-cn: Simplified Chinese core UI strings");
     /* every table names the community translations in their own words */
     for (int l = 0; l < UI_LANG_TABLES; l++) {
         CHECK(kTables[l][UI_STR_LANG_RU_BOBTTZ] != NULL &&
@@ -439,7 +475,10 @@ static void testResolve(void)
     /* the rule over its inputs */
     CHECK(ui_lang_resolve(-1, UI_LANG_JA, 0, 3) == UI_LANG_JA, "auto, the Japanese disc: Japanese");
     CHECK(ui_lang_resolve(-1, UI_LANG_KO, 0, 3) == UI_LANG_KO, "auto, a Korean disc: Korean");
-    CHECK(ui_lang_resolve(-1, UI_LANG_ZH, 0, 3) == UI_LANG_ZH, "auto, the Asian disc: Chinese");
+    CHECK(ui_lang_resolve(-1, UI_LANG_ZH, 0, 3) == UI_LANG_ZH,
+          "auto, the Asian disc: Traditional Chinese");
+    CHECK(ui_lang_resolve(-1, UI_LANG_ZH_CN, 0, 3) == UI_LANG_ZH_CN,
+          "auto, the China disc: Simplified Chinese");
     CHECK(ui_lang_resolve(-1, -1, 1, 3) == UI_LANG_FR, "auto, the European disc: the game's");
     CHECK(ui_lang_resolve(-1, -1, 1, 6) == UI_LANG_ES, "auto, the European disc: Spanish");
     CHECK(ui_lang_resolve(-1, -1, 0, 3) == UI_LANG_EN, "auto, no game language: English");
@@ -449,6 +488,7 @@ static void testResolve(void)
         CHECK(ui_lang_resolve(c, UI_LANG_JA, 0, 3) == (UiLang)c &&
                   ui_lang_resolve(c, UI_LANG_KO, 0, 3) == (UiLang)c &&
                   ui_lang_resolve(c, UI_LANG_ZH, 0, 3) == (UiLang)c &&
+                  ui_lang_resolve(c, UI_LANG_ZH_CN, 0, 3) == (UiLang)c &&
                   ui_lang_resolve(c, -1, 1, 4) == (UiLang)c,
               "a chosen language %s wins on every disc", kNames[c]);
     }
@@ -476,7 +516,10 @@ static void testResolve(void)
           "the Korean disc: Korean text over the Korean sheets");
     CHECK(ico_region_select("cn") == 0 && ico_region_cur()->ui_lang_default == UI_LANG_ZH &&
               ico_region_cur()->menu_sheet == UI_SHEET_ZH,
-          "the Asian disc: Chinese text over the Chinese sheets");
+          "the Asian disc: Traditional Chinese text over Traditional Chinese sheets");
+    CHECK(ico_region_select("chn") == 0 && ico_region_cur()->ui_lang_default == UI_LANG_ZH_CN &&
+              ico_region_cur()->menu_sheet == UI_SHEET_ZH_CN,
+          "the mainland disc: Simplified Chinese text over Simplified Chinese sheets");
     ico_region_select("pal");
     /* through the running disc */
     ico_region_select("pal");
@@ -494,12 +537,26 @@ static void testResolve(void)
     CHECK(ui_settings_resolve_language() == UI_LANG_EN, "the Korean disc, English chosen");
     ico_region_select("cn");
     s_choice = -1;
-    CHECK(ui_settings_resolve_language() == UI_LANG_ZH, "the Asian disc: Chinese");
+    CHECK(ui_settings_resolve_language() == UI_LANG_ZH, "the Asian disc: Traditional Chinese");
+    s_choice = UI_LANG_ZH_CN;
+    CHECK(ui_settings_resolve_language() == UI_LANG_ZH_CN,
+          "the Asian disc, Simplified Chinese chosen");
     s_choice = UI_LANG_EN;
     CHECK(ui_settings_resolve_language() == UI_LANG_EN, "the Asian disc, English chosen");
+    ico_region_select("chn");
+    s_choice = -1;
+    CHECK(ui_settings_resolve_language() == UI_LANG_ZH_CN, "the China disc: Simplified Chinese");
+    s_choice = UI_LANG_ZH;
+    CHECK(ui_settings_resolve_language() == UI_LANG_ZH,
+          "the China disc, Traditional Chinese chosen");
+    s_choice = UI_LANG_EN;
+    CHECK(ui_settings_resolve_language() == UI_LANG_EN, "the China disc, English chosen");
     ico_region_select("pal");
     s_choice = UI_LANG_JA;
     CHECK(ui_settings_resolve_language() == UI_LANG_JA, "the European disc, Japanese chosen");
+    s_choice = UI_LANG_ZH_CN;
+    CHECK(ui_settings_resolve_language() == UI_LANG_ZH_CN,
+          "the European disc, Simplified Chinese chosen");
     s_choice = -1;
     NonLinearCameraMove = 2;
 }
@@ -561,8 +618,8 @@ static void testCommunity(void)
        leaves it, or the European value a state could carry), Auto follows
        it over the disc's own language, a chosen Menu language still wins,
        and without one the disc's own language as before */
-    static const char *const kOther[] = {"jpn", "kor", "cn", "ntsc", "aug6", "jun26"};
-    static const UiLang kOwn[] = {UI_LANG_JA, UI_LANG_KO, UI_LANG_ZH,
+    static const char *const kOther[] = {"jpn", "kor", "cn", "chn", "ntsc", "aug6", "jun26"};
+    static const UiLang kOwn[] = {UI_LANG_JA, UI_LANG_KO, UI_LANG_ZH, UI_LANG_ZH_CN,
                                   UI_LANG_EN, UI_LANG_EN, UI_LANG_EN};
     for (unsigned i = 0; i < sizeof(kOther) / sizeof(kOther[0]); i++) {
         for (int t = UI_LANG_COMMUNITY_FIRST; t < UI_LANG_TABLES; t++) {
@@ -596,6 +653,9 @@ static void testCommunity(void)
     for (int l = 0; l < UI_LANG_SHEET_COUNT; l++) {
         CHECK(ui_menu_words_language(l) == (UiLang)l, "sheet %d: its own words", l);
     }
+    CHECK(ui_menu_words_language(UI_SHEET_ZH) == UI_LANG_ZH &&
+              ui_menu_words_language(UI_SHEET_ZH_CN) == UI_LANG_ZH_CN,
+          "Traditional and Simplified Chinese sheets map to their own languages");
     ui_set_menu_words_language(UI_LANG_RU_BOBTTZ);
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_RU_BOBTTZ,
           "the English sheets: the translation's words");
@@ -621,15 +681,19 @@ static void testCommunity(void)
     /* the Menu language over a translation (settings.c sets it): any table */
     ui_set_menu_words_language(UI_LANG_DE);
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_DE &&
-              ui_menu_words_language(UI_SHEET_ZH) == UI_LANG_DE,
+              ui_menu_words_language(UI_SHEET_ZH) == UI_LANG_DE &&
+              ui_menu_words_language(UI_SHEET_ZH_CN) == UI_LANG_DE,
           "German words over the English and Chinese sheets");
     ui_set_menu_words_language(UI_LANG_TABLES);
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_EN &&
-              ui_menu_words_language(UI_SHEET_JA) == (UiLang)UI_SHEET_JA,
+              ui_menu_words_language(UI_SHEET_JA) == (UiLang)UI_SHEET_JA &&
+              ui_menu_words_language(UI_SHEET_ZH_CN) == UI_LANG_ZH_CN,
           "out of range: none");
     ui_set_menu_words_language(-1);
     CHECK(ui_menu_words_language(UI_LANG_EN) == UI_LANG_EN &&
-              ui_menu_words_language(UI_SHEET_KO) == (UiLang)UI_SHEET_KO,
+              ui_menu_words_language(UI_SHEET_KO) == (UiLang)UI_SHEET_KO &&
+              ui_menu_words_language(UI_SHEET_ZH) == UI_LANG_ZH &&
+              ui_menu_words_language(UI_SHEET_ZH_CN) == UI_LANG_ZH_CN,
           "none: every sheet's own words");
 }
 
@@ -661,12 +725,14 @@ static void testBreaks(void)
     CHECK(!ui_break_before(0, 0x3042), "no break at the text's start");
     /* Chinese: the ideographs and the fullwidth marks the table uses break as
        the Japanese text does (no spaces), never before 。，？！：、」） */
-    CHECK(ui_wide_char(0x9078) && ui_wide_char(0x7E41) && ui_wide_char(0xFF0C) &&
-              ui_wide_char(0xFF1F) && ui_break_before(0x9078, 0x9805) &&
-              !ui_break_before(0x9805, 0x3002) && !ui_break_before(0x9805, 0xFF0C) &&
-              !ui_break_before(0x9805, 0xFF1F) && !ui_break_before(0x9805, 0xFF01) &&
-              !ui_break_before(0x9805, 0xFF1A) && !ui_break_before(0x9805, 0x3001) &&
-              !ui_break_before(0x9805, 0x300D) && !ui_break_before(0xFF08, 0x9805),
+    CHECK(ui_wide_char(0x9078) && ui_wide_char(0x7E41) && ui_wide_char(0x9009) &&
+              ui_wide_char(0x9879) && ui_wide_char(0xFF0C) && ui_wide_char(0xFF1F) &&
+              ui_break_before(0x9078, 0x9805) && ui_break_before(0x9009, 0x9879) &&
+              !ui_break_before(0x9805, 0x3002) && !ui_break_before(0x9879, 0x3002) &&
+              !ui_break_before(0x9805, 0xFF0C) && !ui_break_before(0x9805, 0xFF1F) &&
+              !ui_break_before(0x9805, 0xFF01) && !ui_break_before(0x9805, 0xFF1A) &&
+              !ui_break_before(0x9805, 0x3001) && !ui_break_before(0x9805, 0x300D) &&
+              !ui_break_before(0xFF08, 0x9805),
           "Chinese breaks between ideographs, not before its closing marks");
     /* Korean: Hangul is not wide (it breaks at its spaces), the compatibility
        jamo inside the CJK block neither */

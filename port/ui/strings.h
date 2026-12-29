@@ -2,7 +2,8 @@
  * port/ui/strings.h
  *
  * The port's UI strings in the European disc's five languages, in
- * Japanese, Korean and Traditional Chinese, and the community translations
+ * Japanese, Korean, Traditional Chinese and Simplified Chinese, and the
+ * community translations
  * (docs/TRANSLATING.md): one table per language (port/ui/strings_<lang>.c,
  * strings_<lang>_<translator>.c), indexed by UiStrId, UTF-8. Every word the port draws (the Settings menu, the popups, the achievements, the
  * galleries, photo mode, the model viewer, Characters, the Graphics driver
@@ -31,10 +32,11 @@ extern "C" {
 /* The port's languages: the European disc's five, in the order of the
    game's language numbers as NonLinearCameraMove holds them after the
    boot screen (kanbanBoot.c 101-102) and texFile names them (2 EG, 3 FR,
-   4 GR, 5 IT, 6 SP), then Japanese, Korean and Traditional Chinese (the
-   port's own text: the Japanese, Korean and Asian discs' own words are
-   their sheets): UI_LANG_COUNT tables, each defining every UiStrId (ctest
-   strings_complete).  Then the community translations, from
+   4 GR, 5 IT, 6 SP), then Japanese, Korean, Traditional Chinese and
+   Simplified Chinese (the port's own text: the Japanese, Korean, Asian
+   and mainland Chinese discs' own words are their sheets): UI_LANG_COUNT
+   tables, each defining every UiStrId (ctest strings_complete).  Then the
+   community translations, from
    UI_LANG_COMMUNITY_FIRST (= UI_LANG_COUNT) to UI_LANG_TABLES: a player's
    translation of the port's text, the game's menu words and its
    subtitles, drawn as text over any disc's data (on the European disc its
@@ -51,6 +53,7 @@ typedef enum UiLang {
     UI_LANG_JA,
     UI_LANG_KO,
     UI_LANG_ZH,
+    UI_LANG_ZH_CN,
     UI_LANG_COUNT,
     /* Russian, by bob-ttz (GitHub issue 132's CSVs) */
     UI_LANG_RU_BOBTTZ = UI_LANG_COUNT,
@@ -65,7 +68,7 @@ typedef enum UiLang {
    the Language row's entries after the game's own language (the European
    disc's five, another disc's one), [game]
    text_language (port/game/options.h ico_opt_text_language), the Menu
-   language row's after the eight, each with a subtitle table
+   language row's after the nine, each with a subtitle table
    (port/ui/subtitle_text.h). */
 #define UI_LANG_COMMUNITY_FIRST UI_LANG_COUNT
 #define UI_LANG_COMMUNITY_COUNT (UI_LANG_TABLES - UI_LANG_COMMUNITY_FIRST)
@@ -77,15 +80,18 @@ typedef enum UiLang {
 
 /* The sheet languages, the language of the sheets the game's menus show:
    the European disc's five (their UiLang numbers), the Japanese disc's
-   sheets, UI_SHEET_JA, the Korean disc's, UI_SHEET_KO, and the Asian
-   disc's (Traditional Chinese), UI_SHEET_ZH (their UiLang numbers too).  The look of the port's text drawn in the sheets' style
-   (menu_font.c kSheetInk) is measured per sheet language.  Which one a
-   disc's menus show is its region row's (port/core/region.h
-   IcoRegionInfo.menu_sheet, settings.c ui_settings_apply_language). */
+   sheets, UI_SHEET_JA, the Korean disc's, UI_SHEET_KO, the Asian disc's
+   (Traditional Chinese), UI_SHEET_ZH, and the mainland Chinese disc's
+   (Simplified Chinese), UI_SHEET_ZH_CN (their UiLang numbers too).  The
+   look of the port's text in the sheets' style (menu_font.c kSheetInk) is
+   measured per sheet language.  Which one a disc's menus show is its
+   region row's (port/core/region.h IcoRegionInfo.menu_sheet, settings.c
+   ui_settings_apply_language). */
 #define UI_SHEET_JA 5
 #define UI_SHEET_KO 6
 #define UI_SHEET_ZH 7
-#define UI_LANG_SHEET_COUNT 8
+#define UI_SHEET_ZH_CN 8
+#define UI_LANG_SHEET_COUNT 9
 /* The Japanese disc's title sheet: not a sheet language (ui_set_sheet_language
    ignores it) but the geometry of the port's rows on the title screen, whose
    words the title sheet spaces apart more than the other sheets
@@ -93,7 +99,7 @@ typedef enum UiLang {
    sheet letters its words as its other sheets do (menu_font.c KO_GEO_*), so
    it has no title geometry of its own, nor has the Asian disc's (Traditional
    Chinese; menu_font.c ZH_GEO_*). */
-#define UI_SHEET_JA_TITLE 8
+#define UI_SHEET_JA_TITLE UI_LANG_SHEET_COUNT
 
 typedef enum UiStrId {
     UI_STR_NONE = 0, /* "" */
@@ -239,6 +245,7 @@ typedef enum UiStrId {
     UI_STR_DISC_AUG6,
     UI_STR_DISC_JUN26,
     UI_STR_DISC_CN,
+    UI_STR_DISC_CHN,
     UI_STR_REMAP_KEYBOARD,
     UI_STR_REMAP_GAMEPAD,
     UI_STR_REMAP_HINT,
@@ -905,6 +912,8 @@ typedef enum UiStrId {
     UI_STR_LANG_KO,
     /* Traditional Chinese's, likewise (after UI_STR_LANG_KO) */
     UI_STR_LANG_ZH,
+    /* Simplified Chinese's, likewise (after UI_STR_LANG_ZH) */
+    UI_STR_LANG_ZH_CN,
     /* Controls > Touch screen: the link and its page's rows (Touch
        controls, size and opacity are UI_STR_OPT_TOUCH_*), the Grid size
        value ("%d mm", one %d), the Edit layout row's notes */
@@ -1103,7 +1112,7 @@ typedef enum UiStrId {
     UI_STR_OPT_VAR_CHAIN_DAMPING_NOTE,
     UI_STR_VAL_VAR_CHAIN_ORIGINAL,
     /* the community translations' names (the Language and Menu language
-       rows, after UI_STR_LANG_ZH), in their own language in every table */
+       rows, after UI_STR_LANG_ZH_CN), in their own language in every table */
     UI_STR_LANG_RU_BOBTTZ,
     UI_STR_LANG_RU_COBRA838,
     UI_STR_LANG_PT_BR,
@@ -1277,7 +1286,7 @@ typedef enum UiStrId {
 
 void ui_set_language(UiLang lang);
 UiLang ui_get_language(void);
-/* The sheet language (UI_LANG_EN .. UI_LANG_ES, UI_SHEET_JA, UI_SHEET_KO or UI_SHEET_ZH): the look
+/* The sheet language (UI_LANG_EN .. UI_LANG_ES or UI_SHEET_*): the look
    of the port's text in the sheets' style (menu_font.c's ink per sheet
    language) and the menu text table's geometry follow it, whatever
    language the port's own text is in.  Until ui_set_sheet_language is
@@ -1292,7 +1301,7 @@ int ui_sheet_language(void);
    out of range, none: settings.c ui_settings_apply_language sets the Menu
    language while a community translation is in force on any disc, so New
    Game, Continue and the save tiles' words follow the Menu language as the
-   port's own rows do), else sheetLang itself (any value, unchecked).  The
+   port's own rows do), else the sheet language itself.  The
    words then keep the English sheet's geometry (menu_text.h
    UiMenuTextItem: the five European sheets').  Which sheets' rows are
    replaced at all is menu_text.c's (ui_menu_text_applies: on the USA disc
@@ -1361,6 +1370,7 @@ extern const char *const ui_strings_es[UI_STR_COUNT];
 extern const char *const ui_strings_ja[UI_STR_COUNT];
 extern const char *const ui_strings_ko[UI_STR_COUNT];
 extern const char *const ui_strings_zh[UI_STR_COUNT];
+extern const char *const ui_strings_zh_cn[UI_STR_COUNT];
 extern const char *const ui_strings_ru_bobttz[UI_STR_COUNT];
 extern const char *const ui_strings_ru_cobra838[UI_STR_COUNT];
 extern const char *const ui_strings_pt_br[UI_STR_COUNT];

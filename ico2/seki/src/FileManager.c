@@ -105,7 +105,7 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
     case 2:
     case 4:
         *adr = iosMallocDebug(ios_partition_seki, asize, "src/FileManager.c",
-                              LN(349, 331, 331, 312, 312, 312, 331));
+                              LN(349, 331, 331, 312, 312, 312, 331, 331));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to seki area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_seki->start) *
@@ -113,7 +113,7 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
         break;
     case 1:
         *adr = iosMallocDebug(ios_partition_sugipon, asize, "src/FileManager.c",
-                              LN(357, 339, 339, 320, 320, 320, 339));
+                              LN(357, 339, 339, 320, 320, 320, 339, 339));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sugi area.(%2.1f%%/%2.1f%%)\n", asize * 100.0f / 524288.0f,
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_sugipon->start) *
@@ -121,7 +121,7 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
         break;
     case 3:
         *adr = iosMallocDebug(ios_partition_smotion, asize, "src/FileManager.c",
-                              LN(366, 348, 348, 329, 329, 329, 348));
+                              LN(366, 348, 348, 329, 329, 329, 348, 348));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to static motion area.(%2.1f%%/%2.1f%%)\n",
                              asize * 100.0f / 1179648.0f,
@@ -130,7 +130,7 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
         break;
     case 5:
         *adr = iosMallocDebug(ios_partition_dmotion, asize, "src/FileManager.c",
-                              LN(375, 357, 357, 338, 338, 338, 357));
+                              LN(375, 357, 357, 338, 338, 338, 357, 357));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to dynamic motion area.(%2.1f%%/%2.1f%%)\n",
                              asize * 100.0f / 3670016.0f,
@@ -139,7 +139,7 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
         break;
     case 6:
         *adr = iosMallocDebug(ios_partition_hara, asize, "src/FileManager.c",
-                              LN(384, 366, 366, 347, 347, 347, 366));
+                              LN(384, 366, 366, 347, 347, 347, 366, 366));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to hara-area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_hara->start) *
@@ -147,7 +147,7 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
         break;
     case 7:
         *adr = iosMallocDebug(ios_partition_oomori, asize, "src/FileManager.c",
-                              LN(392, 374, 374, 355, 355, 355, 374));
+                              LN(392, 374, 374, 355, 355, 355, 374, 374));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to oomori area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_oomori->start) *
@@ -155,13 +155,13 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
         break;
     case 8:
         *adr = iosMallocDebug(ios_partition_horagai, asize, "src/FileManager.c",
-                              LN(400, 382, 382, 363, 363, 363, 382));
+                              LN(400, 382, 382, 363, 363, 363, 382, 382));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to horagai-area.\n");
         break;
     case 9:
         *adr = iosMallocDebug(ios_partition_sound, asize, "src/FileManager.c",
-                              LN(405, 387, 387, 368, 368, 368, 387));
+                              LN(405, 387, 387, 368, 368, 368, 387, 387));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sound-area.\n");
         break;
@@ -223,8 +223,8 @@ static int file_LoadCDFile_ntsc(void **adr, char *fname, int area)
     }
 
     if (err != 0) {
-        debug_assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422));
-        __assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422), "FALSE");
+        debug_assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422, 422));
+        __assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422, 422), "FALSE");
     }
     return size;
 }
@@ -443,7 +443,7 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
     case 2:
     case 4:
         *adr = iosMallocDebug(ios_partition_seki, asize, "src/FileManager.c",
-                              LN(349, 331, 331, 312, 312, 312, 331));
+                              LN(349, 331, 331, 312, 312, 312, 331, 331));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to seki area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_seki->start) *
@@ -451,7 +451,7 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
         break;
     case 1:
         *adr = iosMallocDebug(ios_partition_sugipon, asize, "src/FileManager.c",
-                              LN(357, 339, 339, 320, 320, 320, 339));
+                              LN(357, 339, 339, 320, 320, 320, 339, 339));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sugi area.(%2.1f%%/%2.1f%%)\n", asize * 100.0f / 524288.0f,
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_sugipon->start) *
@@ -459,7 +459,7 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
         break;
     case 3:
         *adr = iosMallocDebug(ios_partition_smotion, asize, "src/FileManager.c",
-                              LN(366, 348, 348, 329, 329, 329, 348));
+                              LN(366, 348, 348, 329, 329, 329, 348, 348));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to static motion area.(%2.1f%%/%2.1f%%)\n",
                              asize * 100.0f / 1179648.0f,
@@ -468,7 +468,7 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
         break;
     case 5:
         *adr = iosMallocDebug(ios_partition_dmotion, asize, "src/FileManager.c",
-                              LN(375, 357, 357, 338, 338, 338, 357));
+                              LN(375, 357, 357, 338, 338, 338, 357, 357));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to dynamic motion area.(%2.1f%%/%2.1f%%)\n",
                              asize * 100.0f / 3670016.0f,
@@ -477,7 +477,7 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
         break;
     case 6:
         *adr = iosMallocDebug(ios_partition_hara, asize, "src/FileManager.c",
-                              LN(384, 366, 366, 347, 347, 347, 366));
+                              LN(384, 366, 366, 347, 347, 347, 366, 366));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to hara-area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_hara->start) *
@@ -485,7 +485,7 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
         break;
     case 7:
         *adr = iosMallocDebug(ios_partition_oomori, asize, "src/FileManager.c",
-                              LN(392, 374, 374, 355, 355, 355, 374));
+                              LN(392, 374, 374, 355, 355, 355, 374, 374));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to oomori area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_oomori->start) *
@@ -493,19 +493,19 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
         break;
     case 8:
         *adr = iosMallocDebug(ios_partition_horagai, asize, "src/FileManager.c",
-                              LN(400, 382, 382, 363, 363, 363, 382));
+                              LN(400, 382, 382, 363, 363, 363, 382, 382));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to horagai-area.\n");
         break;
     case 9:
         *adr = iosMallocDebug(ios_partition_sound, asize, "src/FileManager.c",
-                              LN(405, 387, 387, 368, 368, 368, 387));
+                              LN(405, 387, 387, 368, 368, 368, 387, 387));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sound-area.\n");
         break;
     case 10:
         *adr = iosMallocDebug(ios_partition_sound_semi, asize, "src/FileManager.c",
-                              LN(410, 392, 392, 410, 373, 373, 392));
+                              LN(410, 392, 392, 410, 373, 373, 392, 392));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sound_semi-area.\n");
         break;
@@ -562,8 +562,8 @@ static int file_LoadCDFile_aug6(void **adr, char *fname, int area)
     }
 
     if (err != 0) {
-        debug_assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422));
-        __assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422), "FALSE");
+        debug_assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422, 422));
+        __assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422, 422), "FALSE");
     }
     return size;
 }
@@ -626,7 +626,7 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
     case 2:
     case 4:
         *adr = iosMallocDebug(ios_partition_seki, asize, "src/FileManager.c",
-                              LN(349, 331, 331, 312, 312, 312, 331));
+                              LN(349, 331, 331, 312, 312, 312, 331, 331));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to seki area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_seki->start) *
@@ -634,7 +634,7 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
         break;
     case 1:
         *adr = iosMallocDebug(ios_partition_sugipon, asize, "src/FileManager.c",
-                              LN(357, 339, 339, 320, 320, 320, 339));
+                              LN(357, 339, 339, 320, 320, 320, 339, 339));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sugi area.(%2.1f%%/%2.1f%%)\n", asize * 100.0f / 524288.0f,
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_sugipon->start) *
@@ -642,7 +642,7 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
         break;
     case 3:
         *adr = iosMallocDebug(ios_partition_smotion, asize, "src/FileManager.c",
-                              LN(366, 348, 348, 329, 329, 329, 348));
+                              LN(366, 348, 348, 329, 329, 329, 348, 348));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to static motion area.(%2.1f%%/%2.1f%%)\n",
                              asize * 100.0f / 1179648.0f,
@@ -651,7 +651,7 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
         break;
     case 5:
         *adr = iosMallocDebug(ios_partition_dmotion, asize, "src/FileManager.c",
-                              LN(375, 357, 357, 338, 338, 338, 357));
+                              LN(375, 357, 357, 338, 338, 338, 357, 357));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to dynamic motion area.(%2.1f%%/%2.1f%%)\n",
                              asize * 100.0f / 3670016.0f,
@@ -660,7 +660,7 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
         break;
     case 6:
         *adr = iosMallocDebug(ios_partition_hara, asize, "src/FileManager.c",
-                              LN(384, 366, 366, 347, 347, 347, 366));
+                              LN(384, 366, 366, 347, 347, 347, 366, 366));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to hara-area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_hara->start) *
@@ -668,7 +668,7 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
         break;
     case 7:
         *adr = iosMallocDebug(ios_partition_oomori, asize, "src/FileManager.c",
-                              LN(392, 374, 374, 355, 355, 355, 374));
+                              LN(392, 374, 374, 355, 355, 355, 374, 374));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to oomori area.(%2.1f%%)\n",
                              ((ICO_WORD)*adr + asize - (ICO_WORD)ios_partition_oomori->start) *
@@ -676,19 +676,19 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
         break;
     case 8:
         *adr = iosMallocDebug(ios_partition_horagai, asize, "src/FileManager.c",
-                              LN(400, 382, 382, 363, 363, 363, 382));
+                              LN(400, 382, 382, 363, 363, 363, 382, 382));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to horagai-area.\n");
         break;
     case 9:
         *adr = iosMallocDebug(ios_partition_sound, asize, "src/FileManager.c",
-                              LN(405, 387, 387, 368, 368, 368, 387));
+                              LN(405, 387, 387, 368, 368, 368, 387, 387));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sound-area.\n");
         break;
     case 10:
         *adr = iosMallocDebug(ios_partition_sound_semi, asize, "src/FileManager.c",
-                              LN(410, 392, 392, 410, 373, 373, 392));
+                              LN(410, 392, 392, 410, 373, 373, 392, 392));
         PrintLoad(fname, adr, size);
         debug_StdPrintfDummy(" to sound_semi-area.\n");
         break;
@@ -745,8 +745,8 @@ static int file_LoadCDFile(void **adr, char *fname, int area)
     }
 
     if (err != 0) {
-        debug_assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422));
-        __assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422), "FALSE");
+        debug_assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422, 422));
+        __assert("src/FileManager.c", LN(440, 422, 422, 403, 403, 403, 422, 422), "FALSE");
     }
     return size;
 }

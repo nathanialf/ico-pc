@@ -178,7 +178,7 @@ static void disc(const char *slug)
 
 int main(void)
 {
-    static const char *const slugs[] = {"pal", "jpn", "kor", "cn", "ntsc", "aug6", "jun26"};
+    static const char *const slugs[] = {"pal", "jpn", "kor", "cn", "chn", "ntsc", "aug6", "jun26"};
     unsigned i;
 
     for (i = 0; i < sizeof slugs / sizeof slugs[0]; i++) {

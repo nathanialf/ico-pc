@@ -101,7 +101,7 @@ _Static_assert(sizeof(mv_models) / sizeof(mv_models[0]) <= MV_MAX_MODELS,
    PAL's do not) and no column of their own yet: they read pal_id here, which
    is NOT their rows (the viewer's ids on those three discs are owed:
    docs/port/UI.md "Extras > Models"). */
-static const unsigned char mv_id_column[ICO_REGION_COUNT] = {0, 1, 1, 0, 0, 0, 1};
+static const unsigned char mv_id_column[ICO_REGION_COUNT] = {0, 1, 1, 0, 0, 0, 1, 1};
 
 /* the member rows' ids on the disc they were asked for (a region change
    asks again); -2 not asked yet */
@@ -150,6 +150,8 @@ static int memberId(int row)
     return id;
 }
 
+#define MV_CHN_BIRD_ID 1546
+
 int mv_model_id(const MvModel *m)
 {
     int r = ico_region >= 0 && ico_region < ICO_REGION_COUNT ? ico_region : 0;
@@ -161,6 +163,11 @@ int mv_model_id(const MvModel *m)
             }
         }
         return -1;
+    }
+    /* Of the listed models only the bird follows SCCS-40005's three new
+       title models (objLayout[595], modelData[1546]). */
+    if (r == ICO_REGION_CHN && m->nameStr == UI_STR_MV_BIRD) {
+        return MV_CHN_BIRD_ID;
     }
     return mv_id_column[r] ? m->jpn_id : m->pal_id;
 }

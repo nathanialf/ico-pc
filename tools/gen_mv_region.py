@@ -44,7 +44,7 @@ TABLE = ROOT / "port" / "game" / "model_viewer_table.c"
 ROW = re.compile(r"\{(UI_STR_MV_\w+),\s*(\d+),\s*(-?\d+),")
 # the column each non-PAL disc reads (model_viewer_table.c mv_id_column), and
 # the slug whose disc --write may rewrite it from
-COLUMN = {"jpn": "jpn_id", "kor": "jpn_id", "cn": "jpn_id"}
+COLUMN = {"jpn": "jpn_id", "kor": "jpn_id", "cn": "jpn_id", "chn": "jpn_id"}
 COLUMN_OWNER = {"jpn_id": "jpn"}
 
 
@@ -117,6 +117,12 @@ def main():
         named += how == "name"
         placed += how == "place"
         print(f"gen_mv_region: {name}: modelData[{p}] -> [{j}] by {how} ({pal[p][:60]})")
+        if a.region == "chn" and name == "UI_STR_MV_BIRD":
+            # The only listed model after the three extra title models.
+            bird = re.search(r"^#define MV_CHN_BIRD_ID (\d+)$", text, re.M)
+            if not bird:
+                sys.exit(f"gen_mv_region: no MV_CHN_BIRD_ID in {a.table}")
+            col_id = bird.group(1)
         if a.check and int(col_id) != j:
             print(f"gen_mv_region: FAIL {name}: the table's {column} has {col_id}, "
                   f"{a.region} derived {j}")

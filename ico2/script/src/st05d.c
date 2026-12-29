@@ -106,14 +106,14 @@ void actSt05dDoor2(GObj *volatile self)
 
     if (scpTriggerBall(self, boyGObj, 400.0f) != 0 ||
         (girlGObj != 0 && scpTriggerBall(self, girlGObj, 400.0f) != 0)) {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(349, 345, 316, 315), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(349, 345, 316, 315), 0, 0);
         _ACTWait(60);
         door2Down_mes[0].func = actSt05dDoor2DownChk;
         act->mail = door2Down_mes;
         ACTSendMailCorrect(self, PAL_NTSC_AUG6JUN26(430, 397, 393));
         _ACTWait(0);
     } else {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(348, 344, 315, 314), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(348, 344, 315, 314), 0, 0);
         door2Up_mes[0].func = actSt05dDoor2UpChk;
         act->mail = door2Up_mes;
         ACTSendMailCorrect(self, PAL_NTSC_AUG6JUN26(430, 397, 393));
@@ -176,7 +176,7 @@ void actSt05dDoor2UpChk(GObj *volatile self)
 
     ReviveAllCarryableItemsWithNonSleepFrame(60);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(348, 344, 315, 314), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(348, 344, 315, 314), 1, 0);
 
     buf[0] = door2UpChkPos.d[0];
     buf[1] = door2UpChkPos.d[1];
@@ -186,7 +186,7 @@ void actSt05dDoor2UpChk(GObj *volatile self)
     _ACTWait(30);
     soundSeDefPlay(PAL_NTSCAUG6JUN26(1222, 1198), 0, (float *)buf, 1);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN_NTSC_AUG6JUN26(348, 344, 315, 314)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(348, 344, 315, 314)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
@@ -252,7 +252,7 @@ void actSt05dDoor2DownChk(GObj *volatile self)
 
     ReviveAllCarryableItemsWithNonSleepFrame(60);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(349, 345, 316, 315), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(349, 345, 316, 315), 1, 0);
 
     buf[0] = door2UpChkPos.d[0];
     buf[1] = door2UpChkPos.d[1];
@@ -262,7 +262,7 @@ void actSt05dDoor2DownChk(GObj *volatile self)
     _ACTWait(30);
     soundSeDefPlay(PAL_NTSCAUG6JUN26(1222, 1198), 0, (float *)buf, 1);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN_NTSC_AUG6JUN26(349, 345, 316, 315)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(349, 345, 316, 315)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);

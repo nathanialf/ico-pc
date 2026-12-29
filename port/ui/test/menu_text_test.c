@@ -315,10 +315,13 @@ static int inList(const int *list, size_t n, int str)
 
 static int absentOn(int region, int str)
 {
-    if (region == ICO_REGION_JPN || region == ICO_REGION_KOR || region == ICO_REGION_CN) {
-        /* the Asian disc calls the noise level "natural sound effects" */
+    if (region == ICO_REGION_JPN || region == ICO_REGION_KOR || region == ICO_REGION_CN ||
+        region == ICO_REGION_CHN) {
+        /* the Asian disc calls the noise level "natural sound effects"; CHN
+           shares its table */
         return inList(kAbsentAsia, sizeof(kAbsentAsia) / sizeof(int), str) ||
-               (region == ICO_REGION_CN && str == UI_STR_MT_FILM_EFFECT);
+               ((region == ICO_REGION_CN || region == ICO_REGION_CHN) &&
+                str == UI_STR_MT_FILM_EFFECT);
     }
     return inList(kAbsentEnglish, sizeof(kAbsentEnglish) / sizeof(int), str) ||
            (region == ICO_REGION_JUN26 &&
@@ -338,8 +341,8 @@ static int absentOn(int region, int str)
    texture, a strip number of its own; the European disc's rows unchanged */
 static void testDiscTables(void)
 {
-    static const int kWant[] = {ICO_REGION_NTSC, ICO_REGION_AUG6, ICO_REGION_JUN26,
-                                ICO_REGION_JPN,  ICO_REGION_KOR,  ICO_REGION_CN};
+    static const int kWant[] = {ICO_REGION_NTSC, ICO_REGION_AUG6, ICO_REGION_JUN26, ICO_REGION_JPN,
+                                ICO_REGION_KOR,  ICO_REGION_CN,   ICO_REGION_CHN};
 
     enum { kWantCount = (int)(sizeof(kWant) / sizeof(kWant[0])) };
 
@@ -725,6 +728,7 @@ static const struct {
     MT_MARKS(ICO_REGION_NTSC, kMarks_ntsc),   MT_MARKS(ICO_REGION_AUG6, kMarks_aug6),
     MT_MARKS(ICO_REGION_JUN26, kMarks_jun26), MT_MARKS(ICO_REGION_JPN, kMarks_jpn),
     MT_MARKS(ICO_REGION_KOR, kMarks_kor),     MT_MARKS(ICO_REGION_CN, kMarks_cn),
+    MT_MARKS(ICO_REGION_CHN, kMarks_cn),
 #undef MT_MARKS
 };
 
@@ -910,9 +914,9 @@ static void testStrings(void)
         for (int l = 0; l < UI_LANG_COUNT; l++) {
             /* each language's own table, no fallback to English (the
                Japanese table's menu words are the Japanese disc's) */
-            const char *const *tables[UI_LANG_COUNT] = {ui_strings_en, ui_strings_fr, ui_strings_de,
-                                                        ui_strings_it, ui_strings_es, ui_strings_ja,
-                                                        ui_strings_ko, ui_strings_zh};
+            const char *const *tables[UI_LANG_COUNT] = {
+                ui_strings_en, ui_strings_fr, ui_strings_de, ui_strings_it,   ui_strings_es,
+                ui_strings_ja, ui_strings_ko, ui_strings_zh, ui_strings_zh_cn};
             const char *s = tables[l][id];
             CHECK(s != NULL && s[0] != '\0', "item %d: string %d missing in language %d", i, id, l);
             uint32_t cp;
@@ -2104,11 +2108,13 @@ static void testGapFollowsSize(void)
         {UI_SHEET_JA, 5, "ja", "\xE3\x82\xAA\xE3\x83\x97\xE3\x82\xB7\xE3\x83\xA7\xE3\x83\xB3"},
         {UI_SHEET_KO, 4, "ko", "\xEA\xB2\x8C\xEC\x9E\x84\xEC\x9C\xBC\xEB\xA1\x9C"},
         {UI_SHEET_ZH, 2, "zh", "\xE9\x81\xB8\xE9\xA0\x85"},
+        {UI_SHEET_ZH_CN, 2, "zh-cn", "\xE9\x80\x89\xE9\xA1\xB9"},
     };
 
     for (unsigned i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
         float em, wx, gap, bx, by;
         ui_set_sheet_language(k[i].sheet);
+        ui__font_set_language(k[i].sheet);
         ui__menu_ja_geometry(k[i].sheet, &em, &wx, &gap, &bx, &by);
         const float w = ui_measure_menu_text(UI_MENU_TEXT_SIZE, k[i].word);
         const float h = ui_measure_menu_text(UI_MENU_TEXT_SIZE * 0.5f, k[i].word);
@@ -2126,6 +2132,7 @@ static void testGapFollowsSize(void)
               "%s: the word half as wide at half the size (%.3f, %.3f)", k[i].name, (double)h,
               (double)w);
     }
+    ui__font_set_language(UI_LANG_EN);
     ui_set_sheet_language(UI_LANG_EN);
 }
 

@@ -95,6 +95,12 @@ def fail(msg):
     sys.exit(f"gen_ee_layout: {msg}")
 
 
+# SCCS-40005 uses the Asian record types (including its byte-identical
+# motion-def table). Its own member bounds, counts and pointers differ.
+def record_source(slug):
+    return "cn" if slug == "chn" else slug
+
+
 def layout_path(slug):
     return ROOT / f"config/ee_layout.{slug}.txt"
 
@@ -240,7 +246,7 @@ def layout_text(slug, rev):
     cache, lines = {}, []
     recs = schema_records(slug)
     for typ, header in recs:
-        ty = upstream_type(sha, slug, header, typ, cache)
+        ty = upstream_type(sha, record_source(slug), header, typ, cache)
         fields = []
         flatten(ty, "", 0, fields, words=True)
         lines.append(f"record {typ} size=0x{ty.size:X} header={header}")
@@ -259,7 +265,7 @@ def layout_text(slug, rev):
         f"# {product['product']} ({product['disc_id']}): per record type of",
         f"# config/data_schema.{slug}.txt, its size and every field's offset, size and kind.",
         f"# Written by tools/gen_ee_layout.py --version {slug} from upstream's headers with",
-        f"# their VERSION_ blocks resolved for {product['macro']}; types and offsets only, no",
+        f"# their VERSION_ blocks resolved for VERSION_{record_source(slug).upper()}; types and offsets only, no",
         "# disc bytes. Do not edit: rerun the script at each upstream merge.",
         "#   record <type> size=<bytes> header=<path>",
         "#   field <path> off=<offset> size=<element bytes> count=<elements> kind=<kind> ...",
@@ -1075,6 +1081,7 @@ def scan_bits(slug, rev):
     if sha is None:
         fail(f"{rev} is not a commit in this clone")
     tgt, _ = parse_layout(slug)
+    slug = record_source(slug)
     # PAL's MotionDef from upstream's PAL arm (the port's header holds the same)
     cache = {}
     pal_ty = upstream_type(sha, "pal", "ico2/sugipon/include/motionOrientManager.h", "MotionDef", cache)
@@ -1187,7 +1194,7 @@ def bits_text(slug, rows, sha, notes=()):
         f"# config/motion_bits.{slug}.txt -- the bits of MotionDef's bit words (modeBits, flags,",
         f"# flags2) that game code reads by shift or mask, where {product['product']}",
         f"# ({product['disc_id']}) keeps them. Written by tools/gen_ee_layout.py --bits from",
-        f"# upstream's sources: a {product['macro']} block's reads are paired with its PAL arm's,",
+        f"# upstream's sources: a VERSION_{record_source(slug).upper()} block's reads are paired with its PAL arm's,",
         "# read for read; a read outside any block is the same bit on both discs. The named",
         f"# bit-fields map by name (config/ee_layout.{slug}.txt) and are not listed. The loader's",
         "# bit map (ICO_TF_BITMAP, tools/gen_data_desc.py) builds each PAL host word from these.",

@@ -12,10 +12,9 @@ subtitles, drawn as text) and port/game/model_viewer_table.c, and of the corpus
 with the ranges recorded in port/ui/embed_font.cmake (the "# subset:" line,
 Arimo's, the "# subset-ja:" line, Noto Sans JP's subset that
 tools/subset_font_ja.py writes, and the "# subset-ko:" line, Noto Sans KR's
-subset that tools/subset_font_ko.py writes, and the "# subset-zh:" line,
-Noto Sans TC's subset that tools/subset_font_zh.py writes; the Japanese table,
-strings_ja.c, the Korean one, strings_ko.c, and the Chinese one,
-strings_zh.c, must be inside the four together).
+subset that tools/subset_font_ko.py writes, and the "# subset-zh:" and
+"# subset-zh-cn:" lines for Noto Sans TC and SC (tools/subset_font_zh.py).
+All of the tables must be inside the five subsets together.
 The check on the font's own cmap
 is font_coverage (it asks the embedded font for each code point); this one
 runs without a build and names the code points to add to the subset.
@@ -74,9 +73,13 @@ TOKEN = re.compile(r'//[^\n]*|/\*.*?\*/|"((?:[^"\\\n]|\\.)*)"|\'(?:[^\'\\\n]|\\.
                    re.S)
 
 
-def literals(path):
+def literals(path, *, skip_sc_name=False):
     with open(path, encoding="utf-8") as f:
         src = f.read()
+    if skip_sc_name:
+        # Every menu names Simplified Chinese in its own script. Noto Sans SC
+        # supplies this endonym even in locales whose font lacks U+7B80.
+        src = re.sub(r'\[UI_STR_LANG_ZH_CN\]\s*=\s*"[^"]*"', '', src)
     for m in TOKEN.finditer(src):
         if m.group(1) is not None:
             yield decode_c_string(m.group(1))
@@ -120,7 +123,8 @@ def main():
         ranges = cmake_ranges(cmake)
         covered = (parse_ranges(ranges) | parse_ranges(cmake_ranges(cmake, "subset-ja"))
                    | parse_ranges(cmake_ranges(cmake, "subset-ko"))
-                   | parse_ranges(cmake_ranges(cmake, "subset-zh")))
+                   | parse_ranges(cmake_ranges(cmake, "subset-zh"))
+                   | parse_ranges(cmake_ranges(cmake, "subset-zh-cn")))
     except (ValueError, OSError) as e:
         print("font_audit: %s" % e)
         return 2
@@ -138,7 +142,7 @@ def main():
         for lit in literals(p):
             add(lit, os.path.relpath(p, ROOT))
     corpus = sorted(glob.glob(os.path.join(ROOT, "port/ui/test/font_corpus/*.txt")))
-    if len(corpus) < 8:
+    if len(corpus) < 9:
         print("font_audit: %d corpus files, expected one per language" % len(corpus))
         return 1
     for p in corpus:

@@ -43,8 +43,10 @@
 #                          port's Korean text subset is made from
 #                          (tools/subset_font_ko.py); never built or shipped
 #   deps/noto-sans-tc/     Noto Sans TC (SIL OFL 1.1), the variable font the
-#                          port's Chinese text subset is made from
+#                          port's Traditional Chinese subset is made from
 #                          (tools/subset_font_zh.py); never built or shipped
+#   deps/noto-sans-sc/     Noto Sans SC (SIL OFL 1.1), for the Simplified
+#                          Chinese subset (tools/subset_font_zh.py --simplified)
 #   deps/arimo/            Arimo (SIL OFL 1.1), the variable font the port's
 #                          main font subset is made from
 #                          (tools/subset_font_arimo.py); never built or shipped
@@ -79,12 +81,14 @@
 #                    use; -DSDL3_DIR=<dir>/lib/cmake/SDL3 builds against it)
 #   SKIP_SDL3_LINUX=1, SKIP_SDL3_MINGW=1, SKIP_VALIDATION_LAYER=1, SKIP_DXC=1, SKIP_SPIRV_CROSS=1,
 #   SKIP_LIBMPEG2=1, SKIP_LIBCHDR=1, SKIP_NOTO_JP=1, SKIP_NOTO_KR=1, SKIP_NOTO_TC=1,
+#   SKIP_NOTO_SC=1,
 #   SKIP_ARIMO=1, SKIP_APPIMAGE=1, SKIP_FFX=1
 #   APPIMAGETOOL_VERSION, APPIMAGETOOL_SHA256, APPIMAGE_RUNTIME_VERSION,
 #   APPIMAGE_RUNTIME_SHA256 (the host architecture's assets)
 #   NOTO_JP_COMMIT, NOTO_JP_SHA256, NOTO_JP_OFL_SHA256
 #   NOTO_KR_COMMIT, NOTO_KR_SHA256, NOTO_KR_OFL_SHA256
 #   NOTO_TC_COMMIT, NOTO_TC_SHA256, NOTO_TC_OFL_SHA256
+#   NOTO_SC_COMMIT, NOTO_SC_SHA256, NOTO_SC_OFL_SHA256
 #   ARIMO_COMMIT, ARIMO_SHA256
 #   DEB_SNAPSHOT     snapshot.debian.org fallback for the Debian packages
 #   ICO_CMAKE        the CMake used for the SDL3 source build (default: the
@@ -1015,7 +1019,29 @@ else
     echo "$NOTO_TC_COMMIT" > "$NOTO_TC_DIR/.ico-release"
     echo "==> Noto Sans TC at $NOTO_TC_DIR"
 fi
-# --- 8c. Arimo (the port's main font) ------------------------------------------
+# --- 8c. Noto Sans SC (Simplified Chinese) -----------------------------------
+# google/fonts (SIL OFL 1.1) ofl/notosanssc at 2022-12-09. Only regenerating
+# the vendored subset (tools/subset_font_zh.py --simplified) needs the source.
+NOTO_SC_COMMIT="${NOTO_SC_COMMIT:-2894aab31764f10f29c421bdfd2340d3b382d384}"
+NOTO_SC_SHA256="${NOTO_SC_SHA256:-a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da}"
+NOTO_SC_OFL_SHA256="${NOTO_SC_OFL_SHA256:-1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9}"
+NOTO_SC_DIR="$DEST/noto-sans-sc"
+if [[ "${SKIP_NOTO_SC:-0}" == "1" ]]; then
+    echo "==> SKIP_NOTO_SC=1; not fetching Noto Sans SC"
+elif stamped "$NOTO_SC_DIR" "$NOTO_SC_COMMIT"; then
+    echo "==> Noto Sans SC already at $NOTO_SC_DIR"
+else
+    base="https://raw.githubusercontent.com/google/fonts/${NOTO_SC_COMMIT}/ofl/notosanssc"
+    fetch "${base}/NotoSansSC%5Bwght%5D.ttf" "$NOTO_SC_SHA256" "$TMP/NotoSansSC-wght.ttf"
+    fetch "${base}/OFL.txt" "$NOTO_SC_OFL_SHA256" "$TMP/NotoSansSC-OFL.txt"
+    rm -rf "$NOTO_SC_DIR"
+    mkdir -p "$NOTO_SC_DIR"
+    cp "$TMP/NotoSansSC-wght.ttf" "$NOTO_SC_DIR/NotoSansSC[wght].ttf"
+    cp "$TMP/NotoSansSC-OFL.txt" "$NOTO_SC_DIR/OFL.txt"
+    echo "$NOTO_SC_COMMIT" > "$NOTO_SC_DIR/.ico-release"
+    echo "==> Noto Sans SC at $NOTO_SC_DIR"
+fi
+# --- 8d. Arimo (the port's main font) ------------------------------------------
 # google/fonts (SIL OFL 1.1) ofl/arimo/Arimo[wght].ttf at commit
 # d7b3b07542b00e0ec7c48886d305eb8f08ef89d5 (2026-04-27, the file's last
 # change): the source tools/subset_font_arimo.py makes the vendored subset

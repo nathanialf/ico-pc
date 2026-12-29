@@ -73,7 +73,7 @@ for f in "${files[@]}"; do
 done
 
 # --- 2. PS2 boot-ELF naming patterns ---
-ps2_boot_re='(^|/)(SLUS|SLES|SLPS|SLPM|SCUS|SCES|SCPS|PBPX)[-_][0-9A-Za-z._]+'
+ps2_boot_re='(^|/)(SLUS|SLES|SLPS|SLPM|SCUS|SCES|SCPS|SCCS|PBPX)[-_][0-9A-Za-z._]+'
 for f in "${files[@]}"; do
     [[ -z "$f" ]] && continue
     if [[ "$f" =~ $ps2_boot_re ]]; then

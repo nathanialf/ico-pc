@@ -352,7 +352,7 @@ static int motKindMenuProc(void)
     int cur;
 
     dispMotFrameProgress(mot, ForMotionViewer_GetCurrentAnimationFrame(viewObj));
-    ret = PAL_JPNKORCN_NTSCAUG6JUN26(
+    ret = PAL_JPNKORCNCHN_NTSCAUG6JUN26(
         debug_SelectCsvWindowWithLine(ent->name, 10, 70, 6, &motionKind[ent->motFirst], 404, 192, 0,
                                       ent->motLast - ent->motFirst, &motSel, 0),
         debug_SelectCsvWindowWithLine(ent->name, 10, 70, 6, &motionKind[ent->motFirst], 400, 192, 0,

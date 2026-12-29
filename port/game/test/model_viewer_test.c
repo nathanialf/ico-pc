@@ -51,7 +51,8 @@ static int failures;
 #define MODELS_JPN 1621 /* the Japanese disc's (data_schema.jpn.txt model-path) */
 #define LAYOUT_ROWS 3759
 
-static const char *const kLang[UI_LANG_COUNT] = {"en", "fr", "de", "it", "es", "ja", "ko", "zh"};
+static const char *const kLang[UI_LANG_COUNT] = {"en", "fr", "de", "it",   "es",
+                                                 "ja", "ko", "zh", "zh-cn"};
 
 /* the next code point of a UTF-8 string, 0 at the end, -1 if malformed */
 static int32_t next(const char **s)
@@ -98,9 +99,9 @@ static void checkText(int id, const char *what)
         }
         if (l != UI_LANG_EN) {
             /* a translation of its own, not the English fallback */
-            const char *const *table[UI_LANG_COUNT] = {ui_strings_en, ui_strings_fr, ui_strings_de,
-                                                       ui_strings_it, ui_strings_es, ui_strings_ja,
-                                                       ui_strings_ko, ui_strings_zh};
+            const char *const *table[UI_LANG_COUNT] = {
+                ui_strings_en, ui_strings_fr, ui_strings_de, ui_strings_it,   ui_strings_es,
+                ui_strings_ja, ui_strings_ko, ui_strings_zh, ui_strings_zh_cn};
             CHECK(table[l][id] != NULL, "%s (%d): no %s entry", what, id, kLang[l]);
         }
         const char *p = s;
@@ -142,8 +143,8 @@ static void artIds(const char *slug, int ids[3])
         int ids[3];
     } kDiscs[] = {{"pal", {-1, -1, 1595}},      {"jpn", {1577, 1578, 1579}},
                   {"kor", {1577, 1578, 1579}},  {"cn", {1577, 1578, 1579}},
-                  {"ntsc", {1544, 1545, 1546}}, {"aug6", {1539, 1540, 1541}},
-                  {"jun26", {-1, -1, -1}}};
+                  {"chn", {1580, 1581, 1582}},  {"ntsc", {1544, 1545, 1546}},
+                  {"aug6", {1539, 1540, 1541}}, {"jun26", {-1, -1, -1}}};
 
     ids[0] = ids[1] = ids[2] = -1;
     for (size_t i = 0; i < sizeof(kDiscs) / sizeof(kDiscs[0]); i++) {
@@ -386,6 +387,13 @@ int main(int argc, char **argv)
     if (argc > 1) {
         s_slug = argv[1];
         CHECK(ico_region_select(argv[1]) == 0, "the %s region", argv[1]);
+    }
+    if (ico_region == ICO_REGION_CHN) {
+        for (int i = 0; i < mv_modelCount; i++) {
+            if (mv_models[i].nameStr == UI_STR_MV_BIRD) {
+                CHECK(mv_model_id(&mv_models[i]) == 1546, "SCCS-40005 bird");
+            }
+        }
     }
     testMembers();
 

@@ -225,27 +225,27 @@ void actSt08aEne1Chk(GObj *volatile self)
         _ACTWait(1);
     }
 
-    lt_switch_layout(PAL_JPNKORCN(55, 52));
+    lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
     scpBoyControlReadDisable = 1;
-    scpSleepEnemyOne(PAL_JPNKORCN(3757, 3734));
+    scpSleepEnemyOne(PAL_JPNKORCNCHN(3757, 3734));
     gflagOn(72);
     gflagOn(74);
-    stage_SetAnimation(PAL_JPNKORCN(103, 99), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(103, 99), 1, 0);
 
     if (scpTriggerFloorAttr(boyGObj, 0x6000000) == 0 &&
         scpTriggerFloorAttr(boyGObj, 0x1000000) == 0) {
         SetCameraFlag_LwsCutBack();
     }
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN(103, 99)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN(103, 99)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
     scpPlayMot(boyGObj, 0);
     scpBoyControlReadDisable = 0;
-    lt_switch_layout(PAL_JPNKORCN(54, 51));
-    scpWakeupEnemyOne(PAL_JPNKORCN(3757, 3734));
+    lt_switch_layout(PAL_JPNKORCNCHN(54, 51));
+    scpWakeupEnemyOne(PAL_JPNKORCNCHN(3757, 3734));
 }
 
 static void actSt08aEne2Chk_ntsc(GObj *volatile self)
@@ -370,9 +370,9 @@ void actSt08aEne2Chk(GObj *volatile self)
         _ACTWait(1);
     }
 
-    lt_switch_layout(PAL_JPNKORCN(55, 52));
+    lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
     scpBoyControlReadDisable = 1;
-    scpSleepEnemyOne(PAL_JPNKORCN(3757, 3734));
+    scpSleepEnemyOne(PAL_JPNKORCNCHN(3757, 3734));
     gflagOff(391);
     gflagOn(73);
     gflagOn(75);
@@ -388,22 +388,22 @@ void actSt08aEne2Chk(GObj *volatile self)
     Generator_Delete(scpSearchGobj(338));
     Generator_Delete(scpSearchGobj(339));
 
-    stage_SetAnimation(PAL_JPNKORCN(104, 100), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(104, 100), 1, 0);
 
     if (scpTriggerFloorAttr(boyGObj, 0x5000000) == 0) {
         SetCameraFlag_LwsCutBack();
     }
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN(104, 100)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN(104, 100)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
     iosPadActRequestEnable = save;
     scpPlayMot(boyGObj, 0);
-    lt_switch_layout(PAL_JPNKORCN(54, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN(54, 51));
     scpBoyControlReadDisable = 0;
-    scpWakeupEnemyOne(PAL_JPNKORCN(3757, 3734));
+    scpWakeupEnemyOne(PAL_JPNKORCNCHN(3757, 3734));
 }
 
 static void actSt08aDoorUp_ntsc(GObj *volatile self)
@@ -474,7 +474,7 @@ void actSt08aDoorUp(GObj *volatile self)
     }
     GProc *th;
 
-    lt_switch_layout(PAL_JPNKORCN(55, 52));
+    lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
     gflagOn(71);
     scpSleepEnemyAll();
 
@@ -496,7 +496,7 @@ void actSt08aDoorUp(GObj *volatile self)
         while (lt_fade_status() != 2) {
             _ACTWait(1);
         }
-        stage_SetAnimation(PAL_JPNKORCN(105, 101), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN(105, 101), 0, -1);
         scpFadeIn(3.0f);
         if (doorUpDone == 0) {
             soundSeDefPlay(1222, 0, 0, 1);
@@ -506,7 +506,7 @@ void actSt08aDoorUp(GObj *volatile self)
     SetWayGroupActive(11, 1);
     scpWakeupEnemyAll();
     scpBoyControlReadDisable = 0;
-    lt_switch_layout(PAL_JPNKORCN(54, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN(54, 51));
 }
 
 /* .sdata: the scene's stream handle. */
@@ -520,23 +520,23 @@ static void actSt08aHasiUpSub(GObj *volatile self)
         _ACTWait(1);
     }
 
-    stage_SetAnimation(PAL_JPNKORCN(106, 102), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(106, 102), 1, 0);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(106, 102), 30, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(106, 102), 30, 0) == 0) {
         _ACTWait(1);
     }
 
     _ACTWait(1);
     AdpcmPlay(st08a_adpcm->stream);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(106, 102), 180, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(106, 102), 180, 0) == 0) {
         _ACTWait(1);
     }
 
     _ACTWait(1);
     iosPadActRequest(boyPad, 17);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN(106, 102)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN(106, 102)) == 0) {
         _ACTWait(1);
     }
 
@@ -549,7 +549,7 @@ static void actSt08aHasiUp(GObj *volatile self)
 {
     GProc *th;
 
-    lt_switch_layout(PAL_JPNKORCN(55, 52));
+    lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
     gflagOn(79);
     SetWayGroupActive(30, 1);
     scpSleepEnemyAll();
@@ -577,14 +577,14 @@ static void actSt08aHasiUp(GObj *volatile self)
         while (lt_fade_status() != 2) {
             _ACTWait(1);
         }
-        stage_SetAnimation(PAL_JPNKORCN(106, 102), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN(106, 102), 0, -1);
         scpFadeIn(3.0f);
     }
 
     scpWakeupEnemyAll();
     scpSearchGobj(369)->active = 0;
     scpBoyControlReadDisable = 0;
-    lt_switch_layout(PAL_JPNKORCN(54, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN(54, 51));
 }
 
 static void actSt08aTorchOnChk(GObj *volatile self)
@@ -650,14 +650,14 @@ void actSt08aDoor(GObj *volatile self)
     _ACTWait(1);
 
     if (gflagChk(PAL_NTSCAUG6_JUN26(71, 67, 66)) == 0) {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(105, 101, 91, 90, 81), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(105, 101, 91, 90, 81), 0, 0);
         door_mes[0].func = actSt08aDoorMain;
         act->mail = door_mes;
         ACTSendMailCorrect(self, PAL_NTSC_AUG6_JUN26(430, 397, 393, 377));
         _ACTWait(0);
     } else {
         SetWayGroupActive(11, 1);
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(105, 101, 91, 90, 81), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(105, 101, 91, 90, 81), 0, -1);
     }
 }
 
@@ -869,13 +869,13 @@ void actSt08aHasi(GObj *volatile self)
     _ACTWait(1);
 
     if (gflagChk(79) == 0) {
-        stage_SetAnimation(PAL_JPNKORCN(106, 102), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN(106, 102), 0, 0);
         hasi_mes[0].func = actSt08aHasiMain;
         act->mail = hasi_mes;
         ACTSendMailCorrect(self, 430);
         _ACTWait(0);
     } else {
-        stage_SetAnimation(PAL_JPNKORCN(106, 102), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN(106, 102), 0, -1);
         scpSearchGobj(369)->active = 0;
         SetWayGroupActive(30, 1);
     }
@@ -901,10 +901,10 @@ void actSt08aInit(void)
     scpSetCageVelocityFriction(PAL_NTSC_AUG6_JUN26(364, 335, 334, 326), f);
 
     if (gflagChk(PAL_NTSCAUG6_JUN26(80, 73, 71)) != 0) {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(370, 366, 335, 334, 301), 0, 510);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(370, 366, 335, 334, 301), 0, 510);
         scpSearchGobj(PAL_NTSC_AUG6_JUN26(365, 336, 335, 327))->active = 0;
     } else {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(370, 366, 335, 334, 301), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(370, 366, 335, 334, 301), 0, 0);
         scpSearchGobj(PAL_NTSC_AUG6_JUN26(364, 335, 334, 326))->active = 0;
     }
 }
@@ -938,14 +938,14 @@ static void actSt08aDoorUpSub(GObj *volatile self)
 {
     _ACTWait(60);
 
-    stage_SetAnimation(PAL_JPNKORCN(105, 101), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(105, 101), 1, 0);
 
     soundSeDefPlay(1221, 0, door_up_sound_pos, 1);
     _ACTWait(30);
     doorUpDone = 1;
     soundSeDefPlay(1222, 0, door_up_sound_pos, 1);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN(105, 101)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN(105, 101)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
@@ -960,18 +960,18 @@ void actSt08aIntroChk(GObj *volatile self)
         _ACTWait(1);
     }
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(55, 52, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(55, 52, 51));
     scpBoyControlReadDisable = 1;
 
     gflagOn(PAL_NTSCAUG6JUN26(76, 72));
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(135, 131, 115, 114), 1, 0);
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN_NTSC_AUG6JUN26(135, 131, 115, 114)) == 0) {
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(135, 131, 115, 114), 1, 0);
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(135, 131, 115, 114)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(54, 51, 50));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(54, 51, 50));
     scpBoyControlReadDisable = 0;
 }
 

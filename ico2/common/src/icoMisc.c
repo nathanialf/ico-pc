@@ -289,8 +289,8 @@ static void disp_memory_partition_bar(void)
                         buf,
                         "DISP_MEMORY_PARTITION_BAR():\n\tINVALID MEMORY FREE AREA INDICATED IN PARTITION \"%s\"\n\tMALLOCED MEMORY'S NEXT_FREE: %p\n",
                         p->name, e);
-                    debug_assertMessage(__FILE__, LN(609, 609, 609, 572, 566, 566, 609), buf);
-                    __assert(__FILE__, LN(609, 609, 609, 572, 566, 566, 609), "e");
+                    debug_assertMessage(__FILE__, LN(609, 609, 609, 572, 566, 566, 609, 609), buf);
+                    __assert(__FILE__, LN(609, 609, 609, 572, 566, 566, 609, 609), "e");
                 }
             } while (e != 0);
         }
@@ -588,7 +588,7 @@ void ExecIcoMisc(void)
         ExecGameOverEffect();
         seEnvMute = 0;
     } else {
-        if (current_layout_id == PAL_JPNKORNTSCAUG6JUN26CN(28, 25)) {
+        if (current_layout_id == PAL_JPNKORNTSCAUG6JUN26CNCHN(28, 25)) {
             seEnvMute = 1;
         }
         if (seEnvMute != 0) {
@@ -621,12 +621,12 @@ void ExecIcoMisc(void)
     if (fall_death_active != 0) {
         if (boyGObj != 0) {
             if (GOBJ_SUB(boyGObj)->ctrl.fallHeight > 1000.0f) {
-                lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(62, 59, 58));
+                lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(62, 59, 58));
             }
         }
         if (girlGObj != 0) {
             if (GOBJ_SUB(girlGObj)->ctrl.fallHeight > 1000.0f) {
-                lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(62, 59, 58));
+                lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(62, 59, 58));
             }
         }
     }

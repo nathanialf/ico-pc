@@ -58,6 +58,7 @@ static const struct {
     {ICO_REGION_AUG6, "the August 2001 preview", 3, 2},
     {ICO_REGION_JUN26, "the June 2001 demo", 3, 2},
     {ICO_REGION_CN, "the Asian disc", 1, 1},
+    {ICO_REGION_CHN, "the mainland Chinese disc", 1, 1},
 };
 
 #define DISCS ((int)(sizeof kDisc / sizeof kDisc[0]))

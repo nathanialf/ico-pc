@@ -137,6 +137,19 @@ static const Sym syms_cn[] = {
 };
 #endif
 
+#ifdef ICO_TABLES_TEST_CHN
+#define X(name) extern char ico_ref_chn_##name[];
+ICO_TABLE_SYMBOLS(X)
+#undef X
+extern const char *const ico_ref_chn_absent[];
+
+static const Sym syms_chn[] = {
+#define X(name) {#name, name, ico_ref_chn_##name},
+    ICO_TABLE_SYMBOLS(X)
+#undef X
+};
+#endif
+
 typedef struct RefSet {
     const char *slug;
     const Sym *syms;
@@ -161,6 +174,9 @@ static const RefSet ref_sets[] = {
 #endif
 #ifdef ICO_TABLES_TEST_CN
     {"cn", syms_cn, ico_ref_cn_absent},
+#endif
+#ifdef ICO_TABLES_TEST_CHN
+    {"chn", syms_chn, ico_ref_chn_absent},
 #endif
     {NULL, NULL, NULL},
 };

@@ -198,7 +198,7 @@ static int checkFieldContact(GObj *self, float lim)
     int r;
 
     GetRootPosition(pos, self);
-    if (ICO_JPNKORNTSCAUG6JUN26CN) {
+    if (ICO_JPNKORNTSCAUG6JUN26CNCHN) {
         GetLowerPlaneCollision(&w, pos);
     } else {
         CopyVector(v, pos);
@@ -775,10 +775,10 @@ static void initWheels_aug6(GObj *self, SObjSimpleSetting *lay)
         }
         w->wheelDObj->nodeMtx = 0;
         w->wheelDObj->nodeQuat = 0;
-        w->wheelDObj->nodeMtx = (ICO_WORD)iosMallocDebug(ios_partition_seki, 128, __FILE__,
-                                                         LN(560, 557, 557, 560, 536, 536, 557));
-        w->wheelDObj->nodeQuat = (ICO_WORD)iosMallocDebug(ios_partition_seki, 32, __FILE__,
-                                                          LN(560, 557, 557, 560, 536, 536, 557));
+        w->wheelDObj->nodeMtx = (ICO_WORD)iosMallocDebug(
+            ios_partition_seki, 128, __FILE__, LN(560, 557, 557, 560, 536, 536, 557, 557));
+        w->wheelDObj->nodeQuat = (ICO_WORD)iosMallocDebug(
+            ios_partition_seki, 32, __FILE__, LN(560, 557, 557, 560, 536, 536, 557, 557));
         w->wheelDObj->nodeNum = 2;
         if (w->wheelDObj->nodes != 0) {
             iosFree((void *)(ICO_PHYS(ICO_ADDR(w->wheelDObj->nodes))));
@@ -867,7 +867,7 @@ static void initWheels(GObj *self, SObjSimpleSetting *lay)
     int i;
 
     if (objLayout[self->labelId].accessary == 26 ||
-        accessary[GOBJ_SUB(self)->accessary].model == PAL_JPNKORCN(0x610, 1548)) {
+        accessary[GOBJ_SUB(self)->accessary].model == PAL_JPNKORCN_CHN(0x610, 1548, 1551)) {
         w->wheelDObj = 0;
     } else {
         w->wheelDObj = CSVSYSTEM_InitDObj(accessary[GOBJ_SUB(self)->accessary].model, lay);
@@ -879,16 +879,16 @@ static void initWheels(GObj *self, SObjSimpleSetting *lay)
         }
         w->wheelDObj->nodeMtx = 0;
         w->wheelDObj->nodeQuat = 0;
-        w->wheelDObj->nodeMtx = (ICO_WORD)iosMallocDebug(ios_partition_seki, 128, __FILE__,
-                                                         LN(560, 557, 557, 560, 536, 536, 557));
-        w->wheelDObj->nodeQuat = (ICO_WORD)iosMallocDebug(ios_partition_seki, 32, __FILE__,
-                                                          LN(560, 557, 557, 560, 536, 536, 557));
+        w->wheelDObj->nodeMtx = (ICO_WORD)iosMallocDebug(
+            ios_partition_seki, 128, __FILE__, LN(560, 557, 557, 560, 536, 536, 557, 557));
+        w->wheelDObj->nodeQuat = (ICO_WORD)iosMallocDebug(
+            ios_partition_seki, 32, __FILE__, LN(560, 557, 557, 560, 536, 536, 557, 557));
         w->wheelDObj->nodeNum = 2;
         if (w->wheelDObj->nodes != 0) {
             iosFree((void *)(ICO_PHYS(ICO_ADDR(w->wheelDObj->nodes))));
         }
         w->wheelDObj->nodes = iosMallocDebug(ios_partition_seki, 160, __FILE__,
-                                             LN(560, 557, 557, 560, 536, 536, 557));
+                                             LN(560, 557, 557, 560, 536, 536, 557, 557));
 
         for (i = 0; i < 2; i++) {
             {
@@ -2270,7 +2270,7 @@ static void execFloating(GObj *self)
     GOBJ_SUB(self)->root.move[1] += GetTableSin(w->floatPhase) * 0.1f;
     w->floatPhase += 2048;
     w->charHit = 0;
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         if (w->floatPhase == 0) {
             CopyVector(cw.pt[0], pos);
             cw.pt[0][1] = w->waterHeight[0];
@@ -2585,14 +2585,14 @@ static void action(GObj *self)
             v.f[2] = 1.0f;
             _ApplyMatrix(GOBJ_SUB(self)->ctrl.dir, (void *)GOBJ_SUB(self)->nodeMtx, &v);
         }
-        if (!ICO_JPNKORCN) {
+        if (!ICO_JPNKORCNCHN) {
             CopyVector(GOBJ_SUB(self)->root.move, ZeroVector);
         }
         break;
     case 1:
     case 6:
         execAutoMove(self);
-        if (!ICO_JPNKORCN) {
+        if (!ICO_JPNKORCNCHN) {
             CopyVector(GOBJ_SUB(self)->root.move, ZeroVector);
         }
         break;
@@ -2602,7 +2602,7 @@ static void action(GObj *self)
         break;
     case 4:
         playBoxAnimation(self, v.f);
-        if (!ICO_JPNKORCN) {
+        if (!ICO_JPNKORCNCHN) {
             CopyVector(GOBJ_SUB(self)->root.move, ZeroVector);
         }
         break;
@@ -2612,7 +2612,7 @@ static void action(GObj *self)
     case -1:
     default:
         debug_StdPrintfDummy("box die!!!\n");
-        if (!ICO_JPNKORCN) {
+        if (!ICO_JPNKORCNCHN) {
             CopyVector(GOBJ_SUB(self)->root.move, ZeroVector);
         }
         break;
@@ -3064,13 +3064,13 @@ static int moveBoxAutoMatic(GObj *self, int dir)
         break;
     case 1:
         memset(v, 0, 16);
-        v[2] = PAL_JPNKORCN(w * 0.5f, 0.5f);
+        v[2] = PAL_JPNKORCNCHN(w * 0.5f, 0.5f);
         p->friction = 0.98f;
         AddVectorXYZ(p->vel, p->vel, v);
         break;
     case -1:
         memset(v2, 0, 16);
-        v2[2] = PAL_JPNKORCN(w * -0.5f, -0.5f);
+        v2[2] = PAL_JPNKORCNCHN(w * -0.5f, -0.5f);
         p->friction = 0.98f;
         AddVectorXYZ(p->vel, p->vel, v2);
         break;
@@ -3502,7 +3502,7 @@ static unsigned char boxSerial = 0; /* derived name */
 static BoxWork *InitBoxGeo_ntsc(GObj *self, SObjSimpleSetting *lay)
 {
     BoxWork *w = iosMallocDebug(ios_partition_sugipon, ICO_MAX_SIZE(BoxWork, 416), __FILE__,
-                                LN(2017, 2003, 2003, 1964, 1905, 1905, 2003));
+                                LN(2017, 2003, 2003, 1964, 1905, 1905, 2003, 2003));
     GObj *o;
     GObj *g;
     int sub;
@@ -3670,7 +3670,7 @@ static BoxWork *InitBoxGeo_jun26(GObj *self, SObjSimpleSetting *lay)
 static BoxWork *InitBoxGeo_aug6(GObj *self, SObjSimpleSetting *lay)
 {
     BoxWork *w = iosMallocDebug(ios_partition_sugipon, ICO_MAX_SIZE(BoxWork, 416), __FILE__,
-                                LN(2017, 2003, 2003, 1964, 1905, 1905, 2003));
+                                LN(2017, 2003, 2003, 1964, 1905, 1905, 2003, 2003));
     GObj *o;
     int sub;
 
@@ -3761,7 +3761,7 @@ BoxWork *InitBoxGeo(GObj *self, SObjSimpleSetting *lay)
         return InitBoxGeo_aug6(self, lay);
     }
     BoxWork *w = iosMallocDebug(ios_partition_sugipon, ICO_MAX_SIZE(BoxWork, 416), __FILE__,
-                                LN(2017, 2003, 2003, 1964, 1905, 1905, 2003));
+                                LN(2017, 2003, 2003, 1964, 1905, 1905, 2003, 2003));
     GObj *o;
     GObj *g;
     int sub;

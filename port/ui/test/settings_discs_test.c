@@ -60,6 +60,7 @@ static const Expect kExpect[] = {
     {"aug6", 0, 0, 1, 0, 1, 1, 1, 348, {1, 1, 0, 1}, 1, 0, 0, ICO_TOUGHNESS_AMERICAN, 1, 0, 0},
     {"jun26", 0, 0, 1, 0, 1, 0, 1, 333, {0, 0, 0, 0}, 0, 0, 0, ICO_TOUGHNESS_ORIGINAL, 0, 0, 0},
     {"cn", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
+    {"chn", 0, 0, 0, 1, 0, 1, 1, 382, {1, 1, 0, 1}, 1, 1, 1, ICO_TOUGHNESS_THIRD_JOURNEY, 1, 1, 1},
 };
 
 /* Extras > Unused content through the program's CPU side (unused_content.c:
@@ -261,11 +262,12 @@ static void checkTitleRows(const Expect *e)
         /* the game's English (the fixture's word 2) on the European disc,
            the disc's own language in its own words on the others */
         const int own = ico_region_cur()->ui_lang_default;
-        const char *want = e->language         ? "English"
-                           : own == UI_LANG_JA ? "日本語"
-                           : own == UI_LANG_KO ? "한국어"
-                           : own == UI_LANG_ZH ? "繁體中文"
-                                               : "English";
+        const char *want = e->language            ? "English"
+                           : own == UI_LANG_JA    ? "日本語"
+                           : own == UI_LANG_KO    ? "한국어"
+                           : own == UI_LANG_ZH    ? "繁體中文"
+                           : own == UI_LANG_ZH_CN ? "简体中文"
+                                                  : "English";
         CHECK(ui_settings_opt_shown(UI_OPT_LANGUAGE) &&
                   strcmp(ui_settings_value_text(UI_OPT_LANGUAGE), want) == 0,
               "%s title: Language %d, %s, want %s", e->slug, ui_settings_opt_shown(UI_OPT_LANGUAGE),
@@ -490,6 +492,15 @@ int main(int argc, char **argv)
                   ico_region_cur()->has_game_language == e->language &&
                   ico_region_cur()->gflag_new_game == e->startFlag,
               "%s: the region row's fields as the matrix says", slug);
+        if (strcmp(slug, "cn") == 0) {
+            CHECK(ico_region_cur()->ui_lang_default == UI_LANG_ZH &&
+                      ico_region_cur()->menu_sheet == UI_SHEET_ZH,
+                  "cn: Traditional Chinese default and sheet");
+        } else if (strcmp(slug, "chn") == 0) {
+            CHECK(ico_region_cur()->ui_lang_default == UI_LANG_ZH_CN &&
+                      ico_region_cur()->menu_sheet == UI_SHEET_ZH_CN,
+                  "chn: Simplified Chinese default and sheet");
+        }
         checkTitleRows(e);
         checkHintRemap(e);
         checkPauseRows(e);

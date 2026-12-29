@@ -965,7 +965,7 @@ void BoyGeo(GObj *gobj)
     synchronizeMotionOutputOriginForGirl(gobj);
     execClothes(gobj);
     ExecuteSlipProc(gobj);
-    SetActressLight(gobj, 35, 44, PAL_JPNKORCN(471, 467));
+    SetActressLight(gobj, 35, 44, PAL_JPNKORCNCHN(471, 467));
     if (CylinderCollision(gobj, 4, 50.0f, 50.0f, 0.7f) != 0) {
         iosOmSendMail(gobj, 6, gobj);
     }
@@ -1083,7 +1083,7 @@ void BoyDL(GObj *gobj)
         GetRootPosition(pos, gobj);
         GetRootQuaternion(quat, gobj);
         RotQuaternionY(quat, -32768);
-        r = (int)stage_PlayBgAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(488, 484, 424, 423),
+        r = (int)stage_PlayBgAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(488, 484, 424, 423),
                                        (float)w->stoneAnim, pos, quat);
         if (systemStatus[5] == 0 && r != -1) {
             w->stoneAnim = r;

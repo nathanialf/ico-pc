@@ -84,6 +84,7 @@ const char *const
                 [UI_STR_DISC_AUG6] = "Preview 2001-08",
                 [UI_STR_DISC_JUN26] = "Demo 2001-06",
                 [UI_STR_DISC_CN] = "Asia (SCPS-55001)",
+                [UI_STR_DISC_CHN] = "중국판 (SCCS-40005)",
                 [UI_STR_REMAP_KEYBOARD] = "키보드",
                 [UI_STR_REMAP_GAMEPAD] = "게임패드",
                 [UI_STR_REMAP_HINT] = "×: 변경    □: 지우기    △: 돌아가기",
@@ -694,6 +695,7 @@ const char *const
                 [UI_STR_BACKUP_WHY_NO_SPACE] = "기기의 남은 공간이 부족합니다.",
                 [UI_STR_LANG_KO] = "한국어",
                 [UI_STR_LANG_ZH] = "繁體中文",
+                [UI_STR_LANG_ZH_CN] = "简体中文",
                 /* Controls > Touch screen and the touch layout editor */
                 [UI_STR_SECTION_TOUCH] = "터치 화면",
                 [UI_STR_OPT_TOUCH_EDIT] = "배치 변경",

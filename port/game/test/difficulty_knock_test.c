@@ -1039,7 +1039,7 @@ static void test_hooks(void)
             CHECK(count_of(b, "if (!ico_gs_knock_game_over_take(why)) {") == 1);
             CHECK(count_of(b, "if (ICO_JUN26) {") == 1);
             CHECK(count_of(b, "ico_gs_signal_game_over_once();") == 1);
-            CHECK(count_of(b, "lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(62, 59, 58));") == 1);
+            CHECK(count_of(b, "lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(62, 59, 58));") == 1);
             CHECK(count_of(b, "ACT_LAYOUT_GAMEOVER();") == 1);
             CHECK(count_of(b, "enable_game_pause") == 0 &&
                       count_of(b, "scpBoyControlReadDisable") == 0,
@@ -1049,7 +1049,7 @@ static void test_hooks(void)
         /* the layout is ACT_LAYOUT_GAMEOVER's own */
         b = body_of(t, "void ACT_LAYOUT_GAMEOVER(void)");
         CHECK(b != NULL &&
-              strstr(b, "lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(62, 59, 58));") != NULL);
+              strstr(b, "lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(62, 59, 58));") != NULL);
         free(b);
         /* a mail took him out of the act: the game over at once */
         b = body_of(t, "inline void actAfterDown(GObj *volatile self)\n{"); /* not the prototype */

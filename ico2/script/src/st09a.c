@@ -148,9 +148,9 @@ SqEntry *st09a_brg = 0;
 void actSt09aInit(void)
 {
     if (gflagChk(PAL_NTSCAUG6_JUN26(86, 79, 77)) == 0) {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(378, 374, 343, 342, 309), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(378, 374, 343, 342, 309), 0, 0);
     } else {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(378, 374, 343, 342, 309), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(378, 374, 343, 342, 309), 0, -1);
     }
 }
 
@@ -161,16 +161,16 @@ void actSt09aElvDown(GObj *volatile self)
        the animation wait and read again for soundSeDefStop */
     volatile int se;
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(55, 52, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(55, 52, 51));
     LockForceGroundParent(boyGObj);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 1, 0);
 
     se = soundSeDefPlay(PAL_NTSCAUG6_JUN26(1217, 1193, 1167), 0, 0, 1);
 
     gflagOn(PAL_NTSCAUG6_JUN26(83, 76, 74));
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 210,
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 210,
                                      1) == 0) {
         _ACTWait(1);
     }
@@ -180,7 +180,7 @@ void actSt09aElvDown(GObj *volatile self)
 
     UnlockForceGroundParent(boyGObj);
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(54, 51, 50));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(54, 51, 50));
 
     elvDown_mes[0].func = actSt09aElvMain;
     act->mail = elvDown_mes;
@@ -272,7 +272,7 @@ void actSt09aBrgDown(GObj *volatile self)
     }
     GProc *th;
 
-    lt_switch_layout(PAL_JPNKORCN(55, 52));
+    lt_switch_layout(PAL_JPNKORCNCHN(55, 52));
     gflagOn(86);
     scpAdpcmPlayRequestFunc(90, &st09a_brg, 1, 1, 1);
 
@@ -301,7 +301,7 @@ void actSt09aBrgDown(GObj *volatile self)
             _ACTWait(1);
         }
 
-        stage_SetAnimation(PAL_JPNKORCN(378, 374), 0, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN(378, 374), 0, -1);
         scpFadeIn(5.0f);
 
         while (scpFadeChk() != 0) {
@@ -309,7 +309,7 @@ void actSt09aBrgDown(GObj *volatile self)
         }
     }
     scpBoyControlReadDisable = 0;
-    lt_switch_layout(PAL_JPNKORCN(54, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN(54, 51));
 }
 
 void actSt09aElv(GObj *volatile self)
@@ -320,9 +320,9 @@ void actSt09aElv(GObj *volatile self)
     _ACTWait(1);
 
     if (gflagChk(PAL_NTSCAUG6_JUN26(83, 76, 74)) != 0) {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 0, 210);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 0, 210);
     } else {
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 0, 0);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 0, 0);
     }
 
     elv_mes[0].func = actSt09aElvMain;
@@ -367,7 +367,7 @@ void actSt09aSekizo(GObj *volatile self)
     } else if (ICO_AUG6JUN26) {
         scpSekizou(self, 77, 340, 0, 18, -1350.0f, -100.0f, 1515.0f, -1450.0f, -100.0f, 1515.0f);
     } else {
-        scpSekizou(self, 84, PAL_JPNKORCN(376, 372), 0, 18, -1350.0f, -100.0f, 1515.0f, -1450.0f,
+        scpSekizou(self, 84, PAL_JPNKORCNCHN(376, 372), 0, 18, -1350.0f, -100.0f, 1515.0f, -1450.0f,
                    -100.0f, 1515.0f);
     }
 }
@@ -477,15 +477,15 @@ void actSt09aElvUp(GObj *volatile self)
        the animation wait and read again for soundSeDefStop */
     volatile int se;
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(55, 52, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(55, 52, 51));
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 1, 211);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 1, 211);
 
     se = soundSeDefPlay(PAL_NTSCAUG6_JUN26(1217, 1193, 1167), 0, 0, 1);
 
     gflagOff(PAL_NTSCAUG6_JUN26(83, 76, 74));
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 420,
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(375, 371, 340, 339, 306), 420,
                                      1) == 0) {
         _ACTWait(1);
     }
@@ -493,7 +493,7 @@ void actSt09aElvUp(GObj *volatile self)
 
     soundSeDefStop(se);
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(54, 51, 50));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(54, 51, 50));
 
     elvUp_mes[0].func = actSt09aElvMain;
     act->mail = elvUp_mes;
@@ -508,20 +508,21 @@ void actSt09aSekizoEvent(int x)
 
 void actSt09aIntroChk(GObj *volatile self)
 {
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(55, 52, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(55, 52, 51));
     gflagOn(PAL_NTSCAUG6_JUN26(85, 78, 76));
 
     scpBoyControlReadDisable = 1;
     _ACTWait(1);
 
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6_JUN26(377, 373, 342, 341, 308), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(377, 373, 342, 341, 308), 1, 0);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN_NTSC_AUG6_JUN26(377, 373, 342, 341, 308)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(377, 373, 342, 341, 308)) ==
+           0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(54, 51, 50));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(54, 51, 50));
 
     scpBoyControlReadDisable = 0;
 }
@@ -556,23 +557,23 @@ void actSt09aBrgSwitch(GObj *volatile self)
 
 static void actSt09aBrgDownSub(GObj *volatile self)
 {
-    stage_SetAnimation(PAL_JPNKORCN(378, 374), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(378, 374), 1, 0);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(378, 374), 115, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(378, 374), 115, 0) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
     iosPadActRequest(boyPad, 17);
 
-    while (stage_CheckAnimationFrame(PAL_JPNKORCN(378, 374), 165, 0) == 0) {
+    while (stage_CheckAnimationFrame(PAL_JPNKORCNCHN(378, 374), 165, 0) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);
 
     iosPadActRequest(boyPad, 16);
 
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN(378, 374)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN(378, 374)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);

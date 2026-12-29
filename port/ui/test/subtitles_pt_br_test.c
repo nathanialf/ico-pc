@@ -205,10 +205,11 @@ static void testLanguageRowOther(void)
     const char *slug = ico_region_cur()->slug;
     const int own = ico_region_cur()->ui_lang_default;
     const int sheet = ico_region_cur()->menu_sheet;
-    const char *ownName = own == UI_LANG_JA   ? "日本語"
-                          : own == UI_LANG_KO ? "한국어"
-                          : own == UI_LANG_ZH ? "繁體中文"
-                                              : "English";
+    const char *ownName = own == UI_LANG_JA      ? "日本語"
+                          : own == UI_LANG_KO    ? "한국어"
+                          : own == UI_LANG_ZH    ? "繁體中文"
+                          : own == UI_LANG_ZH_CN ? "简体中文"
+                                                 : "English";
     static const int kText[4] = {-1, UI_LANG_RU_BOBTTZ, UI_LANG_RU_COBRA838, UI_LANG_PT_BR};
     static const char *const kName[4] = {NULL, "Русский (bob-ttz)", "Русский (cobra838)",
                                          "Português (Brasil) (ichagas7)"};
@@ -257,7 +258,7 @@ static void testLanguageRowOther(void)
         ui_settings_apply_language();
     }
     /* entry 0 again: the key cleared, the disc's own language */
-    CHECK(ui_get_language() == (UiLang)own && ui_menu_words_language(sheet) == (UiLang)sheet &&
+    CHECK(ui_get_language() == (UiLang)own && ui_menu_words_language(sheet) == (UiLang)own &&
               ui_subtitle_words(1, 0) == NULL,
           "%s: wraps to the disc's own language, the key cleared", slug);
     ui_settings_step(UI_OPT_LANGUAGE, -1);

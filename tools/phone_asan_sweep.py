@@ -73,7 +73,7 @@ import phone_run  # noqa: E402  (the Phone, the config's copy and put)
 
 APP = phone_run.APP
 ASAN_DIR = "files/asan"  # in the app's data folder (the wrap script's DATA)
-DISCS = ("pal", "ntsc", "jpn", "kor", "cn", "aug6", "jun26")
+DISCS = ("pal", "ntsc", "jpn", "kor", "cn", "chn", "aug6", "jun26")
 APIS = ("opengles", "vulkan")
 FIRST_PAIRS = ((3, 5), (4, 5), (5, 3), (5, 4))
 ASAN_ERROR = re.compile(r"ERROR: AddressSanitizer: ([A-Za-z0-9_-]+)")

@@ -8,6 +8,7 @@ The targets:
     jpn    Japanese retail, SCPS-11003 (1.02)   SCPS_110.03
     kor    Korean retail, SCPS-56001            SCPS_560.01
     cn     Asian retail, SCPS-55001             SCPS_550.01
+    chn    Mainland Chinese, SCCS-40005         SCCS_400.05
     ntsc   USA retail, SLUS-20218               SCUS_971.13
     aug6   Aug-6-2001 prototype                 SCUS_971.13
     jun26  Jun-26-2001 demo, on the US          CUS97113/SCPS_000.00
@@ -36,7 +37,7 @@ import sys
 from pathlib import Path
 
 # Detection order.
-VERSIONS = ("pal", "jpn", "kor", "cn", "ntsc", "aug6", "jun26")
+VERSIONS = ("pal", "jpn", "kor", "cn", "ntsc", "aug6", "jun26", "chn")
 
 # Per-target disc image.
 #   region  : how messages describe the disc
@@ -85,6 +86,14 @@ DISCS = {
         "image": "Ico_CN.iso",
         "cue": "",
         # The Asian (Traditional Chinese) disc ships no map or listing.
+        "extras": ("SYSTEM.CNF",),
+    },
+    "chn": {
+        "region": "Mainland Chinese retail",
+        "product": "SCCS-40005",
+        "where": "China",
+        "image": "Ico_CHN.iso",
+        "cue": "",
         "extras": ("SYSTEM.CNF",),
     },
     "ntsc": {

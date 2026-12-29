@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List and append the string ids a community translation table does not carry yet.
 
-The community translation tables (port/ui/strings_*.c beyond the eight required
+The community translation tables (port/ui/strings_*.c beyond the nine required
 languages) are designated-initialiser tables: an id left out is NULL, which the
 program shows in English.  A new id therefore never breaks them, and nothing told a
 translator which rows are new.  This tool lists the ids absent from each community
@@ -18,8 +18,8 @@ enum that starts with an id) would make --write append a duplicate initialiser.
   python3 -I tools/strings_sync.py --write --since v0.11.2 [FILE...]
   python3 -I tools/strings_sync.py --refresh-comments [FILE...]
 
-The community files are every port/ui/strings_*.c except the eight required ones
-(en, fr, de, it, es, ja, ko, zh); FILE... names some explicitly.  --since defaults to
+The community files are every port/ui/strings_*.c except the nine required ones
+(en, fr, de, it, es, ja, ko, zh, zh_cn); FILE... names some explicitly.  --since defaults to
 the newest git tag.  An id already present in a file (translated or NULL) is never
 written again: a duplicate designated initialiser is a build error (-Werror).
 """
@@ -31,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 UI = ROOT / "port" / "ui"
-REQUIRED = {"en", "fr", "de", "it", "es", "ja", "ko", "zh"}
+REQUIRED = {"en", "fr", "de", "it", "es", "ja", "ko", "zh", "zh_cn"}
 ID_RE = re.compile(r"^\s+(UI_STR_[A-Z0-9_]+)\b")
 ENTRY_RE = re.compile(r"^\s*\[(UI_STR_\w+)\]")
 BLOCK_RE = re.compile(r"^\s*/\* ---- new since ")

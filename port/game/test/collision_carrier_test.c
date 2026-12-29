@@ -1021,7 +1021,8 @@ static int stubId(const char *slug)
     if (strcmp(slug, "ntsc") == 0) {
         return 1105;
     }
-    if (strcmp(slug, "jpn") == 0 || strcmp(slug, "kor") == 0 || strcmp(slug, "cn") == 0) {
+    if (strcmp(slug, "jpn") == 0 || strcmp(slug, "kor") == 0 || strcmp(slug, "cn") == 0 ||
+        strcmp(slug, "chn") == 0) {
         return 1136;
     }
     if (strcmp(slug, "aug6") == 0) {

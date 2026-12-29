@@ -307,6 +307,7 @@ static const Disc kDiscs[] = {
     LATER("jpn", 109),
     LATER("kor", 109),
     LATER("cn", 109),
+    LATER("chn", 109),
     EARLY("ntsc", 578, 584, 102, 1ULL << 6, 629, 574),
     EARLY("aug6", 579, 585, 101, 1ULL << 3, 631, 575),
     EARLY("jun26", 591, 599, 100, 1ULL << 1, 652, 586),

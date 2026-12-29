@@ -1223,8 +1223,8 @@ static const QueenGenTable genEnemyTable_aug6jun26[2] = {
 };
 
 #define genEnemyTable                                                                              \
-    PAL_JPNKORCN_NTSC_AUG6JUN26(genEnemyTable_pal, genEnemyTable_jpn, genEnemyTable_ntsc,          \
-                                genEnemyTable_aug6jun26)
+    PAL_JPNKORCNCHN_NTSC_AUG6JUN26(genEnemyTable_pal, genEnemyTable_jpn, genEnemyTable_ntsc,       \
+                                   genEnemyTable_aug6jun26)
 
 static const char genEnemyStatFmt[] = "n_enemy_max:%d n_enemy:%d counter:%d"; /* derived name */
 
@@ -1372,7 +1372,7 @@ void gene_enemy(volatile ICO_WORD g)
                             Generator_Call(obj);
                             _ACTWait(1);
                             while (stage_CheckAnimationFinish(
-                                       PAL_JPNKORCN_NTSC_AUG6JUN26(506, 502, 435, 434)) == 0) {
+                                       PAL_JPNKORCNCHN_NTSC_AUG6JUN26(506, 502, 435, 434)) == 0) {
                                 _ACTWait(1);
                             }
                             for (k = 0; k <= wait; k++) {
@@ -2123,9 +2123,9 @@ static const int barrierLayoutDefault_ntsc[] = {3256}; /* derived name */
 static const int barrierLayoutDefault_aug6[] = {3226}; /* derived name */
 
 #define barrierLayoutDefault                                                                       \
-    PAL_JPNKORCN_NTSC_AUG6_JUN26(barrierLayoutDefault_pal, barrierLayoutDefault_jpn,               \
-                                 barrierLayoutDefault_ntsc, barrierLayoutDefault_aug6,             \
-                                 barrierLayoutDefault_jun26)
+    PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(barrierLayoutDefault_pal, barrierLayoutDefault_jpn,            \
+                                    barrierLayoutDefault_ntsc, barrierLayoutDefault_aug6,          \
+                                    barrierLayoutDefault_jun26)
 
 static const char damageFmt[] = "damage:%d"; /* derived name */
 
@@ -2162,7 +2162,7 @@ void *InitQueenGeo(GObj *g)
     int i;
 
     w = iosMallocDebug(ios_partition_sugipon, sizeof(QueenWork), queenFile,
-                       LN(732, 732, 732, 727, 709, 706, 732));
+                       LN(732, 732, 732, 727, 709, 706, 732, 732));
     memset(w, 0, sizeof(QueenWork));
     for (i = 3; i >= 0; i--) {
         queenBga[i] = 0;
@@ -2204,7 +2204,7 @@ void QueenGeo(GObj *g)
     if (ICO_AUG6JUN26) {
         ExecMotionOrient(g);
         SetActressLight(g, 35, 44, 408);
-    } else if (ICO_JPNKORCN) {
+    } else if (ICO_JPNKORCNCHN) {
         if (systemStatus[5] == 0) {
             queenFrame++;
         }
@@ -2795,7 +2795,7 @@ void QueenBallGeo(GObj *g)
             GetRootPosition(objPos.f, o);
             hit |= CheckQueenBallBox(&objPos, (QVec *)m[3], &queenPos, 130, 300.0f, -120, 600.0f);
             bga = &queenBga[i];
-            CheckQueenBallRing(bga, PAL_JPNKORCN(482, 478), (QVec *)m[3], &objPos, r);
+            CheckQueenBallRing(bga, PAL_JPNKORCNCHN(482, 478), (QVec *)m[3], &objPos, r);
             if (*bga != 0) {
                 SetQueenBallOrient(*bga, (QVec *)m[3], &objPos);
             }
@@ -2808,7 +2808,8 @@ void QueenBallGeo(GObj *g)
                 GetRootPosition(objPos.f, sword);
                 hit |=
                     CheckQueenBallBox(&objPos, (QVec *)m[3], &queenPos, 75, 300.0f, -150, 500.0f);
-                CheckQueenBallRing(&queenBga[2], PAL_JPNKORCN(484, 480), (QVec *)m[3], &objPos, r);
+                CheckQueenBallRing(&queenBga[2], PAL_JPNKORCNCHN(484, 480), (QVec *)m[3], &objPos,
+                                   r);
             }
         }
     }
@@ -2820,7 +2821,7 @@ void QueenBallGeo(GObj *g)
     if (w->attacked != 0) {
         w->attacked = 0;
         w->live = 0;
-        pbga_start(&w->bga, PAL_JPNKORCN(479, 475));
+        pbga_start(&w->bga, PAL_JPNKORCNCHN(479, 475));
         _CopyVector(w->bga->pos, m[3]);
         CopyQuaternion(w->bga->rot, IdentityQuaternion);
         ExecuteSEPackage(g, 94);
@@ -2978,7 +2979,7 @@ void QueenBallDL(GObj *g)
         p2o_DispVU1Default(g);
     }
     if (w->bga != 0) {
-        stage_SetScale(PAL_JPNKORCN(479, 475), w->scale);
+        stage_SetScale(PAL_JPNKORCNCHN(479, 475), w->scale);
         if (stage_DispBgAnimation(&w->bga) != 0) {
             Act *act;
 
@@ -2996,7 +2997,7 @@ void QueenBallDL(GObj *g)
         if ((o = *q) != 0) {
             long long id = *(long long *)o & 0x3FFF;
 
-            if (id == PAL_JPNKORCN(483, 479) || id == PAL_JPNKORCN(485, 481)) {
+            if (id == PAL_JPNKORCNCHN(483, 479) || id == PAL_JPNKORCNCHN(485, 481)) {
                 SetQueenBallOrient(o, &selfPos, &queenPos);
             }
             if (stage_DispBgAnimation(q) != 0) {
@@ -3174,7 +3175,7 @@ void *InitQueenBarrierGeo(GObj *g)
     Sub15C *ext = GOBJ_SUB(g);
 
     w = iosMallocDebug(ios_partition_sugipon, sizeof(QueenBarrierWork), queenFile,
-                       LN(991, 991, 991, 986, 949, 942, 991));
+                       LN(991, 991, 991, 986, 949, 942, 991, 991));
     memset(w, 0, sizeof(QueenBarrierWork));
     ext->work = w;
     w->radius = 300.0f;
@@ -3270,7 +3271,7 @@ void *InitQueenBallGeo(GObj *g)
     Sub15C *ext = GOBJ_SUB(g);
 
     w = iosMallocDebug(ios_partition_sugipon, sizeof(QueenBallWork), queenFile,
-                       LN(1284, 1284, 1284, 1268, 1230, 1218, 1284));
+                       LN(1284, 1284, 1284, 1268, 1230, 1218, 1284, 1284));
     ext->work = w;
     memset(w, 0, sizeof(QueenBallWork));
     w->scale = 0.0f;

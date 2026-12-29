@@ -1518,8 +1518,8 @@ int GetPureVerticalPlaneOfCurrentPosition(void *plane0, void *plane1, float *pts
             debug_assertMessage(motMan2File, 1358, "!!");
             __assert(motMan2File, 1358, "e");
         } else if (ICO_AUG6JUN26) {
-            debug_assertMessage(__FILE__, LN(1353, 1353, 1353, 1353, 1353, 1353, 1353), "!!");
-            __assert(__FILE__, LN(1353, 1353, 1353, 1353, 1353, 1353, 1353), "e");
+            debug_assertMessage(__FILE__, LN(1353, 1353, 1353, 1353, 1353, 1353, 1353, 1353), "!!");
+            __assert(__FILE__, LN(1353, 1353, 1353, 1353, 1353, 1353, 1353, 1353), "e");
         } else {
             debug_assertMessage(motMan2File, 1360, "!!");
             __assert(motMan2File, 1360, "e");

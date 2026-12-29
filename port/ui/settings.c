@@ -65,7 +65,7 @@
 #include "touch_edit_ui.h"       /* the Edit layout page */
 #include "variants.h"            /* the game variants rows (Gameplay and its pages) */
 #include "ui_hint.h"
-#include "ui_internal.h" /* ui__font_prefer_chinese */
+#include "ui_internal.h" /* ui__font_set_language */
 #include "ui_list.h"
 #include "video_options.h"
 #include "../core/region.h" /* ico_region_cur: the running disc */
@@ -1276,7 +1276,7 @@ void ui_settings_apply_language(void)
 {
     /* the port's text: [ui] language, else the disc's (ui_lang.c) */
     ui_set_language(ui_settings_resolve_language());
-    ui__font_prefer_chinese(ui_get_language() == UI_LANG_ZH);
+    ui__font_set_language((int)ui_get_language());
     /* the look of the port's words over the disc's sheets: the sheets the
        disc's region row names (port/core/region.h menu_sheet: the Japanese
        disc's, menu_font.c kSheetInk[UI_SHEET_JA]), else the game's own
@@ -2048,10 +2048,10 @@ static const char *rawValue(int opt, char *buf, unsigned size)
     case UI_OPT_DISC: {
         static const UiStrId kDisc[ICO_REGION_COUNT] = {
             UI_STR_DISC_PAL,  UI_STR_DISC_JPN,   UI_STR_DISC_KOR, UI_STR_DISC_NTSC,
-            UI_STR_DISC_AUG6, UI_STR_DISC_JUN26, UI_STR_DISC_CN};
-        _Static_assert(ICO_REGION_COUNT == 7 && ICO_REGION_PAL == 0 && ICO_REGION_JPN == 1 &&
+            UI_STR_DISC_AUG6, UI_STR_DISC_JUN26, UI_STR_DISC_CN,  UI_STR_DISC_CHN};
+        _Static_assert(ICO_REGION_COUNT == 8 && ICO_REGION_PAL == 0 && ICO_REGION_JPN == 1 &&
                            ICO_REGION_KOR == 2 && ICO_REGION_NTSC == 3 && ICO_REGION_AUG6 == 4 &&
-                           ICO_REGION_JUN26 == 5 && ICO_REGION_CN == 6,
+                           ICO_REGION_JUN26 == 5 && ICO_REGION_CN == 6 && ICO_REGION_CHN == 7,
                        "a Disc value for each row of config/regions.txt");
         return ui_str(kDisc[discRow()]);
     }
@@ -2798,7 +2798,7 @@ void ui_settings_step(UiSettingsOpt opt, int dir)
         break;
     }
     case UI_OPT_MENU_LANGUAGE: {
-        /* Auto, then the eight tables and the community translations
+        /* Auto, then the nine tables and the community translations
            (UiLang order): [ui] language */
         const int i = stepIndex(ico_opt_ui_language() + 1, UI_LANG_TABLES + 1, dir) - 1;
         ico_opt_set_ui_language(i);

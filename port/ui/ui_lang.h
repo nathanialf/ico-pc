@@ -15,7 +15,7 @@ extern "C" {
 #endif
 
 /* The language the port's text is in now: the [ui] language the player
-   chose ("en" .. "zh", "ru-bobttz", "ru-cobra838", "pt-br"), else ("auto",
+   chose ("en" .. "zh-cn", "ru-bobttz", "ru-cobra838", "pt-br"), else ("auto",
    the default) the community translation in force on any disc
    (ui_settings_text_language), else the disc's: its region row's
    ui_lang_default (port/core/region.h: Japanese on the Japanese disc),
@@ -37,7 +37,7 @@ UiLang ui_lang_resolve(int choice, int discLang, int hasGameLanguage, int gameLa
    or -1: [game] text_language (port/game/options.h ico_opt_text_language),
    one key for every disc.  On a disc whose game has no language of its own
    (has_game_language 0: the North American disc, the August 2001 preview,
-   the June 2001 demo, the Japanese, Korean and Asian discs) it is in force
+   the June 2001 demo, the Japanese, Korean, Asian and mainland Chinese discs) it is in force
    whenever set, drawn over the disc's own data; on the European disc only
    while the game's language is English (NonLinearCameraMove 2: the
    translation is drawn over the English disc data, its subtitle files,

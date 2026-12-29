@@ -47,6 +47,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import font_audit  # noqa: E402  (the literal reader, the ranges' parser)
+import strings_sync  # noqa: E402  (the built-in and community tables)
 
 CMAKE = os.path.join(ROOT, "port/ui/embed_font.cmake")
 OUT = os.path.join(ROOT, "port/assets/fonts/Arimo-Regular.ttf")
@@ -60,9 +61,8 @@ KEY = "subset"
 
 
 def community_files():
-    """A community translation's tables: strings_<lang>_<translator>.c (a
-    two-part name; the disc languages' tables have one) and its subtitles."""
-    files = [p for p in sorted(glob.glob(os.path.join(ROOT, "port/ui/strings_*_*.c")))]
+    """Community menu and subtitle tables; zh_cn is a built-in language."""
+    files = strings_sync.community_files([])
     files += sorted(glob.glob(os.path.join(ROOT, "port/game/subtitles_*.c")))
     return files
 

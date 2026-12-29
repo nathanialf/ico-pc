@@ -303,7 +303,7 @@ inline void SetTorchLife(GObj *torch, int life, int fadeTime)
 inline TorchGeoWork *InitTorchGeo(GObj *self, SObjSimpleSetting *lay)
 {
     TorchGeoWork *p = iosMallocDebug(ios_partition_sugipon, sizeof(TorchGeoWork), __FILE__,
-                                     LN(232, 232, 232, 232, 232, 232, 232));
+                                     LN(232, 232, 232, 232, 232, 232, 232, 232));
     *p = emptyTorchWork;
     /* the display object read through the SubHandle union each time: the
        light store reads the slot again after the work store, which three

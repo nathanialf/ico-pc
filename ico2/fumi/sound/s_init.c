@@ -231,8 +231,8 @@ inline SqEntry *soundDataAreaGet(int no, int bank, int mode, int seg)
         key = 0;
         e = soundDataAreaSearch(&key);
         if (e == 0) {
-            debug_assert(__FILE__, LN(334, 334, 334, 334, 322, 315, 334));
-            __assert(__FILE__, LN(334, 334, 334, 334, 322, 315, 334), "0");
+            debug_assert(__FILE__, LN(334, 334, 334, 334, 322, 315, 334, 334));
+            __assert(__FILE__, LN(334, 334, 334, 334, 322, 315, 334, 334), "0");
         }
         memset(e, 0, ICO_MAX_SIZE(SqEntry, 0x30));
         e->num = no;
@@ -266,8 +266,8 @@ static void soundDataOpenChk(SqEntry *self)
         }
         break;
     default:
-        debug_assert(__FILE__, LN(358, 358, 358, 358, 346, 339, 358));
-        __assert(__FILE__, LN(358, 358, 358, 358, 346, 339, 358), "0");
+        debug_assert(__FILE__, LN(358, 358, 358, 358, 346, 339, 358, 358));
+        __assert(__FILE__, LN(358, 358, 358, 358, 346, 339, 358, 358), "0");
         break;
     }
     if (ok == 0) {
@@ -315,8 +315,8 @@ void soundBufAlloc(SqEntry *self, int size)
         bufSeg1Next = bufSeg0Next;
         bufSeg2Next = bufSeg0Next;
         if (bufSeg0Next > 0x1D901F) {
-            debug_assert(__FILE__, LN(412, 412, 412, 412, 400, 393, 412));
-            __assert(__FILE__, LN(412, 412, 412, 412, 400, 393, 412), "0");
+            debug_assert(__FILE__, LN(412, 412, 412, 412, 400, 393, 412, 412));
+            __assert(__FILE__, LN(412, 412, 412, 412, 400, 393, 412, 412), "0");
         }
         break;
     case 1:
@@ -325,21 +325,21 @@ void soundBufAlloc(SqEntry *self, int size)
             self->spu.buf.addr = bufSeg1Next;
             bufSeg1Next = bufSeg1Next + size;
             if (bufSeg1Next > bufSeg1Top) {
-                debug_assert(__FILE__, LN(420, 420, 420, 420, 408, 401, 420));
-                __assert(__FILE__, LN(420, 420, 420, 420, 408, 401, 420), "0");
+                debug_assert(__FILE__, LN(420, 420, 420, 420, 408, 401, 420, 420));
+                __assert(__FILE__, LN(420, 420, 420, 420, 408, 401, 420, 420), "0");
             }
             break;
         case 0:
             bufSeg1Top = bufSeg1Top - size;
             self->spu.buf.addr = bufSeg1Top;
             if (bufSeg1Top < bufSeg1Next) {
-                debug_assert(__FILE__, LN(424, 424, 424, 424, 412, 405, 424));
-                __assert(__FILE__, LN(424, 424, 424, 424, 412, 405, 424), "0");
+                debug_assert(__FILE__, LN(424, 424, 424, 424, 412, 405, 424, 424));
+                __assert(__FILE__, LN(424, 424, 424, 424, 412, 405, 424, 424), "0");
             }
             break;
         default:
-            debug_assert(__FILE__, LN(428, 428, 428, 428, 416, 409, 428));
-            __assert(__FILE__, LN(428, 428, 428, 428, 416, 409, 428), "0");
+            debug_assert(__FILE__, LN(428, 428, 428, 428, 416, 409, 428, 428));
+            __assert(__FILE__, LN(428, 428, 428, 428, 416, 409, 428, 428), "0");
         }
         break;
     case 2:
@@ -349,13 +349,13 @@ void soundBufAlloc(SqEntry *self, int size)
             bufSeg2Next = bufSeg2Next + size;
             break;
         default:
-            debug_assert(__FILE__, LN(443, 443, 443, 443, 431, 424, 443));
-            __assert(__FILE__, LN(443, 443, 443, 443, 431, 424, 443), "0");
+            debug_assert(__FILE__, LN(443, 443, 443, 443, 431, 424, 443, 443));
+            __assert(__FILE__, LN(443, 443, 443, 443, 431, 424, 443, 443), "0");
         }
         break;
     default:
-        debug_assert(__FILE__, LN(448, 448, 448, 448, 436, 429, 448));
-        __assert(__FILE__, LN(448, 448, 448, 448, 436, 429, 448), "0");
+        debug_assert(__FILE__, LN(448, 448, 448, 448, 436, 429, 448, 448));
+        __assert(__FILE__, LN(448, 448, 448, 448, 436, 429, 448, 448), "0");
     }
     self->spu.buf.size = size;
 }
@@ -374,20 +374,20 @@ void soundBufSegFree(int seg, int mode)
         case 2:
             return;
         }
-        debug_assert(__FILE__, LN(472, 472, 472, 472, 460, 453, 472));
-        __assert(__FILE__, LN(472, 472, 472, 472, 460, 453, 472), "0");
+        debug_assert(__FILE__, LN(472, 472, 472, 472, 460, 453, 472, 472));
+        __assert(__FILE__, LN(472, 472, 472, 472, 460, 453, 472, 472), "0");
         return;
     case 2:
         if (mode == 0) {
             bufSeg2Next = bufSeg0Next;
             return;
         }
-        debug_assert(__FILE__, LN(482, 482, 482, 482, 470, 463, 482));
-        __assert(__FILE__, LN(482, 482, 482, 482, 470, 463, 482), "0");
+        debug_assert(__FILE__, LN(482, 482, 482, 482, 470, 463, 482, 482));
+        __assert(__FILE__, LN(482, 482, 482, 482, 470, 463, 482, 482), "0");
         return;
     }
-    debug_assert(__FILE__, LN(487, 487, 487, 487, 475, 468, 487));
-    __assert(__FILE__, LN(487, 487, 487, 487, 475, 468, 487), "0");
+    debug_assert(__FILE__, LN(487, 487, 487, 487, 475, 468, 487, 487));
+    __assert(__FILE__, LN(487, 487, 487, 487, 475, 468, 487, 487), "0");
 }
 
 static inline int soundBufAdpcmChAlloc_jun26(SqEntry *self, int *chp)
@@ -509,19 +509,19 @@ void soundDataOpen(AdpcmOpenReq *work, int mode, int no, int ch, int loopNum)
     work->mode = mode;
     switch (mode) {
     case 0:
-        debug_assert(__FILE__, LN(614, 614, 614, 609, 596, 589, 614));
-        __assert(__FILE__, LN(614, 614, 614, 609, 596, 589, 614), "0");
+        debug_assert(__FILE__, LN(614, 614, 614, 609, 596, 589, 614, 614));
+        __assert(__FILE__, LN(614, 614, 614, 609, 596, 589, 614, 614), "0");
         break;
     case 1:
-        debug_assert(__FILE__, LN(617, 617, 617, 612, 599, 592, 617));
-        __assert(__FILE__, LN(617, 617, 617, 612, 599, 592, 617), "0");
+        debug_assert(__FILE__, LN(617, 617, 617, 612, 599, 592, 617, 617));
+        __assert(__FILE__, LN(617, 617, 617, 612, 599, 592, 617, 617), "0");
         break;
     case 2:
         AdpcmOpen(work, no, ch, loopNum);
         break;
     default:
-        debug_assert(__FILE__, LN(623, 623, 623, 618, 605, 598, 623));
-        __assert(__FILE__, LN(623, 623, 623, 618, 605, 598, 623), "0");
+        debug_assert(__FILE__, LN(623, 623, 623, 618, 605, 598, 623, 623));
+        __assert(__FILE__, LN(623, 623, 623, 618, 605, 598, 623, 623), "0");
     }
 }
 
@@ -529,18 +529,18 @@ SqEntry *soundDataOpenSync(AdpcmOpenReq *work)
 {
     switch (work->mode) {
     case 0:
-        debug_assert(__FILE__, LN(631, 631, 631, 626, 613, 606, 631));
-        __assert(__FILE__, LN(631, 631, 631, 626, 613, 606, 631), "0");
+        debug_assert(__FILE__, LN(631, 631, 631, 626, 613, 606, 631, 631));
+        __assert(__FILE__, LN(631, 631, 631, 626, 613, 606, 631, 631), "0");
         break;
     case 1:
-        debug_assert(__FILE__, LN(634, 634, 634, 629, 616, 609, 634));
-        __assert(__FILE__, LN(634, 634, 634, 629, 616, 609, 634), "0");
+        debug_assert(__FILE__, LN(634, 634, 634, 629, 616, 609, 634, 634));
+        __assert(__FILE__, LN(634, 634, 634, 629, 616, 609, 634, 634), "0");
         break;
     case 2:
         return AdpcmOpenSync(work);
     default:
-        debug_assert(__FILE__, LN(640, 640, 640, 635, 622, 615, 640));
-        __assert(__FILE__, LN(640, 640, 640, 635, 622, 615, 640), "0");
+        debug_assert(__FILE__, LN(640, 640, 640, 635, 622, 615, 640, 640));
+        __assert(__FILE__, LN(640, 640, 640, 635, 622, 615, 640, 640), "0");
     }
     return 0;
 }
@@ -1487,7 +1487,7 @@ void soundSeEnvPlay(void)
             soundSeEnvDefaultSet(slot);
             if (e->ownPos == 1) {
                 slot->pos = iosMallocDebug(ios_partition_sound, 16, __FILE__,
-                                           LN(1565, 1565, 1565, 1560, 1547, 1511, 1565));
+                                           LN(1565, 1565, 1565, 1560, 1547, 1511, 1565, 1565));
             }
         }
     }
@@ -1809,8 +1809,8 @@ void soundDataSegNextStageNotUseClose(int mode, int stage)
                 }
                 break;
             default:
-                debug_assert(__FILE__, LN(1741, 1741, 1741, 1736, 1723, 1644, 1741));
-                __assert(__FILE__, LN(1741, 1741, 1741, 1736, 1723, 1644, 1741), "0");
+                debug_assert(__FILE__, LN(1741, 1741, 1741, 1736, 1723, 1644, 1741, 1741));
+                __assert(__FILE__, LN(1741, 1741, 1741, 1736, 1723, 1644, 1741, 1741), "0");
                 break;
             }
         }

@@ -83,6 +83,7 @@ const char *const
             [UI_STR_DISC_AUG6] = "Preview 2001-08",
             [UI_STR_DISC_JUN26] = "Demo 2001-06",
             [UI_STR_DISC_CN] = "Asie (SCPS-55001)",
+            [UI_STR_DISC_CHN] = "Chine (SCCS-40005)",
             [UI_STR_REMAP_KEYBOARD] = "Clavier",
             [UI_STR_REMAP_GAMEPAD] = "Manette",
             [UI_STR_REMAP_HINT] = "Croix : modifier    Carré : effacer    Triangle : retour",
@@ -653,6 +654,7 @@ const char *const
             [UI_STR_EXPORT_TEXTURES_FAILED_BODY] = "Le dossier %s\nn’a pas pu être écrit",
             [UI_STR_LANG_KO] = "한국어",
             [UI_STR_LANG_ZH] = "繁體中文",
+            [UI_STR_LANG_ZH_CN] = "简体中文",
             /* Controls > Touch screen and the touch layout editor */
             [UI_STR_SECTION_TOUCH] = "Écran tactile",
             [UI_STR_OPT_TOUCH_EDIT] = "Modifier la disposition",

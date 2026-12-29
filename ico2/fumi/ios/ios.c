@@ -116,7 +116,7 @@ void iosInitialize(void)
        from the root's end down, so the stage partition, the last, keeps the
        EE's start and the others move up. */
     ios_partition_root =
-        iosMallocInitPartition(ico_arena_ee_addr(PAL_JPNKORNTSCAUG6JUN26CN(0x760000, 0x780000)),
+        iosMallocInitPartition(ico_arena_ee_addr(PAL_JPNKORNTSCAUG6JUN26CNCHN(0x760000, 0x780000)),
                                ico_arena_ee_addr(0x1FEFFF0 + ICO_HOST_HEAP_EXTRA));
     ios_partition_common = iosMallocSetPartition(
         ios_partition_root,
@@ -137,7 +137,7 @@ void iosInitialize(void)
     ios_partition_isys = ios_partition_seki = ios_partition_sugipon = ios_partition_dmotion =
         iosMallocSetPartition(
             ios_partition_root,
-            ICO_PART_SIZE(PAL_JPNKORCN_NTSCAUG6_JUN26(15826944, 15695872, 15728640, 14811136),
+            ICO_PART_SIZE(PAL_JPNKORCNCHN_NTSCAUG6_JUN26(15826944, 15695872, 15728640, 14811136),
                           ICO_HOST_STAGE_EXTRA),
             16);
     iosMallocSetPartitionName(ios_partition_isys, "stage");

@@ -1098,8 +1098,9 @@ up your data** already does).
   area. The other discs have one language each, and the row shows it: the
   Japanese disc's signs, menus and subtitles are in Japanese (日本語) and the
   Korean disc's in Korean (한국어), as on the PS2; the North American disc,
-  the August 2001 preview and the June 2001 magazine demo are in English, and
-  the Asian disc's menus and subtitles are in Chinese (繁體中文).
+  the August 2001 preview and the June 2001 magazine demo are in English.
+  The Asian disc uses Traditional Chinese (繁體中文) for menus and subtitles,
+  and the mainland Chinese disc uses Simplified Chinese (简体中文).
 
   After the disc's own languages come three translations by players of the
   game, on every disc. One choice counts for all of them: a translation you
@@ -1160,12 +1161,13 @@ up your data** already does).
     effect row in Options.
 - **Menu language** is the language of the menus this port adds (Options,
   the extras, photo mode's help, the messages): English, French, German,
-  Italian, Spanish, Japanese (日本語), Korean (한국어), Chinese (繁體中文,
-  Traditional Chinese), Russian (Русский (bob-ttz) or Русский (cobra838)) or
+  Italian, Spanish, Japanese (日本語), Korean (한국어), Traditional Chinese
+  (繁體中文), Simplified Chinese (简体中文), Russian (Русский (bob-ttz) or Русский (cobra838)) or
   Brazilian Portuguese (Português (Brasil) (ichagas7)).
   It starts on Auto: the translation when Language is one of the
   translations by players, on any disc; otherwise Japanese with the Japanese
-  disc, Korean with the Korean disc, Chinese with the Asian disc, the game's
+  disc, Korean with the Korean disc, Traditional Chinese with the Asian disc,
+  Simplified Chinese with the mainland Chinese disc, the game's
   language with the European disc, and English with the North American disc,
   the August 2001 preview and the June 2001 magazine demo. It does not
   change the game's own text, which is always the disc's, except while
@@ -1175,7 +1177,8 @@ up your data** already does).
 - **Disc** shows only when more than one disc is set up. It is the disc the
   game plays: Europe (SCES-50760), Japan (SCPS-11003), Korea (SCPS-56001), USA
   (SCUS-97113), Preview 2001-08 (the August 2001 preview), Demo 2001-06
-  (SCUS-97158, the June 2001 magazine demo) or Asia (SCPS-55001). A change
+  (SCUS-97158, the June 2001 magazine demo), Asia (SCPS-55001) or mainland
+  China (SCCS-40005). A change
   takes effect the next time you start the game. It is the same setting as
   `disc` in the `[game]` part of `config.toml`.
 

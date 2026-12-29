@@ -40,15 +40,18 @@
 #pragma GCC diagnostic pop
 #endif
 
+#include "strings.h"
 #include "ui_internal.h"
 
 /* the font files, embedded at build time (port/ui/embed_font.cmake): Arimo,
    Noto Sans JP's subset for the characters Arimo has no glyph for (the
-   Japanese table, the language names, the PlayStation button marks) and
+   Japanese table, the language names, the PlayStation button marks),
    Noto Sans KR's for those neither has (the Korean table's Hangul, 한국어
-   in every table) and Noto Sans TC's for the rest (the Chinese table's
-   ideographs, 繁體中文 in every table; first of the three while the
-   language is Chinese, ui__font_prefer_chinese) */
+   in every table), Noto Sans TC's for Traditional Chinese (the Traditional
+   Chinese table's ideographs, 繁體中文 in every table) and Noto Sans SC's
+   for Simplified Chinese (the Simplified Chinese table's ideographs,
+   简体中文 in every table); ui__font_set_language puts TC or SC first while
+   the port's language is Traditional or Simplified Chinese */
 extern const unsigned char ui_font_ttf[];
 extern const unsigned int ui_font_ttf_size;
 extern const unsigned char ui_font_ja_ttf[];
@@ -57,6 +60,8 @@ extern const unsigned char ui_font_ko_ttf[];
 extern const unsigned int ui_font_ko_ttf_size;
 extern const unsigned char ui_font_zh_ttf[];
 extern const unsigned int ui_font_zh_ttf_size;
+extern const unsigned char ui_font_zh_cn_ttf[];
+extern const unsigned int ui_font_zh_cn_ttf_size;
 
 /* A size's pages are PAGE_MIN to PAGE_MAX texels wide, wider for big
    pixel sizes (an Enhanced 4K output rasterises the menu's 27 units at
@@ -78,7 +83,7 @@ extern const unsigned int ui_font_zh_ttf_size;
    closed since its last draw (a frame still replayed may name its pages). */
 #define MAX_SIZES 32
 #define EVICT_FRAMES 4
-#define GLYPH_SLOTS 1024 /* per size, open addressing; a power of two */
+#define GLYPH_SLOTS 2048 /* per size, open addressing; a power of two */
 #define MAX_QUADS 512    /* glyphs per draw call */
 
 typedef struct Page {
@@ -116,7 +121,7 @@ static struct {
     stbtt_fontinfo zh; /* the fourth font (hasZh) */
     int hasZh;
     float zhK;    /* its em scale over Arimo's */
-    int preferZh; /* the port's language is Chinese: the fourth font before the second */
+    int preferZh; /* 0: Japanese first, 1: Traditional Chinese first, 2: Simplified Chinese first */
     int ascent, descent, lineGap, capHeight; /* font units (Arimo's: every line's metrics) */
     UiGsFrame frame;
     float scale;
@@ -129,6 +134,16 @@ static struct {
     int warnedSizes, warnedPages;
     uint32_t useClock;
 } s_font = {.frame = {512, 512, 2048.0f, 2048.0f, UI_LAYOUT_Z}, .scale = 1.0f};
+
+typedef struct ExtraFace {
+    stbtt_fontinfo info;
+    int has;
+    float k;
+} ExtraFace;
+
+/* the fifth font (Noto Sans SC), kept out of s_font so s_font keeps its
+   existing size and field offsets (defined at the end of the file's data) */
+static ExtraFace *zhCnFace(void);
 
 /* --------------------------------------------------------------- UTF-8 */
 
@@ -227,13 +242,31 @@ bool ui_font_init(void)
     } else {
         fprintf(stderr, "ui: the embedded Chinese font does not parse; Chinese drawn as '?'\n");
     }
+    {
+        ExtraFace *sc = zhCnFace();
+        off = ui_font_zh_cn_ttf_size < 12 ? -1 : stbtt_GetFontOffsetForIndex(ui_font_zh_cn_ttf, 0);
+        if (off >= 0 && stbtt_InitFont(&sc->info, ui_font_zh_cn_ttf, off)) {
+            sc->has = 1;
+            sc->k = stbtt_ScaleForMappingEmToPixels(&sc->info, 1.0f) /
+                    stbtt_ScaleForMappingEmToPixels(&s_font.info, 1.0f);
+        } else {
+            fprintf(stderr, "ui: the embedded Simplified Chinese font does not parse; "
+                            "Simplified Chinese drawn as '?'\n");
+        }
+    }
     s_font.inited = 1;
     return true;
 }
 
-void ui__font_prefer_chinese(int on)
+void ui__font_set_language(int lang)
 {
-    s_font.preferZh = on != 0;
+    if (lang == UI_LANG_ZH_CN) {
+        s_font.preferZh = 2;
+    } else if (lang == UI_LANG_ZH) {
+        s_font.preferZh = 1;
+    } else {
+        s_font.preferZh = 0;
+    }
 }
 
 int ui__font_chinese_first(void)
@@ -273,6 +306,7 @@ void ui_font_shutdown(void)
     s_font.inited = 0;
     s_font.failed = 0;
     s_font.warnedSizes = s_font.warnedPages = 0;
+    zhCnFace()->has = 0;
 }
 
 void ui_font_forget_textures(void)
@@ -589,10 +623,12 @@ static void noteMissing(uint32_t cp)
 
 /* A character's glyph: Arimo's, else the second font's (k its scale over
    Arimo's, so its metrics in Arimo's units are its own times k), else the
-   third's (Hangul), else the fourth's (the Chinese ideographs the second
-   lacks), else Arimo's '?' (noted once).  While the port's language is
-   Chinese the fourth comes before the second: the same ideograph is drawn
-   in its Traditional form, not the Japanese one. */
+   third's (Hangul), else the fourth's (Traditional Chinese ideographs), else
+   the fifth's (Simplified Chinese ideographs), else Arimo's '?' (noted once).
+   While the port's language is Traditional Chinese the fourth comes before
+   the second; while it is Simplified Chinese the fifth comes before the
+   second: the same ideograph is drawn in its regional form, not the Japanese
+   one. */
 typedef struct FontGlyph {
     const stbtt_fontinfo *info;
     int g;
@@ -616,16 +652,21 @@ static int fromFace(FontGlyph *f, const stbtt_fontinfo *face, int has, float k, 
 
 static FontGlyph fontGlyph(uint32_t cp)
 {
+    const ExtraFace *sc = zhCnFace();
     FontGlyph f = {&s_font.info, stbtt_FindGlyphIndex(&s_font.info, (int)cp), 1.0f};
     if (f.g != 0 || cp == '?') {
         return f;
     }
-    if (s_font.preferZh && fromFace(&f, &s_font.zh, s_font.hasZh, s_font.zhK, cp)) {
+    if (s_font.preferZh == 2 && fromFace(&f, &sc->info, sc->has, sc->k, cp)) {
+        return f;
+    }
+    if (s_font.preferZh == 1 && fromFace(&f, &s_font.zh, s_font.hasZh, s_font.zhK, cp)) {
         return f;
     }
     if (fromFace(&f, &s_font.ja, s_font.hasJa, s_font.jaK, cp) ||
         fromFace(&f, &s_font.ko, s_font.hasKo, s_font.koK, cp) ||
-        fromFace(&f, &s_font.zh, s_font.hasZh, s_font.zhK, cp)) {
+        (s_font.preferZh != 1 && fromFace(&f, &s_font.zh, s_font.hasZh, s_font.zhK, cp)) ||
+        (s_font.preferZh != 2 && fromFace(&f, &sc->info, sc->has, sc->k, cp))) {
         return f;
     }
     noteMissing(cp);
@@ -653,9 +694,9 @@ static float kernUnits(uint32_t a, uint32_t b)
 
 static const UiGlyph *glyphIn(SizeSet *z, uint32_t cp)
 {
-    /* a slot is the code point and the face order's bit (the same
-       ideograph is another glyph in Chinese text, ui__font_prefer_chinese) */
-    const uint32_t key = cp | (s_font.preferZh ? 0x80000000u : 0u);
+    /* a slot is the code point and the face order's two bits (0 non-Chinese,
+       1 Traditional Chinese, 2 Simplified Chinese; ui__font_set_language) */
+    const uint32_t key = cp | ((uint32_t)(s_font.preferZh & 3) << 30);
     uint32_t h = (key * 2654435761u) & (GLYPH_SLOTS - 1);
     GlyphSlot *slot = NULL;
 
@@ -751,10 +792,12 @@ int ui_font_missing_seen(uint32_t *cps, int cap)
 
 bool ui_font_has_glyph(uint32_t cp)
 {
+    const ExtraFace *sc = zhCnFace();
     return ui_font_init() && (stbtt_FindGlyphIndex(&s_font.info, (int)cp) != 0 ||
                               (s_font.hasJa && stbtt_FindGlyphIndex(&s_font.ja, (int)cp) != 0) ||
                               (s_font.hasKo && stbtt_FindGlyphIndex(&s_font.ko, (int)cp) != 0) ||
-                              (s_font.hasZh && stbtt_FindGlyphIndex(&s_font.zh, (int)cp) != 0));
+                              (s_font.hasZh && stbtt_FindGlyphIndex(&s_font.zh, (int)cp) != 0) ||
+                              (sc->has && stbtt_FindGlyphIndex(&sc->info, (int)cp) != 0));
 }
 
 const uint8_t *ui_font_page(int px, int page, int *w, int *h)
@@ -1335,9 +1378,9 @@ float ui__sheet_set_width(float k)
 }
 
 /* The Japanese, Korean and Chinese glyphs set proportionally (ui_internal.h
-   ui__sheet_set_kana_gap): below 0 off, else each Noto Sans JP, KR or TC glyph with
-   an outline advances by its outline's width plus this many texels, its
-   ink starting at the pen */
+   ui__sheet_set_kana_gap): below 0 off, else each Noto Sans JP, KR, TC or SC
+   glyph with an outline advances by its outline's width plus this many
+   texels, its ink starting at the pen */
 static float s_kanaGap = -1.0f;
 
 float ui__sheet_set_kana_gap(float gap)
@@ -1349,12 +1392,13 @@ float ui__sheet_set_kana_gap(float gap)
 
 /* a glyph's advance in texels at the horizontal scale sx (scale strip
    texels a sheet texel), and in *lead the texels its outline is moved left
-   by (the proportional Japanese and Korean glyphs: their left bearing) */
+   by (the proportional Japanese, Korean and Chinese glyphs: their left
+   bearing) */
 static float sheetAdvance(FontGlyph f, float sx, int scale, float *lead)
 {
     *lead = 0.0f;
-    if (s_kanaGap >= 0.0f &&
-        (f.info == &s_font.ja || f.info == &s_font.ko || f.info == &s_font.zh)) {
+    if (s_kanaGap >= 0.0f && (f.info == &s_font.ja || f.info == &s_font.ko ||
+                              f.info == &s_font.zh || f.info == &zhCnFace()->info)) {
         int x0, y0, x1, y1;
         if (stbtt_GetGlyphBox(f.info, f.g, &x0, &y0, &x1, &y1) && x1 > x0) {
             *lead = (float)x0 * f.k * sx;
@@ -1595,4 +1639,13 @@ void ui_draw_rect(float x0, float y0, float x1, float y1, const uint8_t rgba[4])
     (void)y1;
     (void)rgba;
 #endif
+}
+
+/* file static at the end of the file's data: the fifth font (Noto Sans SC),
+   out of s_font so that it keeps its existing size and field offsets */
+static ExtraFace s_fontZhCn;
+
+static ExtraFace *zhCnFace(void)
+{
+    return &s_fontZhCn;
 }

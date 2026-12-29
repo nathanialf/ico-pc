@@ -28,12 +28,12 @@ static void test_select(void)
     CHECK(ico_region == ICO_REGION_JPN && ico_region_cur() == &ico_region_info_jpn);
     CHECK(ICO_JPN && !ICO_PAL && !ICO_KOR && ICO_JPNKOR && PAL_JPN(1, 2) == 2 &&
           PAL_KOR(1, 3) == 1 && PAL_JPNKOR(1, 2) == 2 && PAL_JPN_KOR(1, 2, 3) == 2 &&
-          LN(10, 20, 30, 40, 50, 60, 70) == 20);
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 20);
     CHECK(ico_region_select("kor") == 0);
     CHECK(ico_region == ICO_REGION_KOR && ico_region_cur() == &ico_region_info_kor);
     CHECK(ICO_KOR && !ICO_PAL && !ICO_JPN && ICO_JPNKOR && PAL_JPN(1, 2) == 1 &&
           PAL_KOR(1, 3) == 3 && PAL_JPNKOR(1, 2) == 2 && PAL_JPN_KOR(1, 2, 3) == 3 &&
-          LN(10, 20, 30, 40, 50, 60, 70) == 30);
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 30);
     CHECK(ico_region_select("jpn") == 0 && ico_region == ICO_REGION_JPN);
     /* an unknown slug, a disc id and NULL keep the selection */
     CHECK(ico_region_select("usa") == -1 && ico_region == ICO_REGION_JPN);
@@ -43,47 +43,56 @@ static void test_select(void)
     CHECK(ico_region == ICO_REGION_PAL && ico_region_cur() == &ico_region_info_pal);
     CHECK(ICO_PAL && !ICO_JPN && !ICO_KOR && !ICO_JPNKOR && PAL_JPN(1, 2) == 1 &&
           PAL_KOR(1, 3) == 1 && PAL_JPNKOR(1, 2) == 1 && PAL_JPN_KOR(1, 2, 3) == 1 &&
-          LN(10, 20, 30, 40, 50, 60, 70) == 10);
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 10);
 
     /* the three later rows: each selects, ico_region follows, and LN takes its own argument */
     CHECK(ico_region_select("ntsc") == 0 && ico_region == ICO_REGION_NTSC &&
           ico_region_cur() == &ico_region_info_ntsc && ICO_NTSC && !ICO_PAL && !ICO_AUG6 &&
-          LN(10, 20, 30, 40, 50, 60, 70) == 40);
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 40);
     CHECK(ico_region_select("aug6") == 0 && ico_region == ICO_REGION_AUG6 &&
           ico_region_cur() == &ico_region_info_aug6 && ICO_AUG6 && !ICO_NTSC &&
-          LN(10, 20, 30, 40, 50, 60, 70) == 50);
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 50);
     CHECK(ico_region_select("jun26") == 0 && ico_region == ICO_REGION_JUN26 &&
           ico_region_cur() == &ico_region_info_jun26 && ICO_JUN26 && !ICO_AUG6 &&
-          LN(10, 20, 30, 40, 50, 60, 70) == 60);
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 60);
     /* the Asian disc: the Korean arm of every selector the Korean disc is in (the rename
        row), LN's seventh argument */
     CHECK(ico_region_select("cn") == 0 && ico_region == ICO_REGION_CN &&
           ico_region_cur() == &ico_region_info_cn && ICO_CN && !ICO_KOR && !ICO_JUN26 &&
           ICO_KORCN && ICO_JPNKORCN && !ICO_JPN && PAL_KORCN(1, 2) == 2 &&
           PAL_JPNKORCN(1, 2) == 2 && PAL_JPN_KORCN(1, 2, 3) == 3 && PAL_JPN(1, 2) == 1 &&
-          LN(10, 20, 30, 40, 50, 60, 70) == 70);
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 70);
+    CHECK(ico_region_select("chn") == 0 && ico_region == ICO_REGION_CHN &&
+          ico_region_cur() == &ico_region_info_chn && ICO_CHN && !ICO_CN && ICO_JPNKORCNCHN &&
+          PAL_JPNCNCHN_KOR(1, 2, 3) == 2 && PAL_KORCN_CHN(1, 2, 3) == 3 &&
+          LN(10, 20, 30, 40, 50, 60, 70, 80) == 80);
+    CHECK(strcmp(ico_region_cur()->mc_save_dir, "BISCCS-40005ico") == 0 &&
+          ico_region_cur()->layout_count == 77 && ico_region_cur()->property_count == 413 &&
+          ico_region_cur()->veil_model == 1601 && ico_region_cur()->pad_confirm == 0x20);
     CHECK(ico_region_select("pal") == 0);
 
-    CHECK(ico_region_count() == ICO_REGION_COUNT && ICO_REGION_COUNT == 7);
+    CHECK(ico_region_count() == ICO_REGION_COUNT && ICO_REGION_COUNT == 8);
     CHECK(ico_region_at(0) == &ico_region_info_pal && ico_region_at(1) == &ico_region_info_jpn &&
           ico_region_at(2) == &ico_region_info_kor && ico_region_at(3) == &ico_region_info_ntsc &&
           ico_region_at(4) == &ico_region_info_aug6 && ico_region_at(5) == &ico_region_info_jun26 &&
-          ico_region_at(6) == &ico_region_info_cn && ico_region_at(7) == NULL &&
-          ico_region_at(-1) == NULL);
+          ico_region_at(6) == &ico_region_info_cn && ico_region_at(7) == &ico_region_info_chn &&
+          ico_region_at(8) == NULL && ico_region_at(-1) == NULL);
     CHECK(ico_region_info[ICO_REGION_PAL] == &ico_region_info_pal &&
           ico_region_info[ICO_REGION_JPN] == &ico_region_info_jpn &&
           ico_region_info[ICO_REGION_KOR] == &ico_region_info_kor &&
           ico_region_info[ICO_REGION_NTSC] == &ico_region_info_ntsc &&
           ico_region_info[ICO_REGION_AUG6] == &ico_region_info_aug6 &&
           ico_region_info[ICO_REGION_JUN26] == &ico_region_info_jun26 &&
-          ico_region_info[ICO_REGION_CN] == &ico_region_info_cn);
+          ico_region_info[ICO_REGION_CN] == &ico_region_info_cn &&
+          ico_region_info[ICO_REGION_CHN] == &ico_region_info_chn);
     CHECK(ico_region_by_slug("pal") == &ico_region_info_pal &&
           ico_region_by_slug("jpn") == &ico_region_info_jpn &&
           ico_region_by_slug("kor") == &ico_region_info_kor &&
           ico_region_by_slug("ntsc") == &ico_region_info_ntsc &&
           ico_region_by_slug("aug6") == &ico_region_info_aug6 &&
           ico_region_by_slug("jun26") == &ico_region_info_jun26 &&
-          ico_region_by_slug("cn") == &ico_region_info_cn && ico_region_by_slug("usa") == NULL &&
+          ico_region_by_slug("cn") == &ico_region_info_cn &&
+          ico_region_by_slug("chn") == &ico_region_info_chn && ico_region_by_slug("usa") == NULL &&
           ico_region_by_slug(NULL) == NULL);
     CHECK(ico_region_by_disc_id("SCES-50760") == &ico_region_info_pal &&
           ico_region_by_disc_id("SCPS-11003") == &ico_region_info_jpn &&
@@ -92,6 +101,7 @@ static void test_select(void)
           ico_region_by_disc_id("PROTO-20010806") == &ico_region_info_aug6 &&
           ico_region_by_disc_id("SCUS-97158") == &ico_region_info_jun26 &&
           ico_region_by_disc_id("SCPS-55001") == &ico_region_info_cn &&
+          ico_region_by_disc_id("SCCS-40005") == &ico_region_info_chn &&
           ico_region_by_disc_id("SLES-00000") == NULL && ico_region_by_disc_id("jpn") == NULL &&
           ico_region_by_disc_id(NULL) == NULL);
 }
@@ -1038,6 +1048,11 @@ static void test_keys(void)
           strcmp(k, "mirror.cn_slot_3") == 0);
     CHECK(ico_region_key_suffixed("stats.stages", k, sizeof(k)) == 0 &&
           strcmp(k, "stats.stages_cn") == 0);
+    CHECK(ico_region_select("chn") == 0);
+    CHECK(ico_region_key_prefixed("mirror", "slot_3", k, sizeof(k)) == 0 &&
+          strcmp(k, "mirror.chn_slot_3") == 0);
+    CHECK(ico_region_key_suffixed("stats.stages", k, sizeof(k)) == 0 &&
+          strcmp(k, "stats.stages_chn") == 0);
     CHECK(ico_region_key_prefixed("run", "slot_0", k, 8) == -1);
     CHECK(ico_region_key_suffixed("stats.stages", k, 12) == -1);
     CHECK(ico_region_select("pal") == 0);
@@ -1122,7 +1137,7 @@ static void test_start_stage(void)
     } k[] = {
         {"pal", 105, "105", "106"},  {"jpn", 103, "103", "104"},  {"kor", 103, "103", "104"},
         {"ntsc", 103, "103", "104"}, {"aug6", 103, "103", "104"}, {"jun26", 102, "102", "103"},
-        {"cn", 103, "103", "104"},
+        {"cn", 103, "103", "104"},   {"chn", 103, "103", "104"},
     };
 
     unsigned i;
@@ -1161,7 +1176,7 @@ static void test_save_music(void)
     } rows[] = {{&ico_region_info_pal, 22},  {&ico_region_info_jpn, 22},
                 {&ico_region_info_kor, 22},  {&ico_region_info_ntsc, 21},
                 {&ico_region_info_aug6, 21}, {&ico_region_info_jun26, 24},
-                {&ico_region_info_cn, 22}};
+                {&ico_region_info_cn, 22},   {&ico_region_info_chn, 22}};
 
     size_t i;
 
@@ -1183,7 +1198,7 @@ static void test_menu_decide_se(void)
     } rows[] = {{&ico_region_info_pal, 412},  {&ico_region_info_jpn, 412},
                 {&ico_region_info_kor, 412},  {&ico_region_info_ntsc, 400},
                 {&ico_region_info_aug6, 400}, {&ico_region_info_jun26, 400},
-                {&ico_region_info_cn, 412}};
+                {&ico_region_info_cn, 412},   {&ico_region_info_chn, 412}};
 
     size_t i;
 

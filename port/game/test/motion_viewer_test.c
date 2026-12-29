@@ -853,7 +853,7 @@ static void checkNote(const char *dir)
 
 int main(int argc, char **argv)
 {
-    static const char *const slugs[] = {"pal", "jpn", "kor", "cn", "ntsc", "aug6", "jun26"};
+    static const char *const slugs[] = {"pal", "jpn", "kor", "cn", "chn", "ntsc", "aug6", "jun26"};
     static const int sizes[] = {0, 1, 2, 69};
     const char *dir = argc > 1 ? argv[1] : ".";
     Sub15C *d = calloc(1, sizeof(*d));

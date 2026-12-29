@@ -834,7 +834,7 @@ static void test_hooks(void)
                             "gflagKeepState();", 400) == 2);
         CHECK(each_followed(src, "if (ico_difficulty_sum_finished((unsigned int)mc.sum)) {",
                             "loadStep = 0;", 160) == 2);
-        CHECK(strstr(src, "return PAL_JPNKORCN_NTSCAUG6JUN26(0x13, 0x10, 16);\n        }\n"
+        CHECK(strstr(src, "return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x13, 0x10, 16);\n        }\n"
                           "        gflagKeepState();") != NULL);
         CHECK(strstr(src, "return 16;\n        }\n        gflagKeepState();") != NULL);
         /* the Continue list's refusal in both twins, with the negative sound,
@@ -850,7 +850,8 @@ static void test_hooks(void)
                           "    la_host_game_over_quit_only(378);") != NULL);
         CHECK(strstr(src, "static int la_game_over_continue_ntscaug6(int first)\n{\n"
                           "    la_host_game_over_quit_only(378);") != NULL);
-        CHECK(strstr(src, "la_host_game_over_quit_only(429 - PAL_JPNCN_KOR(0, 23, 29));") != NULL);
+        CHECK(strstr(src, "la_host_game_over_quit_only(429 - PAL_JPNCNCHN_KOR(0, 23, 29));") !=
+              NULL);
         CHECK(count(src, "if (ico_unused_active() || ico_difficulty_finished()) {") == 3);
         CHECK(count(src, "if (ico_unused_active()) {") == 0);
         /* the helper sets the layout's own mask too (no proc runs while the

@@ -139,17 +139,16 @@ int ico_ckpt_record_read(const void *pv, size_t n, IcoCkptPlace *g)
 
 /* --- the disc's image -------------------------------------------------------------------- */
 
-/* gamesys.c stamp_str_* (the Asian disc runs the Korean build's), and the
-   discs' stage counts (region.c: 105 European, 103 Japanese, Korean, Asian,
-   North American and August 2001 preview, 102 June 2001 demo) */
+/* gamesys.c stamp_str_* (the Asian disc uses the Korean build's stamp),
+   and the discs' stage counts (105 European, 102 June 2001 demo, 103 otherwise) */
 static const struct {
     const char *slug, *stamp;
     int is2001, last_stage;
 } s_discs[] = {
-    {"pal", "12/12/01 17:53:37", 0, 105},   {"jpn", "10/23/01 02:02:43", 0, 103},
-    {"kor", "10/23/01 17:47:13", 0, 103},   {"cn", "10/23/01 17:47:13", 0, 103},
-    {"ntsc", "08/18/01 22:22:20", 1, 103},  {"aug6", "08/07/01 14:51:53", 1, 103},
-    {"jun26", "06/26/01 20:00:06", 1, 102},
+    {"pal", "12/12/01 17:53:37", 0, 105},  {"jpn", "10/23/01 02:02:43", 0, 103},
+    {"kor", "10/23/01 17:47:13", 0, 103},  {"cn", "10/23/01 17:47:13", 0, 103},
+    {"chn", "09/17/03 15:59:46", 0, 103},  {"ntsc", "08/18/01 22:22:20", 1, 103},
+    {"aug6", "08/07/01 14:51:53", 1, 103}, {"jun26", "06/26/01 20:00:06", 1, 102},
 };
 
 static int disc_index(const char *disc)

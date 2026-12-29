@@ -918,7 +918,7 @@ static void testLog(const char *dir)
 
 int main(int argc, char **argv)
 {
-    static const char *const kDiscs[] = {"pal", "jpn", "kor", "cn", "ntsc", "aug6", "jun26"};
+    static const char *const kDiscs[] = {"pal", "jpn", "kor", "cn", "chn", "ntsc", "aug6", "jun26"};
 
     ico_config_reset("/nonexistent/stage_tool_keep_test.toml",
                      "/nonexistent/stage_tool_keep_test.ini");

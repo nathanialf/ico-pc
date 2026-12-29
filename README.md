@@ -4,8 +4,8 @@ This is **ICO** (Sony Computer Entertainment, 2001) made to run as a normal
 program on a Windows or Linux PC, the Steam Deck, 64-bit ARM Linux
 handhelds, Android phones and tablets, iPhones and Apple-silicon Macs. It
 runs the game's own code, so it plays, sounds and feels like the
-PlayStation 2 game, from the European, Japanese, Korean, North American or
-Asian disc, or from the August 2001 preview disc or the June 2001 magazine
+PlayStation 2 game, from the European, Japanese, Korean, North American,
+Asian or mainland Chinese disc, or from the August 2001 preview disc or the June 2001 magazine
 demo. There are
 extras, such as a sharper picture, widescreen
 and smoother motion. The sharper picture, widescreen and the other picture
@@ -15,10 +15,11 @@ the PS2's unless you choose Original. The mouse camera starts on.
 > [!IMPORTANT]
 > This project is not connected to Sony Interactive Entertainment or Team
 > Ico. *ICO* is a trademark of its owners. The game itself is not included
-> here or in the downloads. You need your own copy of one of the seven discs
-> in [The seven discs](#the-seven-discs): the European disc (SCES-50760), the
+> here or in the downloads. You need your own copy of one of the eight discs
+> in [Supported discs](#supported-discs): the European disc (SCES-50760), the
 > Japanese disc (SCPS-11003), the Korean disc (SCPS-56001), the North American
-> disc (SCUS-97113), the Asian disc (SCPS-55001), the August 2001 preview disc
+> disc (SCUS-97113), the Asian disc (SCPS-55001), the mainland Chinese disc
+> (SCCS-40005), the August 2001 preview disc
 > or the June 2001 magazine demo (SCUS-97158); the number is printed on the
 > disc and on the case. Save it as a disc image file, and the program
 > reads the game from it. More in the
@@ -29,7 +30,8 @@ the PS2's unless you choose Original. The mouse camera starts on.
 
 - **Your own disc image of ICO: the European release (SCES-50760), the
   Japanese release (SCPS-11003), the Korean release (SCPS-56001), the North
-  American release (SCUS-97113), the Asian release (SCPS-55001), the August
+  American release (SCUS-97113), the Asian release (SCPS-55001), the
+  mainland Chinese release (SCCS-40005), the August
   2001 preview disc or the June 2001 magazine demo (SCUS-97158).** The number
   is printed on the disc and on the case (the preview disc has none). A disc
   image is one file that holds the whole disc. It ends
@@ -38,7 +40,7 @@ the PS2's unless you choose Original. The mouse camera starts on.
   so their images are most often a `.bin` and a `.cue`. The magazine demo is
   a big image, because the magazine disc holds other games too: the program
   needs the whole image once, at the first start. Other editions do not
-  work. [Which disc to pick](#the-seven-discs).
+  work. [Which disc to pick](#supported-discs).
 - **Something to play on:**
   - a 64-bit Windows 10 or 11 PC, or a Linux PC, with an up-to-date
     graphics driver (any recent NVIDIA, AMD or Intel graphics card works);
@@ -67,8 +69,8 @@ the PS2's unless you choose Original. The mouse camera starts on.
 | Apple-silicon Mac, macOS 12 or newer | `-macos-arm64.dmg` (or `-macos-arm64.zip`) | Not tested by the maintainer either. The first time, right-click **ICO** and choose **Open** ([how](#mac)). |
 
 Not supported: 32-bit systems, Windows 7 and 8, Intel Macs, and any disc
-other than the seven in [The seven discs](#the-seven-discs). Every download
-plays all seven.
+other than those in [Supported discs](#supported-discs). For SCCS-40005 use
+a build that includes mainland Chinese disc support.
 
 ## Install
 
@@ -213,7 +215,8 @@ the program and name it for your disc. The ending can be `.iso`, `.chd`,
 | Japanese | `Ico_JPN` |
 | Korean | `Ico_KOR` |
 | North American | `Ico_USA` |
-| Asian | `Ico_CN` |
+| Asian (Traditional Chinese) | `Ico_CN` |
+| Mainland Chinese (Simplified Chinese) | `Ico_CHN` |
 | August 2001 preview | `Ico_AUG6` |
 | June 2001 magazine demo | `Ico_JUN26` |
 
@@ -221,20 +224,24 @@ With a `.bin` and a `.cue`, put both there, rename only the `.cue`, and leave th
 the name the `.cue` gives it. On Windows, "beside the program" means inside
 the `x64` folder.
 
-## The seven discs
+<a id="the-seven-discs"></a>
+## Supported discs
 
-The game plays seven discs: the European release of ICO (SCES-50760), the
+The game plays eight discs: the European release of ICO (SCES-50760), the
 Japanese release (SCPS-11003), the Korean release (SCPS-56001), the North
-American release (SCUS-97113), the Asian release (SCPS-55001), the August 2001
-preview disc and the June 2001 magazine demo (SCUS-97158). The disc image you
-give it at the first start decides which one you play. The first five are the
+American release (SCUS-97113), the Asian release (SCPS-55001), the mainland
+Chinese release (SCCS-40005), the August 2001 preview disc and the June 2001
+magazine demo (SCUS-97158). The disc image you give it at the first start
+decides which one you play. The first six are the
 whole game; the differences are the original releases' own:
 
 - **The game's text.** The signs, menus and subtitles are the disc's own.
   The European disc has English, French, German, Italian and Spanish; the
   Japanese disc has Japanese, the Korean disc has Korean, the North American
-  disc has English, and the Asian disc has Chinese menus.
-- **Buttons.** On the Japanese, Korean and Asian discs, Circle confirms and
+  disc has English, the Asian disc has Traditional Chinese menus and the
+  mainland disc has Simplified Chinese menus. The port's menus default to
+  the matching script on each disc. Their game archives and saves are separate.
+- **Buttons.** On the Japanese, Korean and both Chinese discs, Circle confirms and
   Cross goes back, as on those PS2 releases, and the menus this port adds do
   the same. The European and North American discs confirm with Cross.
   [More in Controls](docs/CONTROLS.md#the-japanese-korean-and-asian-discs).
@@ -253,9 +260,9 @@ whole game; the differences are the original releases' own:
   Unused content under Extras, since its disc does not hold them.
   [More in Options](docs/OPTIONS.md).
 - **The port's own menus** (Options, the extras, photo mode) can be shown in
-  English, French, German, Italian, Spanish, Japanese, Korean or Traditional
-  Chinese, with the **Menu language** row on the first page of the Options menu
-  ([more](docs/OPTIONS.md#language)). On the Asian disc they start in Chinese.
+  English, French, German, Italian, Spanish, Japanese, Korean, Traditional
+  Chinese (繁體中文) or Simplified Chinese (简体中文). Change **Menu language**
+  on the first page of the [Options menu](docs/OPTIONS.md#language).
 - **The August 2001 preview disc** is a pre-release version of the game,
   from before it came out, with English text. It is not the finished game:
   it can differ from it in places, as the original disc does.
@@ -297,8 +304,9 @@ the other: see [Can I play more than one disc?](docs/FAQ.md#can-i-play-more-than
   [Where that is](docs/PORTABLE_MODE.md#where-your-saves-are).
 - **Which discs work?** The European disc (SCES-50760), the Japanese disc
   (SCPS-11003), the Korean disc (SCPS-56001), the North American disc
-  (SCUS-97113), the Asian disc (SCPS-55001), the August 2001 preview disc and
-  the June 2001 magazine demo (SCUS-97158). [The seven discs](#the-seven-discs).
+  (SCUS-97113), the Asian disc (SCPS-55001), the mainland Chinese disc
+  (SCCS-40005), the August 2001 preview disc and the June 2001 magazine demo
+  (SCUS-97158). [Supported discs](#supported-discs).
 
 [More questions and answers](docs/FAQ.md).
 
@@ -335,7 +343,7 @@ When something goes wrong, the game writes what happened into a file named
 When the game closes with an error it also writes a report file in the
 same folder, named `report-` and the date, ending in `.zip`. Open a report
 on the [issues page](https://github.com/nathanialf/ico-pc/issues), say which
-disc you play (the European, Japanese, Korean, North American or Asian disc, the August 2001 preview or the June 2001 magazine demo) and attach the newest report
+disc you play (the European, Japanese, Korean, North American, Asian or mainland Chinese disc, the August 2001 preview or the June 2001 magazine demo) and attach the newest report
 file, or `ico-pc.log` if there is none. [When something goes wrong](docs/TROUBLESHOOTING.md) explains the
 error messages and what to try first.
 

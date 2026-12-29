@@ -351,7 +351,7 @@ void _ACTWait(int frames)
     }
     /* the save step waits for its menus to be done: they are */
     s_clearSeen |= gFlagGameClear;
-    current_layout_id = PAL_JPNKORCN(54, 51);
+    current_layout_id = PAL_JPNKORCNCHN(54, 51);
 }
 
 int scpFadeChk(void)
@@ -934,6 +934,7 @@ static void test_region(void)
         {58, 51, 151050, 47, 212, 50, 1}, /* aug6 */
         {59, 51, 151050, 46, 212, 47, 0}, /* jun26 */
         {58, 52, 151050, 47, 216, 54, 1}, /* cn */
+        {58, 52, 151050, 47, 216, 54, 1}, /* chn */
     };
 
     const int n = (int)(sizeof(want) / sizeof(want[0]));

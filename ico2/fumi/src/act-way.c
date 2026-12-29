@@ -607,7 +607,7 @@ static int ACTWayMove_NextDetail_aug6(GObj *self, float *node, float *goal, unsi
     float dy;
     int n;
 
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         /* disabled in retail: the way-begin-position (WBP) report */
         if (0) {
             debug_StdPrintfDummy("WBP <<begin>>\n");
@@ -807,7 +807,7 @@ static int ACTWayMove_NextDetail_ntsc(GObj *self, float *node, float *goal, unsi
     float dy;
     int n;
 
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         /* disabled in retail: the way-begin-position (WBP) report */
         if (0) {
             debug_StdPrintfDummy("WBP <<begin>>\n");
@@ -1018,7 +1018,7 @@ int ACTWayMove_NextDetail(GObj *self, float *node, float *goal, unsigned char d,
     float dy;
     int n;
 
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         /* disabled in retail: the way-begin-position (WBP) report */
         if (0) {
             debug_StdPrintfDummy("WBP <<begin>>\n");

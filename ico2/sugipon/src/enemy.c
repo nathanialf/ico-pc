@@ -338,7 +338,9 @@ retry:
     p->scale[0] = sc;
     w->scale = sc;
     obj = ENEMY_DEF(kind)->model;
-    if (obj != PAL_JPNKORCN_NTSC_AUG6(0x610, 1548, 1515, 1510)) {
+    /* CHN reads the shared enemyKind_jpn, so its no-model marker here is
+       that table's 1548, not the 1551 in the disc's object layouts. */
+    if (obj != PAL_JPNKORCNCHN_NTSC_AUG6(0x610, 1548, 1515, 1510)) {
         GOBJ_SUB(self)->model = GetPObjAddress(obj);
         GOBJ_SUB(self)->modelId = obj;
         debug_StdPrintfDummy("%p\n", GOBJ_SUB(self)->model);
@@ -582,7 +584,7 @@ static inline int enemyInitPartsList(GObj *self, SObjSimpleSetting *param) /* de
     w = (EnemyWork *)SUBOF(self)->work;
 
     parts = (int *)iosMallocDebug(ios_partition_sugipon, n * 4, "src/enemy.c",
-                                  LN(285, 285, 285, 260, 260, 258, 285));
+                                  LN(285, 285, 285, 260, 260, 258, 285, 285));
     w->broken = parts;
     clearEnemyParticleFlags(parts, n);
     w->kind = kind;

@@ -140,6 +140,8 @@ if(ICO_RUN_TESTS)
     # 153600 sectors after the directory's LSN as the Korean disc's
     add_test(NAME vfs_disc_cn COMMAND vfs_test disc "${ICO_DISC_IMAGE_CN}" cn)
     set_tests_properties(vfs_disc_cn PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME vfs_disc_chn COMMAND vfs_test disc "${ICO_DISC_IMAGE_CHN}" chn)
+    set_tests_properties(vfs_disc_chn PROPERTIES SKIP_RETURN_CODE 77)
     set(_ico_raw_python "${Python3_EXECUTABLE}")
     if(NOT _ico_raw_python)
         find_program(_ico_raw_python NAMES python3 python)
@@ -246,7 +248,7 @@ if(ICO_RUN_TESTS)
     # disc (a DVD with the Korean disc's shifted DATA.DF; its manifest is
     # computed by docs/port/evidence/data/df_manifest.py): each disc extracted and
     # checked, and the DATA.DF manifest discs.c holds for it
-    foreach(_slug ntsc aug6 jun26 cn)
+    foreach(_slug ntsc aug6 jun26 cn chn)
         string(TOUPPER "${_slug}" _up)
         add_test(NAME archive_disc_${_slug} COMMAND archive_test disc "${ICO_DISC_IMAGE_${_up}}"
                                                     "${CMAKE_CURRENT_BINARY_DIR}" ${_slug})
@@ -262,16 +264,16 @@ endif()
 # chosen disc image (port/platform/android/iso_import.c), on Linux with SDL's
 # memory streams for the content:// one: the copy byte for byte with its
 # progress, a cancel leaving nothing, a write failure's reason, the space
-# arithmetic, the 4.4 GB demo's boxes in the eight languages. The Linux window build only; SDL3 is found after this
+# arithmetic, the 4.4 GB demo's boxes in each language. The Linux window build only; SDL3 is found after this
 # directory (port/rhi), so the target is made at the end of the configure.
 function(_ico_data_iso_import_test)
     if(NOT TARGET SDL3::SDL3-shared)
         return()
     endif()
-    # the eight string tables (port/ui, plain data): the boxes' words in each language;
+    # the native string tables (port/ui, plain data): the boxes' words in each language;
     # port/ui's "strings.h" by -iquote, so <strings.h> stays the C library's
     set(_iso_import_tables)
-    foreach(_lang en fr de it es ja ko zh)
+    foreach(_lang en fr de it es ja ko zh zh_cn)
         list(APPEND _iso_import_tables "${CMAKE_SOURCE_DIR}/port/ui/strings_${_lang}.c")
     endforeach()
     add_executable(iso_import_test "${CMAKE_SOURCE_DIR}/port/data/test/iso_import_test.c"
@@ -311,7 +313,7 @@ if(ICO_DATA_PYTHON)
     # port/data/gen/<slug>/ must be what the table with the pending rows up to
     # that slug gives (once the rows land, data_desc_fresh checks them with
     # the others and these check them again)
-    foreach(_slug ntsc aug6 jun26 cn)
+    foreach(_slug ntsc aug6 jun26 cn chn)
         add_test(NAME data_desc_fresh_${_slug}
                  COMMAND "${ICO_DATA_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/gen_data_desc.py" --check
                          --version ${_slug}
@@ -325,7 +327,7 @@ if(ICO_DATA_PYTHON)
     # each other disc's config/ee_layout.<slug>.txt must be what its recorded
     # upstream revision gives (exit 0 with a note when that revision is not in
     # the clone)
-    foreach(_slug jpn kor ntsc aug6 jun26 cn)
+    foreach(_slug jpn kor ntsc aug6 jun26 cn chn)
         add_test(NAME ee_layout_fresh_${_slug}
                  COMMAND "${ICO_DATA_PYTHON}" "${CMAKE_SOURCE_DIR}/tools/gen_ee_layout.py"
                          --version ${_slug} --check
@@ -355,6 +357,8 @@ set(ICO_BASE_ELF_JUN26 "${CMAKE_SOURCE_DIR}/baserom/jun26/baseelf.elf" CACHE FIL
     "The June 2001 magazine demo's base ELF (CUS97113/SCPS_000.00) the loader test's reference tables are written from")
 set(ICO_BASE_ELF_CN "${CMAKE_SOURCE_DIR}/baserom/cn/baseelf.elf" CACHE FILEPATH
     "The Asian base ELF (SCPS_550.01) the loader test's reference tables are written from")
+set(ICO_BASE_ELF_CHN "${CMAKE_SOURCE_DIR}/baserom/chn/baseelf.elf" CACHE FILEPATH
+    "The mainland Chinese base ELF (SCCS_400.05) the loader test's reference tables are written from")
 # The members a disc's config/data_members.<slug>.txt lists, and the table
 # symbols those rows name (name@offset): each disc's reference writes only
 # its own members. The symbols a set lacks (the USA disc has no hint table,
@@ -443,7 +447,7 @@ if(ICO_DATA_PYTHON AND _ico_have_elftools EQUAL 0 AND EXISTS "${ICO_BASE_ELF}")
     # ICO_TABLES_TEST_<SLUG> for tables_test's table of references
     set(_refs_other "")
     set(_refs_defs "")
-    foreach(_slug jpn kor ntsc aug6 jun26 cn)
+    foreach(_slug jpn kor ntsc aug6 jun26 cn chn)
         string(TOUPPER "${_slug}" _up)
         if(NOT EXISTS "${ICO_BASE_ELF_${_up}}")
             continue()
@@ -506,7 +510,7 @@ if(ICO_DATA_PYTHON AND _ico_have_elftools EQUAL 0 AND EXISTS "${ICO_BASE_ELF}")
         # each other disc's set against its ELF (through the VFS when its
         # image is present), each ELF refused by the other's set (the PAL
         # ELF); skipped (77) without that disc's ELF
-        foreach(_slug jpn kor ntsc aug6 jun26 cn)
+        foreach(_slug jpn kor ntsc aug6 jun26 cn chn)
             string(TOUPPER "${_slug}" _up)
             add_test(NAME tables_loader_${_slug}
                      COMMAND tables_test --set ${_slug} "${ICO_BASE_ELF_${_up}}"

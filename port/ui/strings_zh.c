@@ -80,6 +80,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_DISC_AUG6] = "Preview 2001-08",
     [UI_STR_DISC_JUN26] = "Demo 2001-06",
     [UI_STR_DISC_CN] = "亞洲版 (SCPS-55001)",
+    [UI_STR_DISC_CHN] = "中國版 (SCCS-40005)",
     [UI_STR_REMAP_KEYBOARD] = "鍵盤",
     [UI_STR_REMAP_GAMEPAD] = "遊戲手把",
     [UI_STR_REMAP_HINT] = "×：變更    □：清除    △：返回",
@@ -669,6 +670,7 @@ const char *const ui_strings_zh[UI_STR_COUNT] = {
     [UI_STR_BACKUP_WHY_NO_SPACE] = "裝置的剩餘空間不足。",
     [UI_STR_LANG_KO] = "한국어",
     [UI_STR_LANG_ZH] = "繁體中文",
+    [UI_STR_LANG_ZH_CN] = "简体中文",
     /* Controls > Touch screen and the touch layout editor */
     [UI_STR_SECTION_TOUCH] = "觸控螢幕",
     [UI_STR_OPT_TOUCH_EDIT] = "編輯配置",

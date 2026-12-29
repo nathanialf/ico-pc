@@ -47,7 +47,7 @@ inline void isysGObjAlloc(int n)
     unsigned int i;
 
     gobjTable = iosMallocDebug(ios_partition_isys, n * sizeof(GObj), __FILE__,
-                               LN(174, 174, 174, 174, 174, 171, 174));
+                               LN(174, 174, 174, 174, 174, 171, 174, 174));
     gobjMax = n;
     tbl = gobjTable;
     for (i = 0; i < n; i++) {

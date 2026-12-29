@@ -377,7 +377,7 @@ static void testStrings(void)
     {
         const char *const *tables[UI_LANG_COUNT] = {ui_strings_en, ui_strings_fr, ui_strings_de,
                                                     ui_strings_it, ui_strings_es, ui_strings_ja,
-                                                    ui_strings_ko, ui_strings_zh};
+                                                    ui_strings_ko, ui_strings_zh, ui_strings_zh_cn};
         static const char *const deja[UI_LANG_COUNT] = {
             "Deja vu",
             "D\xc3\xa9j\xc3\xa0 vu",
@@ -386,7 +386,8 @@ static void testStrings(void)
             "D\xc3\xa9j\xc3\xa0 vu",
             "\xe3\x83\x87\xe3\x82\xb8\xe3\x83\xa3\xe3\x83\xb4",
             "\xeb\x8d\xb0\xec\x9e\x90\xeb\xb7\x94",
-            "\xE6\x97\xA2\xE8\xA6\x96\xE6\x84\x9F"};
+            "\xE6\x97\xA2\xE8\xA6\x96\xE6\x84\x9F",
+            "\xE6\x97\xA2\xE8\xA7\x86\xE6\x84\x9F"};
         for (int l = 0; l < UI_LANG_COUNT; l++) {
             const char *t = tables[l][UI_STR_PHOTO_FILM_DEJA];
             CHECK(t != NULL && strcmp(t, deja[l]) == 0, "language %d: Deja vu is \"%s\"", l,
@@ -395,6 +396,16 @@ static void testStrings(void)
     }
     ui_set_language(UI_LANG_DE);
     CHECK(strcmp(ui_str(UI_STR_BACK), "Zurück") == 0, "German Back: %s", ui_str(UI_STR_BACK));
+    ui_set_language(UI_LANG_ZH);
+    CHECK(strcmp(ui_str(UI_STR_SETTINGS), "\xE9\x81\xB8\xE9\xA0\x85") == 0 &&
+              strcmp(ui_str(UI_STR_BACK), "\xE8\xBF\x94\xE5\x9B\x9E") == 0,
+          "Traditional Chinese Settings/Back: %s / %s", ui_str(UI_STR_SETTINGS),
+          ui_str(UI_STR_BACK));
+    ui_set_language(UI_LANG_ZH_CN);
+    CHECK(strcmp(ui_str(UI_STR_SETTINGS), "\xE9\x80\x89\xE9\xA1\xB9") == 0 &&
+              strcmp(ui_str(UI_STR_BACK), "\xE8\xBF\x94\xE5\x9B\x9E") == 0,
+          "Simplified Chinese Settings/Back: %s / %s", ui_str(UI_STR_SETTINGS),
+          ui_str(UI_STR_BACK));
     ui_set_language(UI_LANG_EN);
     CHECK(strcmp(ui_str(UI_STR_COUNT), "") == 0, "an unknown id");
 }

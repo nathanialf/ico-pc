@@ -52,13 +52,14 @@ if(ICO_RUN_TESTS)
     # disc, BESCES-50760ico) and save_jpn (the Japanese disc,
     # BISCPS-11003ico, a 0x1E8-byte product file) and save_kor (the Korean
     # disc, BISCPS-56001ico, the same 0x1E8 record) and save_cn (the Asian disc,
-    # BISCPS-55001ico, the same).  save_ntsc and save_aug6 (the North American
+    # BISCPS-55001ico) and save_chn (mainland China, BISCCS-40005ico), both
+    # with the same 0x1E8 record.  save_ntsc and save_aug6 (the North American
     # disc and the August 2001 preview, both BASCUS-97113ico; the preview's in a
     # card folder of its own, memcard-preview, which save_aug6 checks) and save_jun26 (the
     # June 2001 demo, BISCUS-97113ico) have a 0x18C-byte product file of their
     # own layout, which save_test part B lays out byte by byte, and game blocks
     # of 25596 (20480 on the demo) bytes with no option words.
-    foreach(_slug pal jpn kor ntsc aug6 jun26 cn)
+    foreach(_slug pal jpn kor ntsc aug6 jun26 cn chn)
         if(_slug STREQUAL "pal")
             set(_name save)
         else()
@@ -69,7 +70,7 @@ if(ICO_RUN_TESTS)
                  WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/${_name}")
         # part B's second card from the option is <user folder>/memcard2,
         # the program's folder here (host_config.c ico_host_pref_dir), not
-        # the working directory: one folder for the seven runs.  Under
+        # the working directory: one folder for all runs.  Under
         # ctest -j (CI's shards) save_cn and save_jpn ran at once and
         # save_cn's icon block on it ended non-zero (save_test.c:770, run
         # 41925244605); serially all seven pass.  One at a time on it
@@ -119,7 +120,7 @@ target_compile_options(state_recover_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_
                        ${ICO_GAME_WARNINGS})
 target_link_libraries(state_recover_test PRIVATE ico_state_recover)
 if(ICO_RUN_TESTS)
-    foreach(_slug pal jpn kor ntsc aug6 jun26 cn)
+    foreach(_slug pal jpn kor ntsc aug6 jun26 cn chn)
         if(_slug STREQUAL "pal")
             set(_name state_recover)
         else()
@@ -190,7 +191,7 @@ endif()
 # "strings.h" by -iquote, so <strings.h> stays the C library's).
 add_executable(state_checkpoint_test test/state_checkpoint_test.c
     ../ui/strings_en.c ../ui/strings_fr.c ../ui/strings_de.c ../ui/strings_it.c
-    ../ui/strings_es.c ../ui/strings_ja.c ../ui/strings_ko.c ../ui/strings_zh.c)
+    ../ui/strings_es.c ../ui/strings_ja.c ../ui/strings_ko.c ../ui/strings_zh.c ../ui/strings_zh_cn.c)
 target_include_directories(state_checkpoint_test PRIVATE "${CMAKE_SOURCE_DIR}/port/test")
 target_compile_options(state_checkpoint_test PRIVATE ${ICO_SEMANTIC_OPTIONS} ${ICO_PORT_WARNINGS}
                        -iquote "${CMAKE_SOURCE_DIR}/port/ui")

@@ -87,6 +87,7 @@ const char *const
             [UI_STR_DISC_AUG6] = NULL,  /* empty in the CSV: English */
             [UI_STR_DISC_JUN26] = NULL, /* empty in the CSV: English */
             [UI_STR_DISC_CN] = NULL,    /* empty in the CSV: English */
+            [UI_STR_DISC_CHN] = NULL,   /* empty in the CSV: English */
             [UI_STR_REMAP_KEYBOARD] = "Teclado",
             [UI_STR_REMAP_GAMEPAD] = "Controle",
             [UI_STR_REMAP_HINT] =
@@ -614,8 +615,9 @@ const char *const
             [UI_STR_OPT_SHOW_FPS] = "Contador de FPS",
             [UI_STR_EFFECT_MOTION_BLUR_NOTE] =
                 NULL, /* longer than its space (171 bytes): English until shortened */
-            [UI_STR_LANG_KO] = NULL, /* the same as the English */
-            [UI_STR_LANG_ZH] = NULL, /* the same as the English */
+            [UI_STR_LANG_KO] = NULL,    /* the same as the English */
+            [UI_STR_LANG_ZH] = NULL,    /* the same as the English */
+            [UI_STR_LANG_ZH_CN] = NULL, /* the same as the English */
             [UI_STR_SECTION_TOUCH] = "Tela sensível ao toque",
             [UI_STR_OPT_TOUCH_EDIT] = "Editar layout",
             [UI_STR_OPT_TOUCH_SNAP] = "Ajustar à grade",

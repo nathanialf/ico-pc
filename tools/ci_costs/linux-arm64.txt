@@ -4,6 +4,7 @@
 # Refresh: tools/ci_costs_update.py update --build-dir <build> [--ci-logs <dir of a run's job logs>] --write
 achievements 0.10
 achievements_aug6 0.10
+achievements_chn 0.10  # estimate: achievements_cn in this suite
 achievements_cn 0.10
 achievements_jpn 0.10
 achievements_jun26 0.10
@@ -26,12 +27,14 @@ appearance 0.01
 appearance_disc 0.00
 archive_disc 0.00
 archive_disc_aug6 0.00
+archive_disc_chn 0.00  # estimate: archive_disc_cn in this suite
 archive_disc_cn 0.00
 archive_disc_jpn 0.00
 archive_disc_jun26 0.00
 archive_disc_kor 0.00
 archive_disc_ntsc 0.00
 archive_manifest_aug6 0.00
+archive_manifest_chn 0.00  # estimate: archive_manifest_cn in this suite
 archive_manifest_cn 0.00
 archive_manifest_jpn 0.00
 archive_manifest_jun26 0.00
@@ -71,6 +74,7 @@ code_hash_corpus 0.01
 collision_carrier 0.01
 collision_carrier_disc 0.01
 collision_carrier_disc_aug6 0.00
+collision_carrier_disc_chn 0.01  # estimate: collision_carrier_disc_cn in this suite
 collision_carrier_disc_cn 0.01
 collision_carrier_disc_jpn 0.01
 collision_carrier_disc_jun26 0.01
@@ -92,6 +96,7 @@ cpu_keep 0.01
 cpu_place 0.04
 credits 0.01
 credits_aug6 0.01
+credits_chn 0.00  # estimate: credits_cn in this suite
 credits_cn 0.00
 credits_headless 0.27
 credits_jpn 0.00
@@ -103,6 +108,7 @@ cut_watch_mutant 0.01
 cut_watch_read 0.01
 data_desc_fresh 13.50
 data_desc_fresh_aug6 11.08
+data_desc_fresh_chn 12.81  # estimate: data_desc_fresh_cn in this suite
 data_desc_fresh_cn 12.81
 data_desc_fresh_jun26 12.38
 data_desc_fresh_ntsc 11.00
@@ -120,9 +126,11 @@ diagnose_report 0.02  # estimate: unmeasured, a few small files under the build 
 diagnose_verdict 0.01  # estimate: unmeasured, pure functions over fake results
 difficulty 0.01
 difficulty_aug6 0.01
+difficulty_chn 0.01  # estimate: difficulty_cn in this suite
 difficulty_cn 0.01
 difficulty_file 0.04
 difficulty_file_aug6 0.03
+difficulty_file_chn 0.03  # estimate: difficulty_file_cn in this suite
 difficulty_file_cn 0.03
 difficulty_file_jpn 0.03
 difficulty_file_jun26 0.06
@@ -132,6 +140,7 @@ difficulty_jpn 0.01
 difficulty_jun26 0.01
 difficulty_knock 0.01
 difficulty_knock_aug6 0.01
+difficulty_knock_chn 0.01  # estimate: difficulty_knock_cn in this suite
 difficulty_knock_cn 0.01
 difficulty_knock_jpn 0.01
 difficulty_knock_jun26 0.01
@@ -149,6 +158,7 @@ dump_auto 0.10
 dump_zip 0.03
 early_disc 0.01
 ee_layout_fresh_aug6 0.09
+ee_layout_fresh_chn 0.09  # estimate: ee_layout_fresh_cn in this suite
 ee_layout_fresh_cn 0.09
 ee_layout_fresh_jpn 0.08
 ee_layout_fresh_jun26 0.09
@@ -161,6 +171,7 @@ exit_bus 0.75
 exit_info 0.01
 eye_trail 0.00
 eye_trail_aug6 0.00
+eye_trail_chn 0.00  # estimate: eye_trail_cn in this suite
 eye_trail_cn 0.00
 eye_trail_jpn 0.00
 eye_trail_jun26 0.00
@@ -183,10 +194,12 @@ font_subset_arimo 0.07
 font_subset_ja 0.09
 font_subset_ko 0.18
 font_subset_zh 0.03
+font_subset_zh_cn 0.03  # estimate: font_subset_zh in this suite
 fpenv 0.00
 fps_counter 0.00
 frame_mailbox 0.00
 gallery 0.00
+gallery_chn 0.00  # estimate: gallery_cn in this suite
 gallery_cn 0.00
 gallery_jpn 0.00
 gallery_kor 0.00
@@ -250,6 +263,7 @@ jni_stack_selftest 0.10
 json 0.81
 kanban_boot 0.00
 kanban_boot_aug6 0.00
+kanban_boot_chn 0.00  # estimate: kanban_boot_cn in this suite
 kanban_boot_cn 0.00
 kanban_boot_jpn 0.00
 kanban_boot_jun26 0.00
@@ -257,6 +271,7 @@ kanban_boot_kor 0.00
 kanban_boot_ntsc 0.00
 keep_flags 0.00
 keep_flags_aug6 0.00
+keep_flags_chn 0.00  # estimate: keep_flags_cn in this suite
 keep_flags_cn 0.00
 keep_flags_jpn 0.00
 keep_flags_jun26 0.00
@@ -265,6 +280,7 @@ keep_flags_ntsc 0.00
 key_hold 0.00
 knockdown_disc 0.00
 knockdown_disc_aug6 0.00
+knockdown_disc_chn 0.00  # estimate: knockdown_disc_cn in this suite
 knockdown_disc_cn 0.00
 knockdown_disc_jpn 0.00
 knockdown_disc_jun26 0.00
@@ -284,11 +300,13 @@ math 0.01
 mem_breakdown 0.01
 memory 0.00
 memory_floor 0.00
+menu_look_chn 0.00  # estimate: menu_look_cn in this suite
 menu_look_cn 0.00
 menu_look_jpn 0.00
 menu_look_kor 0.00
 menu_text 0.91
 menu_text_aug6 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
+menu_text_chn 0.00  # estimate: menu_text_cn in this suite
 menu_text_cn 0.00
 menu_text_jpn 0.00
 menu_text_jun26 0.00  # estimate: menu_text_jpn in this table (the same program, the rows mode on the disc's tables)
@@ -297,6 +315,7 @@ menu_text_ntsc 0.00  # estimate: menu_text_jpn in this table (the same program, 
 mix_gain 0.01
 model_viewer 0.00
 model_viewer_cam 0.00
+model_viewer_chn 0.04  # estimate: model_viewer_cn in this suite
 model_viewer_cn 0.04
 model_viewer_effects 0.01
 model_viewer_effects_elf 0.00
@@ -304,6 +323,7 @@ model_viewer_headless 0.27
 model_viewer_jpn 0.03
 model_viewer_kor 0.03
 model_viewer_rows_aug6 0.00
+model_viewer_rows_chn 0.00  # estimate: model_viewer_rows_cn in this suite
 model_viewer_rows_cn 0.00
 model_viewer_rows_jpn 0.00
 model_viewer_rows_jun26 0.00
@@ -322,6 +342,7 @@ newlib 0.00
 no_shadows_census 0.04
 no_shadows_disc 0.00
 no_shadows_disc_aug6 0.00
+no_shadows_disc_chn 0.00  # estimate: no_shadows_disc_cn in this suite
 no_shadows_disc_cn 0.00
 no_shadows_disc_jpn 0.00
 no_shadows_disc_jun26 0.00
@@ -334,6 +355,7 @@ offset_audit_flags 0.50  # estimate: a Python unit test of the audits' flag hand
 onepass_mark 0.01
 options 0.07
 options_aug6 0.12
+options_chn 0.08  # estimate: options_cn in this suite
 options_cn 0.08
 options_jpn 0.12
 options_jun26 0.10
@@ -367,6 +389,7 @@ pipe_resume 0.00
 pipeline_skip 0.00
 pit_dive_base 0.00
 pit_dive_base_aug6 0.00
+pit_dive_base_chn 0.00  # estimate: pit_dive_base_cn in this suite
 pit_dive_base_cn 0.00
 pit_dive_base_jpn 0.00
 pit_dive_base_jun26 0.00
@@ -1687,6 +1710,7 @@ rhi_vk_vk11 2.45
 robust_persist 0.00
 save 0.10
 save_aug6 0.11
+save_chn 0.11  # estimate: save_cn in this suite
 save_cn 0.11
 save_jpn 0.10
 save_jun26 0.09
@@ -1698,21 +1722,26 @@ sched 0.03
 set_size 0.00
 settings 3.08
 settings_adapter 0.14
+settings_adapter_chn 0.03  # estimate: settings_adapter_cn in this suite
 settings_adapter_cn 0.03
 settings_adapter_jpn 0.06
 settings_adapter_kor 0.08
 settings_aug6 0.03
 settings_backup 0.19
+settings_backup_chn 0.01  # estimate: settings_backup_cn in this suite
 settings_backup_cn 0.01
 settings_backup_jpn 0.02
 settings_backup_kor 0.02
+settings_chn 0.02  # estimate: settings_cn in this suite
 settings_cn 0.02
 settings_desktop 0.08
+settings_desktop_chn 0.01  # estimate: settings_desktop_cn in this suite
 settings_desktop_cn 0.01
 settings_desktop_jpn 0.02
 settings_desktop_kor 0.02
 settings_difficulty 0.32
 settings_difficulty_aug6 0.33
+settings_difficulty_chn 0.28  # estimate: settings_difficulty_cn in this suite
 settings_difficulty_cn 0.28
 settings_difficulty_jpn 0.32
 settings_difficulty_jun26 0.34
@@ -1720,17 +1749,20 @@ settings_difficulty_kor 0.38
 settings_difficulty_ntsc 0.33
 settings_discs 0.16
 settings_discs_aug6 0.16
+settings_discs_chn 0.18  # estimate: settings_discs_cn in this suite
 settings_discs_cn 0.18
 settings_discs_jpn 0.18
 settings_discs_jun26 0.17
 settings_discs_kor 0.21
 settings_discs_ntsc 0.16
 settings_dumps 0.14  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
+settings_dumps_chn 0.03  # estimate: settings_dumps_cn in this suite
 settings_dumps_cn 0.03  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
 settings_dumps_jpn 0.06  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
 settings_dumps_kor 0.08  # estimate: settings_adapter in this table (popups and notes in every language, as this one)
 settings_extra 4.25
 settings_extra_aug6 0.40
+settings_extra_chn 0.12  # estimate: settings_extra_cn in this suite
 settings_extra_cn 0.12
 settings_extra_jpn 0.18
 settings_extra_jun26 0.29
@@ -1738,23 +1770,27 @@ settings_extra_kor 0.21
 settings_extra_ntsc 0.30
 settings_extras 1.05
 settings_extras_aug6 0.03
+settings_extras_chn 0.01  # estimate: settings_extras_cn in this suite
 settings_extras_cn 0.01
 settings_extras_jpn 0.02
 settings_extras_jun26 0.03
 settings_extras_kor 0.02
 settings_extras_ntsc 0.04
 settings_invert 0.22
+settings_invert_chn 0.07  # estimate: settings_invert_cn in this suite
 settings_invert_cn 0.07
 settings_invert_jpn 0.10
 settings_invert_kor 0.13
 settings_jpn 0.02
 settings_jun26 0.03
 settings_kb2 0.12
+settings_kb2_chn 0.05  # estimate: settings_kb2_cn in this suite
 settings_kb2_cn 0.05
 settings_kb2_jpn 0.07
 settings_kb2_kor 0.09
 settings_marks 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
 settings_marks_aug6 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
+settings_marks_chn 0.48  # estimate: settings_marks_cn in this suite
 settings_marks_cn 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
 settings_marks_jpn 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
 settings_marks_jun26 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
@@ -1762,17 +1798,20 @@ settings_marks_kor 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 
 settings_marks_ntsc 0.48  # estimate: 4 x settings_kb2's time (the same fixture; 0.8 s against 0.2 s locally)
 settings_kor 0.02
 settings_light 0.62
+settings_light_chn 0.25  # estimate: settings_light_cn in this suite
 settings_light_cn 0.25
 settings_light_jpn 0.34
 settings_light_kor 0.41
 settings_ntsc 0.04
 settings_pads 0.14  # estimate: settings_step's time (a test of the same fixture and size)
 settings_ra 0.62
+settings_ra_chn 0.25  # estimate: settings_ra_cn in this suite
 settings_ra_cn 0.25
 settings_ra_jpn 0.34
 settings_ra_kor 0.41
 settings_render 252.50
 settings_render_aug6 0.80
+settings_render_chn 0.53  # estimate: settings_render_cn in this suite
 settings_render_cn 0.53
 settings_render_jpn 0.51
 settings_render_jun26 0.57
@@ -1781,17 +1820,20 @@ settings_render_ntsc 0.53
 settings_render_touch_boot 5.00
 settings_settle 0.2  # estimate: settings_step's time (a test of the same fixture and size)
 settings_stages 0.22
+settings_stages_chn 0.07  # estimate: settings_stages_cn in this suite
 settings_stages_cn 0.07
 settings_stages_jpn 0.10
 settings_stages_kor 0.13
 settings_states 0.72
 settings_states_aug6 0.55
+settings_states_chn 0.11  # estimate: settings_states_cn in this suite
 settings_states_cn 0.11
 settings_states_jpn 0.21
 settings_states_jun26 0.58
 settings_states_kor 0.27
 settings_states_ntsc 0.49
 settings_step 0.14
+settings_step_chn 0.06  # estimate: settings_step_cn in this suite
 settings_step_cn 0.06
 settings_step_jpn 0.09
 settings_step_kor 0.09
@@ -1834,6 +1876,7 @@ win_bridge 6.1  # estimate: a local time on the build host (linux-x64, gcc), its
 start_lettering 0.08
 start_letters 0.01
 start_letters_disc_aug6 0.01
+start_letters_disc_chn 0.01  # estimate: start_letters_disc_cn in this suite
 start_letters_disc_cn 0.01
 start_letters_disc_jpn 0.01
 start_letters_disc_jun26 0.01
@@ -1869,6 +1912,7 @@ state_port 0.21
 state_recover 0.03
 state_recover_aug6 0.04
 state_recover_check 0.00
+state_recover_chn 0.03  # estimate: state_recover_cn in this suite
 state_recover_cn 0.03
 state_recover_files 1.09
 state_recover_jpn 0.03
@@ -1890,6 +1934,7 @@ strings_sync 0.04
 strings_sync_selftest 0.03
 subtitles_pt_br 0.10
 subtitles_pt_br_aug6 0.10  # estimate: the European run subtitles_pt_br in this table (the same program on the disc's tables)
+subtitles_pt_br_chn 0.02  # estimate: subtitles_pt_br_cn in this suite
 subtitles_pt_br_cn 0.02
 subtitles_pt_br_jpn 0.02
 subtitles_pt_br_jun26 0.10  # estimate: the European run subtitles_pt_br in this table (the same program on the disc's tables)
@@ -1897,9 +1942,11 @@ subtitles_pt_br_kor 0.02
 subtitles_pt_br_ntsc 0.10  # estimate: the European run subtitles_pt_br in this table (the same program on the disc's tables)
 subtitles_ru 0.09
 subtitles_ru_aug6 0.09  # estimate: the European run subtitles_ru in this table (the same program on the disc's tables)
+subtitles_ru_chn 0.02  # estimate: subtitles_ru_cn in this suite
 subtitles_ru_cn 0.02
 subtitles_ru_cobra838 0.11
 subtitles_ru_cobra838_aug6 0.11  # estimate: the European run subtitles_ru_cobra838 in this table (the same program on the disc's tables)
+subtitles_ru_cobra838_chn 0.02  # estimate: subtitles_ru_cobra838_cn in this suite
 subtitles_ru_cobra838_cn 0.02
 subtitles_ru_cobra838_jpn 0.02
 subtitles_ru_cobra838_jun26 0.11  # estimate: the European run subtitles_ru_cobra838 in this table (the same program on the disc's tables)
@@ -1929,6 +1976,7 @@ thread_stat 0.00
 title_logo 0.00
 torch_work 0.00
 torch_work_aug6 0.00
+torch_work_chn 0.00  # estimate: torch_work_cn in this suite
 torch_work_cn 0.00
 torch_work_jpn 0.00
 torch_work_jun26 0.00
@@ -1942,6 +1990,7 @@ touch_scene 0.00
 trigger_feel 0.01
 trigger_stages 0.02
 ui 4.55
+ui_chn 0.01  # estimate: ui_cn in this suite
 ui_cn 0.01
 ui_jpn 0.01
 ui_kor 0.01
@@ -1955,6 +2004,7 @@ unused_content_audit_kor 0.08
 unused_content_audit_ntsc 0.06
 unused_content_audit_pal 0.06
 unused_content_aug6 0.01
+unused_content_chn 0.01  # estimate: unused_content_cn in this suite
 unused_content_cn 0.01
 unused_content_jpn 0.01
 unused_content_jun26 0.00
@@ -1962,6 +2012,7 @@ unused_content_kor 0.01
 unused_content_ntsc 0.01
 unused_movie 0.01
 unused_movie_aug6 0.00
+unused_movie_chn 0.00  # estimate: unused_movie_cn in this suite
 unused_movie_cn 0.00
 unused_movie_jpn 0.00
 unused_movie_jun26 0.00
@@ -1969,12 +2020,14 @@ unused_movie_kor 0.00
 unused_movie_ntsc 0.00
 variants 0.06
 variants_aug6 0.06
+variants_chn 0.07  # estimate: variants_cn in this suite
 variants_cn 0.07
 variants_jpn 0.06
 variants_jun26 0.06
 variants_kor 0.07
 variants_ntsc 0.08
 vfs_disc 0.00
+vfs_disc_chn 0.00  # estimate: vfs_disc_cn in this suite
 vfs_disc_cn 0.00
 vfs_disc_jpn 0.00
 vfs_disc_jpn_bin 0.01
@@ -2003,6 +2056,7 @@ vu1_variant_table 0.03
 vu_zero_mark 0.01
 weapon_draw 0.01
 weapon_draw_aug6 0.01
+weapon_draw_chn 0.01  # estimate: weapon_draw_cn in this suite
 weapon_draw_cn 0.01
 weapon_draw_jpn 0.00
 weapon_draw_jun26 0.00
@@ -2010,6 +2064,7 @@ weapon_draw_kor 0.01
 weapon_draw_ntsc 0.01
 weapon_kinds_disc 0.00
 weapon_kinds_disc_aug6 0.00
+weapon_kinds_disc_chn 0.00  # estimate: weapon_kinds_disc_cn in this suite
 weapon_kinds_disc_cn 0.00
 weapon_kinds_disc_jpn 0.00
 weapon_kinds_disc_jun26 0.00
@@ -2026,6 +2081,7 @@ window_video 0.01
 yorda_look 0.00
 yorda_trip 0.00
 yorda_trip_aug6 0.00
+yorda_trip_chn 0.00  # estimate: yorda_trip_cn in this suite
 yorda_trip_cn 0.00
 yorda_trip_disc 0.00
 yorda_trip_jpn 0.00

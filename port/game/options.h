@@ -88,7 +88,7 @@
  *                                 force, else Japanese on the Japanese
  *                                 disc, the game's language on the
  *                                 European one) or en, fr, de, it, es,
- *                                 ja, ko, zh, ru-bobttz, ru-cobra838, pt-br
+ *                                 ja, ko, zh, zh-cn, ru-bobttz, ru-cobra838, pt-br
  *   [game] text_language   ""     a community translation of the game's
  *                                 menu words and subtitles, drawn as text
  *                                 over the disc data (the European disc's
@@ -350,8 +350,9 @@ void ico_opt_set_circle_back(int on);
    photo mode's help, the messages): "auto" (-1, the default: the community
    translation in force, else the disc's, port/ui/ui_lang.h
    ui_settings_resolve_language) or "en", "fr", "de", "it", "es", "ja",
-   "ko", "zh" (0..7, port/ui/strings.h UiLang order), "ru-bobttz",
-   "ru-cobra838", "pt-br" (8..10); another value is "auto", logged once.
+   "ko", "zh" (Traditional Chinese), "zh-cn" (Simplified Chinese), then
+   "ru-bobttz", "ru-cobra838", "pt-br" (port/ui/strings.h UiLang order);
+   another value is "auto", logged once.
    The game's own text is the disc's, or a community translation's
    ([game] text_language).
    ico_opt_ui_language_name gives the config value of one ("auto" for -1;
@@ -360,16 +361,16 @@ int ico_opt_ui_language(void);
 void ico_opt_set_ui_language(int lang);
 const char *ico_opt_ui_language_name(int lang);
 /* The names [ui] language and [game] text_language take, UiLang order
-   (port/ui/strings.h: the eight tables, then the community translations
+   (port/ui/strings.h: the nine tables, then the community translations
    from ICO_OPT_TEXT_LANGUAGE_FIRST, port/ui/ui_lang.c asserts both). */
-#define ICO_OPT_UI_LANGUAGE_COUNT 11
-#define ICO_OPT_TEXT_LANGUAGE_FIRST 8
+#define ICO_OPT_UI_LANGUAGE_COUNT 12
+#define ICO_OPT_TEXT_LANGUAGE_FIRST 9
 /* [game] text_language: a community translation of the game's text
    (docs/TRANSLATING.md), the Language row's entries after the game's five
    (the European disc) or the disc's own language (every other disc):
    "" (-1, the default: none, the game's own language and pictures) or
-   "ru-bobttz" (UI_LANG_RU_BOBTTZ, 8), "ru-cobra838" (UI_LANG_RU_COBRA838,
-   9) or "pt-br" (UI_LANG_PT_BR, 10); any other word is "", logged once.
+   "ru-bobttz" (UI_LANG_RU_BOBTTZ), "ru-cobra838" (UI_LANG_RU_COBRA838)
+   or "pt-br" (UI_LANG_PT_BR); any other word is "", logged once.
    One key for every disc.  It applies on a disc whose game has no language
    of its own (every disc but the European one) whenever set, and on the
    European disc while the game's language is English (port/ui/ui_lang.h

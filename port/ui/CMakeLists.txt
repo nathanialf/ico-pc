@@ -26,9 +26,9 @@
 # The font files (Arimo, Noto Sans JP's subset for the characters Arimo
 # has no glyph for: the Japanese text, the language names, the button
 # marks, Noto Sans KR's for the Hangul neither has: the Korean text, and
-# Noto Sans TC's for the Chinese text's ideographs) are
+# Noto Sans TC and SC for the two Chinese scripts) are
 # embedded as C arrays generated at build time (embed_font.cmake), so the
-# program needs no file beside them. _ui_font_srcs: the four, in every
+# program needs no file beside them. _ui_font_srcs: all five, in every
 # program that compiles font.c.
 #
 # The string tables (strings.c and strings_<lang>.c, _ui_string_srcs) read
@@ -76,13 +76,23 @@ add_custom_command(
     COMMAND "${CMAKE_COMMAND}" "-DIN=${_ui_font_zh}" "-DOUT=${_ui_font_zh_c}" -DNAME=ui_font_zh_ttf
             -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_font.cmake"
     DEPENDS "${_ui_font_zh}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_font.cmake"
-    COMMENT "Embedding the UI font for Chinese"
+    COMMENT "Embedding the UI font for Traditional Chinese"
     VERBATIM)
-set(_ui_font_srcs "${_ui_font_c}" "${_ui_font_ja_c}" "${_ui_font_ko_c}" "${_ui_font_zh_c}")
+set(_ui_font_zh_cn "${CMAKE_SOURCE_DIR}/port/assets/fonts/NotoSansSC-Regular-subset.ttf")
+set(_ui_font_zh_cn_c "${CMAKE_CURRENT_BINARY_DIR}/ui_font_zh_cn_data.c")
+add_custom_command(
+    OUTPUT "${_ui_font_zh_cn_c}"
+    COMMAND "${CMAKE_COMMAND}" "-DIN=${_ui_font_zh_cn}" "-DOUT=${_ui_font_zh_cn_c}"
+            -DNAME=ui_font_zh_cn_ttf -P "${CMAKE_CURRENT_SOURCE_DIR}/embed_font.cmake"
+    DEPENDS "${_ui_font_zh_cn}" "${CMAKE_CURRENT_SOURCE_DIR}/embed_font.cmake"
+    COMMENT "Embedding the UI font for Simplified Chinese"
+    VERBATIM)
+set(_ui_font_srcs "${_ui_font_c}" "${_ui_font_ja_c}" "${_ui_font_ko_c}" "${_ui_font_zh_c}"
+                  "${_ui_font_zh_cn_c}")
 # strings_ru_bobttz.c, strings_ru_cobra838.c, strings_pt_br.c: the community
 # translations (docs/TRANSLATING.md)
 set(_ui_string_srcs strings.c strings_en.c strings_fr.c strings_de.c strings_it.c strings_es.c
-                    strings_ja.c strings_ko.c strings_zh.c strings_ru_bobttz.c
+                    strings_ja.c strings_ko.c strings_zh.c strings_zh_cn.c strings_ru_bobttz.c
                     strings_ru_cobra838.c strings_pt_br.c)
 
 # the button pictures of other controllers and the two full-pull pictures
@@ -262,8 +272,9 @@ function(ico_settings_test name main_c)
             # that disc's numbers, from its region row)
             add_test(NAME ${_test}_jpn COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" jpn)
             add_test(NAME ${_test}_kor COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" kor)
-            # and the Asian disc's (the Korean program on the Japanese records)
+            # and the Asian and Mainland China discs' (the Korean program on the Japanese records)
             add_test(NAME ${_test}_cn COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" cn)
+            add_test(NAME ${_test}_chn COMMAND ${name} "${CMAKE_CURRENT_BINARY_DIR}" chn)
         endif()
     endif()
 endfunction()
@@ -410,35 +421,42 @@ if(ICO_RUN_TESTS)
     # this directory: never in parallel
     set_tests_properties(settings settings_extras settings_extra settings_jpn settings_extras_jpn
                          settings_extra_jpn settings_kor settings_extras_kor settings_extra_kor
-                         settings_cn settings_extras_cn settings_extra_cn settings_extra_ntsc
+                         settings_cn settings_extras_cn settings_extra_cn settings_chn
+                         settings_extras_chn settings_extra_chn settings_extra_ntsc
                          settings_extra_aug6 settings_extra_jun26 settings_discs settings_discs_jpn
-                         settings_discs_kor settings_discs_cn settings_discs_ntsc settings_discs_aug6
-                         settings_discs_jun26 settings_ntsc settings_aug6 settings_jun26
-                         settings_extras_ntsc settings_extras_aug6 settings_extras_jun26
-                         settings_states settings_states_jpn settings_states_kor settings_states_cn
+                         settings_discs_kor settings_discs_cn settings_discs_chn settings_discs_ntsc
+                         settings_discs_aug6 settings_discs_jun26 settings_ntsc settings_aug6
+                         settings_jun26 settings_extras_ntsc settings_extras_aug6
+                         settings_extras_jun26 settings_states settings_states_jpn
+                         settings_states_kor settings_states_cn settings_states_chn
                          settings_states_ntsc settings_states_aug6 settings_states_jun26
-                         settings_adapter settings_adapter_jpn settings_adapter_kor settings_adapter_cn
-                         settings_step settings_step_jpn settings_step_kor settings_step_cn
-                         settings_backup settings_backup_jpn settings_backup_kor settings_backup_cn
-                         settings_desktop settings_desktop_jpn settings_desktop_kor settings_desktop_cn
+                         settings_adapter settings_adapter_jpn settings_adapter_kor
+                         settings_adapter_cn settings_adapter_chn settings_step settings_step_jpn
+                         settings_step_kor settings_step_cn settings_step_chn settings_backup
+                         settings_backup_jpn settings_backup_kor settings_backup_cn
+                         settings_backup_chn settings_desktop settings_desktop_jpn
+                         settings_desktop_kor settings_desktop_cn settings_desktop_chn
                          settings_dumps settings_dumps_jpn settings_dumps_kor settings_dumps_cn
-                         settings_kb2 settings_kb2_jpn settings_kb2_kor settings_kb2_cn
-                         settings_invert settings_invert_jpn settings_invert_kor settings_invert_cn
-                         settings_light settings_light_jpn settings_light_kor settings_light_cn
+                         settings_dumps_chn settings_kb2 settings_kb2_jpn settings_kb2_kor
+                         settings_kb2_cn settings_kb2_chn settings_invert settings_invert_jpn
+                         settings_invert_kor settings_invert_cn settings_invert_chn settings_light
+                         settings_light_jpn settings_light_kor settings_light_cn settings_light_chn
                          settings_stages settings_stages_jpn settings_stages_kor settings_stages_cn
-                         settings_ra settings_ra_jpn settings_ra_kor settings_ra_cn
-                         subtitles_ru subtitles_ru_jpn subtitles_ru_kor subtitles_ru_cn
-                         subtitles_ru_cobra838 subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
-                         subtitles_ru_cobra838_cn subtitles_pt_br subtitles_pt_br_jpn
-                         subtitles_pt_br_kor subtitles_pt_br_cn subtitles_ru_ntsc
-                         subtitles_ru_aug6 subtitles_ru_jun26 subtitles_ru_cobra838_ntsc
-                         subtitles_ru_cobra838_aug6 subtitles_ru_cobra838_jun26
-                         subtitles_pt_br_ntsc subtitles_pt_br_aug6 subtitles_pt_br_jun26
-                         settings_difficulty settings_difficulty_jpn settings_difficulty_kor
-                         settings_difficulty_cn settings_difficulty_ntsc settings_difficulty_aug6
-                         settings_difficulty_jun26 settings_pads settings_settle
-                         settings_marks settings_marks_jpn settings_marks_kor settings_marks_cn
-                         settings_marks_ntsc settings_marks_aug6 settings_marks_jun26
+                         settings_stages_chn settings_ra settings_ra_jpn settings_ra_kor
+                         settings_ra_cn settings_ra_chn subtitles_ru subtitles_ru_jpn
+                         subtitles_ru_kor subtitles_ru_cn subtitles_ru_chn subtitles_ru_cobra838
+                         subtitles_ru_cobra838_jpn subtitles_ru_cobra838_kor
+                         subtitles_ru_cobra838_cn subtitles_ru_cobra838_chn subtitles_pt_br
+                         subtitles_pt_br_jpn subtitles_pt_br_kor subtitles_pt_br_cn
+                         subtitles_pt_br_chn subtitles_ru_ntsc subtitles_ru_aug6 subtitles_ru_jun26
+                         subtitles_ru_cobra838_ntsc subtitles_ru_cobra838_aug6
+                         subtitles_ru_cobra838_jun26 subtitles_pt_br_ntsc subtitles_pt_br_aug6
+                         subtitles_pt_br_jun26 settings_difficulty settings_difficulty_jpn
+                         settings_difficulty_kor settings_difficulty_cn settings_difficulty_chn
+                         settings_difficulty_ntsc settings_difficulty_aug6 settings_difficulty_jun26
+                         settings_pads settings_settle settings_marks settings_marks_jpn
+                         settings_marks_kor settings_marks_cn settings_marks_chn settings_marks_ntsc
+                         settings_marks_aug6 settings_marks_jun26
                          PROPERTIES RESOURCE_LOCK settings_toml)
 endif()
 
@@ -479,7 +497,9 @@ if(ICO_RUN_TESTS)
                                       "${ICO_BASE_ELF_KOR}" "${ICO_DISC_IMAGE_KOR}")
     add_test(NAME gallery_cn COMMAND gallery_test --region cn "${ICO_BASE_ELF}"
                                       "${ICO_BASE_ELF_CN}" "${ICO_DISC_IMAGE_CN}")
-    set_tests_properties(gallery_jpn gallery_kor gallery_cn PROPERTIES SKIP_RETURN_CODE 77)
+    add_test(NAME gallery_chn COMMAND gallery_test --region chn "${ICO_BASE_ELF}"
+                                      "${ICO_BASE_ELF_CHN}" "${ICO_DISC_IMAGE_CHN}")
+    set_tests_properties(gallery_jpn gallery_kor gallery_cn gallery_chn PROPERTIES SKIP_RETURN_CODE 77)
     # the gallery in the headless game: needs the disc image and the
     # headless program
     if(TARGET ico_pc AND ICO_HEADLESS AND Python3_EXECUTABLE)
@@ -528,7 +548,7 @@ if(NOT WIN32)
 endif()
 if(ICO_RUN_TESTS)
     add_test(NAME model_viewer COMMAND model_viewer_test)
-    foreach(_slug jpn kor cn ntsc aug6 jun26)
+    foreach(_slug jpn kor cn chn ntsc aug6 jun26)
         add_test(NAME model_viewer_rows_${_slug} COMMAND model_viewer_test ${_slug})
     endforeach()
     # the table's Japanese model column against the PAL ELF's and each other
@@ -540,7 +560,7 @@ if(ICO_RUN_TESTS)
         set(_mv_py "${CMAKE_SOURCE_DIR}/.venv/bin/python")
     endif()
     if(_mv_py)
-        foreach(_slug jpn kor cn)
+        foreach(_slug jpn kor cn chn)
             string(TOUPPER "${_slug}" _up)
             add_test(NAME model_viewer_${_slug}
                      COMMAND "${_mv_py}" "${CMAKE_SOURCE_DIR}/tools/gen_mv_region.py" --check
@@ -766,7 +786,7 @@ if(ICO_RUN_TESTS)
     add_test(NAME start_letters_disc_pal COMMAND start_letters_test --disc "${ICO_DISC_IMAGE}" pal
                                                  --require)
     set(_sl_tests start_letters_disc_pal)
-    foreach(_slug jpn kor ntsc aug6 jun26 cn)
+    foreach(_slug jpn kor ntsc aug6 jun26 cn chn)
         string(TOUPPER "${_slug}" _up)
         add_test(NAME start_letters_disc_${_slug}
                  COMMAND start_letters_test --disc "${ICO_DISC_IMAGE_${_up}}" ${_slug})
@@ -939,11 +959,13 @@ endif()
 # kSheetInk[the row's menu_sheet] (UI_SHEET_JA, UI_SHEET_KO), and the port's
 # words' geometry held to the disc's. Exit 77 without the ELF (or, for look,
 # the disc).
-if((ICO_BASE_ELF_JPN OR ICO_BASE_ELF_KOR OR ICO_BASE_ELF_NTSC) AND TARGET ico_sheet_ref)
+if((ICO_BASE_ELF_JPN OR ICO_BASE_ELF_KOR OR ICO_BASE_ELF_NTSC OR ICO_BASE_ELF_CN OR
+    ICO_BASE_ELF_CHN) AND TARGET ico_sheet_ref)
     add_executable(menu_region_test test/menu_region_test.c test/menu_sheets.c menu_font.c menu_text.c
         menu_text_discs.c
         ${_ui_string_srcs} $<TARGET_OBJECTS:ico_ui_font_rd>
-        "${CMAKE_SOURCE_DIR}/port/data/tables.c" ${ICO_TABLE_SOURCES})
+        "${CMAKE_SOURCE_DIR}/port/data/tables.c"
+        "${CMAKE_SOURCE_DIR}/port/data/chn_layout.c" ${ICO_TABLE_SOURCES})
     set_source_files_properties(test/menu_region_test.c PROPERTIES COMPILE_OPTIONS
                                 "-Wno-strict-prototypes")
     target_include_directories(menu_region_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -971,12 +993,15 @@ if((ICO_BASE_ELF_JPN OR ICO_BASE_ELF_KOR OR ICO_BASE_ELF_NTSC) AND TARGET ico_sh
         add_test(NAME menu_text_cn COMMAND menu_region_test text cn "${ICO_BASE_ELF_CN}")
         add_test(NAME menu_look_cn COMMAND menu_region_test look cn "${ICO_BASE_ELF_CN}"
                  "${ICO_DISC_IMAGE_CN}")
+        add_test(NAME menu_text_chn COMMAND menu_region_test text chn "${ICO_BASE_ELF_CHN}")
+        add_test(NAME menu_look_chn COMMAND menu_region_test look chn "${ICO_BASE_ELF_CHN}"
+                 "${ICO_DISC_IMAGE_CHN}")
         add_test(NAME menu_text_ntsc COMMAND menu_region_test rows ntsc "${ICO_BASE_ELF_NTSC}")
         add_test(NAME menu_text_aug6 COMMAND menu_region_test rows aug6 "${ICO_BASE_ELF_AUG6}")
         add_test(NAME menu_text_jun26 COMMAND menu_region_test rows jun26 "${ICO_BASE_ELF_JUN26}")
         set_tests_properties(menu_text_jpn menu_look_jpn menu_text_kor menu_look_kor menu_text_cn
-                             menu_look_cn menu_text_ntsc menu_text_aug6 menu_text_jun26
-                             PROPERTIES SKIP_RETURN_CODE 77)
+                             menu_look_cn menu_text_chn menu_look_chn menu_text_ntsc
+                             menu_text_aug6 menu_text_jun26 PROPERTIES SKIP_RETURN_CODE 77)
     endif()
 endif()
 # font_edge_test: an overlay line of text presented at Enhanced
@@ -996,6 +1021,7 @@ if(ICO_RUN_TESTS)
     add_test(NAME ui_jpn COMMAND ui_test jpn WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     add_test(NAME ui_kor COMMAND ui_test kor WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     add_test(NAME ui_cn COMMAND ui_test cn WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME ui_chn COMMAND ui_test chn WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     add_test(NAME settings_render COMMAND settings_render "${CMAKE_CURRENT_BINARY_DIR}"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(settings_render PROPERTIES RESOURCE_LOCK settings_toml)
@@ -1006,6 +1032,8 @@ if(ICO_RUN_TESTS)
     add_test(NAME settings_render_kor COMMAND settings_render "${CMAKE_CURRENT_BINARY_DIR}" kor
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     add_test(NAME settings_render_cn COMMAND settings_render "${CMAKE_CURRENT_BINARY_DIR}" cn
+             WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME settings_render_chn COMMAND settings_render "${CMAKE_CURRENT_BINARY_DIR}" chn
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     # and the three 2001 discs' (Cross confirms, Circle goes back to the title)
     foreach(_slug ntsc aug6 jun26)
@@ -1019,8 +1047,8 @@ if(ICO_RUN_TESTS)
              COMMAND settings_render "${CMAKE_CURRENT_BINARY_DIR}" --touch-boot
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
     set_tests_properties(settings_render_jpn settings_render_kor settings_render_cn
-                         settings_render_ntsc settings_render_aug6 settings_render_jun26
-                         settings_render_touch_boot PROPERTIES
+                         settings_render_chn settings_render_ntsc settings_render_aug6
+                         settings_render_jun26 settings_render_touch_boot PROPERTIES
                          RESOURCE_LOCK settings_toml SKIP_RETURN_CODE 77)
     add_test(NAME menu_text COMMAND menu_text_test "${ICO_DISC_IMAGE}"
              WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
@@ -1040,8 +1068,8 @@ if(ICO_RUN_TESTS)
         # (settings_render_aug6 showed the same 2 x 56 bytes on CI's Mesa
         # 25.2.8 in the v0.10.2 run, all in the driver)
         set_tests_properties(settings_render settings_render_jpn settings_render_kor
-                             settings_render_cn settings_render_ntsc settings_render_aug6
-                             settings_render_jun26 settings_render_touch_boot
+                             settings_render_cn settings_render_chn settings_render_ntsc
+                             settings_render_aug6 settings_render_jun26 settings_render_touch_boot
                              PROPERTIES ENVIRONMENT "${_asan_env}")
     endif()
     list(APPEND _env ${_asan_env})

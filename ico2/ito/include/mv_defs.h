@@ -43,10 +43,10 @@ void debug_assert(const char *file, int line); /* assert reporter */
 static __inline__ int alloc_zeroed(int size, int align) /* derived name */
 {
     int p = (int)iosMallocAlignDebug(ios_partition_mpeg, size, align, __FILE__,
-                                     LN(43, 42, 42, 42, 42, 42, 42));
+                                     LN(43, 42, 42, 42, 42, 42, 42, 42));
     if (p == 0) {
-        debug_assert(__FILE__, LN(44, 43, 43, 43, 43, 43, 43));
-        __assert(__FILE__, LN(44, 43, 43, 43, 43, 43, 43), "p != NULL");
+        debug_assert(__FILE__, LN(44, 43, 43, 43, 43, 43, 43, 43));
+        __assert(__FILE__, LN(44, 43, 43, 43, 43, 43, 43, 43), "p != NULL");
     }
     memset((void *)p, 0, size);
     return p;

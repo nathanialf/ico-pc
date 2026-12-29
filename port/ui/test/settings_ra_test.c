@@ -1576,7 +1576,7 @@ static void testLanguages(void)
             }
         }
     }
-    CHECK(langs == 11 && UI_LANG_TABLES == 11, "all %d languages", langs);
+    CHECK(langs == 12 && UI_LANG_TABLES == 12, "all %d languages", langs);
     ui_set_language(UI_LANG_EN);
 }
 

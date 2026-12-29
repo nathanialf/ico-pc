@@ -1167,6 +1167,24 @@ static const PeekRow s_peek_cn[] = {
     ROW(0x0028DDF4u, stage_request, "stageMgrMsg.stage"),           /* cn.data.txt +4 */
 };
 
+/* SCCS-40005: its own data and small-data addresses, not SCPS-55001's. */
+static const PeekRow s_peek_chn[] = {
+    ROW(0x002A5F40u, gflags, "gflags"),
+    ROW(0x00290340u, system_status, "systemStatus"),
+    ROW(0x0029C840u, mc_preview, "IosMcPreviewInfo"),
+    ROW(0x00636CE0u, frame_count, "frame_count"),
+    ROW(0x00636D10u, stage_no, "stage_no"),
+    ROW(0x00636D20u, before_stage_no, "before_stage_no"),
+    ROW(0x00636EA4u, gameover_flag, "gameover_flag"),
+    ROW(0x00636EA8u, gameover_layout_flag, "gameover_layout_flag"),
+    ROW(0x00636EC4u, current_stage_no, "current_stage_no"),
+    ROW(0x006379D8u, game_clear, "gFlagGameClear"),
+    ROW(0x006379DCu, save_stage, "gFlagSaveStage"),
+    ROW(0x006383DCu, time_count, "gamesysTimeCount"),
+    ROW(0x006385CCu, layout, "current_layout_id"),
+    ROW(0x00290CF4u, stage_request, "stageMgrMsg.stage"),
+};
+
 typedef struct PeekTable {
     const PeekRow *rows;
     int count;
@@ -1191,9 +1209,12 @@ _Static_assert(sizeof(s_peek_jun26) / sizeof(s_peek_jun26[0]) <=
 _Static_assert(sizeof(s_peek_cn) / sizeof(s_peek_cn[0]) <=
                    sizeof(s_peek_pal) / sizeof(s_peek_pal[0]),
                "peek rows");
+_Static_assert(sizeof(s_peek_chn) / sizeof(s_peek_chn[0]) <=
+                   sizeof(s_peek_pal) / sizeof(s_peek_pal[0]),
+               "peek rows");
 
 /* config/regions.txt's order */
-static const PeekTable s_peek_tables[ICO_REGION_COUNT] = {
+static const PeekTable s_peek_tables[] = {
     {s_peek_pal, (int)(sizeof(s_peek_pal) / sizeof(s_peek_pal[0]))},
     {s_peek_jpn, (int)(sizeof(s_peek_jpn) / sizeof(s_peek_jpn[0]))},
     {s_peek_kor, (int)(sizeof(s_peek_kor) / sizeof(s_peek_kor[0]))},
@@ -1201,8 +1222,9 @@ static const PeekTable s_peek_tables[ICO_REGION_COUNT] = {
     {s_peek_aug6, (int)(sizeof(s_peek_aug6) / sizeof(s_peek_aug6[0]))},
     {s_peek_jun26, (int)(sizeof(s_peek_jun26) / sizeof(s_peek_jun26[0]))},
     {s_peek_cn, (int)(sizeof(s_peek_cn) / sizeof(s_peek_cn[0]))},
+    {s_peek_chn, (int)(sizeof(s_peek_chn) / sizeof(s_peek_chn[0]))},
 };
-_Static_assert(sizeof(s_peek_tables) / sizeof(s_peek_tables[0]) == 7 && ICO_REGION_COUNT == 7,
+_Static_assert(sizeof(s_peek_tables) / sizeof(s_peek_tables[0]) == ICO_REGION_COUNT,
                "a peek table for each row of config/regions.txt");
 
 static const PeekTable *peek_table(void)

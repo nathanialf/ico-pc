@@ -243,7 +243,7 @@ inline LeverGeoWork *InitWallLeverGeo(GObj *self, SObjSimpleSetting *lay)
 {
     LeverGeoWork *g =
         (LeverGeoWork *)iosMallocDebug(ios_partition_sugipon, sizeof(LeverGeoWork), "src/switch.c",
-                                       LN(300, 300, 300, 300, 300, 299, 300));
+                                       LN(300, 300, 300, 300, 300, 299, 300, 300));
     *g = leverGeoInit;
     if (lay->obj != 0) {
         g->linked = 1;

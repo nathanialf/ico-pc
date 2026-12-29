@@ -216,6 +216,8 @@ static const PeekWant kPeekWant[] = {
     {0x00679410u, 0x00272D30u, 0, 0x0067AB3Cu, 0x002695B8u, 13, 44, 16, 0x0025DE54u}, /* jun26 */
     {0x00633890u, 0x002A3040u, 0x00634548u, 0x0063513Cu, 0x00299940u, 14, 50, 24,
      0x0028DDF4u}, /* cn */
+    {0x00636D10u, 0x002A5F40u, 0x006379D8u, 0x006385CCu, 0x0029C840u, 14, 50, 24,
+     0x00290CF4u}, /* chn */
 };
 /* IosMcPreviewInfo's play time word on each disc, in config/regions.txt's
    order, as literals: [2] on the European program's discs (la_playtime_count
@@ -223,7 +225,7 @@ static const PeekWant kPeekWant[] = {
    previews (their la_playtime_count / la_game_loop count [1], and
    la_save_processing puts the sofa in [2]: the decomp's 2001 McPreview); the
    sofa is the word after it (issue 160) */
-static const int kPreviewPlay[] = {2, 2, 2, 1, 1, 1, 2};
+static const int kPreviewPlay[] = {2, 2, 2, 1, 1, 1, 2, 2};
 #define PLAY (kPreviewPlay[ico_region])
 #define SOFA (kPreviewPlay[ico_region] + 1)
 _Static_assert(sizeof(kPreviewPlay) / sizeof(kPreviewPlay[0]) == ICO_REGION_COUNT,
@@ -542,6 +544,7 @@ static void test_capture_once(void)
             107,  /* aug6 */
             106,  /* jun26 */
             0x6F, /* cn */
+            0x6F, /* chn */
         };
         static const int kModes[] = {0x6F, 107, 106, 0, 105, 108, 110, 112};
 

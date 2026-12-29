@@ -2849,7 +2849,7 @@ void GirlGeo(GObj *gobj)
 
     HandManager(gobj);
     ExecMotionOrient(gobj);
-    SetActressLight(gobj, 35, 44, PAL_JPNKORCN_NTSC_AUG6_JUN26(470, 466, 407, 406, 372));
+    SetActressLight(gobj, 35, 44, PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(470, 466, 407, 406, 372));
     if (CylinderCollision(gobj, 4, 50.0f, 50.0f, 0.0f)) {
         iosOmSendMail(gobj, 6, gobj);
     }

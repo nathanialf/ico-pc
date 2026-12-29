@@ -31,8 +31,8 @@ static int lightningAnims_ntsc[2] = {684, 685}; /* derived name */
 static int lightningAnims_aug6[2] = {683, 684}; /* derived name */
 
 #define lightningAnims                                                                             \
-    PAL_JPNKORCN_NTSC_AUG6(lightningAnims_pal, lightningAnims_jpn, lightningAnims_ntsc,            \
-                           lightningAnims_aug6)
+    PAL_JPNKORCNCHN_NTSC_AUG6(lightningAnims_pal, lightningAnims_jpn, lightningAnims_ntsc,         \
+                              lightningAnims_aug6)
 
 /* the lightning's volume for height y */
 static inline float getVolume(float y) /* derived name */
@@ -204,11 +204,11 @@ void actSt22aIntroChk(GObj *volatile self)
 
     gflagOn(PAL_NTSC_AUG6JUN26(323, 294, 293));
     scpSekizouCheckPoint();
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(55, 52, 51));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(55, 52, 51));
     scpBoyControlReadDisable = 1;
     scpPlayStart(boyGObj);
     gflagOn(PAL_NTSC_AUG6JUN26(324, 295, 294));
-    stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(758, 754, 684, 683), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(758, 754, 684, 683), 1, 0);
     _ACTWait((60 - systemStatus[0] * 10) / systemStatus[1] * 10);
     scpFadeIn(6.0f);
     th = actCreateSubThread(actSt22aIntroSub, 21);
@@ -230,7 +230,7 @@ void actSt22aIntroChk(GObj *volatile self)
             stage_SetAnimation(anims.id[i], 1, -1);
             _ACTWait(1);
         }
-        stage_SetAnimation(PAL_JPNKORCN_NTSC_AUG6JUN26(759, 755, 685, 684), 1, -1);
+        stage_SetAnimation(PAL_JPNKORCNCHN_NTSC_AUG6JUN26(759, 755, 685, 684), 1, -1);
         StabilizeAllLayoutedCage();
         scpPlayPosSet(boyGObj, -808.0f, 148.0f, -1053.0f);
         pos = introFacePos;
@@ -251,7 +251,7 @@ void actSt22aIntroChk(GObj *volatile self)
         scpPlayMot(boyGObj, 0);
     }
     scpPlayEnd(boyGObj);
-    lt_switch_layout(PAL_JPNKORCN_NTSCAUG6JUN26(54, 51, 50));
+    lt_switch_layout(PAL_JPNKORCNCHN_NTSCAUG6JUN26(54, 51, 50));
     scpBoyControlReadDisable = 0;
 }
 
@@ -314,9 +314,9 @@ void actSt22aIntroSub(GObj *volatile self)
     StVec pos;
     float dir[4];
 
-    stage_SetAnimation(PAL_JPNKORCN(758, 754), 1, 0);
+    stage_SetAnimation(PAL_JPNKORCNCHN(758, 754), 1, 0);
     scpPlayMot(boyGObj, 397);
-    while (stage_ContinueAnimation(PAL_JPNKORCN(758, 754), PAL_JPNKORCN(759, 755)) == 0) {
+    while (stage_ContinueAnimation(PAL_JPNKORCNCHN(758, 754), PAL_JPNKORCNCHN(759, 755)) == 0) {
         _ACTWait(1);
     }
     scpPlayPosSet(boyGObj, -707.0f, 148.0f, -1112.0f);
@@ -324,7 +324,7 @@ void actSt22aIntroSub(GObj *volatile self)
     sceVu0SubVector(dir, &pos, test_CURRENTROOT(boyGObj));
     scpPlayMotDir(boyGObj, dir);
     scpPlayMot(boyGObj, 398);
-    while (stage_CheckAnimationFinish(PAL_JPNKORCN(759, 755)) == 0) {
+    while (stage_CheckAnimationFinish(PAL_JPNKORCNCHN(759, 755)) == 0) {
         _ACTWait(1);
     }
     _ACTWait(1);

@@ -469,6 +469,7 @@ int main(void)
     testOwnArm("aug6", 382);
     testOwnArm("jun26", 382);
     testOwnArm("cn", 410);
+    testOwnArm("chn", 410);
     ico_region_select("pal");
     printf("jimaku_text: %s\n", failures ? "failed" : "ok");
     return failures ? 1 : 0;

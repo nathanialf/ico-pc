@@ -465,7 +465,7 @@ static int kanbanBootMcCheck(void)
     int lang;
     int ret = 0;
 
-    if (ICO_JPNKORNTSCAUG6JUN26CN) {
+    if (ICO_JPNKORNTSCAUG6JUN26CNCHN) {
         return kanbanBootMcCheck_jpn();
     }
 
@@ -805,16 +805,23 @@ void kanbanBootMain(void)
         }
         kanbanReqAllDelFade();
         /* PC port: Skip the opening puts up no presents sign */
-        waitKanban = bootSkipOpening ? 0 : kanbanReqAdd(PAL_JPNKORNTSCAUG6JUN26CN(2, 0), 1);
+        waitKanban = bootSkipOpening ? 0 : kanbanReqAdd(PAL_JPNKORNTSCAUG6JUN26CNCHN(2, 0), 1);
         bootStep++;
         break;
     case 3:
         /* PC port: and no wait with Skip the opening */
-        waitTimer = bootSkipOpening ? 0 : (60 - systemStatus[0] * 10) / systemStatus[1] * 5;
+        waitTimer =
+            bootSkipOpening ? 0 : (60 - systemStatus[0] * 10) / systemStatus[1] * PAL_CHN(5, 10);
         bootStep++;
         /* fallthrough */
     case 4:
         waitTimer--;
+        /* SCCS-40005 has a second common sign, cn_warning.tm2. Keep each
+           on screen for five seconds; Skip the opening skips both. */
+        if (ICO_CHN && waitTimer == 60 / systemStatus[1] * 5) {
+            kanbanReqAllDelFade();
+            waitKanban = kanbanReqAdd(LT_CHN_WARNING, 1);
+        }
         if (waitTimer != -1) {
             break;
         }

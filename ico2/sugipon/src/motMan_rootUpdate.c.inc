@@ -1565,7 +1565,7 @@ static ObjNode rootUpdateXZ(int kind, int no)
         ClipWork w;
 
         if (skelRoot->gravity != 0) {
-            if (ICO_JPNKORCN) {
+            if (ICO_JPNKORCNCHN) {
                 skelRoot->move[1] +=
                     60.0f / (float)((60 - systemStatus[0] * 10) / systemStatus[1]) * 0.5f *
                     (60.0f / (float)((60 - systemStatus[0] * 10) / systemStatus[1]));
@@ -1725,7 +1725,7 @@ static ObjNode rootUpdateXZ_MotPos(int kind, int no)
         CopyVector(skelRoot->delta, rootDelta);
     } else {
         if (!ICO_NTSCAUG6JUN26) {
-            if (!ICO_JPNKORCN) {
+            if (!ICO_JPNKORCNCHN) {
                 if (skelMotCtrl->justShifted != 0) {
                     if (systemStatus[0] == 1) {
                         AddVectorXYZ(skelRoot->pos, skelRoot->pos, skelRoot->move);

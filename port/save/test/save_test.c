@@ -34,8 +34,8 @@
  * 0x1E8 bytes (cameraMove and palMode, its last two words, are the European
  * disc's only); kor, the Korean disc, BISCPS-56001ico and the Japanese
  * record (0x1E8, region_kor.c mc_product_size); cn, the Asian disc,
- * BISCPS-55001ico and the same 0x1E8 record. game.00N is 25,600 bytes on
- * all of those.
+ * BISCPS-55001ico; chn, the mainland Chinese disc, BISCCS-40005ico. Both
+ * use the 0x1E8 record. game.00N is 25,600 bytes on all of those.
  *
  * The three 2001 discs keep a record of their own on the card (0x18C bytes,
  * mcard.c mc_product_to_2001: twenty 16-byte previews, then sound mode, output
@@ -109,6 +109,7 @@ static int fails;
 /* mcard.c's save segment names per disc (mcard.h declares the first two) */
 extern char *iOSMcSaveSeg_kor[], *iOSMcSaveSeg_ntscaug6[], *iOSMcSaveSeg_jun26[],
     *iOSMcSaveSeg_cn[];
+extern char *const iOSMcSaveSeg_chn[];
 
 #define CHECK(cond)                                                                                \
     do {                                                                                           \
@@ -300,16 +301,16 @@ static void bg_manager(void)
 #define CARD_M "save_test_card_m"
 /* the selected disc's save directory (fumi/ios/mcard.c's product name, the
    region table's mc_save_dir: BESCES-50760ico, BISCPS-11003ico,
-   BISCPS-56001ico, BISCPS-55001ico, BASCUS-97113ico, BISCUS-97113ico) and its product
-   file's size before the 4-byte sum (mc_product_size: 0x1F0, the Japanese, Korean and
-   Asian discs' 0x1E8, the first 0x1E8 bytes of the same record, the 2001 discs' own
-   0x18C) */
+   BISCPS-56001ico, BISCPS-55001ico, BISCCS-40005ico, BASCUS-97113ico, BISCUS-97113ico)
+   and its product file's size before the 4-byte sum (mc_product_size: 0x1F0, the
+   Japanese, Korean and both Chinese discs' first 0x1E8 bytes of the same record,
+   the 2001 discs' own 0x18C) */
 #define PRODUCT (ico_region_cur()->mc_save_dir)
 #define PSIZE (ico_region_cur()->mc_product_size)
 
 /* the game block as the disc writes it (fumi/ios/mcard.c gameblock_write): 25,588
    bytes then optionScreenMode and girlControlMode on the European, Japanese,
-   Korean and Asian discs, 25,596 bytes alone on the North American and August
+   Korean and both Chinese discs, 25,596 bytes alone on the North American and August
    2001 discs, 20,480 bytes alone on the June 2001 demo; the sum follows */
 static int game_block_bytes(void)
 {
@@ -891,6 +892,7 @@ static void driver(void *arg)
     CHECK(ico_region_info_jpn.mc_product_size == (int)offsetof(McProductFile, cameraMove));
     CHECK(ico_region_info_kor.mc_product_size == (int)offsetof(McProductFile, cameraMove));
     CHECK(ico_region_info_cn.mc_product_size == (int)offsetof(McProductFile, cameraMove));
+    CHECK(ico_region_info_chn.mc_product_size == (int)offsetof(McProductFile, cameraMove));
     /* the three 2001 discs' record is its own 0x18C bytes: twenty 16-byte previews, the
        sound mode, the output mode, the vibration, the 64 pad bytes (mcard.c
        mc_product_to_2001; typedef.h's McProductFile keeps the European layout in
@@ -909,6 +911,9 @@ static void driver(void *arg)
     CHECK(strcmp(ico_region_info_aug6.mc_save_dir, iOSMcSaveSeg_ntscaug6[0]) == 0);
     CHECK(strcmp(ico_region_info_jun26.mc_save_dir, iOSMcSaveSeg_jun26[0]) == 0);
     CHECK(strcmp(ico_region_info_cn.mc_save_dir, iOSMcSaveSeg_cn[0]) == 0);
+    CHECK(strcmp(ico_region_info_chn.mc_save_dir, iOSMcSaveSeg_chn[0]) == 0);
+    CHECK(strcmp(iOSMcSaveSeg_cn[0], "BISCPS-55001ico") == 0);
+    CHECK(strcmp(iOSMcSaveSeg_chn[0], "BISCCS-40005ico") == 0);
     CHECK(strcmp(iOSMcSaveSeg_ntscaug6[0], "BASCUS-97113ico") == 0);
     CHECK(strcmp(iOSMcSaveSeg_jun26[0], "BISCUS-97113ico") == 0);
     /* PC port: the August 2001 preview names the North American disc's
@@ -1801,9 +1806,8 @@ static int slurp_text(const char *path, char *buf, size_t size)
 
 static void test_import(const char *cli)
 {
-    /* another disc's region (the first row that is not the selected one):
-       its directory imports beside the selected one's; lo and hi are the
-       two in the table's order, as the command line lists them */
+    /* Another disc's directory imports beside the selected one's; lo and
+       hi are the two in the table's order, as the command line lists them. */
     /* the importer names a directory's first row: the North American and the
        August 2001 discs share BASCUS-97113ico, which reads as the North
        American disc's (mc_import.c save_dir_region) */
@@ -1832,7 +1836,8 @@ static void test_import(const char *cli)
     /* a BASCUS-97113ico folder imports as the North American disc's, on the
        preview too (a retail card holds only that disc's saves) */
     CHECK(!ICO_AUG6 || home == ICO_REGION_NTSC);
-    otherRegion = home == 0 ? 1 : 0;
+    /* Import the two Chinese releases together: they must remain separate. */
+    otherRegion = home == ICO_REGION_CHN ? ICO_REGION_CN : (home == 0 ? 1 : 0);
     lo = home < otherRegion ? home : otherRegion;
     hi = home < otherRegion ? otherRegion : home;
     otherDir = ico_region_at(otherRegion)->mc_save_dir;
@@ -1999,11 +2004,11 @@ static void test_import(const char *cli)
 }
 
 /* save_test SLUG MC_IMPORT: SLUG the region to play (config/regions.txt,
-   pal, jpn, kor, ntsc, aug6, jun26 or cn), MC_IMPORT tools/mc_import (ctest passes both) */
+   pal, jpn, kor, ntsc, aug6, jun26, cn or chn), MC_IMPORT tools/mc_import (ctest passes both) */
 int main(int argc, char **argv)
 {
     if (argc < 2 || ico_region_select(argv[1]) != 0) {
-        printf("FAIL usage: save_test pal|jpn|kor|ntsc|aug6|jun26|cn MC_IMPORT\n");
+        printf("FAIL usage: save_test pal|jpn|kor|ntsc|aug6|jun26|cn|chn MC_IMPORT\n");
         return 1;
     }
     printf("save_test: the %s disc (%s)\n", ico_region_cur()->slug, ico_region_cur()->disc_id);

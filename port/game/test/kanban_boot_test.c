@@ -115,12 +115,12 @@ int systemStatus[12] = {1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7}; /* main.c's .data *
 int NonLinearCameraMove;
 int fbKeep;
 int fadeStatus;
-LtProp texLayout[64];
+LtProp texLayout[LT_CHN_WARNING + 2];
 McProductFile IosMcProductFile[2];
 
 /* --- what the boot calls, counted ---------------------------------------- */
 static struct {
-    int reloads, layoutSwitches, gsResets, chdirs, loads, adds[8], badStep, ticks;
+    int reloads, layoutSwitches, gsResets, chdirs, loads, adds[LT_CHN_WARNING + 1], badStep, ticks;
     int savePresent;
     int card;       /* port 0: CARD_ROOM, CARD_NONE (no card in either port), CARD_FULL */
     int answers[2]; /* the item the card warning is answered with, first and later */
@@ -148,7 +148,7 @@ static int s_signCount;
 Kanban *kanbanReqAdd(int no, int pri)
 {
     (void)pri;
-    if (no >= 0 && no < 8) {
+    if (no >= 0 && no <= LT_CHN_WARNING) {
         s.adds[no]++;
     }
     Kanban *k = &s_signs[s_signCount % 16];
@@ -336,6 +336,7 @@ static void boot(const char *what, int savePresent)
     CHECK(s.adds[SIGN_PRESENTS] == 1, "%s: the presents sign once (%d)", what,
           s.adds[SIGN_PRESENTS]);
     CHECK(s.adds[SIGN_WARNING] == 0, "%s: no card warning (%d)", what, s.adds[SIGN_WARNING]);
+    CHECK(s.adds[LT_CHN_WARNING] == ICO_CHN, "%s: mainland boot notice", what);
     CHECK(s.badStep == 0, "%s: no tick in steps 102 or 190..202 (%d)", what, s.badStep);
     CHECK(fbKeep == 0, "%s: the frame buffer released", what);
     if (s_demo) {
@@ -574,7 +575,7 @@ static void bootSkipOverLoad(const char *what, int releaseLate)
     CHECK(kanbanBootEnd && endTick >= 0, "%s: the boot ends (%d ticks)", what, s.ticks);
     CHECK(bootStep == 8 && !ico_kanban_boot_holds_keep(), "%s: no hold after the end (step %d)",
           what, bootStep);
-    CHECK(s.adds[SIGN_PRESENTS] == 0 && s.adds[SIGN_WARNING] == 0,
+    CHECK(s.adds[SIGN_PRESENTS] == 0 && s.adds[SIGN_WARNING] == 0 && s.adds[LT_CHN_WARNING] == 0,
           "%s: no presents sign, no card warning (%d, %d)", what, s.adds[SIGN_PRESENTS],
           s.adds[SIGN_WARNING]);
     CHECK(s.chdirs == 1 && s.badStep == 0, "%s: one card check (%d), no step 102 or 190..202 (%d)",
@@ -787,7 +788,7 @@ int main(int argc, char **argv)
         /* s_jpn: the Japanese program's flow (every disc but the European: the
            Japanese, Korean and Asian discs, and the three 2001 discs, whose boot is
            kanbanBootMcCheck_jpn but for what the header says) */
-        s_jpn = ICO_JPNKORNTSCAUG6JUN26CN;
+        s_jpn = ICO_JPNKORNTSCAUG6JUN26CNCHN;
         s_2001 = ICO_NTSCAUG6;
         s_demo = ICO_JUN26;
         /* select_disc (main_host.c): the Japanese program's word starts at 0 */

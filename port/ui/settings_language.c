@@ -32,9 +32,9 @@ void ui__set_game_language(int game)
 const char *ui__menu_language_name(int lang)
 {
     static const int ids[UI_LANG_TABLES] = {
-        UI_STR_LANG_EN,        UI_STR_LANG_FR,          UI_STR_LANG_DE,   UI_STR_LANG_IT,
-        UI_STR_LANG_ES,        UI_STR_LANG_JA,          UI_STR_LANG_KO,   UI_STR_LANG_ZH,
-        UI_STR_LANG_RU_BOBTTZ, UI_STR_LANG_RU_COBRA838, UI_STR_LANG_PT_BR};
+        UI_STR_LANG_EN,    UI_STR_LANG_FR,        UI_STR_LANG_DE,          UI_STR_LANG_IT,
+        UI_STR_LANG_ES,    UI_STR_LANG_JA,        UI_STR_LANG_KO,          UI_STR_LANG_ZH,
+        UI_STR_LANG_ZH_CN, UI_STR_LANG_RU_BOBTTZ, UI_STR_LANG_RU_COBRA838, UI_STR_LANG_PT_BR};
     return ui_str((UiStrId)ids[lang >= 0 && lang < UI_LANG_TABLES ? lang : 0]);
 }
 
@@ -48,7 +48,7 @@ static int ownEntries(void)
 
 /* the UiLang an own entry names: the game's language (en..es, UiLang 0..4)
    on the European disc, else the disc's (ui_lang_default: English, Japanese,
-   Korean or Traditional Chinese) */
+   Korean, Traditional Chinese or Simplified Chinese) */
 static int ownLang(int entry)
 {
     const int disc = ico_region_cur()->ui_lang_default;

@@ -59,9 +59,12 @@ char stamp_str_aug6[] = "08/07/01 14:51:53";
 
 char stamp_str_jun26[] = "06/26/01 20:00:06";
 
+/* Keep the new stamp out of the writable game data saved by earlier builds. */
+#define stamp_str_chn "09/17/03 15:59:46"
+
 #define stamp_str                                                                                  \
-    PAL_JPN_KORCN_NTSC_AUG6_JUN26(stamp_str_pal, stamp_str_jpn, stamp_str_kor, stamp_str_ntsc,     \
-                                  stamp_str_aug6, stamp_str_jun26)
+    PAL_JPN_KORCN_NTSC_AUG6_JUN26_CHN(stamp_str_pal, stamp_str_jpn, stamp_str_kor, stamp_str_ntsc, \
+                                      stamp_str_aug6, stamp_str_jun26, stamp_str_chn)
 
 void *gameSysMemoryFuncList[] = {
     gamesysVersionLoad,
@@ -121,7 +124,7 @@ void gamesysObjInfoInit(void)
         gameSysObjInfo[i].stage = 0xFFFF;
     }
 
-    memset((char *)gamesysStageExitTime, 0, PAL_JPNKORNTSCAUG6CN_JUN26(0x1A8, 0x1A0, 412));
+    memset((char *)gamesysStageExitTime, 0, PAL_JPNKORNTSCAUG6CNCHN_JUN26(0x1A8, 0x1A0, 412));
     backStageProcessInit();
 }
 
@@ -148,7 +151,7 @@ void gamesysObjInfoSave(GamesysMemCursor *h)
     *(long long *)(p + 0x40) = (*(long long *)(p + 0x40) & -3) | ((long long)save << 1);
 
     gamesysMemoryHandlerWrite(h, gamesysStageExitTime,
-                              PAL_JPNKORNTSCAUG6CN_JUN26(0x1A8, 0x1A0, 412));
+                              PAL_JPNKORNTSCAUG6CNCHN_JUN26(0x1A8, 0x1A0, 412));
 }
 
 void gamesysObjInfoLoad(GamesysMemCursor *h)
@@ -156,7 +159,7 @@ void gamesysObjInfoLoad(GamesysMemCursor *h)
     gamesysMemoryHandlerRead(h, &gamesysTimeCount, 4);
     gamesysMemoryHandlerRead(h, gameSysObjInfo, PAL_JUN26(0x2D80, 7808));
     gamesysMemoryHandlerRead(h, gamesysStageExitTime,
-                             PAL_JPNKORNTSCAUG6CN_JUN26(0x1A8, 0x1A0, 412));
+                             PAL_JPNKORNTSCAUG6CNCHN_JUN26(0x1A8, 0x1A0, 412));
 }
 
 /* unsigned */

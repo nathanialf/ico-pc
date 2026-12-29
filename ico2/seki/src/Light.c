@@ -116,8 +116,8 @@ static void light_killLinkLight(Light *p)
     if (p == 0) {
         /* "the light is NULL" */
         debug_StdPrintfDummy("Light:NULLになってんで\n");
-        debug_assert("src/Light.c", LN(424, 424, 424, 424, 397, 397, 424));
-        __assert("src/Light.c", LN(424, 424, 424, 424, 397, 397, 424), "0");
+        debug_assert("src/Light.c", LN(424, 424, 424, 424, 397, 397, 424, 424));
+        __assert("src/Light.c", LN(424, 424, 424, 424, 397, 397, 424, 424), "0");
     }
     if (p->next != 0) {
         p->next->prev = p->prev;
@@ -140,8 +140,8 @@ static void light_killLinkAmbient(AmbientVolume *p)
     if (p == 0) {
         /* "the ambient volume is NULL" */
         debug_StdPrintfDummy("AmbientVolume:NULLになってんで\n");
-        debug_assert("src/Light.c", LN(451, 451, 451, 451, 424, 413, 451));
-        __assert("src/Light.c", LN(451, 451, 451, 451, 424, 413, 451), "0");
+        debug_assert("src/Light.c", LN(451, 451, 451, 451, 424, 413, 451, 451));
+        __assert("src/Light.c", LN(451, 451, 451, 451, 424, 413, 451, 451), "0");
     }
     if (p->next != 0) {
         p->next->prev = p->prev;

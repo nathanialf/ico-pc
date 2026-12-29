@@ -155,8 +155,8 @@ SqEntry *adpcmDataSet(ICO_WORD_PTR(void *) src, int no, int bank, int ch, int si
             goto found;
         }
     }
-    debug_assert(adpcmSrcFile, LN(363, 363, 363, 360, 317, 317, 363));
-    __assert(adpcmSrcFile, LN(363, 363, 363, 360, 317, 317, 363), "0");
+    debug_assert(adpcmSrcFile, LN(363, 363, 363, 360, 317, 317, 363, 363));
+    __assert(adpcmSrcFile, LN(363, 363, 363, 360, 317, 317, 363, 363), "0");
 found:
     p = (AdpcmStream *)((char *)adpcmStream + i * 0x58);
     p->used = 1;
@@ -175,8 +175,8 @@ found:
         p->chAttr = 0x40000;
         break;
     default:
-        debug_assert(adpcmSrcFile, LN(381, 381, 381, 378, 335, 335, 381));
-        __assert(adpcmSrcFile, LN(381, 381, 381, 378, 335, 335, 381), "0");
+        debug_assert(adpcmSrcFile, LN(381, 381, 381, 378, 335, 335, 381, 381));
+        __assert(adpcmSrcFile, LN(381, 381, 381, 378, 335, 335, 381, 381), "0");
     }
     p->mask = 0;
     for (j = 0; j < p->n; j++) {
@@ -340,8 +340,8 @@ static inline void AdpcmIopBuffFree(AdpcmStream *self) /* derived name */
     int no = (adr - adpcmIopBase) / 0x5C000;
 
     if (no >= 3) {
-        debug_assert(adpcmSrcFile, LN(143, 143, 143, 143, 125, 125, 143));
-        __assert(adpcmSrcFile, LN(143, 143, 143, 143, 125, 125, 143), "0");
+        debug_assert(adpcmSrcFile, LN(143, 143, 143, 143, 125, 125, 143, 143));
+        __assert(adpcmSrcFile, LN(143, 143, 143, 143, 125, 125, 143, 143), "0");
     }
     adpcmIopBuffUsed[no] = 0;
 }
@@ -369,8 +369,8 @@ void AdpcmClose(SqEntry *obj)
                 goto found;
             }
         }
-        debug_assert(adpcmSrcFile, LN(605, 605, 605, 600, 557, 555, 605));
-        __assert(adpcmSrcFile, LN(605, 605, 605, 600, 557, 555, 605), "0");
+        debug_assert(adpcmSrcFile, LN(605, 605, 605, 600, 557, 555, 605, 605));
+        __assert(adpcmSrcFile, LN(605, 605, 605, 600, 557, 555, 605, 605), "0");
     found:
         /* PC port: a stream whose fade ran out is closed "fade",
            one closed by a call (or by AdpcmFadingCloseNow) "now" */

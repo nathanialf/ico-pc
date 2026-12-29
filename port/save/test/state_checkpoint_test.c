@@ -27,7 +27,7 @@
  *   boxes     the one box each route leaves (exact: the ordinary words;
  *             the checkpoint: its notice alone, even with the exact path's
  *             blocker recorded; a load that did nothing: its refusal), and
- *             the notice's words in the eight languages: not opening as the
+ *             the notice's words in all native languages: not opening as the
  *             refusal does, the version named once, the page's line plain
  *   syms      the block list of a syms record (versions 2 and 3 with units,
  *             data and points before the blocks): found, absent, damaged
@@ -294,6 +294,17 @@ static void test_search(void)
     wr32(s_gbss + GBSS - 100 + 18, 11);
     CHECK(ico_ckpt_search(&s, "pal", &at, &passed, &rejected) == ICO_CKPT_SEARCH_NONE);
     CHECK(rejected == 2);
+    /* Same stage limit, different stamps: do not import SCPS-55001 as SCCS-40005. */
+    make_memory("cn", 103, 103, 1);
+    CHECK(ico_ckpt_search(&s, "chn", &at, &passed, &rejected) == ICO_CKPT_SEARCH_NONE);
+    make_memory("chn", 103, 103, 1);
+    CHECK(ico_ckpt_search(&s, "chn", &at, &passed, &rejected) == ICO_CKPT_SEARCH_ONE);
+    CHECK(at.range == 1 && at.off == IMG_AT);
+    wr32(s_gbss + IMG_AT + 18, 104);
+    CHECK(!ico_ckpt_image_valid(s_gbss + IMG_AT, GBSS - IMG_AT, "chn", &stage));
+    wr32(s_gbss + IMG_AT + 18, 103);
+    wr32(s_gbss + IMG_AT + 22, 2);
+    CHECK(!ico_ckpt_image_valid(s_gbss + IMG_AT, GBSS - IMG_AT, "chn", &stage));
     /* a 2001 disc: no cleared word after the stage */
     memset(s_gbss, 0, GBSS);
     put_image(s_gbss + 0x10, "ntsc", 40, 0, 3);
@@ -391,15 +402,15 @@ static void test_xb_route(void)
 }
 
 /* the one box each route leaves (main_host.c states_done through
-   ico_ckpt_box), and the notice's words in the eight languages: a load that
+   ico_ckpt_box), and the notice's words in all native languages: a load that
    continued from its checkpoint shows the notice alone, as a success, never
    the refusal; the refusal only for a load that did nothing */
 static void test_boxes(void)
 {
     static const char *const *const tables[] = {ui_strings_en, ui_strings_fr, ui_strings_de,
                                                 ui_strings_it, ui_strings_es, ui_strings_ja,
-                                                ui_strings_ko, ui_strings_zh};
-    static const char *const names[] = {"en", "fr", "de", "it", "es", "ja", "ko", "zh"};
+                                                ui_strings_ko, ui_strings_zh, ui_strings_zh_cn};
+    static const char *const names[] = {"en", "fr", "de", "it", "es", "ja", "ko", "zh", "zh-cn"};
     size_t i;
 
     /* exact: the ordinary words, whatever an earlier refusal left */

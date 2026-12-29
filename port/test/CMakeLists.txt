@@ -81,6 +81,8 @@ endif()
 if(Python3_FOUND)
     add_test(NAME font_subset_zh
              COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/subset_font_zh.py" --check)
+    add_test(NAME font_subset_zh_cn
+             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/subset_font_zh.py" --simplified --check)
 endif()
 
 # content_table_chains: the Natural chains table

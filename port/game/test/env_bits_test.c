@@ -54,7 +54,7 @@ static char *slurp(const char *path, size_t *n)
 
 int main(int argc, char **argv)
 {
-    static const char *const discs[] = {"ntsc", "aug6", "jun26", "cn", "jpn", "kor"};
+    static const char *const discs[] = {"ntsc", "aug6", "jun26", "cn", "chn", "jpn", "kor"};
     char path[1024];
     size_t n;
     char *src;

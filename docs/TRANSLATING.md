@@ -100,7 +100,7 @@ can go missing.
 2. Name the language in `port/ui/strings.h`: an `UiLang` after the last translation and before
    `UI_LANG_TABLES` (`UI_LANG_RU_COBRA838` after `UI_LANG_RU_BOBTTZ`), its table's `extern`, and a
    `UI_STR_LANG_*` id at the end of the ids, written in the language itself
-   (`"Русский (cobra838)"`) at the end of every table, the eight languages' and the translations'.
+   (`"Русский (cobra838)"`) at the end of every table, the nine languages' and the translations'.
 3. Wire it in, one entry each, in `UiLang` order:
    - `port/ui/strings.c` (`s_tables`);
    - `port/game/options.c` (`kUiLanguages`: the name the config files take, `ru-cobra838`) and
@@ -134,7 +134,7 @@ can go missing.
 - The `%` codes are the English row's, in the same order (ctest `strings_complete`).
 - A row the port gains after a translation came in (Shadows attack together on the New Game screen's
   Customize > Shadows page, for one) is `NULL` in that translation's table, in the end block (below), and shows in English
-  until the translator sends its words; the eight languages of the program's own text get it with
+  until the translator sends its words; the nine languages of the program's own text get it with
   the row.
 - Every character has a glyph (ctests `font_audit`, `font_coverage`).
 - The subtitles: one or two lines of at most 50 characters, the CSV's records and second-play rows

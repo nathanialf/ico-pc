@@ -956,9 +956,9 @@ static void girlBrainMain_MakeOthersList(void)
                     debug_StdPrintfDummy(
                         "\305\250\244\316\277\364\244\254\302\277\244\271\244\256\244\336\244\271");
                     debug_assert("src/girl_brain_main.c.inc",
-                                 LN(485, 485, 485, 478, 489, 489, 485));
-                    __assert("src/girl_brain_main.c.inc", LN(485, 485, 485, 478, 489, 489, 485),
-                             "0");
+                                 LN(485, 485, 485, 478, 489, 489, 485, 485));
+                    __assert("src/girl_brain_main.c.inc",
+                             LN(485, 485, 485, 478, 489, 489, 485, 485), "0");
                 }
                 GetRootPosition(brain_val.hide.ent[brain_val.hide.num].pos, o);
                 brain_val.hide.num++;
@@ -4100,8 +4100,10 @@ static void _girlBrainHide_MakeHidePoint(float *p, float dist)
     if (total != 0.0f) {
         sceVu0ScaleVector(p, p, dist / total);
     } else {
-        debug_assert("src/girl_brain_main.c.inc", LN(1981, 1981, 1981, 1884, 1859, 1859, 1981));
-        __assert("src/girl_brain_main.c.inc", LN(1981, 1981, 1981, 1884, 1859, 1859, 1981), "0");
+        debug_assert("src/girl_brain_main.c.inc",
+                     LN(1981, 1981, 1981, 1884, 1859, 1859, 1981, 1981));
+        __assert("src/girl_brain_main.c.inc", LN(1981, 1981, 1981, 1884, 1859, 1859, 1981, 1981),
+                 "0");
     }
     sceVu0Normalize(p, p);
     sceVu0ScaleVector(p, p, dist);
@@ -9259,7 +9261,7 @@ void actGirlHand(GObj *volatile self)
             }
             sceVu0ScaleVector(v60, dir, 300.0f);
             sceVu0AddVector(v60, test_CURRENTROOT((void *)self), v60);
-            if (ICO_JPNKORCN) {
+            if (ICO_JPNKORCNCHN) {
                 /* a local debug switch, off: mark v60, the point 300 ahead along
                    the pull direction (nothing else reads it). The ROM's stack slot
                    order needs the block here, and PAL's listing has eleven
@@ -9758,7 +9760,7 @@ inline void actGirlHang(GObj *volatile self)
     /* rope-hang detected from the ACT parameter block */
     int hang = 0;
 
-    if (((int *)GOBJ_WORK(self)->modeHist)[1] == PAL_JPNKORCN(0x5A, 90)) {
+    if (((int *)GOBJ_WORK(self)->modeHist)[1] == PAL_JPNKORCNCHN(0x5A, 90)) {
         hang = ((int *)GOBJ_WORK(self)->modeHist)[0] == 4;
     }
     /* the debug/free camera forces the pull mail on regardless */
@@ -9835,7 +9837,7 @@ inline void actGirlBHang(GObj *volatile self)
     Act *s = GOBJ_ACT(self);
     int rope = 0;
 
-    if (((int *)GOBJ_WORK(self)->modeHist)[1] == PAL_JPNKORCN(0x5A, 90)) {
+    if (((int *)GOBJ_WORK(self)->modeHist)[1] == PAL_JPNKORCNCHN(0x5A, 90)) {
         rope = ((int *)GOBJ_WORK(self)->modeHist)[0] == 4;
     }
     ACTAdjustPlane((void *)self, &GOBJ_WORK(self)->intrReq.a.wall);
@@ -9943,7 +9945,7 @@ void actGirlReadyMove(GObj *volatile self)
     float dir[4];
     int n;
 
-    if (!ICO_JPNKORCN) {
+    if (!ICO_JPNKORCNCHN) {
         n = (int)((float)((60 - systemStatus[0] * 10) / systemStatus[1]) * 80.0f / 60.0f);
     }
     dst[0] = GOBJ_ACT(self)->enemy->readyPosX;
@@ -9953,7 +9955,7 @@ void actGirlReadyMove(GObj *volatile self)
     dir[1] = GOBJ_ACT(self)->enemy->readyDirY;
     dir[2] = GOBJ_ACT(self)->enemy->readyDirZ;
     dst[1] = test_CURRENTROOT((void *)self)[1];
-    StartCorrectPosition((void *)self, dst, dir, 1, PAL_JPNKORCN((float)n, 40.0f));
+    StartCorrectPosition((void *)self, dst, dir, 1, PAL_JPNKORCNCHN((float)n, 40.0f));
     while (IsCorrectPosition((void *)self)) {
         debug_Arrow(100.0f, test_CURRENTROOT((void *)self), dir, 0xFF, 0, 0xFF);
         ContinueCorrectPosition((void *)self);

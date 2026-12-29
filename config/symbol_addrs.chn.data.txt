@@ -1,0 +1,16 @@
+# SCCS-40005 globals used by the table loader and the port's EE address view.
+gflags = 0x002A5F40;
+systemStatus = 0x00290340;
+IosMcPreviewInfo = 0x0029C840;
+frame_count = 0x00636CE0;
+stage_no = 0x00636D10;
+before_stage_no = 0x00636D20;
+gameover_flag = 0x00636EA4;
+gameover_layout_flag = 0x00636EA8;
+current_stage_no = 0x00636EC4;
+gFlagGameClear = 0x006379D8;
+gFlagSaveStage = 0x006379DC;
+gamesysTimeCount = 0x006383DC;
+current_layout_id = 0x006385CC;
+stageMgrMsg = 0x00290CF0;
+scpDummyGObj = 0x006379F8;

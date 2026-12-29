@@ -57,9 +57,14 @@ char *iOSMcSaveSeg_jun26[6] = {"BISCUS-97113ico", "icon.sys",    "boy_blk.ico",
 char *iOSMcSaveSeg_cn[6] = {"BISCPS-55001ico", "icon.sys",    "boy_blk.ico",
                             "boy_blk.ico",     "boy_blk.ico", "game."};
 
+/* Read-only: adding writable pointers here would move old save-state data. */
+char *const iOSMcSaveSeg_chn[6] = {"BISCCS-40005ico", "icon.sys",    "boy_blk.ico",
+                                   "boy_blk.ico",     "boy_blk.ico", "game."};
+
 #define iOSMcSaveSeg                                                                               \
-    PAL_JPN_KOR_NTSCAUG6_JUN26_CN(iOSMcSaveSeg_pal, iOSMcSaveSeg_jpn, iOSMcSaveSeg_kor,            \
-                                  iOSMcSaveSeg_ntscaug6, iOSMcSaveSeg_jun26, iOSMcSaveSeg_cn)
+    PAL_JPN_KOR_NTSCAUG6_JUN26_CN_CHN(iOSMcSaveSeg_pal, iOSMcSaveSeg_jpn, iOSMcSaveSeg_kor,        \
+                                      iOSMcSaveSeg_ntscaug6, iOSMcSaveSeg_jun26, iOSMcSaveSeg_cn,  \
+                                      iOSMcSaveSeg_chn)
 
 static int mcLockCount = 0; /* derived name */
 
@@ -268,7 +273,7 @@ static inline int product_write(McMgr *self)
     (IosMcProductFile + self->port)->outputMode =
         ico_opt_output_game(soundOutputModeGet()); /* PC port: see above */
     (IosMcProductFile + self->port)->vibration = iosPadActRequestEnable;
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         (IosMcProductFile + self->port)->controlType = optionControlType;
     } else if (ICO_NTSCAUG6JUN26) {
     } else {
@@ -293,7 +298,7 @@ static inline int product_write(McMgr *self)
         return 0;
     }
     iosMcHandlerWrite(self, (unsigned char *)(IosMcProductFile + self->port),
-                      PAL_JPNKORCN(sizeof(McProductFile), MC_PRODUCT_FILE_JPN_SIZE));
+                      PAL_JPNKORCNCHN(sizeof(McProductFile), MC_PRODUCT_FILE_JPN_SIZE));
     return 0;
 }
 
@@ -307,7 +312,7 @@ static inline int product_read(McMgr *self)
         return self->result;
     }
     iosMcHandlerRead(self, (unsigned char *)&IosMcProductFile[idx],
-                     PAL_JPNKORCN(sizeof(McProductFile), MC_PRODUCT_FILE_JPN_SIZE));
+                     PAL_JPNKORCNCHN(sizeof(McProductFile), MC_PRODUCT_FILE_JPN_SIZE));
     return self->result;
 }
 
@@ -683,6 +688,7 @@ void iosMcHandlerRead(McMgr *mp, unsigned char *buf, int len)
 
 static void iosMcMgrChdirProduct(McMgr *mp)
 {
+    const McName *dir;
     int r;
 
 retry:
@@ -706,19 +712,18 @@ retry:
         return;
     }
 
+    dir = (const McName *)PAL_JPN_KOR_NTSCAUG6_JUN26_CN_CHN(
+        "/BESCES-50760ico", "/BISCPS-11003ico", "/BISCPS-56001ico", "/BASCUS-97113ico",
+        "/BISCUS-97113ico", "/BISCPS-55001ico", "/BISCCS-40005ico");
     if (mp->flags.ll & 2) {
-        *(McName *)mp->path = *(McName *)PAL_JPN_KOR_NTSCAUG6_JUN26_CN(
-            "/BESCES-50760ico", "/BISCPS-11003ico", "/BISCPS-56001ico", "/BASCUS-97113ico",
-            "/BISCUS-97113ico", "/BISCPS-55001ico");
+        *(McName *)mp->path = *dir;
         iosMcMgrMkdir(mp);
         if (mp->result != 0 && mp->result != -4) {
             return;
         }
     }
 
-    *(McName *)mp->dirName = *(McName *)PAL_JPN_KOR_NTSCAUG6_JUN26_CN(
-        "/BESCES-50760ico", "/BISCPS-11003ico", "/BISCPS-56001ico", "/BASCUS-97113ico",
-        "/BISCUS-97113ico", "/BISCPS-55001ico");
+    *(McName *)mp->dirName = *dir;
     iosMcMgrChdir(mp);
 
     if (mp->result != 0) {

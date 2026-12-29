@@ -206,9 +206,9 @@ void CUR_SE(void)
 inline int PSH_POSITIVE_OR_NEGATIVE(int idx)
 {
     int v = pad[idx].flags;
-    if ((v & PAL_JPNKORCN(0x40, 0x20)) != 0)
+    if ((v & PAL_JPNKORCNCHN(0x40, 0x20)) != 0)
         goto one;
-    if ((v & PAL_JPNKORCN(0x10, 0x40)) == 0)
+    if ((v & PAL_JPNKORCNCHN(0x10, 0x40)) == 0)
         goto zero;
 one:
     return 1;
@@ -1025,7 +1025,7 @@ inline int la_boot_memory_card_check(void)
     layout_boot_flag = 1;
     lt_set_item_select_func(0);
     actionStarted = 0;
-    return PAL_JPNKORCN_NTSCAUG6JUN26(0x37, 0x34, 0x33);
+    return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x37, 0x34, 0x33);
 }
 
 inline int la_boot_no_memory_card(int first, int item)
@@ -1053,7 +1053,7 @@ inline int la_boot_confirm_memory_card(void)
     if (ICO_JUN26) {
         return la_boot_confirm_memory_card_jun26();
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
         return lt_link_layout(0);
     }
     return -1;
@@ -1069,11 +1069,11 @@ inline void keyconfig_reset(void)
 
 static int la_vibe_select_ntsc(void)
 {
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(0x840, 0x820))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(0x840, 0x820))) {
         soundSeDefPlay(403, 0xFFFFFFFF, 0, 0);
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 30, 36)) { /* JPN property ids 30 lower, KOR property ids 36 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 30,
+                                 36)) { /* JPN property ids 30 lower, KOR property ids 36 lower */
         case 8:
             iosPadActRequestEnable = 1;
             break;
@@ -1097,7 +1097,7 @@ static int la_vibe_select_ntsc(void)
     if (lt_fade_status() != 2) {
         return -1;
     }
-    if ((pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) == 0) {
+    if ((pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) == 0) {
         return -1;
     }
     NEGATIVE_SE();
@@ -1137,11 +1137,11 @@ inline static int la_vibe_select_jun26(void)
 
 static int la_vibe_select_aug6(void)
 {
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(0x840, 0x820))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(0x840, 0x820))) {
         soundSeDefPlay(403, 0xFFFFFFFF, 0, 0);
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 30, 36)) { /* JPN property ids 30 lower, KOR property ids 36 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 30,
+                                 36)) { /* JPN property ids 30 lower, KOR property ids 36 lower */
         case 8:
             iosPadActRequestEnable = 1;
             break;
@@ -1165,7 +1165,7 @@ static int la_vibe_select_aug6(void)
     if (lt_fade_status() != 2) {
         return -1;
     }
-    if ((pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) == 0) {
+    if ((pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) == 0) {
         return -1;
     }
     NEGATIVE_SE();
@@ -1185,11 +1185,11 @@ int la_vibe_select(void)
     if (ICO_AUG6) {
         return la_vibe_select_aug6();
     }
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(0x840, 0x820))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(0x840, 0x820))) {
         soundSeDefPlay(415, 0xFFFFFFFF, 0, 0);
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 30, 36)) { /* JPN property ids 30 lower, KOR property ids 36 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 30,
+                                 36)) { /* JPN property ids 30 lower, KOR property ids 36 lower */
         case 44:
             iosPadActRequestEnable = 1;
             break;
@@ -1213,13 +1213,13 @@ int la_vibe_select(void)
     if (lt_fade_status() != 2) {
         return -1;
     }
-    if ((pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) == 0) {
+    if ((pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) == 0) {
         return -1;
     }
     NEGATIVE_SE();
     lt_set_item_select_func(0);
     actionStarted = 0;
-    return PAL_JPNKORCN(0xC, 0x9);
+    return PAL_JPNKORCNCHN(0xC, 0x9);
 }
 
 /* port/core/region.c: the disc's own start flag, and its id for the log */
@@ -1320,13 +1320,13 @@ static int la_title_continue_or_new_ntsc(int first)
     ui_settings_title_mask(continueDecided == 0);
     /* PC port: not on the Settings row, whose Cross default_item_select
        takes (it opens the menu) */
-    if (continueDecided != 0 && (pad[0].flags & PAL_JPNKORCN(0x840, 0x820)) &&
+    if (continueDecided != 0 && (pad[0].flags & PAL_JPNKORCNCHN(0x840, 0x820)) &&
         lt_fade_status() == 2 LA_HOST_NOT_SETTINGS_ROW) {
         lt_continue_selected = 1;
         soundSeDefPlay(402, 0xFFFFFFFF, 0, 0);
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 29, 35)) { /* JPN property ids 29 lower, KOR property ids 35 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 29,
+                                 35)) { /* JPN property ids 29 lower, KOR property ids 35 lower */
         case 14:
             opTitleLogoMode = 2;
             lt_set_item_select_func(0);
@@ -1446,13 +1446,13 @@ static int la_title_continue_or_new_aug6(int first)
     ui_settings_title_mask(continueDecided == 0);
     /* PC port: not on the Settings row, whose Cross default_item_select
        takes (it opens the menu) */
-    if (continueDecided != 0 && (pad[0].flags & PAL_JPNKORCN(0x840, 0x820)) &&
+    if (continueDecided != 0 && (pad[0].flags & PAL_JPNKORCNCHN(0x840, 0x820)) &&
         lt_fade_status() == 2 LA_HOST_NOT_SETTINGS_ROW) {
         lt_continue_selected = 1;
         soundSeDefPlay(402, 0xFFFFFFFF, 0, 0);
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 29, 35)) { /* JPN property ids 29 lower, KOR property ids 35 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 29,
+                                 35)) { /* JPN property ids 29 lower, KOR property ids 35 lower */
         case 14:
             opTitleLogoMode = 2;
             lt_set_item_select_func(0);
@@ -1511,34 +1511,34 @@ int la_title_continue_or_new(int first)
     }
     if (continueDecided != 0) {
         lt_item_select_disable = 0;
-        lt_mask_property(PAL_JPNCN_KOR(49, 20, 14), 0);
-        lt_mask_property(PAL_JPNCN_KOR(50, 21, 15), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(49, 20, 14), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(50, 21, 15), 0);
     } else {
         lt_item_select_disable = 1;
-        lt_mask_property(PAL_JPNCN_KOR(49, 20, 14), 1);
-        lt_mask_property(PAL_JPNCN_KOR(50, 21, 15), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR(49, 20, 14), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR(50, 21, 15), 1);
     }
     ui_settings_title_mask(continueDecided == 0);
     /* PC port: not on the Settings row, whose Cross default_item_select
        takes (it opens the menu) */
-    if (continueDecided != 0 && (pad[0].flags & PAL_JPNKORCN(0x840, 0x820)) &&
+    if (continueDecided != 0 && (pad[0].flags & PAL_JPNKORCNCHN(0x840, 0x820)) &&
         lt_fade_status() == 2 LA_HOST_NOT_SETTINGS_ROW) {
         lt_continue_selected = 1;
         soundSeDefPlay(414, 0xFFFFFFFF, 0, 0);
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 29, 35)) { /* JPN property ids 29 lower, KOR property ids 35 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 29,
+                                 35)) { /* JPN property ids 29 lower, KOR property ids 35 lower */
         case 49:
             opTitleLogoMode = 2;
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x14, 0x11);
+            return PAL_JPNKORCNCHN(0x14, 0x11);
         case 50:
             opTitleLogoMode = 2;
             gFlagGameClear = 0;
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(9, 6);
+            return PAL_JPNKORCNCHN(9, 6);
         }
     }
     switch (_la_set_current_port_2(&mc, first)) {
@@ -1548,14 +1548,14 @@ int la_title_continue_or_new(int first)
         if ((curPortInfo->flags.w & 0x22) == 2) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0xD, 0xA);
+            return PAL_JPNKORCNCHN(0xD, 0xA);
         }
         continueDecided = 1;
         break;
     case -1:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0xD, 0xA);
+        return PAL_JPNKORCNCHN(0xD, 0xA);
     }
     return -1;
 }
@@ -1634,15 +1634,15 @@ int la_title_new_game_only(int first)
     }
     if (newGameDecided != 0) {
         lt_item_select_disable = 0;
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(51, 22, 16), 0);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(51, 22, 16), 0);
     } else {
         lt_item_select_disable = 1;
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(51, 22, 16), 1);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(51, 22, 16), 1);
     }
     ui_settings_title_mask(newGameDecided == 0);
     /* PC port: not on the Settings row, whose Cross default_item_select
        takes (it opens the menu) */
-    if (newGameDecided != 0 && (pad[0].flags & PAL_JPNKORCN(0x840, 0x820)) &&
+    if (newGameDecided != 0 && (pad[0].flags & PAL_JPNKORCNCHN(0x840, 0x820)) &&
         lt_fade_status() == 2 LA_HOST_NOT_SETTINGS_ROW) {
         soundSeDefPlay(PAL_NTSCAUG6JUN26(414, 402), 0xFFFFFFFF, 0, 0);
         lt_continue_selected = 1;
@@ -1652,7 +1652,7 @@ int la_title_new_game_only(int first)
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORNTSCAUG6JUN26CN(9, 6);
+        return PAL_JPNKORNTSCAUG6JUN26CNCHN(9, 6);
     }
     switch (_la_set_current_port_2(&mc, first)) {
     case 0:
@@ -1664,7 +1664,7 @@ int la_title_new_game_only(int first)
         if ((curPortInfo->flags.w >> 5) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORNTSCAUG6JUN26CN(0xC, 9);
+            return PAL_JPNKORNTSCAUG6JUN26CNCHN(0xC, 9);
         }
         newGameDecided = 1;
         break;
@@ -1749,7 +1749,7 @@ static inline int la_mc_saved_file_select(int item)
     if (ICO_NTSCAUG6) {
         return la_mc_saved_file_select_ntscaug6(item);
     }
-    int i = item - PAL_JPNCN_KOR(62, 33, 27);
+    int i = item - PAL_JPNCNCHN_KOR(62, 33, 27);
     int old = i;
 
     lt_analog2Pad();
@@ -1775,7 +1775,7 @@ static inline int la_mc_saved_file_select(int item)
     if (old != i) {
         CUR_SE();
     }
-    return i + PAL_JPNCN_KOR(62, 33, 27);
+    return i + PAL_JPNCNCHN_KOR(62, 33, 27);
 }
 
 /* the selected port's current file number, 0 when the port has no card or
@@ -1824,7 +1824,7 @@ static inline int la_mc_file_select_ntscaug6jun26(int first)
 
     previewInfo = *(struct McPreview *)&IosMcProductFile[filePort].file[curFile];
 
-    return (pad[0].flags & PAL_JPNKORCN(0x40 | LA_BACK, 0x30)) ? curFile : -1;
+    return (pad[0].flags & PAL_JPNKORCNCHN(0x40 | LA_BACK, 0x30)) ? curFile : -1;
 }
 
 int la_mc_file_select(int first)
@@ -1834,7 +1834,7 @@ int la_mc_file_select(int first)
     }
     int i;
 
-    curFile = lt_current_property_item() - PAL_JPNCN_KOR(62, 33, 27);
+    curFile = lt_current_property_item() - PAL_JPNCNCHN_KOR(62, 33, 27);
 
     if (first) {
         fileFirst = 1;
@@ -1853,23 +1853,23 @@ int la_mc_file_select(int first)
         } else {
             curFile = mcFileNoOfPort();
         }
-        texLayout[PAL_JPNKORCN(14, 11)].curItem = curFile + PAL_JPNCN_KOR(62, 33, 27);
+        texLayout[PAL_JPNKORCNCHN(14, 11)].curItem = curFile + PAL_JPNCNCHN_KOR(62, 33, 27);
         fileMoved = 1;
     }
 
     for (i = 0; i < 10; i++) {
         if (((fileMask >> i) & 1) && IosMcProductFile[filePort].file[i].stage != 0xFFFFFFFF) {
-            lt_mask_property(i + PAL_JPNCN_KOR(62, 33, 27), 0);
-            lt_mask_property(i + PAL_JPNCN_KOR(52, 23, 17), 1);
+            lt_mask_property(i + PAL_JPNCNCHN_KOR(62, 33, 27), 0);
+            lt_mask_property(i + PAL_JPNCNCHN_KOR(52, 23, 17), 1);
         } else {
-            lt_mask_property(i + PAL_JPNCN_KOR(62, 33, 27), 1);
-            lt_mask_property(i + PAL_JPNCN_KOR(52, 23, 17), 0);
+            lt_mask_property(i + PAL_JPNCNCHN_KOR(62, 33, 27), 1);
+            lt_mask_property(i + PAL_JPNCNCHN_KOR(52, 23, 17), 0);
         }
     }
 
     previewInfo = *(struct McPreview *)&IosMcProductFile[filePort].file[curFile];
 
-    return (pad[0].flags & PAL_JPNKORCN(0x40 | LA_BACK, 0x30)) ? curFile : -1;
+    return (pad[0].flags & PAL_JPNKORCNCHN(0x40 | LA_BACK, 0x30)) ? curFile : -1;
 }
 
 /* the discs' bodies differ only in the property ids, 29 lower on the
@@ -1902,19 +1902,19 @@ static void _la_mask_preview_info(void)
     int i;
 
     for (i = 0; i < 10; i++) {
-        lt_mask_property(i + PAL_JPNCN_KOR(76, 47, 41), 1);
-        lt_mask_property(i + PAL_JPNCN_KOR(86, 57, 51), 1);
-        lt_mask_property(i + PAL_JPNCN_KOR(96, 67, 61), 1);
-        lt_mask_property(i + PAL_JPNCN_KOR(106, 77, 71), 1);
-        lt_mask_property(i + PAL_JPNCN_KOR(116, 87, 81), 1);
-        lt_mask_property(i + PAL_JPNCN_KOR(126, 97, 91), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR(76, 47, 41), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR(86, 57, 51), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR(96, 67, 61), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR(106, 77, 71), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR(116, 87, 81), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR(126, 97, 91), 1);
     }
-    lt_mask_property(PAL_JPNCN_KOR(74, 45, 39), 1);
-    lt_mask_property(PAL_JPNCN_KOR(75, 46, 40), 1);
+    lt_mask_property(PAL_JPNCNCHN_KOR(74, 45, 39), 1);
+    lt_mask_property(PAL_JPNCNCHN_KOR(75, 46, 40), 1);
     for (i = 0; i < 39; i++) {
-        lt_mask_property(i + PAL_JPNCN_KOR(137, 108, 102), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR(137, 108, 102), 1);
     }
-    lt_mask_property(PAL_JPNCN_KOR(136, 107, 101), 1);
+    lt_mask_property(PAL_JPNCNCHN_KOR(136, 107, 101), 1);
 }
 
 /* the frames a second, 60 or 50 by the video mode, over the field rate */
@@ -2057,19 +2057,19 @@ static void _la_set_preview_info(void)
         lt_mask_property(39, 0);
         lt_mask_property(40, 0);
     } else {
-        lt_mask_property(PAL_JPNCN_KOR(76, 47, 41) + hour / 10, 0);
-        lt_mask_property(PAL_JPNCN_KOR(86, 57, 51) + hour % 10, 0);
-        lt_mask_property(PAL_JPNCN_KOR(96, 67, 61) + min / 10, 0);
-        lt_mask_property(PAL_JPNCN_KOR(106, 77, 71) + min % 10, 0);
-        lt_mask_property(PAL_JPNCN_KOR(116, 87, 81) + sec / 10, 0);
-        lt_mask_property(PAL_JPNCN_KOR(126, 97, 91) + sec % 10, 0);
-        lt_mask_property(PAL_JPNCN_KOR(74, 45, 39), 0);
-        lt_mask_property(PAL_JPNCN_KOR(75, 46, 40), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(76, 47, 41) + hour / 10, 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(86, 57, 51) + hour % 10, 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(96, 67, 61) + min / 10, 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(106, 77, 71) + min % 10, 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(116, 87, 81) + sec / 10, 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(126, 97, 91) + sec % 10, 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(74, 45, 39), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR(75, 46, 40), 0);
     }
 
     n = previewInfo.stage;
     if (!ICO_NTSCAUG6JUN26) {
-        if (n == PAL_JPNKORCN(63, 61)) {
+        if (n == PAL_JPNKORCNCHN(63, 61)) {
             n = 38;
         }
     }
@@ -2087,9 +2087,9 @@ static void _la_set_preview_info(void)
         if (ICO_NTSCAUG6JUN26) {
             lt_mask_property(n + 98, 0);
         } else {
-            lt_mask_property(n + PAL_JPNCN_KOR(134, 105, 99), 0);
+            lt_mask_property(n + PAL_JPNCNCHN_KOR(134, 105, 99), 0);
             if (previewInfo.cleared != 0) {
-                lt_mask_property(PAL_JPNCN_KOR(136, 107, 101), 0);
+                lt_mask_property(PAL_JPNCNCHN_KOR(136, 107, 101), 0);
             }
         }
     }
@@ -2108,8 +2108,8 @@ inline int la_mc_preview_info(void)
 
 inline int la_mc_current_slot(void)
 {
-    lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(176, 147, 141, 140), curPort);
-    lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(177, 148, 142, 141), curPort ^ 1);
+    lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(176, 147, 141, 140), curPort);
+    lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(177, 148, 142, 141), curPort ^ 1);
     return -1;
 }
 
@@ -2118,9 +2118,9 @@ inline int la_mc_current_slot(void)
 static inline void setLoadGameStartItem(void) /* derived name */
 {
     if (loadSerial == IosMcProductFile[0].serial || saveSerial != IosMcProductFile[1].serial) {
-        texLayout[PAL_JPNKORCN(17, 14)].defaultItem = PAL_JPNCN_KOR(186, 158, 152);
+        texLayout[PAL_JPNKORCNCHN(17, 14)].defaultItem = PAL_JPNCNCHN_KOR(186, 158, 152);
     } else {
-        texLayout[PAL_JPNKORCN(17, 14)].defaultItem = PAL_JPNCN_KOR(187, 159, 153);
+        texLayout[PAL_JPNKORCNCHN(17, 14)].defaultItem = PAL_JPNCNCHN_KOR(187, 159, 153);
     }
 }
 
@@ -2132,8 +2132,8 @@ int la_load_game_memory_card_check(int first)
         lt_mask_property(141, 1);
     } else {
         mcLoadMode = 1;
-        lt_mask_property(PAL_JPNCN_KOR(176, 147, 141), 1);
-        lt_mask_property(PAL_JPNCN_KOR(177, 148, 142), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR(176, 147, 141), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR(177, 148, 142), 1);
     }
     switch (_la_set_current_port_2(&mc, first)) {
     case 0:
@@ -2142,16 +2142,16 @@ int la_load_game_memory_card_check(int first)
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x16, 0x13, 19);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x16, 0x13, 19);
     case -1:
         if ((curPortInfo->flags.w >> 1) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x17, 0x14, 20);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x17, 0x14, 20);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x16, 0x13, 19);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x16, 0x13, 19);
     case 1:
         if ((curPortInfo->flags.w >> 6) & 1) {
             if (!ICO_NTSCAUG6JUN26) {
@@ -2159,16 +2159,16 @@ int la_load_game_memory_card_check(int first)
             }
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x11, 0xE, 14);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x11, 0xE, 14);
         }
         if ((curPortInfo->flags.w >> 5) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x13, 0x10, 16);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x13, 0x10, 16);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x17, 0x14, 20);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x17, 0x14, 20);
     }
     return -1;
 }
@@ -2204,7 +2204,7 @@ static int la_mc_load_current_slot_select_ntscaug6(void)
         actionStarted = 0;
         return 16;
     }
-    if (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
@@ -2222,20 +2222,20 @@ inline int la_mc_load_current_slot_select(void)
         return la_mc_load_current_slot_select_ntscaug6();
     }
     _la_mask_preview_info();
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
-        curPort = lt_current_property_item() - PAL_JPNCN_KOR(186, 158, 152);
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
+        curPort = lt_current_property_item() - PAL_JPNCNCHN_KOR(186, 158, 152);
         lastPort = curPort;
         curPortInfo = &mcPortInfo[curPort];
         POSITIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x13, 0x10);
+        return PAL_JPNKORCNCHN(0x13, 0x10);
     }
-    if (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0xC, 0x9);
+        return PAL_JPNKORCNCHN(0xC, 0x9);
     }
     return -1;
 }
@@ -2386,27 +2386,27 @@ int la_mc_load_file_select(int first, int item)
 
     if (fileMask != 0) {
         _la_set_preview_info();
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(73, 44, 38), 1);
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(72, 43, 37), 1);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(195, 167, 161, 160), 0);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(196, 168, 162, 161), 0);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(73, 44, 38), 1);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(72, 43, 37), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(195, 167, 161, 160), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(196, 168, 162, 161), 0);
     } else {
         _la_mask_preview_info();
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(73, 44, 38), 0);
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(72, 43, 37), 0);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(195, 167, 161, 160), 1);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(196, 168, 162, 161), 1);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(73, 44, 38), 0);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(72, 43, 37), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(195, 167, 161, 160), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(196, 168, 162, 161), 1);
     }
     lt_set_item_select_func((ICO_WORD_PTR(LtSelectFn))la_mc_saved_file_select);
 
-    if (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORNTSCAUG6JUN26CN(12, 9);
+        return PAL_JPNKORNTSCAUG6JUN26CNCHN(12, 9);
     }
 
-    if ((fileMask != 0 || loadFileChosen != 0) && (pad[0].flags & PAL_JPNKORCN(0x40, 0x20))) {
+    if ((fileMask != 0 || loadFileChosen != 0) && (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20))) {
         /* PC port: a save of an ended journey is refused here, with the
            negative sound in place of the positive one */
         if (la_host_load_refused(filePort, item)) {
@@ -2419,7 +2419,7 @@ int la_mc_load_file_select(int first, int item)
             lastPort = filePort;
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORNTSCAUG6JUN26CN(21, 18);
+            return PAL_JPNKORNTSCAUG6JUN26CNCHN(21, 18);
         }
     }
 
@@ -2429,21 +2429,21 @@ int la_mc_load_file_select(int first, int item)
         if (((curPortInfo->flags.w >> 1) & 1) == 0) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORNTSCAUG6JUN26CN(22, 19);
+            return PAL_JPNKORNTSCAUG6JUN26CNCHN(22, 19);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORNTSCAUG6JUN26CN(23, 20);
+        return PAL_JPNKORNTSCAUG6JUN26CNCHN(23, 20);
     case 1:
         if (((curPortInfo->flags.w >> 1) & 1) == 0) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORNTSCAUG6JUN26CN(22, 19);
+            return PAL_JPNKORNTSCAUG6JUN26CNCHN(22, 19);
         }
         if ((curPortInfo->flags.w & 0x22) == 2) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORNTSCAUG6JUN26CN(23, 20);
+            return PAL_JPNKORNTSCAUG6JUN26CNCHN(23, 20);
         }
         break;
     case 0:
@@ -2457,7 +2457,7 @@ int la_mc_load_file_select(int first, int item)
                 debug_StdPrintfDummy("1 to 2\n");
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORNTSCAUG6JUN26CN(17, 14);
+                return PAL_JPNKORNTSCAUG6JUN26CNCHN(17, 14);
             }
         } else if (((curPortInfo->flags.w >> 6) & 1) == 0) {
             debug_StdPrintfDummy("2 to 1\n");
@@ -2518,7 +2518,7 @@ int la_load_confirm_no_memory_card(int first)
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0xD, 0xA, 10);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0xD, 0xA, 10);
     }
     switch (_la_set_current_port_lock_2(&mc, first)) {
     case 0:
@@ -2540,13 +2540,13 @@ int la_load_confirm_no_memory_card(int first)
             if ((curPortInfo->flags.w & 0x32) == 2 || (curPortInfo->flags.w & 0x22) == 2) {
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN(0x17, 0x14);
+                return PAL_JPNKORCNCHN(0x17, 0x14);
             }
         }
         if ((curPortInfo->flags.w >> 1) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x14, 0x11, 17);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x14, 0x11, 17);
         }
         lock2Restart = 1;
         break;
@@ -2562,13 +2562,13 @@ int la_load_confirm_no_memory_card(int first)
             if ((curPortInfo->flags.w & 0x32) == 2 || (curPortInfo->flags.w & 0x22) == 2) {
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN(0x17, 0x14);
+                return PAL_JPNKORCNCHN(0x17, 0x14);
             }
         }
         if ((curPortInfo->flags.w >> 1) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x14, 0x11, 17);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x14, 0x11, 17);
         }
         break;
     }
@@ -2619,7 +2619,7 @@ int la_load_confirm_no_data(int first)
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0xD, 0xA, 10);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0xD, 0xA, 10);
     }
     switch (_la_set_current_port_lock_2(&mc, first)) {
     case 0:
@@ -2628,7 +2628,7 @@ int la_load_confirm_no_data(int first)
         if (((curPortInfo->flags.w >> 1) & 1) == 0) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x16, 0x13, 19);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x16, 0x13, 19);
         }
         lock2Restart = 1;
         break;
@@ -2636,7 +2636,7 @@ int la_load_confirm_no_data(int first)
         if ((curPortInfo->flags.w >> 5) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x14, 0x11, 17);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x14, 0x11, 17);
         }
         break;
     }
@@ -2653,31 +2653,31 @@ int la_load_start_check(int first)
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x2E, 0x2B, 42);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x2E, 0x2B, 42);
     case -1:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x2E, 0x2B, 42);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x2E, 0x2B, 42);
     case 1:
         if (filePort != curPort) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x2E, 0x2B, 42);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x2E, 0x2B, 42);
         }
         if ((curPortInfo->flags.w & 3) != 3) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x16, 0x13, 19);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x16, 0x13, 19);
         }
         if ((curPortInfo->fileMask >> selectFile) & 1) {
             fileMask = 0x3FF;
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x19, 0x16, 22);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x19, 0x16, 22);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x17, 0x14, 20);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x17, 0x14, 20);
     }
     return -1;
 }
@@ -2918,7 +2918,7 @@ int la_load_processing(int first)
         debug_StdPrintfDummy("chk:%d\n", err);
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(46, 43, 42);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(46, 43, 42);
     case 4:
         debug_StdPrintfDummy("case 4\n");
         if (((1 << mc.fileNo) & mc.mask) == 0) {
@@ -2950,7 +2950,7 @@ int la_load_processing(int first)
             loadStep = 0;
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x13, 0x10, 16);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x13, 0x10, 16);
         }
         gflagKeepState();
         gflagInit();
@@ -2990,7 +2990,7 @@ int la_load_processing(int first)
             if (gflagChk(395)) {
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN(9, 6);
+                return PAL_JPNKORCNCHN(9, 6);
             }
         }
         stgmgrForceSwitchWithFade(gFlagSaveStage, 0.05f, 4.0f);
@@ -2999,7 +2999,7 @@ int la_load_processing(int first)
     case 20:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORNTSCAUG6JUN26CN(20, 17);
+        return PAL_JPNKORNTSCAUG6JUN26CNCHN(20, 17);
     }
     return -1;
 }
@@ -3017,7 +3017,7 @@ inline int la_general_mc_confirm(void)
     if (ICO_JUN26) {
         return la_general_mc_confirm_jun26();
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
         return lt_current_property_item();
     }
     return -1;
@@ -3122,7 +3122,8 @@ static int la_mc_confirm_save_file_ntscaug6(int first, int item)
         }
         {
             if (lt_fade_status() == 2) {
-                switch (item + PAL_JPNCN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
+                switch (item +
+                        PAL_JPNCNCHN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
                 case 183:
                     POSITIVE_SE();
                     lt_set_item_select_func(0);
@@ -3139,7 +3140,7 @@ static int la_mc_confirm_save_file_ntscaug6(int first, int item)
             if (lt_fade_status() != 2) {
                 return -1;
             }
-            if ((pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) == 0) {
+            if ((pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) == 0) {
                 return -1;
             }
             NEGATIVE_SE();
@@ -3162,8 +3163,8 @@ int la_mc_confirm_save_file(int first, int item)
     int i;
 
     _la_mask_preview_info();
-    lt_mask_property(PAL_JPNCN_KOR(176, 147, 141), 1);
-    lt_mask_property(PAL_JPNCN_KOR(177, 148, 142), 1);
+    lt_mask_property(PAL_JPNCNCHN_KOR(176, 147, 141), 1);
+    lt_mask_property(PAL_JPNCNCHN_KOR(177, 148, 142), 1);
     if (first) {
         systemStatus[5] = 1;
         fightSoundProcessRequestPause();
@@ -3208,33 +3209,34 @@ int la_mc_confirm_save_file(int first, int item)
         }
         {
             if (lt_fade_status() == 2) {
-                switch (item + PAL_JPNCN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
+                switch (item +
+                        PAL_JPNCNCHN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
                 case 214:
                     POSITIVE_SE();
                     lt_set_item_select_func(0);
                     actionStarted = 0;
-                    return PAL_JPNKORCN(0x1E, 0x1B);
+                    return PAL_JPNKORCNCHN(0x1E, 0x1B);
                 case 215:
                     NEGATIVE_SE();
                     systemStatus[5] = 0;
                     lt_set_item_select_func(0);
                     actionStarted = 0;
-                    return PAL_JPNKORCN(0x36, 0x33);
+                    return PAL_JPNKORCNCHN(0x36, 0x33);
                 }
             }
             if (lt_fade_status() != 2) {
                 return -1;
             }
-            if ((pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) == 0) {
+            if ((pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) == 0) {
                 return -1;
             }
-            if (stage_no == PAL_JPNKORCN(0x3F, 0x3D)) {
+            if (stage_no == PAL_JPNKORCNCHN(0x3F, 0x3D)) {
                 return -1;
             }
             NEGATIVE_SE();
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x36, 0x33);
+            return PAL_JPNKORCNCHN(0x36, 0x33);
         }
     }
     return -1;
@@ -3245,9 +3247,9 @@ int la_mc_confirm_save_file(int first, int item)
 static inline void setSaveGameStartItem(void) /* derived name */
 {
     if (loadSerial == IosMcProductFile[0].serial || loadSerial != IosMcProductFile[1].serial) {
-        texLayout[PAL_JPNKORCN(18, 15)].defaultItem = PAL_JPNCN_KOR(186, 158, 152);
+        texLayout[PAL_JPNKORCNCHN(18, 15)].defaultItem = PAL_JPNCNCHN_KOR(186, 158, 152);
     } else {
-        texLayout[PAL_JPNKORCN(18, 15)].defaultItem = PAL_JPNCN_KOR(187, 159, 153);
+        texLayout[PAL_JPNKORCNCHN(18, 15)].defaultItem = PAL_JPNCNCHN_KOR(187, 159, 153);
     }
 }
 
@@ -3259,8 +3261,8 @@ int la_save_game_memory_card_check(int first)
         lt_mask_property(141, 1);
     } else {
         mcLoadMode = 0;
-        lt_mask_property(PAL_JPNCN_KOR(176, 147, 141), 1);
-        lt_mask_property(PAL_JPNCN_KOR(177, 148, 142), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR(176, 147, 141), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR(177, 148, 142), 1);
     }
     debug_StdPrintfDummy("save game check port %d\n", curPort);
     switch (_la_set_current_port_new(&mc, first)) {
@@ -3275,17 +3277,17 @@ int la_save_game_memory_card_check(int first)
                 }
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN_NTSCAUG6JUN26(0x12, 0xF, 15);
+                return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x12, 0xF, 15);
             }
             if (((curPortInfo->flags.w >> 4) & 1) == 0) {
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN_NTSCAUG6JUN26(0x20, 0x1D, 28);
+                return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x20, 0x1D, 28);
             }
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x1F, 0x1C, 27);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1F, 0x1C, 27);
     case 1:
         debug_StdPrintfDummy("sucess :%d %d %d\n", (curPortInfo->flags.w >> 5) & 1,
                              (curPortInfo->flags.w >> 4) & 1, (curPortInfo->flags.w & 0xA) == 2);
@@ -3295,16 +3297,16 @@ int la_save_game_memory_card_check(int first)
             }
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x12, 0xF, 15);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x12, 0xF, 15);
         }
         if ((curPortInfo->flags.w & 0x30) != 0 || (curPortInfo->flags.w & 0xA) == 2) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x21, 0x1E, 29);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x21, 0x1E, 29);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x20, 0x1D, 28);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x20, 0x1D, 28);
     }
     return -1;
 }
@@ -3332,20 +3334,20 @@ inline int la_mc_save_current_slot_select(void)
     if (ICO_JUN26) {
         return la_mc_save_current_slot_select_jun26();
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
         POSITIVE_SE();
-        curPort = lt_current_property_item() - PAL_JPNCN_KOR_NTSCAUG6JUN26(186, 158, 152, 151);
+        curPort = lt_current_property_item() - PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(186, 158, 152, 151);
         lastPort = curPort;
         curPortInfo = &mcPortInfo[curPort];
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x21, 0x1E, 29);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x21, 0x1E, 29);
     }
-    if (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x1C, 0x19, 25);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1C, 0x19, 25);
     }
     return -1;
 }
@@ -3463,23 +3465,23 @@ static void progressive_bar(void)
     gif_SetZTest(0);
     gif_SetAlpha(1, 2, 64);
     {
-        SprRect frame = {80, PAL_JPNKORNTSCAUG6JUN26CN(11, 6), -160,
-                         PAL_JPNKORNTSCAUG6JUN26CN(5, 6)};
+        SprRect frame = {80, PAL_JPNKORNTSCAUG6JUN26CNCHN(11, 6), -160,
+                         PAL_JPNKORNTSCAUG6JUN26CNCHN(5, 6)};
         SprCol frameCol = {128, 128, 128, 32};
 
         gif_Sprite(&frame, 0xFFFFFFFF, 0, &frameCol, 1);
     }
     {
-        SprRect back = {78, PAL_JPNKORNTSCAUG6JUN26CN(12, 7), -156,
-                        PAL_JPNKORNTSCAUG6JUN26CN(3, 4)};
+        SprRect back = {78, PAL_JPNKORNTSCAUG6JUN26CNCHN(12, 7), -156,
+                        PAL_JPNKORNTSCAUG6JUN26CNCHN(3, 4)};
         SprCol backCol = {0, 0, 0, 32};
 
         gif_Sprite(&back, 0xFFFFFFFF, 0, &backCol, 1);
     }
     {
         int w = (float)barStep / (float)barTotal * -160.0f;
-        SprRect bar = {-80 - w, PAL_JPNKORNTSCAUG6JUN26CN(13, 8), w,
-                       PAL_JPNKORNTSCAUG6JUN26CN(1, 2)};
+        SprRect bar = {-80 - w, PAL_JPNKORNTSCAUG6JUN26CNCHN(13, 8), w,
+                       PAL_JPNKORNTSCAUG6JUN26CNCHN(1, 2)};
         SprCol barCol = {64, 255, 64, 32};
 
         gif_Sprite(&bar, 0xFFFFFFFF, 0, &barCol, 1);
@@ -3606,32 +3608,32 @@ int la_mc_save_file_select(int first, int item)
 
     if (actionStarted != 0) {
         _la_set_preview_info();
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(73, 44, 38), 1);
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(72, 43, 37), 1);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(239, 216, 210, 208), 0);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(240, 217, 211, 209), 0);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(73, 44, 38), 1);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(72, 43, 37), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(239, 216, 210, 208), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(240, 217, 211, 209), 0);
     } else {
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(73, 44, 38), 0);
-        lt_mask_property(PAL_JPNCN_KORNTSCAUG6JUN26(72, 43, 37), 0);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(239, 216, 210, 208), 1);
-        lt_mask_property(PAL_JPNCN_KOR_NTSCAUG6JUN26(240, 217, 211, 209), 1);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(73, 44, 38), 0);
+        lt_mask_property(PAL_JPNCNCHN_KORNTSCAUG6JUN26(72, 43, 37), 0);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(239, 216, 210, 208), 1);
+        lt_mask_property(PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(240, 217, 211, 209), 1);
     }
 
     if (actionStarted != 0) {
-        if (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) {
+        if (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) {
             NEGATIVE_SE();
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORNTSCAUG6JUN26CN(28, 25);
+            return PAL_JPNKORNTSCAUG6JUN26CNCHN(28, 25);
         }
     }
 
-    if ((fileMask != 0 || saveSelectReady != 0) && (pad[0].flags & PAL_JPNKORCN(0x40, 0x20))) {
+    if ((fileMask != 0 || saveSelectReady != 0) && (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20))) {
         POSITIVE_SE();
         selectFile = item;
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(34, 31, 30);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(34, 31, 30);
     }
 
     r = _la_set_current_port_lock_2(&mc, first);
@@ -3640,23 +3642,23 @@ int la_mc_save_file_select(int first, int item)
         if (((curPortInfo->flags.w >> 1) & 1) == 0) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(31, 28, 27);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(31, 28, 27);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(32, 29, 28);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(32, 29, 28);
     case 1:
         if (((mcPortInfo[filePort].flags.w >> 1) & 1) == 0) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORNTSCAUG6JUN26CN(28, 25);
+            return PAL_JPNKORNTSCAUG6JUN26CNCHN(28, 25);
         }
         if (fileMask != 0) {
             if (saveCardChanged == 0) {
                 if (((curPortInfo->flags.w >> 2) & 1) != 0) {
                     lt_set_item_select_func(0);
                     actionStarted = 0;
-                    return PAL_JPNKORNTSCAUG6JUN26CN(18, 15);
+                    return PAL_JPNKORNTSCAUG6JUN26CNCHN(18, 15);
                 }
             } else if (((curPortInfo->flags.w >> 2) & 1) == 0) {
                 saveCardChanged = 0;
@@ -3725,7 +3727,7 @@ inline int la_save_confirm_no_memory_card(int first)
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x1C, 0x19, 25);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1C, 0x19, 25);
     }
     switch (_la_set_current_port_lock_2(&mc, first)) {
     case 0:
@@ -3734,7 +3736,7 @@ inline int la_save_confirm_no_memory_card(int first)
         if ((curPortInfo->flags.w >> 1) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
         }
         lock2Restart = 1;
         break;
@@ -3742,7 +3744,7 @@ inline int la_save_confirm_no_memory_card(int first)
         if ((curPortInfo->flags.w >> 1) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
         }
         break;
     }
@@ -3787,7 +3789,7 @@ inline int la_save_confirm_no_free_area(int first)
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x1C, 0x19, 25);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1C, 0x19, 25);
     }
     switch (_la_set_current_port_lock_2(&mc, first)) {
     case 0:
@@ -3796,7 +3798,7 @@ inline int la_save_confirm_no_free_area(int first)
         if (((curPortInfo->flags.w >> 1) & 1) == 0) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x1F, 0x1C, 27);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1F, 0x1C, 27);
         }
         lock2Restart = 1;
         break;
@@ -3804,7 +3806,7 @@ inline int la_save_confirm_no_free_area(int first)
         if ((curPortInfo->flags.w >> 4) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
         }
         break;
     }
@@ -3864,39 +3866,39 @@ int la_save_start_check(int first)
         if (((curPortInfo->flags.w >> 1) & 1) == 0) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x1F, 0x1C, 27);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1F, 0x1C, 27);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
     case 1:
         if (filePort != curPort) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x2C, 0x29, 40);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x2C, 0x29, 40);
         }
         if ((curPortInfo->flags.w & 0xA) == 2) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x24, 0x21, 32);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x24, 0x21, 32);
         }
         if ((curPortInfo->fileMask >> selectFile) & 1) {
             if (IosMcProductFile[filePort].file[selectFile].stage != 0xFFFFFFFF) {
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN_NTSCAUG6JUN26(0x23, 0x20, 31);
+                return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x23, 0x20, 31);
             }
             if (curPortInfo->fileMask != 0) {
                 debug_StdPrintfDummy("already exist save data\n");
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN_NTSCAUG6JUN26(0x26, 0x23, 34);
+                return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x26, 0x23, 34);
             }
         }
         debug_StdPrintfDummy("new save. system data making..\n");
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x27, 0x24, 35);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x27, 0x24, 35);
     }
     return -1;
 }
@@ -3957,13 +3959,13 @@ static int la_save_confirm_overwrite_ntscaug6(int first, int item)
     }
     fileMask = 0x3FF;
     _la_set_preview_info();
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40))) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
         return 29;
     }
-    switch (item + PAL_JPNCN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
+    switch (item + PAL_JPNCNCHN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
     case 183:
     case 187:
         POSITIVE_SE();
@@ -4020,25 +4022,25 @@ int la_save_confirm_overwrite(int first, int item)
     }
     fileMask = 0x3FF;
     _la_set_preview_info();
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40))) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x21, 0x1E);
+        return PAL_JPNKORCNCHN(0x21, 0x1E);
     }
-    switch (item + PAL_JPNCN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
+    switch (item + PAL_JPNCNCHN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
     case 214:
     case 218:
         POSITIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x26, 0x23);
+        return PAL_JPNKORCNCHN(0x26, 0x23);
     case 215:
     case 219:
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x21, 0x1E);
+        return PAL_JPNKORCNCHN(0x21, 0x1E);
     }
     switch (_la_set_current_port_lock_2(&mc, first)) {
     case 0:
@@ -4046,7 +4048,7 @@ int la_save_confirm_overwrite(int first, int item)
     case -1:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x1F, 0x1C);
+        return PAL_JPNKORCNCHN(0x1F, 0x1C);
     case 1:
         if (saveCardChanged == 0) {
             if (((curPortInfo->flags.w >> 2) & 1) == 0) {
@@ -4054,7 +4056,7 @@ int la_save_confirm_overwrite(int first, int item)
             }
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x12, 0xF);
+            return PAL_JPNKORCNCHN(0x12, 0xF);
         }
         if ((curPortInfo->flags.w >> 2) & 1) {
             break;
@@ -4065,7 +4067,7 @@ int la_save_confirm_overwrite(int first, int item)
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x1E, 0x1B);
+        return PAL_JPNKORCNCHN(0x1E, 0x1B);
     }
     return -1;
 }
@@ -4122,13 +4124,13 @@ static int la_format_confirm_ntscaug6(int first, int item)
     if (first) {
         filePort = curPort;
     }
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40))) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
         return 29;
     }
-    switch (item + PAL_JPNCN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
+    switch (item + PAL_JPNCNCHN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
     case 183:
     case 187:
         POSITIVE_SE();
@@ -4183,25 +4185,25 @@ int la_format_confirm(int first, int item)
     if (first) {
         filePort = curPort;
     }
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40))) {
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x21, 0x1E);
+        return PAL_JPNKORCNCHN(0x21, 0x1E);
     }
-    switch (item + PAL_JPNCN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
+    switch (item + PAL_JPNCNCHN_KOR(0, 24, 30)) { /* JPN ids 24 lower, KOR ids 30 lower */
     case 214:
     case 218:
         POSITIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x25, 0x22);
+        return PAL_JPNKORCNCHN(0x25, 0x22);
     case 215:
     case 219:
         NEGATIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x21, 0x1E);
+        return PAL_JPNKORCNCHN(0x21, 0x1E);
     }
     switch (_la_set_current_port_lock_2(&mc, first)) {
     case 0:
@@ -4209,7 +4211,7 @@ int la_format_confirm(int first, int item)
     case -1:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x1F, 0x1C);
+        return PAL_JPNKORCNCHN(0x1F, 0x1C);
     case 1:
         if (saveCardChanged == 0) {
             if (((curPortInfo->flags.w >> 2) & 1) == 0) {
@@ -4217,7 +4219,7 @@ int la_format_confirm(int first, int item)
             }
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x12, 0xF);
+            return PAL_JPNKORCNCHN(0x12, 0xF);
         }
         if ((curPortInfo->flags.w >> 2) & 1) {
             break;
@@ -4228,7 +4230,7 @@ int la_format_confirm(int first, int item)
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x1E, 0x1B);
+        return PAL_JPNKORCNCHN(0x1E, 0x1B);
     }
     return -1;
 }
@@ -4261,12 +4263,12 @@ inline int la_format_processing(int first)
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x2D, 0x2A, 41);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x2D, 0x2A, 41);
     case 4:
         formatStep++;
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x27, 0x24, 35);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x27, 0x24, 35);
     }
     return -1;
 }
@@ -4343,7 +4345,7 @@ int la_system_save_processing(int first)
         curPortInfo->flags.w |= 0x80;
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(44, 41, 40);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(44, 41, 40);
     case 4:
         for (i = 0; i < 10; i++) {
             IosMcProductFile[mc.port].file[i].stage = 0xFFFFFFFF;
@@ -4377,7 +4379,7 @@ int la_system_save_processing(int first)
         if (systemSaveRetry >= 10) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(38, 35, 34);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(38, 35, 34);
         }
         break;
     }
@@ -4442,7 +4444,7 @@ int la_save_processing(int first)
         debug_StdPrintfDummy("save error? %d\n", saveStep);
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(44, 41, 40);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(44, 41, 40);
     case 4:
         IosMcPreviewInfo[0] = stage_no;
         if (ICO_NTSCAUG6JUN26) {
@@ -4496,7 +4498,7 @@ int la_save_processing(int first)
         saveStep = 0;
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(41, 38, 37);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(41, 38, 37);
     }
     return -1;
 }
@@ -4512,7 +4514,7 @@ static inline int la_save_confirm_complete_ntscaug6jun26(int first, int item)
     if (item != -1) {
         debug_StdPrintfDummy("%d %d %d\n", 233, 234, item);
     }
-    switch (item + PAL_JPNCN_KOR(0, 23, 29)) { /* JPN ids 23 lower, KOR ids 29 lower */
+    switch (item + PAL_JPNCNCHN_KOR(0, 23, 29)) { /* JPN ids 23 lower, KOR ids 29 lower */
     case 233:
         systemStatus[5] = 0;
         lt_set_item_select_func(0);
@@ -4539,20 +4541,20 @@ inline int la_save_confirm_complete(int first, int item)
         debug_StdPrintfDummy("save complete %d %d\n", fileMask, curFile);
     }
     if (item != -1) {
-        debug_StdPrintfDummy("%d %d %d\n", PAL_JPNCN_KOR(264, 241, 235),
-                             PAL_JPNCN_KOR(265, 242, 236), item);
+        debug_StdPrintfDummy("%d %d %d\n", PAL_JPNCNCHN_KOR(264, 241, 235),
+                             PAL_JPNCNCHN_KOR(265, 242, 236), item);
     }
-    switch (item + PAL_JPNCN_KOR(0, 23, 29)) { /* JPN ids 23 lower, KOR ids 29 lower */
+    switch (item + PAL_JPNCNCHN_KOR(0, 23, 29)) { /* JPN ids 23 lower, KOR ids 29 lower */
     case 264:
         systemStatus[5] = 0;
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x36, 0x33);
+        return PAL_JPNKORCNCHN(0x36, 0x33);
     case 265:
         nextStage = 1;
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x3F, 0x3C);
+        return PAL_JPNKORCNCHN(0x3F, 0x3C);
     }
     return -1;
 }
@@ -4561,7 +4563,7 @@ static int la_end_confirm_ntsc(void)
 {
     int item;
 
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40))) {
         NEGATIVE_SE();
         item = lt_current_property_item();
         if (item >= 239) {
@@ -4579,11 +4581,11 @@ static int la_end_confirm_ntsc(void)
             }
         }
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
         debug_StdPrintfDummy("%d\n", lt_current_property_item());
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 23, 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 23,
+                                 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
         case 239:
         case 373:
             POSITIVE_SE();
@@ -4631,7 +4633,7 @@ static int la_end_confirm_aug6(void)
 {
     int item;
 
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40))) {
         NEGATIVE_SE();
         item = lt_current_property_item();
         if (item >= 239) {
@@ -4649,11 +4651,11 @@ static int la_end_confirm_aug6(void)
             }
         }
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
         debug_StdPrintfDummy("%d\n", lt_current_property_item());
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 23, 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 23,
+                                 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
         case 239:
         case 373:
             POSITIVE_SE();
@@ -4688,29 +4690,29 @@ int la_end_confirm(void)
     }
     int item;
 
-    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40))) {
+    if (lt_fade_status() == 2 && (pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40))) {
         NEGATIVE_SE();
         item = lt_current_property_item();
-        if (item >= PAL_JPNCN_KOR(270, 247, 241)) {
-            if (item < PAL_JPNCN_KOR(272, 249, 243)) {
+        if (item >= PAL_JPNCNCHN_KOR(270, 247, 241)) {
+            if (item < PAL_JPNCNCHN_KOR(272, 249, 243)) {
                 lt_set_item_select_func(0);
                 actionStarted = 0;
-                return PAL_JPNKORCN(0x29, 0x26);
+                return PAL_JPNKORCNCHN(0x29, 0x26);
             }
-            if (item < PAL_JPNCN_KOR(426, 403, 397)) {
-                if (item >= PAL_JPNCN_KOR(424, 401, 395)) {
+            if (item < PAL_JPNCNCHN_KOR(426, 403, 397)) {
+                if (item >= PAL_JPNCNCHN_KOR(424, 401, 395)) {
                     lt_set_item_select_func(0);
                     actionStarted = 0;
-                    return PAL_JPNKORCN(0x39, 0x36);
+                    return PAL_JPNKORCNCHN(0x39, 0x36);
                 }
             }
         }
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
         debug_StdPrintfDummy("%d\n", lt_current_property_item());
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 23, 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 23,
+                                 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
         case 270:
         case 424:
             POSITIVE_SE();
@@ -4725,12 +4727,12 @@ int la_end_confirm(void)
             NEGATIVE_SE();
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x29, 0x26);
+            return PAL_JPNKORCNCHN(0x29, 0x26);
         case 425:
             NEGATIVE_SE();
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x39, 0x36);
+            return PAL_JPNKORCNCHN(0x39, 0x36);
         }
     }
     return -1;
@@ -4749,7 +4751,7 @@ inline int la_save_confirm_yesno(void)
     if (ICO_JUN26) {
         return la_save_confirm_yesno_jun26();
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x10, 0x40)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x10, 0x40)) {
         return lt_current_property_item();
     }
     return -1;
@@ -4773,16 +4775,16 @@ inline int la_delete_start_check(int first)
     case -1:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
     case 1:
         if ((curPortInfo->fileMask >> selectFile) & 1) {
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN_NTSCAUG6JUN26(0x31, 0x2E, 45);
+            return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x31, 0x2E, 45);
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x21, 0x1E, 29);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x21, 0x1E, 29);
     }
     return -1;
 }
@@ -4790,16 +4792,16 @@ inline int la_delete_start_check(int first)
 inline int la_delete_confirm(int first, int item)
 {
     switch (item +
-            PAL_JPNCN_KOR_NTSCAUG6JUN26(
+            PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(
                 0, 24, 30, 31)) { /* JPNCN ids 24 lower, KOR ids 30 lower, NTSCAUG6 ids 31 lower */
     case 214:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x32, 0x2F, 46);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x32, 0x2F, 46);
     case 215:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
     }
     return -1;
 }
@@ -4833,7 +4835,7 @@ int la_delete_processing(int first)
     case 5:
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x33, 0x30, 47);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x33, 0x30, 47);
     }
     return -1;
 }
@@ -4854,11 +4856,11 @@ inline int la_delete_confirm_complete(void)
         return la_delete_confirm_complete_jun26();
     }
     int ret;
-    if ((pad[0].flags & PAL_JPNKORCN(LA_BACK, 0x40)) == 0)
+    if ((pad[0].flags & PAL_JPNKORCNCHN(LA_BACK, 0x40)) == 0)
         goto fail;
     lt_set_item_select_func(0);
     actionStarted = 0;
-    ret = PAL_JPNKORCN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
+    ret = PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x1E, 0x1B, 26);
     goto out;
 fail:
     ret = -1;
@@ -4976,7 +4978,7 @@ int la_game_loop(int first)
         adpcmPauseRequest(1);
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x39, 0x36, 53);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x39, 0x36, 53);
     }
     return -1;
 }
@@ -4991,7 +4993,7 @@ inline int la_game_demo_pause(int first)
     }
     lt_set_item_select_func(0);
     actionStarted = 0;
-    return PAL_JPNKORCN_NTSCAUG6JUN26(0x37, 0x34, 51);
+    return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x37, 0x34, 51);
 }
 
 static inline int la_game_demo_jun26(int first)
@@ -5036,7 +5038,7 @@ inline int la_game_demo(int first)
         }
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x3F, 0x3C, 59);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x3F, 0x3C, 59);
     }
     return -1;
 }
@@ -5108,19 +5110,19 @@ inline int la_game_pause(int first)
     if (first) {
         systemStatus[5] = 1;
         iosPadActStopAll();
-        texLayout[PAL_JPNKORCN(58, 55)].defaultItem = PAL_JPNCN_KOR(308, 285, 279);
+        texLayout[PAL_JPNKORCNCHN(58, 55)].defaultItem = PAL_JPNCNCHN_KOR(308, 285, 279);
     }
     if (lt_fade_status() != 2) {
         return -1;
     }
-    if (((pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) &&
-         lt_current_property_item() == PAL_JPNCN_KOR(295, 272, 266)) ||
-        (pad[0].flags & PAL_JPNKORCN(0x800 | LA_BACK, 0x840))) {
+    if (((pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) &&
+         lt_current_property_item() == PAL_JPNCNCHN_KOR(295, 272, 266)) ||
+        (pad[0].flags & PAL_JPNKORCNCHN(0x800 | LA_BACK, 0x840))) {
         NEGATIVE_SE();
         adpcmPauseRequest(0);
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN(0x36, 0x33);
+        return PAL_JPNKORCNCHN(0x36, 0x33);
     }
     return -1;
 }
@@ -5254,11 +5256,11 @@ static int la_game_over_continue_ntscaug6(int first)
             }
         }
     } else {
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 23, 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 23,
+                                 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
         case 378:
-            if ((pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) == 0) {
+            if ((pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) == 0) {
                 return -1;
             }
             POSITIVE_SE();
@@ -5302,7 +5304,7 @@ int la_game_over_continue(int first)
     if (ICO_NTSCAUG6) {
         return la_game_over_continue_ntscaug6(first);
     }
-    la_host_game_over_quit_only(429 - PAL_JPNCN_KOR(0, 23, 29)); /* PC port: an ended journey */
+    la_host_game_over_quit_only(429 - PAL_JPNCNCHN_KOR(0, 23, 29)); /* PC port: an ended journey */
     if (first) {
         if (fadeStatus != 0) {
             scpFadeIn(3.0f);
@@ -5332,11 +5334,11 @@ int la_game_over_continue(int first)
             }
         }
     } else {
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 23, 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 23,
+                                 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
         case 429:
-            if ((pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) == 0 || lt_fade_status() != 2) {
+            if ((pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) == 0 || lt_fade_status() != 2) {
                 return -1;
             }
             POSITIVE_SE();
@@ -5355,9 +5357,9 @@ int la_game_over_continue(int first)
             releaseGameLoopCursor();
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x3F, 0x3C);
+            return PAL_JPNKORCNCHN(0x3F, 0x3C);
         case 430:
-            if ((pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) == 0 || lt_fade_status() != 2) {
+            if ((pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) == 0 || lt_fade_status() != 2) {
                 return -1;
             }
             POSITIVE_SE();
@@ -5368,7 +5370,7 @@ int la_game_over_continue(int first)
             releaseGameLoopCursor();
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(0x3F, 0x3C);
+            return PAL_JPNKORCNCHN(0x3F, 0x3C);
         }
     }
     return -1;
@@ -5388,8 +5390,8 @@ static inline void keyconfigMaskAll(void) /* derived name */
     int i;
 
     for (i = 0; i < 48; i++) {
-        lt_mask_property(i + PAL_JPNCN_KOR_NTSCAUG6JUN26(342, 319, 313, 291), 1);
-        lt_default_mask_property(i + PAL_JPNCN_KOR_NTSCAUG6JUN26(342, 319, 313, 291), 1);
+        lt_mask_property(i + PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(342, 319, 313, 291), 1);
+        lt_default_mask_property(i + PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(342, 319, 313, 291), 1);
     }
 }
 
@@ -5589,9 +5591,9 @@ int la_key_config(int first)
     int k;
     int n;
 
-    sel = lt_current_property_item() - PAL_JPNCN_KOR(336, 313, 307);
+    sel = lt_current_property_item() - PAL_JPNCNCHN_KOR(336, 313, 307);
     if (first) {
-        texLayout[PAL_JPNKORCN(58, 55)].defaultItem = PAL_JPNCN_KOR(323, 300, 294);
+        texLayout[PAL_JPNKORCNCHN(58, 55)].defaultItem = PAL_JPNCNCHN_KOR(323, 300, 294);
         for (i = 0; i < 16; i++) {
             if ((keyConfigMask >> i) & 1) {
                 keyConfigSlot[keyCodeIndex(iosPadConfCustom.bit[i])] = keyCodeIndex(1 << i);
@@ -5614,17 +5616,17 @@ int la_key_config(int first)
     }
     keyconfigMaskAll();
     for (i = 0; i < 6; i++) {
-        lt_mask_property(i * 8 + PAL_JPNCN_KOR(342, 319, 313) + keyConfigSlot[i], 0);
-        lt_default_mask_property(i * 8 + PAL_JPNCN_KOR(342, 319, 313) + keyConfigSlot[i], 0);
+        lt_mask_property(i * 8 + PAL_JPNCNCHN_KOR(342, 319, 313) + keyConfigSlot[i], 0);
+        lt_default_mask_property(i * 8 + PAL_JPNCNCHN_KOR(342, 319, 313) + keyConfigSlot[i], 0);
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
-        if (lt_current_property_item() == PAL_JPNCN_KOR(391, 368, 362)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
+        if (lt_current_property_item() == PAL_JPNCNCHN_KOR(391, 368, 362)) {
             for (i = 7; i >= 0; i--) {
                 keyConfigSlot[i] = i;
             }
             NEGATIVE_SE();
         }
-        if (lt_current_property_item() == PAL_JPNCN_KOR(390, 367, 361)) {
+        if (lt_current_property_item() == PAL_JPNCNCHN_KOR(390, 367, 361)) {
             POSITIVE_SE();
             for (i = 0; i < 16; i++) {
                 if ((keyConfigMask >> i) & 1) {
@@ -5639,9 +5641,9 @@ int la_key_config(int first)
             }
             keyconfigMaskAll();
             for (i = 0; i < 6; i++) {
-                lt_default_mask_property(i * 8 + PAL_JPNCN_KOR(342, 319, 313) + keyConfigSlot[i],
+                lt_default_mask_property(i * 8 + PAL_JPNCNCHN_KOR(342, 319, 313) + keyConfigSlot[i],
                                          0);
-                lt_mask_property(i * 8 + PAL_JPNCN_KOR(342, 319, 313) + keyConfigSlot[i], 0);
+                lt_mask_property(i * 8 + PAL_JPNCNCHN_KOR(342, 319, 313) + keyConfigSlot[i], 0);
             }
             lt_set_item_select_func(0);
             actionStarted = 0;
@@ -5675,9 +5677,9 @@ static const int choiceItem_jpn[4] = {298, 299, 305, 306}; /* derived name */
 
 static const int choiceItem_pal[4] = {321, 322, 328, 329}; /* derived name */
 
-#define screenModeItem PAL_JPNCN_KOR(screenModeItem_pal, screenModeItem_jpn, screenModeItem_kor)
-#define screenModeAnim PAL_JPNKORCN(screenModeAnim_pal, screenModeAnim_jpn)
-#define choiceItem PAL_JPNCN_KOR(choiceItem_pal, choiceItem_jpn, choiceItem_kor)
+#define screenModeItem PAL_JPNCNCHN_KOR(screenModeItem_pal, screenModeItem_jpn, screenModeItem_kor)
+#define screenModeAnim PAL_JPNKORCNCHN(screenModeAnim_pal, screenModeAnim_jpn)
+#define choiceItem PAL_JPNCNCHN_KOR(choiceItem_pal, choiceItem_jpn, choiceItem_kor)
 
 /* not reached on the port on any disc (the pause menu's Options opens Settings), so the USA
    disc's and the August 2001 preview's own Options screen is not carried */
@@ -5786,9 +5788,9 @@ int la_game_option(void)
     if ((pad[0].now & 0xA000) != 0) {
         cur = optionControlType;
         sel = optionScreenMode;
-        switch (
-            lt_current_property_item() +
-            PAL_JPNCN_KOR(0, 23, 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
+        switch (lt_current_property_item() +
+                PAL_JPNCNCHN_KOR(0, 23,
+                                 29)) { /* JPN property ids 23 lower, KOR property ids 29 lower */
         case 300:
             if ((pad[0].flags & 0x8000) != 0) {
                 sel--;
@@ -5858,27 +5860,27 @@ int la_game_option(void)
         lt_default_mask_property(choiceItem[sel], 1);
     }
     lt_default_mask_property(choiceItem[optionControlType], 0);
-    if ((pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) != 0) {
-        if (lt_current_property_item() == PAL_JPNCN_KOR(330, 307, 301)) {
+    if ((pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) != 0) {
+        if (lt_current_property_item() == PAL_JPNCNCHN_KOR(330, 307, 301)) {
             NEGATIVE_SE();
             lt_set_item_select_func(0);
             actionStarted = 0;
-            return PAL_JPNKORCN(57, 54);
+            return PAL_JPNKORCNCHN(57, 54);
         }
     }
     if (mode == 0) {
-        lt_default_mask_property(PAL_JPNCN_KOR(311, 288, 282), 0);
-        lt_default_mask_property(PAL_JPNCN_KOR(312, 289, 283), 1);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(311, 288, 282), 0);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(312, 289, 283), 1);
     } else {
-        lt_default_mask_property(PAL_JPNCN_KOR(311, 288, 282), 1);
-        lt_default_mask_property(PAL_JPNCN_KOR(312, 289, 283), 0);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(311, 288, 282), 1);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(312, 289, 283), 0);
     }
     if (iosPadActRequestEnable != 0) {
-        lt_default_mask_property(PAL_JPNCN_KOR(316, 293, 287), 0);
-        lt_default_mask_property(PAL_JPNCN_KOR(317, 294, 288), 1);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(316, 293, 287), 0);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(317, 294, 288), 1);
     } else {
-        lt_default_mask_property(PAL_JPNCN_KOR(316, 293, 287), 1);
-        lt_default_mask_property(PAL_JPNCN_KOR(317, 294, 288), 0);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(316, 293, 287), 1);
+        lt_default_mask_property(PAL_JPNCNCHN_KOR(317, 294, 288), 0);
     }
     for (sel = 0; sel < 2; sel++) {
         lt_default_mask_property((choiceItem + 2)[sel], 1);
@@ -5893,7 +5895,7 @@ static inline void clearAdjustScreenMarks(void) /* derived name */
     int i;
 
     for (i = 0; i < 15; i++) {
-        lt_default_mask_property(i + PAL_JPNCN_KOR_NTSCAUG6JUN26(395, 372, 366, 344), 1);
+        lt_default_mask_property(i + PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(395, 372, 366, 344), 1);
     }
 }
 
@@ -5935,7 +5937,7 @@ int la_adjust_screen(void)
 
     if (ICO_KOR) {
         texLayout[55].defaultItem = 295;
-    } else if (ICO_JPNCN) {
+    } else if (ICO_JPNCNCHN) {
         texLayout[55].defaultItem = 301;
     } else if (ICO_NTSCAUG6JUN26) {
     } else {
@@ -5955,17 +5957,18 @@ int la_adjust_screen(void)
             systemStatus[11] = v + 1;
         }
     }
-    if (pad[0].flags & PAL_JPNKORCN(0x10, 0x40)) {
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x10, 0x40)) {
         NEGATIVE_SE();
         systemStatus[11] = 7;
     }
     clearAdjustScreenMarks();
-    lt_default_mask_property(systemStatus[11] + PAL_JPNCN_KOR_NTSCAUG6JUN26(395, 372, 366, 344), 0);
-    if (pad[0].flags & PAL_JPNKORCN(0x40, 0x20)) {
+    lt_default_mask_property(systemStatus[11] + PAL_JPNCNCHN_KOR_NTSCAUG6JUN26(395, 372, 366, 344),
+                             0);
+    if (pad[0].flags & PAL_JPNKORCNCHN(0x40, 0x20)) {
         POSITIVE_SE();
         lt_set_item_select_func(0);
         actionStarted = 0;
-        return PAL_JPNKORCN_NTSCAUG6JUN26(0x3A, 0x37, 54);
+        return PAL_JPNKORCNCHN_NTSCAUG6JUN26(0x3A, 0x37, 54);
     }
     return -1;
 }

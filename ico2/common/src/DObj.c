@@ -243,7 +243,7 @@ static void allocObjectData(Sub15C *self, SObjSimpleSetting *lay, int n)
     int k;
 
     self->nodes = iosMallocDebug(ios_partition_seki, n * 80, __FILE__,
-                                 PAL_NTSC(LN(299, 299, 299, 299, 298, 298, 299), 298));
+                                 PAL_NTSC(LN(299, 299, 299, 299, 298, 298, 299, 299), 298));
     for (i = 0; i < n; i++) {
         self->nodes[i].flags.ll &= ~1;
         self->nodes[i].flags.ll &= ~2;
@@ -291,7 +291,7 @@ static void allocObjectData(Sub15C *self, SObjSimpleSetting *lay, int n)
 static void initInitialInverseMatrix(Sub15C *d)
 {
     char *m = iosMallocDebug(ios_partition_sugipon, d->skelNodeNum << 6, __FILE__,
-                             PAL_NTSC(LN(333, 333, 333, 333, 332, 332, 333), 332));
+                             PAL_NTSC(LN(333, 333, 333, 333, 332, 332, 333, 333), 332));
     d->clusterMtx = m;
     GetInitialInverseMatrixByDObj(m, d);
 }
@@ -304,7 +304,7 @@ static inline void initPolyHead(Sub15C *d) /* derived name */
     h = d->model;
     q = h->dobj;
     d->lightMtx = iosMallocDebug(ios_partition_seki, 256, __FILE__,
-                                 PAL_NTSC(LN(238, 238, 238, 238, 237, 237, 238), 237));
+                                 PAL_NTSC(LN(238, 238, 238, 238, 237, 237, 238, 238), 237));
     d->lightMtx->mode = q->lightMtx->mode;
     if (d->lightMtx->mode == 4) {
         h->mode.s.type = 3;
@@ -325,9 +325,9 @@ static inline void allocMatrixArrays(Sub15C *d, int n) /* derived name */
         *(char **)&d->nodeQuat = iosMallocDebug(ios_partition_seki, n * 16, __FILE__, 258);
     } else {
         *(char **)&d->nodeMtx = iosMallocDebug(ios_partition_seki, n * 64, __FILE__,
-                                               LN(259, 259, 259, 259, 258, 258, 259));
+                                               LN(259, 259, 259, 259, 258, 258, 259, 259));
         *(char **)&d->nodeQuat = iosMallocDebug(ios_partition_seki, n * 16, __FILE__,
-                                                LN(259, 259, 259, 259, 258, 258, 259));
+                                                LN(259, 259, 259, 259, 258, 258, 259, 259));
     }
     d->nodeNum = n;
     for (i = 0; i < n; i++) {
@@ -351,7 +351,7 @@ static inline void allocMorphWeights(Sub15C *d, int n) /* derived name */
     int i;
 
     d->morphWeight = iosMallocDebug(ios_partition_seki, n * 4, __FILE__,
-                                    PAL_NTSC(LN(283, 283, 283, 283, 282, 282, 283), 282));
+                                    PAL_NTSC(LN(283, 283, 283, 283, 282, 282, 283, 283), 282));
     for (i = 0; i < n; i++) {
         d->morphWeight[i] = 0.0f;
     }
@@ -479,7 +479,7 @@ static inline void makeSlotTable(Sub15C *d) /* derived name */
     int i;
 
     d->focusNodes = iosMallocDebug(ios_partition_sugipon, 53, __FILE__,
-                                   PAL_NTSC(LN(440, 440, 440, 440, 439, 439, 440), 439));
+                                   PAL_NTSC(LN(440, 440, 440, 440, 439, 439, 440, 440), 439));
     for (i = 0; i < 53; i++) {
         d->focusNodes[i] = findSlot(d, i);
     }
@@ -527,15 +527,15 @@ Sub15C *CSVSYSTEM_InitDObj(int id, SObjSimpleSetting *lay)
     /* the record is a runtime Sub15C here (wider than the EE's 0x880): the
        same all-zero start with the template's non-zero words by name */
     d = iosMallocDebug(ios_partition_seki, sizeof(Sub15C), __FILE__,
-                       LN(463, 463, 463, 462, 462, 462, 463));
+                       LN(463, 463, 463, 462, 462, 462, 463, 463));
     memset(d, 0, sizeof(Sub15C));
     d->parent.node = -1;
     d->disp = 1;
     d->colRotate = 1;
     d->cylinderOn = 1;
-    d->modelId = PAL_JPNKORCN_NTSC_AUG6JUN26(1552, 1548, 1515, 1510);
+    d->modelId = PAL_JPNKORCN_NTSC_AUG6JUN26_CHN(1552, 1548, 1515, 1510, 1551);
     d->accessary = -1;
-    if (id != PAL_JPNKORCN_NTSC_AUG6JUN26(1552, 1548, 1515, 1510)) {
+    if (id != d->modelId) {
         CSVSYSTEM_ReadCharFiles(d, id);
     }
     debug_StdPrintfDummy("\x1b[35mALLOCED DOBJ\x1b[m\n");

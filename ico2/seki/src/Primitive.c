@@ -382,8 +382,8 @@ static void prim_makePacketMesh3D(Mesh3D *m, void *pkt, int uv)
 
         if (n >= 253) {
             debug_StdPrintfDummy("too large mesh packet. %d\n", w);
-            debug_assert("src/Primitive.c", LN(473, 473, 473, 473, 467, 464, 473));
-            __assert("src/Primitive.c", LN(473, 473, 473, 473, 467, 464, 473), "0");
+            debug_assert("src/Primitive.c", LN(473, 473, 473, 473, 467, 464, 473, 473));
+            __assert("src/Primitive.c", LN(473, 473, 473, 473, 467, 464, 473, 473), "0");
         }
         h = (DpkHead *)p;
         h->vif[0] = 0;

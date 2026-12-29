@@ -384,9 +384,9 @@ static const RecoverGlobal s_globals[] = {
    bytes with the NUL */
 static const char *disc_stamp(void)
 {
-    return PAL_JPN_KORCN_NTSC_AUG6_JUN26("12/12/01 17:53:37", "10/23/01 02:02:43",
-                                         "10/23/01 17:47:13", "08/18/01 22:22:20",
-                                         "08/07/01 14:51:53", "06/26/01 20:00:06");
+    return PAL_JPN_KORCN_NTSC_AUG6_JUN26_CHN(
+        "12/12/01 17:53:37", "10/23/01 02:02:43", "10/23/01 17:47:13", "08/18/01 22:22:20",
+        "08/07/01 14:51:53", "06/26/01 20:00:06", "09/17/03 15:59:46");
 }
 
 #define STAMP_BYTES 18
@@ -481,8 +481,8 @@ void ico_recover_info(IcoRecoverInfo *out)
        nine words; itouGflagSave writes nothing */
     const int gflag = 4 + (ICO_NTSCAUG6JUN26 ? 46 : 4 + 50);
     const int objs = PAL_JUN26(0x2D80, 7808);
-    const int objinfo = 4 + objs + PAL_JPNKORNTSCAUG6CN_JUN26(0x1A8, 0x1A0, 412);
-    const int generator = PAL_JPNKORCN_NTSC_AUG6_JUN26(11277, 11208, 10365, 10251, 9744);
+    const int objinfo = 4 + objs + PAL_JPNKORNTSCAUG6CNCHN_JUN26(0x1A8, 0x1A0, 412);
+    const int generator = PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(11277, 11208, 10365, 10251, 9744);
     const int hint = ICO_NTSCAUG6JUN26 ? 0 : 8 + 28 * 4;
     const int character = PAL_NTSCAUG6JUN26(32, 24);
     const int at_gflag = STAMP_BYTES;
@@ -697,7 +697,7 @@ static void options_from_record(const McProductFile *p)
     iosPadActRequestEnable = p->vibration;
     optionControlType = p->controlType;
     memcpy(iosPadConfCustom.bit, p->padConf, sizeof p->padConf);
-    if (!ICO_JPNKORCN && !ICO_NTSCAUG6JUN26) {
+    if (!ICO_JPNKORCNCHN && !ICO_NTSCAUG6JUN26) {
         NonLinearCameraMove = p->cameraMove;
         systemStatus[0] = p->palMode;
     }

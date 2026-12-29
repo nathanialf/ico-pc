@@ -1119,19 +1119,19 @@ void WeaponGeo(GObj *g)
         calcBlur(g, w->bladeLength);
         w->bladeOn = 1;
         t = w->bladeLength;
-        stage_SetLoopFlag(PAL_JPNKORCN(473, 469), 1);
+        stage_SetLoopFlag(PAL_JPNKORCNCHN(473, 469), 1);
         if (t > 1.0f) {
-            n = (int)stage_PlayBgAnimation(PAL_JPNKORCN(473, 469), (float)w->humAnim,
+            n = (int)stage_PlayBgAnimation(PAL_JPNKORCNCHN(473, 469), (float)w->humAnim,
                                            (char *)GOBJ_SUB(g)->nodeMtx + 0x30, IdentityQuaternion);
             if (systemStatus[5] == 0) {
                 w->humAnim = n;
             }
         } else {
-            stage_PlayBgAnimation(PAL_JPNKORCN(473, 469), 0.0f, (char *)GOBJ_SUB(g)->nodeMtx + 0x30,
-                                  IdentityQuaternion);
+            stage_PlayBgAnimation(PAL_JPNKORCNCHN(473, 469), 0.0f,
+                                  (char *)GOBJ_SUB(g)->nodeMtx + 0x30, IdentityQuaternion);
             w->humAnim = 0;
         }
-        stage_SetLoopFlag(PAL_JPNKORCN(473, 469), 0);
+        stage_SetLoopFlag(PAL_JPNKORCNCHN(473, 469), 0);
     }
 
     GetRootMatrix(MatrixDrive_GetMatrix(), g);
@@ -1519,7 +1519,7 @@ void *InitDemoQueensSword(GObj *g, SObjSimpleSetting *lay)
     int i;
 
     w = (WeaponWork *)iosMallocDebug(ios_partition_sugipon, sizeof(WeaponWork), __FILE__,
-                                     LN(802, 802, 802, 754, 755, 755, 802));
+                                     LN(802, 802, 802, 754, 755, 755, 802, 802));
     GOBJ_SUB(g)->work = w;
     *w = swordWorkTemplate;
     for (i = 0; i < GOBJ_SUB(g)->nodeNum; i++) {

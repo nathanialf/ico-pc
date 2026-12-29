@@ -205,7 +205,7 @@ void gsb_Init(void *db)
         omode = 3;
         break;
     }
-    if (!ICO_JPNKORNTSCAUG6JUN26CN) {
+    if (!ICO_JPNKORNTSCAUG6JUN26CNCHN) {
         sceGsResetGraph(0, systemStatus[1] == 1, omode, 1);
     }
     /* FRAME: the native width; the latch below sets this boot's (the stub
@@ -215,7 +215,7 @@ void gsb_Init(void *db)
     if (ICO_NTSCAUG6JUN26) {
         sceGsResetGraph(0, systemStatus[1] == 1, omode, 1);
     } else {
-        if (ICO_JPNKORCN) {
+        if (ICO_JPNKORCNCHN) {
             sceGsResetGraph(0, systemStatus[1] == 1, omode, 1);
         }
     }
@@ -399,7 +399,7 @@ static void gsb_Reduction_jpn(void)
  * current target asks for. */
 static void gsb_Reduction_ntscaug6jun26(void)
 {
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         gsb_Reduction_jpn();
         return;
     }
@@ -478,7 +478,7 @@ void gsb_Reduction(void)
         gsb_Reduction_ntscaug6jun26();
         return;
     }
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         gsb_Reduction_jpn();
         return;
     }
@@ -775,7 +775,7 @@ static int scissorLastState_jpn = 51; /* derived name */
 static int scissorLastState_pal = 54; /* derived name */
 
 /* the first state differs as the layout ids do (the Japanese ids 3 lower) */
-#define scissorLastState (*PAL_JPNKORCN(&scissorLastState_pal, &scissorLastState_jpn))
+#define scissorLastState (*PAL_JPNKORCNCHN(&scissorLastState_pal, &scissorLastState_jpn))
 
 static float scissorLevel = 0.0f; /* derived name */
 
@@ -799,7 +799,7 @@ static void gsb_scissorOnDemo(void)
     unsigned char col[4];
     int i;
 
-    if (current_layout_id == PAL_JPNKORCN_NTSCAUG6JUN26(55, 52, 51) &&
+    if (current_layout_id == PAL_JPNKORCNCHN_NTSCAUG6JUN26(55, 52, 51) &&
         scissorLastState != current_layout_id) {
         scissorStep = 2.5f;
     } else if (scissorLastState != current_layout_id) {
@@ -1488,7 +1488,7 @@ static const int filmNoiseGroup_jpn[] = {-1, 63, 64, 65, 66}; /* derived name */
 
 static const int filmNoiseGroup_pal[] = {-1, 67, 68, 69, 70}; /* derived name */
 
-#define filmNoiseGroup PAL_JPNKORCN(filmNoiseGroup_pal, filmNoiseGroup_jpn)
+#define filmNoiseGroup PAL_JPNKORCNCHN(filmNoiseGroup_pal, filmNoiseGroup_jpn)
 
 inline void gsb_ResetFilmNoise(void)
 {
@@ -2290,7 +2290,7 @@ void gsb_SetVSMatrix(int w, int h, float d)
     float zoom;
 
     center_X = center_Y = 2048.0f;
-    if (ICO_JPNKORNTSCAUG6JUN26CN) {
+    if (ICO_JPNKORNTSCAUG6JUN26CNCHN) {
         currentFocusDistance = d;
     } else {
         if (d == 0.0f) {
@@ -2317,7 +2317,7 @@ void gsb_SetVSMatrix(int w, int h, float d)
            (float)ScreenWidth / 640.0f / 100.0f / 100.0f;
     vsParam[0] = zoom;
     if (!ICO_NTSCAUG6JUN26) {
-        if (!ICO_JPNKORCN) {
+        if (!ICO_JPNKORCNCHN) {
             if (debug_snapshot_reserve != 0 || (pad[1].now & 0x800) != 0) {
                 vsParam[0] = zoom * (float)debug_snapshot_num / 100.0f;
             }
@@ -2338,7 +2338,7 @@ void gsb_SetVSMatrix(int w, int h, float d)
                        (float *)(matrixptr + 0x240), (float *)(matrixptr + 0x340), vsParam);
     gsbHostCullMargin((float *)(matrixptr + 0x240));
     gsbHostCullMargin((float *)(matrixptr + 0x680));
-    if (ICO_JPNKORCN) {
+    if (ICO_JPNKORCNCHN) {
         /* The field of view print of PAL's debug listing (SRCFILE.TXT,
          * GsBase.c 2305-2306); the release build keeps its two tests.  The
          * format text is derived: it is on no disc. */

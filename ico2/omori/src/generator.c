@@ -342,8 +342,8 @@ static void endfunc_BGA(GObj *gobj)
     }
 
     default:
-        debug_assert(__FILE__, LN(504, 504, 504, 478, 437, 389, 504));
-        __assert(__FILE__, LN(504, 504, 504, 478, 437, 389, 504), "0");
+        debug_assert(__FILE__, LN(504, 504, 504, 478, 437, 389, 504, 504));
+        __assert(__FILE__, LN(504, 504, 504, 478, 437, 389, 504, 504), "0");
         break;
     }
 }
@@ -614,10 +614,10 @@ static GObj *IsNeedGeneratorHard(GObj *mother)
     int count = 0;
     int isCalling = (w->status == 1);
 
-    if (mother != 0 && mother->labelId == PAL_JPNKORCN(3758, 3735)) {
+    if (mother != 0 && mother->labelId == PAL_JPNKORCNCHN(3758, 3735)) {
         int found = 0;
 
-        g = isysGObjSearchFromObjLayoutID(PAL_JPNKORCN(3757, 3734));
+        g = isysGObjSearchFromObjLayoutID(PAL_JPNKORCNCHN(3757, 3734));
         if (g != 0) {
             GenGeo *gv = &objLayout[g->labelId];
 
@@ -665,7 +665,7 @@ static GObj *IsNeedGeneratorHard(GObj *mother)
         Act *p = GOBJ_ACT(g);
         GenGeo *gv = &objLayout[g->labelId];
 
-        if (g->labelId == PAL_JPNKORCN(3757, 3734)) {
+        if (g->labelId == PAL_JPNKORCNCHN(3757, 3734)) {
             continue;
         }
         if ((unsigned int)(p->flags18.ll >> 34) & 1) {
@@ -756,8 +756,8 @@ inline GObj *IsEnableCallEnemy(GObj *self)
         int no = g->labelId;
         GenGeo *gg = &objLayout[no];
 
-        if (self != 0 && self->labelId == PAL_JPNKORCN_NTSC_AUG6JUN26(3758, 3735, 3454, 3416) &&
-            no != PAL_JPNKORCN_NTSC_AUG6JUN26(3757, 3734, 3453, 3415)) {
+        if (self != 0 && self->labelId == PAL_JPNKORCNCHN_NTSC_AUG6JUN26(3758, 3735, 3454, 3416) &&
+            no != PAL_JPNKORCNCHN_NTSC_AUG6JUN26(3757, 3734, 3453, 3415)) {
             continue;
         }
         if (objLayout[no].parent != 0 && self != 0 && objLayout[no].parent != self->labelId) {
@@ -866,8 +866,8 @@ inline void RestoreReviveCount(GObj *gobj)
         g->reviveCount = n;
         /* the preview tests the object's address, not its label (never 3415); PC port: at the
            host pointer's width */
-        if (PAL_JPNKORCN_NTSC_AUG6JUN26(gobj->labelId == 3757, gobj->labelId == 3734,
-                                        gobj->labelId == 3453, (size_t)gobj == 3415)) {
+        if (PAL_JPNKORCNCHN_NTSC_AUG6JUN26(gobj->labelId == 3757, gobj->labelId == 3734,
+                                           gobj->labelId == 3453, (size_t)gobj == 3415)) {
             g->reviveCount = (g->reviveCount < 0) ? 0 : ((g->reviveCount > 1) ? 1 : g->reviveCount);
         }
     }
@@ -1025,8 +1025,8 @@ int GetMotherGenerator(int label)
     int best;
     int ret;
 
-    if (label == PAL_JPNKORCN(3757, 3734)) {
-        return PAL_JPNKORCN(3758, 3735);
+    if (label == PAL_JPNKORCNCHN(3757, 3734)) {
+        return PAL_JPNKORCNCHN(3758, 3735);
     }
 
     GetKidnapInfo(&info[0], &info[1]);
@@ -1099,7 +1099,7 @@ inline void SetMotherGenerator(int no, int label)
     int i;
     int cnt;
 
-    if (no == PAL_JPNKORCN_NTSC_AUG6JUN26(3757, 3734, 3453, 3415)) {
+    if (no == PAL_JPNKORCNCHN_NTSC_AUG6JUN26(3757, 3734, 3453, 3415)) {
         return;
     }
     cnt = 0;
@@ -1120,7 +1120,7 @@ inline void Generator_Init(void)
 {
     int i;
 
-    for (i = 0; i < PAL_JPNKORCN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
         GenGeo *g = &objLayout[i];
         unsigned int x = g->flags & 0xFFDFFFFF;
         unsigned int y = x & 0xFFFBFFFF;
@@ -1161,7 +1161,7 @@ inline int *GetbufpGeneratorPacket(void)
 
 inline int GetsizeGeneratorPacket(void)
 {
-    return PAL_JPNKORCN_NTSC_AUG6_JUN26(11277, 11208, 10365, 10251, 9744);
+    return PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(11277, 11208, 10365, 10251, 9744);
 }
 
 void ReadGeneratorPacket(void)
@@ -1169,7 +1169,7 @@ void ReadGeneratorPacket(void)
     unsigned char *p = (unsigned char *)GetbufpGeneratorPacket();
     int i;
 
-    for (i = 0; i < PAL_JPNKORCN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
         GenGeo *g = &objLayout[i];
         unsigned int b = *p++;
         unsigned int x = (b >> 4) << 10;
@@ -1178,14 +1178,14 @@ void ReadGeneratorPacket(void)
         g->flags = (g->flags & ~0x200000) | ((b & 1) << 21);
     }
 
-    for (i = 0; i < PAL_JPNKORCN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
         GenGeo *g = &objLayout[i];
         char c = *(char *)p++;
 
         g->flags = (g->flags & ~0x40000) | ((c & 1) << 18);
     }
 
-    for (i = 0; i < PAL_JPNKORCN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
         objLayout[i].reviveCount = (char)*p;
         p++;
     }
@@ -1196,15 +1196,15 @@ void MakeGeneratorPacket(void)
     char *p = (char *)GetbufpGeneratorPacket();
     int i;
 
-    for (i = 0; i < PAL_JPNKORCN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
         *p++ = (((int)(objLayout[i].flags << 18) >> 28) << 4) | ((objLayout[i].flags >> 21) & 1);
     }
 
-    for (i = 0; i < PAL_JPNKORCN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
         *p++ = (objLayout[i].flags >> 18) & 1;
     }
 
-    for (i = 0; i < PAL_JPNKORCN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
+    for (i = 0; i < PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(3759, 3736, 3455, 3417, 3248); i++) {
         *p++ = objLayout[i].reviveCount;
     }
 }
@@ -1239,7 +1239,7 @@ inline void SetInfoSpKidnapEnemy(short *work)
         SetInfoSpKidnapEnemy_aug6jun26(work);
         return;
     }
-    GenGeo *info = &objLayout[PAL_JPNKORCN(3757, 3734)]; /* the kidnap enemy's layout record */
+    GenGeo *info = &objLayout[PAL_JPNKORCNCHN(3757, 3734)]; /* the kidnap enemy's layout record */
     info->flags |= 0x200000;
     info->flags &= ~0x40000;
     info->reviveCount = 0;
@@ -2033,16 +2033,16 @@ void GeneratorDL(GObj *gobj)
     SetGeneratorBgaRootPosition(gobj, tbl);
 
     if (w->active) {
-        DispMultiBgaManagerWithKind(PAL_JPNKORCN_NTSC_AUG6_JUN26(508, 504, 437, 436, 400),
+        DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(508, 504, 437, 436, 400),
                                     w->bga[1].p, 1);
     } else {
-        DispMultiBgaManagerWithKind(PAL_JPNKORCN_NTSC_AUG6_JUN26(507, 503, 436, 435, 399),
+        DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(507, 503, 436, 435, 399),
                                     w->bga[0].p, 1);
-        DispMultiBgaManagerWithKind(PAL_JPNKORCN_NTSC_AUG6_JUN26(508, 504, 437, 436, 400),
+        DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(508, 504, 437, 436, 400),
                                     w->bga[1].p, 1);
-        DispMultiBgaManagerWithKind(PAL_JPNKORCN_NTSC_AUG6_JUN26(509, 505, 438, 437, 401),
+        DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(509, 505, 438, 437, 401),
                                     w->bga[2].p, 1);
-        DispMultiBgaManagerWithKind(PAL_JPNKORCN_NTSC_AUG6_JUN26(506, 502, 435, 434, 398),
+        DispMultiBgaManagerWithKind(PAL_JPNKORCNCHN_NTSC_AUG6_JUN26(506, 502, 435, 434, 398),
                                     w->bga[3].p, 1);
     }
 

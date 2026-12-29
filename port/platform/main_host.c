@@ -138,6 +138,7 @@
 #include "../save/state_checkpoint.h" /* ico_ckpt_box */
 #include "state_rules.h"              /* port/game: ico_state_parse_at, ico_state_can_save_here */
 #include "tables.h"
+#include "chn_layout.h"
 #include "trace_host.h"
 #include "options.h"            /* the recording's effective stick_fix */
 #include "difficulty.h"         /* an older recording's difficulty rows; Permadeath's state lock */
@@ -190,7 +191,7 @@ extern int systemStatus[]; /* common/src/main.c: [0] the video mode word */
 #include "window_start.h" /* the start-up screen's data and game segments */
 /* port/ui/font.c (ui_internal.h, which pulls rd.h): the Chinese faces first
    for shared ideographs while the port's text is Chinese */
-void ui__font_prefer_chinese(int on);
+void ui__font_set_language(int lang);
 #endif
 
 /* the disc named for the start-up screen's readers (early_disc.h), at the
@@ -1396,7 +1397,7 @@ static int find_iso_android(const IcoIni *ini, const char *exe_dir, char *iso, i
     ui_set_language(ui_lang_resolve(ico_opt_ui_language(), -1, 0, 2));
     /* and a Chinese choice draws the ideographs it shares with Japanese in
        their Chinese forms, as settings.c sets it once a disc is read */
-    ui__font_prefer_chinese(ui_get_language() == UI_LANG_ZH);
+    ui__font_set_language((int)ui_get_language());
     if (pick_iso_sdl(uri, sizeof(uri)) != 0) {
         ico_host_fatal(log_file(),
                        "No disc image was chosen.\n"
@@ -2099,6 +2100,9 @@ static void load_tables(const char *source)
                            "port expects for %s (%s).\nThe log says why.",
                            source, reg->disc_id, ico_discs[ico_region].product_name);
         }
+    }
+    if (ico_region == ICO_REGION_CHN) {
+        ico_chn_prepare_layout();
     }
 }
 
