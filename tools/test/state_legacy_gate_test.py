@@ -856,6 +856,22 @@ def source_cases():
                                                  slt.source_functions(new.items()), settled)]
         if got != want:
             bad.append("source_starts, %s: %s, want %s" % (name, got, want))
+    # The old arm's spelling alone is not a second changed function. A
+    # changed value or an independent arm in the same source still is.
+    rows = [slt.region_blocks.Region(i, slug, "-", "", "", "")
+            for i, slug in enumerate(("pal", "jpn", "cn", "chn"))]
+    header = "#define ICO_REGION_PAL 0\n#define ICO_REGION_JPN 1\n#define ICO_REGION_CN 2\n"
+    rename = slt.shared_arm_spelling(header, rows)
+    first = a.replace("one()", "one(PAL_JPNCN(86, 84))")
+    before = slt.source_functions([("ico2/a.c", first), ("port/b.c", b)])
+    for call, fail in (("PAL_JPNCNCHN(86, 84)", False), ("PAL_JPNCNCHN(86, 85)", True),
+                       ("PAL_JPNCN_CHN(86, 84, 85)", True)):
+        after = slt.source_functions([("ico2/a.c", a.replace("one()", "one(%s)" % call)),
+                                      ("port/b.c", b.replace("two", "three"))])
+        if bool(slt.source_starts({"tick"}, before, after, (), rename)) != fail:
+            bad.append("source_starts: shared arm comparison of %s" % call)
+    if slt.shared_arm_spelling(header + "#define ICO_REGION_CHN 3\n", rows) is not None:
+        bad.append("source_starts: a disc already in the release is not a new shared arm")
     # the files a release candidate alone compiles are no part of it: the CMake block's, not its
     # comments' nor the next block's, and the bench's in the renderer's library
     with tempfile.TemporaryDirectory() as d:

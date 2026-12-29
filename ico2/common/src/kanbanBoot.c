@@ -779,13 +779,27 @@ static void kanbanBootMain_jun26(void)
     }
 }
 
+/* PC port: keep the switch table of kanbanBootMain that Android states
+   hold. At the last tick of the presents sign, give SCCS-40005's second
+   sign its own five seconds. Skip the opening never puts either sign up. */
+static __attribute__((noinline)) void bootSignTick(int step, int cardStep)
+{
+    ico_host_kanban_step(step, cardStep);
+    if (ICO_CHN && step == 4 && waitTimer == 1 && waitKanban != 0 &&
+        waitKanban->layout == &texLayout[0]) {
+        kanbanReqAllDelFade();
+        waitKanban = kanbanReqAdd(LT_CHN_WARNING, 1);
+        waitTimer += 60 / systemStatus[1] * 5;
+    }
+}
+
 void kanbanBootMain(void)
 {
     if (ICO_JUN26) {
         kanbanBootMain_jun26();
         return;
     }
-    ico_host_kanban_step(bootStep, mcCheckStep);
+    bootSignTick(bootStep, mcCheckStep);
     switch (bootStep) {
     case 0:
         isysGObjActiveLink(0, 1);
@@ -810,18 +824,11 @@ void kanbanBootMain(void)
         break;
     case 3:
         /* PC port: and no wait with Skip the opening */
-        waitTimer =
-            bootSkipOpening ? 0 : (60 - systemStatus[0] * 10) / systemStatus[1] * PAL_CHN(5, 10);
+        waitTimer = bootSkipOpening ? 0 : (60 - systemStatus[0] * 10) / systemStatus[1] * 5;
         bootStep++;
         /* fallthrough */
     case 4:
         waitTimer--;
-        /* SCCS-40005 has a second common sign, cn_warning.tm2. Keep each
-           on screen for five seconds; Skip the opening skips both. */
-        if (ICO_CHN && waitTimer == 60 / systemStatus[1] * 5) {
-            kanbanReqAllDelFade();
-            waitKanban = kanbanReqAdd(LT_CHN_WARNING, 1);
-        }
         if (waitTimer != -1) {
             break;
         }

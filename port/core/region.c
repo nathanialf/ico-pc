@@ -11,6 +11,11 @@
 #include <string.h>
 
 int ico_region = 0;
+#ifdef __ANDROID__
+/* The common gameplay selectors keep their pre-SCCS-40005 switch tables
+   (saved thread positions). The disc index above still names all the data. */
+int ico_region_arm = 0;
+#endif
 
 /* ico_region_info[] is region_table.c's, generated from config/regions.txt
    (tools/region_blocks.py gen-table; region_select checks the order). */
@@ -102,6 +107,9 @@ int ico_region_select(const char *slug)
         return -1;
     }
     ico_region = i;
+#ifdef __ANDROID__
+    ico_region_arm = i == ICO_REGION_CHN ? ICO_REGION_CN : i;
+#endif
     return 0;
 }
 

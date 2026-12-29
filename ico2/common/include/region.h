@@ -22,12 +22,21 @@ extern int ico_region;
 #define ICO_REGION_CHN 7
 #define ICO_REGION_COUNT 8
 
-#define ICO_PAL (ico_region == ICO_REGION_PAL)
-#define ICO_JPN (ico_region == ICO_REGION_JPN)
-#define ICO_KOR (ico_region == ICO_REGION_KOR)
-#define ICO_NTSC (ico_region == ICO_REGION_NTSC)
-#define ICO_AUG6 (ico_region == ICO_REGION_AUG6)
-#define ICO_JUN26 (ico_region == ICO_REGION_JUN26)
+/* Keep the original seven-way switches in suspended Android game threads. */
+#ifdef __ANDROID__
+extern int ico_region_arm;
+#define ICO_CNCHN (ico_region_arm == ICO_REGION_CN)
+#else
+#define ico_region_arm ico_region
+#define ICO_CNCHN (ICO_CN || ICO_CHN)
+#endif
+
+#define ICO_PAL (ico_region_arm == ICO_REGION_PAL)
+#define ICO_JPN (ico_region_arm == ICO_REGION_JPN)
+#define ICO_KOR (ico_region_arm == ICO_REGION_KOR)
+#define ICO_NTSC (ico_region_arm == ICO_REGION_NTSC)
+#define ICO_AUG6 (ico_region_arm == ICO_REGION_AUG6)
+#define ICO_JUN26 (ico_region_arm == ICO_REGION_JUN26)
 #define ICO_CN (ico_region == ICO_REGION_CN)
 #define ICO_CHN (ico_region == ICO_REGION_CHN)
 
@@ -42,13 +51,12 @@ extern int ico_region;
 #define ICO_KORNTSCAUG6JUN26 (ICO_KOR || ICO_NTSC || ICO_AUG6 || ICO_JUN26)
 #define ICO_KORCN (ICO_KOR || ICO_CN)
 #define ICO_JPNKORCN (ICO_JPN || ICO_KOR || ICO_CN)
-#define ICO_CNCHN (ICO_CN || ICO_CHN)
-#define ICO_JPNCNCHN (ICO_JPN || ICO_CN || ICO_CHN)
-#define ICO_KORCNCHN (ICO_KOR || ICO_CN || ICO_CHN)
-#define ICO_JPNKORCNCHN (ICO_JPN || ICO_KOR || ICO_CN || ICO_CHN)
-#define ICO_JPNKORNTSCCNCHN (ICO_JPN || ICO_KOR || ICO_NTSC || ICO_CN || ICO_CHN)
-#define ICO_JPNKORNTSCAUG6CNCHN (ICO_JPN || ICO_KOR || ICO_NTSC || ICO_AUG6 || ICO_CN || ICO_CHN)
-#define ICO_JPNKORNTSCAUG6JUN26CNCHN (ICO_JPN || ICO_KOR || ICO_NTSC || ICO_AUG6 || ICO_JUN26 || ICO_CN || ICO_CHN)
+#define ICO_JPNCNCHN (ICO_JPN || ICO_CNCHN)
+#define ICO_KORCNCHN (ICO_KOR || ICO_CNCHN)
+#define ICO_JPNKORCNCHN (ICO_JPN || ICO_KOR || ICO_CNCHN)
+#define ICO_JPNKORNTSCCNCHN (ICO_JPN || ICO_KOR || ICO_NTSC || ICO_CNCHN)
+#define ICO_JPNKORNTSCAUG6CNCHN (ICO_JPN || ICO_KOR || ICO_NTSC || ICO_AUG6 || ICO_CNCHN)
+#define ICO_JPNKORNTSCAUG6JUN26CNCHN (ICO_JPN || ICO_KOR || ICO_NTSC || ICO_AUG6 || ICO_JUN26 || ICO_CNCHN)
 
 /* Selector macros: the first argument is the PAL arm (upstream's #else), then one arm per
  * named region set in table order (a set of rows sharing an arm is one argument:
@@ -122,6 +130,9 @@ extern int ico_region;
 #define PAL_JPN_KOR_NTSC_AUG6JUN26_CNCHN(pal, jpn, kor, ntsc, aug6jun26, cnchn) \
     (ICO_CNCHN ? (cnchn) : ICO_AUG6JUN26 ? (aug6jun26) : ICO_NTSC ? (ntsc) : ICO_KOR ? (kor) : \
      ICO_JPN ? (jpn) : (pal))
+#define PAL_JPN_KOR_NTSCAUG6_JUN26_CNCHN(pal, jpn, kor, ntscaug6, jun26, cnchn) \
+    (ICO_CNCHN ? (cnchn) : ICO_JUN26 ? (jun26) : ICO_NTSCAUG6 ? (ntscaug6) : ICO_KOR ? (kor) : \
+     ICO_JPN ? (jpn) : (pal))
 #define PAL_JPN_KOR_NTSCAUG6_JUN26_CN_CHN(pal, jpn, kor, ntscaug6, jun26, cn, chn) \
     (ICO_CHN ? (chn) : ICO_CN ? (cn) : ICO_JUN26 ? (jun26) : ICO_NTSCAUG6 ? (ntscaug6) : \
      ICO_KOR ? (kor) : ICO_JPN ? (jpn) : (pal))
@@ -135,6 +146,7 @@ extern int ico_region;
 /* LN(pal, jpn, kor, ntsc, aug6, jun26, cn, chn): upstream's per-target __LINE__ values for the
  * debug allocators and asserts. */
 #define LN(pal, jpn, kor, ntsc, aug6, jun26, cn, chn) \
-    PAL_JPN_KOR_NTSC_AUG6_JUN26_CN_CHN(pal, jpn, kor, ntsc, aug6, jun26, cn, chn)
+    (((cn) != (chn) && ICO_CHN) ? (chn) : ICO_CNCHN ? (cn) : ICO_JUN26 ? (jun26) : \
+     ICO_AUG6 ? (aug6) : ICO_NTSC ? (ntsc) : ICO_KOR ? (kor) : ICO_JPN ? (jpn) : (pal))
 
 #endif /* ICO_REGION_H */

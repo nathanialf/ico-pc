@@ -296,8 +296,16 @@ static void iosCdvdStManager(void)
 }
 
 #define CDVD_BOOT_FILE                                                                             \
-    PAL_JPN_KOR_NTSCAUG6_JUN26_CN_CHN("SCES_507.60", "SCPS_110.03", "SCPS_560.01", "SCUS_971.13",  \
-                                      "CUS97113\\SCUS_971.13", "SCPS_550.01", "SCCS_400.05")
+    PAL_JPN_KOR_NTSCAUG6_JUN26_CNCHN("SCES_507.60", "SCPS_110.03", "SCPS_560.01", "SCUS_971.13",   \
+                                     "CUS97113\\SCUS_971.13", "SCPS_550.01")
+
+/* PC port: the two Chinese discs share a gameplay arm, not a BOOT2 name.
+   Resolve it at the existing search call, outside the manager frames that
+   every Android save state holds. */
+static __attribute__((noinline)) int searchBootFile(sceCdlFILE *fp, const char *name)
+{
+    return sceCdSearchFile(fp, PAL_CHN(name, "\\SCCS_400.05;1"));
+}
 
 /* The definition between the stream manager and the directory search.
  * Declared inline: iosCdvdMgrLoad, iosCdvdMgrPackLoad, iosCdvdManager and
@@ -314,7 +322,7 @@ static inline void iosCdvdDiskReadyBlock(void)
         debug_StdPrintfDummy("wait insert ico disk %s %s\n", CDVD_BOOT_FILE, file);
         do {
             sceCdDiskReady(0);
-        } while (sceCdGetDiskType() != cdDiskType || sceCdSearchFile(&fp, file) == 0);
+        } while (sceCdGetDiskType() != cdDiskType || searchBootFile(&fp, file) == 0);
     }
 }
 
@@ -1043,7 +1051,7 @@ static void cdWait(int *busy)
             strcpy(file, CDVD_BOOT_FILE);
             chgFileName(file);
             r = sceCdDiskReady(1);
-            if (r == 2 && sceCdGetDiskType() == cdDiskType && sceCdSearchFile(&fp, file) != 0) {
+            if (r == 2 && sceCdGetDiskType() == cdDiskType && searchBootFile(&fp, file) != 0) {
                 self->flags.ready = 1;
                 if (self->resumeFunc != 0) {
                     (self->resumeFunc)(self, self->cbArg);

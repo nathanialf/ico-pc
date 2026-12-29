@@ -428,14 +428,37 @@ def gen_header(regions, used=None):
         out.append("#define ICO_REGION_%s %d" % (r.upper, r.index))
     out.append("#define ICO_REGION_COUNT %d" % len(regions))
     out.append("")
+    # Android save states hold the instructions and switch tables of the
+    # seven original arms. Select the shared CN/CHN arm once at mount; only
+    # decisions that distinguish the two read the full disc index.
+    chinese = {"cn", "chn"} <= {r.slug for r in regions}
+    if chinese:
+        out.extend([
+            "/* Keep the original seven-way switches in suspended Android game threads. */",
+            "#ifdef __ANDROID__",
+            "extern int ico_region_arm;",
+            "#define ICO_CNCHN (ico_region_arm == ICO_REGION_CN)",
+            "#else",
+            "#define ico_region_arm ico_region",
+            "#define ICO_CNCHN (ICO_CN || ICO_CHN)",
+            "#endif",
+            "",
+        ])
     for r in regions:
-        out.append("#define ICO_%s (ico_region == ICO_REGION_%s)" % (r.upper, r.upper))
+        index = "ico_region_arm" if chinese and r.slug not in ("cn", "chn") else "ico_region"
+        out.append("#define ICO_%s (%s == ICO_REGION_%s)" % (r.upper, index, r.upper))
     if shared:
         out.append("")
         out.append("/* A set of rows that share one arm upstream (`#if defined(VERSION_A) || defined(VERSION_B)`),")
         out.append(" * named by its slugs concatenated in table order. */")
         for g in shared:
-            out.append("#define ICO_%s (%s)" % (g.upper, " || ".join("ICO_%s" % r.upper for r in g.regions)))
+            members = [r.upper for r in g.regions]
+            if chinese and "CN" in members and "CHN" in members:
+                if len(members) == 2:
+                    continue
+                members[members.index("CN")] = "CNCHN"
+                members.remove("CHN")
+            out.append("#define ICO_%s (%s)" % (g.upper, " || ".join("ICO_" + m for m in members)))
     out.append("")
     note = ["/* Selector macros: the first argument is the PAL arm (upstream's #else), then one arm per"]
     if shared:
@@ -456,7 +479,15 @@ def gen_header(regions, used=None):
     out.append("")
     out.extend(wrap_comment("/* LN(%s): upstream's per-target __LINE__ values for the debug allocators and asserts. */"
                             % ln_params(regions)))
-    if len(regions) > 1:
+    if chinese:
+        # LN's arguments are integer literals. Resolve an identical pair
+        # before clang builds the control-flow graph, not after it has
+        # already split a saved switch (ReadMotionFile).
+        rest = "".join("ICO_%s ? (%s) : " % (r.upper, r.slug) for r in reversed(regions[1:])
+                       if r.slug not in ("cn", "chn"))
+        out.extend(wrap_define("#define LN(%s) (((cn) != (chn) && ICO_CHN) ? (chn) : "
+                               "ICO_CNCHN ? (cn) : %s(pal))" % (ln_params(regions), rest)))
+    elif len(regions) > 1:
         out.extend(wrap_define("#define LN(%s) %s(%s)" % (ln_params(regions), selector_name(regions[1:]),
                                                           ln_params(regions))))
     else:

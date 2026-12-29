@@ -115,7 +115,7 @@ int systemStatus[12] = {1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7}; /* main.c's .data *
 int NonLinearCameraMove;
 int fbKeep;
 int fadeStatus;
-LtProp texLayout[LT_CHN_WARNING + 2];
+LtProp texLayout[LT_CHN_WARNING + 1];
 McProductFile IosMcProductFile[2];
 
 /* --- what the boot calls, counted ---------------------------------------- */
@@ -154,7 +154,7 @@ Kanban *kanbanReqAdd(int no, int pri)
     Kanban *k = &s_signs[s_signCount % 16];
     s.fade[s_signCount++ % 16] = 0;
     memset(k, 0, sizeof(*k));
-    k->layout = &texLayout[no + 1];
+    k->layout = &texLayout[no];
     k->key = 1; /* answered at once */
     if (no == SIGN_WARNING && s.card != CARD_ROOM) {
         /* the item the player picks on the card warning */

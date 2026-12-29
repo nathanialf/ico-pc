@@ -171,6 +171,7 @@ import zlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import android_syms_lines  # noqa: E402
 import code_hash_a64  # noqa: E402
+import region_blocks  # noqa: E402
 
 HASH_RULES = 3  # port/platform/code_hash.h ICO_CODE_HASH_RULES
 RECORD_RULES = {2: 1, 3: 2}  # a record format's code hash rules in the versions a table is made for
@@ -3182,7 +3183,22 @@ def source_functions(files):
     return out
 
 
-def source_starts(taken, old, new, settled):
+def shared_arm_spelling(header, regions):
+    """Replay a release's mechanical selector rename only when the added
+    disc uses exactly the same Android arm. The linked gate still compares
+    the real instructions and switch tables, not their source spelling."""
+    old = re.findall(r"^#define ICO_REGION_([A-Z0-9]+) [0-9]+$", header, re.M)
+    old = [s.lower() for s in old if s != "COUNT"]
+    if "cn" not in old or old + ["chn"] != [r.slug for r in regions]:
+        return None
+
+    def rename(body):
+        data, _ = region_blocks.rename_bytes(body.encode(), regions, {"chn": "cn"}, len(old))
+        return data.decode()
+    return rename
+
+
+def source_starts(taken, old, new, settled, rename_arm=None):
     """the sources' judgment of the functions a state of the release can hold by their start
     (taken: names), old and new source_functions of the release's tree and of this one: [(name,
     what is wrong)].  Not judged: a name the release's text defines nowhere (a library's, a
@@ -3204,11 +3220,14 @@ def source_starts(taken, old, new, settled):
         elif len(o) > 1:
             left = list(n)
             changed = []
-            for x in o:
+            for path, body in o:
+                x = (path, body)
+                if x not in left and rename_arm and path.startswith("ico2/"):
+                    x = (path, rename_arm(body))
                 if x in left:
                     left.remove(x)
                 else:
-                    changed.append(x[0])
+                    changed.append(path)
             if len(changed) > 1:
                 out.append((nm, "%d of its %d definitions changed (%s): the load tells one changed function from "
                             "its namesakes, not more; move the change of all but one into a function they call" %
@@ -3259,6 +3278,8 @@ def sources(a):
     with tarfile.open(fileobj=io.BytesIO(tar)) as t:
         old = source_functions([(m.name, t.extractfile(m).read().decode(errors="replace"))
                                 for m in t if m.isfile() and wanted(m.name)])
+        header = t.extractfile(region_blocks.HEADER).read().decode()
+        rename_arm = shared_arm_spelling(header, region_blocks.load_regions(a.tree))
     paths = [os.path.relpath(os.path.join(dp, f), a.tree).replace(os.sep, "/")
              for top in SOURCE_TOPS for dp, _, fs in os.walk(os.path.join(a.tree, top)) for f in fs]
     new = source_functions([(p, open(os.path.join(a.tree, p), errors="replace").read())
@@ -3269,7 +3290,7 @@ def sources(a):
         t = line.split()
         if len(t) >= 3 and t[0] == "changed" and t[1] == name:
             settled.add(t[2].split("#")[0])
-    bad = source_starts(taken, old, new, settled)
+    bad = source_starts(taken, old, new, settled, rename_arm)
     for nm, why in bad:
         print("state_legacy_table: sources: FAIL %s's states can hold the start of %s: %s" % (name, nm, why))
     print("state_legacy_table: sources against %s: %d functions whose start its states can hold, %d of them in "
