@@ -748,7 +748,8 @@ typedef struct RdTexRec {
      * waits for a draw since a replay of a whole frame, leftAt the last
      * replay that left it, leftChanges the changes passed over since;
      * unnamed: no draw of that frame named it, so the next stores' decodes
-     * wait too, the last of them in late; namedAt, drawnAt: the replays whose
+     * wait too, the last of them in late (a store beside a replay reads it as
+     * a guess, rd_tex.c storeBegin: written by atomic stores); namedAt, drawnAt: the replays whose
      * frame named it and that drew it */
     uint8_t listed, fresh, left, unnamed;
     uint32_t leftAt, leftChanges, namedAt, drawnAt;

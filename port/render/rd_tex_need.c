@@ -121,7 +121,8 @@ void rd__tex_need_all(void)
     for (uint32_t i = 0; i < s_nd.n; i++) {
         RdTexRec *t = &g_rd.textures[s_nd.slot[i]];
         rdtex__late_run(t);
-        t->left = t->unnamed = 0;
+        t->left = 0;
+        STORE(t->unnamed, 0);
     }
     s_nd.now = 0;
 }
@@ -254,19 +255,21 @@ void rd__tex_need_end(void)
         if (!t->dirty) {
             countLeft(t); /* its decode alone waits */
         } else if (!canWait(t)) {
-            t->left = t->unnamed = t->fresh = 0;
+            t->left = t->fresh = 0;
+            STORE(t->unnamed, 0);
         } else if (t->drawnAt == g_rd.replayCounter) {
             if (t->leftChanges >= SAY_AT && sayIt(&s_nd.backLines)) {
                 rd__log("texture \"%s\" (%ux%u): drawn again: its content of now taken, after %u "
                         "changes left without an upload (number %u of these)",
                         t->name, t->w, t->h, t->leftChanges, s_nd.backLines);
             }
-            t->left = t->unnamed = t->fresh = 0;
+            t->left = t->fresh = 0;
+            STORE(t->unnamed, 0);
             t->leftChanges = 0;
         } else {
             if (s_nd.whole) {
                 t->left = 1;
-                t->unnamed = t->namedAt != g_rd.replayCounter;
+                STORE(t->unnamed, t->namedAt != g_rd.replayCounter);
             }
             if (t->left) {
                 t->leftAt = g_rd.replayCounter;

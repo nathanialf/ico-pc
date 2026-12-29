@@ -136,7 +136,7 @@ typedef struct PresentArgs {
 static PresentArgs s_picPresent;
 static Tramp s_picTramp;
 static bool s_async, s_asyncPresent, s_lastOk = true;
-static uint64_t s_waitedNs;
+static uint64_t s_waitedNs; /* the game thread's alone (rd_submit_waited_ns) */
 /* the frame of the last present rd_present_post made (0: none since the
  * host came): a present of another frame is a new frame's, for the 10 s
  * line's split of the waits (RdThreadBlock.freshWaits) */
@@ -1140,6 +1140,11 @@ static bool pictureWaits(void)
  * window's display wait, present_once) */
 void rd__thread_picture_begin(void)
 {
+    if (!s_on || t_onR) {
+        /* nothing to wait for; on the render thread s_waitedNs is the game
+           thread's, which may add its own wait to it now (leftOut) */
+        return;
+    }
     /* the render thread's picture before: its submit and present may go on
      * on the submit thread (rd_submit_thread.h) */
     const double d0 = rd__now_ms();

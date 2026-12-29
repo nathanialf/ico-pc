@@ -840,7 +840,7 @@ void rdtex__late_run(RdTexRec *t)
         return;
     }
     t->late = NULL;
-    t->unnamed = 0;
+    __atomic_store_n(&t->unnamed, 0, __ATOMIC_RELAXED);
     s_late--;
     __atomic_fetch_add(&s_tc.stats.late, 1u, __ATOMIC_RELAXED); /* on either thread */
     const uint8_t fresh = t->fresh; /* the change was counted at its store */
