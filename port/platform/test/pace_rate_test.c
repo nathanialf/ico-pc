@@ -2488,6 +2488,180 @@ static void testSlowSteps(void)
     }
 }
 
+/* The lock where a present's wait for the picture before has its limit
+   (pace_present_until: a period past the step's end, then it is left out;
+   render_thread.c rt_host_idle, window_present.c lock_io_present), the game
+   going on beside the pictures' reads (issue 243: Frame rate 60 on a 60 Hz
+   display).  Pictures of ms, the first spellOf of every 60 spellMs; the
+   hand-over 0.2 ms, an in-between's ownMs of the game thread's own time;
+   told: the allowance told of the limited waits. */
+typedef struct Bounded {
+    double ms, spellMs;
+    unsigned spellOf;
+    double ownMs;
+    unsigned n; /* the presents a step: 1 at 60 Hz, 2 at 120 */
+    bool told;
+} Bounded;
+
+typedef struct BoundedLock {
+    const Bounded *c;
+    PaceLock lock;
+    uint64_t t, free, drained;
+    unsigned frame, shownFrame, pics, leftOut, stale;
+    bool out; /* the last present asked for was left out */
+} BoundedLock;
+
+static uint64_t bl_now(void *u)
+{
+    return ((BoundedLock *)u)->t;
+}
+
+static void bl_sleep(void *u, uint64_t ns)
+{
+    BoundedLock *m = u;
+
+    m->t = ns > m->t ? ns : m->t;
+}
+
+static uint64_t bl_waited(void *u, uint64_t costNs)
+{
+    (void)costNs;
+    return ((BoundedLock *)u)->drained;
+}
+
+static bool bl_present(void *u, float a)
+{
+    BoundedLock *m = u;
+    const Bounded *const c = m->c;
+    const uint64_t period = (uint64_t)(m->lock.slotNs * (double)m->lock.n);
+    const uint64_t until = pace_present_until(m->lock.due, period, true), t0 = m->t;
+    const bool fresh = m->shownFrame != m->frame;
+
+    (void)a;
+    m->out = m->free > m->t && m->free > until;
+    if (m->out) {
+        m->t = until > m->t ? until + 100000ull : m->t; /* the wait's own wake */
+    } else {
+        m->t = m->free > m->t ? m->free : m->t;
+    }
+    m->drained = m->t - t0;
+    m->lock.budget.pictureWaitNs += c->told ? m->drained : 0u;
+    if (m->out) {
+        m->leftOut++;
+        return false;
+    }
+    m->t += (uint64_t)((fresh ? 0.2 : c->ownMs) * 1e6);
+    m->free = m->t + spread(m->pics % 60u < c->spellOf ? c->spellMs : c->ms, 0.05);
+    m->shownFrame = m->frame;
+    m->pics++;
+    return true;
+}
+
+static SlowRun lock_bounded(const Bounded *c, unsigned *drops, unsigned *leftOut, unsigned *stale)
+{
+    const uint64_t refresh = c->n == 2u ? 8333333ull : 16666667ull;
+    const uint64_t warm = 10000 * MS, end = warm + 120000 * MS;
+    static BoundedLock m;
+    SlowRun r;
+    unsigned frames = 0, picsAt = 0, resyncsAt = 0;
+    bool warmed = false;
+
+    s_rng = 243u;
+    memset(&m, 0, sizeof m);
+    memset(&r, 0, sizeof r);
+    m.c = c;
+    m.t = 1000 * MS;
+    pace_lock_reset(&m.lock, c->n, refresh, NTSC, m.t, true, PACE_CLOCK_KIND_NONE);
+    const PaceLockIo io = {&m,   bl_now, bl_present, bl_sleep,  NULL, NULL,
+                           NULL, NULL,   bl_waited,  bl_waited, NULL, NULL};
+    for (unsigned k = 0; m.t < end; k++) {
+        const bool closes = k % 2 == 0;
+
+        if (!warmed && m.t >= warm) {
+            warmed = true;
+            resyncsAt = m.lock.resyncs;
+            picsAt = m.pics;
+        }
+        if (warmed && m.t > m.lock.due) {
+            r.lagMs = fmax(r.lagMs, (double)(m.t - m.lock.due) / 1e6);
+        }
+        m.t += spread(1.5, 0.2);
+        m.frame += closes ? 1u : 0u;
+        frames += warmed && closes ? 1u : 0u;
+        m.lock.gpuNs = 0; /* no GPU times, as the machine it was found on */
+        m.lock.stepNs = 1500000ull;
+        m.out = false;
+        (void)pace_lock_vsync(&m.lock, &io, closes);
+        /* the allowance's figure after a present left out is that one's wait */
+        m.stale += m.out && m.lock.lastDisplayWaitNs != m.drained ? 1u : 0u;
+    }
+    const double secs = (double)(end - warm) / 1e9;
+
+    r.gameFps = frames / secs;
+    r.picFps = (m.pics - picsAt) / secs;
+    r.resyncs = m.lock.resyncs - resyncsAt;
+    *drops = m.lock.budget.drops;
+    *leftOut = m.leftOut;
+    *stale = m.stale;
+    return r;
+}
+
+/* Required: the pictures at least 0.95 of the lower of the display's rate and
+   what their times allow, not the game's own 30; the game at its speed, no
+   lag dropped, and no step begun later than the wait's limit (a period) and
+   the step's own time.  Not told of the waits (the rule before) every cell
+   must be held and fall short of 0.92.  An in-between that takes the game thread
+   28 ms of its own is still held to the new frames, told or not. */
+static void testLockBounded(void)
+{
+    static const Bounded cells[] = {{15.1, 20.0, 16, 0.2, 1, true}, {18.0, 0.0, 0, 0.2, 1, true},
+                                    {20.0, 0.0, 0, 0.2, 1, true},   {25.0, 0.0, 0, 0.2, 1, true},
+                                    {12.0, 0.0, 0, 0.2, 2, true},   {20.0, 0.0, 0, 0.2, 2, true}};
+    static const double own[] = {8.0, 20.0};
+
+    for (unsigned i = 0; i < sizeof cells / sizeof cells[0]; i++) {
+        const Bounded c = cells[i];
+        const double mean = (c.ms * (60.0 - c.spellOf) + c.spellMs * c.spellOf) / 60.0;
+        const double most = fmin(60.0 * c.n, 1000.0 / mean);
+        Bounded before = c;
+        unsigned drops, out, stale, dropsB, outB, staleB;
+        char name[128];
+
+        before.told = false;
+        const SlowRun r = lock_bounded(&c, &drops, &out, &stale);
+        const SlowRun b = lock_bounded(&before, &dropsB, &outB, &staleB);
+
+        snprintf(name, sizeof name, "%u under the lock, pictures of %.1f ms (%u in 60 of %.1f)",
+                 60u * c.n, c.ms, c.spellOf, c.spellMs);
+        printf("%s: %.1f a second (at most %.1f; not told of the waits %.1f), the game %.2f, the "
+               "latest step %.1f ms, %u drops (%u), %u left out, %u resyncs\n",
+               name, r.picFps, most, b.picFps, r.gameFps, r.lagMs, drops, dropsB, out, r.resyncs);
+        cell(r.picFps >= 0.95 * most, "the pictures", name);
+        cell(r.gameFps > 30.0 * 0.995 && r.gameFps < 30.0 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0, "no lag dropped", name);
+        cell(r.lagMs <= 16.67 + 2.0, "the lag bounded", name);
+        cell(drops == 0, "nothing held", name);
+        cell(out > 0 && stale == 0, "a present left out gives its own wait", name);
+        cell(b.picFps < 0.92 * most && dropsB > 0, "the rule before (sabotage)", name);
+    }
+    for (unsigned i = 0; i < sizeof own / sizeof own[0]; i++) {
+        const Bounded c = {own[i], 0.0, 0, 28.0, 1, true};
+        unsigned drops, out, stale;
+        const SlowRun r = lock_bounded(&c, &drops, &out, &stale);
+        char name[128];
+
+        snprintf(name, sizeof name,
+                 "60 under the lock, pictures of %.1f ms, an in-between taking the thread 28 ms",
+                 own[i]);
+        printf("%s: %.1f a second, the game %.2f, %u drops, %u resyncs\n", name, r.picFps,
+               r.gameFps, drops, r.resyncs);
+        cell(drops > 0 && r.picFps < 33.0, "still held", name);
+        cell(r.picFps > 30.0 * 0.98, "the new frames presented", name);
+        cell(r.gameFps > 30.0 * 0.995 && r.gameFps < 30.0 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0, "no lag dropped", name);
+    }
+}
+
 /* the rules' arms one by one */
 static void testSlowRules(void)
 {
@@ -4207,6 +4381,85 @@ static void testFewCoresOverload(void)
     }
 }
 
+/* testFewCores where the in-betweens are paced by the GPU's time (issue 243:
+   desktop OpenGL and OpenGL ES on Wayland, vsync on, Uncapped, 60 Hz: swaps
+   that never wait, read as a mailbox; the game going on beside the reads):
+   the thread off its processor 9 to 17 ms in 1 step in 40 and in 20.  Two
+   such steps within a second held the pictures at the game's own 30 for the
+   second after.  Required: 0.96 of the rate with none lost, 0.9 of the lower
+   of 60 and 1000 / G, no time held at 30, the game at its speed.
+   And the hold still protects: in-betweens that each keep the thread 28 ms,
+   unseen or by waits the window measures, cost no more late steps than with
+   nothing excused (Cores.untold: the rule before) but a tenth and the 32
+   steps the first judgement takes; the game at its speed, no lag dropped. */
+static void testUnwaitedFewCores(void)
+{
+    static const Beside beside = {false, 0};
+    static const double c[][3] = {{20.5, 9.0, 6.5}, {22.0, 12.0, 6.5}, {25.0, 12.0, 6.5}};
+    static const double share[] = {1.0 / 40.0, 1.0 / 20.0};
+    static const double gs[] = {5.0, 20.0, 25.0};
+
+    s_beside = &beside;
+    for (unsigned n = 0; n < 2u * 3u * 2u; n++) {
+        const bool es = n / 6u != 0u;
+        const double *const k = c[n / 2u % 3u];
+        const double sh = share[n % 2u], most = fmin(60.0, 1000.0 / k[0]);
+        const Cores few = {.share = sh, .lo = 9.0, .hi = 17.0};
+        Load L = wayland_load(es, k[0], k[1], k[2], 0u, 16666667ull);
+        char name[192];
+        Run base, r;
+
+        L.seconds = 190.0;
+        base = wayland_run(&L, 0, false);
+        s_cores = &few;
+        s_lost = 777u;
+        r = wayland_run(&L, 0, false);
+        s_cores = NULL;
+        snprintf(name, sizeof name,
+                 "%s on Wayland, Uncapped G %.1f C %.1f S %.1f, the thread off its processor 9 to "
+                 "17 ms in 1 step in %.0f",
+                 es ? "OpenGL ES" : "desktop OpenGL", k[0], k[1], k[2], 1.0 / sh);
+        printf("%s: %.1f a second (%.1f with none lost), held at 30 for %.1f s (%.1f), the game "
+               "%.2f; %u of %u steps half a period late, %u drops\n",
+               name, r.fps, base.fps, r.heldS, base.heldS, r.gameFps, r.halfLate, r.steps, r.drops);
+        cell(r.halfLate > 0, "steps late (the case)", name);
+        cell(r.fps >= 0.96 * base.fps && r.fps >= 0.9 * most, "the rate", name);
+        cell(r.heldS <= base.heldS, "no time held at 30", name);
+        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0, "no lag dropped", name);
+    }
+    for (unsigned n = 0; n < 2u * 3u; n++) {
+        const bool unseen = n / 3u != 0u;
+        const Cores now = {.unseen = unseen}, untold = {.unseen = unseen, .untold = true};
+        Load L = wayland_load(false, gs[n % 3u], 9.0, 6.5, 0u, 16666667ull);
+        char name[192];
+        Run r, b, none;
+
+        L.seconds = 310.0;
+        L.blockMs = 28.0;
+        s_cores = &now;
+        r = wayland_run(&L, 0, false);
+        s_cores = &untold;
+        b = wayland_run(&L, 0, false);
+        L.noAllowance = true;
+        none = wayland_run(&L, 0, false);
+        s_cores = NULL;
+        snprintf(name, sizeof name,
+                 "desktop OpenGL on Wayland, every in-between keeping the thread 28 ms, %s, G %.1f",
+                 unseen ? "unseen" : "a wait the window measures", gs[n % 3u]);
+        printf("%s: %u of %u steps half a period late (nothing excused %u, no allowance %u), %.1f "
+               "a second (%.1f), the game %.2f, %u resyncs\n",
+               name, r.halfLate, r.steps, b.halfLate, none.halfLate, r.fps, b.fps, r.gameFps,
+               r.resyncs);
+        cell(none.halfLate > 2u * r.halfLate, "the presents make the steps late (sabotage)", name);
+        cell(r.halfLate <= b.halfLate + b.halfLate / 10u + PACE_OWN_LATE_OF,
+             "no more late steps than with nothing excused", name);
+        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0, "no lag dropped", name);
+    }
+    s_beside = NULL;
+}
+
 /* A cell run three ways: as the game does, with the allowance's old back-off
    (each failed try doubles the wait before the next), with no allowance */
 enum { TRY_NOW, TRY_OLD, TRY_NONE, TRY_WAYS };
@@ -4866,6 +5119,7 @@ int main(int argc, char **argv)
     testFifoOverload();
     testFewCores();
     testFewCoresOverload();
+    testUnwaitedFewCores();
     testStallsGameSpeed();
     testTwoCores();
     testFifoOverloadLong();
@@ -4894,6 +5148,7 @@ int main(int argc, char **argv)
     testSlowUneven();
     testSlowSteps();
     testSlowRules();
+    testLockBounded();
     testPlayLog();
     testFastUnchanged();
     testHitch();

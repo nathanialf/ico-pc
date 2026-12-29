@@ -667,6 +667,10 @@ static int present_once(float a, Uint64 refresh, Uint64 period)
            cost of this present's */
         s_pres.leftOut = rd_present_left_out();
         s_pres.stepHeldNs += s_pres.leftOut ? s_pres.handCost : s_pres.cost;
+        /* its waits, as a present's handed over (below): for the picture
+           before alone, not the last present's figures again */
+        s_pres.lockWaitNs = s_pres.displayWaitNs = s_pres.cost - s_pres.handCost;
+        s_pres.fenceWaitNs = 0;
         return 0;
     }
     /* how long it waited: the backend's own blocked time in it (Vulkan:
@@ -755,8 +759,13 @@ static bool lock_io_present(void *u, float a)
 
     /* its waits: present_once (lockWaitNs, displayWaitNs) */
     const bool fresh = s_pres.presentedFrame != s_pres.frame;
+    const uint64_t waited0 = ico_render_thread_present_waited_ns();
+    const int ok = present_once(a, c->refresh, c->period);
 
-    if (!present_once(a, c->refresh, c->period)) {
+    /* its wait for the picture before, made or left out: the lateness it
+       leaves is not the in-betweens' (pace_policy.h PaceBudget) */
+    s_pres.lock.budget.pictureWaitNs += ico_render_thread_present_waited_ns() - waited0;
+    if (!ok) {
         s_pres.lockLeftOut[fresh ? 1 : 0] += s_pres.leftOut ? 1u : 0u;
         return false;
     }

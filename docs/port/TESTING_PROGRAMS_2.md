@@ -881,7 +881,10 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   a 144 Hz display, which must keep its own gap (without it the light pictures must run past the
   display's rate). The route's two decisions are the window's own functions (`pace_timer_gap`,
   `pace_present_gpu`; their tables in `pace_policy_test.c`, the window's calls read from its source in
-  `gl_switch_rule_test.c`). The game beside a picture's reads (`testBeside`: the steps wait for none, or one a second
+  `gl_switch_rule_test.c`). The same route with the thread off its processor now and then, and with
+  in-betweens that hold it (`testUnwaitedFewCores`), and the vsync lock with the limit on a present's
+  wait for the picture before (`testLockBounded`):
+  [DISPLAY_ALLOWANCE.md](DISPLAY_ALLOWANCE.md#the-rule). The game beside a picture's reads (`testBeside`: the steps wait for none, or one a second
   does; 90 Hz, GPU pictures of 24.8 and 27.1 ms): 0.95 of the GPU's rate shown (0.93 with the frame
   slots apart), 0.98 of the game's frames presented, its rate within 0.5 %; planned as if every step
   waited, the cells of 16 ms reads and a 14 ms closing step must fall short.

@@ -95,6 +95,10 @@ typedef struct IcoRtPlan {
    (SDL_GetTicksNS's clock) passes.  True when it is idle by then; with no
    thread at once true */
 bool ico_render_thread_wait_idle(uint64_t untilNs);
+/* The game thread's waits so far, before its presents, for the render thread
+   still on the picture before (rd_thread.h RdThreadHost.idle), left out or
+   not: the waits with a limit (pace_policy.h pace_present_until), no other */
+uint64_t ico_render_thread_present_waited_ns(void);
 /* The idle ask's events for the block's step rule line (pace_policy.h
    PaceRtTraceSum): a wait for the render thread before an ask (waitNs, late:
    not idle by the step's deadline), the pipe corrected at an ask (fixNs: how

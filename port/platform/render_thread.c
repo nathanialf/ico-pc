@@ -1608,6 +1608,14 @@ static uint64_t rt_host_drain(void *u)
     return rt_drain_render(); /* rd_thread_drain waits for the submit thread after it */
 }
 
+/* the game thread's (ico_render_thread_present_waited_ns) */
+static uint64_t s_presentWaitedNs;
+
+uint64_t ico_render_thread_present_waited_ns(void)
+{
+    return s_presentWaitedNs;
+}
+
 /* rd_thread.h RdThreadHost.idle, before a present: the render thread waited
    for up to pace_policy.h pace_present_until */
 static bool rt_host_idle(void *u, uint64_t *waitedNs)
@@ -1625,6 +1633,7 @@ static bool rt_host_idle(void *u, uint64_t *waitedNs)
     const bool idle = ico_render_thread_wait_idle(until);
 
     *waitedNs = SDL_GetTicksNS() - t0;
+    s_presentWaitedNs += *waitedNs;
     return idle;
 }
 

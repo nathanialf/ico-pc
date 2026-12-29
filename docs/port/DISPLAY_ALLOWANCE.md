@@ -64,6 +64,32 @@ alpha stays the grid's.
   ms late with 100 ms of disc wait drops nothing, with none or 20 ms it drops to 0, the edge, the
   timer path paced by the GPU, the drop line) and `pace_loop_test` (`testDiscWait126`: every 150th
   step 100 ms long waiting for the disc drops nothing).
+- **Not counted under the lock: the wait for the picture before.** A present first waits for the
+  render thread to finish the picture before, a period past the step's end at the latest
+  (`pace_present_until`; then it is left out,
+  [RENDER_THREAD.md](RENDER_THREAD.md)). That limit is a time on the lock's grid, so the lateness such
+  waits leave never adds up and costs the game no speed. The step is judged by the rest: its
+  lateness less what those waits left, the step before's among it while the lock catches up
+  (`PaceBudget.pictureWaitNs`, which `window_present.c`'s `lock_io_present` adds the measured wait
+  to, `ico_render_thread_present_waited_ns`; `pictureLateNs`). It is the measured wait, not a fixed
+  allowance: an in-between that takes the game thread's own time counts from half a period as
+  before, and so does every wait without a limit (the render thread off or in step with the game,
+  `ICO_RD_DECOUPLE=0`, a captured picture, the submit thread's own job), because only the wait with
+  the limit is noted.
+
+  Judged whole, a step held by a slow picture ended a period and the wake late, 16.7 to 16.9 ms at
+  60 Hz, always just past the excuse of less than a refresh. Two of them within a second, or one in
+  a probe's 60 steps, held Frame rate 60 at the game's own 30 on a Chromebook replica whose
+  pictures came 57 a second before the drop and 57 to 60 with Uncapped, the game at its full speed
+  all along (issue 243). Pictures that need 25 ms cannot come 60 a second, but 40 of them can. The
+  price: where the device cannot make the rate, steps begin up to one refresh late, so the input is
+  up to that much older and the pictures come unevenly at their own rate, not evenly at 30.
+  `pace_rate_test` `testLockBounded`: pictures of 15.1 ms with spells of 20, of 18, 20 and 25 ms at
+  60 Hz, of 12 and 20 at 120: at least 0.95 of what their times allow, the game at its speed, no
+  step begun later than the limit and its own time; the same with the waits not told, which must be
+  held; an in-between that takes 28 ms of the game thread is still held. `pace_policy_test`
+  `testBudgetPictureWait`: the pair of steps from the log, the catching up, the half period to the
+  nanosecond, the disc beside it, the lines' words.
 - **Armed, then dropped**: the first late step (with an in-between) only arms the allowance for
   `PACE_ALLOW_HOLD` (60) steps; a second late step while armed drops it to one below that step's
   presents, at most its ceiling (below), held 60 steps and armed again. The second may be, under the
@@ -148,8 +174,22 @@ alpha stays the grid's.
   (`testFewCoresOverload`: 679 of 35964 steps half a period late in ten minutes, 12600 to 13400
   without the allowance, the rate's changes once every 16 s at most after the first waits). It
   holds for every display queue without a mailbox (OpenGL and OpenGL ES, Direct3D, Vulkan and Metal
-  with vertical sync on), and on the other paths while the GPU's time is not known. The lock, and
-  the allowance paced by the GPU's time once that is known, judge late steps as before. The 10 s line
+  with vertical sync on), and on the other paths while the GPU's time is not known.
+
+  **Paced by the GPU's time** (a mailbox, OpenGL and OpenGL ES on Wayland, vsync off) a step with an
+  in-between is judged the same way: counted, two such steps within a second hold the pictures at
+  the game's own 30 for the next 60 steps. A late step of new frames only confirms an armed drop
+  there as before, unless it is late past its presents' own holds and not by what a step held
+  against them left. A late step still leaves the balance of GPU time at 0. The climb there is
+  straight home after 60 steps, with no probe and no doubled wait to keep in-betweens that hold
+  the thread away, so a drop decided by the quarter makes the rule strict (`PaceBudget.ownStrict`):
+  after it two such steps within 60 drop again, as before, until 32 steps with an in-between have
+  gone by (`pace_rate_test` `testUnwaitedFewCores`: the thread off its processor in 1 step in 40 and
+  in 20, 0.96 of the rate with none lost and no time held; in-betweens that each keep it 28 ms, seen
+  or unseen by the window, no more late steps than with nothing excused but a tenth and 32;
+  `pace_policy_test` `testBudgetOwnLatePaced`).
+
+  The lock judges such steps as before. The 10 s line
   counts the steps not counted (`N steps half a period late past their presents' own waits`), the
   latest one's lateness and its presents' calls, and how many had calls of half a period or more (a
   long hand-over; the rest woke late or stepped long); a drop's line

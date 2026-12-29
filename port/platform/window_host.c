@@ -5224,7 +5224,7 @@ void window_pace_log(Uint64 now)
     /* the present allowance (pace_policy.h PaceBudget) of the path in use:
        where it holds the in-between presents, its lowest this block, the
        presents it refused, its drops and climbs, and the GPU's time */
-    char budget[768]; /* 256 cut the paced part short (the GPU figure lost) */
+    char budget[1280]; /* 256 cut the paced part short (the GPU figure lost) */
     {
         PaceBudget *b = s_pres.lockN > 0 ? &s_pres.lock.budget : &s_pres.budget;
         if (s_pres.budgetAtOf != b || b->refused < s_pres.budgetRefusedAt ||

@@ -51,7 +51,9 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   game; the next present draws the newest two frames. One picture is in flight and none is queued.
   A present left out never reaches the interpolation or the temporal history: the cut of a frame
   closed meanwhile is handed on with the next one (`rd__velocity_hand_over`). The wait counts as the
-  display's (`rd_submit_waited_ns`), not as the present's own cost, and the picture log has a row for
+  display's (`rd_submit_waited_ns`), not as the present's own cost; under the vsync lock the lateness
+  it leaves is not held against the pictures between frames
+  ([DISPLAY_ALLOWANCE.md](DISPLAY_ALLOWANCE.md#the-rule)), and the picture log has a row for
   the present left out (`not-idle`, `new-not-idle`, `lock-not-idle`, `lock-new-not-idle`). A capture
   and a host without the wait (the replay tool, the tests) wait as before.
 - The vsync lock with the display's timing (`ICO_VK_PRESENT_WAIT=1`, a tests' switch). A present's id
