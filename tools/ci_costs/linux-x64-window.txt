@@ -1009,6 +1009,7 @@ rd_native_vtxpos_ab 151.48
 rd_native_vtxpos_sabotage 12.62
 rd_native_vtxpos_selftest 22.00
 rd_next_frame 45  # estimate: 36 s on a build PC (linux-x64, gcc, lavapipe)
+rd_decouple 15  # estimate: 15.4 s on a build PC in a whole parallel run (linux-x64, gcc, lavapipe)
 rd_no_volume 0.00
 rd_no_volume_ab 317.05
 rd_no_volume_ab_gl 42.08
@@ -1853,6 +1854,17 @@ settings_light 0.57
 settings_light_cn 0.23
 settings_light_jpn 0.31
 settings_light_kor 0.37
+settings_free_move 0.57  # estimate: settings_light's time (the same fixture)
+settings_free_move_cn 0.57  # estimate: settings_light's time (the same fixture)
+settings_free_move_jpn 0.57  # estimate: settings_light's time (the same fixture)
+settings_free_move_kor 0.57  # estimate: settings_light's time (the same fixture)
+settings_speed 0.57  # estimate: settings_light's time (the same fixture)
+settings_speed_aug6 0.57  # estimate: settings_light's time (the same fixture)
+settings_speed_cn 0.57  # estimate: settings_light's time (the same fixture)
+settings_speed_jpn 0.57  # estimate: settings_light's time (the same fixture)
+settings_speed_jun26 0.57  # estimate: settings_light's time (the same fixture)
+settings_speed_kor 0.57  # estimate: settings_light's time (the same fixture)
+settings_speed_ntsc 0.57  # estimate: settings_light's time (the same fixture)
 settings_ntsc 0.05
 settings_pads 0.21  # estimate: settings_step's time (a test of the same fixture and size)
 settings_ra 0.57

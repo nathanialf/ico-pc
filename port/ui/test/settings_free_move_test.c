@@ -49,8 +49,10 @@ static void testNote(int rows)
 {
     stage_no = 11;
     for (int lang = UI_LANG_EN; lang < UI_LANG_TABLES; lang++) {
-        ui_set_language((UiLang)lang);
         const int mainL = enterMain(0);
+        /* the pages take the menus' language from this option every frame
+           (ui_settings_apply_language), and enterMain reads a fresh file */
+        ico_opt_set_ui_language(lang);
         ico_opt_set_developer_mode(1);
         const int devL = openPage(mainL, -1, UI_PAGE_DEVELOPER);
         const int row = ui_settings_row_of(UI_PAGE_DEVELOPER, UI_OPT_FREE_MOVEMENT);
@@ -84,6 +86,7 @@ static void testNote(int rows)
         CHECK(settle(mainL, 60), "language %d: Developer: back", lang);
         ico_opt_set_developer_mode(0);
     }
+    ico_opt_set_ui_language(-1);
     ui_set_language(UI_LANG_EN);
     stage_no = 0;
     ui_settings_reset();
