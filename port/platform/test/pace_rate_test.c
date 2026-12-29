@@ -2507,7 +2507,7 @@ typedef struct BoundedLock {
     const Bounded *c;
     PaceLock lock;
     uint64_t t, free, drained;
-    unsigned frame, shownFrame, pics, leftOut, stale;
+    unsigned frame, shownFrame, pics, news, leftOut, stale;
     bool out; /* the last present asked for was left out */
 } BoundedLock;
 
@@ -2553,17 +2553,20 @@ static bool bl_present(void *u, float a)
     m->t += (uint64_t)((fresh ? 0.2 : c->ownMs) * 1e6);
     m->free = m->t + spread(m->pics % 60u < c->spellOf ? c->spellMs : c->ms, 0.05);
     m->shownFrame = m->frame;
+    m->news += fresh ? 1u : 0u;
     m->pics++;
     return true;
 }
 
-static SlowRun lock_bounded(const Bounded *c, unsigned *drops, unsigned *leftOut, unsigned *stale)
+/* newFps: the pictures that showed a new frame of the game, a second */
+static SlowRun lock_bounded(const Bounded *c, double *newFps, unsigned *drops, unsigned *leftOut,
+                            unsigned *stale)
 {
     const uint64_t refresh = c->n == 2u ? 8333333ull : 16666667ull;
     const uint64_t warm = 10000 * MS, end = warm + 120000 * MS;
     static BoundedLock m;
     SlowRun r;
-    unsigned frames = 0, picsAt = 0, resyncsAt = 0;
+    unsigned frames = 0, picsAt = 0, newsAt = 0, resyncsAt = 0;
     bool warmed = false;
 
     s_rng = 243u;
@@ -2581,6 +2584,7 @@ static SlowRun lock_bounded(const Bounded *c, unsigned *drops, unsigned *leftOut
             warmed = true;
             resyncsAt = m.lock.resyncs;
             picsAt = m.pics;
+            newsAt = m.news;
         }
         if (warmed && m.t > m.lock.due) {
             r.lagMs = fmax(r.lagMs, (double)(m.t - m.lock.due) / 1e6);
@@ -2600,6 +2604,7 @@ static SlowRun lock_bounded(const Bounded *c, unsigned *drops, unsigned *leftOut
     r.gameFps = frames / secs;
     r.picFps = (m.pics - picsAt) / secs;
     r.resyncs = m.lock.resyncs - resyncsAt;
+    *newFps = (m.news - newsAt) / secs;
     *drops = m.lock.budget.drops;
     *leftOut = m.leftOut;
     *stale = m.stale;
@@ -2611,13 +2616,18 @@ static SlowRun lock_bounded(const Bounded *c, unsigned *drops, unsigned *leftOut
    lag dropped, and no step begun later than the wait's limit (a period) and
    the step's own time.  Not told of the waits (the rule before) every cell
    must be held and fall short of 0.92.  An in-between that takes the game thread
-   28 ms of its own is still held to the new frames, told or not. */
+   ownMs of its own past half a period is still held to the new frames, and
+   those are shown: 28 ms, and 12 and 16 ms behind pictures that make its
+   present wait too (with the whole wait excused, not only the period it can
+   leave, 16 ms at 25 a picture dropped nothing and showed about 17 new
+   frames of 30). */
 static void testLockBounded(void)
 {
     static const Bounded cells[] = {{15.1, 20.0, 16, 0.2, 1, true}, {18.0, 0.0, 0, 0.2, 1, true},
                                     {20.0, 0.0, 0, 0.2, 1, true},   {25.0, 0.0, 0, 0.2, 1, true},
                                     {12.0, 0.0, 0, 0.2, 2, true},   {20.0, 0.0, 0, 0.2, 2, true}};
-    static const double own[] = {8.0, 20.0};
+    static const double own[][2] = {{8.0, 28.0}, {20.0, 28.0}, {20.0, 12.0}, {25.0, 16.0}};
+    double news, newsB;
 
     for (unsigned i = 0; i < sizeof cells / sizeof cells[0]; i++) {
         const Bounded c = cells[i];
@@ -2628,8 +2638,8 @@ static void testLockBounded(void)
         char name[128];
 
         before.told = false;
-        const SlowRun r = lock_bounded(&c, &drops, &out, &stale);
-        const SlowRun b = lock_bounded(&before, &dropsB, &outB, &staleB);
+        const SlowRun r = lock_bounded(&c, &news, &drops, &out, &stale);
+        const SlowRun b = lock_bounded(&before, &newsB, &dropsB, &outB, &staleB);
 
         snprintf(name, sizeof name, "%u under the lock, pictures of %.1f ms (%u in 60 of %.1f)",
                  60u * c.n, c.ms, c.spellOf, c.spellMs);
@@ -2637,6 +2647,7 @@ static void testLockBounded(void)
                "latest step %.1f ms, %u drops (%u), %u left out, %u resyncs\n",
                name, r.picFps, most, b.picFps, r.gameFps, r.lagMs, drops, dropsB, out, r.resyncs);
         cell(r.picFps >= 0.95 * most, "the pictures", name);
+        cell(news >= 0.97 * 30.0, "the new frames shown", name);
         cell(r.gameFps > 30.0 * 0.995 && r.gameFps < 30.0 * 1.005, "the game's rate", name);
         cell(r.resyncs == 0, "no lag dropped", name);
         cell(r.lagMs <= 16.67 + 2.0, "the lag bounded", name);
@@ -2645,18 +2656,18 @@ static void testLockBounded(void)
         cell(b.picFps < 0.92 * most && dropsB > 0, "the rule before (sabotage)", name);
     }
     for (unsigned i = 0; i < sizeof own / sizeof own[0]; i++) {
-        const Bounded c = {own[i], 0.0, 0, 28.0, 1, true};
+        const Bounded c = {own[i][0], 0.0, 0, own[i][1], 1, true};
         unsigned drops, out, stale;
-        const SlowRun r = lock_bounded(&c, &drops, &out, &stale);
+        const SlowRun r = lock_bounded(&c, &news, &drops, &out, &stale);
         char name[128];
 
         snprintf(name, sizeof name,
-                 "60 under the lock, pictures of %.1f ms, an in-between taking the thread 28 ms",
-                 own[i]);
-        printf("%s: %.1f a second, the game %.2f, %u drops, %u resyncs\n", name, r.picFps,
-               r.gameFps, drops, r.resyncs);
+                 "60 under the lock, pictures of %.1f ms, an in-between taking the thread %.0f ms",
+                 own[i][0], own[i][1]);
+        printf("%s: %.1f a second, %.1f new frames, the game %.2f, %u drops, %u resyncs\n", name,
+               r.picFps, news, r.gameFps, drops, r.resyncs);
         cell(drops > 0 && r.picFps < 33.0, "still held", name);
-        cell(r.picFps > 30.0 * 0.98, "the new frames presented", name);
+        cell(news >= 0.97 * 30.0, "the new frames shown", name);
         cell(r.gameFps > 30.0 * 0.995 && r.gameFps < 30.0 * 1.005, "the game's rate", name);
         cell(r.resyncs == 0, "no lag dropped", name);
     }
@@ -4391,7 +4402,11 @@ static void testFewCoresOverload(void)
    And the hold still protects: in-betweens that each keep the thread 28 ms,
    unseen or by waits the window measures, cost no more late steps than with
    nothing excused (Cores.untold: the rule before) but a tenth and the 32
-   steps the first judgement takes; the game at its speed, no lag dropped. */
+   steps the first judgement takes; the game at its speed, no lag dropped.
+   Under a quarter of them nothing is counted, by choice: 1 in-between in 10
+   keeping the thread 90 ms unseen costs more late steps than with nothing
+   excused, under a third of the steps, for no fewer pictures; the game at its
+   speed, no lag dropped. */
 static void testUnwaitedFewCores(void)
 {
     static const Beside beside = {false, 0};
@@ -4454,6 +4469,32 @@ static void testUnwaitedFewCores(void)
         cell(none.halfLate > 2u * r.halfLate, "the presents make the steps late (sabotage)", name);
         cell(r.halfLate <= b.halfLate + b.halfLate / 10u + PACE_OWN_LATE_OF,
              "no more late steps than with nothing excused", name);
+        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0, "no lag dropped", name);
+    }
+    for (unsigned n = 0; n < sizeof gs / sizeof gs[0]; n++) {
+        const Cores now = {.stallShare = 0.1, .stallMs = 90.0};
+        const Cores untold = {.stallShare = 0.1, .stallMs = 90.0, .untold = true};
+        Load L = wayland_load(false, gs[n], 9.0, 6.5, 0u, 16666667ull);
+        char name[192];
+        Run r, b;
+
+        L.seconds = 190.0;
+        s_cores = &now;
+        r = wayland_run(&L, 0, false);
+        s_cores = &untold;
+        b = wayland_run(&L, 0, false);
+        s_cores = NULL;
+        snprintf(name, sizeof name,
+                 "desktop OpenGL on Wayland, 1 in-between in 10 keeping the thread 90 ms unseen, G "
+                 "%.1f",
+                 gs[n]);
+        printf("%s: %u of %u steps half a period late (nothing excused %u), %.1f a second (%.1f), "
+               "the game %.2f, %u resyncs\n",
+               name, r.halfLate, r.steps, b.halfLate, r.fps, b.fps, r.gameFps, r.resyncs);
+        cell(r.halfLate > 0, "steps late (the case)", name);
+        cell(r.halfLate * 3u < r.steps, "the late steps bounded", name);
+        cell(r.fps >= b.fps, "no fewer pictures", name);
         cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
         cell(r.resyncs == 0, "no lag dropped", name);
     }

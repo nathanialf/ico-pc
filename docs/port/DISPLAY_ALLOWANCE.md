@@ -69,7 +69,9 @@ alpha stays the grid's.
   (`pace_present_until`; then it is left out,
   [RENDER_THREAD.md](RENDER_THREAD.md)). That limit is a time on the lock's grid, so the lateness such
   waits leave never adds up and costs the game no speed. The step is judged by the rest: its
-  lateness less what those waits left, the step before's among it while the lock catches up
+  lateness less what those waits left, the step before's among it while the lock catches up, and
+  never more than the one period the limit can leave (`pictureLimitNs`; a longer wait ran inside the
+  step first, which is no lateness)
   (`PaceBudget.pictureWaitNs`, which `window_present.c`'s `lock_io_present` adds the measured wait
   to, `ico_render_thread_present_waited_ns`; `pictureLateNs`). It is the measured wait, not a fixed
   allowance: an in-between that takes the game thread's own time counts from half a period as
@@ -82,12 +84,14 @@ alpha stays the grid's.
   a probe's 60 steps, held Frame rate 60 at the game's own 30 on a Chromebook replica whose
   pictures came 57 a second before the drop and 57 to 60 with Uncapped, the game at its full speed
   all along (issue 243). Pictures that need 25 ms cannot come 60 a second, but 40 of them can. The
-  price: where the device cannot make the rate, steps begin up to one refresh late, so the input is
+  price: where the device cannot make the rate, steps begin up to one refresh late, and later by an
+  in-between's own time on the game thread while that is under half a period, so the input is
   up to that much older and the pictures come unevenly at their own rate, not evenly at 30.
   `pace_rate_test` `testLockBounded`: pictures of 15.1 ms with spells of 20, of 18, 20 and 25 ms at
   60 Hz, of 12 and 20 at 120: at least 0.95 of what their times allow, the game at its speed, no
   step begun later than the limit and its own time; the same with the waits not told, which must be
-  held; an in-between that takes 28 ms of the game thread is still held. `pace_policy_test`
+  held; an in-between that takes 28 ms of the game thread, or 12 or 16 behind pictures of 20 and 25,
+  is still held and the game's new frames are shown. `pace_policy_test`
   `testBudgetPictureWait`: the pair of steps from the log, the catching up, the half period to the
   nanosecond, the disc beside it, the lines' words.
 - **Armed, then dropped**: the first late step (with an in-between) only arms the allowance for
@@ -183,11 +187,19 @@ alpha stays the grid's.
   against them left. A late step still leaves the balance of GPU time at 0. The climb there is
   straight home after 60 steps, with no probe and no doubled wait to keep in-betweens that hold
   the thread away, so a drop decided by the quarter makes the rule strict (`PaceBudget.ownStrict`):
-  after it two such steps within 60 drop again, as before, until 32 steps with an in-between have
-  gone by (`pace_rate_test` `testUnwaitedFewCores`: the thread off its processor in 1 step in 40 and
+  after it two such steps within 60 drop again, as before, until 32 steps with an in-between, the
+  dropping one among them, have gone by (`pace_rate_test` `testUnwaitedFewCores`: the thread off its processor in 1 step in 40 and
   in 20, 0.96 of the rate with none lost and no time held; in-betweens that each keep it 28 ms, seen
   or unseen by the window, no more late steps than with nothing excused but a tenth and 32;
   `pace_policy_test` `testBudgetOwnLatePaced`).
+
+  The price: under a quarter nothing is ever counted, so up to 7 in 32 steps with an in-between can
+  end half a period or more late, under the 100 ms at which game time is dropped, and the steps
+  after them that catch up, for as long as it lasts. In a model of the rule (not a device), 1 in-between in 10 keeping the thread 90 ms unseen,
+  pictures of 20 ms: 5540 of 35,964 steps late where counting them all gave 2459, for 42.8 pictures a
+  second where that gave 35.3, the game at its full speed in both. The test has that cell too, and
+  requires the game's speed and no lag dropped. A step's wait for a picture's reads is not compared,
+  here or on the whole-number path: such a step can be read as the game's own while it is rare.
 
   The lock judges such steps as before. The 10 s line
   counts the steps not counted (`N steps half a period late past their presents' own waits`), the

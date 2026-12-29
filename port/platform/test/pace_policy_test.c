@@ -2101,6 +2101,13 @@ static void testBudgetOwnLatePaced(void)
     pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
     CHECK(!ownStep(&b, 1, 100 * MS, 0) && ownStep(&b, 1, 100 * MS, 0));
     CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_LOST);
+    /* nothing measured: two late steps drop it */
+    pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
+    for (unsigned k = 0; k < 2; k++) {
+        pace_budget_present(&b, false);
+        CHECK(pace_budget_step(&b, 12 * MS, PERIOD, REFRESH, 0, 20 * MS, 3 * MS, 0) == (k == 1));
+    }
+    CHECK(b.allow == 0 && b.dropWhy == PACE_DROP_LATE && !b.ownStrict);
     /* armed by a measured wait: what that step left confirms it in a step of
        new frames only, a later late step of the game's own does not */
     pace_budget_reset_paced(&b, PACE_ALLOW_MAX);
@@ -2121,6 +2128,13 @@ static void testBudgetOwnLatePaced(void)
     CHECK(b.allow == PACE_ALLOW_NONE && b.climbs == 1 && b.climbPaced && b.ownStrict);
     CHECK(!ownStep(&b, 1, 12 * MS, 0) && ownStep(&b, 1, 12 * MS, 0) && b.drops == 2);
     CHECK(b.ownStrict && b.dropWhy == PACE_DROP_LATE);
+    {
+        const PaceBudgetWaits w = {1 * MS, 0, 0, 20 * MS, 3 * MS, PERIOD, false, true, 0};
+
+        pace_budget_event_text(&b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
+        CHECK(strstr(t, "; dropped by 2 late steps within 60, soon after a quarter of them were "
+                        "(12.0 ms late") != NULL);
+    }
     for (unsigned k = 0; k < PACE_ALLOW_HOLD; k++) {
         (void)freshStep(&b, 0, 0);
     }
@@ -2142,6 +2156,7 @@ static bool pictureStep(PaceBudget *b, unsigned made, uint64_t lateNs, uint64_t 
     for (unsigned i = 0; i < made; i++) {
         pace_budget_present(b, false);
     }
+    b->pictureLimitNs = T;
     b->pictureWaitNs += waitNs;
     return pace_budget_step(b, lateNs, T, T, waitNs, 0, 3 * MS / 2, discNs);
 }
@@ -2161,17 +2176,18 @@ static void testBudgetPictureWait(void)
 
     /* the log's pair: 1 present, then 0; over and over */
     pace_budget_reset(&b, 1);
-    b.pictureLimitNs = T;
     for (unsigned k = 0; k < 100; k++) {
-        CHECK(!pictureStep(&b, 1, late, 31900000ull, 0) && b.pictureLateNs == late);
+        CHECK(!pictureStep(&b, 1, late, 31900000ull, 0) && b.pictureLateNs == T);
         CHECK(!pictureStep(&b, 0, late, 15100000ull, 0));
         CHECK(!pictureStep(&b, 0, 0, 0, 0) && b.pictureLateNs == 0 && b.pictureWaitNs == 0);
     }
     CHECK(b.drops == 0 && b.arms == 0 && b.allow == 1 && b.pictureLate == 200);
     pace_budget_block_text(&b, 0, 0, 0, 0, true, "GPU not timed yet", t, sizeof(t));
-    CHECK(textIs(t, "; presents held to 1 a step (lowest 1, 0 refused, 0 drops, 0 climbs, probes "
-                    "held 0, failed 0; 200 steps late by the wait for the picture before alone (at "
-                    "most 16.8 ms, its limit 16.7 ms), not counted); GPU not timed yet"));
+    CHECK(textIs(t,
+                 "; presents held to 1 a step (lowest 1, 0 refused, 0 drops, 0 climbs, probes "
+                 "held 0, failed 0; 200 late steps not counted: without the wait for the picture "
+                 "before under half a period late (that wait at most 16.7 ms of it, its limit "
+                 "16.7 ms)); GPU not timed yet"));
     pace_budget_block(&b);
     CHECK(b.pictureLate == 0 && b.pictureLateMaxNs == 0);
     /* the same pair with no limited wait named: as before */
@@ -2188,6 +2204,14 @@ static void testBudgetPictureWait(void)
         (void)pictureStep(&b, 1, 12 * MS + half - less, 0, 0);
         CHECK(b.arms == (less ? 0u : 1u));
     }
+    /* a wait of nearly two periods leaves one at most, the rest of it ran
+       inside the step: half a period of the thread's own time beside it
+       counts, a nanosecond less does not */
+    for (unsigned less = 0; less < 2; less++) {
+        pace_budget_reset(&b, 1);
+        (void)pictureStep(&b, 1, T + half - less, 2 * T - 1, 0);
+        CHECK(b.arms == (less ? 0u : 1u) && b.pictureLateNs == T);
+    }
     /* a present that takes the game thread's own time beside such a wait:
        two within a second drop it, and the line names the wait */
     pace_budget_reset(&b, 1);
@@ -2195,11 +2219,15 @@ static void testBudgetPictureWait(void)
     (void)pictureStep(&b, 0, 0, 0, 0);
     CHECK(pictureStep(&b, 1, 5 * MS + T, 5 * MS, 0) && b.allow == 0);
     {
-        const PaceBudgetWaits w = {21 * MS, 0, 5 * MS, 8 * MS, 3 * MS / 2, T, false, true, 0};
+        PaceBudgetWaits w = {21 * MS, 0, 5 * MS, 8 * MS, 3 * MS / 2, T, false, true, 0};
 
         pace_budget_event_text(&b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
-        CHECK(strstr(t, "and 5.0 ms for the display, the step 5.0 ms for the render thread's "
-                        "picture before; GPU span 8.0 ms a replay); back to 1 a step") != NULL);
+        CHECK(strstr(t, "and 5.0 ms for the display or the picture before; GPU span 8.0 ms a "
+                        "replay); back to 1 a step") != NULL);
+        w.displayNs = 2 * MS; /* the last present's; the step had another */
+        pace_budget_event_text(&b, PACE_BUDGET_TEXT_DROP, &w, t, sizeof(t));
+        CHECK(strstr(t, "and 2.0 ms for the display or the picture before, the step's presents "
+                        "5.0 ms for it; GPU span 8.0 ms") != NULL);
     }
     /* beside a disc read: the rest is judged against the disc's wait */
     pace_budget_reset(&b, 1);

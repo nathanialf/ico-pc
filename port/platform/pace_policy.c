@@ -1840,9 +1840,12 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
 {
     const unsigned before = b->allow;
     /* what the waits for the picture before left of this step's lateness
-       (pace_policy.h: they have a limit on the lock's grid), and the rest,
-       the lateness that is judged */
-    const uint64_t left = b->pictureLateNs + b->pictureWaitNs;
+       (pace_policy.h: they have a limit on the lock's grid, and can leave
+       no more than it: a wait's part inside the step is no lateness), and
+       the rest, the lateness that is judged */
+    const uint64_t waits = b->pictureLateNs + b->pictureWaitNs;
+    const uint64_t left =
+        b->pictureLimitNs != 0 && waits > b->pictureLimitNs ? b->pictureLimitNs : waits;
     const uint64_t byPicture = left < lateNs ? left : lateNs;
     const uint64_t judgedNs = lateNs - byPicture;
     /* the display's own wait, less than a refresh late: not the renderer
@@ -1919,7 +1922,7 @@ bool pace_budget_step(PaceBudget *b, uint64_t lateNs, uint64_t periodNs, uint64_
     b->pictureLateNs = byPicture;
     if (periodNs > 0 && lateNs >= periodNs / 2 && !excused && !lateBare && !b->idle) {
         b->pictureLate++;
-        b->pictureLateMaxNs = lateNs > b->pictureLateMaxNs ? lateNs : b->pictureLateMaxNs;
+        b->pictureLateMaxNs = byPicture > b->pictureLateMaxNs ? byPicture : b->pictureLateMaxNs;
     }
 
     if (b->idle && !pacedGpu) {
@@ -2270,7 +2273,8 @@ int pace_budget_drop_text(const PaceBudget *b, char *out, unsigned size)
         snprintf(why, sizeof(why), "a late step in the first %u of a new try", PACE_PROBE_FIRST);
         break;
     default:
-        snprintf(why, sizeof(why), "2 late steps within %u", PACE_ALLOW_HOLD);
+        snprintf(why, sizeof(why), "2 late steps within %u%s", PACE_ALLOW_HOLD,
+                 b->ownStrict ? ", soon after a quarter of them were" : "");
         break;
     }
     if (b->probeFailed != 0) {
@@ -2322,16 +2326,17 @@ static int event_text(const PaceBudget *b, int kind, const PaceBudgetWaits *w, c
             snprintf(own, sizeof(own), "; the step's presents held the game thread %.1f ms",
                      ms_of(b->dropHeldNs));
         }
-        if (b->dropPictureNs != 0) {
-            snprintf(picture, sizeof(picture),
-                     ", the step %.1f ms for the render thread's picture before",
+        if (b->dropPictureNs > w->displayNs + 100000u) {
+            /* more than the last present's own: the step had others */
+            snprintf(picture, sizeof(picture), ", the step's presents %.1f ms for it",
                      ms_of(b->dropPictureNs));
         }
         snprintf(waits, sizeof(waits),
                  "(the last present %.1f ms, waited %.1f ms for the GPU and %.1f ms for the "
-                 "display%s%s; %s %.1f ms a replay%s%s)",
+                 "display%s%s%s; %s %.1f ms a replay%s%s)",
                  ms_of(w->costNs), ms_of(w->fenceNs), ms_of(w->displayNs),
-                 w->fenceHoldsDisplay ? ", the fence waits included: OpenGL" : "", picture, gpu,
+                 b->dropPictureNs != 0 ? " or the picture before" : "", picture,
+                 w->fenceHoldsDisplay ? ", the fence waits included: OpenGL" : "", gpu,
                  ms_of(w->gpuNs), disc, own);
         if (pacedGpu) {
             snprintf(after, sizeof(after), "back to paced by the GPU after %u steps on time",
@@ -2376,7 +2381,7 @@ int pace_budget_event_text(const PaceBudget *b, int kind, const PaceBudgetWaits 
     char why[400];
     const int n = event_text(b, kind, w, out, size);
 
-    if (kind != PACE_BUDGET_TEXT_DROP || b->dropWhy == PACE_DROP_LATE || n < 0 ||
+    if (kind != PACE_BUDGET_TEXT_DROP || (b->dropWhy == PACE_DROP_LATE && !b->ownStrict) || n < 0 ||
         (unsigned)n >= size) {
         return n;
     }
@@ -2453,10 +2458,10 @@ int pace_budget_block_text(const PaceBudget *b, unsigned refusedAt, unsigned dro
                  "its presents' calls %.1f ms; %u with calls of half a period or more) not counted",
                  b->ownLate, ms_of(b->ownLateMaxNs), ms_of(b->ownLateCallNs), b->ownLateCalls);
     } else if (b->pictureLate != 0 && at == 0) {
-        /* the lock: late by the presents' waits for the picture before */
+        /* the lock: late, and not without the waits for the picture before */
         snprintf(wake, sizeof(wake),
-                 "; %u steps late by the wait for the picture before alone (at most %.1f ms, its "
-                 "limit %.1f ms), not counted",
+                 "; %u late steps not counted: without the wait for the picture before under half "
+                 "a period late (that wait at most %.1f ms of it, its limit %.1f ms)",
                  b->pictureLate, ms_of(b->pictureLateMaxNs), ms_of(b->pictureLimitNs));
     }
     return snprintf(out, size,
@@ -3064,7 +3069,8 @@ uint64_t pace_lock_vsync(PaceLock *L, const PaceLockIo *io, bool newFrame)
         L->pendCount = 0;
         L->waitCount = 0;
         L->latCount = L->latNext = 0;
-        L->phaseSet = false; /* the vblank clock moves the new grid onto them again */
+        L->phaseSet = false;         /* the vblank clock moves the new grid onto them again */
+        L->budget.pictureLateNs = 0; /* what a wait left was of the old grid */
     }
     L->budget.presents = 0; /* the step's presents (a resync keeps the allowance) */
     L->budget.optional = 0;

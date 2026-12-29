@@ -60,9 +60,11 @@ time would read `GPU busy` (`pace_budget_block_text`'s `gpuIsSpan`), and OpenGL'
 only in the replays line's pass-timed replays and the sprite check's trials (the replays line's `GPU` is the mean over the block's replays: issue 130's log had this
 field at 14.1 ms, then named `a presented replay`, beside a block mean of 1.44 ms), or `no
 GPU timestamps` where the backend has none, or `GPU not timed yet`;
-[The present allowance](DISPLAY_ALLOWANCE.md#the-rule); under the vsync lock `; N steps late by the
-wait for the picture before alone (at most M ms, its limit L ms), not counted` inside the brackets
-after `failed F` when there were any (L how late that wait can leave a step, one step's period);
+[The present allowance](DISPLAY_ALLOWANCE.md#the-rule); under the vsync lock `; N late steps not
+counted: without the wait for the picture before under half a period late (that wait at most M ms of
+it, its limit L ms)` inside the brackets after `failed F` when there were any (the steps the rule
+would have counted: not those the display's own wait already excused; L how late that wait can
+leave a step, one step's period);
 on the timer path `; N steps half a period late past their presents' own waits
 (at most M ms, its presents' calls C ms; K with calls of half a period or more) not counted` inside the
 brackets, after `failed F` or after the paced part, when there were any; a block shown under 0.9 of what its times allow, or
@@ -115,9 +117,11 @@ apart from the drops)
 
 - a drop: `window: presents held to A a step: the step ended L ms late after P presents, K steps
   after one Lx ms late after Px (the last present C ms, waited F ms for the GPU and D ms for the
-  display[, the fence waits included: OpenGL][, the step B ms for the render thread's picture
-  before]; GPU span G ms a replay); back to H after W steps
-  on time: a probe` (B under the lock: the step's waits with a limit, in D too; K and Lx, Px: the late step that armed it; H `not held` on the timer
+  display[ or the picture before[, the step's presents B ms for it]][, the fence waits included:
+  OpenGL]; GPU span G ms a replay); back to H after W steps
+  on time: a probe` (D is the last present's wait, one figure for
+  both, `or the picture before` under the lock where the step waited for the render thread's; B those
+  waits of all the step's presents, where they are more than D; K and Lx, Px: the late step that armed it; H `not held` on the timer
   path, `n a step` under the lock; the OpenGL words where the display's wait is the whole wait,
   below; W the [probe's wait](DISPLAY_ALLOWANCE.md#the-rule)); on the timer path what decided it follows, `; dropped by ...`
   (`pace_budget_drop_text`): `2 late steps within 60 that the presents' waits or slow build-up
