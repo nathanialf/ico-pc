@@ -1306,8 +1306,9 @@ would show in the new words.
 picture; `rd__hold_selftest_mid` turns it off after the held picture's read-back, so the full
 picture's `rd__reads_done` ends the hand-over as any picture's does; a job's end always ends it
 (the render thread's job runner clears it before its own `rd__reads_done`), so no path leaves the
-game thread waiting. The game thread waits through the full picture and both read-backs once a run
-(the 268.8 ms above, against a 33 ms tick).
+game thread waiting. The game thread waited through the full picture and both read-backs once a run
+(the 268.8 ms above, against a 33 ms tick); what it changes is now kept instead (`rd_beside.h`),
+and it waits only under `ICO_RD_DECOUPLE=0`.
 
 **The reproduction.** `rd_replay_tool` with `--render-thread on` hands its pictures to the render
 thread; `ICO_RD_HOLD_FAKE_TICK=1` (a test fake) stands for the tick: another thread writes every
@@ -1323,7 +1324,7 @@ phone-matched settings (the fake Adreno and no dual-source, the band paste, the 
 anisotropic filtering, the read-only stencil's layout form, fog early, clear due, glow rows, the
 fog's read-only pass), Enhanced 3040x1440, the same: the write waits, `equal (SCENE 3042x1283, 0
 bytes apart; DISPLAY 3042x1283, 0 bytes apart)`. `rd_hold_ab`'s tick arm (with the desk setting,
-in `rd_hold_ab_late`) asserts the wait and the equal self-test; with the hold left out it fails
+in `rd_hold_ab_late`) asserts the write held off both pictures and the equal self-test; with the hold left out it fails
 (`self-test 'different'`).
 
 **The words at a refusal.** The self-test's line is as before; after it, on a refusal only, a line

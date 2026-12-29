@@ -205,11 +205,13 @@ endforeach()
 # textures, meshes and freed temporaries (the Pixel 4 XL's refusal: 6.9 M of SCENE's 17.5 M
 # bytes apart).  A "held" fixture at desk with --render-thread on (the pictures handed over)
 # and ICO_RD_HOLD_FAKE_TICK=1 (rd_replay_tool: another thread writes every texture lists 0-10
-# read, released between the two pictures): the write must wait for the reads and the
-# self-test be "equal" (without the hold it runs between them and the self-test refuses).
-# The tool waits again after the full picture, before the self-test's second read-back: the
-# write must still wait there (released by the full picture's own reads, it runs while the
-# read-back's hooks read the target records and temporaries the tick resets and frees).
+# read, released between the two pictures): the write's calls return at once and it must be
+# kept (rd_beside.h: no texture's record changed) and the self-test be "equal" (without the
+# hold it runs between them and the self-test refuses).  The thread writes again after the full
+# picture, before the self-test's second read-back: that too must be kept (with the hold ended
+# by the full picture's own reads it runs while the read-back's hooks read the target records
+# and temporaries the tick resets and frees).  After the last picture every texture holds what
+# was written: kept, not lost.
 list(FIND SETTINGS desk deskAt)
 if(NOT deskAt EQUAL -1)
   set(n 0)
@@ -235,15 +237,22 @@ if(NOT deskAt EQUAL -1)
     if(flat MATCHES "${selfRe}")
       set(self "${CMAKE_MATCH_1}")
     endif()
+    set(landed "none")
+    set(written "")
+    if(flat MATCHES "hold tick: after the pictures: ([0-9]+) of ([0-9]+) textures changed")
+      set(landed "${CMAKE_MATCH_1}")
+      set(written "${CMAKE_MATCH_2}")
+    endif()
     if(NOT rc EQUAL 0 OR NOT flat MATCHES "hold tick: armed: [1-9]" OR
-       NOT flat MATCHES "hold tick: the game thread's write waited for the self-test's reads" OR
-       NOT flat MATCHES "hold tick: the game thread's write waited for the self-test's second read-back" OR
-       NOT self STREQUAL "equal")
-      message(SEND_ERROR "${name} desk tick: exit ${rc}, self-test '${self}' ('equal' and the "
-                         "write waiting for the reads and the second read-back expected):\n${err}")
+       NOT flat MATCHES "hold tick: the game thread's write was kept past the self-test's reads \\(0 of" OR
+       NOT flat MATCHES "hold tick: the game thread's write was kept past the self-test's second read-back \\(0 of" OR
+       NOT landed STREQUAL written OR NOT self STREQUAL "equal")
+      message(SEND_ERROR "${name} desk tick: exit ${rc}, self-test '${self}', ${landed} writes "
+                         "landed ('equal', the write kept past the reads and the second read-back "
+                         "and all of it landed after the pictures expected):\n${err}")
       math(EXPR failures "${failures} + 1")
     else()
-      message(STATUS "${name} desk tick: the write waited for the reads and the second read-back, the self-test equal")
+      message(STATUS "${name} desk tick: the write kept past the reads and the second read-back, ${landed} textures' landed after the pictures, the self-test equal")
     endif()
   endforeach()
 endif()

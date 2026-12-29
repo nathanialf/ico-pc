@@ -290,9 +290,10 @@ void rd__hold_selftest_between(void (*fn)(int at));
 void rd__hold_selftest_end(bool ok);
 /* The self-test's two pictures hold the renderer's state for both
  * (rd_thread.h rd__reads_hold): the held replay's reads do not end the
- * hand-over, so the game thread's next calls (its next tick: a frame slot
- * reset, its temporaries freed, meshes and textures written) wait until the
- * full picture's reads and the self-test's second read-back end too; both
+ * hand-over, so what the game thread's next calls change (its next tick: a
+ * frame slot reset, its temporaries freed, meshes and textures written) is
+ * kept (rd_beside.h; under ICO_RD_DECOUPLE=0 the calls wait) until the full
+ * picture's reads and the self-test's second read-back end too; both
  * pictures are made and read from the state the game thread posted. */
 
 /* the self-test's difference (rd_hold_diff.c), on a failure only */

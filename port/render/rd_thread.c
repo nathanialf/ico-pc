@@ -1782,13 +1782,17 @@ static bool locPost(void *u, void (*fn)(void *arg), void *arg, bool picture, boo
 static uint64_t locDrain(void *u)
 {
     (void)u;
-    const double t0 = ico_thread_now_ms();
+    uint64_t ns = 0; /* idle at the first look: no wait, whatever the clock read */
     ico_mutex_lock(s_loc.m);
-    while (s_loc.done < s_loc.posted) {
-        ico_cond_wait(s_loc.c, s_loc.m);
+    if (s_loc.done < s_loc.posted) {
+        const double t0 = ico_thread_now_ms();
+        while (s_loc.done < s_loc.posted) {
+            ico_cond_wait(s_loc.c, s_loc.m);
+        }
+        ns = (uint64_t)((ico_thread_now_ms() - t0) * 1e6) + 1u;
     }
     ico_mutex_unlock(s_loc.m);
-    return (uint64_t)((ico_thread_now_ms() - t0) * 1e6);
+    return ns;
 }
 
 /* the tests' (rd__thread_local_idle_ms): the host's wait for an idle render
