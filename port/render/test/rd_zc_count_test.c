@@ -19,12 +19,16 @@
  *   parts   a part of the image changed (rd_update_texture_rect): the check
  *           sees the new texels.
  * Any backend; 77 without a device. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1 /* asan_keep_driver.h */
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../../test/ico_check.h"
+#include "asan_keep_driver.h"
 #include "rd_ab_run.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
@@ -432,6 +436,7 @@ int main(void)
         printf("rd_zc_count_test: SKIP: no device\n");
         return 77;
     }
+    asan_keep_driver();
     s_scene = rd_target(RD_TARGET_SCENE).id;
     puffs();
     s_tex = rd_create_texture_src(TEXW, TEXW, s_px, RD_TEXSRC_RGBA32, "zero cut count");

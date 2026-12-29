@@ -19,10 +19,14 @@
  *            rings' growth, and not with a little less
  *
  * Any backend; 77 without a device. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1 /* asan_keep_driver.h */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "asan_keep_driver.h"
 #include "rd_internal.h"
 #include "rd_ring.h"
 #include "rd_tex_need.h"
@@ -288,6 +292,7 @@ int main(void)
         printf("rd_sheet_page_test: SKIP: no device\n");
         return 77;
     }
+    asan_keep_driver();
     s_available = 1ull << 36;
     rd_tex_phases_memory(sheetPageMemory, NULL);
     rd__set_sheet_bake_2x(true);

@@ -19,10 +19,14 @@
  *     buffer is made
  *
  * Any backend; 77 without a device. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1 /* asan_keep_driver.h */
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
+#include "asan_keep_driver.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
 #include "rd_ring.h"
@@ -309,6 +313,7 @@ int main(int argc, char **argv)
         printf("rd_ring_test: SKIP: no device\n");
         return 77;
     }
+    asan_keep_driver();
 #ifdef RD_RING_TEST_GL
     s_bufferData = rhi_gl_funcs.BufferData;
     if (s_bufferData) {

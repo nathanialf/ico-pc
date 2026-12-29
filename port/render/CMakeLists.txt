@@ -1615,6 +1615,7 @@ if(ICO_RUN_TESTS)
     if(ICO_SANITIZE MATCHES "address")
         list(APPEND _env "ASAN_OPTIONS=detect_leaks=0")
     endif()
+    set(_rd_env_made "${_env}") # no file included below may change it (rd_asan_fixture_leaks.cmake)
     if(_env)
         set_tests_properties(rd_water PROPERTIES ENVIRONMENT "${_env}")
         set_tests_properties(rd_pixel rd_replay_tool rd_layout rd_tex rd_tex_pool rd_gsbase ${rd_mesh_SHARDS} modelpack

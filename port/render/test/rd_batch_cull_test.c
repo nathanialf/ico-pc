@@ -17,12 +17,16 @@
  *   clip plane through it, and with every draw carrying the block of the
  *   picture before (RD_VU_PREV): the same bytes, VELOCITY's with them.
  * 77 without a device. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE 1 /* asan_keep_driver.h */
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../../test/ico_check.h"
+#include "asan_keep_driver.h"
 #include "rd_batch_cull.h"
 #include "rd_internal.h"
 #include "rd_mesh.h"
@@ -737,6 +741,7 @@ static int rooms(void)
         printf("rd_batch_cull_test: SKIP: no device\n");
         return 77;
     }
+    asan_keep_driver();
     s_scene = rd_target(RD_TARGET_SCENE).id;
     room();
     for (int k = 0; k < 2; k++) {

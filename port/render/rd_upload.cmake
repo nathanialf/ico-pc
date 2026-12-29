@@ -89,10 +89,10 @@ if(ICO_RUN_TESTS)
     # the changes while no draw samples the texture, without the vertex
     # pre-pass and without the draw merge
     foreach(_h prepass merge)
-        string(TOUPPER "ICO_RD_VU_${_h}=0" _env)
+        string(TOUPPER "ICO_RD_VU_${_h}=0" _up_hid_env)
         add_test(NAME rd_upload_hidden_no${_h} COMMAND rd_upload_count_test --hidden)
         set_tests_properties(rd_upload_hidden_no${_h} PROPERTIES SKIP_RETURN_CODE 77
-                             ENVIRONMENT "${_env}")
+                             ENVIRONMENT "${_up_hid_env}")
     endforeach()
     add_test(NAME rd_tex_phases COMMAND rd_tex_phases_test)
     # one lavapipe thread: small pictures, each waited for, cost 20 threads

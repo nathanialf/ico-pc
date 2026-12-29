@@ -21,6 +21,15 @@
 # The tests' own checks (the pictures, the counters, the A/B relations) and
 # AddressSanitizer's other reports and UBSan stay on.
 # The OpenGL ES tests of this folder (the label gles) are of the family too.
+#
+# Before that, in every build: _env, the environment CMakeLists.txt gives this folder's
+# device tests (the validation layers and, under asan, the leak check off), is read by
+# most of the files included after it.  One that sets a variable of the same name takes
+# both from every test registered after it, and nothing fails but the leak check in CI.
+if(ICO_RUN_TESTS AND NOT "${_env}" STREQUAL "${_rd_env_made}")
+    message(FATAL_ERROR "port/render: an included file changed _env, the device tests' environment, "
+                        "from \"${_rd_env_made}\" to \"${_env}\": give its variable another name")
+endif()
 if(ICO_SANITIZE MATCHES "address")
     get_property(_afl_tests DIRECTORY PROPERTY TESTS)
     foreach(_afl_t IN LISTS _afl_tests)
@@ -39,6 +48,14 @@ if(ICO_SANITIZE MATCHES "address")
         # 2: six of them), the levels and the chains they store all freed
         string(REGEX MATCH "rd_upload_count_test|rd_tex_phases_test" _afl_name "${_afl_cmd}")
         string(LENGTH "${_afl_name}" _afl_up)
+        # and these four on OpenGL: the same objects of 56, 128 and 2680 bytes.
+        # On Vulkan they keep the check, the driver kept mapped
+        # (test/asan_keep_driver.h)
+        get_test_property(${_afl_t} ENVIRONMENT _afl_env)
+        if("${_afl_env}" MATCHES "ICO_RHI_BACKEND=opengl" AND
+           "${_afl_cmd}" MATCHES "rd_(ring|sheet_page|batch_cull|zc_count)_test")
+            set(_afl_up 1)
+        endif()
         set(_afl_gles -1)
         if(_afl_labels)
             list(FIND _afl_labels "gles" _afl_gles)
