@@ -4,8 +4,8 @@
  * at the next check; a driver that keeps its own asked three times in an
  * hour, with one line, a later change of its number one line more and the
  * check at work again once it reports the one asked; vsync changed asks a
- * driver that was left; an interval that cannot be read is never set.  CPU
- * only.  Exits 0 passed, 1 failed. */
+ * driver that was left; an interval that cannot be read is never set; whole
+ * pictures at any interval on SDL's Wayland driver alone.  CPU only.  Exits 0 passed, 1 failed. */
 #include "gl/gl_swap_watch.h"
 #include <stdio.h>
 #include <string.h>
@@ -126,6 +126,13 @@ int main(void)
     play(60.0, 1);
     CHECK(s_lines == 1 && strstr(s_last, "not read") && s_drv.sets == 0, "%d lines, %d sets",
           s_lines, s_drv.sets);
+
+    /* where vsync on needs no interval */
+    CHECK(gl_swap_whole_pictures("wayland"), "Wayland");
+    CHECK(!gl_swap_whole_pictures(NULL) && !gl_swap_whole_pictures("x11") &&
+              !gl_swap_whole_pictures("kmsdrm") && !gl_swap_whole_pictures("windows") &&
+              !gl_swap_whole_pictures("android") && !gl_swap_whole_pictures("offscreen"),
+          "another driver");
     printf("rhi_gl_swap_watch_test: %s\n", s_fail ? "FAILED" : "ok");
     return s_fail ? 1 : 0;
 }

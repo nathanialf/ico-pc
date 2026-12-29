@@ -4,8 +4,9 @@
  * the window's pixel size (rows from the top, as every texture of the
  * backend); rhi_present blits it to the window's framebuffer 0 upside down
  * (GL's default framebuffer has row 0 at the bottom) and swaps.  The swap
- * interval is the vsync: 1 (FIFO) or 0 (immediate).  Absent when the
- * device is headless. */
+ * interval is the vsync: 1 (FIFO) or 0 (immediate); on Wayland 0 with vsync
+ * on too, the port keeping to the display's rate (gl_swap_watch.h
+ * gl_swap_whole_pictures).  Absent when the device is headless. */
 #include "gl_internal.h"
 #include "../rhi_patience.h"
 #include "gl_swap_watch.h"
@@ -22,6 +23,8 @@ static void gl_swap_watch_begin(void);            /* at the file's end */
 
 static void gl_swap_price_note(bool vsync, int asked); /* at the file's end */
 static int gl_swap_asked(bool vsync);                  /* at the file's end */
+static void gl_swap_whole_find(void);                  /* at the file's end */
+static void gl_swap_whole_note(bool vsync);            /* at the file's end */
 
 static void gl_swap_interval(bool vsync)
 {
@@ -36,6 +39,7 @@ static void gl_swap_interval(bool vsync)
         }
     }
     gl_swap_interval_note(asked, took, g_gl.swapchains <= 1u); /* a device's first: said */
+    gl_swap_whole_note(vsync);
     gl_swap_price_note(vsync, asked);
 }
 
@@ -57,13 +61,14 @@ bool gl_swapchain_create(uint32_t w, uint32_t h, bool vsync)
     g_gl.hadSurface = true;
     g_gl.acquired = false;
     g_gl.swapchains++;
+    gl_swap_whole_find(); /* before the interval asked */
     if (g_gl.swapchains == 1u) {
         gl_swap_watch_begin();
     }
     gl_swap_interval(vsync);
     if (gl_log_rate(&s_resizeLines)) {
-        /* the interval asked, not the vsync setting: under the price's switch
-           (ICO_RHI_GL_SWAP=0) the line said 1 with 0 in force */
+        /* the interval asked, not the vsync setting: on Wayland and under the
+           price's switch (ICO_RHI_GL_SWAP=0) it is 0 with vsync on */
         GL_LOG("swapchain %ux%u: an RGBA8 texture blitted to the window, swap interval %d", w, h,
                gl_swap_asked(vsync));
     }
@@ -150,8 +155,8 @@ bool rhi_present_split(RhiPresentSplit *out)
 }
 
 /* rhi.h: the acquire does not wait (FIFO's full queue is waited for in the
- * swap, as SDL does on Wayland, or in the next frame slot's fence, gl_device.c
- * gl_wait_sync, by the driver) */
+ * swap or in the next frame slot's fence, gl_device.c gl_wait_sync, by the
+ * driver; on Wayland there is no such wait) */
 bool rhi_wait_present_room(void)
 {
     return false;
@@ -201,6 +206,9 @@ const char *rhi_present_mode_name(void)
 {
     if (!g_gl.surface) {
         return "none";
+    }
+    if (g_gl.vsync && g_gl.wholePictures) {
+        return "mailbox"; /* interval 0 on purpose: whole pictures, the newest shown */
     }
     return gl_swap_asked(g_gl.vsync) ? "fifo" : "immediate"; /* the interval asked */
 }
@@ -759,7 +767,8 @@ static void gl_swap_interval_note(int asked, bool took, bool always)
    its contexts and windows, and the compile thread's context comes after the
    swapchain; on Wayland SDL waits for the display itself by that number.
    SDL's GLX and WGL code sets none with a context: the same one is asked
-   for again there */
+   for again there.  On Wayland the interval asked is 0 since then
+   (gl_swap_whole_pictures) and this finds SDL's own 0 in place */
 void gl_swap_interval_again(const char *after)
 {
     if (!g_gl.surface || SDL_GL_GetCurrentContext() != g_gl.context) {
@@ -794,8 +803,11 @@ static void gl_swap_interval_watch(uint64_t now)
 }
 
 /* a device's first swapchain: its check in play starts over */
+static bool s_wholeSaid;
+
 static void gl_swap_watch_begin(void)
 {
+    s_wholeSaid = false;
     const char *e = getenv("ICO_GL_FAKE_CALLS_MS");
     memset(&s_swapWatch, 0, sizeof(s_swapWatch));
     s_swapWatch.everyNs =
@@ -830,8 +842,36 @@ static void gl_swap_price_note(bool vsync, int asked)
 #endif
 }
 
-/* the interval asked (vsync, or 0 under the price's switch, gl_price.h) */
+/* the window system's own rule, by SDL's video driver (the tests'
+   ICO_GL_FAKE_VIDEO_DRIVER names another: no Wayland desktop there) */
+static void gl_swap_whole_find(void)
+{
+    const char *fake = getenv("ICO_GL_FAKE_VIDEO_DRIVER");
+    g_gl.wholePictures =
+        gl_swap_whole_pictures(fake && fake[0] ? fake : SDL_GetCurrentVideoDriver());
+}
+
+/* why vsync on asks 0 there: once a device, at its first swapchain with vsync on */
+static void gl_swap_whole_note(bool vsync)
+{
+    if (s_wholeSaid || !vsync || !g_gl.wholePictures) {
+        return;
+    }
+    s_wholeSaid = true;
+    GL_LOG("vsync on under Wayland: swap interval 0 asked on purpose: the desktop shows whole "
+           "pictures at any interval (no tearing), and with 1 SDL holds every swap until the "
+           "desktop asks for the next picture; the game keeps to the display's rate itself "
+           "(present mode mailbox)");
+}
+
+bool gl_swap_unwaited(void)
+{
+    return g_gl.vsync && (g_gl.wholePictures || gl_price_swap_zero());
+}
+
+/* the interval asked: vsync, or 0 on Wayland and under the price's switch
+   (gl_price.h) */
 static int gl_swap_asked(bool vsync)
 {
-    return vsync && !gl_price_swap_zero() ? 1 : 0;
+    return vsync && !g_gl.wholePictures && !gl_price_swap_zero() ? 1 : 0;
 }

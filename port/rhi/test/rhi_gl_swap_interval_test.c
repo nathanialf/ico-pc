@@ -17,8 +17,14 @@
  * A driver that takes no swap interval of 1 (Mesa's software GLX in Xvfb): one
  * line in the log after three tries; and a second compile thread's context
  * refused there is named by its own error, not the swap interval's.
- * rhi_gl_swap_interval_test <opengl|opengles> <log file>, on SDL's offscreen
- * driver (EGL) or an X server of its own (GLX, or EGL for OpenGL ES).
+ * With "wayland" the backend is told SDL's video driver is Wayland
+ * (ICO_GL_FAKE_VIDEO_DRIVER; no Wayland desktop here), where vsync on is
+ * interval 0 on purpose: 0 in force after both compile threads' contexts and
+ * put back when something else sets 1, the present mode mailbox whatever the
+ * window prefers, no display wait in the fences, the reason in the log once a
+ * device; vsync off immediate; and a device on another driver 1 and fifo.
+ * rhi_gl_swap_interval_test <opengl|opengles> <log file> [wayland], on SDL's
+ * offscreen driver (EGL) or an X server of its own (GLX, or EGL for OpenGL ES).
  * Exits 0 passed, 1 failed, 77 skipped (no OpenGL window). */
 #include "rhi.h"
 #include <SDL3/SDL.h>
@@ -43,13 +49,18 @@ static void made(void *ctx)
     (void)ctx;
 }
 
-static void setPeriod(const char *ms)
+static void setVar(const char *name, const char *value)
 {
 #if defined(_WIN32)
-    _putenv_s("ICO_GL_FAKE_CALLS_MS", ms);
+    _putenv_s(name, value);
 #else
-    setenv("ICO_GL_FAKE_CALLS_MS", ms, 1);
+    setenv(name, value, 1);
 #endif
+}
+
+static void setPeriod(const char *ms)
+{
+    setVar("ICO_GL_FAKE_CALLS_MS", ms);
 }
 
 static void wantInterval(int want, const char *when)
@@ -116,7 +127,7 @@ static bool driverTakesOne(void)
     return SDL_GL_SetSwapInterval(1) && SDL_GL_GetSwapInterval(&got) && got == 1;
 }
 
-static void secondThread(void)
+static void secondThread(int want)
 {
     static const char kVs[] = "#version 430\n"
                               "layout(location = 0) in vec4 pos;\n"
@@ -134,7 +145,7 @@ static void secondThread(void)
     d.later = true;
     const RhiShader s = rhi_create_shader(&d);
     wantLog("shaders after the start: a second compile thread", 1);
-    wantInterval(1, "after the second compile thread's context");
+    wantInterval(want, "after the second compile thread's context");
     if (s.id) {
         rhi_destroy_shader(s);
     }
@@ -219,7 +230,7 @@ static void firstDevice(void)
 {
     wantLog("shaders: compiled on a thread of their own", 2);
     wantInterval(1, "after the start, vsync on");
-    secondThread();
+    secondThread(1);
     readByTheThread();
     present();
     wantInterval(1, "after the first present");
@@ -253,10 +264,94 @@ static void firstDevice(void)
     wantInterval(1, "the surface made again");
 }
 
+static void wantMode(const char *name, bool mailbox, const char *when)
+{
+    RhiStats st;
+    memset(&st, 0, sizeof(st));
+    rhi_get_stats(&st);
+    const char *got = rhi_present_mode_name();
+    printf("%s: present mode %s, mailbox %d, the fences hold the display's wait %d\n", when, got,
+           rhi_present_mailbox(), st.fenceWaitsHoldDisplay);
+    if (strcmp(got, name) != 0 || rhi_present_mailbox() != mailbox ||
+        st.fenceWaitsHoldDisplay != !mailbox) {
+        printf("FAIL: %s: want present mode %s, mailbox %d, the fences %d\n", when, name, mailbox,
+               !mailbox);
+        s_fail++;
+    }
+}
+
+#define WAYLAND_LINE "vsync on under Wayland: swap interval 0 asked on purpose"
+
+/* SDL's video driver named Wayland, the check in play at every present */
+static bool wayland(void)
+{
+    setVar("ICO_GL_FAKE_VIDEO_DRIVER", "wayland");
+    setPeriod("0");
+    if (!start(true)) {
+        return false;
+    }
+    wantInterval(0, "Wayland, after the start, vsync on");
+    wantMode("mailbox", true, "Wayland, vsync on");
+    wantLog(WAYLAND_LINE, 1);
+    secondThread(0);
+    present();
+    wantLog(FIRST_LINE " 0 with 0 asked", 1);
+    (void)SDL_GL_SetSwapInterval(1);
+    present();
+    wantInterval(0, "Wayland, a 1 from outside, after a present");
+    wantLog("swap interval read 1 in play with 0 asked", 1);
+    uint32_t w = 0, h = 0;
+    if (!rhi_swapchain_size(&w, &h) || !rhi_resize_swapchain(w, h, false)) {
+        printf("FAIL: vsync not turned off\n");
+        s_fail++;
+    }
+    wantInterval(0, "Wayland, vsync off");
+    wantMode("immediate", false, "Wayland, vsync off");
+    rhi_prefer_mailbox(false); /* a cap equal to the refresh: nothing waits there either */
+    (void)rhi_resize_swapchain(w, h, true);
+    wantInterval(0, "Wayland, vsync on again");
+    wantMode("mailbox", true, "Wayland, vsync on again, mailbox not preferred");
+    rhi_release_surface();
+    if (!rhi_recreate_surface(s_win)) {
+        printf("FAIL: the surface not made again\n");
+        s_fail++;
+    }
+    present();
+    wantInterval(0, "Wayland, the surface made again");
+    wantMode("mailbox", true, "Wayland, the surface made again");
+    wantLog(WAYLAND_LINE, 1);
+    wantLog("the driver keeps its own swap interval", 0);
+    rhi_shutdown();
+
+    setVar("ICO_GL_FAKE_VIDEO_DRIVER", "x11");
+    if (!start(true)) {
+        printf("FAIL: no second device\n");
+        s_fail++;
+        return true;
+    }
+    wantInterval(1, "another driver, vsync on");
+    wantMode("fifo", false, "another driver, vsync on");
+    wantLog(WAYLAND_LINE, 1);
+    rhi_shutdown();
+    return true;
+}
+
+static int finish(void)
+{
+    rhi_set_wait_hooks(NULL);
+    SDL_DestroyWindow(s_win);
+    SDL_Quit();
+    printf("rhi_gl_swap_interval_test %s: %s (the log: %s)\n", s_backend, s_fail ? "FAILED" : "ok",
+           s_logPath);
+    return s_fail ? 1 : 0;
+}
+
 int main(int argc, char **argv)
 {
-    if (argc != 3 || (strcmp(argv[1], "opengl") != 0 && strcmp(argv[1], "opengles") != 0)) {
-        fprintf(stderr, "usage: rhi_gl_swap_interval_test opengl|opengles <log file>\n");
+    const bool onWayland = argc == 4 && strcmp(argv[3], "wayland") == 0;
+    if ((argc != 3 && !onWayland) ||
+        (strcmp(argv[1], "opengl") != 0 && strcmp(argv[1], "opengles") != 0)) {
+        fprintf(stderr, "usage: rhi_gl_swap_interval_test opengl|opengles <log file> [wayland]\n");
         return 2;
     }
     s_backend = argv[1];
@@ -288,11 +383,14 @@ int main(int argc, char **argv)
     const RhiWaitHooks hooks = {pump, NULL, made, NULL, 30000000000ull, made};
     rhi_set_wait_hooks(&hooks);
     setPeriod("10000");
-    if (!start(true)) {
+    if (onWayland ? !wayland() : !start(true)) {
         printf("skipped (no %s device; the log: %s)\n", s_backend, s_logPath);
         SDL_DestroyWindow(s_win);
         SDL_Quit();
         return 77;
+    }
+    if (onWayland) {
+        return finish();
     }
     printf("%s on SDL's %s driver, the context %s\n", s_backend, SDL_GetCurrentVideoDriver(),
            SDL_EGL_GetCurrentDisplay() ? "through EGL" : "not through EGL");
@@ -315,12 +413,7 @@ int main(int argc, char **argv)
         wantLog("the driver keeps its own swap interval: 1 asked, 0 reported after 3 tries", 1);
         refusedContext();
         rhi_shutdown();
-        rhi_set_wait_hooks(NULL);
-        SDL_DestroyWindow(s_win);
-        SDL_Quit();
-        printf("rhi_gl_swap_interval_test %s: %s (the log: %s)\n", s_backend,
-               s_fail ? "FAILED" : "ok", s_logPath);
-        return s_fail ? 1 : 0;
+        return finish();
     }
     firstDevice();
     rhi_shutdown();
@@ -340,10 +433,5 @@ int main(int argc, char **argv)
         wantInterval(0, "undone from outside, before the check's period");
         rhi_shutdown();
     }
-    rhi_set_wait_hooks(NULL);
-    SDL_DestroyWindow(s_win);
-    SDL_Quit();
-    printf("rhi_gl_swap_interval_test %s: %s (the log: %s)\n", s_backend, s_fail ? "FAILED" : "ok",
-           s_logPath);
-    return s_fail ? 1 : 0;
+    return finish();
 }

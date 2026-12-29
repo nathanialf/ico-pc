@@ -2147,7 +2147,9 @@ Vulkan feature stays required. The window's side is `port/platform/window_gles.c
   (`SDL_EGL_GetProcAddress`, no new linkage; not on Windows): `window: OpenGL ES swap interval
   range of the EGL config: min <a>, max <b> (EGL_MIN_SWAP_INTERVAL, EGL_MAX_SWAP_INTERVAL); the
   interval in force <n>`, or `... range: not read (<why>); the interval in force <n>`.
-- **Pacing.** The swap interval alone: `window: OpenGL ES paces by the swap interval alone: no
+- **Pacing.** The swap interval alone, or on Wayland with vsync on the game's own timer (`window:
+  OpenGL ES paces by the game's own timer at the display's rate (vsync on, swaps that never wait):
+  ...`; [RHI.md](RHI.md#opengl), "Swapchain"): `window: OpenGL ES paces by the swap interval alone: no
   present timing, no FIFO from the start and no mailbox switch (Vulkan's), no pre-rotation (the
   system turns an EGL surface)`. An EGL window surface has no turn of its own to match, so the
   present's turn is 0 (`rhi_swapchain_rotation`, `gl_swapchain.c`;

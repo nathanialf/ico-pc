@@ -549,10 +549,11 @@ typedef struct GlState {
     uint32_t backbuffer;
     uint32_t swapWidth, swapHeight;
     bool vsync;
-    bool surface;      /* a window to present to */
-    bool hadSurface;   /* rhi_swapchain_format keeps RGBA8 after a release */
-    bool acquired;     /* rhi_acquire_backbuffer since the last present */
-    bool presentShown; /* rhi_present_shown */
+    bool wholePictures; /* gl_swap_watch.h gl_swap_whole_pictures, as the swapchain was made */
+    bool surface;       /* a window to present to */
+    bool hadSurface;    /* rhi_swapchain_format keeps RGBA8 after a release */
+    bool acquired;      /* rhi_acquire_backbuffer since the last present */
+    bool presentShown;  /* rhi_present_shown */
     bool preferMailbox, exclusiveFullscreen;
     uint64_t swapchains, presents, presentNs, acquireNs;
 
@@ -854,6 +855,12 @@ void gl_swapchain_destroy(void);
  * for set again and logged ("swap interval 1 asked again after <after> ...");
  * nothing without a swapchain */
 void gl_swap_interval_again(const char *after);
+/* vsync on with swaps that never wait for the display (interval 0), the game
+ * keeping to the display's rate itself: Wayland (gl_swap_watch.h), or a
+ * release candidate's price (gl_price.h ICO_RHI_GL_SWAP=0).  What
+ * rhi_present_mailbox, the present mode's name and
+ * RhiStats.fenceWaitsHoldDisplay answer by */
+bool gl_swap_unwaited(void);
 
 /* gl_start_screen.c: the progress screen while the start-up shader set
  * compiles (the file's header says how and when).  gl_start_screen_shader

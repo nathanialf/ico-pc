@@ -103,9 +103,12 @@ void window_gles_up(SDL_Window *window)
             dpy != NULL ? "through EGL" : "not through EGL (GLX's ES profile)", dpy, surf,
             interval);
     window_gles_swap_range(interval);
-    fprintf(stderr, "window: OpenGL ES paces by the swap interval alone: no present timing, no "
-                    "FIFO from the start and no mailbox switch (Vulkan's), no pre-rotation (the "
-                    "system turns an EGL surface)\n");
+    fprintf(stderr,
+            "window: OpenGL ES paces by %s: no present timing, no FIFO from the start and no "
+            "mailbox switch (Vulkan's), no pre-rotation (the system turns an EGL surface)\n",
+            rhi_present_mailbox() ? "the game's own timer at the display's rate (vsync on, swaps "
+                                    "that never wait)"
+                                  : "the swap interval alone");
 #ifdef __ANDROID__
     /* Options > Graphics driver loads a Vulkan driver package
        (gpu_driver_android.c): nothing of it is used here, and its trial,

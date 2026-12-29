@@ -128,20 +128,19 @@ void window_long_call_record(const RdPerfRecord *r)
 
 void window_long_call_block(void)
 {
-    static int s_sdlWaits = -1;
     const double now = ico_thread_now_ms();
     char text[768];
 
-    if (s_sdlWaits < 0) {
-        const char *d = SDL_GetCurrentVideoDriver();
+    /* SDL's wait for the desktop is a swap interval's on Wayland, and the game
+       asks none there (gl_swapchain.c): a 50 ms swap is something else's */
+    const char *d = SDL_GetCurrentVideoDriver();
+    const bool sdlWaits = rhi_backend_is_gl(rhi_backend()) && d != NULL &&
+                          strcmp(d, "wayland") == 0 && strcmp(rhi_present_mode_name(), "fifo") == 0;
 
-        s_sdlWaits = d != NULL && strcmp(d, "wayland") == 0;
-    }
     if (long_call_block_text(&s_calls, text, sizeof text) > 0) {
         fprintf(stderr, "window: %s\n", text);
     }
-    if (long_call_focus_text(&s_calls, now, s_sdlWaits && rhi_backend_is_gl(rhi_backend()), text,
-                             sizeof text) > 0) {
+    if (long_call_focus_text(&s_calls, now, sdlWaits, text, sizeof text) > 0) {
         fprintf(stderr, "window: %s\n", text);
     }
     long_call_block_end(&s_calls, now);

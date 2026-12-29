@@ -424,7 +424,11 @@ static const Beside *s_beside;
    present queue, rd_thread.c roomAhead); mailbox: the allowance of a surface
    with one (Vulkan with the submit thread off); handBefore: the pull-back at
    the idle asks alone, the hand-overs posted at the ends as they are (the
-   hand-over's bound missing: testUnselected) */
+   hand-over's bound missing: testUnselected); unwaited: OpenGL's swaps never
+   wait for the display (testWayland, with mailbox: window_present.c
+   rt_present_gpu reads their time as the GPU's on desktop OpenGL too);
+   callback: the swap waits for the desktop's frame callback of the picture
+   before, a refresh after the one that showed it, 50 ms at most */
 typedef struct More {
     unsigned from, to;
     double readsMs, interpMs, gpuMs;
@@ -432,9 +436,16 @@ typedef struct More {
     double waitLoMs, waitHiMs;
     bool room, mailbox;
     bool handBefore;
+    bool unwaited, callback;
 } More;
 
 static const More *s_more;
+
+/* PaceRtAsk.presentGpu as window_present.c's rt_present_gpu sets it */
+static bool present_gpu(const Load *L)
+{
+    return L->gl && !L->glBehind && (!L->otherBackend || (s_more != NULL && s_more->unwaited));
+}
 
 /* a machine with few processors (testFewCores; s_cores; NULL: enough): in
    this share of the steps, drawn at random, the game thread loses its
@@ -632,7 +643,7 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
        OpenGL: none (Load.gl) */
     q.submitOn = !m->L->gl;
     q.submitNs = m->L->slotsOne ? pace_rt_typ_ns(m->tSub) : 0;
-    q.presentGpu = m->L->gl && !m->L->glBehind && !m->L->otherBackend;
+    q.presentGpu = present_gpu(m->L);
     q.backendGles = m->L->gl && !m->L->otherBackend;
     q.gpuNs = m->gpuHist->count != 0 ? pace_rt_fill_gpu_ns(m->gpuHist) : m->gpuNsMed;
     q.postGpuNs = m->L->keepBlind ? 0 : pace_rt_post_gpu_ns(m->keepNext, m->tKeep, q.gpuNs);
@@ -1076,6 +1087,13 @@ static Run run_timer(const Load *L)
                 /* the present returns at the picture before's GPU end */
                 p->subEnd = gpuFree;
             }
+            if (s_more != NULL && s_more->callback && made >= 1) {
+                /* SDL's Wayland_GLES_SwapWindow with an interval of 1 */
+                const uint64_t asks = (s_pic[(made - 1) % NPIC].shown / refresh + 2u) * refresh;
+                const uint64_t most = p->subStart + 50 * MS;
+
+                p->subEnd = asks > p->subEnd ? (asks < most ? asks : most) : p->subEnd;
+            }
             if (spell != NULL && spell->waitEvery != 0 && made % spell->waitEvery == 0u) {
                 p->subEnd +=
                     (uint64_t)((spell->waitLoMs + (spell->waitHiMs - spell->waitLoMs) * urand()) *
@@ -1191,7 +1209,7 @@ static Run run_timer(const Load *L)
                 q.refreshNs = refresh;
                 q.submitOn = !L->gl;
                 q.submitNs = L->slotsOne ? pace_rt_typ_ns(&tSub) : 0;
-                q.presentGpu = L->gl && !L->glBehind && !L->otherBackend;
+                q.presentGpu = present_gpu(L);
                 q.backendGles = L->gl && !L->otherBackend;
                 /* rt_ask: the idle ask's slot ahead (window_present.c k_fill) */
                 q.slotAhead = !L->before && !L->slotsOne;
@@ -3601,6 +3619,88 @@ static void testOtherBackends(void)
     }
 }
 
+/* OpenGL and OpenGL ES on Wayland with vsync on, Uncapped, a 60 Hz display
+   (issue 243, a Chromebook): the swaps at interval 0, which never wait for
+   the display (More.unwaited, on the paced path as a mailbox).  A rate
+   requirement: pictures of G 16, 20, 25 and 27 ms (+-10 %), the render
+   thread's own 12 and 17 ms, the closing step 6.5 ms +-30 %, the swap
+   returning at once and at the picture before's GPU end: at least 0.95 of
+   the lower of the display's 60, 1000 / G and what the game step and the
+   reads leave one after another (most_frames), never held to a divisor of 60;
+   where a picture is always longer than a refresh each is shown, so the
+   pictures shown keep to it too.  Never above the display's rate: no more
+   shown than its refreshes, and no more made than the present gap's 16 in 15
+   refreshes (pace_present_gap), asserted on light pictures (G 5, C 5) as
+   well, whose rate must reach the display's.  The game's rate within 0.5 %,
+   no lag dropped.
+   The rule before, beside it: the swap at interval 1, where SDL waits for the
+   desktop's frame callback (More.callback, FIFO's path).  A callback a
+   refresh after the picture's own (ChromeOS passes it through a second
+   compositor) makes every picture two refreshes long at least: it must fall
+   under the requirement in every cell (the sabotage). */
+static Run wayland_run(bool es, double g, double c, unsigned swap, bool callback)
+{
+    static const More unwaited = {.mailbox = true, .unwaited = true}, waits = {.callback = true};
+    Load L;
+    Run r;
+
+    memset(&L, 0, sizeof L);
+    L.closeMs = 6.5;
+    L.closeJ = 0.3;
+    L.readsMs = c;
+    L.readsJ = 0.1;
+    L.gpuMs = g;
+    L.seconds = 40.0;
+    L.period = NTSC;
+    L.refresh = 16666667ull;
+    L.wakeMs = 0.25;
+    L.uncappedVsync = true;
+    L.grid = true;
+    L.gl = true;
+    L.otherBackend = !es;
+    L.glSwap = swap;
+    s_rng = 4242u;
+    s_wake = 2025u;
+    s_more = callback ? &waits : &unwaited;
+    r = run_timer(&L);
+    s_more = NULL;
+    return r;
+}
+
+static void testWayland(void)
+{
+    static const double gs[] = {5.0, 16.0, 20.0, 25.0, 27.0};
+    static const double cs[] = {12.0, 17.0};
+    const double hz = 1e9 / 16666667.0;
+
+    for (unsigned n = 0; n < 2u * 2u * 5u * 2u; n++) {
+        const bool es = n / 20u == 0u;
+        const unsigned w = n / 10u % 2u;
+        const double g = gs[n / 2u % 5u], c = g < 10.0 ? 5.0 : cs[n % 2u];
+        const double most = most_frames(hz, g, 0.0, c, 6.5, NTSC);
+        const Run r = wayland_run(es, g, c, w, false);
+        const Run b = wayland_run(es, g, c, w, true);
+        char name[192];
+
+        snprintf(name, sizeof name,
+                 "%s on Wayland, vsync on, NTSC 60 Hz Uncapped G %.0f C %.0f, the swap %s",
+                 es ? "OpenGL ES" : "desktop OpenGL", g, c,
+                 w ? "returning at the picture before's GPU end" : "returning at once");
+        gl_line(name, &r, most, 0.95);
+        printf("  waiting for the desktop's frame callback: shown %5.1f a second (made %5.1f)\n",
+               b.shownFps, b.fps);
+        cell(r.fps >= 0.95 * most, "the pictures made", name);
+        if (0.9 * g > 1000.0 / hz) {
+            cell(r.shownFps >= 0.95 * most, "the rate shown", name);
+        }
+        cell(r.shownFps <= 1.005 * hz && r.fps <= 1.005 * hz * 16.0 / 15.0,
+             "never above the display's rate", name);
+        cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+        cell(r.resyncs == 0u, "no lag dropped", name);
+        cell(b.fps < 0.95 * most, "the wait for the frame callback caught", name);
+    }
+}
+
 /* Uneven heavy pictures with no submit thread (testOtherSpikes): 2 % of them
    with reads 20 ms longer, a GPU of 30 ms, in the shapes of the three
    backends.  The rule before let few steps be late there because its
@@ -4732,6 +4832,7 @@ int main(int argc, char **argv)
     testPhoneJudder();
     testPhoneGl();
     testOtherBackends();
+    testWayland();
     testOtherSpikes();
     testUnselected();
     testPhoneEsPlay();

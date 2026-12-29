@@ -396,7 +396,7 @@ above 70 % of the frame budget the scale steps down once: the window's size to t
 3x; never below 1x, never back up (`port/platform/pace_policy.h` (`pace_auto_resolution_step`)). The
 cost is a [replay](ARCHITECTURE.md#terms)'s GPU time without the uploads when the backend has
 timestamps (Vulkan and D3D12: the sample is taken whenever the replay's timestamps
-came back, so D3D12 under its FIFO present samples), else in mailbox mode its CPU time without
+came back, so D3D12 under its FIFO present samples), else in mailbox mode (not OpenGL's on Wayland) its CPU time without
 the acquire and the present; under FIFO without timestamps there is no sample. The budget is the cap's period, two fields at frame rate
 Original, else 1/60 s; the rule is off under the CRT filter (`port/platform/window_host.c`
 (`auto_res_sample`, `auto_res_update`, `video_settings`)). Under a temporal upscaler Auto keeps
@@ -1335,8 +1335,9 @@ GPU does not have. Three rules keep the plan on the clock:
   behind (`PACE_RT_BEHIND`, and the fence before in `pace_rt_pipe_behind`). In play the phone's
   swaps took 0.6 to 0.7 ms; where the GPU was the limit (37 to 103 ms a picture) they took 10 to
   70 ms, the more the longer the GPU's picture.
-  The reading is taken on OpenGL ES alone, the backend it was proven on; desktop OpenGL reads its
-  swap's wait as the presents behind, as every other backend and as before. Without it the phone
+  The reading is taken on OpenGL ES, the backend it was proven on, and on desktop OpenGL on Wayland,
+  whose swaps never wait for the display; desktop OpenGL elsewhere reads its swap's wait as the
+  presents behind, as every other backend and as before. Without it the phone
   under OpenGL ES read the swap's wait
   (7 to 8 ms at the longest lately, over half its 11.1 ms refresh) as the presents behind: the
   step rule planned each further picture's reads after the picture before's GPU end, 15.7 ms
@@ -1345,7 +1346,7 @@ GPU does not have. Three rules keep the plan on the clock:
   picture; it held 182 of 280 further presents in a 10 s block of the first room, which showed
   37.2 a second at 21.9 ms of GPU work and 14.6 ms of the render thread's own, against the 45.6
   its times allow. The start line names the backend: `window: step rule: OpenGL ES: the swap's
-  wait read as the GPU's on the picture before, ...` (OpenGL ES only). A release candidate's
+  wait read as the GPU's on the picture before, ...`. A release candidate's
   `ICO_PACE_GL_SWAP_GPU=0` reads it as before.
 
 The model (`pace_rate_test` `testPhoneGl`: no submit thread, the 90 Hz display at Frame rate 60,
@@ -1521,7 +1522,7 @@ that showed each where the clock saw it (`PACE_LOCK_TRACE_FIRST`, `pace_lock_tra
 (`port/platform/window_present.c` (`pace_locked`, `lock_clock_words`)). The lock line, the DWM line,
 the trace and the display clock's start line are logged for the first 8 locks of a session, a clock
 change for the first 16 (`pace_locked`, `disp_clock_start`). Other pacing lines:
-`window: the cap equals the refresh: the game steps every X ms (n refreshes), present mode M` or
+`window: the cap equals the refresh: the game steps every X ms (n refreshes), present mode asked M` or
 `window: the cap ... the refresh: present mode ...` when `video_settings` changes its decision,
 `window: present mode M` once at start, `window: display clock: stopped (...)` when the vblank
 thread stops itself, and `window: off the screen` / `back on the screen`
@@ -1712,7 +1713,9 @@ pass over a present of a pass frame, so the shot reads the pass while the screen
 
 **Present modes.** The window asks for mailbox through `rhi_prefer_mailbox`; what each backend then
 takes is [RHI.md](RHI.md#vulkan)'s (Vulkan: mailbox when preferred, FIFO latest ready with
-`ICO_VK_FIFO_LATEST_READY=1`, else FIFO; immediate without vsync) and [RHI.md](RHI.md#direct3d-12)'s
+`ICO_VK_FIFO_LATEST_READY=1`, else FIFO; immediate without vsync), [RHI.md](RHI.md#opengl)'s (OpenGL
+on Wayland: mailbox with vsync, whatever was asked, so a cap equal to the refresh keeps the lock's grid
+or, 144 on 59.94, its own gap (`window_fifo_waits`); elsewhere FIFO) and [RHI.md](RHI.md#direct3d-12)'s
 (D3D12: `fifo` with vsync and no mailbox mode with it; the waitable chain, `ICO_D3D12_FRAME_LATENCY`
 default 2, puts the wait for the display in the replay's "acquire" phase). `ICO_VK_PRESENT_WAIT=1`
 gives the lock its SHOWN clock. A vsync change idles the device and rebuilds the swapchain

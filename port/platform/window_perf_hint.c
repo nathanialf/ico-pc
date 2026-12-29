@@ -239,7 +239,7 @@ void window_perf_hint_tick(void)
         p.frameSteps = s_pres.frameSteps;
         p.periodNs = period;
         p.refreshNs = refresh;
-        p.gapNs = s_pres.fifoLock
+        p.gapNs = window_fifo_waits()
                       ? 0
                       : pace_present_gap(s_pres.framerate,
                                          s_pres.framerate == ICO_FRAMERATE_UNCAPPED && mailbox,

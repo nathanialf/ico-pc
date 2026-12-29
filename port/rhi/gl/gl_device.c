@@ -11,7 +11,6 @@
 #include "../rhi_start_note.h"
 #include "gl_sync_wait.h"
 #include "gl_cache_note.h"
-#include "gl_price.h" /* a release candidate's pricing switches */
 #include "gl_es_needs.h"
 #include <stdlib.h>
 #include <string.h>
@@ -1774,11 +1773,11 @@ void rhi_get_stats(RhiStats *out)
     out->acquireNs = g_gl.acquireNs;
     out->fenceWaits = g_gl.fenceWaits;
     out->fenceWaitNs = g_gl.fenceWaitNs;
-    /* the display's wait is in presentNs where the swap itself waits (SDL on
-     * Wayland, some drivers) and in fenceWaitNs where the swap returns at once
+    /* the display's wait is in presentNs where the swap itself waits (some
+     * drivers) and in fenceWaitNs where the swap returns at once
      * and the driver waits for FIFO's queue in the next fence wait
      * (gl_wait_sync): both are taken as the display's */
-    out->fenceWaitsHoldDisplay = !(g_gl.vsync && gl_price_swap_zero()); /* gl_price.h */
+    out->fenceWaitsHoldDisplay = !gl_swap_unwaited(); /* no display wait in either then */
     out->pipelinePoolSize = g_gl.pipelines.cap;
     out->pipelinesLive = g_gl.pipelines.next - g_gl.pipelines.freeCount;
     out->pipelinesPeak = g_gl.pipelines.next;
@@ -1787,12 +1786,14 @@ void rhi_get_stats(RhiStats *out)
 
 /* ------------------------------------------------------ present modes
  * The swap interval is the only control GL gives: vsync on is FIFO, off
- * immediate; no mailbox, no exclusive fullscreen choice, no display timing
- * (rhi.h's answers for a backend without them). */
+ * immediate; no exclusive fullscreen choice, no display timing (rhi.h's
+ * answers for a backend without them).  On Wayland vsync on is mailbox: the
+ * interval is 0 on purpose (gl_swap_watch.h gl_swap_whole_pictures). */
 void rhi_prefer_mailbox(bool on)
 {
     if (on != g_gl.preferMailbox) {
-        GL_LOG("mailbox presents asked for %s: OpenGL presents FIFO with vsync, immediate without",
+        GL_LOG("mailbox presents asked for %s: nothing to switch in OpenGL (vsync on is mailbox on "
+               "Wayland and FIFO elsewhere, off immediate)",
                on ? "on" : "off");
     }
     g_gl.preferMailbox = on;
@@ -1800,9 +1801,9 @@ void rhi_prefer_mailbox(bool on)
 
 bool rhi_present_mailbox(void)
 {
-    /* a release candidate's price (gl_price.h ICO_RHI_GL_SWAP=0): interval 0
-       under vsync on, paced by the port as Vulkan's mailbox */
-    return g_gl.surface && g_gl.vsync && gl_price_swap_zero();
+    /* interval 0 under vsync on, paced by the port as Vulkan's mailbox:
+       Wayland, whatever rhi_prefer_mailbox asked, and the price's switch */
+    return g_gl.surface && gl_swap_unwaited();
 }
 
 /* rhi.h: no mailbox here, so no FIFO fallback either */

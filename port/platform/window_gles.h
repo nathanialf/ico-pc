@@ -16,7 +16,8 @@
  *    Android is EGL and OpenGL ES always.
  *  - The note once the renderer is up on OpenGL ES: whether the context
  *    came through EGL, and on Android the window's ANativeWindow and EGL
- *    surface; and the pacing: the swap interval alone (no present timing,
+ *    surface; and the pacing: the swap interval alone, or on Wayland with
+ *    vsync on the game's own timer (no present timing,
  *    no FIFO from the start or mailbox switch: those are Vulkan's; no
  *    pre-rotation: the system's composer turns an EGL surface).
  *  - A start on OpenGL ES that does not come up goes on with Vulkan, with

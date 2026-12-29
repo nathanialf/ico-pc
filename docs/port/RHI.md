@@ -2231,7 +2231,7 @@ pass's framebuffer, whose texture is top-down, came out upside down; every pass 
 its own framebuffer), then `SDL_GL_SwapWindow`, timed into `presentNs`, and follows the window's size afterwards as the other
 backends do. The swap interval is the vsync (1, or 0): `rhi_present_mode_name` says `fifo` or
 `immediate` by the interval asked (0 under a release candidate's `ICO_RHI_GL_SWAP=0`, as the
-creation line's `swap interval N`). `rhi_present_shown` is false for a minimised or hidden window. `rhi_release_surface`
+creation line's `swap interval N`), or `mailbox` on Wayland with vsync on (below). `rhi_present_shown` is false for a minimised or hidden window. `rhi_release_surface`
 drops the backbuffer and keeps the context; `rhi_recreate_surface` makes the same context current on
 the window again, so nothing made on it is lost. Creation logs
 `rhi_gl: swapchain WxH: an RGBA8 texture blitted to the window, swap interval N`. After each swap
@@ -2243,8 +2243,8 @@ SDL 3.4 sets the interval to 0 with every context it makes through EGL (`SDL_egl
 on Android only where the compile thread's context could not be made through EGL directly) and keeps
 one number for all of them, so the interval is asked for again after each compile thread's context
 (`gl_swap_interval_again`): `rhi_gl: swap interval 1 asked again after the compile thread's context
-(it read 0): taken; the interval in force 1`. Without that, vsync on ran above the display's rate on
-Wayland until a resize made the swapchain again; on KMSDRM (in the arm64 Linux builds' SDL) a 0 lets
+(it read 0): taken; the interval in force 1`. On
+Wayland the interval asked is 0 (below); on KMSDRM (in the arm64 Linux builds' SDL) a 0 lets
 SDL ask for flips that do not wait where the display driver has them and SDL does not use atomic mode
 setting. SDL's GLX and WGL code sets none with a context. In play the presenting thread reads it at a
 device's first present that succeeds (`rhi_gl: the interval read back at the first present: 1 with 1 asked (read
@@ -2255,6 +2255,25 @@ after it, past any start), then left: `rhi_gl: the driver keeps its own swap int
 reported after 3 tries; not asked again, still read`, and a later change of what it reports has a line
 (`port/rhi/gl/gl_swap_watch.h`). Through EGL the number is SDL's own record, since EGL has no question for it;
 through GLX and WGL it is the driver's.
+
+*Wayland: vsync on is interval 0* (`gl_swap_whole_pictures`, by SDL's video driver; Xwayland is X11).
+The interval stops no tearing there: a `wl_surface.commit` takes the attached buffer whole (the
+Wayland protocol), only a surface marked `async` by the tearing-control protocol may be shown torn
+(its default hint is `vsync`), SDL 3.4.18 does not use that protocol, and it gives EGL interval 0
+whatever it is asked (`SDL_waylandopengles.c`, `Wayland_GLES_SetSwapInterval`), so what EGL's driver
+does is the same for both. What an interval of 1 adds is SDL's own wait in the swap
+(`Wayland_GLES_SwapWindow`): until the compositor's frame callback since the last swap has come, 50 ms
+at most. That callback comes when the compositor wants the next picture, not at a fixed time after the
+commit. Under ChromeOS's own bridge (sommelier) with a virgl driver the wait was long: OpenGL ES, 60 Hz,
+Uncapped, a light model that made 74 to 81 pictures a second without the wait showed 39 with it, and a
+room of 36 to 41 showed 30 to 32, its present calls 14 to 15 ms against 7. So the backend asks 0,
+answers `rhi_present_mailbox` true and `fenceWaitsHoldDisplay` false, and the window paces it as
+Vulkan's mailbox ([DISPLAY.md](DISPLAY.md#pacing)): Uncapped at the present gap of a sixteenth
+under a refresh (at most 64 pictures a second made at 60 Hz, 60 shown), a slower picture shown as soon
+as it is made, held to no divisor. The log: `rhi_gl: vsync on under Wayland: swap interval 0 asked on
+purpose: ...` once a device, `the interval read back at the first present: 0 with 0 asked`, `window:
+present mode mailbox`; the check in play sets 0 again when something set 1. Vulkan on Wayland is not
+touched: its present modes are the driver's, SDL only makes the surface.
 
 **Limits**: dual-source blending where `GL_MAX_DUAL_SOURCE_DRAW_BUFFERS` is at least 1;
 `msaaCounts` the counts `glGetInternalformativ` gives for RGBA8, RGBA8UI and `GL_DEPTH32F_STENCIL8`
@@ -2308,6 +2327,7 @@ shader storage blocks N (3 needed), texture units N (21 needed); the draws that 
 | `ICO_RHI_GL_SWAP_PEEK` | OpenGL and OpenGL ES: `N[,P]` reads N presents as sent to the swap every P s and logs each as 64x36 cells (a release candidate's diagnosis, `rhi_gles_swap_peek`) |
 | `ICO_GL_FAKE_ISSUE_CLOCK` | OpenGL and OpenGL ES: the driver's current time (`GL_TIMESTAMP`, the busy clock's issue times) this many ms off the stamps' clock, as a virtual GPU's is (`rhi_gl_test`'s busy cell) |
 | `ICO_GL_FAKE_CALLS_MS` | OpenGL ES: the period of the GL calls' line in ms in place of 10 s, 0 a line at every picture (`rhi_gles_gl_calls`); both profiles: the period of the swap interval's check in play (`rhi_gl_swap_interval`) |
+| `ICO_GL_FAKE_VIDEO_DRIVER` | tests: the name taken for SDL's video driver when the swapchain is made (`wayland`: vsync on at interval 0; `rhi_gl_swap_interval_wayland`) |
 | `ICO_GL_START_SCREEN` | 0: no start screen while the start-up shaders compile, the window black as before ([The start screen](#opengl)) |
 | `ICO_GL_COMPILE_THREAD` | 0 makes no compile thread with the window's hooks set: the parallel-compile poll where offered, else the compile blocks ([Shader compiles](#opengl)) |
 | `ICO_GL_EXPECT_CONTEXT` | tests: `4.2` ends the process with exit code 3 unless the context made is OpenGL 4.2 after the 4.3 request was refused (`4.3`: 4.3 at the first request) ([BACKENDS.md](BACKENDS.md#opengl-42)) |

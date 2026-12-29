@@ -1669,6 +1669,7 @@ rhi_gl_price 0.00
 rhi_gl_profile 0.01
 rhi_gl_stores 0.06
 rhi_gl_swap_interval 0.80  # estimate: 0.4 s on the build PC (linux-x64, gcc) times 2
+rhi_gl_swap_interval_wayland 0.80  # estimate: as rhi_gl_swap_interval (the same program, not run yet)
 rhi_gl_swap_interval_x11 0.94  # estimate: 0.5 s on the build PC (linux-x64, gcc) times 2
 rhi_gl_swap_note 0.01
 rhi_gl_swap_watch 0.01  # estimate: a CPU-only test
@@ -1699,6 +1700,7 @@ rhi_gles_stencil_view_refused_mode_off 0.40
 rhi_gles_storage_read 1.00
 rhi_gles_storage_read_stale 1.00
 rhi_gles_swap_interval 4.16  # estimate: 2.1 s on the build PC (linux-x64, gcc) times 2
+rhi_gles_swap_interval_wayland 4.16  # estimate: as rhi_gles_swap_interval (the same program, not run yet)
 rhi_gles_swap_interval_x11 5.78  # estimate: 2.9 s on the build PC (linux-x64, gcc) times 2
 rhi_gles_swap_peek 1.96
 rhi_gles_tex_busy 0.50

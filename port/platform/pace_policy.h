@@ -485,7 +485,8 @@ void pace_budget_reset_paced(PaceBudget *b, unsigned max);
 /* Whether the timer path's in-betweens are paced by the GPU (the window
  * sets PaceBudget.paced every step): a present that never waits for the
  * display, vsync off (immediate) or mailbox in use (rhi_present_mailbox:
- * never on D3D12, FIFO kept where the surface lacks it); not under FIFO. */
+ * never on D3D12, FIFO kept where the surface lacks it; OpenGL on Wayland
+ * alone); not under FIFO. */
 bool pace_budget_paced_mode(bool vsync, bool mailbox);
 
 /* Whether a present may be made now on a paced allowance: always for a new
@@ -1983,8 +1984,9 @@ typedef struct PaceRtAsk {
                            (rd_thread_slot_ahead_on): its end the later of its reads' and the
                            GPU's end of the picture before it (the idle ask) */
     /* The present's wait is the GPU's back-pressure on the picture before
-       (OpenGL ES's swap: window_present.c rt_ask; false on every other
-       backend, desktop OpenGL among them), the wait the slot ahead's
+       (OpenGL ES's swap, and desktop OpenGL's where it never waits for the
+       display, on Wayland: window_present.c rt_present_gpu; false on every
+       other backend, desktop OpenGL elsewhere among them), the wait the slot ahead's
        plan holds already (the job's end at the GPU's end of the newer
        picture, gpuDoneNs[1]): with slotAhead, neither PACE_RT_BEHIND nor the
        fence before (pace_rt_pipe_behind) is read from it */

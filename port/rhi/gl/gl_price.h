@@ -13,7 +13,8 @@
  *       display's (RhiStats.fenceWaitsHoldDisplay false).  Prices the pacing
  *       cap OpenGL's FIFO puts on the pictures between ticks.  The picture
  *       may tear where the driver takes the 0 (the EGL config's range line
- *       says whether it can)
+ *       says whether it can).  Nothing to price on Wayland: vsync on is that
+ *       already (gl_swap_watch.h gl_swap_whole_pictures)
  *   ICO_RHI_GL_L3_DEPTH=invalidate  at a render pass's end, the depth and
  *       the stencil aspects the pass loaded and no draw of it wrote (the
  *       depth test and write on, or the stencil test with a write mask)

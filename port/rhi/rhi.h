@@ -2024,7 +2024,7 @@ typedef struct RhiStats {
     /* A property of the backend, not a count: its fence waits (fenceWaitNs)
      * hold the display's wait as well as the GPU's (OpenGL: under FIFO a
      * driver may block in glClientWaitSync for the display's queue, not in the
-     * swap; SDL on Wayland waits in the swap, presentNs).  Vulkan, D3D12 and D3D11 keep the display's wait in acquireNs
+     * swap; not on Wayland, where its swaps never wait for the display).  Vulkan, D3D12 and D3D11 keep the display's wait in acquireNs
      * and presentNs alone (false).  The window's present allowance then
      * takes the whole wait as the display's (port/platform/window_host.c
      * present_once, pace_policy.h PaceBudget) */
@@ -2434,7 +2434,9 @@ uint32_t rhi_read_occlusion(uint64_t *samples, uint32_t max);
  * never waits for the display) instead of FIFO.  Applies from the next
  * swapchain (re)creation; rhi_present_mailbox says whether the current one
  * uses it (false when the surface does not offer it: FIFO is kept).  D3D12:
- * not offered (false). */
+ * not offered (false).  OpenGL: nothing to prefer; true with vsync on under
+ * Wayland, whatever was asked (the swaps at interval 0, whole pictures
+ * shown), false elsewhere. */
 void rhi_prefer_mailbox(bool on);
 bool rhi_present_mailbox(void);
 /* The FIFO fallback: every later swapchain (re)creation presents FIFO with

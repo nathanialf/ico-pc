@@ -130,6 +130,11 @@ static int frame_seen(Uint64 closeAt)
 
 static bool rt_present_gpu(void); /* at the file's end */
 
+bool window_fifo_waits(void)
+{
+    return s_pres.fifoLock != 0 && !rhi_present_mailbox();
+}
+
 /* The steps wait for no picture's reads (pace_policy.h pace_step_reads_free) */
 static bool steps_reads_free(void)
 {
@@ -1337,7 +1342,7 @@ void window_present_pace(int hz)
        of it the allowance starts again */
     const bool asMade =
         pace_rt_as_made(s_pres.vsync != 0, s_pres.framerate == ICO_FRAMERATE_UNCAPPED,
-                        s_pres.fifoLock != 0, ico_render_thread_mode() == FM_MODE_ON);
+                        window_fifo_waits(), ico_render_thread_mode() == FM_MODE_ON);
     if ((int)asMade != s_pres.asMade) {
         s_pres.asMade = asMade;
         window_timer_budget_reset();
@@ -1432,9 +1437,9 @@ void window_present_pace(int hz)
            (pace_present_gap) */
         const int uncappedMailbox =
             s_pres.framerate == ICO_FRAMERATE_UNCAPPED && rhi_present_mailbox();
-        gap = s_pres.fifoLock ? 0
-                              : pace_present_gap(s_pres.framerate, uncappedMailbox != 0,
-                                                 rhi_present_mailbox(), refresh);
+        gap = window_fifo_waits() ? 0
+                                  : pace_present_gap(s_pres.framerate, uncappedMailbox != 0,
+                                                     rhi_present_mailbox(), refresh);
         s_pres.pictureNs = gap; /* a cap's gap (slow_judge.h), 0: a refresh */
         if (!gap) {
             s_pres.nextPresent = 0;
@@ -1447,7 +1452,7 @@ void window_present_pace(int hz)
         /* a cap above the refresh in mailbox mode presents once a refresh
            as "uncapped" does (pace_policy.h pace_cap_above_refresh): the
            display shows no more, and the rest took the shown ones' GPU time */
-        if (!s_pres.fifoLock &&
+        if (!window_fifo_waits() &&
             pace_cap_above_refresh(s_pres.framerate, rhi_present_mailbox(), refresh)) {
             static unsigned s_lines;
 
@@ -1545,7 +1550,7 @@ void window_present_pace(int hz)
             .slow = s_pres.paceSlow != 0,
             .offScreen = s_pres.offScreen != 0,
             .fill = k_fill,
-            .fifoLock = s_pres.fifoLock != 0,
+            .fifoLock = window_fifo_waits(),
             .asMade = asMade,
             .lastReturnNs = s_pres.lastReturn,
             .heldNext = window_speed_grouped() || s_pres.heldFrame == s_pres.frame + 1u,
@@ -1641,7 +1646,7 @@ void window_present_pace(int hz)
            the sleeps before the present */
         float a = rd_present_clock_alpha(&s_pres.clock, (double)now / 1e6,
                                          (double)s_pres.tickAt / 1e6, (double)tick / 1e6,
-                                         (double)(s_pres.fifoLock ? refresh : gap) / 1e6);
+                                         (double)(window_fifo_waits() ? refresh : gap) / 1e6);
 
         if (s_pres.legacyAlpha) {
             /* ICO_RD_S2_LEGACY=1: the raw measured time, without the clock */
@@ -1764,9 +1769,11 @@ double window_block_game_fps(double sec)
 /* The present's wait read as the GPU's (pace_policy.h PaceRtAsk.presentGpu):
    OpenGL ES alone, the backend it was proven on (the Pixel 4 XL: without it
    the phone planned every further picture's reads after the picture before's
-   fence and showed 37 a second where its times allow 45.6); desktop OpenGL
-   reads its swap as the presents behind, as every other backend and as
-   before.  The render thread makes the swap inside its job, the driver
+   fence and showed 37 a second where its times allow 45.6), and desktop
+   OpenGL where its swaps never wait for the display (rhi_present_mailbox:
+   Wayland), so that what they take is the driver's and the GPU's there too;
+   desktop OpenGL elsewhere reads its swap as the presents behind, as every
+   other backend and as before.  The render thread makes the swap inside its job, the driver
    holding it while the GPU has the picture before (the Pixel 4 XL's swaps
    took 10 to 70 ms where its GPU was the limit, 37 to 103 ms a picture; 0.6
    ms in play at 25 ms a picture), the wait the
@@ -1777,7 +1784,8 @@ static bool rt_present_gpu(void)
 {
     static int s_off = -1, s_said;
     const RhiBackendKind kind = rhi_backend();
-    const bool es = kind == RHI_BACKEND_OPENGL_ES;
+    const bool gpu =
+        kind == RHI_BACKEND_OPENGL_ES || (rhi_backend_is_gl(kind) && rhi_present_mailbox());
 
     if (s_off < 0) {
         s_off = 0;
@@ -1789,7 +1797,7 @@ static bool rt_present_gpu(void)
         }
 #endif
     }
-    if (es && !s_said) {
+    if (gpu && !s_said) {
         s_said = 1;
 #if defined(ICO_RC_TOOLS) && ICO_RC_TOOLS
         if (s_off) {
@@ -1811,5 +1819,5 @@ static bool rt_present_gpu(void)
                     rhi_backend_kind_name(kind));
         }
     }
-    return es && !s_off;
+    return gpu && !s_off;
 }

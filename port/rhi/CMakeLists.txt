@@ -1497,7 +1497,8 @@ if(_ico_have_gl)
         # force after every context made beside the window's and after
         # something else changed it, on SDL's offscreen driver (EGL, where
         # SDL sets 0 with every context); ..._x11: in an X server of its own
-        # (GLX; OpenGL ES through EGL)
+        # (GLX; OpenGL ES through EGL); ..._wayland: SDL's video driver named
+        # Wayland to the backend, vsync on at interval 0 on purpose
         foreach(_api gl gles)
             set(_name opengl)
             if(_api STREQUAL "gles")
@@ -1507,6 +1508,12 @@ if(_ico_have_gl)
                      COMMAND rhi_gl_swap_interval_test ${_name}
                              "${CMAKE_CURRENT_BINARY_DIR}/rhi_${_api}_swap_interval.log")
             set_tests_properties(rhi_${_api}_swap_interval PROPERTIES SKIP_RETURN_CODE 77
+                                 ENVIRONMENT "${_ico_gl_test_env}" LABELS "rhi;${_api}" TIMEOUT 120)
+            add_test(NAME rhi_${_api}_swap_interval_wayland
+                     COMMAND rhi_gl_swap_interval_test ${_name}
+                             "${CMAKE_CURRENT_BINARY_DIR}/rhi_${_api}_swap_interval_wayland.log"
+                             wayland)
+            set_tests_properties(rhi_${_api}_swap_interval_wayland PROPERTIES SKIP_RETURN_CODE 77
                                  ENVIRONMENT "${_ico_gl_test_env}" LABELS "rhi;${_api}" TIMEOUT 120)
             if(ICO_XVFB_RUN)
                 add_test(NAME rhi_${_api}_swap_interval_x11

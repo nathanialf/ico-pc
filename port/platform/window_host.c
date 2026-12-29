@@ -511,11 +511,11 @@ static void video_settings(RdSettings *rs, int w, int h)
             if (grid) {
                 fprintf(stderr,
                         "window: the cap equals the refresh: the game steps every %.4f ms (%u "
-                        "refresh%s), present mode %s\n",
+                        "refresh%s), present mode asked %s\n",
                         (double)(n * refresh) / 1e6, n, n == 1 ? "" : "es",
                         gridMailbox ? "mailbox (the display's timing in use)" : "fifo");
             } else {
-                fprintf(stderr, "window: the cap %s the refresh: present mode %s\n",
+                fprintf(stderr, "window: the cap %s the refresh: present mode asked %s\n",
                         capEq ? "equals" : "no longer equals",
                         capEq ? "fifo" : "as the options say");
             }
@@ -2785,7 +2785,7 @@ open_window:
                 rhi_limits()->depthStencilFormatName, ico_video_motion_blur_name(&o));
         fprintf(stderr, "window: present mode %s%s%s\n", rhi_present_mode_name(),
                 s_pres.gridLock         ? " (the cap equals the refresh: the vsync lock)"
-                : s_pres.fifoLock       ? " (the cap equals the refresh)"
+                : window_fifo_waits()   ? " (the cap equals the refresh)"
                 : rhi_present_mailbox() ? " (vsync without waiting on the display)"
                                         : "",
                 window_fifo_words());
@@ -4221,7 +4221,9 @@ static void auto_res_sample(const RdPerfRecord *r)
         /* the GPU's own work: the span less the uploads and the display
            wait (rd.h rd_perf_pace_gpu_ms) */
         ms = rd_perf_pace_gpu_ms(r) - r->gpuUploadMs;
-    } else if (rhi_present_mailbox()) {
+    } else if (rhi_present_mailbox() && !rhi_backend_is_gl(rhi_backend())) {
+        /* not OpenGL (Wayland): its driver's work on the picture is in the
+           present left out here, so this would say nothing of the scene's size */
         ms = r->totalMs - r->acquireMs - r->presentMs;
     } else {
         return;
@@ -5204,7 +5206,7 @@ void window_pace_log(Uint64 now)
            rule, pace_late_skip) */
         s_pres.statSkipLate += L->skippedLate - s_pres.lockSkippedLateAt;
         s_pres.lockSkippedLateAt = L->skippedLate;
-    } else if (s_pres.fifoLock) {
+    } else if (window_fifo_waits()) {
         /* fifo with a cap that is not a whole multiple of the game's rate
            (144 on 59.94): nothing is locked */
         snprintf(lock, sizeof(lock), "no lock (fifo, steps on the game's own timer)");

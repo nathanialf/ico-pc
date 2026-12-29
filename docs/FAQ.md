@@ -261,8 +261,8 @@ time (every few seconds at first, then at most every 16 seconds); each try
 can show as one small stutter. These cases are: a device that does not
 report how long its pictures take; **Vertical sync** on with **Frame rate**
 equal to your screen's refresh rate (60 on a 60 Hz screen); and
-**Vertical sync** on with Direct3D 12, Direct3D 11 or OpenGL, or with a
-screen that only takes a new picture at each refresh.
+**Vertical sync** on with Direct3D 12, Direct3D 11 or OpenGL (OpenGL not
+where the game runs through Wayland, as on Chromebooks), or with a screen that only takes a new picture at each refresh.
 
 What to lower, in this order (Options):
 

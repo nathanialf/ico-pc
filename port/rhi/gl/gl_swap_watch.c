@@ -10,6 +10,11 @@ static bool rate(uint32_t *n)
     return k <= 8u || k % 100u == 0u;
 }
 
+bool gl_swap_whole_pictures(const char *videoDriver)
+{
+    return videoDriver != NULL && strcmp(videoDriver, "wayland") == 0;
+}
+
 /* the driver was left with its own interval: a line when it reports another */
 static bool leftStep(GlSwapWatch *w, int asked, int read, char *out, size_t size)
 {

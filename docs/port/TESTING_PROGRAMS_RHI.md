@@ -269,9 +269,14 @@ the suites per backend are [TESTING.md](TESTING.md)'s.
   current on another window) leaves the check at its period and the first present's line to the next.
   GLX in Xvfb takes no interval on Mesa's software driver: one line says so after three tries, and a
   second compile thread's context refused there is named by its own error.
+  `rhi_gl_swap_interval_wayland`, `rhi_gles_swap_interval_wayland` (SDL's video driver named Wayland to
+  the backend, `ICO_GL_FAKE_VIDEO_DRIVER`; no Wayland desktop runs): vsync on is interval 0 there, put
+  back when something sets 1, the present mode mailbox, the reason logged once a device; vsync off
+  immediate; a device on another driver 1 and FIFO.
 - `rhi_gl_swap_watch_test.c` (`rhi_gl_swap_watch`): the swap interval's check in play
   (`port/rhi/gl/gl_swap_watch.c`) on a stand-in for the driver: a driver that keeps its own is asked
-  three times in an hour of play, with one line, and a later change of its number has one more.
+  three times in an hour of play, with one line, and a later change of its number has one more; whole
+  pictures at any interval on SDL's Wayland driver alone (`gl_swap_whole_pictures`).
 - `rhi_gl_first_draw_test.c`: a pipeline's first draw made when the pipeline is
   (`port/rhi/gl/gl_warm.c`) on llvmpipe, headless, each first draw held past the GPU hang limit
   (`ICO_GL_FAKE_LATE_COMPILE_MS`): no loss, the batch's wait function after each pipeline, the window's

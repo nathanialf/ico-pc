@@ -80,7 +80,8 @@ typedef struct WindowPres {
     int vsync;   /* vsync on and presenting between ticks */
     /* vsync on and the cap equals the display's refresh but no vsync lock
        (144 on 59.94: no whole multiple of the game's rate): FIFO, a
-       present a vblank, the game's own timer */
+       present a vblank, the game's own timer.  Asked for: read it through
+       window_fifo_waits */
     int fifoLock;
     /* the vsync lock (pace_policy.h PaceLock): vsync on, the cap equal to
        the refresh and a whole multiple n of the simulation's rate, n
@@ -275,6 +276,12 @@ void window_boot_log(float alpha);
 void window_pace_log(Uint64 now);
 /* The timer path's present allowance starts again */
 void window_timer_budget_reset(void);
+
+/* fifoLock with presents that do wait for the display: the present is the
+   timer then and no gap is kept.  false where the backend presents without
+   waiting whatever was asked (rhi_present_mailbox: OpenGL on Wayland), and
+   the cap keeps its own gap */
+bool window_fifo_waits(void);
 /* The display under the vsync lock (the 10 s display line): a new lock's
    counts and clock, the clock's vblanks at each locked vsync, a present
    the lock made, the clock's next vblank (1 taken, 0 none yet, -1 not

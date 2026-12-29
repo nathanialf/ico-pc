@@ -49,4 +49,16 @@ typedef struct GlSwapWatch {
 bool gl_swap_watch(GlSwapWatch *w, uint64_t now, int asked, const GlSwapWatchOps *ops, char *out,
                    size_t size);
 
+/* Whether the window system shows whole pictures alone, whatever the swap
+ * interval, by SDL's video driver (SDL_GetCurrentVideoDriver; NULL: false):
+ * Wayland.  A wl_surface.commit takes the attached buffer whole, and only a
+ * surface marked by the tearing-control protocol may be shown torn; SDL 3.4
+ * never binds that protocol and gives EGL interval 0 whatever it is asked
+ * (SDL_waylandopengles.c Wayland_GLES_SetSwapInterval), so the interval asked
+ * of SDL there decides one thing: whether each swap waits for the desktop's
+ * frame callback first (Wayland_GLES_SwapWindow), which stops no tearing and
+ * costs pictures wherever that callback comes late.  X11 (Xwayland too),
+ * KMSDRM, Windows and Android: false, the interval is their vsync. */
+bool gl_swap_whole_pictures(const char *videoDriver);
+
 #endif
