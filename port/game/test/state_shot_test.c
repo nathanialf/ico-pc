@@ -33,7 +33,9 @@
 
 static int current_layout_id = PLAY;
 static int s_on = 1;
-static unsigned s_list_gen;
+/* state_shot.inc counts the list's changes here; state_host.c reads it, this
+ * test does not (clang: set but not used) */
+static unsigned s_list_gen __attribute__((unused));
 static char s_dir[512];
 
 const char *ico_state_dir(void)
