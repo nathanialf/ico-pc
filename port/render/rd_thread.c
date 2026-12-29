@@ -739,6 +739,11 @@ uint64_t rd_thread_read_wait_ns(void)
     return __atomic_load_n(&s_readWaitTotalNs, __ATOMIC_RELAXED);
 }
 
+bool rd_thread_reads_beside(void)
+{
+    return rd__beside_on();
+}
+
 uint64_t rd_thread_take_present_ns(void)
 {
     uint64_t ns = t_presentNs;

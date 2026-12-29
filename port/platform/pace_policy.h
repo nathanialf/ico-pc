@@ -1893,6 +1893,16 @@ uint64_t pace_step_plan_normal_ns(const PaceStepEst *e, bool closes, uint64_t pe
  * (PaceRtAsk.afterBetween). */
 bool pace_step_frame_planned(unsigned sinceClose, unsigned frameSteps, bool betweenWaited);
 
+/* Whether the game's steps wait for no picture's reads
+ * (PaceRtAsk.readsFree; docs/port/DISPLAY.md "Further presents and the game
+ * step"): the game thread goes on beside them (beside:
+ * rd_thread_reads_beside), and neither the last step that closed a frame
+ * (closeWaited) nor the last one between frames (betweenWaited) waited for
+ * any.  A step can still wait (a settings change, a state loaded, the bound
+ * of what is kept meanwhile): the steps after one that did are planned with
+ * the wait until a step of its kind goes by without. */
+bool pace_step_reads_free(bool beside, bool closeWaited, bool betweenWaited);
+
 /* When the step that just ran must have ended (window_present.c
  * step_note's miss): its deadline; for a step that closed a frame planned
  * whole (frame: it closed one, the frame's length is known and longer than
@@ -1941,6 +1951,9 @@ typedef struct PaceRtAsk {
     bool afterBetween;  /* the frame planned whole (pace_step_frame_planned): the next step
                            closes a frame and the step after it is a step between frames that
                            waits for no picture */
+    bool readsFree;     /* the steps wait for no picture's reads (pace_step_reads_free): no
+                           further picture can make one late, and the rule's tests, each a step
+                           starting late by such a wait, hold none */
     uint64_t sinceNs;   /* the render thread's picture in progress started (0: none) */
     uint64_t readsNs;   /* a picture's reads, waits included (the hand-over) */
     uint64_t pictureNs; /* its whole job on the render thread */
@@ -2131,6 +2144,8 @@ typedef struct PaceRtTrace {
     /* planned with the frame whole (PaceRtAsk.afterBetween): slackNs is the
        frame's, and no test of the step after it */
     bool frame;
+    /* no step waits for the reads (PaceRtAsk.readsFree): no test asked */
+    bool readsFree;
     PaceRtTest test; /* the test that held it */
 } PaceRtTrace;
 
@@ -2154,6 +2169,11 @@ bool pace_rt_step_trace(const PaceRtAsk *q, const PaceRtPipe *p, uint64_t busyLe
  * frame there is no new frame's picture after it, and the step after it
  * starts past its due time only by the next one's end, which the first
  * test keeps inside the period.
+ * False when the steps wait for no picture's reads (q->readsFree): what a
+ * further picture leaves on the render thread and the GPU then falls on the
+ * next new frame's hand-over alone, which the pace waits for up to the
+ * step's deadline (pace_timer_next), and the present allowance holds the
+ * pictures to the GPU's rate.
  *
  * Over the game's frame (two steps at 60 Hz) this is the frame's budget:
  * the step closing a frame (its work, 9 ms on a phone) may start late by
@@ -2233,6 +2253,7 @@ typedef struct PaceRtTraceSum {
     uint64_t busyLeftNs, readsNs, cpuNs, interpNs, submitNs, gpuNs, presentNs, stepNs, afterNs;
     /* the asks planned with the frame whole (PaceRtTrace.frame), of them held */
     unsigned frames, framesHeld;
+    unsigned readsFree; /* the asks with no step waiting for the reads (PaceRtTrace.readsFree) */
     /* The idle asks whose pipe's newer GPU end was pulled back
        (pace_rt_pipe_cap_ns), by how much */
     unsigned caps;
@@ -2276,7 +2297,7 @@ void pace_rt_trace_sum_hand(PaceRtTraceSum *s, uint64_t cutNs);
  *   picture, the present's wait 7.6 ms at the longest lately, the next
  *   step planned at 5.0 ms, the step after at 5.0 ms
  * The length snprintf gives; with every part it fits PACE_RT_SUM_TEXT_MAX. */
-#define PACE_RT_SUM_TEXT_MAX 2560
+#define PACE_RT_SUM_TEXT_MAX 2816
 int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, unsigned len);
 
 /* Vsync off and the frame rate uncapped, the timer path (no FIFO lock),

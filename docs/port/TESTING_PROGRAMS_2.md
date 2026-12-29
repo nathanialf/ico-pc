@@ -875,7 +875,11 @@ page's do ([Reading the entries](TESTING_PROGRAMS.md#reading-the-entries)).
   are `rd_submit_order`'s. The Steam Deck's waterfall (a 5 ms closing step, reads of 17-20 and 25
   ms, a 14.7 ms GPU): the window before PERF (planned step by step, the plan blind to a picture
   just posted) under the line (43, 37, 31, 31, 30 a second), the window now over it (49, 47, 44, 42,
-  34). Frame rate Original at PAL and NTSC: 0.9 of `min(the tick's rate, 1000 / max(G + gap, C))`
+  34). The game beside a picture's reads (`testBeside`: the steps wait for none, or one a second
+  does; 90 Hz, GPU pictures of 24.8 and 27.1 ms): 0.95 of the GPU's rate shown (0.93 with the frame
+  slots apart), 0.98 of the game's frames presented, its rate within 0.5 %; planned as if every step
+  waited, the cells of 16 ms reads and a 14 ms closing step must fall short.
+  Frame rate Original at PAL and NTSC: 0.9 of `min(the tick's rate, 1000 / max(G + gap, C))`
   in every cell; the Mali-G52 boat's spread of spans gives 1 over their mean. Frame rate Original
   with reads longer than a step (`testOriginalSlowReads`, issue 248: OpenGL on llvmpipe, whose walk
   is the whole picture): a step a simulated vsync, the frame's close waiting for what is left of

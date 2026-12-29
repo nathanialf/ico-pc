@@ -183,8 +183,9 @@ The rules (`port/render/rd_thread.h` and `port/platform/render_thread.h`, header
   game thread, the period kept), `rd_tex`'s `threadRoomAhead` checks the threading.
 - Further presents held only when a step would miss its period (the step-deadline rule;
   [DISPLAY.md](DISPLAY.md#further-presents-and-the-game-step) has it in words). On the timer path
-  a further present of a frame already shown is held when it would make a game step miss its own
-  period, not whenever its reads would touch the next step (`port/platform/window_present.c`
+  a further present of a frame already shown is held, while the steps wait for a picture's reads
+  (`ICO_RD_DECOUPLE=0`, or after a step that did: `pace_step_reads_free`; none is held for them
+  otherwise), when it would make a game step miss its own period, not whenever its reads would touch the next step (`port/platform/window_present.c`
   (`rt_further_hold`); `port/platform/pace_policy.h` (`pace_rt_further_ask`,
   `pace_rt_step_miss`)). Posted once the picture in progress is done, its reads may end past the
   next step's due time by the step's slack, `period - (step + 2 ms)`: that step's first renderer

@@ -130,6 +130,12 @@ static int frame_seen(Uint64 closeAt)
 
 static bool rt_present_gpu(void); /* at the file's end */
 
+/* The steps wait for no picture's reads (pace_policy.h pace_step_reads_free) */
+static bool steps_reads_free(void)
+{
+    return pace_step_reads_free(rd_thread_reads_beside(), s_pres.closeWaited, s_pres.betweenWaited);
+}
+
 /* The rule's question at now from the render thread's estimates p */
 static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh, Uint64 period,
                    bool asMade)
@@ -152,6 +158,11 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
            two periods (pace_policy.h pace_step_frame_planned) */
         q->afterBetween =
             pace_step_frame_planned(s_pres.sinceClose, s_pres.frameSteps, s_pres.betweenWaited);
+        /* what the steps wait for: no picture's reads while the game goes on
+           beside them and the last steps did.  Not in a back-off: three
+           counted misses the pictures made say that they hold the steps
+           (rt_further_hold judges its end by the steps' waits alone) */
+        q->readsFree = s_pres.stepEst.backoff == 0 && steps_reads_free();
     }
     q->sinceNs = p->sinceNs;
     q->readsNs = p->readsNs;
@@ -193,8 +204,9 @@ static void rt_ask(PaceRtAsk *q, const IcoRtPlan *p, Uint64 now, Uint64 refresh,
 
 /* A further present of a frame already shown, handed to the render thread
    now (pace_policy.h pace_rt_further_ask): held when it would make a game
-   step miss its period (PACE_RT_MISS: the next step, whose first renderer
-   call waits for its reads, or the one after it, behind the next new
+   step miss its period (PACE_RT_MISS, only while the steps wait for a
+   picture's reads, PaceRtAsk.readsFree: the next step, whose first renderer
+   call waits for them, or the one after it, behind the next new
    frame's own picture, would start later than its slack past its due
    time), not whenever it would touch the next step.  Its cost on this
    thread (s_pres.cost) is only the hand-over; the render thread's own
@@ -237,7 +249,9 @@ static PaceRtHold rt_further_hold(Uint64 now, Uint64 refresh, Uint64 period, boo
         /* backed off: whether the frame's first further picture, the one
            the back-off holds, would have fitted under the normal plan: the
            back-off's evidence (pace_policy.h PaceStepEst,
-           pace_step_normal_fits) */
+           pace_step_normal_fits), what the steps wait for as it is without
+           the back-off */
+        q.readsFree = steps_reads_free();
         pace_step_est_judge(
             &s_pres.stepEst,
             pace_step_normal_fits(&s_pres.stepEst, &q, &s_pres.rtPipe,
@@ -460,7 +474,9 @@ static void step_note(Uint64 period, bool closed)
     const bool missed = now > endBy;
     const uint64_t late = missed ? now - endBy : 0;
 
-    if (!closed) {
+    if (closed) {
+        s_pres.closeWaited = waited >= pace_wake_ns(&s_pres.wake);
+    } else {
         /* the frame after it is planned whole only while the step between
            waits for no picture's reads (pace_step_frame_planned) */
         s_pres.betweenWaited = waited >= pace_wake_ns(&s_pres.wake);

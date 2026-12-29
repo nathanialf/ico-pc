@@ -295,6 +295,12 @@ bool rd_thread_slot_ahead_on(void);
  * share out of its own time and counts the steps that started late by
  * them (window_present.c) */
 uint64_t rd_thread_read_wait_ns(void);
+/* Whether the game thread goes on beside a picture's reads, what it changes
+ * meanwhile kept for their end (rd_beside.h): its steps then wait for them
+ * only in the cases that still do (a settings change, a state loaded, the
+ * bound of what is kept, ...).  False with no render thread and under
+ * ICO_RD_DECOUPLE=0.  The step rule plans by it (window_present.c rt_ask) */
+bool rd_thread_reads_beside(void);
 
 /* A render thread of the renderer's own, without SDL, for the replay tool
  * and the tests (rd_thread_ab, rd_tex_test): sync posts every job waited

@@ -4167,8 +4167,26 @@ static void testStepTrace(void)
     (void)pace_rt_trace_sum_text(&sum, 10.0, text, sizeof text);
     CHECK(textIs(text, "in 10 s 0 further presents asked of the rule"));
 
+    /* the steps wait for no picture's reads: the same picture passes, the
+       tests not asked, and the block's line counts it; the holds before the
+       rule stay (below) */
+    CHECK(pace_step_reads_free(true, false, false));
+    CHECK(!pace_step_reads_free(false, false, false)); /* ICO_RD_DECOUPLE=0 */
+    CHECK(!pace_step_reads_free(true, true, false) && !pace_step_reads_free(true, false, true));
+    CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_MISS && !t.readsFree);
+    q.readsFree = true;
+    CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_GO);
+    CHECK(t.readsFree && !t.afterAsked && !t.gpuAsked && t.test == PACE_RT_TEST_NONE);
+    pace_rt_trace_sum_add(&sum, &q, &t, PACE_RT_GO);
+    (void)pace_rt_trace_sum_text(&sum, 10.0, text, sizeof text);
+    CHECK(textHas(text, "in 10 s 1 further presents asked of the rule, 0 held"));
+    CHECK(
+        textHas(text, "; 1 asked with no step waiting for a picture's reads (none of them held)"));
+
     /* held before the rule: no trace */
     q.sinceNs = q.nowNs - 10 * MS; /* the picture in progress past its estimate */
+    CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_OVERRUN && t.test == PACE_RT_TEST_NONE);
+    q.readsFree = false; /* the same where the steps wait */
     CHECK(pace_rt_further_trace(&q, &p, &t) == PACE_RT_OVERRUN && t.test == PACE_RT_TEST_NONE);
     /* a short buffer: cut, NUL-terminated, the length snprintf gives */
     {
@@ -4749,7 +4767,7 @@ static void testGlPipe(void)
 
         memset(&full, 0, sizeof full);
         full.asks = full.held = full.byNext = full.byAfter = full.byGpu = 6000;
-        full.behind = full.fenceBefore = full.frames = full.framesHeld = 6000;
+        full.behind = full.fenceBefore = full.frames = full.framesHeld = full.readsFree = 6000;
         full.fillWaits = full.fillLate = full.fixes = full.caps = full.hands = 6000;
         for (unsigned k = 0; k < PACE_RT_BOUNDS; k++) {
             full.bound[k] = 6000;

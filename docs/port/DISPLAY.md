@@ -937,6 +937,16 @@ rule, the allowance, the gap, the even cadence, a new frame's wait) is one pure 
 waits, the counts, the per-picture rows); `pace_rate_test` drives the same function on its
 simulated clock, so the rate cells test the decisions the window ships.
 
+All of the above is for steps that wait for a picture's reads. The game goes on beside them
+([RENDER_THREAD.md](RENDER_THREAD.md); not under `ICO_RD_DECOUPLE=0`), so in play a step waits for
+none, no further picture can make one late, and **the rule holds none**: the present allowance (the
+GPU's rate), the cap's gap and the render thread's own pace are the limits. The window reads what
+the steps really waited for (`pace_step_reads_free`, `PaceRtAsk.readsFree`): after a step that did
+wait (a settings change, a state loaded, the bound of what is kept) the further pictures are
+planned with the wait as above until a step of that kind goes by without, and in a back-off too. The
+10 s line counts `N asked with no step waiting for a picture's reads (none of them held)`.
+`pace_rate_test` `testBeside` holds the rate to 0.95 of the GPU's (0.93 with the frame slots apart).
+
 A new frame's hand-over waits for the render thread (its slot ahead: the GPU's end of the picture
 before) only up to the step's deadline; not idle by then, the frame is not presented this step.
 Before, its drain ran past the deadline and a GPU slower than two frames a picture slowed the game

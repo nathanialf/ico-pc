@@ -805,6 +805,11 @@ bool pace_step_frame_planned(unsigned sinceClose, unsigned frameSteps, bool betw
            !pace_step_closes(sinceClose, 2, frameSteps);
 }
 
+bool pace_step_reads_free(bool beside, bool closeWaited, bool betweenWaited)
+{
+    return beside && !closeWaited && !betweenWaited;
+}
+
 uint64_t pace_step_end_by_ns(uint64_t deadlineNs, uint64_t periodNs, bool frame, uint64_t betweenNs)
 {
     if (!frame || betweenNs >= periodNs) {
@@ -983,6 +988,12 @@ bool pace_rt_step_trace(const PaceRtAsk *q, const PaceRtPipe *p, uint64_t busyLe
 
         t->frame = true;
         t->slackNs = 2u * period > needF ? 2u * period - needF : 0;
+    }
+    if (q->readsFree) {
+        /* no step waits for the reads: every test below is one starting
+           late by that wait */
+        t->readsFree = true;
+        return false;
     }
     /* the next step starts when the reads end */
     if (readsEnd > due + t->slackNs) {
@@ -1271,6 +1282,7 @@ void pace_rt_trace_sum_add(PaceRtTraceSum *s, const PaceRtAsk *q, const PaceRtTr
     s->stepNs += q->stepNs;
     s->afterNs += q->afterNs != 0 ? q->afterNs : q->stepNs;
     s->frames += t->frame ? 1u : 0u;
+    s->readsFree += t->readsFree ? 1u : 0u;
     if (why != PACE_RT_MISS) {
         return;
     }
@@ -1362,6 +1374,11 @@ int pace_rt_trace_sum_text(const PaceRtTraceSum *s, double seconds, char *out, u
                   "step waited for no picture: the closing step and it share the frame's two "
                   "periods), %u of them held",
                   s->frames, s->framesHeld);
+    }
+    if (s->readsFree != 0) {
+        trace_put(out, len, &at,
+                  "; %u asked with no step waiting for a picture's reads (none of them held)",
+                  s->readsFree);
     }
     if (s->byGpu != 0) {
         /* The idle ask's test (pace_rt_step_trace PACE_RT_TEST_GPU) */

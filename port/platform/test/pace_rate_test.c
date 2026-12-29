@@ -71,6 +71,10 @@
  * allowance's balance and showed 0.87 to 0.91 x 1000 / G (the phone's 0.86
  * to 0.91); read as a sleep's (pace_idle_wait_slept), 0.94 to 0.99.
  *
+ * The game beside the pictures' reads (testBeside): the steps wait for
+ * none, so no further picture is held for one; 0.95 of the lower of the
+ * rate asked and 1000 / G where the plan with the wait falls under it.
+ *
  * The phone's scenes with keep frames (testPhoneKeep): a keep frame's
  * picture planned by the keep frames' own GPU time (pace_rt_post_gpu_ns),
  * 0.95 of 1000 / the pictures' mean GPU time; the plan before printed.
@@ -143,6 +147,7 @@ typedef struct Run {
     double fps, gameFps, longestMs, lateMaxMs, latMs;
     double shownFps; /* the pictures the display showed a second (Load.grid; else fps) */
     unsigned presents, misses, resyncs, steps, frames;
+    unsigned newPresents;           /* the presents of a frame not shown before */
     unsigned shown;                 /* of the presents, shown (Load.grid: one a refresh at most) */
     unsigned refusedAllow, notIdle; /* steps a further present was refused by the allowance;
                                        idle asks not idle by the deadline */
@@ -398,6 +403,18 @@ typedef struct Load {
     const struct Slow *slow; /* the pictures the processor draws (testSlowPictures) */
 } Load;
 
+/* The game going on beside a picture's reads (testBeside; s_beside; NULL:
+   the closing steps wait for them; rd_thread_reads_beside): the closing step
+   waits for none, but every waitEvery-th (0: none) still does (a settings
+   change, a state loaded); planBlind: the rule before (the steps planned as
+   if they all did, PaceRtAsk.readsFree false) */
+typedef struct Beside {
+    bool planBlind;
+    unsigned waitEvery;
+} Beside;
+
+static const Beside *s_beside;
+
 /* What testOtherBackends and testUnselected add to a Load (s_more; NULL:
    nothing): a spell of heavy pictures, the steps from to to: the reads, the
    interpolation of them and the GPU's time of each, and every waitEvery-th picture's present waiting
@@ -547,7 +564,7 @@ typedef struct TimerModel {
     bool keepNext;          /* the picture a further present hands over is a keep frame's */
     uint64_t deadline, P, refresh, presentEst, gpuNsMed;
     unsigned sinceClose, frameSteps;
-    bool betweenWaited;
+    bool betweenWaited, closeWaited;
     Run *r; /* the run's pipe sum and leads (pipe_note) */
 } TimerModel;
 
@@ -600,6 +617,10 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
     q.nextBetween = !nx;
     q.afterBetween =
         !m->L->before && pace_step_frame_planned(m->sinceClose, m->frameSteps, m->betweenWaited);
+    const bool readsFree = pace_step_reads_free(s_beside != NULL && !s_beside->planBlind,
+                                                m->closeWaited, m->betweenWaited);
+
+    q.readsFree = m->se->backoff == 0 && readsFree;
     q.sinceNs = m->since;
     q.readsNs = pace_rt_typ_ns(m->tReads);
     q.pictureNs = pace_rt_typ_ns(m->tWhole);
@@ -637,6 +658,7 @@ static PaceRtHold model_further(void *u, uint64_t nowNs)
     }
     why = pace_rt_further_trace(&q, m->pipe, &tr);
     if (m->se->backoff != 0 && m->se->judgedFrame == 0) {
+        q.readsFree = readsFree;
         pace_step_est_judge(m->se, pace_step_normal_fits(m->se, &q, m->pipe, nx, af));
     }
     return why;
@@ -687,7 +709,7 @@ static Run run_timer(const Load *L)
     unsigned made = 0, folded = 0, recs = 0, frame = 0, presented = 0;
     unsigned sinceClose = 0, frameSteps = 0, frameAtWarm = 0, nivl = 0, lastClose = 0;
     PaceSkipRun skip = {0};
-    bool slow = false, betweenWaited = false;
+    bool slow = false, betweenWaited = false, closeWaited = false;
     unsigned hitches = 0;   /* of L->hitchS, begun */
     bool hitchStep = false; /* the step before began one: this step is its long one */
     unsigned lostN = 0;
@@ -730,8 +752,12 @@ static Run run_timer(const Load *L)
         t = t < D ? D : t;
         const uint64_t start = t;
         /* the closing step's first renderer call waits for a picture's reads;
-           the step between frames makes none */
-        if (closes && made > 0 && s_pic[(made - 1) % NPIC].readsEnd > t) {
+           the step between frames makes none, nor does one that goes on
+           beside them (s_beside) */
+        const bool waits = s_beside == NULL ||
+                           (s_beside->waitEvery != 0 && (frame + 1u) % s_beside->waitEvery == 0u);
+
+        if (closes && waits && made > 0 && s_pic[(made - 1) % NPIC].readsEnd > t) {
             waited = s_pic[(made - 1) % NPIC].readsEnd - t;
             t += waited;
         }
@@ -780,7 +806,9 @@ static Run run_timer(const Load *L)
             const uint64_t pl =
                 pace_step_start_late(paceEnd ? start : 0, D, prevEnd, pace_wake_ns(wake));
 
-            if (!closes) {
+            if (closes) {
+                closeWaited = waited >= pace_wake_ns(wake);
+            } else {
                 betweenWaited = waited >= pace_wake_ns(wake);
             }
             pace_step_typ_note(&se.typ[closes ? 1 : 0], own, P, false);
@@ -894,6 +922,7 @@ static Run run_timer(const Load *L)
             tm.sinceClose = sinceClose;
             tm.frameSteps = frameSteps;
             tm.betweenWaited = betweenWaited;
+            tm.closeWaited = closeWaited;
             tm.r = &r;
             const PaceTimerIo io = {&tm, model_plan, model_further, model_allows, NULL};
             const PaceTimerIn in = {
@@ -1147,6 +1176,7 @@ static Run run_timer(const Load *L)
             handCost = (t - at) - drained;
             slow = pace_slow_present(&presHist, t - at, refresh, P, false);
             pace_budget_present(&bud, newFrame);
+            r.newPresents += counting && newFrame ? 1u : 0u;
             presented = frame;
             skip.open = false;
             {
@@ -2924,6 +2954,87 @@ static void testPhoneSlots(void)
     }
 }
 
+/* The game going on beside a picture's reads (rd_thread_reads_beside): its
+   steps wait for none, so the pictures between frames are limited by the
+   rate asked and the GPU alone, whatever the reads and the closing step
+   take together.  The phone's slots as testPhoneSlots runs them and the
+   frame slots apart, 90 Hz, NTSC, Frame rate 60 and Uncapped, at the
+   Pixel 4 XL's figures in the crest's room (reads of 12.9 ms, 0.19 of them
+   the interpolation, a closing step of 11.2 ms, GPU pictures of 24.8 and
+   27.1 ms) and at heavier ones: at least 0.95 of min(asked, 1000 / G) shown
+   (0.93 with the slots apart, whose next slot's wait is in the job), at
+   least 0.98 of the game's frames presented, its rate within 0.5 %, no lag
+   dropped; the same with a step that still waits once a second.  Planned as
+   if every step waited (Beside.planBlind) the heavier cells with the slots
+   one at a time must fall short, or the test shows nothing. */
+static void testBeside(void)
+{
+    static const struct {
+        double closeMs, readsMs, gpuMs;
+        bool shortBefore; /* the plan with the wait falls under the floor */
+    } k[] = {
+        {11.2, 12.9, 24.8, false},
+        {11.2, 12.9, 27.1, false},
+        {14.0, 16.0, 24.8, true},
+        {14.0, 16.0, 27.1, true},
+    };
+
+    for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) {
+        for (unsigned v = 0; v < 8; v++) {
+            const bool apart = (v & 2u) != 0, now_and_then = (v & 4u) != 0;
+            const double asked = (v & 1u) != 0 ? 90.0 : 60.0;
+            const double most = asked < 1000.0 / k[i].gpuMs ? asked : 1000.0 / k[i].gpuMs;
+            const double floor = apart ? 0.93 : 0.95;
+            const Beside now = {false, now_and_then ? 30u : 0u}, blind = {true, 0u};
+            Load L;
+            char name[192];
+            Run r, b;
+
+            memset(&L, 0, sizeof L);
+            L.closeMs = k[i].closeMs;
+            L.closeJ = 0.15;
+            L.readsMs = k[i].readsMs;
+            L.readsJ = 0.1;
+            L.gpuMs = k[i].gpuMs;
+            L.seconds = 40.0;
+            L.period = NTSC;
+            L.refresh = 11111111ull;
+            L.wakeMs = 0.25;
+            L.uncappedVsync = (v & 1u) != 0;
+            L.grid = true;
+            L.slotsOne = !apart;
+            L.idleWakeMs = 1.0;
+            L.interpShare = 0.19;
+            s_rng = 4242u;
+            s_wake = 2025u;
+            s_beside = &now;
+            r = run_timer(&L);
+            s_beside = NULL;
+            snprintf(name, sizeof name, "beside the reads, slots %s, %s, G %.1f C %.1f S %.1f%s",
+                     apart ? "apart" : "one at a time",
+                     L.uncappedVsync ? "Uncapped" : "Frame rate 60", k[i].gpuMs, k[i].readsMs,
+                     k[i].closeMs, now_and_then ? ", a step waiting once a second" : "");
+            phone_line(name, &r, most, floor);
+            cell(r.shownFps >= floor * most, "the rate shown", name);
+            cell(r.gameFps > 29.97 * 0.995 && r.gameFps < 29.97 * 1.005, "the game's rate", name);
+            cell(r.resyncs == 0, "no lag dropped", name);
+            cell(r.newPresents >= 0.98 * r.frames, "the game's frames presented", name);
+            if (now_and_then) {
+                continue;
+            }
+            s_rng = 4242u;
+            s_wake = 2025u;
+            s_beside = &blind;
+            b = run_timer(&L);
+            s_beside = NULL;
+            printf("  planned with the wait: %.1f shown\n", b.shownFps);
+            if (k[i].shortBefore && !apart) {
+                cell(b.shownFps < floor * most, "the plan with the wait falls short", name);
+            }
+        }
+    }
+}
+
 /* The Pixel 4 XL's scenes whose pictures are not all alike (rc27's log,
    docs/port/evidence/pacing/pace8/rc27_finding.txt): keep frames and
    re-presents cost the GPU less than the median picture the present
@@ -4640,6 +4751,7 @@ int main(int argc, char **argv)
     testPhoneKeep();
     testPhoneCutscene();
     testPhoneSlots();
+    testBeside();
     testPhone();
     testFramePlan();
     testDeckWaterfall();

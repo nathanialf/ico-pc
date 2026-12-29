@@ -213,6 +213,9 @@ typedef struct WindowPres {
        the next frame is then planned step by step, not whole (pace_policy.h
        pace_step_frame_planned) */
     bool betweenWaited;
+    /* and the last step that closed a frame: the steps are planned with the
+       wait after one that did (pace_policy.h pace_step_reads_free) */
+    bool closeWaited;
     /* the last present's cost less its drain (its wait for the render
        thread's picture before, rd_submit_waited_ns): the idle ask's guard reads
        the hand-over's own time (pace_policy.h pace_rt_fill) */
