@@ -182,7 +182,7 @@ static void lend(RdTargetRec *dst, const RdTargetRec *src, RdTargetRec *saved)
 /* src takes back its textures and their states from dst (a snapshot made
  * while lent, or a colour and snapshot that changed places, included);
  * dst is its own again */
-static void giveBack(RdTargetRec *dst, RdTargetRec *src, const RdTargetRec *saved)
+static void layerLentBack(RdTargetRec *dst, RdTargetRec *src, const RdTargetRec *saved)
 {
     src->color = dst->color;
     src->colorState = dst->colorState;
@@ -218,7 +218,7 @@ static void giveBackDisplay(void)
         return;
     }
     if (d) {
-        giveBack(d, rd__layer_rec(s_ly.dispLent), &s_ly.dispSaved);
+        layerLentBack(d, rd__layer_rec(s_ly.dispLent), &s_ly.dispSaved);
     }
     s_ly.dispLent = -1;
 }
@@ -939,7 +939,7 @@ void rd__layer_end(Replay *r)
         RdTargetRec *c = rd__layer_rec(RD_LAYER_SLOT_COMPOSITE);
         if (sc) {
             keepOwnTexture(sc);
-            giveBack(sc, c, &s_ly.sceneSaved);
+            layerLentBack(sc, c, &s_ly.sceneSaved);
         }
         s_ly.active = false;
         s_ly.held = true;
